@@ -330,8 +330,8 @@ NOTE_FACTS = (
 )
 
 
-HERE_JOB = "01JOBAAAAAAAAAAAAAAAAAAAAA"
-_JOB_SQL = {
+HERE_TASK = "01JOBAAAAAAAAAAAAAAAAAAAAA"
+_TASK_SQL = {
     "drafting": (
         # A delivered job, with the columns the send's hand-filing gate reads (note_hand_filing).
         "CREATE TABLE IF NOT EXISTS drafting_jobs (id TEXT PRIMARY KEY, request_ref TEXT, state TEXT, reason TEXT, created_at TEXT)",
@@ -352,7 +352,7 @@ def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> Non
     """A job of ``lane`` whose request email is in ``thread``: its row in the
     audit db's job table, and the request email in the seat's mailbox, found by
     the job's request_ref (its RFC id, else its Graph id)."""
-    create, insert = _JOB_SQL[lane]
+    create, insert = _TASK_SQL[lane]
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         conn.execute(create)
@@ -376,7 +376,7 @@ def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> Non
     )
 
 
-def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_JOB, thread: str = "CONV-1") -> None:
+def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_TASK, thread: str = "CONV-1") -> None:
     """A DELIVERY_PROVEN row carrying these shas, as a lane or deliver_by_smd
     writes it, for a job whose request email is in ``thread`` (the answered
     email's conversation is CONV-1)."""
@@ -531,7 +531,7 @@ def _record_facts(broker) -> dict:
     return _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)
 
 
-def test_a_proof_of_a_job_in_another_thread_vouches_for_nothing(tmp_path: Path) -> None:
+def test_a_proof_of_a_task_in_another_thread_vouches_for_nothing(tmp_path: Path) -> None:
     """FALSIFIER (review r39, P2): the document's sha on another matter's
     delivery is no evidence for this note; the same sha on a job in this
     email's thread is."""

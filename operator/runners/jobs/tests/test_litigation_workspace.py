@@ -140,21 +140,21 @@ def test_a_waiting_list_is_taken_noted_released_and_taken_again(seat) -> None:
     assert broker.litigation._db.read(jid)["state"] == "running"
 
 
-def test_the_inputs_are_the_seats_own_job_file_the_firms_settings_and_the_state_only_when_asked(seat) -> None:
+def test_the_inputs_are_the_seats_own_task_file_the_firms_settings_and_the_state_only_when_asked(seat) -> None:
     _broker, lane, _db = seat
     jid = _waiting(seat)
     with pytest.raises(Refused):
         wj.inputs(lane, jid, by="workrunner")  # read only for the workspace's own take
     wj.take(lane, jid, by="workrunner")
     got = wj.inputs(lane, jid, by="workrunner")
-    assert got["job"] == lane.job_doc(jid)  # one stamp for both routes
+    assert got["job"] == lane.task_doc(jid)  # one stamp for both routes
     assert got["job"]["slug"] == "example" and got["job"]["kind"] == "litigation"
     assert "litigation-firm.yaml" in got["firm"] and got["allowance"] is None and "state" not in got
     with_state = wj.inputs(lane, jid, by="workrunner", with_state=True)
     assert base64.b64decode(with_state["state"]["m/prior.json"]) == b'{"number": "EX-1"}'
 
 
-def test_the_delivery_hands_the_verdict_to_the_lanes_own_report_once(seat, tmp_path) -> None:
+def test_the_delivery_hands_the_verdict_to_the_work_kinds_own_report_once(seat, tmp_path) -> None:
     broker, lane, db = seat
     jid = _waiting(seat)
     wj.take(lane, jid, by="workrunner")

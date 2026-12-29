@@ -90,7 +90,7 @@ def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(
     assert it.key.endswith(f"proof:{JOB}:served_owed")
 
 
-def test_a_later_failure_of_the_same_job_never_replaces_the_owed_line(tmp_path):
+def test_a_later_failure_of_the_same_task_never_replaces_the_owed_line(tmp_path):
     """FALSIFIER (final review, 11-19): the ledger kept only the last failure per
     job, so a later code on the same job made the owed set vanish."""
     broker = _seat(tmp_path)

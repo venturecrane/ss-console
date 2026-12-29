@@ -68,7 +68,7 @@ def keep(run_dir: Path, job_id: str, data: Path, *, units: bool = True) -> bool:
     (root, ``drafting_lane._report``). ``units`` False keeps the served sets
     alone: a set SMD filed by hand (``deliver_by_smd``) is pinned to the request
     numbers served, but the job's own form values are not what was filed."""
-    recs, served = job_records(data) if units else [], _served_of(data)
+    recs, served = task_records(data) if units else [], _served_of(data)
     if not recs and not served:
         return False
     d = Path(run_dir) / STORE
@@ -136,11 +136,11 @@ def hand_to(run_dir: Path, prior_job_id: str, data: Path) -> bool:
 PRIOR_RECORDS = "prior-records"
 
 
-def hand_all(run_dir: Path, prior_job_ids: list[str], data: Path) -> list[str]:
+def hand_all(run_dir: Path, prior_task_ids: list[str], data: Path) -> list[str]:
     """A set revision's copies of every prior job's record it names (root,
     ``drafting_lane._write_job``); the ids copied."""
     out = []
-    for jid in dict.fromkeys(prior_job_ids):
+    for jid in dict.fromkeys(prior_task_ids):
         src = Path(run_dir) / STORE / f"{jid}.json"
         if src.is_file():
             dest = Path(data) / PRIOR_RECORDS
@@ -150,7 +150,7 @@ def hand_all(run_dir: Path, prior_job_ids: list[str], data: Path) -> list[str]:
     return out
 
 
-def job_records(data: Path) -> list[dict[str, Any]]:
+def task_records(data: Path) -> list[dict[str, Any]]:
     """Every form unit's saved record in a job's data dir (root, then ``set-*``)."""
     paths = [Path(data) / UNIT_FILE, *sorted(Path(data).glob(f"*/{UNIT_FILE}"))]
     out = []

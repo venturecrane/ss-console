@@ -47,7 +47,7 @@ def test_queued_work_is_not_busy() -> None:
     assert not busy.decide(_facts(lanes=[lane])).busy
 
 
-def test_running_job_child_or_wakes_are_busy() -> None:
+def test_running_task_child_or_wakes_are_busy() -> None:
     assert busy.decide(_facts(children=[{"file": "demand-child.pid", "pid": "12", "alive": True}])).busy
     assert not busy.decide(_facts(children=[{"file": "demand-child.pid", "pid": "12", "alive": False}])).busy
     lane = {"file": "heartbeat.json", "age_s": 5, "running": "job-1", "wakes_pending": 0, "daemon_alive": True}

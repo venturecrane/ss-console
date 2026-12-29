@@ -322,7 +322,7 @@ def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> Non
         call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
 
 
-def test_allowance_reports_cents_classes_and_excludes_the_asking_job(seat) -> None:
+def test_allowance_reports_cents_classes_and_excludes_the_asking_task(seat) -> None:
     broker, _db, yaml_path, _q = seat
     a = submit(broker)["job_id"]
     b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["job_id"]
@@ -336,7 +336,7 @@ def test_allowance_reports_cents_classes_and_excludes_the_asking_job(seat) -> No
     assert call(broker, "drafting_allowance", uid=0, exclude_job_id=b)["remaining"] == 1
 
 
-def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
+def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     """Failed is our machinery and resumable; held is the file's or the
     request's, final, and never resumes."""
     broker, db, _y, queue = seat
@@ -358,7 +358,7 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
         call(broker, "drafting_job_resume", uid=0, job_id=held, reason="try again")
 
 
-def test_a_new_request_after_a_held_job_is_accepted(seat) -> None:
+def test_a_new_request_after_a_held_task_is_accepted(seat) -> None:
     broker, *_ = seat
     job = submit(broker)["job_id"]
     call(broker, "drafting_job_record", uid=0, job_id=job, state="held", fields={"reason": "premise"})
@@ -375,7 +375,7 @@ def test_a_same_state_note_writes_no_audit_row(seat) -> None:
     assert out["job"]["reason"] == "wake lost" and audit_types(db) == before
 
 
-def test_the_demand_lane_is_untouched_by_a_drafting_submit(seat) -> None:
+def test_the_demand_work_kind_is_untouched_by_a_drafting_submit(seat) -> None:
     """The two lanes share the db file, never a table."""
     broker, db, *_ = seat
     submit(broker)
@@ -441,7 +441,7 @@ def _att(blob: bytes, name: str = "Special Interrogatories Set One.docx") -> dic
     return {"filename": name, "sha256": hashlib.sha256(blob).hexdigest(), "b64": base64.b64encode(blob).decode()}
 
 
-def test_attachments_ride_into_the_runners_job_file(seat) -> None:
+def test_attachments_ride_into_the_runners_task_file(seat) -> None:
     broker, _db, _, queue = seat
     a = _att(b"PK synthetic docx bytes")
     out = submit(broker, document_class="discovery_set", attachments=[a])

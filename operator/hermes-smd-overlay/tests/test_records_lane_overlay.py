@@ -330,12 +330,12 @@ def test_an_ask_for_every_document_of_a_kind_is_the_records_tool_s(records) -> N
     assert env["request_text"] == EVERY_KIND_ASK and env["matter_id"] == "900417"
 
 
-def test_the_lane_registry_and_action_class() -> None:
+def test_the_work_kind_registry_and_action_class() -> None:
     from tests.conftest import load_plugin
 
     plugin = load_plugin("hermes-smd-lanes")
     assert capabilities.JOB_LANES["records"] == "matter-records"
-    assert set(plugin.LANE_TOOLS["records"]) == {"records_job_submit"}
+    assert set(plugin.WORK_KIND_TOOLS["records"]) == {"records_job_submit"}
     assert classify_tool("records_job_submit").action_class is ActionClass.INTERNAL_WRITE
 
 

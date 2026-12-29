@@ -58,11 +58,11 @@ def _epoch(minutes_ago: float) -> float:
 class _Ledger:
     """An audit db with the real audit_log DDL, plus optional job tables."""
 
-    def __init__(self, path: Path, *, job_tables: bool = True) -> None:
+    def __init__(self, path: Path, *, task_tables: bool = True) -> None:
         self.path = path
         self.conn = sqlite3.connect(str(path))
         self.conn.execute(CREATE_TABLE_SQL)
-        if job_tables:
+        if task_tables:
             for table in ("demand_jobs", "drafting_jobs", "medchron_jobs"):
                 self.conn.execute(
                     f"CREATE TABLE {table} (id TEXT PRIMARY KEY, created_at TEXT, "
@@ -335,14 +335,14 @@ def test_a_hold_marks_the_alarm_held_but_a_hold_queued_for_release_does_not(ledg
     assert card["kind"] == "no_reply" and card["held"] is True
 
 
-def test_a_held_reply_with_no_job_is_carded_held(ledger) -> None:
+def test_a_held_reply_with_no_task_is_carded_held(ledger) -> None:
     ledger.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
     [card] = _decide(ledger, [_request(45)])
     assert card["kind"] == "no_reply" and card["held"] is True
     assert card["card_key"] == rc.card_key(VID, "no_reply")
 
 
-def test_a_held_reply_with_a_job_or_a_sent_reply_gets_no_no_reply_card(ledger) -> None:
+def test_a_held_reply_with_a_task_or_a_sent_reply_gets_no_no_reply_card(ledger) -> None:
     ledger.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
     ledger.job("drafting_jobs", "running", 10)
     assert "no_reply" not in _kinds(_decide(ledger, [_request(45)]))
@@ -352,7 +352,7 @@ def test_a_held_reply_with_a_job_or_a_sent_reply_gets_no_no_reply_card(ledger) -
     assert "no_reply" not in _kinds(_decide(other, [_request(45)]))
 
 
-def test_a_queued_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
+def test_a_queued_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
     ledger.job("demand_jobs", "running", 10)
     assert _decide(ledger, [_request(60)]) == []
     ledger.conn.execute(
@@ -367,14 +367,14 @@ def test_a_queued_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> Non
     assert "page 4" not in json.dumps(cards[0])  # free-text reason never leaves
 
 
-def test_medchron_job_joins_on_request_ref(ledger) -> None:
+def test_medchron_task_joins_on_request_ref(ledger) -> None:
     ledger.reply(50)
     ledger.job("medchron_jobs", "delivered", 3)
     kinds = _kinds(_decide(ledger, [_request(60)]))
     assert sorted(kinds) == ["job_done", "replied"]
 
 
-def test_a_drafting_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
+def test_a_drafting_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
     """FALSIFIER: drop "drafting" from JOB_LANES and a queued drafting job
     neither suppresses the no-reply alarm nor cards when it ends."""
     ledger.job("drafting_jobs", "running", 10)
@@ -402,7 +402,7 @@ def _litigation_table(ledger: _Ledger) -> None:
     ledger.conn.commit()
 
 
-def _litigation_job(ledger: _Ledger, state: str, minutes_ago: float, ref: str = IMID) -> None:
+def _litigation_task(ledger: _Ledger, state: str, minutes_ago: float, ref: str = IMID) -> None:
     ledger.conn.execute(
         "INSERT INTO litigation_jobs (id, created_at, updated_at, state, request_ref, reason) "
         "VALUES (?,?,?,?,?,?)",
@@ -411,11 +411,11 @@ def _litigation_job(ledger: _Ledger, state: str, minutes_ago: float, ref: str = 
     ledger.conn.commit()
 
 
-def test_a_litigation_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
+def test_a_litigation_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
     """FALSIFIER: drop "litigation" from JOB_LANES and a queued status job
     neither suppresses the no-reply alarm nor cards when it ends."""
     _litigation_table(ledger)
-    _litigation_job(ledger, "running", 10)
+    _litigation_task(ledger, "running", 10)
     assert _decide(ledger, [_request(60)]) == []
     ledger.conn.execute("UPDATE litigation_jobs SET state='delivered', updated_at=?", (_ts(4),))
     ledger.conn.commit()
@@ -430,14 +430,14 @@ def test_a_litigation_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) ->
     assert cards[0]["matter"] is None
 
 
-def test_a_scheduled_litigation_job_cards_no_request(ledger) -> None:
+def test_a_scheduled_litigation_task_cards_no_request(ledger) -> None:
     """A scheduled run's ref is "scheduled:<date>", never a request's id."""
     _litigation_table(ledger)
-    _litigation_job(ledger, "delivered", 4, ref="scheduled:2026-10-07")
+    _litigation_task(ledger, "delivered", 4, ref="scheduled:2026-10-07")
     assert _kinds(_decide(ledger, [_request(60)])) == ["no_reply"]
 
 
-def test_a_records_job_suppresses_the_alarm_and_cards_with_its_matter(ledger) -> None:
+def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -> None:
     """ADR 0102 amendment 4. The records ledger keys its id as job_id and its
     matter as matter_id. FALSIFIER: drop "records" from JOB_LANES and a queued
     records job neither suppresses the no-reply alarm nor cards when it ends."""
@@ -540,9 +540,9 @@ def test_a_limit_hold_leaves_as_its_setting(ledger) -> None:
     }
 
 
-def test_a_seat_with_only_the_older_job_tables_still_decides(tmp_path) -> None:
+def test_a_seat_with_only_the_older_task_tables_still_decides(tmp_path) -> None:
     """A seat whose ledger predates the drafting lane has no drafting_jobs table."""
-    led = _Ledger(tmp_path / "audit.db", job_tables=False)
+    led = _Ledger(tmp_path / "audit.db", task_tables=False)
     for table in ("demand_jobs", "medchron_jobs"):
         led.conn.execute(
             f"CREATE TABLE {table} (id TEXT PRIMARY KEY, created_at TEXT, "
@@ -559,8 +559,8 @@ def test_late_reply_after_the_alarm_is_still_carded(ledger) -> None:
     assert _kinds(cards) == ["replied"] and cards[0]["minutes"] == 50
 
 
-def test_a_seat_without_job_tables_still_decides(tmp_path) -> None:
-    led = _Ledger(tmp_path / "audit.db", job_tables=False)
+def test_a_seat_without_task_tables_still_decides(tmp_path) -> None:
+    led = _Ledger(tmp_path / "audit.db", task_tables=False)
     assert _kinds(_decide(led, [_request(40)])) == ["no_reply"]
 
 
@@ -897,7 +897,7 @@ def _end(ledger: _Ledger, state: str, minutes_ago: float, attempt: int) -> None:
     ledger.conn.commit()
 
 
-def test_a_resumed_job_cards_its_new_ending(ledger) -> None:
+def test_a_resumed_task_cards_its_new_ending(ledger) -> None:
     """FALSIFIER: key job_done on the request alone (the old card_key(vid,
     "job_done")) and the resumed job's delivered ending is never carded: its
     first ending's key is already done."""
@@ -926,7 +926,7 @@ def test_a_same_state_note_does_not_card_one_ending_twice(ledger) -> None:
     assert _decide(ledger, [_request(60)], done={first[0]["card_key"]}) == []
 
 
-def test_a_job_that_fails_again_after_a_resume_cards_again(ledger) -> None:
+def test_a_task_that_fails_again_after_a_resume_cards_again(ledger) -> None:
     _attempt_column(ledger)
     ledger.job("demand_jobs", "failed", 30)
     first = _decide(ledger, [_request(60)])
@@ -973,9 +973,9 @@ def test_a_legacy_card_without_a_landing_time_covers_everything(ledger) -> None:
 
 def test_a_ledger_without_the_attempt_column_reads_as_attempt_one(ledger) -> None:
     ledger.job("medchron_jobs", "delivered", 3)
-    job_cards = [c for c in _decide(ledger, [_request(60)]) if c["kind"] == "job_done"]
-    assert len(job_cards) == 1
-    assert job_cards[0]["card_key"] == rc.job_done_key(VID, "delivered", 1)
+    task_cards = [c for c in _decide(ledger, [_request(60)]) if c["kind"] == "job_done"]
+    assert len(task_cards) == 1
+    assert task_cards[0]["card_key"] == rc.job_done_key(VID, "delivered", 1)
 
 
 def test_the_leg_sends_a_resumed_ending_once_after_a_legacy_card(ledger) -> None:
@@ -1005,7 +1005,7 @@ def test_the_leg_sends_a_resumed_ending_once_after_a_legacy_card(ledger) -> None
 # and SMD learned it an hour later from his forward to the Captain)
 # ---------------------------------------------------------------------------
 
-HELD_JOB = "01M5J9RGY9G9FFXYBZ3CH59XBY"
+HELD_TASK = "01M5J9RGY9G9FFXYBZ3CH59XBY"
 
 
 def _thread(minutes_ago: float, vid: str, imid: str | None, words: str | None, thread="conv-1"):
@@ -1024,7 +1024,7 @@ def _hold_medchron(ledger: _Ledger, minutes_ago: float) -> None:
         "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_number, "
         "request_ref, reason) VALUES (?,?,?,?,?,?,?)",
         (
-            HELD_JOB,
+            HELD_TASK,
             _ts(minutes_ago + 90),
             _ts(minutes_ago),
             "held",
@@ -1187,7 +1187,7 @@ def test_custody_nulls_the_requesters_opening_with_the_other_text(tmp_path) -> N
     assert rows["old"]["request_opening"] is None
 
 
-def test_a_follow_up_on_a_held_job_is_carded_at_once_with_the_persons_words(ledger) -> None:
+def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(ledger) -> None:
     # FALSIFIER: before 2026-10-22 the follow-up produced only a `replied` card
     # (the Operator's words), minutes after the Operator answered it; nothing
     # carried what the person said and nothing said the job was held.
@@ -1210,7 +1210,7 @@ def test_a_follow_up_on_a_held_job_is_carded_at_once_with_the_persons_words(ledg
         "lane": "medchron",
         "state": "held",
         "reason": "identity",
-        "id": HELD_JOB,
+        "id": HELD_TASK,
     }
     assert card["who"] == "paralegal@firm.example"
     # Once sent, never again; a third message is its own card.
@@ -1221,7 +1221,7 @@ def test_a_follow_up_on_a_held_job_is_carded_at_once_with_the_persons_words(ledg
     assert [c["card_key"] for c in later] == [rc.card_key("graph-msg-3", "held_reply")]
 
 
-def test_the_message_that_queued_the_job_and_a_delivered_job_card_no_follow_up(ledger) -> None:
+def test_the_message_that_queued_the_task_and_a_delivered_task_card_no_follow_up(ledger) -> None:
     _hold_medchron(ledger, 30)
     first = _thread(120, VID, IMID, "Run it.")
     assert "held_reply" not in _kinds(_decide(ledger, [first]))  # the job's own ending cards it
@@ -1239,7 +1239,7 @@ def test_a_follow_up_with_no_thread_or_in_another_thread_is_not_a_held_reply(led
     assert "held_reply" not in _kinds(_decide(ledger, [first, stray, bare]))
 
 
-def test_a_held_follow_up_with_no_words_still_cards_and_an_unknown_job_id_is_none(ledger) -> None:
+def test_a_held_follow_up_with_no_words_still_cards_and_an_unknown_task_id_is_none(ledger) -> None:
     ledger.job("medchron_jobs", "held", 30, reason="identity: x")  # id "jheld", not a ULID
     first = _thread(120, VID, IMID, "Run it.")
     follow = _thread(10, "graph-msg-2", "<def@firm.example>", None)

@@ -17,14 +17,14 @@ from __future__ import annotations
 from typing import Any
 
 LANE_HELD_AUDIT_TYPE = "DRAFTING_TASK_KIND_HELD"
-LANE_HOLD_PREFIX = "lane_unproven: "
+WORK_KIND_HOLD_PREFIX = "lane_unproven: "
 
 
 def audit(verbs: Any, job_id: str, state: str, row: dict[str, Any], fields: dict[str, Any]) -> None:
     """One row when a same-state record carries the lane gate's note. The key
     names the kind of job only, never a matter or a word of the ask."""
     reason = str(fields.get("reason") or "")
-    if not reason.startswith(LANE_HOLD_PREFIX):
+    if not reason.startswith(WORK_KIND_HOLD_PREFIX):
         return
     held = {"job_id": job_id, "state": state, "document_class": row["document_class"], "reason": reason[:120]}
     verbs._audit(LANE_HELD_AUDIT_TYPE, held, None)

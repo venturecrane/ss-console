@@ -34,7 +34,7 @@ def _copy(dest: Path, *, reverse: bool = False) -> Path:
             out = dest / p.relative_to(REPO)
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p, out)
-    for rel in (*lf.SHARED_FILES, lf.LANE_TABLE):
+    for rel in (*lf.SHARED_FILES, lf.WORK_KIND_TABLE):
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / rel, dest / rel)
     return dest
@@ -62,7 +62,7 @@ def _table(tree: Path, reaches: dict[str, lf.Reach], units: dict[str, str]) -> s
 @pytest.mark.parametrize(
     "rel", ["drafting/outcome.py", "drafting/firm.py", "drafting/forms/disc001-rev-2024-01-01.json"]
 )
-def test_a_drafting_change_moves_drafting_and_only_the_lanes_that_run_it(base, tmp_path: Path, rel: str) -> None:
+def test_a_drafting_change_moves_drafting_and_only_the_work_kinds_that_run_it(base, tmp_path: Path, rel: str) -> None:
     """FALSIFIER: hash the whole package for every lane and a drafting fix keeps
     every running chronology from resuming; leave a reached module out and a
     chronology resumes on code it runs that changed."""
@@ -86,24 +86,24 @@ def test_a_drafting_fix_leaves_the_chronology_resumable(base, tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("rel", [f"{lf.PKG}/llm.py", f"{lf.PKG}/child.py", "operator/requirements/jobs.txt"])
-def test_a_shared_file_or_the_lock_moves_every_lane(base, tmp_path: Path, rel: str) -> None:
+def test_a_shared_file_or_the_lock_moves_every_work_kind(base, tmp_path: Path, rel: str) -> None:
     tree, before, reaches, units = base
     after = _mutated(tree, tmp_path, rel)
     assert all(before[lane] != after[lane] for lane in before), _table(tree, reaches, units)
 
 
-def test_the_connector_moves_every_lane(base, tmp_path: Path) -> None:
+def test_the_connector_moves_every_work_kind(base, tmp_path: Path) -> None:
     tree, before, _reaches, _units = base
     connector = next(p for p in lf.shipped_files(tree / "operator/connectors/smokeball") if p.suffix == ".py")
     after = _mutated(tree, tmp_path, connector.relative_to(tree).as_posix())
     assert all(before[lane] != after[lane] for lane in before)
 
 
-def test_a_lane_table_entry_moves_only_its_lane(base, tmp_path: Path) -> None:
+def test_a_work_kind_table_entry_moves_only_its_work_kind(base, tmp_path: Path) -> None:
     tree, before, _reaches, _units = base
     copy = tmp_path / "tree"
     shutil.copytree(tree, copy)
-    table = copy / lf.LANE_TABLE
+    table = copy / lf.WORK_KIND_TABLE
     text = table.read_text(encoding="utf-8")
     table.write_text(
         text.replace("    child_pid: litigation-child.pid\n", "    child_pid: litigation-child.pid\n    # x\n")
@@ -128,17 +128,17 @@ def test_the_written_map_is_never_hashed_into_itself(base, tmp_path: Path) -> No
     assert lf.compute(copy)[0] == before
 
 
-def test_the_keys_are_the_daemon_lane_names(base) -> None:
+def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
     """The seat's reader and the fleet look a lane up by its daemon ``LANE``."""
     tree, before, _reaches, _units = base
     index = lf.module_index(tree / lf.PKG)
     for lane in before:
-        source = index[lf.lane_root(lane, index)].read_text(encoding="utf-8")
+        source = index[lf.work_kind_root(lane, index)].read_text(encoding="utf-8")
         assert f'    LANE = "{lane}"' in source, lane
     assert {"medchron", "drafting", "litigation"} <= set(before)
 
 
-def test_every_lane_that_runs_a_child_has_a_fingerprint(base) -> None:
+def test_every_work_kind_that_runs_a_child_has_a_fingerprint(base) -> None:
     """The laptop's generated lane table is the independent source."""
     _tree, before, _reaches, _units = base
     assert set(before) == set(job_lanes.LANE_CHILD_PID)

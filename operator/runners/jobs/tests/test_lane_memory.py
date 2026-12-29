@@ -30,7 +30,7 @@ def test_authored_caps_become_bytes() -> None:
     assert authored_bytes(_doc({"medchron": 1024, "demand": 512})) == {"medchron": 1024 * MIB, "demand": 512 * MIB}
 
 
-def test_each_lane_is_optional() -> None:
+def test_each_work_kind_is_optional() -> None:
     assert authored_bytes(_doc({"demand": 512})) == {"demand": 512 * MIB}
 
 
@@ -53,7 +53,7 @@ def test_unauthored_or_invalid_means_the_code_default(doc: dict) -> None:
     assert env_words(doc) == []
 
 
-def test_demand_value_reaches_every_lane_that_can_create_the_shared_cgroup() -> None:
+def test_demand_value_reaches_every_work_kind_that_can_create_the_shared_cgroup() -> None:
     # Drafting, litigation and negotiation each create the demand cgroup at
     # THEIR OWN cap when they run before the demand lane; a demand-only export
     # would let a 1 GiB default land in a cgroup authored at 512 MiB.
@@ -87,7 +87,9 @@ def test_cli_prints_nothing_for_a_missing_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("lane_mod", [demand_lane, drafting_lane, litigation_lane, negotiation_lane])
-def test_built_lanes_carry_the_authored_caps(lane_mod: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_built_work_kinds_carry_the_authored_caps(
+    lane_mod: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     # What the entrypoint's `env NAME=BYTES ...` hands the daemon is what each
     # built lane holds as memory_max, the value _cgroup_preexec writes.
     for word in env_words(_doc({"medchron": 1024, "demand": 512})):

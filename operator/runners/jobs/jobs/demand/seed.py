@@ -58,11 +58,11 @@ DROP_PATHS = (
 REWRITE_SUFFIXES = (".json", ".jsonl")
 
 
-def seed(new_job: Path, old_job: Path) -> list[str]:
+def seed(new_task: Path, old_task: Path) -> list[str]:
     """Copy ``old_job/data`` into ``new_job/data`` minus what must be decided
     afresh. Returns the stage markers carried over (empty when nothing was
     seeded). Never overwrites a data dir that already has a state file."""
-    src, dst = old_job / "data", new_job / "data"
+    src, dst = old_task / "data", new_task / "data"
     if not (src / "state.json").is_file() or (dst / "state.json").is_file():
         return []
     dst.mkdir(parents=True, exist_ok=True)
@@ -74,7 +74,7 @@ def seed(new_job: Path, old_job: Path) -> list[str]:
             shutil.copytree(item, target, symlinks=True, dirs_exist_ok=True)
         else:
             shutil.copy2(item, target)
-    old, new = str(old_job), str(new_job)
+    old, new = str(old_task), str(new_task)
     for p in dst.rglob("*"):
         if p.is_file() and p.suffix in REWRITE_SUFFIXES:
             text = p.read_text(encoding="utf-8", errors="surrogateescape")

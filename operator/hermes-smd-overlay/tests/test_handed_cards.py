@@ -133,7 +133,7 @@ def _bound_reply(ledger, minutes_ago: float, vid: str = VID, now: datetime = NOW
     ledger.conn.commit()
 
 
-def test_a_job_request_handed_at_intake_is_carded_and_never_read_as_no_reply(ledger) -> None:
+def test_a_task_request_handed_at_intake_is_carded_and_never_read_as_no_reply(ledger) -> None:
     """FALSIFIER: drop ``handed_cards.cards`` from ``decide`` and nothing is carded (12-23, three requests)."""
     _row(ledger, claimed_ago=45)
     cards = _by_kind(_decide(ledger, [_request()]))
@@ -488,7 +488,7 @@ def test_the_seat_turn_bound_is_the_brokers() -> None:
     assert hc.SEAT_TURN_LIMIT == seat_note.TURN_LIMIT
 
 
-def test_an_ending_that_delivered_no_job_names_no_job_state(ledger) -> None:
+def test_an_ending_that_delivered_no_task_names_no_task_state(ledger) -> None:
     """Answered already, nothing asked, covered: the lane table must not count them as deliveries."""
     _row(ledger, opened_ago=50, closed_ago=10, closed_why="handover_already_answered")
     (card,) = _decide(ledger, [_request()], done={rc.card_key(VID, "handed")})

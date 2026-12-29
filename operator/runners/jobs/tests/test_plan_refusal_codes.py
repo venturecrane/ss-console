@@ -61,7 +61,7 @@ CASES = {"no_firm_domain": {"firm_domains": []}, "seed_unusable": {"seed_saved_b
 
 
 @pytest.mark.parametrize("code", list(CASES))
-def test_each_lane_refusal_reaches_the_ending_as_its_own_code(tmp_path, monkeypatch, capsys, code):
+def test_each_work_kind_refusal_reaches_the_ending_as_its_own_code(tmp_path, monkeypatch, capsys, code):
     """FALSIFIER: raise either of these as a bare ``Refused``: the code is ``unlabelled``, not its own."""
     seat = _seat(tmp_path, monkeypatch)
     job = seat.submit()
@@ -74,7 +74,7 @@ def test_each_lane_refusal_reaches_the_ending_as_its_own_code(tmp_path, monkeypa
     assert _ending(job, rc, line) == ({"ok": False, "error": f"refused:{code}"}, f"plan_refused:{code}")
 
 
-def test_every_code_of_the_lane_has_a_case():
+def test_every_code_of_the_work_kind_has_a_case():
     assert set(CASES) == plan_refusals.NEGOTIATION
 
 
@@ -172,7 +172,7 @@ def test_no_plan_read_module_raises_a_refusal_without_a_code():
     assert bad == []
 
 
-def test_every_literal_plan_refusal_code_in_the_jobs_tree_is_registered():
+def test_every_literal_plan_refusal_code_in_the_tasks_tree_is_registered():
     """Any lane's ``PlanRefused("<code>", ...)``, wherever it is raised (demand, negotiation's send path too)."""
     bad: list[str] = []
     for f in sorted(JOBS.rglob("*.py")):

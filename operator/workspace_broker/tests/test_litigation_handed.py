@@ -493,7 +493,7 @@ def test_a_list_the_ledger_refuses_beside_a_row_is_smds(handing) -> None:
     assert _told(db) == ["litigation work"] and len(lv.queued(queue)) == 1
 
 
-def test_a_handed_list_has_a_scope_no_other_job_can_match(handing) -> None:
+def test_a_handed_list_has_a_scope_no_other_task_can_match(handing) -> None:
     broker, db, _y, _q, _f, on = handing
     job = _list(db, _handed(broker, db, 1))
     _record(broker, job, stage="build")

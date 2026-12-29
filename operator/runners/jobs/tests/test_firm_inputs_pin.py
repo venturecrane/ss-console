@@ -22,7 +22,7 @@ from jobs.firm_inputs import pin, pin_env
 from jobs.litigation import firm as litigation_firm
 from jobs.medchron import config as medchron_config
 
-LANE_MODULES = {
+WORK_KIND_MODULES = {
     "demand": demand_firm,
     "drafting": drafting_firm,
     "litigation": litigation_firm,
@@ -45,15 +45,15 @@ def _swap(live: Path, target: Path) -> None:
     os.replace(tmp, live)
 
 
-@pytest.mark.parametrize("lane", sorted(LANE_MODULES))
-def test_each_lane_resolves_the_live_link_once(tmp_path: Path, lane: str) -> None:
+@pytest.mark.parametrize("lane", sorted(WORK_KIND_MODULES))
+def test_each_work_kind_resolves_the_live_link_once(tmp_path: Path, lane: str) -> None:
     live, a, b = _versions(tmp_path, lane)
-    root = LANE_MODULES[lane].resolve_dir(str(live))
+    root = WORK_KIND_MODULES[lane].resolve_dir(str(live))
     assert root == a.resolve()
     _swap(live, b)
     # The job that resolved before the swap still reads its own version.
     assert (root / "voice.md").read_text() == "old"
-    assert LANE_MODULES[lane].resolve_dir(str(live)) == b.resolve()
+    assert WORK_KIND_MODULES[lane].resolve_dir(str(live)) == b.resolve()
 
 
 def test_the_env_default_is_pinned_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

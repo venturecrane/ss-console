@@ -189,7 +189,7 @@ def _decide(db: Path, requests: list[dict], done=()) -> list[dict]:
         conn.close()
 
 
-def _job_done(cards: list[dict]) -> list[dict]:
+def _task_done(cards: list[dict]) -> list[dict]:
     return [c for c in cards if c["kind"] == "job_done"]
 
 
@@ -216,12 +216,12 @@ def _all_cases(tmp_path: Path) -> tuple[Path, list[dict]]:
     return db, [_request(n) for n, *_ in CASES]
 
 
-def test_each_job_done_card_names_its_lane_proof_key(tmp_path):
+def test_each_task_done_card_names_its_work_kind_proof_key(tmp_path):
     """FALSIFIER: on the code before this change the card's job has no
     ``kind`` key at all, and this fails at the first case (confirmed by
     restoring request_cards.py from origin/main and running it)."""
     db, requests = _all_cases(tmp_path)
-    cards = {c["card_key"]: c for c in _job_done(_decide(db, requests))}
+    cards = {c["card_key"]: c for c in _task_done(_decide(db, requests))}
     for n, lane, _values, envelope, kind in CASES:
         card = cards[rc.job_done_key(f"graph-msg-{n}", "delivered", 1)]
         assert card["job"]["lane"] == lane
@@ -309,19 +309,19 @@ def test_a_text_withholding_seat_keeps_the_kind(tmp_path):
     assert "kind" not in rc.TEXT_FIELDS
 
 
-def test_the_heartbeat_still_finds_each_jobs_request(tmp_path):
+def test_the_heartbeat_still_finds_each_tasks_request(tmp_path):
     """``heartbeat._request_by_job`` reads ``row[0]`` and ``row[-1]`` of
     ``_lane_rows``: the id stays the last column under the class read."""
     db, _requests = _all_cases(tmp_path)
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
-        found = hb._request_by_job(conn, {_ulid(n) for n, *_ in CASES})
+        found = hb._request_by_task(conn, {_ulid(n) for n, *_ in CASES})
     finally:
         conn.close()
     assert found == {_ulid(n): f"<req-{n}@firm.example>" for n, *_ in CASES}
 
 
-def test_a_seat_without_a_lane_table_reads_the_rest(tmp_path):
+def test_a_seat_without_a_work_kind_table_reads_the_rest(tmp_path):
     db = _seat(tmp_path, ledgers=(_M.drafting_ledger.DraftingLedger,))
     _insert(db, "drafting", 1, document_class="memo")
     [card] = _decide(db, [_request(1)])

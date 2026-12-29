@@ -112,7 +112,7 @@ def _deliver(d, *, update: bool = True) -> dict:
     return p
 
 
-def test_a_failed_job_becomes_delivered_with_the_record_the_next_update_reads(tmp_path):
+def test_a_failed_task_becomes_delivered_with_the_record_the_next_update_reads(tmp_path):
     d, broker = _seat(tmp_path)
     _deliver(d)
     assert [(s, sorted(f)) for _, s, f in broker.records] == [
@@ -174,7 +174,7 @@ def test_the_update_line_is_the_one_the_daemon_writes_for_an_update_envelope(tmp
     assert p["state"]["wake"]["task"].count(dbs.UPDATE_LINE) == 1
 
 
-def test_the_daemon_never_runs_the_job_after_it(tmp_path):
+def test_the_daemon_never_runs_the_task_after_it(tmp_path):
     """FALSIFIER: a non-terminal state here and the next tick would claim the
     job and pay for a run of a chronology already filed."""
     d, _ = _seat(tmp_path)
@@ -255,7 +255,7 @@ def test_a_consumed_delivered_wake_is_refused(tmp_path):
     assert broker.records == []
 
 
-def test_a_queued_job_is_refused(tmp_path):
+def test_a_queued_task_is_refused(tmp_path):
     d, broker = _seat(tmp_path)
     (d.queue / f"{JOB}.json").write_text("{}")
     with pytest.raises(dbs.Refused, match="still queued"):
@@ -369,7 +369,7 @@ ADDED = {
 DELIVERED_STATE = {"claimed": True, "state": "delivered", "finished_at": 1.0, "delivered_by": "workrunner"}
 
 
-def test_files_added_to_a_delivered_job_are_recorded_as_an_addition_to_its_delivery(tmp_path):
+def test_files_added_to_a_delivered_task_are_recorded_as_an_addition_to_its_delivery(tmp_path):
     d, broker = _seat(tmp_path, row_state="delivered", state=dict(DELIVERED_STATE))
     broker.rows[JOB]["folder_id"] = "folder-7"
     p = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
@@ -387,7 +387,7 @@ def test_files_added_to_a_delivered_job_are_recorded_as_an_addition_to_its_deliv
     assert p["email"] and "WILL" not in p["email"]
 
 
-def test_an_addition_needs_a_delivered_job_the_delivery_folder_and_who_filed_it(tmp_path):
+def test_an_addition_needs_a_delivered_task_the_delivery_folder_and_who_filed_it(tmp_path):
     d, _broker = _seat(tmp_path, row_state="failed")
     with pytest.raises(dbs.Refused, match="only to a delivered job"):
         dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")

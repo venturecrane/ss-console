@@ -34,7 +34,7 @@ def _medchron_codes() -> set[str]:
     return {rr.code_of(p) for p in verdict.PAGED_PREFIXES} - {"uncoded"}
 
 
-def _lane_codes() -> dict[str, set[str]]:
+def _work_kind_codes() -> dict[str, set[str]]:
     from jobs import limits, retention
     from jobs import run_record as rr
     from jobs.litigation import outcome as litigation_out
@@ -44,21 +44,23 @@ def _lane_codes() -> dict[str, set[str]]:
     shared |= {limits.ALLOWANCE_SETTING, limits.BUDGET_SETTING, limits.CAP_SETTING, "no_verdict", "rehearsal"}
     shared |= set(holds.PROOF_PREFIXES) | set(watch._REASON_CODES)
     return {
-        ms.ANY_LANE: shared,
+        ms.ANY_WORK_KIND: shared,
         "medchron": _medchron_codes(),
         "negotiation": {"inventory_unreadable"},
         "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
     }
 
 
-def test_no_lanes_ordinary_ending_is_a_new_cause(reg):
-    codes = _lane_codes()
-    missing = {lane: sorted(c for c in codes.get(lane, ()) if not reg.known(lane, c)) for lane in (*LANES, ms.ANY_LANE)}
+def test_no_work_kinds_ordinary_ending_is_a_new_cause(reg):
+    codes = _work_kind_codes()
+    missing = {
+        lane: sorted(c for c in codes.get(lane, ()) if not reg.known(lane, c)) for lane in (*LANES, ms.ANY_WORK_KIND)
+    }
     assert {lane: c for lane, c in missing.items() if c} == {}
-    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_LANE])
+    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_WORK_KIND])
 
 
-def test_the_reason_code_rule_is_the_lanes_own():
+def test_the_reason_code_rule_is_the_work_kinds_own():
     from jobs import run_record as rr
 
     reasons = ["update_held: x", "merge_lost_citation: a citation", "refused: list_matter: x", "proof run: review_held: y", "the runner exited 4 without a verdict",

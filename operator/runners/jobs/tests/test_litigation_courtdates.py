@@ -400,7 +400,7 @@ def test_the_band_check_can_fail(tmp_path: Path):
 
 # ---- the run: the calendar reaches the files, never the stored state ---------------------------
 def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(tmp_path: Path, pricing_path: Path):
-    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
     from openpyxl import load_workbook
 
     from jobs.litigation import calread, manifest
@@ -414,7 +414,7 @@ def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(
     ]  # fmt: skip
     today = dt.date(2026, 10, 7)
     r = LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

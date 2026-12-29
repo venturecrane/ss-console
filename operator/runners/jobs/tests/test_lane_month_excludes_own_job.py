@@ -171,7 +171,7 @@ def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int
 
 
 @pytest.mark.parametrize("lane_name", sorted(LANES))
-def test_a_resumed_job_is_metered_against_the_month_once(tmp_path, monkeypatch, lane_name):
+def test_a_resumed_task_is_metered_against_the_month_once(tmp_path, monkeypatch, lane_name):
     """MUTATION: drop the job id from the lane's month read and the resumed
     child is handed both jobs' spend, so month + own reads 1500 for a true 1000."""
     lane, verbs, submit = LANES[lane_name](tmp_path, monkeypatch)

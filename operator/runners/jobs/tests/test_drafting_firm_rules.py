@@ -63,7 +63,7 @@ def _install(spec_dir: Path, *texts: str) -> dict:
 
 
 # ---- parity: the seat's compiler and this lane hold one key set --------------------------
-def test_the_compilers_keys_are_the_lanes_keys():
+def test_the_compilers_keys_are_the_work_kinds_keys():
     assert LR.LAYOUT_KEYS == layout_keys.LAYOUT_KEYS
     assert set(LR.LAYOUT_KEYS) <= set(firm.LAYOUT_KEYS)
     assert tuple(LR.DOC_CLASSES) == firm.CLASSES
@@ -80,7 +80,7 @@ def test_the_compilers_keys_are_the_lanes_keys():
 
 @pytest.mark.parametrize("key", sorted(layout_keys.LAYOUT_KEYS))
 @pytest.mark.parametrize("value", [0, 1, 2, 3, 10, 11, 1.5, 6.0, 49.0, True, "left", "1F3864", "nothex", None])
-def test_the_compilers_validator_is_the_lanes(key, value):
+def test_the_compilers_validator_is_the_work_kinds(key, value):
     assert bool(LR.problems(key, value)) == bool(layout_keys.layout_problems({key: value}))
 
 
@@ -366,7 +366,7 @@ class _Run:
         self.st[k] = v
 
 
-def test_job_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_store):
+def test_task_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_store):
     _install(spec_store, "Three blank lines before the court name.")
     run = _Run(tmp_path)
     assert firm_rules.start(run) == {"front_court_gap_lines": 3}
@@ -383,7 +383,7 @@ def test_job_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_sto
     }
 
 
-def test_a_resumed_job_keeps_the_rules_it_started_with(tmp_path, spec_store):
+def test_a_resumed_task_keeps_the_rules_it_started_with(tmp_path, spec_store):
     _install(spec_store, "Three blank lines before the court name.")
     run = _Run(tmp_path)
     firm_rules.start(run)
@@ -495,7 +495,7 @@ class _Daemon:
         self.jd = jd
         self.alerts: list = []
 
-    def job_dir(self, _job_id):
+    def job_dir(self, _task_id):
         return self.jd
 
 
@@ -537,7 +537,7 @@ def test_the_proof_codes_are_the_brokers():
 
 
 # ---- pins on the volume --------------------------------------------------------------------
-def test_pins_survive_a_new_job_through_the_state_dir(tmp_path, spec_store, monkeypatch):
+def test_pins_survive_a_new_task_through_the_state_dir(tmp_path, spec_store, monkeypatch):
     monkeypatch.setenv(firm_rules.PINS_ENV, str(tmp_path / "pins"))
     (tmp_path / "pins").mkdir()
     _install(spec_store, "Leave extra space between the court name and the caption.")

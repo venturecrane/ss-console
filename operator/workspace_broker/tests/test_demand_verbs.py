@@ -144,7 +144,7 @@ def test_a_non_admin_requester_refuses(seat) -> None:
     assert out["accepted"] is False and "Named Administrators" in out["reason"]
 
 
-def test_a_second_job_on_the_same_matter_refuses(seat) -> None:
+def test_a_second_task_on_the_same_matter_refuses(seat) -> None:
     broker, *_ = seat
     first = submit(broker)
     out = submit(broker, request_ref="<another@mail.firm.example>")
@@ -216,7 +216,7 @@ def test_record_moves_the_row_and_pins_the_audit_type(seat) -> None:
         call(broker, "demand_job_record", uid=0, job_id=job, state="running", fields={})
 
 
-def test_allowance_reports_cents_used_without_the_excluded_job(seat) -> None:
+def test_allowance_reports_cents_used_without_the_excluded_task(seat) -> None:
     broker, *_ = seat
     a = submit(broker)["job_id"]
     b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["job_id"]
@@ -227,7 +227,7 @@ def test_allowance_reports_cents_used_without_the_excluded_job(seat) -> None:
     assert call(broker, "demand_allowance", uid=0, exclude_job_id=b)["cents_used"] == 300
 
 
-def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
+def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     broker, _db, _y, queue = seat
     job = submit(broker)["job_id"]
     with pytest.raises(ValueError):
@@ -242,7 +242,7 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
     assert audit_types(_db)[-1] == "DEMAND_TASK_RESUME_REQUESTED"
 
 
-def test_the_runners_check_excludes_its_own_job(seat) -> None:
+def test_the_runners_check_excludes_its_own_task(seat) -> None:
     """FALSIFIER: drop exclude from the count and remaining reads 0 for the
     job holding the cycle's last slot, which then fails before paying."""
     broker, _db, yaml_path, _q = seat
@@ -253,7 +253,7 @@ def test_the_runners_check_excludes_its_own_job(seat) -> None:
     assert call(broker, "demand_allowance", uid=0, exclude_job_id=job)["remaining"] == 1
 
 
-def test_a_new_request_after_a_held_job_is_accepted(seat) -> None:
+def test_a_new_request_after_a_held_task_is_accepted(seat) -> None:
     broker, *_ = seat
     job = submit(broker)["job_id"]
     call(broker, "demand_job_record", uid=0, job_id=job, state="held", fields={"reason": "premise"})

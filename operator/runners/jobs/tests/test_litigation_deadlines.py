@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import JOB, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_job
+from litigation_testkit import JOB, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_task
 from jobs.litigation.deadlines import book, run as run_mod
 from jobs.litigation.deadlines.pull import in_scope, read_matter
-from jobs.litigation import job as job_mod
+from jobs.litigation import job as task_mod
 from jobs.skill_load import load_line
 
 TODAY = dt.date(2026, 3, 10)
@@ -108,17 +108,17 @@ class Seat(LitSeat):
         self.client = Client(world)
 
 
-def deadline_job(tmp_path: Path, **over: Any) -> Path:
+def deadline_task(tmp_path: Path, **over: Any) -> Path:
     fields = {"report": "deadlines", "workbooks": ["deadlines", "statute"], "folder_name": "Deadlines",
               "request_text": "Please send me the deadlines report and statute report.",
               "scope": {"attorney_staff_ids": [STAFF_A, STAFF_B]}}  # fmt: skip
     fields.update(over)
-    return make_job(tmp_path / "job", **fields)
+    return make_task(tmp_path / "job", **fields)
 
 
 def make_run(tmp_path: Path, world: dict[str, Any] | None = None, **over: Any) -> tuple[run_mod.DeadlinesRun, Seat]:
     seat = Seat(world or WORLD)
-    jd = deadline_job(tmp_path, **over)
+    jd = deadline_task(tmp_path, **over)
     r = run_mod.DeadlinesRun(
         jd, inputs_dir=str(make_inputs(tmp_path / "inputs")), seat_factory=lambda: seat, log=lambda m: None,
         today=lambda: TODAY, readback_pause=0.0,
@@ -130,17 +130,17 @@ def make_run(tmp_path: Path, world: dict[str, Any] | None = None, **over: Any) -
 
 
 def test_a_status_envelope_is_unchanged_and_a_deadlines_one_names_its_workbooks(tmp_path: Path) -> None:
-    assert job_mod.load(make_job(tmp_path / "a")).report == "status"
-    j = job_mod.load(deadline_job(tmp_path, workbooks=["statute"]))
+    assert task_mod.load(make_task(tmp_path / "a")).report == "status"
+    j = task_mod.load(deadline_task(tmp_path, workbooks=["statute"]))
     assert (j.report, j.workbooks) == ("deadlines", ("statute",))
-    with pytest.raises(job_mod.LitigationJobError):
-        job_mod.load(deadline_job(tmp_path / "b", workbooks=[]))
-    with pytest.raises(job_mod.LitigationJobError):
-        job_mod.load(make_job(tmp_path / "c", workbooks=["deadlines"]))
+    with pytest.raises(task_mod.LitigationTaskError):
+        task_mod.load(deadline_task(tmp_path / "b", workbooks=[]))
+    with pytest.raises(task_mod.LitigationTaskError):
+        task_mod.load(make_task(tmp_path / "c", workbooks=["deadlines"]))
 
 
 def test_scope_takes_attorneys_paralegals_or_both(tmp_path: Path) -> None:
-    j = job_mod.load(deadline_job(tmp_path, scope={"attorney_staff_ids": [STAFF_A], "paralegal_staff_ids": [PARA]}))
+    j = task_mod.load(deadline_task(tmp_path, scope={"attorney_staff_ids": [STAFF_A], "paralegal_staff_ids": [PARA]}))
     rows = {m: WORLD[m][0] for m in WORLD}
     assert [m for m, r in rows.items() if in_scope(r, j)] == [M1]
 
@@ -226,7 +226,7 @@ def test_the_review_holds_a_workbook_whose_bytes_disagree_with_the_build(tmp_pat
 # ---- the job ------------------------------------------------------------------------
 
 
-def test_the_job_files_both_workbooks_reads_them_back_and_costs_nothing(tmp_path: Path) -> None:
+def test_the_task_files_both_workbooks_reads_them_back_and_costs_nothing(tmp_path: Path) -> None:
     r, seat = make_run(tmp_path)
     v = r.run()
     assert v.verdict == "delivered" and v.cents == 0
@@ -309,14 +309,14 @@ print(json.dumps(v))
 """
 
 
-def test_the_deadlines_report_is_its_own_lane_key() -> None:
+def test_the_deadlines_report_is_its_own_work_kind_key() -> None:
     from jobs.lane_proof import lane_key
 
     assert lane_key("litigation", {"report": "deadlines"}) == "litigation-status.deadlines"
     assert lane_key("litigation", {}) == "litigation-status"
 
 
-def _deadlines_lane(tmp_path: Path, script: str) -> Any:
+def _deadlines_work_kind(tmp_path: Path, script: str) -> Any:
     from test_litigation_lane import _lane, _submit
 
     lane, client = _lane(tmp_path, script=script)
@@ -325,7 +325,7 @@ def _deadlines_lane(tmp_path: Path, script: str) -> Any:
 
 
 def test_the_deadlines_wake_carries_counts_and_the_composed_file_names_only(tmp_path: Path) -> None:
-    lane, client = _deadlines_lane(tmp_path, DEADLINES_RUNNER)
+    lane, client = _deadlines_work_kind(tmp_path, DEADLINES_RUNNER)
     assert lane.tick() == "delivered"
     assert client.records[-1][2]["counts"] == {"matters_read": 601, "litigation": 176, "dates_next_14": 42}
     task = lane._daemon_state(JOB)["wake"]["task"]
@@ -343,7 +343,7 @@ def test_the_deadlines_wake_carries_counts_and_the_composed_file_names_only(tmp_
 
 
 def test_a_file_name_the_code_did_not_compose_never_reaches_the_wake(tmp_path: Path) -> None:
-    lane, _client = _deadlines_lane(tmp_path, DEADLINES_RUNNER.replace("Statute report 10-15-26", "Gamma v Delta"))
+    lane, _client = _deadlines_work_kind(tmp_path, DEADLINES_RUNNER.replace("Statute report 10-15-26", "Gamma v Delta"))
     lane.tick()
     task = lane._daemon_state(JOB)["wake"]["task"]
     assert "Gamma" not in task

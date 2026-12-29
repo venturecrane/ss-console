@@ -148,7 +148,7 @@ def _patch(sub: str) -> None:
 
         run.LitigationRun = run_class("litigation", lambda jd: _one_object("litigation", matters_total=9))
     elif sub == "library-setup":
-        from jobs.library_setup import job as setup_job
+        from jobs.library_setup import job as setup_task
 
         def run_dir(jd: Path, inputs_dir: Any = None) -> dict[str, Any]:
             _before(Path(jd), "drafting")
@@ -159,15 +159,15 @@ def _patch(sub: str) -> None:
                 return {"outcome": "held", "hold": "no_candidates", "reason": "no_candidates: nothing to set up from"}
             raise RuntimeError("a stage failed")
 
-        setup_job.run_dir = run_dir
+        setup_task.run_dir = run_dir
 
 
 def main() -> int:
     argv = sys.argv[1:]
     _patch(argv[0] if argv else "")
-    from jobs.__main__ import main as jobs_main
+    from jobs.__main__ import main as tasks_main
 
-    return int(jobs_main(argv))
+    return int(tasks_main(argv))
 
 
 if __name__ == "__main__":

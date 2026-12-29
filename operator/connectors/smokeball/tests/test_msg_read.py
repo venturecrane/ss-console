@@ -143,7 +143,7 @@ def test_an_email_the_library_cannot_open_is_refused_by_name(monkeypatch) -> Non
     assert "library error text" not in str(err.value)
 
 
-def test_open_msg_reads_the_fields_the_job_lanes_use() -> None:
+def test_open_msg_reads_the_fields_the_task_work_kinds_use() -> None:
     m = open_msg(EMAIL)
     assert (m.subject, m.sender, m.to, m.cc) == (
         "Invented: the follow-up visit",

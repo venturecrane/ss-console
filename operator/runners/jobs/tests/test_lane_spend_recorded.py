@@ -100,7 +100,7 @@ LANES = {
 
 
 @pytest.mark.parametrize("lane_name", sorted(LANES))
-def test_a_job_without_usage_or_verdict_still_records_nothing_spent(tmp_path, monkeypatch, lane_name):
+def test_a_task_without_usage_or_verdict_still_records_nothing_spent(tmp_path, monkeypatch, lane_name):
     """The rule never invents spend: no usage rows, no verdict, 0 (or no figure)."""
     lane, cents = LANES[lane_name](tmp_path, monkeypatch)
     _script(lane, "import sys\nsys.exit(1)\n")

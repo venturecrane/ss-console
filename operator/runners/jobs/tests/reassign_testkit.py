@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from litigation_testkit import make_inputs, make_job
+from litigation_testkit import make_inputs, make_task
 from jobs.litigation.reassign import run as run_mod
 
 PAT = "aaaaaaaa-0000-4000-8000-000000000001"  # from, enabled
@@ -204,7 +204,7 @@ SPEC = {
 }
 
 
-def job_run(job_dir: Path, inputs: Path, vendor: Vendor) -> run_mod.ReassignRun:
+def task_run(job_dir: Path, inputs: Path, vendor: Vendor) -> run_mod.ReassignRun:
     return run_mod.ReassignRun(
         job_dir, inputs_dir=str(inputs), seat_factory=lambda: Seat(vendor), log=lambda m: None,
         poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
@@ -213,9 +213,9 @@ def job_run(job_dir: Path, inputs: Path, vendor: Vendor) -> run_mod.ReassignRun:
 
 def make_first(tmp_path: Path, vendor: Vendor, **spec: Any) -> run_mod.ReassignRun:
     """The job a request queues: it makes the list and writes nothing."""
-    jd = make_job(tmp_path / "first", report="reassign", reassign={**SPEC, **spec}, scope={"all": True},
+    jd = make_task(tmp_path / "first", report="reassign", reassign={**SPEC, **spec}, scope={"all": True},
                   request_text="update all cases assigned to Pat Example or Wendy to Dana Newhire")  # fmt: skip
-    return job_run(jd, make_inputs(tmp_path / "inputs"), vendor)
+    return task_run(jd, make_inputs(tmp_path / "inputs"), vendor)
 
 
 def approved_of(plan: dict[str, Any]) -> dict[str, Any]:
@@ -226,9 +226,9 @@ def approved_of(plan: dict[str, Any]) -> dict[str, Any]:
 
 def make_second(tmp_path: Path, vendor: Vendor, plan: dict[str, Any], **spec: Any) -> run_mod.ReassignRun:
     """The job a yes to ``plan`` queues."""
-    jd = make_job(tmp_path / "job", report="reassign", scope={"all": True}, request_text="Yes, go ahead.",
+    jd = make_task(tmp_path / "job", report="reassign", scope={"all": True}, request_text="Yes, go ahead.",
                   reassign={**SPEC, **spec, "approved": approved_of(plan)})  # fmt: skip
-    return job_run(jd, tmp_path / "inputs", vendor)
+    return task_run(jd, tmp_path / "inputs", vendor)
 
 
 def make_run(tmp_path: Path, vendor: Vendor, **spec: Any) -> run_mod.ReassignRun:
@@ -239,7 +239,7 @@ def make_run(tmp_path: Path, vendor: Vendor, **spec: Any) -> run_mod.ReassignRun
 
 
 def again(tmp_path: Path, r: run_mod.ReassignRun, vendor: Vendor) -> run_mod.ReassignRun:
-    return job_run(r.job.job_dir, tmp_path / "inputs", vendor)
+    return task_run(r.job.job_dir, tmp_path / "inputs", vendor)
 
 
 def verdict(r: run_mod.ReassignRun) -> dict[str, Any]:

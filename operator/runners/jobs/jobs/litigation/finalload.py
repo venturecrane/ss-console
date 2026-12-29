@@ -187,7 +187,7 @@ def _read_at(final_json: Path) -> str | None:
     return str(st.get("today")) if isinstance(st, dict) and st.get("today") else None
 
 
-def _job_id(final_json: Path) -> str:
+def _task_id(final_json: Path) -> str:
     jj = manifest._read(final_json.parent.parent / "job.json")
     return str(jj.get("job_id") or "") if isinstance(jj, dict) else ""
 
@@ -220,7 +220,7 @@ def load_final(
     src_at = read_at or _read_at(final_json)
     if not src_at or not gates.DATE.match(src_at):
         raise FinalShapeError("no read date: the job's data/state.json carries no 'today' (pass --read-at)")
-    job = job_id or _job_id(final_json) or "unknown"
+    job = job_id or _task_id(final_json) or "unknown"
     out: dict[str, Any] = {
         "loaded": 0,
         "unchanged": 0,

@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 from jobs.drafting import layout_precedence as LP, layout_props as P
-from test_drafting_brief_base import _job_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
+from test_drafting_brief_base import _task_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
 from test_drafting_firm_rules import LR
 from test_drafting_library_pick import _accept, _env, laid, spec  # noqa: F401 - fixtures used by name
 from test_library_edit import Daemon, _left, daemon, word_save  # noqa: F401 - the daemon fixture, used by name
@@ -86,7 +86,7 @@ def test_a_file_no_one_at_the_firm_edited_never_beats_a_rule_or_the_authored_lay
     assert got.winners["front_attorney_gap_lines"] == {"winner": "authored", "value": 2}
 
 
-def test_a_later_job_places_the_edit_by_the_rules_own_version_in_the_ledger():
+def test_a_later_task_places_the_edit_by_the_rules_own_version_in_the_ledger():
     chain = (("admin@firm.example", "2026-10-01T00:00:00Z"), (f"layout_rule:{RULE}", "2026-11-02T00:00:00Z"))
     got = LP.decide(_facts(before=None, chain=chain))
     assert got.winners["front_court_gap_lines"]["winner"] == "firm_edit" and len(got.replaced) == 1

@@ -178,7 +178,7 @@ def test_a_partial_read_gives_the_finder_no_count(tmp_path: Path) -> None:
     assert served_papers._pixel(str(word_form(tmp_path, drop="6.4")), None) is None
 
 
-def test_a_model_with_no_rate_holds_the_set_never_crashes_the_job(tmp_path: Path) -> None:
+def test_a_model_with_no_rate_holds_the_set_never_crashes_the_task(tmp_path: Path) -> None:
     from jobs.budget import BudgetError
     from jobs.drafting.outcome import DraftingFailed
 

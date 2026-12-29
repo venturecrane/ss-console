@@ -187,7 +187,7 @@ def test_contract_for_tries_the_marked_plan_first_and_a_styles_base_for_every_ki
 # ---- "set up the document library": one request, one list per kind ------------------------
 
 
-def test_the_document_library_is_one_job_one_listing_and_one_list_per_kind():
+def test_the_document_library_is_one_task_one_listing_and_one_list_per_kind():
     out, client = _run({"setup_kind": LIBRARY})
     assert out["outcome"] == "delivered" and out["setup_outcome"] == J.LIBRARY_LISTS
     by = {e["kind"]: e for e in out["kinds"]}
@@ -228,7 +228,7 @@ def test_a_ledger_the_seat_cannot_read_holds_rather_than_says_nothing_is_in_use(
     assert not [c for c in client.calls if c.startswith("download")]
 
 
-def test_off_the_library_job_records_the_same_facts_and_reads_only():
+def test_off_the_library_task_records_the_same_facts_and_reads_only():
     client = _firm()
     out = J.run(
         {"setup_kind": LIBRARY, "live": True}, client=client, switch=kit.switch("observe"), now=NOW, pieces=FIRM

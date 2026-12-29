@@ -150,7 +150,9 @@ def test_a_seat_with_no_customer_yaml_registers_nothing(monkeypatch, tmp_path) -
 # -- the send path ------------------------------------------------------------
 
 
-def test_create_sends_through_the_one_audited_sender_on_the_calendar_lane(cal, monkeypatch) -> None:
+def test_create_sends_through_the_one_audited_sender_on_the_calendar_work_kind(
+    cal, monkeypatch
+) -> None:
     plugin, sent = cal
     cf.telegram_dm(monkeypatch, cf.A_TG)
     out = _call(plugin, "calendar_invite_create", {**DATE_NIGHT, "attendees": ["p1"]})

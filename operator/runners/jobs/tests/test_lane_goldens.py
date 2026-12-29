@@ -93,7 +93,7 @@ def test_every_golden_has_a_case_and_an_allowed_list():
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
-def test_an_ordinary_job_records_what_the_golden_holds(tmp_path, monkeypatch, case):
+def test_an_ordinary_task_records_what_the_golden_holds(tmp_path, monkeypatch, case):
     """MUTATION: change what any lane records for an ordinary job and its case fails."""
     records, state = CASES[case](tmp_path, monkeypatch)
     got = _normal(tmp_path, {"records": records, "state": state})

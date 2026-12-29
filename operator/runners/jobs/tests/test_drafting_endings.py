@@ -71,7 +71,7 @@ def test_a_delivered_ending_says_its_line_with_the_item_filled():
     assert line.startswith("Response No. 7: left as drafted")
 
 
-def test_triage_falls_back_for_another_lane_or_an_unknown_code():
+def test_triage_falls_back_for_another_work_kind_or_an_unknown_code():
     assert triage.next_step("chronology", "rule_unmet") is None
     assert triage.next_step("drafting", "not_a_code") is None
     assert triage.next_step("drafting", None) is None

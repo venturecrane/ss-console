@@ -470,7 +470,7 @@ def _tenant(blob: bytes) -> kit.LibraryTenant:
     return kit.LibraryTenant({"f-1": (CLIENT_MATTER, "A brief", blob)})
 
 
-def test_live_the_chosen_document_is_made_filed_and_left_for_the_lane(firm_brief, seat):
+def test_live_the_chosen_document_is_made_filed_and_left_for_the_work_kind(firm_brief, seat):
     tenant = _tenant(firm_brief)
     v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=seat / "spec",
               pause=lambda _s: None)  # fmt: skip
@@ -648,7 +648,7 @@ def _long(blob: bytes) -> bytes:
     return buf.getvalue()
 
 
-def _memo_job(chosen: bytes, donors: list[tuple[str, bytes]]) -> dict:
+def _memo_task(chosen: bytes, donors: list[tuple[str, bytes]]) -> dict:
     job = _job(chosen, setup_kind="memo")
     job["choice"]["chart_donors"] = [
         {"file_id": fid, "matter_id": CLIENT_MATTER, "sha256": hashlib.sha256(b).hexdigest()} for fid, b in donors
@@ -670,7 +670,7 @@ def test_a_chartless_pick_takes_the_firms_best_chart_memos_charts_and_the_accept
             "d-2": (CLIENT_MATTER, "M2", donor),
         }
     )
-    v = A.run(_memo_job(chosen, [("d-1", stale), ("d-2", donor)]), seat, client=tenant, switch=kit.switch(), pieces=FIRM,
+    v = A.run(_memo_task(chosen, [("d-1", stale), ("d-2", donor)]), seat, client=tenant, switch=kit.switch(), pieces=FIRM,
               spec_dir=seat / "spec", pause=lambda _s: None)  # fmt: skip
     assert v["outcome"] == "filed", v
     assert v["chart_source"] == {"from": "firm_memo", "file_id": "d-2", "sha256": hashlib.sha256(donor).hexdigest()}
@@ -683,7 +683,7 @@ def test_a_chartless_pick_takes_the_firms_best_chart_memos_charts_and_the_accept
 def test_with_no_chart_memo_at_the_firm_the_pick_takes_its_body_look_and_says_so(seat):
     chosen = _long(_firm_memo(chart=False))
     tenant = kit.LibraryTenant({"f-1": (CLIENT_MATTER, "A memo", chosen)})
-    v = A.run(_memo_job(chosen, []), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=seat / "spec",
+    v = A.run(_memo_task(chosen, []), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=seat / "spec",
               pause=lambda _s: None)  # fmt: skip
     assert v["outcome"] == "filed" and v["chart_source"] == {"from": "body_look", "file_id": "", "sha256": ""}
     made = (seat / "data" / A.MADE_NAME).read_bytes()
@@ -694,7 +694,7 @@ def test_with_no_chart_memo_at_the_firm_the_pick_takes_its_body_look_and_says_so
 def test_a_chart_pick_records_no_chart_source_and_is_made_as_before(seat):
     chosen, donor = _long(_firm_memo()), _long(_firm_memo(split_headings=False))
     tenant = kit.LibraryTenant({"f-1": (CLIENT_MATTER, "A memo", chosen), "d-1": (CLIENT_MATTER, "M", donor)})
-    v = A.run(_memo_job(chosen, [("d-1", donor)]), seat, client=tenant, switch=kit.switch(), pieces=FIRM,
+    v = A.run(_memo_task(chosen, [("d-1", donor)]), seat, client=tenant, switch=kit.switch(), pieces=FIRM,
               spec_dir=seat / "spec", pause=lambda _s: None)  # fmt: skip
     assert v["outcome"] == "filed" and v["chart_source"] is None
     assert (seat / "data" / A.MADE_NAME).read_bytes() == M.make("memo", chosen, _src(chosen), FIRM).data

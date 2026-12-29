@@ -114,7 +114,7 @@ class TurnSources:
             return ("cron", "")
         return None
 
-    def kind_of_job(self, job_id: str) -> str:
+    def kind_of_task(self, job_id: str) -> str:
         """The kind a noted wake gave ``job_id``, or ""."""
         with self._lock:
             for kind, jid in self._handoff.values():

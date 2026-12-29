@@ -97,7 +97,7 @@ def _build(seat, tmp_path, monkeypatch, pricing_path, past: Path | None) -> tupl
     return broker, owed, block, home, code, line
 
 
-def test_the_jobs_own_list_is_built_judged_and_marked_only_once_it_is_saved(
+def test_the_tasks_own_list_is_built_judged_and_marked_only_once_it_is_saved(
     seat,
     tmp_path,
     monkeypatch,

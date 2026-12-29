@@ -75,7 +75,7 @@ _BUNDLE_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,31}\Z")
 _BUNDLE_VALUE = re.compile(r"\A(?:image|[0-9]{12}-[0-9a-f]{8})\Z")
 MAX_BUNDLES = 8
 #: Same env var the lanes read, so a seat that moves its run dir moves both.
-LANE_RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
+WORK_KIND_RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
 
 #: Every lane heartbeat file the jobs runners write (ss-console
 #: operator/runners/jobs/jobs/*_lane.py ``HEARTBEAT``), without ``.json``.
@@ -215,7 +215,7 @@ def _running(value: object) -> int | None:
     return _count(value)
 
 
-def _lane_counts(path: Path, now: float) -> LaneCounts:
+def _work_kind_counts(path: Path, now: float) -> LaneCounts:
     """One lane's counts; absent file = (0, 0, 0), stale or malformed = unknown."""
     try:
         st = path.stat()
@@ -257,13 +257,13 @@ def read_lane_counts(
     clock: Callable[[], float] = time.time,
 ) -> LaneCounts:
     """Sum running/queued/wakes_pending across every lane heartbeat file."""
-    root = Path(run_dir or os.environ.get(LANE_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
+    root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
     now = clock()
-    per_lane = [_lane_counts(root / f"{name}.json", now) for name in names]
+    per_work_kind = [_work_kind_counts(root / f"{name}.json", now) for name in names]
     return LaneCounts(
-        _sum(c.running for c in per_lane),
-        _sum(c.queued for c in per_lane),
-        _sum(c.wakes_pending for c in per_lane),
+        _sum(c.running for c in per_work_kind),
+        _sum(c.queued for c in per_work_kind),
+        _sum(c.wakes_pending for c in per_work_kind),
     )
 
 

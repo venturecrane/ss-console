@@ -64,7 +64,7 @@ def _alerts(client, code="job_stopped") -> list[dict]:
     return [r for r in client.requests if r["action"] == "delivery_proof_alert" and r["code"] == code]
 
 
-def test_a_failed_job_pages_smd_once_and_sends_nothing(tmp_path):
+def test_a_failed_task_pages_smd_once_and_sends_nothing(tmp_path):
     """Rule 1. FALSIFIER: on the parent commit ``job_note_send`` is asked and
     the page says the requester was sent its note."""
     lane, client = _lane(tmp_path)
@@ -79,7 +79,7 @@ def test_a_failed_job_pages_smd_once_and_sends_nothing(tmp_path):
     assert lane._daemon_state(JOB)["wake"]["pending"] is True
 
 
-def test_a_held_job_pages_smd_once_and_sends_nothing(tmp_path):
+def test_a_held_task_pages_smd_once_and_sends_nothing(tmp_path):
     lane, client = _lane(tmp_path)
     dl._submit(lane, client, JOB)
     (lane.jobs / JOB).mkdir(parents=True, exist_ok=True)
@@ -90,7 +90,7 @@ def test_a_held_job_pages_smd_once_and_sends_nothing(tmp_path):
     assert alert["detail"] == f"held (held): request_incomplete: a name; {job_notes.NOT_TOLD}"
 
 
-def test_a_delivered_job_is_not_paged_by_the_daemon(tmp_path):
+def test_a_delivered_task_is_not_paged_by_the_daemon(tmp_path):
     """Rule 2."""
     lane, client = _lane(tmp_path, script=dl.RUNNER)
     dl._submit(lane, client, JOB)
@@ -98,7 +98,7 @@ def test_a_delivered_job_is_not_paged_by_the_daemon(tmp_path):
     assert "job_note_send" not in _actions(client) and _alerts(client) == []
 
 
-def test_one_alert_per_job_state_and_a_new_state_pages_again(tmp_path):
+def test_one_alert_per_task_state_and_a_new_state_pages_again(tmp_path):
     """Rule 3: the alert is keyed on the reply key, not the attempt."""
     lane, client = _lane(tmp_path)
     dl._submit(lane, client, JOB)
@@ -134,7 +134,7 @@ def test_a_lost_wake_sends_a_delivered_reply_in_code_and_says_so(tmp_path):
     assert _alerts(client) == []
 
 
-def test_a_lost_wake_on_a_stopped_job_sends_nothing(tmp_path):
+def test_a_lost_wake_on_a_stopped_task_sends_nothing(tmp_path):
     """Rule 4, stopped. FALSIFIER: on the parent commit the broker is asked to
     send and the page says the requester was sent the reply."""
     lane, client = _lane(tmp_path)
@@ -147,7 +147,7 @@ def test_a_lost_wake_on_a_stopped_job_sends_nothing(tmp_path):
     assert lost["detail"].endswith("nobody was told")
 
 
-def test_other_lanes_are_not_paged(tmp_path):
+def test_other_work_kinds_are_not_paged(tmp_path):
     """Rule 6: only the code-sent lanes."""
     lane, client = _lane(tmp_path)
     lane.LANE = "demand"
@@ -170,7 +170,7 @@ def test_the_page_names_the_stop_class(row, cls):
 
 
 @pytest.mark.usefixtures("real_lane_gate")
-def test_a_job_waiting_on_its_lanes_proof_is_paged_once_and_told_nothing(tmp_path):
+def test_a_task_waiting_on_its_work_kinds_proof_is_paged_once_and_told_nothing(tmp_path):
     """Rule 5. FALSIFIER: on the parent commit the waiting job's requester is
     sent a "we are checking it" note (``job_note_send``)."""
     lane, client = _lane(tmp_path)

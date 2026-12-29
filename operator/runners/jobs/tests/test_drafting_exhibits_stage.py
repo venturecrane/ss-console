@@ -159,7 +159,7 @@ def test_example_6_an_exhibit_left_with_nothing_is_not_made(main):
     assert "E" not in {b["letter"] for b in rec["built"]} and rec["delivery"]["none"] == ["E"]
 
 
-def test_a_held_job_tells_the_firm_nothing(tmp_path):
+def test_a_held_task_tells_the_firm_nothing(tmp_path):
     m, run, rec = _stage(tmp_path, Doorway(fail={"look"}))
     assert rec is None and S.held(m.data)
     # Review r32 (2026-12-02): a hold is SMD's, in no new words to the firm.
@@ -355,7 +355,7 @@ def test_a_pdf_that_does_not_open_holds_before_anything_is_paid(tmp_path):
     assert rec is None and door.calls == []
 
 
-def test_a_page_still_needing_a_read_after_the_readings_holds_instead_of_failing_the_job(tmp_path, monkeypatch):
+def test_a_page_still_needing_a_read_after_the_readings_holds_instead_of_failing_the_task(tmp_path, monkeypatch):
     """Finding 5a: an exhibit left unbuilt for a page still needing a read was
     listed in the Index and failed the job at filing (``index_unpaired``).
     FALSIFIER: without the guard the stage builds the rest and returns a record."""
@@ -514,7 +514,7 @@ def test_code_certain_paperwork_does_not_count_toward_the_hold(main):
 # ---- release review 2026-12-02: the stage never takes the responses down, never spends past its price ----
 
 
-def test_a_job_priced_before_the_switch_turned_on_holds_and_makes_no_reading(tmp_path):
+def test_a_task_priced_before_the_switch_turned_on_holds_and_makes_no_reading(tmp_path):
     """Finding 6, and re-read round 3: a job in flight when the switch turns on
     had no price. It pays for nothing, and it HOLDS: with the firm's rule stop
     lifted, doing nothing sent the responses out with no exhibits and no page
@@ -537,7 +537,7 @@ def test_any_error_in_the_stage_holds_the_exhibits_by_its_class_name(tmp_path, m
     assert rec is None and S.held(m.data) == "exhibit_hold: the exhibit stage stopped on OSError"
 
 
-def test_readings_past_the_exhibits_price_run_on_under_the_jobs_own_cap(tmp_path):
+def test_readings_past_the_exhibits_price_run_on_under_the_tasks_own_cap(tmp_path):
     """Review r32 re-read (2026-12-02): the price is checked against the cap
     before the reads start; while they run, the job's spend cap is the only
     guard. Each call costs 1 USD and the exhibits were priced at 0.50, under a

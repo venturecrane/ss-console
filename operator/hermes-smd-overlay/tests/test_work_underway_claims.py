@@ -54,23 +54,23 @@ def test_true_or_unrelated_sentences_are_not_claims(text):
     assert work_claims.underway_claims(text) == []
 
 
-def test_a_claim_with_no_live_job_is_unsupported():
+def test_a_claim_with_no_live_task_is_unsupported():
     claim = work_claims.unsupported_claim(LIVE_CLAIM, lambda: [])
     assert claim and "being prepared" in claim
 
 
-def test_a_failed_job_does_not_back_the_claim():
+def test_a_failed_task_does_not_back_the_claim():
     live = work_claims.live_work([lambda: [_job("failed"), _job("delivered")]])
     assert work_claims.unsupported_claim(LIVE_CLAIM, lambda: live)
 
 
-def test_a_live_job_on_the_named_matter_backs_the_claim():
+def test_a_live_task_on_the_named_matter_backs_the_claim():
     for state in ("submitted", "running", "held"):
         live = work_claims.live_work([lambda s=state: [_job(s)]])
         assert work_claims.unsupported_claim(LIVE_CLAIM, lambda live=live: live) is None
 
 
-def test_a_live_job_on_another_matter_does_not_back_the_claim():
+def test_a_live_task_on_another_matter_does_not_back_the_claim():
     live = work_claims.live_work([lambda: [_job("running", matter="199001")]])
     assert work_claims.unsupported_claim(LIVE_CLAIM, lambda: live)
 
@@ -107,7 +107,7 @@ def _send(mod, body):
     )
 
 
-def test_the_live_ap_sentence_is_blocked_with_no_job_running(plugin, monkeypatch):
+def test_the_live_ap_sentence_is_blocked_with_no_task_running(plugin, monkeypatch):
     """Fails on the old code: nothing read the job store before a send."""
     monkeypatch.setattr(
         plugin,
@@ -119,7 +119,7 @@ def test_the_live_ap_sentence_is_blocked_with_no_job_running(plugin, monkeypatch
     assert "200045" in verdict["message"]
 
 
-def test_the_same_sentence_ships_while_the_job_runs(plugin, monkeypatch):
+def test_the_same_sentence_ships_while_the_task_runs(plugin, monkeypatch):
     monkeypatch.setattr(
         plugin,
         "_LIVE_WORK_READER",
@@ -128,7 +128,7 @@ def test_the_same_sentence_ships_while_the_job_runs(plugin, monkeypatch):
     assert _send(plugin, LIVE_CLAIM) is None
 
 
-def test_an_ordinary_reply_never_touches_the_job_store(plugin, monkeypatch):
+def test_an_ordinary_reply_never_touches_the_task_store(plugin, monkeypatch):
     def must_not_run():
         raise AssertionError("ledger read on a reply with no claim")
 

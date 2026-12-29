@@ -30,11 +30,11 @@ CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "seat-layout.yaml
 ROW = {"model": "claude-opus-5", "in": 1_000_000, "out": 0, "stage": "read"}
 
 
-def test_the_default_rate_card_is_the_one_the_jobs_bundle_ships():
-    assert budget.PRICING_DEFAULT == seat_layout.JOBS_PRICING
+def test_the_default_rate_card_is_the_one_the_tasks_bundle_ships():
+    assert budget.PRICING_DEFAULT == seat_layout.TASKS_PRICING
 
 
-def test_the_seat_probe_checks_the_rate_card_is_on_every_lane_seat():
+def test_the_seat_probe_checks_the_rate_card_is_on_every_work_kind_seat():
     entry = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["paths"]["jobs_pricing"]
     assert entry["expect"] == "present" and entry["kind"] == "file" and entry["when"] == "lanes"
     assert entry["env"] == [budget.PRICING_ENV]  # the daemon's env must name the same file
@@ -56,14 +56,14 @@ def test_a_card_that_will_not_load_is_named_not_dropped(tmp_path, monkeypatch):
     assert spend.priced_cents(_job(tmp_path / "b"), "drafting") is None
 
 
-def test_a_job_that_made_no_paid_call_spent_nothing_whatever_the_card(tmp_path, monkeypatch):
+def test_a_task_that_made_no_paid_call_spent_nothing_whatever_the_card(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
     jd = tmp_path / "jobs" / "01JOB"
     jd.mkdir(parents=True)
     assert spend.priced(jd, "drafting") == (0, None)
 
 
-def test_a_card_that_loads_prices_the_jobs_ledger(tmp_path, monkeypatch):
+def test_a_card_that_loads_prices_the_tasks_ledger(tmp_path, monkeypatch):
     card = tmp_path / "pricing.json"
     card.write_text(json.dumps(PRICING), encoding="utf-8")
     monkeypatch.setenv(budget.PRICING_ENV, str(card))
@@ -80,14 +80,14 @@ class _Lane:
         self.broker = self
         self.clock = lambda: 100.0
 
-    def job_dir(self, _job_id: str) -> Path:
+    def job_dir(self, _task_id: str) -> Path:
         return self.jd
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         self.records.append((job_id, state, fields))
         return {}
 
-    def _write_state(self, _job_id: str, **kw: Any) -> None:
+    def _write_state(self, _task_id: str, **kw: Any) -> None:
         self.state.update(kw)
 
 
@@ -122,8 +122,8 @@ def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
 
 def test_the_cli_prints_why_the_spend_is_unknown(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
-    jobs_name, _pid = stop.LANES["drafting"]
-    jd = tmp_path / "run" / jobs_name / "01JOB"
+    tasks_name, _pid = stop.LANES["drafting"]
+    jd = tmp_path / "run" / tasks_name / "01JOB"
     (jd / "data").mkdir(parents=True)
     (jd / "data" / spend.LEDGER_NAME).write_text(json.dumps(ROW) + "\n", encoding="utf-8")
     (jd / "daemon.json").write_text(json.dumps({"state": "running", "claimed": True, "attempts": 1}))

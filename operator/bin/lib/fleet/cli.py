@@ -352,7 +352,7 @@ def cmd_release_image(ctx: Ctx, a: argparse.Namespace) -> int:
     if a.no_ssh_fallback and not (a.verify == "selftest" and capable):
         raise Refusal("--no-ssh-fallback needs --verify selftest on an image that carries the self-test")
     plan = ImagePlan(
-        release, meta.get("hermes_sha"), a.force_mid_job, a.accept_lane_inputs, a.max_idle_wait, a.dry_run,
+        release, meta.get("hermes_sha"), a.force_mid_task, a.accept_work_kind_inputs, a.max_idle_wait, a.dry_run,
         verify=a.verify, selftest_capable=capable, ssh_fallback=not a.no_ssh_fallback, **aligned.plan_kw(),
     )  # fmt: skip
     return _run_waves(ctx, a, release, lambda seat, ring: roll.run(seat, ring, plan), holder)
@@ -364,7 +364,7 @@ def cmd_release_tick(ctx: Ctx, a: argparse.Namespace) -> int:
     ``latest`` steps the image, the skills and the jobs bundle, client rings
     before SMD's own last ring (artifact_tick.latest_tick has the order and why).
     """
-    if a.only or a.force_mid_job or a.accept_lane_inputs or a.parallel != 1 or a.no_bundle_align:
+    if a.only or a.force_mid_task or a.accept_work_kind_inputs or a.parallel != 1 or a.no_bundle_align:
         raise ValueError(
             "--tick takes none of --only, --force-mid-job, --accept-lane-inputs, --parallel, --no-bundle-align"
         )
@@ -503,7 +503,7 @@ def cmd_release_bundle(ctx: Ctx, a: argparse.Namespace) -> int:
     """
     if not a.only:
         raise Refusal("--bundle goes to one seat: give --only SLUG (the tick rolls bundles ring by ring)")
-    if a.parallel != 1 or a.force_mid_job or a.accept_lane_inputs:
+    if a.parallel != 1 or a.force_mid_task or a.accept_work_kind_inputs:
         raise ValueError("--bundle takes none of --parallel, --force-mid-job, --accept-lane-inputs")
     seat = ids.slug(a.only)
     rings = bundle_rings(ctx)

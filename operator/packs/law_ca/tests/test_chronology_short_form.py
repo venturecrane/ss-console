@@ -86,7 +86,7 @@ def test_a_base_missing_one_part_of_the_short_form_is_named(change, why: str) ->
     assert any(why in p for p in short_form.problems(_base(change(blocks)))), short_form.problems(_base(change(blocks)))
 
 
-def test_a_job_on_a_base_in_another_form_stops_before_anything_is_read(tmp_path: Path) -> None:
+def test_a_task_on_a_base_in_another_form_stops_before_anything_is_read(tmp_path: Path) -> None:
     """FALSIFIER: without the library step's check the job reads, pays and writes in the wrong form."""
     ctx = cs.Ctx(tmp_path, base=paper.docx([("title", "Medical Chronology"),
                                              ("table", [["Date", "Provider", "Narrative", "Source"], ["x"] * 4])]))  # fmt: skip

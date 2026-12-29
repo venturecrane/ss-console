@@ -2404,7 +2404,7 @@ def test_a_staged_script_whose_skill_or_file_is_gone_is_removed(tmp_path):
 
 
 @pytest.mark.parametrize("already_staged", [None, "print('old')\n", _CURRENT_PRE_RUN])
-def test_a_managed_jobs_script_is_staged_exactly_once(tmp_path, monkeypatch, already_staged):
+def test_a_managed_tasks_script_is_staged_exactly_once(tmp_path, monkeypatch, already_staged):
     """The boot refresh and the managed stager both copy only on a byte
     difference, so a scheduled skill's script is written once when it is
     missing or stale and not at all when it is current. Counted at the copy

@@ -234,7 +234,7 @@ def _run(job=None, mode="enforce", **kw):
     return out, client
 
 
-def test_live_the_job_names_the_candidates_in_its_band_by_file_id_date_and_matter():
+def test_live_the_task_names_the_candidates_in_its_band_by_file_id_date_and_matter():
     out, client = _run()
     assert out["outcome"] == "delivered" and out["setup_outcome"] == J.CANDIDATES
     # best first: the older file is signed by firm staff as well as saved by them
@@ -246,7 +246,7 @@ def test_live_the_job_names_the_candidates_in_its_band_by_file_id_date_and_matte
     assert "Memo" not in json.dumps(out) and "Analysis" not in json.dumps(out)
 
 
-def test_off_the_job_records_the_same_facts_as_observed_and_reads_only():
+def test_off_the_task_records_the_same_facts_as_observed_and_reads_only():
     out, client = _run(mode="observe")
     assert out["outcome"] == "observed" and out["live"] is False
     assert [c["file_id"] for c in out["candidates"]] == ["f-old", "f-new"]
@@ -424,10 +424,10 @@ def test_drafting_inputs_that_do_not_load_hold_the_named_attorney_for_smd():
     assert out["outcome"] == "held" and out["hold"] == R.ROSTER_INPUTS_MISSING
 
 
-def test_an_unknown_kind_or_an_unreadable_job_file_holds(tmp_path):
+def test_an_unknown_kind_or_an_unreadable_task_file_holds(tmp_path):
     out, _ = _run(job={"setup_kind": "letter"})
-    assert out["outcome"] == "held" and out["hold"] == J.BAD_JOB
-    assert J.run_dir(tmp_path)["hold"] == J.BAD_JOB
+    assert out["outcome"] == "held" and out["hold"] == J.BAD_TASK
+    assert J.run_dir(tmp_path)["hold"] == J.BAD_TASK
 
 
 # ---- the drafting lane's second kind of job --------------------------------------------
@@ -504,7 +504,7 @@ def _queue(lane: DraftingLane, broker: Broker, live: bool, job_id: str = "01SETU
     return job_id
 
 
-def test_dark_the_lane_records_observed_and_wakes_no_one(tmp_path):
+def test_dark_the_work_kind_records_observed_and_wakes_no_one(tmp_path):
     lane, broker = _lane(tmp_path, "observed")
     jid = _queue(lane, broker, live=False)
     assert lane.tick() == "observed"
@@ -516,7 +516,7 @@ def test_dark_the_lane_records_observed_and_wakes_no_one(tmp_path):
     assert not any(r["action"] == "drafting_allowance" for r in broker.requests)
 
 
-def test_live_the_lane_records_delivered_and_wakes_deliver_mode_with_ids_only(tmp_path):
+def test_live_the_work_kind_records_delivered_and_wakes_deliver_mode_with_ids_only(tmp_path):
     lane, broker = _lane(tmp_path, "delivered")
     jid = _queue(lane, broker, live=True)
     assert lane.tick() == "delivered"
@@ -535,7 +535,7 @@ def test_a_runner_with_no_verdict_is_failed_and_pages_smd(tmp_path, monkeypatch)
     assert told and "wake" not in lane._daemon_state(jid)
 
 
-def test_the_child_is_the_lanes_runner_with_library_setup_for_draft():
+def test_the_child_is_the_work_kinds_runner_with_library_setup_for_draft():
     assert child_cmd(["setpriv", "nice", "/bin/jobs", "draft"]) == ["setpriv", "nice", "/bin/jobs", "library-setup"]
     assert "Gamma" not in compose_wake("01X", {"setup_kind": "memo", "requester": "a@b.example"})
 

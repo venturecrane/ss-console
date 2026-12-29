@@ -30,11 +30,11 @@ from __future__ import annotations
 import test_drafting_lane as dl
 import test_litigation_lane as ll
 import test_litigation_stops as ls
-from litigation_testkit import JOB as LIT_JOB
+from litigation_testkit import JOB as LIT_TASK
 from jobs import job_lanes
 from jobs.proof import watch
 
-DRAFT_JOB = "01SILENTH0LD00000000000000"
+DRAFT_TASK = "01SILENTH0LD00000000000000"
 DRAFT_HELD = """
 import json
 print(json.dumps([{"unit": "drafting", "kind": "drafting", "outcome": "held", "stage": "review",
@@ -56,50 +56,50 @@ def _after_deadline(lane) -> None:
 
 def _drafting(tmp_path, script):
     lane, client = dl._lane(tmp_path, script=script)
-    dl._submit(lane, client, DRAFT_JOB)
+    dl._submit(lane, client, DRAFT_TASK)
     return lane, client
 
 
-def test_a_held_drafting_job_arms_no_watch_and_never_pages_reply_unproven(tmp_path):
+def test_a_held_drafting_task_arms_no_watch_and_never_pages_reply_unproven(tmp_path):
     """Rules 1 and 2. FALSIFIER: on the parent commit the watch is armed and
     ``reply_unproven`` pages after the deadline."""
     lane, client = _drafting(tmp_path, DRAFT_HELD)
     assert lane.tick() == "held"
-    assert lane._daemon_state(DRAFT_JOB)["wake"]["pending"] is True  # the hold's wake is unchanged
-    watch.arm_reply_watch(lane, DRAFT_JOB)
-    assert "reply_watch" not in lane._daemon_state(DRAFT_JOB)
+    assert lane._daemon_state(DRAFT_TASK)["wake"]["pending"] is True  # the hold's wake is unchanged
+    watch.arm_reply_watch(lane, DRAFT_TASK)
+    assert "reply_watch" not in lane._daemon_state(DRAFT_TASK)
     _after_deadline(lane)
     codes = _codes(client.requests)
     assert "reply_unproven" not in codes
     assert codes.count("job_stopped") == 1  # SMD still hears of the hold, once
 
 
-def test_a_held_litigation_job_arms_no_watch_and_never_pages_reply_unproven(tmp_path):
+def test_a_held_litigation_task_arms_no_watch_and_never_pages_reply_unproven(tmp_path):
     """Rules 1 and 2, the other silent kind. Its hold paged ``gate_held`` when
     it was recorded; that page is SMD's notice and stays."""
     lane, client = ls._lane(tmp_path, ll.HELD)
     ll._submit(lane, client)
     assert lane.tick() == "held"
-    watch.arm_reply_watch(lane, LIT_JOB)
-    assert "reply_watch" not in lane._daemon_state(LIT_JOB)
+    watch.arm_reply_watch(lane, LIT_TASK)
+    assert "reply_watch" not in lane._daemon_state(LIT_TASK)
     _after_deadline(lane)
     codes = _codes(client.requests)
     assert "reply_unproven" not in codes
     assert codes.count("gate_held") == 1
 
 
-def test_a_delivered_drafting_job_keeps_its_watch_and_pages_when_no_reply_follows(tmp_path):
+def test_a_delivered_drafting_task_keeps_its_watch_and_pages_when_no_reply_follows(tmp_path):
     """Rule 3."""
     lane, client = _drafting(tmp_path, dl.RUNNER)
     assert lane.tick() == "delivered"
-    watch.arm_reply_watch(lane, DRAFT_JOB)
-    w = lane._daemon_state(DRAFT_JOB)["reply_watch"]
+    watch.arm_reply_watch(lane, DRAFT_TASK)
+    w = lane._daemon_state(DRAFT_TASK)["reply_watch"]
     assert w["kind"] == "drafting_job" and w["state"] == "delivered"
     _after_deadline(lane)
     assert _codes(client.requests).count("reply_unproven") == 1
 
 
-def test_the_silent_kinds_are_the_generated_list_and_only_those_lanes_skip(tmp_path):
+def test_the_silent_kinds_are_the_generated_list_and_only_those_work_kinds_skip(tmp_path):
     """Rule 4 (the runner's half): the skip reads the generated constant, so a
     lane leaves the silence by one edit to operator/contracts/job-lanes.yaml."""
     assert set(job_lanes.SILENT_STOP_JOB_KINDS) == {"drafting_job", "litigation_job"}

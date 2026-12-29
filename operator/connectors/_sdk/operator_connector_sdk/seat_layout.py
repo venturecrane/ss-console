@@ -33,17 +33,17 @@ HERMES_ROOT = "/opt/hermes"
 HERMES_SHA = "/opt/hermes/HERMES_SHA"
 HERMES_VENV = "/opt/hermes/.venv"
 INSTALLS = "/opt/data/installs"
-JOBS_BIN = "/opt/jobs/.venv/bin/jobs"
-JOBS_BUNDLE = "/opt/jobs"
-JOBS_DATA = "/opt/data/jobs"
-JOBS_PAGE_INDEX = "/opt/data/jobs/page-index"
-JOBS_PRICING = "/opt/jobs/anthropic_pricing.json"
+TASKS_BIN = "/opt/jobs/.venv/bin/jobs"
+TASKS_BUNDLE = "/opt/jobs"
+TASKS_DATA = "/opt/data/jobs"
+TASKS_PAGE_INDEX = "/opt/data/jobs/page-index"
+TASKS_PRICING = "/opt/jobs/anthropic_pricing.json"
 JOBS_PYTHON = "/opt/jobs/.venv/bin/python"
 JOBS_QUEUE = "/run/smd-jobs/queue"
 JOBS_RUN = "/run/smd-jobs"
-JOBS_SPEND_WATCH = "/run/smd-jobs/spend-watch.json"
+TASKS_SPEND_WATCH = "/run/smd-jobs/spend-watch.json"
 JOBS_TEXTCACHE = "/run/smd-jobs/litigation/textcache"
-LANES_RUN = "/run/smd-lanes"
+WORK_KINDS_RUN = "/run/smd-lanes"
 LITIGATION_BROKER_FIRM_YAML = "/var/lib/smd-config/litigation-broker-firm.yaml"
 LITIGATION_INPUTS = "/var/lib/smd-config/litigation"
 LITIGATION_QUEUE = "/run/smd-jobs/litigation-queue"
@@ -87,17 +87,17 @@ PATHS: dict[str, str] = {
     "hermes_sha": HERMES_SHA,
     "hermes_venv": HERMES_VENV,
     "installs": INSTALLS,
-    "jobs_bin": JOBS_BIN,
-    "jobs_bundle": JOBS_BUNDLE,
-    "jobs_data": JOBS_DATA,
-    "jobs_page_index": JOBS_PAGE_INDEX,
-    "jobs_pricing": JOBS_PRICING,
+    "jobs_bin": TASKS_BIN,
+    "jobs_bundle": TASKS_BUNDLE,
+    "jobs_data": TASKS_DATA,
+    "jobs_page_index": TASKS_PAGE_INDEX,
+    "jobs_pricing": TASKS_PRICING,
     "jobs_python": JOBS_PYTHON,
     "jobs_queue": JOBS_QUEUE,
     "jobs_run": JOBS_RUN,
-    "jobs_spend_watch": JOBS_SPEND_WATCH,
+    "jobs_spend_watch": TASKS_SPEND_WATCH,
     "jobs_textcache": JOBS_TEXTCACHE,
-    "lanes_run": LANES_RUN,
+    "lanes_run": WORK_KINDS_RUN,
     "litigation_broker_firm_yaml": LITIGATION_BROKER_FIRM_YAML,
     "litigation_inputs": LITIGATION_INPUTS,
     "litigation_queue": LITIGATION_QUEUE,

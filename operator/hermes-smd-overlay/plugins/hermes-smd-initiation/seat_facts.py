@@ -239,7 +239,7 @@ def hermes_home() -> str:
     return os.environ.get("HERMES_HOME") or _DEFAULT_HERMES_HOME
 
 
-def _jobs_path(persona_slug: str, home: str | None = None) -> Path:
+def _tasks_path(persona_slug: str, home: str | None = None) -> Path:
     return Path(home or hermes_home()) / "profiles" / persona_slug / "cron" / "jobs.json"
 
 
@@ -260,7 +260,7 @@ def skill_roots(home: str | None = None) -> tuple[Path, ...]:
 # --------------------------------------------------------------------------- #
 
 
-def _read_jobs(path: Path) -> list[dict[str, Any]]:
+def _read_tasks(path: Path) -> list[dict[str, Any]]:
     """The live scheduler store, with run history dropped at the boundary.
 
     ``last_run_at`` / ``last_status`` / ``next_run_at`` are never copied into the
@@ -272,11 +272,11 @@ def _read_jobs(path: Path) -> list[dict[str, Any]]:
     string and ``schedule: {expr: ...}`` — because the store has carried both.
     """
     data = json.loads(path.read_text(encoding="utf-8"))
-    raw_jobs = data.get("jobs") if isinstance(data, dict) else data
-    if not isinstance(raw_jobs, list):
+    raw_tasks = data.get("jobs") if isinstance(data, dict) else data
+    if not isinstance(raw_tasks, list):
         raise ValueError("jobs.json carries no jobs list")
     out: list[dict[str, Any]] = []
-    for job in raw_jobs:
+    for job in raw_tasks:
         if not isinstance(job, dict):
             continue
         schedule = job.get("schedule")
@@ -631,12 +631,12 @@ def _routine_items(
     names_block = _raw_block(cfg, "routine_names")
     firm_names = names_block if isinstance(names_block, dict) else {}
 
-    jobs_by_skill: dict[str, dict[str, Any]] = {}
+    tasks_by_skill: dict[str, dict[str, Any]] = {}
     if jobs is not None:
         for job in jobs:
             skill = job.get("skill")
             if isinstance(skill, str):
-                jobs_by_skill.setdefault(skill, job)
+                tasks_by_skill.setdefault(skill, job)
 
     items: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -648,7 +648,7 @@ def _routine_items(
         seen.add(slug)
         initiation = entry.get("initiation")
         initiation = initiation if isinstance(initiation, dict) else {}
-        job = jobs_by_skill.get(slug)
+        job = tasks_by_skill.get(slug)
         authored_expr = authored_cron.get(slug)
         is_authored = slug in authored_cron
 
@@ -978,13 +978,13 @@ def build_facts(
 
     # routines + counts ------------------------------------------------------
     jobs: list[dict[str, Any]] | None = None
-    jobs_readable = False
+    tasks_readable = False
     if persona_slug:
-        path = _jobs_path(persona_slug, home)
+        path = _tasks_path(persona_slug, home)
         if path.is_file():
             try:
-                jobs = _read_jobs(path)
-                jobs_readable = True
+                jobs = _read_tasks(path)
+                tasks_readable = True
             except Exception as exc:  # noqa: BLE001
                 jobs = None
                 unreadable.append(
@@ -994,7 +994,7 @@ def build_facts(
             # No jobs file is a determinable fact (nothing materialized), not a
             # failed read — the same call ``config_snapshot.read_profiles`` makes.
             jobs = []
-            jobs_readable = True
+            tasks_readable = True
     else:
         unreadable.append(
             {"section": "scheduler", "reason": "persona slug unknown; scheduler not located"}
@@ -1015,7 +1015,7 @@ def build_facts(
                 1 for s in skills if isinstance(s, dict) and s.get("enabled") is not False
             ),
             "scheduled": len(cron),
-            "live_jobs": len(jobs) if jobs_readable and jobs is not None else None,
+            "live_jobs": len(jobs) if tasks_readable and jobs is not None else None,
         }
     except Exception as exc:  # noqa: BLE001
         facts["routines"] = _empty("routines")

@@ -80,7 +80,7 @@ _PROMISED = {
 }
 #: The ended job a ``drafting_addition`` item's detail names
 #: (``workspace_broker.smd_owed.owe_addition``: "...; job <id> had ended failed").
-_ENDED_JOB = re.compile(r"\bjob (\S+) had ended\b")
+_ENDED_TASK = re.compile(r"\bjob (\S+) had ended\b")
 
 _WHAT = {
     "drafting_waiting": (
@@ -319,7 +319,7 @@ def _line(
     promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
-    ended = _ENDED_JOB.search(detail)
+    ended = _ENDED_TASK.search(detail)
     fill = {
         "at": hhmm(ts),
         "detail": detail,

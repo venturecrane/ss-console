@@ -275,7 +275,7 @@ def test_a_malformed_origin_is_refused(tmp_path: Path) -> None:
 
 # -- fix 7: the hand-filing gate, in the broker, refusing on a failed read --------------
 
-HAND_JOB = "01HANDJOBAAAAAAAAAAAAAAAAA"
+HAND_TASK = "01HANDJOBAAAAAAAAAAAAAAAAA"
 
 
 def _drafting_columns(broker) -> None:
@@ -292,15 +292,15 @@ def _drafting_columns(broker) -> None:
         conn.close()
 
 
-def _stopped_job(broker, *, settled: bool = False, thread: str = "CONV-1") -> None:
-    nv._place(broker, "drafting", HAND_JOB, f"AAMkREQ{HAND_JOB}=", thread)
+def _stopped_task(broker, *, settled: bool = False, thread: str = "CONV-1") -> None:
+    nv._place(broker, "drafting", HAND_TASK, f"AAMkREQ{HAND_TASK}=", thread)
     _drafting_columns(broker)
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         conn.execute(
             "UPDATE drafting_jobs SET state='failed', reason='stopped_by_smd: by smd', created_at='2026-12-01' "
             "WHERE id=?",
-            (HAND_JOB,),
+            (HAND_TASK,),
         )
         conn.commit()
     finally:
@@ -310,33 +310,33 @@ def _stopped_job(broker, *, settled: bool = False, thread: str = "CONV-1") -> No
             {
                 "action_type": "HAND_FILING_NONE",
                 "actor": "workspace-broker",
-                "metadata": json.dumps({"lane": "drafting", "job_id": HAND_JOB}),
+                "metadata": json.dumps({"lane": "drafting", "job_id": HAND_TASK}),
             }
         )
 
 
-def test_a_note_in_a_stopped_jobs_thread_waits_for_its_hand_filing(tmp_path: Path) -> None:
+def test_a_note_in_a_stopped_tasks_thread_waits_for_its_hand_filing(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
-    _stopped_job(broker)
+    _stopped_task(broker)
     out = _send(broker)
     assert (out["outcome"], out["code"], out["job_id"]) == ("refused", "hand_filing_unrecorded", "")
-    assert HAND_JOB in out["why"] and nv._notes(broker) == [] and _posts(box) == []
+    assert HAND_TASK in out["why"] and nv._notes(broker) == [] and _posts(box) == []
 
 
-def test_a_settled_stopped_job_or_another_thread_holds_nothing(tmp_path: Path) -> None:
+def test_a_settled_stopped_task_or_another_thread_holds_nothing(tmp_path: Path) -> None:
     broker, _ = nv._seat(tmp_path)
-    _stopped_job(broker, settled=True)
+    _stopped_task(broker, settled=True)
     assert _send(broker)["outcome"] == "sent"
     (tmp_path / "b").mkdir()
     other, _ = nv._seat(tmp_path / "b")
-    _stopped_job(other, thread="CONV-OTHER")
+    _stopped_task(other, thread="CONV-OTHER")
     assert _send(other)["outcome"] == "sent"
 
 
-def test_a_mailbox_that_cannot_place_the_stopped_job_refuses_never_passes(tmp_path: Path) -> None:
+def test_a_mailbox_that_cannot_place_the_stopped_task_refuses_never_passes(tmp_path: Path) -> None:
     """FALSIFIER: the command's copy answered "nothing waits" on a failed read."""
     broker, box = nv._seat(tmp_path)
-    _stopped_job(broker)
+    _stopped_task(broker)
     confirm = _digest(broker)
     box.requests_fail = True
     out = _send(broker, confirm=confirm)
@@ -351,15 +351,15 @@ _NOT_A_REPLY_TARGET = {
 }
 
 
-def _odd_stopped_job(broker, box, thread: str, kind: str) -> None:
+def _odd_stopped_task(broker, box, thread: str, kind: str) -> None:
     """A stopped job in ``thread`` whose request email no reply could be bound to (``kind``)."""
-    _stopped_job(broker, thread=thread)
+    _stopped_task(broker, thread=thread)
     if kind == "disagreeing_copies":
         box.requests[-1]["internetMessageId"] = "<req-odd@firm.example>"
         box.requests.append({**box.requests[-1], "id": "AAMkCOPY=", "from": {"emailAddress": {"address": rb.ADMIN}}})
         conn = sqlite3.connect(broker.audit_db_path)
         try:
-            conn.execute("UPDATE drafting_jobs SET request_ref='<req-odd@firm.example>' WHERE id=?", (HAND_JOB,))
+            conn.execute("UPDATE drafting_jobs SET request_ref='<req-odd@firm.example>' WHERE id=?", (HAND_TASK,))
             conn.commit()
         finally:
             conn.close()
@@ -368,29 +368,29 @@ def _odd_stopped_job(broker, box, thread: str, kind: str) -> None:
 
 
 @pytest.mark.parametrize("kind", [*_NOT_A_REPLY_TARGET, "disagreeing_copies"])
-def test_a_stopped_job_in_another_thread_holds_nothing_however_odd_its_request(tmp_path: Path, kind: str) -> None:
+def test_a_stopped_task_in_another_thread_holds_nothing_however_odd_its_request(tmp_path: Path, kind: str) -> None:
     """FALSIFIER (review fix 2): read the stopped job's request as a reply target, and one job whose request
     has a replyTo elsewhere, was sent by this mailbox or has disagreeing Inbox copies refuses every reply
     note on the seat as hand_filing_unreadable until that unrelated job is settled."""
     broker, box = nv._seat(tmp_path)
-    _odd_stopped_job(broker, box, "CONV-OTHER", kind)
+    _odd_stopped_task(broker, box, "CONV-OTHER", kind)
     out = _send(broker)
     assert out["outcome"] == "sent", out
     assert len(_posts(box)) == 1
 
 
 @pytest.mark.parametrize("kind", [*_NOT_A_REPLY_TARGET, "disagreeing_copies"])
-def test_a_stopped_job_in_this_thread_holds_the_note_however_odd_its_request(tmp_path: Path, kind: str) -> None:
+def test_a_stopped_task_in_this_thread_holds_the_note_however_odd_its_request(tmp_path: Path, kind: str) -> None:
     """The thread is read without vetting, so an odd request in this thread still holds the note back."""
     broker, box = nv._seat(tmp_path)
-    _odd_stopped_job(broker, box, "CONV-1", kind)
+    _odd_stopped_task(broker, box, "CONV-1", kind)
     out = _send(broker)
     assert (out["outcome"], out["code"]) == ("refused", "hand_filing_unrecorded") and _posts(box) == []
 
 
-def test_a_stopped_job_whose_request_the_mailbox_does_not_hold_holds_nothing(tmp_path: Path) -> None:
+def test_a_stopped_task_whose_request_the_mailbox_does_not_hold_holds_nothing(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
-    _stopped_job(broker, thread="CONV-OTHER")
+    _stopped_task(broker, thread="CONV-OTHER")
     box.requests.clear()  # Graph answers 404
     assert _send(broker)["outcome"] == "sent"
 
@@ -406,9 +406,9 @@ def test_an_unreadable_audit_log_refuses_the_gate(tmp_path: Path) -> None:
 
 def test_the_preview_for_send_reports_the_wait_and_is_not_refused(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
-    _stopped_job(broker)
+    _stopped_task(broker)
     out = nv._call(broker, "note_preview", **_req(), send=True)
-    assert out["accepted"] is True and out["hand_filing"]["job_id"] == HAND_JOB
+    assert out["accepted"] is True and out["hand_filing"]["job_id"] == HAND_TASK
     box.requests_fail = True
     out = nv._call(broker, "note_preview", **_req(), send=True)
     assert out["accepted"] is True and "could not be checked" in out["hand_filing"]["unreadable"]
@@ -416,7 +416,7 @@ def test_the_preview_for_send_reports_the_wait_and_is_not_refused(tmp_path: Path
 
 def test_the_old_preview_is_unchanged_by_the_send_preview(tmp_path: Path) -> None:
     broker, _ = nv._seat(tmp_path)
-    _stopped_job(broker)
+    _stopped_task(broker)
     out = nv._call(broker, "note_preview", **_req())
     assert out["accepted"] is True and "hand_filing" not in out and "job_id" not in out
 

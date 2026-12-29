@@ -41,7 +41,7 @@ CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health
 #: The audit action_type prefix of each job lane, as the broker writes it
 #: (``operator/workspace_broker/<lane>_ledger.py`` AUDIT_TYPE); the
 #: ``audit_prefix`` column of operator/contracts/job-lanes.yaml.
-LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
+WORK_KIND_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
 #: Leading reason tokens a person writes when ending a job on purpose.
 #: ``stopped_by_smd`` is written only by SMD's stop command
 #: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
@@ -101,8 +101,8 @@ def load_config(path: Path = CONTRACT_PATH, seats: Optional[dict[str, dict[str, 
     lanes = {}
     for name, spec in raw["lanes"].items():
         lanes[name] = Lane(name, str(spec["label"]), int(spec["queue_minutes"]), int(spec["run_minutes"]))
-    if set(lanes) != set(LANE_PREFIXES.values()):
-        raise ValueError(f"{path}: lanes must be exactly {sorted(LANE_PREFIXES.values())}")
+    if set(lanes) != set(WORK_KIND_PREFIXES.values()):
+        raise ValueError(f"{path}: lanes must be exactly {sorted(WORK_KIND_PREFIXES.values())}")
     skip = ("lanes", "no_reply_minutes_by_purpose", "seat_purposes", "page_store_cold_jobs")
     keys = [k for k in Config.__dataclass_fields__ if k not in skip]
     by_purpose = {str(k): int(v) for k, v in (raw.get("no_reply_minutes_by_purpose") or {}).items()}
@@ -297,7 +297,7 @@ class Job:
     moved: Optional[datetime] = None
     #: The lane key the job's lane-gate note names (``lane_unproven: <key>``), a code key
     #: only: what ``work_health_revoked`` matches against the seat's revoked lanes.
-    lane_note: Optional[str] = None
+    work_kind_note: Optional[str] = None
     #: Who finished a job delivered after a hold or failure: "operator" when the
     #: finisher filed it (``finished_by`` on its DELIVERED row), else a person.
     finished_by: Optional[str] = None
@@ -342,11 +342,11 @@ def task_entry(row: dict) -> Optional[tuple[str, str]]:
     was written under, so both names are read and what comes back is always today's word
     (``job_lanes.current_action``): ``DEMAND_JOB_LANE_HELD`` is ("demand", "KIND_HELD")."""
     found = re.fullmatch(job_lanes.NEW_ACTION, job_lanes.current_action(str(row.get("action_type") or "")))
-    lane = LANE_PREFIXES.get(found.group(1)) if found else None
+    lane = WORK_KIND_PREFIXES.get(found.group(1)) if found else None
     return (lane, found.group(2)) if found and lane else None
 
 
-def jobs_from_rows(rows: list[dict]) -> list[Job]:
+def tasks_from_rows(rows: list[dict]) -> list[Job]:
     """Every job the window shows, keyed (lane, job_id), events in ledger order.
     A resume note (``*_TASK_RESUME_REQUESTED``) is not a state: it goes to
     ``resumes``, never ``events``."""
@@ -378,7 +378,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if state == "DELIVERED":  # every code it carries: an exhibit hold and a firm rule's defect both
             token = work_health_drafting.carried(lane, md.get("reason")) or token
         job.events.append((ts, state, token))
-        job.lane_note = work_health_revoked.note_key(md.get("reason")) or job.lane_note
+        job.work_kind_note = work_health_revoked.note_key(md.get("reason")) or job.work_kind_note
         if state == "DELIVERED":
             job.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:
@@ -402,13 +402,13 @@ def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> lis
     for ts, state, reason in job.events[:-1]:
         if state in ENDED_BAD:
             steps.append((ts, f"{ENDED_BAD[state]}{f' ({reason})' if reason else ''} {hhmm(ts)}"))
-        elif reason and reason.startswith("lane_unproven") and job.lane_note not in closed:
+        elif reason and reason.startswith("lane_unproven") and job.work_kind_note not in closed:
             steps.append((ts, f"held for SMD's lane proof {hhmm(ts)}"))
     steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in job.resumes]
     return [text for _ts, text in sorted(steps, key=lambda pair: pair[0])]
 
 
-def _job_name(job: Job, cfg: Config) -> str:
+def _task_name(job: Job, cfg: Config) -> str:
     label = cfg.lanes[job.lane].label
     where = f" on matter {job.matter}" if job.matter else ""
     origin = "scheduled " if job.scheduled else ""
@@ -500,17 +500,17 @@ def job_items(
 ) -> list[Item]:
     """``revoked``: the lane keys the seat's authored file revokes (a job waiting on one
     is the work runner's, ``work_health_revoked``); None reads them from this checkout."""
-    jobs = jobs_from_rows(rows)
-    closed_lanes = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
+    jobs = tasks_from_rows(rows)
+    closed_work_kinds = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
     for job in jobs:
         if closed and (seat, job.job_id) in closed:
             continue
         ts, state, reason = job.last
         lane = cfg.lanes[job.lane]
-        name = _job_name(job, cfg)
+        name = _task_name(job, cfg)
         lane_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
-        waiting = work_health_revoked.closed_wait(seat, job, name, lane_key, closed_lanes, now, item)
+        waiting = work_health_revoked.closed_wait(seat, job, name, lane_key, closed_work_kinds, now, item)
         if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
             out += waiting
             continue
@@ -559,7 +559,7 @@ def job_items(
                 continue
             out.append(_ended_item(seat, job, name))
         elif state == "DELIVERED":
-            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_lanes))
+            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_work_kinds))
                     if i is not None]  # fmt: skip
     return out
 

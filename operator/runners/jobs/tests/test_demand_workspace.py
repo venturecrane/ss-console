@@ -92,7 +92,7 @@ def test_the_workspaces_delivery_records_its_own_take_and_sets_its_envelope_asid
 
 
 @pytest.mark.parametrize("how", ["old_lane_running", "old_lane_failed", "old_lane_held"])
-def test_a_demand_the_old_lane_touched_is_never_taken_nor_recorded_by_the_workspace(seat, how: str) -> None:
+def test_a_demand_the_old_work_kind_touched_is_never_taken_nor_recorded_by_the_workspace(seat, how: str) -> None:
     """The hard rule: the workspace never claims or re-drives a demand the seat's own route ran, held or ended."""
     broker, _client, lane, _db, queue = seat
     jid = _waiting(seat)

@@ -45,15 +45,15 @@ from bin.lib.job_lanes import LANE_CHILD_PID, QUEUED_LANES
 from .runner import ToolingError
 
 REPO = Path(__file__).resolve().parents[4]
-DRAIN_LANES = REPO / "operator" / "fleet" / "drain-lanes.yaml"
+DRAIN_WORK_KINDS = REPO / "operator" / "fleet" / "drain-lanes.yaml"
 FINGERPRINT_RE = re.compile(r"^[0-9a-f]{8,128}$")
-PIDFILE_LANE = {pidfile: lane for lane, pidfile in LANE_CHILD_PID.items()}
+PIDFILE_WORK_KIND = {pidfile: lane for lane, pidfile in LANE_CHILD_PID.items()}
 # The chronology's heartbeat predates the lane prefix, as its child pid file does.
-HEARTBEAT_LANE = {"heartbeat.json": "medchron"}
+HEARTBEAT_WORK_KIND = {"heartbeat.json": "medchron"}
 HEARTBEAT_SUFFIX = "-heartbeat.json"
 
 
-def load_lanes(path: Path = DRAIN_LANES) -> frozenset[str]:
+def load_work_kinds(path: Path = DRAIN_WORK_KINDS) -> frozenset[str]:
     """The lanes a release may pause. A missing file pauses nothing; a bad one is a tooling error."""
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -99,14 +99,14 @@ def lead_with(detail: str, note: str) -> str:
     return f"{note}; {detail}"
 
 
-def lane_of_child(name: str) -> str | None:
-    return PIDFILE_LANE.get(str(name))
+def work_kind_of_child(name: str) -> str | None:
+    return PIDFILE_WORK_KIND.get(str(name))
 
 
-def lane_of_heartbeat(name: str) -> str | None:
+def work_kind_of_heartbeat(name: str) -> str | None:
     name = str(name)
-    if name in HEARTBEAT_LANE:
-        return HEARTBEAT_LANE[name]
+    if name in HEARTBEAT_WORK_KIND:
+        return HEARTBEAT_WORK_KIND[name]
     return name[: -len(HEARTBEAT_SUFFIX)] if name.endswith(HEARTBEAT_SUFFIX) else None
 
 
@@ -123,7 +123,7 @@ def _paused_entry(entry: Any) -> dict[str, str] | None:
     return out
 
 
-def paused_jobs(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[str]]:
+def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[str]]:
     """Every paused job the probe saw (deduplicated by job id), and entries it could not read.
 
     Read from each lane heartbeat's ``paused_for_release`` (the seat's only
@@ -149,7 +149,7 @@ def paused_jobs(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[st
 
 def paused_reasons(facts: Mapping[str, Any], target: Mapping[str, str] | None) -> list[str]:
     """Busy reasons for paused jobs: one whose lane code the target would change, or one unreadable."""
-    jobs, out = paused_jobs(facts)
+    jobs, out = paused_tasks(facts)
     for job in jobs:
         want = (target or {}).get(job["lane"])
         if want != job["fingerprint"]:
@@ -158,22 +158,24 @@ def paused_reasons(facts: Mapping[str, Any], target: Mapping[str, str] | None) -
     return out
 
 
-def _without_jobs(facts: Mapping[str, Any], lanes: set[str]) -> dict[str, Any]:
+def _without_tasks(facts: Mapping[str, Any], lanes: set[str]) -> dict[str, Any]:
     """``facts`` with the running jobs of ``lanes`` taken out (children and heartbeat ``running``)."""
     rest = copy.deepcopy(dict(facts))
     rest["children"] = [
-        c for c in rest.get("children") or [] if not (c.get("alive") and lane_of_child(c.get("file", "")) in lanes)
+        c for c in rest.get("children") or [] if not (c.get("alive") and work_kind_of_child(c.get("file", "")) in lanes)
     ]
     for lane in rest.get("lanes") or []:
-        if lane_of_heartbeat(lane.get("file", "")) in lanes:
+        if work_kind_of_heartbeat(lane.get("file", "")) in lanes:
             lane["running"] = None
     return rest
 
 
 def running_lanes(facts: Mapping[str, Any]) -> set[str | None]:
     """The lanes with a running job: a live child, or a heartbeat naming one (None: a file no lane owns)."""
-    out: set[str | None] = {lane_of_child(c.get("file", "")) for c in facts.get("children") or [] if c.get("alive")}
-    out |= {lane_of_heartbeat(h.get("file", "")) for h in facts.get("lanes") or [] if h.get("running")}
+    out: set[str | None] = {
+        work_kind_of_child(c.get("file", "")) for c in facts.get("children") or [] if c.get("alive")
+    }
+    out |= {work_kind_of_heartbeat(h.get("file", "")) for h in facts.get("lanes") or [] if h.get("running")}
     return out
 
 
@@ -193,6 +195,6 @@ def drain_for(
     if not lanes or not all(lane in allowed and (target or {}).get(lane) for lane in lanes):
         return {}
     named = {lane for lane in lanes if lane is not None}
-    if judge(_without_jobs(facts, named)).busy:
+    if judge(_without_tasks(facts, named)).busy:
         return {}
     return {lane: str((target or {})[lane]) for lane in sorted(named)}

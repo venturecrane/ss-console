@@ -212,7 +212,7 @@ print(json.dumps([{{"unit": "alpha", "outcome": "delivered", "reason": None, "st
 """
 
 
-def test_a_network_failure_requeues_the_job_once_and_it_is_never_marked_failed(tmp_path) -> None:
+def test_a_network_failure_requeues_the_task_once_and_it_is_never_marked_failed(tmp_path) -> None:
     d, broker = _daemon(tmp_path, _runner(1))
     _submit(d, broker, "01A")
     first = d.tick()

@@ -17,21 +17,21 @@ from shared import job_lanes as jl
 from tests.conftest import load_plugin
 
 
-def test_capabilities_names_every_lane_with_its_skill_in_declared_order() -> None:
+def test_capabilities_names_every_work_kind_with_its_skill_in_declared_order() -> None:
     # The order is the tool-registration order hermes-smd-lanes walks.
     assert list(capabilities.JOB_LANES.items()) == list(jl.LANE_SKILL.items())
 
 
-def test_every_lane_writes_a_delivery_proof_row() -> None:
-    assert heartbeat.DELIVERY_PROOF_LANES == frozenset(jl.JOB_LANES)
+def test_every_work_kind_writes_a_delivery_proof_row() -> None:
+    assert heartbeat.DELIVERY_PROOF_WORK_KINDS == frozenset(jl.JOB_LANES)
 
 
-def test_request_card_lanes() -> None:
+def test_request_card_work_kinds() -> None:
     assert set(request_cards.JOB_LANES) == set(jl.REQUEST_CARD_LANES)
     assert len(request_cards.JOB_LANES) == len(jl.REQUEST_CARD_LANES)
 
 
-def test_firm_input_lanes_the_heartbeat_reports() -> None:
+def test_firm_input_work_kinds_the_heartbeat_reports() -> None:
     assert set(fleet_facts.FIRM_INPUT_LANES) == set(jl.FIRM_INPUT_LANES) | set(jl.FIRM_INPUT_EXTRAS)
     assert len(fleet_facts.FIRM_INPUT_LANES) == len(jl.FIRM_INPUT_LANES) + len(jl.FIRM_INPUT_EXTRAS)
 
@@ -43,7 +43,7 @@ def test_wake_words_and_scheduled_kinds() -> None:
     assert words is not None and set(words.group(1).split("|")) == set(jl.WAKE_WORD_JOB_KIND)
 
 
-def test_the_firm_inputs_applier_lanes() -> None:
+def test_the_firm_inputs_applier_work_kinds() -> None:
     by_name = {lane.name: lane for lane in applier.LANES}
     assert set(by_name) == set(jl.FIRM_INPUT_LANES) | set(jl.FIRM_INPUT_EXTRAS)
     for name in jl.FIRM_INPUT_LANES:
@@ -55,6 +55,6 @@ def test_the_firm_inputs_applier_lanes() -> None:
         )
 
 
-def test_the_lanes_plugin_offers_tools_for_every_lane() -> None:
+def test_the_work_kinds_plugin_offers_tools_for_every_work_kind() -> None:
     plugin = load_plugin("hermes-smd-lanes")
-    assert list(plugin.LANE_TOOLS) == list(jl.JOB_LANES)
+    assert list(plugin.WORK_KIND_TOOLS) == list(jl.JOB_LANES)

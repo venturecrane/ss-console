@@ -14,7 +14,7 @@ from host_matrix_kit import Seat
 
 
 @dataclass(frozen=True)
-class LaneKit:
+class WorkKindKit:
     name: str
     #: The env the seat's entrypoint sets for this lane (beyond its queue).
     env: Callable[[Seat], dict[str, str]]
@@ -31,7 +31,7 @@ class LaneKit:
     verbs: str = ""
 
     @property
-    def queue_lane(self) -> str:
+    def queue_work_kind(self) -> str:
         """The queued lane whose queue this kit's jobs go to."""
         return "drafting" if self.name == "library_setup" else self.name
 
@@ -79,7 +79,7 @@ def remove(path: str | Path) -> None:
         p.unlink()
 
 
-def break_settings(kit: LaneKit) -> None:
+def break_settings(kit: WorkKindKit) -> None:
     for name in kit.settings_env:
         remove(os.environ[name])
 
@@ -100,10 +100,10 @@ def _submit_medchron(b: Any, seat: Seat) -> str:
 
 
 def _submit_demand(b: Any, seat: Seat) -> str:
-    from demand_testkit import job_doc
+    from demand_testkit import task_doc
 
     keep = ("matter", "file_to", "requested_by", "request_ref", "request_text", "deliverables")
-    return b.demand._db.submit({k: v for k, v in job_doc().items() if k in keep})
+    return b.demand._db.submit({k: v for k, v in task_doc().items() if k in keep})
 
 
 def _submit_drafting(b: Any, seat: Seat) -> str:
@@ -199,17 +199,17 @@ def _negotiation_mod() -> Any:
     return negotiation_lane
 
 
-KITS: dict[str, LaneKit] = {
-    "medchron": LaneKit("medchron", _medchron_env, _submit_medchron, ("MEDCHRON_FIRM_CONFIG",), None,
+KITS: dict[str, WorkKindKit] = {
+    "medchron": WorkKindKit("medchron", _medchron_env, _submit_medchron, ("MEDCHRON_FIRM_CONFIG",), None,
                         _medchron_mod, verbs="medchron"),
-    "demand": LaneKit("demand", _demand_env, _submit_demand, ("JOBS_DEMAND_INPUTS",), None,
+    "demand": WorkKindKit("demand", _demand_env, _submit_demand, ("JOBS_DEMAND_INPUTS",), None,
                       _demand_mod, "SMD_DEMAND_QUEUE_DIR", "demand"),
-    "drafting": LaneKit("drafting", _drafting_env, _submit_drafting, ("JOBS_DRAFTING_INPUTS",), "demand-child.pid",
+    "drafting": WorkKindKit("drafting", _drafting_env, _submit_drafting, ("JOBS_DRAFTING_INPUTS",), "demand-child.pid",
                         _drafting_mod, "SMD_DRAFTING_QUEUE_DIR", "drafting"),
-    "library_setup": LaneKit("library_setup", _drafting_env, _submit_library_setup, ("JOBS_DRAFTING_INPUTS",), None,
+    "library_setup": WorkKindKit("library_setup", _drafting_env, _submit_library_setup, ("JOBS_DRAFTING_INPUTS",), None,
                              _drafting_mod, "SMD_DRAFTING_QUEUE_DIR", "drafting"),
-    "litigation": LaneKit("litigation", _litigation_env, _submit_litigation, ("JOBS_LITIGATION_INPUTS",),
+    "litigation": WorkKindKit("litigation", _litigation_env, _submit_litigation, ("JOBS_LITIGATION_INPUTS",),
                           "demand-child.pid", _litigation_mod, "SMD_LITIGATION_QUEUE_DIR", "litigation"),
-    "negotiation": LaneKit("negotiation", _negotiation_env, _submit_negotiation, (), "demand-child.pid",
+    "negotiation": WorkKindKit("negotiation", _negotiation_env, _submit_negotiation, (), "demand-child.pid",
                            _negotiation_mod, "SMD_NEGOTIATION_QUEUE_DIR", "negotiation"),
 }  # fmt: skip

@@ -71,7 +71,7 @@ def _enabled() -> set[str]:
     return {k for ws in spaces.values() for k in (ws.get("workrunner") or {}).get("enabled_kinds") or []}
 
 
-def test_a_lane_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
+def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
     """The committed copy against the workspace's switched-on kinds, for every lane with a queue."""
     path = lane_takers_gen.OPERATOR / "ops-machine/finisher/candidates.py"
     kinds = lane_takers_gen._module("_candidates_under_test", path).LANE_KINDS
@@ -85,7 +85,7 @@ def test_a_lane_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_ta
     assert lane_takers.nothing_takes("document-drafter.a_class_added_later")
 
 
-def test_switching_a_kind_on_gives_its_lane_a_taker() -> None:
+def test_switching_a_kind_on_gives_its_work_kind_a_taker() -> None:
     """A kind of a lane's own and a drafting class, neither written anywhere in the generator."""
     lanes = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
     assert lane_takers_gen.workspace_keys({"some_kind", "new_paper"}, lanes) == (
@@ -127,7 +127,7 @@ def test_the_shell_output_sources_and_answers() -> None:
     assert out == ["matter-records", "demand drafting litigation", "none"]
 
 
-def _lanes_yaml(body: str) -> str:
+def _work_kinds_yaml(body: str) -> str:
     return f"lanes:\n  a:\n    skill: s-a\n  b:\n{body}firm_input_extras: []\n"
 
 
@@ -156,7 +156,7 @@ def _lanes_yaml(body: str) -> str:
 )
 def test_a_bad_declaration_is_refused(tmp_path: Path, body: str, why: str) -> None:
     bad = tmp_path / "job-lanes.yaml"
-    bad.write_text(_lanes_yaml(body), encoding="utf-8")
+    bad.write_text(_work_kinds_yaml(body), encoding="utf-8")
     with pytest.raises(ValueError, match=why):
         gen.load(bad)
 

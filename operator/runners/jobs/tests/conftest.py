@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 import yaml
 
-from jobs_testkit import FIRM_CONFIG, PRICING, job_yaml
+from jobs_testkit import FIRM_CONFIG, PRICING, task_yaml
 
 #: The matrix files whose cells run one per worker instead of one file per
 #: worker (spread-files.txt says why). Every other file keeps loadfile.
@@ -111,7 +111,7 @@ def data_root(tmp_path: Path) -> Path:
 def job_dir(tmp_path: Path, data_root: Path) -> Path:
     d = tmp_path / "job"
     d.mkdir()
-    (d / "job.yaml").write_text(job_yaml(data_root), encoding="utf-8")
+    (d / "job.yaml").write_text(task_yaml(data_root), encoding="utf-8")
     return d
 
 
@@ -190,7 +190,7 @@ def real_lane_gate() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _every_lane_proven(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+def _every_work_kind_proven(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     if "real_lane_gate" in request.fixturenames:
         return
     from jobs import lane_proof

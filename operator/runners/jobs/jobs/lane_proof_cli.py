@@ -50,7 +50,7 @@ QUEUES = dict(job_lanes.LANE_QUEUE_DIR)
 JOBS = dict(job_lanes.LANE_JOBS_DIR)
 
 
-def _lane_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str | None:
+def _work_kind_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str | None:
     """The lane holding the job: queued (waiting), or with ``finished`` a job
     dir that still keeps its envelope (a proactive proof of a real request)."""
     for lane, q in QUEUES.items():
@@ -80,7 +80,7 @@ def _status(run_dir: Path) -> int:
     print("Waiting on a proof:")
     held = lane_proof.holds(run_dir)
     for h in held:
-        queued = _lane_of(run_dir, str(h.get("job_id"))) is not None
+        queued = _work_kind_of(run_dir, str(h.get("job_id"))) is not None
         since = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(float(h.get("held_at") or 0)))
         print(f"  {h.get('job_id')} {h.get('key')} since {since}{'' if queued else ' (no longer queued)'}")
     if not held:
@@ -92,7 +92,7 @@ def _status(run_dir: Path) -> int:
 
 
 def _dry_run(run_dir: Path, job_id: str, wait: float) -> int:
-    lane = _lane_of(run_dir, job_id, finished=True)
+    lane = _work_kind_of(run_dir, job_id, finished=True)
     if lane is None:
         print(f"no envelope for {job_id}: not queued, not in a job dir (wiped at 72 h), not kept (lane-proof keep)")
         return 2

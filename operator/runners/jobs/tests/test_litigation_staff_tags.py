@@ -186,7 +186,7 @@ def test_without_the_tag_the_matter_is_not_in_scope(tmp_path):
     assert [m["id"] for m in json.loads((r.data / "inventory.json").read_text())["matters"]] == [M1]
 
 
-def test_a_matter_gone_since_the_list_is_counted_and_the_job_delivers(tmp_path):
+def test_a_matter_gone_since_the_list_is_counted_and_the_task_delivers(tmp_path):
     seat = _tag_only_seat()
     seat.tag_errors[M2] = [ApiError(404)]
     r = _run(tmp_path, seat, {"people": {"names": [], "requester": ME}})
@@ -196,7 +196,7 @@ def test_a_matter_gone_since_the_list_is_counted_and_the_job_delivers(tmp_path):
     assert inv["people_scope"] == {"roles_only": 1, "with_staff_tags": 1, "tags_not_found": 1}
 
 
-def test_a_tag_read_that_keeps_failing_holds_the_job_and_files_nothing(tmp_path, monkeypatch):
+def test_a_tag_read_that_keeps_failing_holds_the_task_and_files_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(arrivals, "TAG_BACKOFF_SECONDS", 0.0)
     seat = _tag_only_seat()
     seat.tag_errors[M2] = [ApiError(502)] * arrivals.TAG_ATTEMPTS

@@ -100,7 +100,7 @@ def audit_types(db: str) -> list[str]:
 
 
 @pytest.mark.parametrize("switch", ["", OFF])
-def test_dark_the_job_is_queued_to_count_and_the_turn_answers_as_today(seat, switch):
+def test_dark_the_task_is_queued_to_count_and_the_turn_answers_as_today(seat, switch):
     broker, db, yaml_path, queue = seat
     yaml_path.write_text(_yaml(switch=switch))
     out = submit(broker)
@@ -181,7 +181,7 @@ def _ran(broker, state="delivered", report=REPORT, **over):
     return jid
 
 
-def test_the_lane_reads_and_records_a_setup_job_through_the_drafting_verbs(seat):
+def test_the_work_kind_reads_and_records_a_setup_task_through_the_drafting_verbs(seat):
     broker, *_ = seat
     jid = _ran(broker, state="observed")
     job = call(broker, "drafting_job_status", job_id=jid)["job"]
@@ -218,7 +218,7 @@ def test_a_held_setup_is_smds_and_silent(seat):
     assert stop_note.held_silent("drafting_job", row)
 
 
-def test_a_drafting_jobs_id_still_reads_the_drafting_row(seat, tmp_path):
+def test_a_drafting_tasks_id_still_reads_the_drafting_row(seat, tmp_path):
     broker, db, _y, queue = seat
     both = DraftingOrSetup(DraftingLedger(db, queue), SetupLedger(db, queue))
     assert both.read("01ZZZZZZZZZZZZZZZZZZZZZZZZ") is None

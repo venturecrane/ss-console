@@ -39,7 +39,7 @@ def _record(v, job_id, state, **fields):
 
 
 # ---- duplicate by person ------------------------------------------------------------
-def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_live_job(verbs):
+def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_live_task(verbs):
     v, _, _ = verbs
     first = _submit(v)["job_id"]
     _record(v, first, "running")
@@ -74,7 +74,7 @@ def test_the_same_surname_with_another_birth_date_is_another_person(verbs):
     assert _submit(v, units=[{"client_name": "Delta Example", "surname": "Example", "dob": "07/08/2001"}])["accepted"]
 
 
-def test_the_same_person_on_another_matter_or_after_the_job_ended_is_accepted(verbs):
+def test_the_same_person_on_another_matter_or_after_the_task_ended_is_accepted(verbs):
     v, _, _ = verbs
     first = _submit(v)["job_id"]
     assert _submit(v, matter=OTHER_MATTER)["accepted"]
@@ -144,7 +144,7 @@ def test_a_stage_note_never_moves_a_held_row_back_to_running(verbs):
     assert row["state"] == "held" and row["stage"] == "compose" and row["expected_finish"] is None
 
 
-def test_twins_are_refused_and_the_refusal_never_claims_the_job_is_the_requesters_client(verbs):
+def test_twins_are_refused_and_the_refusal_never_claims_the_task_is_the_requesters_client(verbs):
     """The match is surname and birth date, so twins match. The refusal says
     a chronology for a client with that surname and birth date is in flight
     and names whom the job was submitted for, never that it is this client's."""
@@ -261,7 +261,7 @@ def test_two_clients_one_live_names_the_live_one_and_leaves_the_other_to_submit(
     assert _submit(v, units=[BETA])["accepted"], "the uncovered client is accepted on its own"
 
 
-def test_two_clients_both_live_is_refused_naming_both_jobs(verbs):
+def test_two_clients_both_live_is_refused_naming_both_tasks(verbs):
     v, _, _ = verbs
     a = _submit(v, units=[ALPHA])["job_id"]
     b = _submit(v, units=[BETA])["job_id"]

@@ -224,7 +224,7 @@ def _notify(rows: list[dict] | None = None) -> dict:
 
 
 @pytest.mark.parametrize("how", ["failed", "stopped"])
-def test_an_ended_job_with_two_hand_filed_files_becomes_delivered(seat, how):
+def test_an_ended_task_with_two_hand_filed_files_becomes_delivered(seat, how):
     broker, client, lane, _db, _q = seat
     jid = _ended(seat, how)
     dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))
@@ -256,7 +256,7 @@ def _audits(db: str, kind: str) -> int:
         conn.close()
 
 
-def test_a_held_job_is_refused_until_withdrawn_and_no_failed_row_is_written(seat):
+def test_a_held_task_is_refused_until_withdrawn_and_no_failed_row_is_written(seat):
     """FALSIFIER for item 2: walking held -> failed wrote DRAFTING_TASK_FAILED,
     which the firm's portal reads as "Could not finish drafting a document"."""
     broker, _client, lane, db, _q = seat
@@ -306,7 +306,7 @@ def test_a_run_cut_short_after_the_row_moved_is_finished_by_a_re_run(seat, monke
         dbs.plan(lane, jid, other, quiet=False)  # and never a delivered row with other files
 
 
-def test_another_live_job_for_the_same_request_is_refused_before_any_write(seat):
+def test_another_live_task_for_the_same_request_is_refused_before_any_write(seat):
     """FALSIFIER for item 3: the ledger's unique (request_ref, class) index
     refused the failed -> running move after the proof had landed."""
     broker, client, lane, db, _q = seat
@@ -405,7 +405,7 @@ def test_a_second_run_is_refused_and_writes_nothing_twice(seat):
     assert proofs == 1 and _wakes(lane) == [jid]
 
 
-def test_a_running_job_is_refused(seat):
+def test_a_running_task_is_refused(seat):
     broker, _client, lane, _db, _q = seat
     jid = _ended(seat, "running")
     with pytest.raises(dbs.Refused, match="is running"):
@@ -413,7 +413,7 @@ def test_a_running_job_is_refused(seat):
     assert _row(broker, jid)["state"] == "running"
 
 
-def test_a_queued_job_is_refused(seat):
+def test_a_queued_task_is_refused(seat):
     _broker, _client, lane, _db, _q = seat
     jid = _ended(seat, "failed")
     (lane.queue / f"{jid}.json").write_text("{}")
@@ -563,7 +563,7 @@ def test_the_default_records_the_delivery_with_no_wake(seat):
     assert wake["pending"] is False and wake["quiet"] == dbs.QUIET
 
 
-def test_a_planned_jobs_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):
+def test_a_planned_tasks_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):
     """The work runner's planned discovery set carries who its sets cover in the record (records_contract.order
     ``reply_lines``); the reply says them from the row. FALSIFIER: record any line, and free words reach the firm."""
     broker, _client, lane, _db, _q = seat
@@ -734,14 +734,14 @@ def test_the_wake_says_a_rules_check_ran_only_when_the_record_says_so(seat):
     assert "Firm rules check: run." in _task(lane, jid)
 
 
-def test_a_lane_delivery_wake_carries_no_hand_lines(seat):
+def test_a_work_kind_delivery_wake_carries_no_hand_lines(seat):
     _broker, _client, lane, _db, _q = seat
     jid = _ended(seat, "stopped")
     task = lane._compose_wake(jid, "delivered", {"cents": 1, "folder_id": "f", "files": []})
     assert "Delivered by" not in task and "Firm rules check" not in task
 
 
-def test_a_court_form_alone_is_recorded_as_the_jobs_document_under_its_own_role(seat):
+def test_a_court_form_alone_is_recorded_as_the_tasks_document_under_its_own_role(seat):
     """Form interrogatories only (2026-12-13): the work runner files the filled court form (role ``form``) and its
     note, and no Word draft. The record takes the form as the job's document, under its own role, so a change
     request never hands it to the Word lane as a set. FALSIFIER: drop "form" from ROLES or DOCUMENT_ROLES and

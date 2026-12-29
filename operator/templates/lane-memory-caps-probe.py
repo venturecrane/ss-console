@@ -37,7 +37,7 @@ from pathlib import Path
 import yaml
 
 GATEWAY_RESERVE_MIB = 512
-LANES_SHARING_DEMAND = ("demand", "drafting", "litigation")
+WORK_KINDS_SHARING_DEMAND = ("demand", "drafting", "litigation")
 
 
 def _root() -> str:
@@ -68,10 +68,10 @@ def runners_words() -> Callable[[dict], dict]:
     return canonical
 
 
-def runnable_lanes(cfg: Path) -> dict[str, bool]:
+def runnable_work_kinds(cfg: Path) -> dict[str, bool]:
     return {
         "medchron": (cfg / "medchron-firm.yaml").is_file(),
-        "demand": any((cfg / lane / f"{lane}-firm.yaml").is_file() for lane in LANES_SHARING_DEMAND),
+        "demand": any((cfg / lane / f"{lane}-firm.yaml").is_file() for lane in WORK_KINDS_SHARING_DEMAND),
     }
 
 
@@ -104,7 +104,7 @@ def main() -> int:
     if mb <= 0:
         print("machine.memory_mb is not authored", file=sys.stderr)
         return 1
-    caps = counted_caps(default_caps(doc), runnable_lanes(cfg), Path(f"{root}/sys/fs/cgroup"))
+    caps = counted_caps(default_caps(doc), runnable_work_kinds(cfg), Path(f"{root}/sys/fs/cgroup"))
     budget = (mb - GATEWAY_RESERVE_MIB) * 1024 * 1024
     total = sum(caps.values())
     if total > budget:

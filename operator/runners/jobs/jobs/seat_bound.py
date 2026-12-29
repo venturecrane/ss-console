@@ -108,17 +108,17 @@ try:
     # The seat's jobs run dir, from the generated seat layout (operator/contracts/seat-layout.yaml).
     from . import seat_layout as _layout
 
-    _JOBS_RUN: str | None = _layout.JOBS_RUN
+    _TASKS_RUN: str | None = _layout.JOBS_RUN
 except ImportError:
     # Loaded by its path outside its package (bin/lib/seat_bound.py): those tools only bound commands and never
     # mark a call, so they have no guard (``guard_words`` refuses there).
-    _JOBS_RUN = None
+    _TASKS_RUN = None
 
 
 #: Where the guard reads the release's marker: the run dir's ``quiesce``, as the seat's lanes do. A seat on an
 #: image before ADR 0103 R2 has no such file: there the guard refuses nothing (the release still waits for every
 #: call in flight).
-QUIESCE_MARKER = f"{_JOBS_RUN}/quiesce" if _JOBS_RUN else ""
+QUIESCE_MARKER = f"{_TASKS_RUN}/quiesce" if _TASKS_RUN else ""
 #: The guard, POSIX sh on the seat, as root (``fly ssh``) or as the agent user (seat-probe.sh): the release's
 #: marker (``QUIESCE_MARKER``) with an ``until`` still ahead
 #: refuses the call; otherwise the call runs as this shell's child, so the shell, and its argument, last as long

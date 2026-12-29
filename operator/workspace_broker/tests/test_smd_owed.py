@@ -92,7 +92,7 @@ def test_a_malformed_call_is_the_models_to_correct_once_then_owed(owed_seat) -> 
     assert again["smd_told"] is True and len(_open(db)) == 1
 
 
-def test_a_job_accepted_later_for_the_same_request_closes_the_owed_item(owed_seat, tmp_path) -> None:
+def test_a_task_accepted_later_for_the_same_request_closes_the_owed_item(owed_seat, tmp_path) -> None:
     """FALSIFIER: leave it open and the triage says "draft it by hand" while
     the job drafts it: two drafts."""
     broker, db, _yaml, _q = owed_seat
@@ -224,21 +224,21 @@ def test_the_open_read_has_no_lookback_and_lists_owed_served_sets(owed_seat) -> 
     assert job["id"] == "01JSERVEDAAAAAAAAAAAAAAAAA" and job["message_ref"] == "<CAsrv@mail.firm.example>"
 
 
-def test_staff_open_a_refused_request_as_a_failed_job_and_a_rerun_finishes_it(owed_seat, tmp_path) -> None:
+def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(owed_seat, tmp_path) -> None:
     """Nothing else could record a hand delivery for a request that never became
     a job: deliver_by_smd needs a ledger row and a job dir."""
     broker, db, _yaml, _q = owed_seat
     _refuse_on_our_side(broker)
     (row,) = _open(db)
     jobs = tmp_path / "jobs"
-    owed_id = smd_owed.open_job(db, str(jobs), row["id"])
+    owed_id = smd_owed.open_task(db, str(jobs), row["id"])
     status = broker.drafting.ledger.read(owed_id)
     assert status["state"] == "failed" and status["request_ref"] == REQUEST
     env = json.loads((jobs / owed_id / "envelope.json").read_text())
     assert (env["job_id"], env["requester"], env["message_ref"]) == (owed_id, "admin@firm.example", REQUEST)
     # A part-way failure (the daemon state lost) is finished by running again.
     (jobs / owed_id / "daemon.json").unlink()
-    assert smd_owed.open_job(db, str(jobs), owed_id) == owed_id
+    assert smd_owed.open_task(db, str(jobs), owed_id) == owed_id
     assert json.loads((jobs / owed_id / "daemon.json").read_text())["state"] == "failed"
     conn = sqlite3.connect(db)
     try:
@@ -247,12 +247,12 @@ def test_staff_open_a_refused_request_as_a_failed_job_and_a_rerun_finishes_it(ow
     finally:
         conn.close()
     with pytest.raises(ValueError):
-        smd_owed.open_job(db, str(jobs), owed_id)
+        smd_owed.open_task(db, str(jobs), owed_id)
     assert _open(db) == []  # delivered: no longer owed
     assert smd_owed.main(["open-job", "01JNOTRECORDEDXXXXXXXXXXXX", "--db", db, "--jobs-dir", str(jobs)]) == 2
 
 
-def test_a_job_on_another_matter_from_the_same_email_leaves_the_owed_item_open(owed_seat) -> None:
+def test_a_task_on_another_matter_from_the_same_email_leaves_the_owed_item_open(owed_seat) -> None:
     """Review 2026-11-19: one email asking for the same kind of document on two
     matters, the first refused on our side and the second accepted; the second
     job closed the first's owed item and SMD never saw it. FALSIFIER: match on

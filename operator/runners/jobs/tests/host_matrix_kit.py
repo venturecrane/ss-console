@@ -415,7 +415,7 @@ def machine_stopping(lane: Any) -> Any:
 
 def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
     from jobs import child as child_mod
-    from jobs.seat_layout import JOBS_BIN
+    from jobs.seat_layout import TASKS_BIN
 
     real = child_mod.run_child
 
@@ -432,7 +432,7 @@ def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
                 "cgroup_preexec": preexec is not None,
             }
         )
-        rest = argv[argv.index(JOBS_BIN) + 1 :] if JOBS_BIN in argv else argv
+        rest = argv[argv.index(TASKS_BIN) + 1 :] if TASKS_BIN in argv else argv
         child_env = {**env, "HOST_MATRIX_ENDING": launches.ending, "PYTHONDONTWRITEBYTECODE": "1",
                      "HOST_MATRIX_SOCKET": str(seat.socket_path)}  # fmt: skip
         for k in ("JOBS_LITIGATION_TEXTCACHE_DIR", "JOBS_SPEC_DIR", "JOBS_TEST"):
@@ -441,13 +441,13 @@ def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
         return real(lane, job_id, [sys.executable, str(CHILD), *rest], cwd=cwd, env=child_env, log=log,
                     pidfile=pidfile, preexec=preexec)  # fmt: skip
 
-    for mod in _lane_modules():
+    for mod in _work_kind_modules():
         if hasattr(mod, "run_child"):
             mp.setattr(mod, "run_child", run_child)
     mp.setattr(child_mod, "run_child", run_child)
 
 
-def _lane_modules() -> list[Any]:
+def _work_kind_modules() -> list[Any]:
     from jobs import (
         demand_lane,
         drafting_lane,

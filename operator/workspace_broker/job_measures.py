@@ -65,7 +65,7 @@ MEASURES = ("pages",)
 LIMITS = ("cap_cents", "budget_cents", "month_cents_used", "pages_left", "count_allowance", "count_used")
 COLUMNS = ("measures_json", "limits_json")
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-_JOB = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
+_TASK = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
 
 
 def customer_yaml() -> Path:
@@ -152,7 +152,7 @@ def record_verb(
     lane, job_id = request.get("lane"), request.get("job_id")
     if lane not in JOB_LANES:
         raise ValueError(f"job_measures_record: unknown lane {lane!r}")
-    if not isinstance(job_id, str) or not _JOB.match(job_id):
+    if not isinstance(job_id, str) or not _TASK.match(job_id):
         raise ValueError("job_measures_record: a job id is required")
     measures = checked(request.get("measures"), MEASURES, "measures")
     limits = checked(request.get("limits"), LIMITS, "limits")
@@ -199,7 +199,7 @@ def over(job: Mapping[str, Any]) -> dict[str, int]:
     return out
 
 
-def _lane_jobs(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str, Any]]:
+def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str, Any]]:
     table = f"{lane}_jobs"
     cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
     if not cols or not set(COLUMNS) <= cols:
@@ -231,7 +231,7 @@ def month(conn: sqlite3.Connection, which: str) -> dict[str, Any]:
     if not _MONTH.match(which):
         raise ValueError("month must be YYYY-MM")
     conn.row_factory = sqlite3.Row
-    jobs = [j for lane in JOB_LANES for j in _lane_jobs(conn, lane, which)]
+    jobs = [j for lane in JOB_LANES for j in _work_kind_tasks(conn, lane, which)]
     totals: dict[str, dict[str, int]] = {}
     for j in jobs:
         t = totals.setdefault(

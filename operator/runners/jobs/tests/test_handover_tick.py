@@ -35,7 +35,7 @@ def test_the_sweep_is_asked_at_most_once_a_minute() -> None:
     assert calls == [1, 1]
 
 
-def test_a_lane_wrapper_s_client_is_asked() -> None:
+def test_a_work_kind_wrapper_s_client_is_asked() -> None:
     calls: list[int] = []
     wrapped = SimpleNamespace(client=SimpleNamespace(handover_sweep=lambda: calls.append(1)))
     assert handover_tick.sweep(SimpleNamespace(clock=_Clock(), broker=wrapped)) is True
@@ -50,7 +50,7 @@ def test_a_refused_or_unreachable_broker_never_stops_the_tick() -> None:
     assert handover_tick.sweep(SimpleNamespace(clock=_Clock(), broker=SimpleNamespace())) is False
 
 
-def test_a_lane_daemons_loop_asks_for_the_sweep_after_each_tick(tmp_path) -> None:
+def test_a_work_kind_daemons_loop_asks_for_the_sweep_after_each_tick(tmp_path) -> None:
     """FALSIFIER: take the call out of ``Daemon.run_forever`` (``sweeps.after_tick``) and no row on the seat
     ever reaches its deadline. A tick alone sends nothing new: its broker traffic is what it was."""
     d, broker = _daemon(tmp_path)

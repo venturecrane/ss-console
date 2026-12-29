@@ -31,7 +31,7 @@ def _set(kind: str, *, prior: str = "", drafted_by: str = "operator") -> served.
                             prior_draft=prior, prior_job=JOB if prior else "")  # fmt: skip
 
 
-def test_a_named_set_is_not_planned_and_its_row_is_filed_and_told_with_its_job():
+def test_a_named_set_is_not_planned_and_its_row_is_filed_and_told_with_its_task():
     sets = [_set("special_interrogatories", prior=PRIOR), _set("requests_for_production")]
     plan = served.plan_units(sets)
     assert [p["variant"] for p in plan] == ["requests_for_production"]
@@ -72,7 +72,7 @@ def test_a_hand_file_naming_every_operator_set_as_drafted_is_invalid(tmp_path: P
         served.parse(served.to_file([_set("special_interrogatories", prior=PRIOR)]).encode(), tmp_path)
 
 
-def test_a_prior_draft_without_its_job_is_invalid(tmp_path: Path):
+def test_a_prior_draft_without_its_task_is_invalid(tmp_path: Path):
     raw = json.loads(served.to_file([_set("special_interrogatories"), _set("requests_for_production")]))
     raw["sets"][0]["prior_draft"] = PRIOR
     with pytest.raises(DraftingFailed, match="go together"):

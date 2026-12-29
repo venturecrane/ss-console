@@ -157,7 +157,7 @@ def test_a_signed_spec_the_image_can_run_verifies(image):
     assert v.customer_yaml_match is True
 
 
-def test_a_spec_still_carrying_lane_input_pins_verifies_and_the_pins_are_ignored(image):
+def test_a_spec_still_carrying_work_kind_input_pins_verifies_and_the_pins_are_ignored(image):
     """Specs signed before 2026-11-05 pin each lane's firm-input manifest by
     sha256. The spec now pins the schema, not the bytes (firm inputs publish on
     an engagements merge and adopt live), so a seat holding an older spec must
@@ -274,12 +274,12 @@ def test_capabilities_are_checked_against_the_real_tree_and_the_caps_file(image,
     assert v.unmet == [f"path:{tmp_path / 'absent'}", "tool:email_send"]
 
 
-def test_a_lane_schema_module_with_another_digest_is_unmet(image, tmp_path):
+def test_a_work_kind_schema_module_with_another_digest_is_unmet(image, tmp_path):
     key = Ed25519PrivateKey.generate()
     objects: dict[str, bytes] = {}
     module = b"SCHEMA = {}\n"
     files = {"/app/runners/jobs/jobs/demand/firm.py": module}
-    lane_image = ImageView(
+    work_kind_image = ImageView(
         manifest_path=image.manifest_path,
         capabilities_path=image.capabilities_path,
         read_bytes=files.get,
@@ -292,14 +292,14 @@ def test_a_lane_schema_module_with_another_digest_is_unmet(image, tmp_path):
         }
     }
     publish(objects, spec, key)
-    assert run(objects, key, lane_image)[0].verdict == "verified"
+    assert run(objects, key, work_kind_image)[0].verdict == "verified"
     spec["requires"]["lane_schema_digests"]["demand"]["sha256"] = "0" * 64
     publish(objects, spec, key)
-    v, _ = run(objects, key, lane_image)
+    v, _ = run(objects, key, work_kind_image)
     assert (v.verdict, v.unmet) == ("unmet_requirement", ["lane:demand"])
 
 
-def test_a_lane_path_outside_the_runner_tree_is_never_read(image):
+def test_a_work_kind_path_outside_the_runner_tree_is_never_read(image):
     key = Ed25519PrivateKey.generate()
     objects: dict[str, bytes] = {}
     reads: list[str] = []

@@ -313,7 +313,7 @@ def test_a_refused_invitation_is_audited(tmp_path: Path) -> None:
 # -- the participant fence (unchanged; this pins how invitations meet it) ----
 
 
-def test_people_on_the_roster_lane_are_reachable_with_no_anchor(tmp_path: Path) -> None:
+def test_people_on_the_roster_work_kind_are_reachable_with_no_anchor(tmp_path: Path) -> None:
     """A space-mode seat's calendar skill authors ``recipients: roster``; its
     lane admits the seat's exact inbound_allow_from, so a Telegram-originated
     invitation (no email anchor) reaches both people."""
@@ -323,7 +323,7 @@ def test_people_on_the_roster_lane_are_reachable_with_no_anchor(tmp_path: Path) 
     assert len(http.posts()) == 1
 
 
-def test_without_the_lane_the_participant_fence_refuses_the_same_invitation(tmp_path: Path) -> None:
+def test_without_the_work_kind_the_participant_fence_refuses_the_same_invitation(tmp_path: Path) -> None:
     """Falsifier for the test above: the lane, not the invitation, is what admits
     the people; with no lane and no anchor the fence refuses before any send."""
     http = FakeHTTP()

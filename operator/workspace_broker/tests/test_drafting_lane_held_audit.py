@@ -28,7 +28,7 @@ def _held_rows(db: str) -> list[dict]:
     return [json.loads(r[0]) for r in rows]
 
 
-def test_a_lane_hold_note_writes_one_audit_row_with_the_kind_of_job(seat) -> None:
+def test_a_work_kind_hold_note_writes_one_audit_row_with_the_kind_of_task(seat) -> None:
     """FALSIFIER: drop the same-state audit and the held job leaves no row."""
     broker, db, _yaml, _queue = seat
     jid = submit(broker)["job_id"]
@@ -40,7 +40,7 @@ def test_a_lane_hold_note_writes_one_audit_row_with_the_kind_of_job(seat) -> Non
     assert set(row) == {"job_id", "state", "document_class", "reason"}
 
 
-def test_the_lane_hold_row_names_no_matter_so_the_matter_record_never_lists_it(seat) -> None:
+def test_the_work_kind_hold_row_names_no_matter_so_the_matter_record_never_lists_it(seat) -> None:
     """FALSIFIER: write it with the job's matter and the firm's per-matter audit
     record (object-audit-record.ts scopeToRef keys on matter_ref) lists it."""
     broker, db, _yaml, _queue = seat

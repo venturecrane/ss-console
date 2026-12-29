@@ -164,12 +164,12 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
     monkeypatch.setattr(t, "_lanes", with_matter)
     envelope = _envelope(lane, monkeypatch)
 
-    def lane_handler(_b, _a, _r, _p, _u):
+    def work_kind_handler(_b, _a, _r, _p, _u):
         job_intake.at_create()  # every lane check passed: where its ledger would write the job
         raise AssertionError("the lane wrote its job")
 
     broker = type("B", (), {"audit_db_path": seat.db, "gateway_pid": GATEWAY})()
-    got = job_intake.straight_to_workspace(lane_handler)(
+    got = job_intake.straight_to_workspace(work_kind_handler)(
         broker, f"{lane}_job_submit", {"envelope": envelope}, GATEWAY, 1
     )
     assert got["handed_to_workspace"] is True

@@ -75,7 +75,7 @@ def test_the_rules_are_empty_by_default_and_an_empty_list_leaves_nothing_out():
         "a sentence",
     ],
 )
-def test_a_rule_outside_the_closed_shape_is_refused_before_any_job_runs(rule):
+def test_a_rule_outside_the_closed_shape_is_refused_before_any_task_runs(rule):
     assert rs.validate(_scope([rule])), rule
     assert FP.rules(_firm([rule])) == ()
 

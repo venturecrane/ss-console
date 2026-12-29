@@ -179,7 +179,7 @@ def test_an_ask_about_a_document_already_delivered_on_the_matter_records_nothing
     assert _ops_rows(broker) == 0
 
 
-def test_a_delivered_job_on_another_matter_or_lane_does_not_answer_the_ask(tmp_path, binds):
+def test_a_delivered_task_on_another_matter_or_work_kind_does_not_answer_the_ask(tmp_path, binds):
     broker = _broker(tmp_path)
     _deliver(broker, "drafting", OTHER_MATTER, time.time() - 86400)
     _deliver(broker, "demand", MATTER, time.time() - 86400, job_id="01JOB0000000000000000000B2")
@@ -233,7 +233,7 @@ class _Recording:
         return self.conn.execute(sql, params)
 
 
-def test_an_unknown_lane_is_refused_before_any_query_names_it(tmp_path):
+def test_an_unknown_work_kind_is_refused_before_any_query_names_it(tmp_path):
     broker = _broker(tmp_path)
     assert ops_concern.parse({"lane": "x_jobs; DROP TABLE pending_rules; --", "matter_number": MATTER}) == {
         "matter_number": MATTER

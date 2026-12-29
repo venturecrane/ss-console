@@ -57,7 +57,7 @@ CANDIDATES = "candidates"
 NONE_FOUND = "none_found"
 #: Hold codes, SMD's.
 SWITCH_UNREADABLE = "switch_unreadable"
-BAD_JOB = "bad_job"
+BAD_TASK = "bad_job"
 LEDGER_UNREADABLE = "ledger_unreadable"
 #: The administrator pointed at a matter the case system does not have: told.
 MATTER_NOT_FOUND = "matter_not_found"
@@ -310,7 +310,7 @@ def run(
         return _held(SWITCH_UNREADABLE, False)
     kind = str(job.get("setup_kind") or "")
     if kind not in KINDS and kind != LIBRARY:
-        return _held(BAD_JOB, live)
+        return _held(BAD_TASK, live)
     client = client if client is not None else _client()
     attorney, told, hold = _attorney(job, client, inputs_dir)
     if hold:
@@ -366,9 +366,9 @@ def run_dir(job_dir: Path, *, inputs_dir: str | None = None, **kw: Any) -> dict[
     try:
         job = json.loads((Path(job_dir) / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return _held(BAD_JOB, False)
+        return _held(BAD_TASK, False)
     if not isinstance(job, dict):
-        return _held(BAD_JOB, False)
+        return _held(BAD_TASK, False)
     if job.get("mode") == "accept":
         from . import accept
 

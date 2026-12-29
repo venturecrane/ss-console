@@ -341,7 +341,7 @@ def test_a_confirm_without_the_dry_runs_fingerprint_is_refused(seat, expect) -> 
         ([{"rule_id": "e5e5e5e5", "set_types": ["requests_for_production"]}], ["e5e5e5e5"]),
     ],
 )
-def test_a_job_stop_the_survivor_would_not_keep_is_refused(seat, tmp_path: Path, listed, replaces) -> None:
+def test_a_task_stop_the_survivor_would_not_keep_is_refused(seat, tmp_path: Path, listed, replaces) -> None:
     broker, intake, _ = seat
     _install(intake, SURVIVOR)
     _install(intake, DUPLICATE, **({"replaces": replaces} if replaces else {}))

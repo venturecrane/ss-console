@@ -60,7 +60,7 @@ def _litigation_run(args: argparse.Namespace, run_cls, lit_rehearse, lit_firm):
             state_dir=args.state_dir,
             **kw,
         )
-    lit_rehearse.ensure_job(jd, lit_firm.load(args.inputs).data["firm"]["slug"], [])
+    lit_rehearse.ensure_task(jd, lit_firm.load(args.inputs).data["firm"]["slug"], [])
     return lit_rehearse.RehearsalRun(
         jd,
         report_path=Path(args.rehearse),
@@ -80,7 +80,7 @@ def _cmd_litigate(args: argparse.Namespace) -> int:
     import contextlib
     import json
 
-    from .litigation import firm as lit_firm, job as lit_job, rehearse as lit_rehearse
+    from .litigation import firm as lit_firm, job as lit_task, rehearse as lit_rehearse
     from .litigation.outcome import Verdict
     from .litigation.run import LitigationRun
 
@@ -89,7 +89,7 @@ def _cmd_litigate(args: argparse.Namespace) -> int:
             r = _litigation_run(args, LitigationRun, lit_rehearse, lit_firm)
         except lit_rehearse.RehearsalError as exc:
             v = Verdict("failed", stage="setup", reason=str(exc))
-        except lit_job.LitigationJobError as exc:
+        except lit_task.LitigationTaskError as exc:
             v = Verdict("failed", stage="envelope", reason=f"envelope_invalid: {exc}")
         except lit_firm.LitigationConfigError as exc:
             v = Verdict("failed", stage="config", reason=f"config_missing: {str(exc)[:300]}")

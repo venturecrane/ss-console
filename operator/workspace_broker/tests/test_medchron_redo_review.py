@@ -223,7 +223,7 @@ def test_two_earlier_redos_one_stopped_by_smd_and_one_failed_are_both_named_hand
     assert last["accepted"], last
 
 
-def test_only_a_failed_redo_of_the_same_job_may_be_named_handled(verbs):
+def test_only_a_failed_redo_of_the_same_task_may_be_named_handled(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     got = _submit_redo(v, old, handled=["01M8TBR8000000000000000009"])  # no such job

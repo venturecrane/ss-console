@@ -39,7 +39,7 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "stop.db"
     monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(path))
     monkeypatch.setenv(wr.ACTOR_ENV, "someone@example")
-    for name in (wr.SOCKET_ENV, wr.JOBS_JOB_MARKER_ENV, wr.PROOF_RUN_ENV):
+    for name in (wr.SOCKET_ENV, wr.TASKS_TASK_MARKER_ENV, wr.PROOF_RUN_ENV):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(wr, "DEFAULT_SOCKET", str(tmp_path / "no.sock"))
     monkeypatch.setattr(wr, "_proc_cmdline", lambda _pid: "python")
@@ -129,7 +129,7 @@ def test_the_operator_is_not_asked_even_where_a_writer_is_named(db: Path, monkey
     wr.refuse_paused_write("POST", "/tasks")
 
 
-def test_a_person_running_as_the_jobs_user_by_hand_is_asked(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_person_running_as_the_tasks_user_by_hand_is_asked(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Only the daemon's own child is let by, and only by the daemon's mark."""
     put(db, "HARD_STOP")
     monkeypatch.setattr(wr, "_user", lambda: wr.EXEMPT_USER)

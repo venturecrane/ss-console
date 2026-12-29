@@ -92,7 +92,7 @@ def _submit(lane: DraftingLane, client: FakeClient, job_id: str = "01DRAFTJ0B000
     return job_id
 
 
-def test_the_lane_claims_from_its_queue_and_records_through_drafting_verbs(tmp_path):
+def test_the_work_kind_claims_from_its_queue_and_records_through_drafting_verbs(tmp_path):
     lane, client = _lane(tmp_path)
     jid = _submit(lane, client)
     assert lane.tick() == "delivered"
@@ -129,7 +129,7 @@ def test_the_wake_asks_for_deliver_mode_and_carries_no_client_text(tmp_path):
     assert "GAMMA EXAMPLE" not in task and "Gamma Exampel" not in task  # a correction's names never ride the wake
 
 
-def test_a_failed_job_records_failed_and_wakes_with_the_stage_only(tmp_path):
+def test_a_failed_task_records_failed_and_wakes_with_the_stage_only(tmp_path):
     lane, client = _lane(tmp_path, script=FAIL_RUNNER)
     jid = _submit(lane, client)
     assert lane.tick() == "failed"
@@ -138,7 +138,7 @@ def test_a_failed_job_records_failed_and_wakes_with_the_stage_only(tmp_path):
     assert "Reason: stopped at gate." in task and "Secret Client" not in task
 
 
-def test_a_schema_miss_defers_drafting_jobs_and_backs_off(tmp_path):
+def test_a_schema_miss_defers_drafting_tasks_and_backs_off(tmp_path):
     lane, client = _lane(tmp_path, inputs=False)
     jid = _submit(lane, client)
     assert lane.tick() == "deferred"
@@ -146,7 +146,7 @@ def test_a_schema_miss_defers_drafting_jobs_and_backs_off(tmp_path):
     assert lane._daemon_state(jid)["retry_after"] > 1_000_000.0
 
 
-def test_no_queue_env_no_lane(monkeypatch, tmp_path):
+def test_no_queue_env_no_work_kind(monkeypatch, tmp_path):
     monkeypatch.delenv("SMD_DRAFTING_QUEUE_DIR", raising=False)
 
     class D:
@@ -155,7 +155,7 @@ def test_no_queue_env_no_lane(monkeypatch, tmp_path):
     assert build_lane(D()) is None  # type: ignore[arg-type]
 
 
-def test_the_daemon_starts_the_drafting_lane_beside_the_demand_lane_and_survives_its_failure(monkeypatch):
+def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_and_survives_its_failure(monkeypatch):
     from jobs import demand_lane, drafting_lane, lanes, litigation_lane, negotiation_lane
     from jobs.medchron import lane as medchron_lane
 
@@ -207,7 +207,7 @@ def test_a_running_demand_child_makes_drafting_wait_without_backoff(tmp_path):
     assert client.records == []
 
 
-def test_the_drafting_child_joins_the_demand_lanes_memory_cgroup(tmp_path, monkeypatch):
+def test_the_drafting_child_joins_the_demand_work_kinds_memory_cgroup(tmp_path, monkeypatch):
     import jobs.drafting_lane as dl
 
     lane, _client = _lane(tmp_path)

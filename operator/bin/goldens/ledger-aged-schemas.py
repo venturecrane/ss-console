@@ -62,11 +62,11 @@ LEDGERS: tuple[tuple[tuple[str, ...], str, str], ...] = (
 )
 
 
-def lane_of(owners: tuple[str, ...]) -> str:
+def work_kind_of(owners: tuple[str, ...]) -> str:
     return owners[0].removesuffix("_ledger.py")
 
 
-LANES = {lane_of(row[0]): row for row in LEDGERS}
+LANES = {work_kind_of(row[0]): row for row in LEDGERS}
 
 
 def git(*args: str) -> str:
@@ -169,7 +169,7 @@ def build(files: dict[str, str], module: str, cls: str, db: Path, queue: Path) -
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def lane_steps(lane: str) -> list[dict[str, Any]]:
+def work_kind_steps(lane: str) -> list[dict[str, Any]]:
     owners, module, cls = LANES[lane]
     hist = {owner: history(owner) for owner in owners}
     order: list[str] = []
@@ -203,7 +203,7 @@ def lane_steps(lane: str) -> list[dict[str, Any]]:
 
 def main() -> int:
     for lane in sorted(LANES):
-        steps = lane_steps(lane)
+        steps = work_kind_steps(lane)
         dest = OUT / lane
         dest.mkdir(parents=True, exist_ok=True)
         doc = {

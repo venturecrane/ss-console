@@ -105,7 +105,7 @@ def credited(conn: sqlite3.Connection, window: Window, exclude_job_id: str | Non
     return total - own, own
 
 
-def job_credited(conn: sqlite3.Connection, job_id: str) -> int:
+def task_credited(conn: sqlite3.Connection, job_id: str) -> int:
     """Every page credited to the job's work group, whatever window: the
     figure the delivery reply nets out of what the job consumed."""
     return int(conn.execute(_GROUP_TOTAL_SQL, (job_id,)).fetchone()["pages"])
@@ -171,7 +171,7 @@ class CreditLedger:
         keys = {
             "pages_debited": debited,
             "pages_credited": others + own,
-            "job_pages_credited": self.job_credited_pages(exclude_job_id) if exclude_job_id else 0,
+            "job_pages_credited": self.task_credited_pages(exclude_job_id) if exclude_job_id else 0,
         }
         return max(0, debited - others), own, keys
 
@@ -182,10 +182,10 @@ class CreditLedger:
         finally:
             conn.close()
 
-    def job_credited_pages(self, job_id: str) -> int:
+    def task_credited_pages(self, job_id: str) -> int:
         conn = self._connect()
         try:
-            return job_credited(conn, job_id)
+            return task_credited(conn, job_id)
         finally:
             conn.close()
 

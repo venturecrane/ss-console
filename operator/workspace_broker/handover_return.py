@@ -436,7 +436,7 @@ def _rule_reply_unsent(conn: sqlite3.Connection, owed_id: str) -> dict[str, bool
 
 #: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
 #: request email, the matter's number ("" where the lane keeps none) and its delivery record (NULL where none).
-JOB_LOOKUP: dict[str, str] = {
+TASK_LOOKUP: dict[str, str] = {
     "drafting_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_jobs WHERE id = ?",
     "medchron_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_jobs WHERE id = ?",
     "demand_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_jobs WHERE id = ?",
@@ -448,10 +448,10 @@ JOB_LOOKUP: dict[str, str] = {
 }
 
 
-def _job_request(db_path: str, job_id: str) -> tuple[str, str, bool]:
+def _task_request(db_path: str, job_id: str) -> tuple[str, str, bool]:
     """(request email, matter number, filed or SMD's alone) of a seat job by its id, from whichever lane ledger
     has it; ("", "", False) when none does."""
-    row = _lane_row(db_path, job_id, JOB_LOOKUP)
+    row = _lane_row(db_path, job_id, TASK_LOOKUP)
     if not row:
         return "", "", False
     return str(row[0] or ""), str(row[1] or ""), bool(row[3]) or handover.filed({"delivery_json": row[2]})
@@ -493,7 +493,7 @@ def open_stop(
     if kind == handover.GENERAL_KIND or not _KIND.match(kind) or not _ULID.match(job_id):
         return False
     try:
-        found_ref, found_number, filed = _job_request(db_path, job_id)
+        found_ref, found_number, filed = _task_request(db_path, job_id)
     except sqlite3.Error:
         return False  # the job's ledger could not be read: SMD is mailed, never a hand-over on a guess
     request_ref, matter_number = request_ref or found_ref, matter_number or found_number

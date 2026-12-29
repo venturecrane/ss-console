@@ -384,7 +384,7 @@ def _rewrite(row: dict[str, Any], base: Path) -> dict[str, Any]:
     return row
 
 
-def _with_job(
+def _with_task(
     row: dict[str, Any], job: dict[str, str] | None, no_job: bool, base: Path
 ) -> dict[str, Any]:
     """The row an approve releases, with which job it is the reply of settled
@@ -459,7 +459,7 @@ def decide(
             "that reply has expired (its files are gone from the broker's spool); nothing was sent"
         )
     if word == "approve":
-        row = _with_job(row, job, no_job, reviews or review_dir())
+        row = _with_task(row, job, no_job, reviews or review_dir())
         dig = str(row["digest"])
     return decision_file(directory, row_id, dig, word, reason if word == "reject" else "")
 
@@ -533,12 +533,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     try:
-        job_text = str(getattr(args, "job", "") or "").strip()
+        task_text = str(getattr(args, "job", "") or "").strip()
         path = decide(
             args.row_id,
             args.cmd,
             args.digest,
-            job=review_job.resolve_job(job_text) if job_text else None,
+            job=review_job.resolve_job(task_text) if task_text else None,
             no_job=bool(getattr(args, "no_job", False)),
             reason=str(getattr(args, "reason", "") or ""),
         )

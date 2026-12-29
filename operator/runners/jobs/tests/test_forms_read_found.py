@@ -127,7 +127,7 @@ def _form(src: str) -> dict[str, Any]:
 TEXT = {"set_type": "special_interrogatories", "drafted_by": "operator", "source": "t"}
 
 
-def _forms_job(tmp: Path, sets: list[dict[str, Any]]) -> Path:
+def _forms_task(tmp: Path, sets: list[dict[str, Any]]) -> Path:
     data = tmp / "data"
     data.mkdir()
     rows = []
@@ -168,7 +168,7 @@ def _drafters(tmp: Path) -> list[str]:
 def test_two_form_sets_one_unconfirmed_holds_it_and_drafts_the_other(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad: set[int], read: list[int], drafters: list[str]
 ) -> None:
-    data = _forms_job(tmp_path, [_form("a"), _form("b")])
+    data = _forms_task(tmp_path, [_form("a"), _form("b")])
     _reads(monkeypatch, bad)
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == read
     assert _drafters(tmp_path) == drafters
@@ -177,7 +177,7 @@ def test_two_form_sets_one_unconfirmed_holds_it_and_drafts_the_other(
 def test_two_form_sets_both_unconfirmed_with_nothing_else_stop_on_the_first_and_hold_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data = _forms_job(tmp_path, [_form("a"), _form("b")])
+    data = _forms_task(tmp_path, [_form("a"), _form("b")])
     _reads(monkeypatch, {0, 1})
     with pytest.raises(DraftingFailed, match="^form_unconfirmed: ") as exc:
         read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print)
@@ -189,7 +189,7 @@ def test_two_form_sets_both_unconfirmed_with_nothing_else_stop_on_the_first_and_
 def test_a_held_sets_reads_and_reason_survive_a_later_sets_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data = _forms_job(tmp_path, [_form("a"), TEXT, _form("c")])
+    data = _forms_task(tmp_path, [_form("a"), TEXT, _form("c")])
     _reads(monkeypatch, {0, 2})
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == []
     assert _drafters(tmp_path) == ["smd", "operator", "smd"]
@@ -202,7 +202,7 @@ def test_a_held_sets_reads_and_reason_survive_a_later_sets_read(
 def test_an_agreed_read_after_a_held_one_merges_into_the_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data = _forms_job(tmp_path, [_form("a"), TEXT, _form("c")])
+    data = _forms_task(tmp_path, [_form("a"), TEXT, _form("c")])
     _reads(monkeypatch, {0}, record=True)
     assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == [2]
     recs = read_stage.records(tmp_path)

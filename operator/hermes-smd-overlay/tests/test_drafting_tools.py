@@ -510,7 +510,7 @@ class _Status:
         }
 
 
-def test_a_failed_job_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> None:
+def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> None:
     """A failed drafting job raises SMD's shortfall alert through the audit
     plugin's shortfall shape. FALSIFIER: return the bare job and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
@@ -523,7 +523,7 @@ def test_a_failed_job_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> No
     assert emit._outcome_from_result(result) == ("shortfall", "drafting_job_failed")
 
 
-def test_a_delivered_job_status_is_an_ordinary_read(drafting, monkeypatch) -> None:
+def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> None:
     from tests.conftest import load_plugin
 
     mod, _client = drafting
@@ -755,7 +755,7 @@ def test_every_broker_firm_code_has_a_sentence() -> None:
         assert "\u2014" not in sentence
 
 
-def test_a_reply_carrying_a_drafting_job_id_is_refused_by_the_outbound_checklist(drafting) -> None:
+def test_a_reply_carrying_a_drafting_task_id_is_refused_by_the_outbound_checklist(drafting) -> None:
     """The status tool still hands the model job ids (add-to-request takes one).
     They never reach the firm: the reply relay's output checklist refuses a
     ULID-shaped id on both reply surfaces (``internal_id``), and the tool says so.

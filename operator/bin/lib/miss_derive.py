@@ -49,7 +49,7 @@ _READ = frozenset({"SUBMITTED", "RUNNING", "HELD", "FAILED", "DELIVERED", "PROGR
 _SET_PREFIX = re.compile(r"\Aset-\d+:")
 _STAGE = re.compile(r"[^a-z0-9_-]+")
 _REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
-_JOB_ID = re.compile(r"\A[0-9A-Za-z_-]{1,80}\Z")
+_TASK_ID = re.compile(r"\A[0-9A-Za-z_-]{1,80}\Z")
 REFUSED_KINDS = frozenset({"drafting_refused", "drafting_addition"})
 DROPPED_ADDS = frozenset({"compose_started"})
 #: A run block event that is a request's coded ending, and the miss event it is.
@@ -68,7 +68,7 @@ def stage_token(value: Any) -> str:
 
 def job_id_of(value: Any) -> str:
     """A job id as an id, or ""."""
-    return value if isinstance(value, str) and _JOB_ID.match(value) else ""
+    return value if isinstance(value, str) and _TASK_ID.match(value) else ""
 
 
 def ref(value: Any) -> str:
@@ -182,7 +182,7 @@ class Deriver:
         #: classifier in the workspace; never on a Miss, a report or a queue line.
         self.why: dict[tuple[str, str], str] = {}
 
-    def _workspace_lane(self, reason: str) -> bool:
+    def _workspace_work_kind(self, reason: str) -> bool:
         return reason[len(LANE_HOLD) :].strip() in self.workspace_keys
 
     def _sub(self, code: str, run: dict[str, Any], md: dict[str, Any]) -> str:
@@ -213,7 +213,7 @@ class Deriver:
         else:
             _add(job.misses, miss)
 
-    def _job_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
+    def _task_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
         job_id = job_id_of(md.get("job_id"))
         if not job_id:
             return
@@ -232,7 +232,7 @@ class Deriver:
             else:
                 job.hands.append((ts, job.release))
         reason = str(md.get("reason") or "")
-        if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_lane(reason):
+        if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_work_kind(reason):
             # A job waiting on its lane's proof (lane_proof.py; the broker's
             # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
             # closed for the firm's workspace: that job waits for it on purpose.
@@ -300,7 +300,7 @@ class Deriver:
             action = str(row.get("action_type") or "")
             entry = wh.task_entry(row)
             if entry and entry[1] in _READ:
-                self._job_row(ts, *entry, md)
+                self._task_row(ts, *entry, md)
             else:
                 self._request_row(ts, action, md)
         return self

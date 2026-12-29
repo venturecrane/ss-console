@@ -403,7 +403,7 @@ def test_a_timed_out_batch_is_reported_not_resubmitted(ledger: ledger_mod.Ledger
     assert rows(ledger) == []
 
 
-def test_audit_is_never_a_batch_job(ledger: ledger_mod.Ledger, tmp_path: Path, firm_config_path: Path) -> None:
+def test_audit_is_never_a_batch_task(ledger: ledger_mod.Ledger, tmp_path: Path, firm_config_path: Path) -> None:
     cfg = config_mod.load(str(firm_config_path))
     d = llm.Doorway.from_config(cfg, ledger, client=client_for(mk_msg("v")), log=lambda *_: None)
     assert d.batch_stages == frozenset() and d.caching is True

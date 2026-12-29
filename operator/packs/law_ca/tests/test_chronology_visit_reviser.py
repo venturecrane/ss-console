@@ -235,7 +235,7 @@ def test_an_inserted_additions_page_reaches_the_entrys_source_cell(
     assert ed[3].endswith("p. 1-2)"), ed[3]
 
 
-def test_a_reviser_run_empty_twice_proposes_nothing_and_the_job_goes_on(tmp_path: Path) -> None:
+def test_a_reviser_run_empty_twice_proposes_nothing_and_the_task_goes_on(tmp_path: Path) -> None:
     ctx = vs.Ctx(tmp_path)
     ctx.over["revise:v002:0.0"] = {"additions.json": {"proposals": "none"}}  # and its :again
     step, outcome = cs.run(ctx)

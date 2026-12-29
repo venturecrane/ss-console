@@ -35,11 +35,11 @@ from jobs import daemon as daemon_mod, lane_proof, resume as resume_mod, smd_sto
 from jobs.broker_client import BrokerError
 
 #: The CLI's lane name for each test lane's ``LANE``.
-CLI_LANE = {"medchron": "medchron", "demand": "demand", "drafting": "drafting", "negotiation": "negotiation"}
+CLI_WORK_KIND = {"medchron": "medchron", "demand": "demand", "drafting": "drafting", "negotiation": "negotiation"}
 
 
 def _cli(lane: Any, jid: str, *extra: str, sleep=lambda _s: None) -> int:
-    name = CLI_LANE.get(lane.LANE, lane.LANE)
+    name = CLI_WORK_KIND.get(lane.LANE, lane.LANE)
     argv = [name, jid, "--by", "scott", "--why", "answered by hand", "--run-dir", str(lane.run_dir), *extra]
     return stop.main(argv, euid=lambda: 0, clock=lambda: 100.0, sleep=sleep)
 
@@ -68,14 +68,14 @@ def _prove(lane: Any, key: str) -> None:
 
 
 # ---- rule 1: the stop works on a queued and a held job ---------------------------------
-def test_stop_ends_a_job_held_for_its_lane_proof_and_it_never_runs(tmp_path, real_lane_gate, capsys):
+def test_stop_ends_a_task_held_for_its_work_kind_proof_and_it_never_runs(tmp_path, real_lane_gate, capsys):
     lane, client, jid, key = _drafting(tmp_path)
     _hold(lane, client, jid, key)
 
-    def lane_polls(_s: float) -> None:  # the lane's idle wait, a second later
+    def work_kind_polls(_s: float) -> None:  # the lane's idle wait, a second later
         smd_stop.take_unclaimed(lane)
 
-    assert _cli(lane, jid, sleep=lane_polls) == 0
+    assert _cli(lane, jid, sleep=work_kind_polls) == 0
     out = capsys.readouterr().out
     assert "before: queued" in out and "after: state=stopped_by_smd by=scott why=answered by hand" in out
     assert "ledger_recorded=True" in out
@@ -100,7 +100,7 @@ def test_stop_ends_a_job_held_for_its_lane_proof_and_it_never_runs(tmp_path, rea
 
 
 @cut_t.LANES
-def test_stop_ends_a_queued_job_on_every_lane(tmp_path, make):
+def test_stop_ends_a_queued_task_on_every_work_kind(tmp_path, make):
     lane, client, submit, _skill = make(tmp_path)
     jid = submit()
     assert _cli(lane, jid, "--wait", "0") == 3  # written; the lane has not polled yet
@@ -131,7 +131,7 @@ def test_a_claim_racing_the_stop_still_finds_the_stop(tmp_path):
     assert not (lane.queue / f"{jid}.json").exists()
 
 
-def test_stop_ends_a_parked_job_that_the_lane_would_never_reach(tmp_path, capsys):
+def test_stop_ends_a_parked_task_that_the_work_kind_would_never_reach(tmp_path, capsys):
     """A runner-held job is claimed and parked: no tick runs it, so a stop
     left for its child would wait forever."""
     lane, client, jid, _key = _drafting(tmp_path)
@@ -140,10 +140,10 @@ def test_stop_ends_a_parked_job_that_the_lane_would_never_reach(tmp_path, capsys
     client.rows[jid]["state"] = "held"
     assert jid not in lane._in_progress()
 
-    def lane_polls(_s: float) -> None:
+    def work_kind_polls(_s: float) -> None:
         smd_stop.take_unclaimed(lane)
 
-    assert _cli(lane, jid, sleep=lane_polls) == 0
+    assert _cli(lane, jid, sleep=work_kind_polls) == 0
     st = lane._daemon_state(jid)
     assert st["state"] == "stopped_by_smd" and st["wake"] is None, "no DELIVER turn reaches the firm"
     assert _records(client, jid)[-1] == "failed"
@@ -170,7 +170,7 @@ def test_a_stop_the_broker_cannot_record_is_retried_and_never_runs(tmp_path):
     assert _records(client, jid) == ["failed"]
 
 
-def test_the_lane_records_a_stop_from_its_idle_wait(tmp_path):
+def test_the_work_kind_records_a_stop_from_its_idle_wait(tmp_path):
     lane, client, jid, _key = _drafting(tmp_path)
     smd_stop.stop_queued(lane.queue, lane.job_dir(jid), by="scott", why="dup", at=1.0)
     lane.tick = lambda: None  # only the wait between ticks runs
@@ -184,7 +184,7 @@ def test_the_lane_records_a_stop_from_its_idle_wait(tmp_path):
     assert _records(client, jid) == ["failed"]
 
 
-def test_the_lane_records_a_stop_beside_another_jobs_running_child(tmp_path, monkeypatch):
+def test_the_work_kind_records_a_stop_beside_another_tasks_running_child(tmp_path, monkeypatch):
     """The lane thread sits in one child's wait for as long as that job runs;
     a stop of a queued job must not wait for it."""
     monkeypatch.setenv(smd_stop.GRACE_ENV, "0.3")
@@ -236,7 +236,7 @@ def test_claim_sets_aside_an_envelope_whose_ledger_row_ended(tmp_path, real_lane
     assert len(said) == 1 and f"its ledger row is {ledger}" in said[0]
 
 
-def test_claim_sets_aside_an_envelope_whose_job_dir_carries_a_stop(tmp_path):
+def test_claim_sets_aside_an_envelope_whose_task_dir_carries_a_stop(tmp_path):
     """Even while the broker cannot record the stop (the row still looks live)."""
     lane, client, jid, _key = _drafting(tmp_path)
     real = client._request
@@ -254,7 +254,7 @@ def test_claim_sets_aside_an_envelope_whose_job_dir_carries_a_stop(tmp_path):
     assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
 
 
-def test_smd_resume_of_a_failed_job_still_runs(tmp_path):
+def test_smd_resume_of_a_failed_task_still_runs(tmp_path):
     """The resume re-queues while the row still says failed: not stale."""
     lane, client, jid, _key = _drafting(tmp_path)
     assert lane.tick() == "delivered"
@@ -265,7 +265,7 @@ def test_smd_resume_of_a_failed_job_still_runs(tmp_path):
     assert lane.claim_next() == jid
 
 
-def test_smd_resume_of_a_job_smd_stopped_runs(tmp_path):
+def test_smd_resume_of_a_task_smd_stopped_runs(tmp_path):
     """A job SMD stopped carries ``stopped_by_smd`` in its daemon state. The
     resume must leave that state, or ``stale_envelope`` sets the re-queued
     envelope aside and the job never runs (A&P 2026-11-21)."""
@@ -282,7 +282,7 @@ def test_smd_resume_of_a_job_smd_stopped_runs(tmp_path):
     assert not (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").exists()
 
 
-def test_a_resume_of_a_stopped_job_is_refused_by_the_ledger_rule_once_it_has_ended_again(tmp_path):
+def test_a_resume_of_a_stopped_task_is_refused_by_the_ledger_rule_once_it_has_ended_again(tmp_path):
     """A failed row whose job dir has ended (finished_at set) is not a resume."""
     lane, client, jid, _key = _drafting(tmp_path)
     assert lane.tick() == "delivered"
@@ -295,7 +295,7 @@ def test_a_resume_of_a_stopped_job_is_refused_by_the_ledger_rule_once_it_has_end
 
 @cut_t.LANES
 @pytest.mark.parametrize("ended", ["held", "delivered", "failed"])
-def test_claim_sets_aside_an_envelope_whose_job_already_ended_on_the_seat(tmp_path, make, ended, caplog):
+def test_claim_sets_aside_an_envelope_whose_task_already_ended_on_the_seat(tmp_path, make, ended, caplog):
     """The daemon state decides, whatever the row says (2026-12-13): an attempt that ended (its final state
     and ``finished_at``) with an envelope still queued, the row still live, is never claimed on any lane."""
     lane, client, submit, _skill = make(tmp_path)
@@ -314,7 +314,7 @@ def test_claim_sets_aside_an_envelope_whose_job_already_ended_on_the_seat(tmp_pa
 
 
 @cut_t.LANES
-def test_smd_resume_of_a_held_job_still_runs(tmp_path, make):
+def test_smd_resume_of_a_held_task_still_runs(tmp_path, make):
     """A resume clears ``finished_at``: the job's attempt is open again, so the claim takes it."""
     lane, client, submit, _skill = make(tmp_path)
     jid = submit()

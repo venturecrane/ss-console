@@ -99,7 +99,7 @@ def test_coded_by_the_build_lifts_no_stop_for_a_set_the_build_does_not_cover(tmp
         ru.before_spend(run)
 
 
-def test_a_job_that_builds_its_exhibits_reads_its_own_proof_key():
+def test_a_task_that_builds_its_exhibits_reads_its_own_proof_key():
     from jobs import lane_proof
 
     env = {"document_class": "discovery_response"}

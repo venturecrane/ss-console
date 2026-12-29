@@ -65,7 +65,7 @@ def _d12_case() -> dict[str, Any]:
 
 
 # ---- 1. one recipe governs both PDFs: the discovery job's PDF loses its discovery ----------------
-def test_the_firm_recipe_does_not_strip_the_discovery_breakdown_from_the_discovery_job(tmp_path: Path):
+def test_the_firm_recipe_does_not_strip_the_discovery_breakdown_from_the_discovery_task(tmp_path: Path):
     """discovery12/run.py builds its PDF with layout.for_firm(self.firm), the same
     recipe as the status list. The firm's recipe leaves out "discovery", so the
     discovery job's print-out has no discovery, and its read-back skips the check."""
@@ -105,7 +105,7 @@ def test_the_read_back_reads_a_case_on_its_own_pages(tmp_path: Path):
 
 
 # ---- 3. "Not in file" printed where the job holds the value ------------------------------------
-def test_depositions_read_the_depositions_the_job_holds(tmp_path: Path):
+def test_depositions_read_the_depositions_the_task_holds(tmp_path: Path):
     """No code writes m["depositions"]; the 12-section read has a depositions
     section, printed on the same page. The Depositions table says Not in file
     in all six cells regardless."""
@@ -195,7 +195,7 @@ def test_next_row_off_keeps_the_papers_trial_when_an_all_day_mediation_shares_it
 
 
 # ---- 6. layout validation -------------------------------------------------------------------------
-def test_a_bad_printout_recipe_does_not_refuse_every_litigation_job():
+def test_a_bad_printout_recipe_does_not_refuse_every_litigation_task():
     """A recipe problem is a config_missing failure of every status list and
     discovery job (__main__.py, litigation_lane._inputs_error), not a printout
     that falls back to the default."""

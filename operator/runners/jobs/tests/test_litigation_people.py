@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from litigation_testkit import M1, M2, STAFF_A, STAFF_B, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, M2, STAFF_A, STAFF_B, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from jobs import arrivals
-from jobs.litigation import book, job as job_mod, people, review
+from jobs.litigation import book, job as task_mod, people, review
 from jobs.litigation.outcome import LitigationHold
 from jobs.litigation.run import LitigationRun
 from jobs.proof import holds
@@ -29,7 +29,7 @@ ME = "alpha@firm.example"
 
 
 def _job(scope, tmp_path: Path, **over):
-    return job_mod.load(make_job(tmp_path / "j", scope=scope, **over))
+    return task_mod.load(make_task(tmp_path / "j", scope=scope, **over))
 
 
 def _staff():
@@ -48,32 +48,32 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 # ---- the envelope -----------------------------------------------------------------------------
 def test_my_cases_parses_as_a_people_scope_never_the_whole_firm(tmp_path):
     j = _job({"people": {"names": [], "requester": ME.upper()}}, tmp_path)
-    assert not j.scope_all and j.people == job_mod.People((), ME)
+    assert not j.scope_all and j.people == task_mod.People((), ME)
     assert j.attorney_staff_ids == () and j.paralegal_staff_ids == ()
     for bad in ({"people": {"names": [], "requester": None}}, {"people": {"names": ["x"]}}):
-        with pytest.raises(job_mod.LitigationJobError):
+        with pytest.raises(task_mod.LitigationTaskError):
             _job(bad, tmp_path / "bad")
 
 
 # ---- resolution -------------------------------------------------------------------------------
 def test_the_requester_by_email_expands_to_every_record_of_the_same_name():
-    who = people.resolve(job_mod.People((), ME), _staff(), {})
+    who = people.resolve(task_mod.People((), ME), _staff(), {})
     assert who == (people.Person("Alpha Example", tuple(sorted([STAFF_A, STAFF_C]))),)
 
 
 def test_a_name_matches_by_full_name_else_by_the_firm_rosters_id():
     staff = _staff()
-    assert people.resolve(job_mod.People(("beta example",), None), staff, {})[0].ids == (STAFF_B,)
+    assert people.resolve(task_mod.People(("beta example",), None), staff, {})[0].ids == (STAFF_B,)
     # The roster calls her "Bea Example"; Smokeball's record says Beta. The roster's id settles it.
-    found = people.resolve(job_mod.People(("Bea Example",), None), staff, {"Bea Example": STAFF_B.upper()})
+    found = people.resolve(task_mod.People(("Bea Example",), None), staff, {"Bea Example": STAFF_B.upper()})
     assert found == (people.Person("Beta Example", (STAFF_B,)),)
     with pytest.raises(LitigationHold, match=r"^people_unresolved: "):
-        people.resolve(job_mod.People(("Nobody Here",), None), staff, {})
+        people.resolve(task_mod.People(("Nobody Here",), None), staff, {})
 
 
 def test_an_unmatched_requester_holds_as_the_firms_question_and_pages_nothing():
     with pytest.raises(LitigationHold) as exc:
-        people.resolve(job_mod.People((), "stranger@firm.example"), _staff(), {})
+        people.resolve(task_mod.People((), "stranger@firm.example"), _staff(), {})
     reason = str(exc.value)
     assert reason.startswith("requester_unresolved: ")
     assert holds.classify("litigation", reason) == (holds.REQUESTER_UNRESOLVED, None)
@@ -108,7 +108,7 @@ def test_a_list_with_no_originating_key_on_any_row_holds_rather_than_under_count
 
 # ---- the status list, end to end ------------------------------------------------------------------
 def _run(tmp_path: Path, seat: LitSeat, scope: dict) -> LitigationRun:
-    jd = make_job(tmp_path / "job", scope=scope)
+    jd = make_task(tmp_path / "job", scope=scope)
     return LitigationRun(
         jd,
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
@@ -145,7 +145,7 @@ def test_my_cases_lists_every_matter_i_hold_a_role_on_with_the_tagged_on_tab(tmp
     assert book.tagged_header(False) == ["Matter #", "Case", "Role", "Case status", "Complaint filed"]
 
 
-def test_an_unmatched_requester_holds_the_job_and_files_nothing(tmp_path):
+def test_an_unmatched_requester_holds_the_task_and_files_nothing(tmp_path):
     seat = _seat()
     v = _run(tmp_path, seat, {"people": {"names": [], "requester": "stranger@firm.example"}}).run()
     assert v.verdict == "held" and v.reason.startswith("requester_unresolved: ")

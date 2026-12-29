@@ -528,7 +528,7 @@ def _vocab(body: str, surface: str = oc.STAFF_SEND) -> bool:
         "The drafting lane is not enabled.",
     ],
 )
-def test_a_job_reply_naming_our_work_is_refused(body: str) -> None:
+def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
     assert _vocab(body)
     assert _vocab(body, oc.EXTERNAL_REPLY)
 
@@ -553,11 +553,11 @@ def test_a_job_reply_naming_our_work_is_refused(body: str) -> None:
         "The mediation brief is filed. His reports were searched, and the source for this is the complaint.",
     ],
 )
-def test_ordinary_words_in_a_job_reply_pass(body: str) -> None:
+def test_ordinary_words_in_a_task_reply_pass(body: str) -> None:
     assert not _vocab(body)
 
 
-def test_the_rule_runs_only_on_a_job_reply() -> None:
+def test_the_rule_runs_only_on_a_task_reply() -> None:
     """FALSIFIER: put system_vocabulary on STAFF_SEND and every staff send on
     every seat (SMD's own included, where a job is a job) meets it."""
     assert "system_vocabulary" not in _rules("The job searched his reports.")

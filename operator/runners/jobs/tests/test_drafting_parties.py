@@ -432,7 +432,7 @@ def test_a_piece_no_record_party_covers_still_stops(record):
         parties.resolve("Draft RFAs set one to the defendant.", [V1], record=record)
 
 
-def test_the_job_reads_the_record_parties_from_its_caption_file(tmp_path):
+def test_the_task_reads_the_record_parties_from_its_caption_file(tmp_path):
     value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
     data = tmp_path / "data"
     data.mkdir()

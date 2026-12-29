@@ -95,7 +95,7 @@ def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 SCHEDULED_TEXT = "scheduled weekday negotiation watch run"
 #: The per-job cap when the firm authors only the monthly guard.
-DEFAULT_PER_JOB_USD = 10.0
+DEFAULT_PER_TASK_USD = 10.0
 
 VERBS = (
     "negotiation_job_submit",
@@ -243,7 +243,7 @@ class NegotiationVerbs:
                 "firm_domains": firm_domains(self.customer_yaml),
                 "firm_names": firm_names(self.customer_yaml),
                 "seed_saved_before": seed,
-                "per_job_cap_usd": min(usd(settings, "per_job_cap_usd") or DEFAULT_PER_JOB_USD, monthly),
+                "per_job_cap_usd": min(usd(settings, "per_job_cap_usd") or DEFAULT_PER_TASK_USD, monthly),
                 "monthly_budget_usd": monthly,
             }
             valid = validate_envelope(envelope)

@@ -191,7 +191,7 @@ class PollLoop:
         current config in place.
         """
         self._verify_spec()
-        self._adopt_lane_proofs()
+        self._adopt_work_kind_proofs()
         if not self._seeded:
             self._seed_cache()
 
@@ -256,7 +256,7 @@ class PollLoop:
         except Exception:  # noqa: BLE001 -- shadow mode must never cost the apply path
             logger.exception("applier: spec verifier step failed; config apply unaffected")
 
-    def _adopt_lane_proofs(self) -> None:
+    def _adopt_work_kind_proofs(self) -> None:
         """One lane-proofs step. Isolated like the verifier: a fault here is
         logged, the installed copy stays, and the config apply runs unchanged."""
         if self.lane_proofs is None:

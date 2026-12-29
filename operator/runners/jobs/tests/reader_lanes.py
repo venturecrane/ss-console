@@ -34,7 +34,7 @@ ALL = list(FIXTURES)
 NO_MSG = [k for k in ALL if k != "outlook_msg"]
 #: Three model ids the litigation store's method hash is pinned for.
 MODELS = ("claude-sonnet-5", "claude-opus-5-5", "claude-haiku-4-5")
-JOB_IDS = {
+TASK_IDS = {
     "job1": "01KTJ0BX0000000000000000A1",
     "job2": "01KTJ0BX0000000000000000A2",
 }
@@ -75,14 +75,14 @@ def _lit_run(tmp: Path, name: str, seat: rk.Seat, model: rk.Model, store: Path) 
     from jobs.litigation.run import LitigationRun
 
     inputs = lt.make_inputs(tmp / "inputs", concurrency=1)
-    job = lt.make_job(tmp / name, job_id=JOB_IDS[name])
+    job = lt.make_task(tmp / name, job_id=TASK_IDS[name])
     return LitigationRun(
         job, inputs_dir=str(inputs), pricing=_pricing(tmp), state_dir=tmp / "state", seat_factory=lambda: seat, client=model,
         log=lambda _m: None, textcache_dir=store, today=lambda: TODAY,
     )  # fmt: skip
 
 
-def _lit_job(tmp: Path, name: str, keys: list[str], store: Path) -> dict[str, Any]:
+def _lit_task(tmp: Path, name: str, keys: list[str], store: Path) -> dict[str, Any]:
     from jobs.litigation import fetch as fetch_mod
 
     docs, blobs = rk.listing(keys)
@@ -113,9 +113,9 @@ def litigation(tmp: Path, mp: Any) -> dict[str, Any]:
     rk.Sleeps(mp)
     _fake_msg(mp)
     store = tmp / "store"
-    first = _lit_job(tmp, "job1", ALL, store)
+    first = _lit_task(tmp, "job1", ALL, store)
     after_first = rk.tree(store, tmp)
-    second = _lit_job(tmp, "job2", ALL, store)
+    second = _lit_task(tmp, "job2", ALL, store)
     return rk.scrub(
         {
             "first": first,

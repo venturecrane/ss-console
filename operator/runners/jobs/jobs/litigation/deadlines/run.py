@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ... import proof_mode
-from .. import deliver, firm as firm_mod, job as job_mod, people
+from .. import deliver, firm as firm_mod, job as task_mod, people
 from ..outcome import REASON, LitigationFailed, LitigationHold, Verdict
 from ..runbase import RunPlumbing
 from ..tools import dump
@@ -73,9 +73,9 @@ class DeadlinesRun(RunPlumbing):
         today: Callable[[], dt.date] | None = None,
         readback_pause: float | None = None,
     ) -> None:
-        self.job = job_mod.load(job_dir)
+        self.job = task_mod.load(job_dir)
         if self.job.report != "deadlines":
-            raise job_mod.LitigationJobError("not a deadlines report job")
+            raise task_mod.LitigationTaskError("not a deadlines report job")
         self.firm = firm_mod.load(inputs_dir)
         self.data = self.job.data
         self.data.mkdir(parents=True, exist_ok=True)

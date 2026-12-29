@@ -37,7 +37,7 @@ def test_the_seat_and_the_broker_hold_one_closed_list():
     assert audit_verbs.HAND_FILING_NONE_REASONS == NO_FILING_REASONS
 
 
-def test_only_a_failed_or_stopped_job_is_marked(seat):
+def test_only_a_failed_or_stopped_task_is_marked(seat):
     _broker, _client, lane, _db, _queue = seat
     with pytest.raises(Refused, match="no drafting job"):
         nhf.plan(lane, "01JNOSUCHJOBAAAAAAAAAAAAAA", "withdrawn")
@@ -62,7 +62,7 @@ def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, mo
     assert _row(broker, jid)["state"] == "failed"  # nothing else is written
 
 
-def test_no_hand_filing_takes_the_job_id_only(seat, tmp_path):
+def test_no_hand_filing_takes_the_task_id_only(seat, tmp_path):
     with pytest.raises(SystemExit):
         dbs.main(["01JANYJOBAAAAAAAAAAAAAAAAA", str(tmp_path / "r.json"), "--no-hand-filing", "withdrawn"])
     with pytest.raises(SystemExit):

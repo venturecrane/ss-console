@@ -74,7 +74,7 @@ REASONS = frozenset(
 )
 #: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind): the one list.
 LANES = frozenset(job_lanes.JOB_LANES)
-_STOPPED_KIND_LANE = {
+_STOPPED_KIND_WORK_KIND = {
     "drafting_job_stopped": "drafting",
     "medchron_job_stopped": "medchron",
     "demand_job_stopped": "demand",
@@ -145,7 +145,9 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
             continue
         env = _envelope(env_raw)
         also = env.get("also")
-        lane = env.get("lane") if env.get("lane") in LANES else _STOPPED_KIND_LANE.get(str(kind))
+        lane = (
+            env.get("lane") if env.get("lane") in LANES else _STOPPED_KIND_WORK_KIND.get(str(kind))
+        )
         out.append(
             {
                 "id": str(oid),

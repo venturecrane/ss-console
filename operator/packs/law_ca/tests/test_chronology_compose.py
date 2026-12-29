@@ -145,7 +145,7 @@ def _plain_gaps() -> bytes:
     return table.with_xml(doc, table.read_xml(doc).replace(cs.gap_paragraph(GAPS[0]), plain))
 
 
-def test_diagnostic_codes_and_dates_come_from_the_jobs_rows() -> None:
+def test_diagnostic_codes_and_dates_come_from_the_tasks_rows() -> None:
     coded = [["M54.2", "Cervicalgia", "03/04/2025", "Exhibit 1"]]
     assert CC.problems(_doc(diagnostic=coded), _exp(icd={"M54.2"})) == []
     assert any(
@@ -202,7 +202,7 @@ def test_the_composed_chronology_is_what_is_filed_in_the_short_form(tmp_path: Pa
     [(45, "2025-03-01", []), (None, "2025-03-01", []), (20, None, []), (20, "2025-04-20", []),
      (20, "2025-03-01", ["Treatment Gap  Mar 18, 2025 - Apr 16, 2025  (29 days)"])],
 )  # fmt: skip
-def test_the_job_states_the_gaps_its_seat_threshold_and_incident_decide(
+def test_the_task_states_the_gaps_its_seat_threshold_and_incident_decide(
     tmp_path: Path, days: int | None, incident: str | None, gaps: list[str]
 ) -> None:
     ctx = cs.Ctx(tmp_path, inputs={"treatment_gap_days": days, "incident_date": incident})

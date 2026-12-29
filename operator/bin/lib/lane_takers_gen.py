@@ -67,7 +67,7 @@ def seat_run_keys() -> tuple[str, ...]:
     pkg, verbs = runner / "jobs", lane_proof.seat_verbs()
     index = lane_fingerprints.module_index(pkg)
     commands = {
-        lane: lane_fingerprints._subcommand(index[lane_fingerprints.lane_root(lane, index)])
+        lane: lane_fingerprints._subcommand(index[lane_fingerprints.work_kind_root(lane, index)])
         for lane in job_lanes.QUEUED_LANES
     }
     keys = {job_lanes.LANE_SKILL[lane] for lane, command in commands.items() if command in verbs}

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from litigation_testkit import JOB, M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import JOB, M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from jobs.litigation import book, gates, percase, printout, review, vocab
 from jobs.litigation.run import PER_CASE_ROLE, PRINTOUT_ROLE, LitigationRun
 from jobs_testkit import doc_row
@@ -245,7 +245,7 @@ def test_the_check_catches_a_dropped_or_changed_row(tmp_path):
 # ---- the run: built, scanned, reviewed, filed after the list and never without it -----------
 def _run(tmp_path: Path, seat: LitSeat, job: str = "job", **kw) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / job, **kw),
+        make_task(tmp_path / job, **kw),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -323,7 +323,7 @@ def test_a_refused_main_filing_files_no_per_case_copy(tmp_path):
 
 
 @pytest.mark.parametrize("last", ["book", "review"])
-def test_a_job_built_before_the_copy_existed_gets_it_on_resume(tmp_path, last):
+def test_a_task_built_before_the_copy_existed_gets_it_on_resume(tmp_path, last):
     """A job in flight across the release: its book (or review) stage ran on
     the old code, so the copy is not on disk when it resumes."""
     seat = LitSeat({M1: matter_docs()})

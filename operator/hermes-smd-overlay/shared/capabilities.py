@@ -91,7 +91,7 @@ def authored_lanes(doc: dict[str, Any] | None) -> list[str]:
     return [lane for lane, skill in JOB_LANES.items() if skill in skills]
 
 
-def authors_lane(doc: dict[str, Any] | None, lane: str) -> bool:
+def authors_work_kind(doc: dict[str, Any] | None, lane: str) -> bool:
     return lane in authored_lanes(doc)
 
 

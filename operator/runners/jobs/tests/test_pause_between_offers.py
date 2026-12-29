@@ -64,7 +64,7 @@ def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Watch:
     db = tmp_path / "sticky.db"  # the kit's lane reads the same file
     monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(db))
     monkeypatch.setenv(wr.ACTOR_ENV, "workrunner")
-    for name in (wr.SOCKET_ENV, wr.JOBS_JOB_MARKER_ENV, wr.PROOF_RUN_ENV):
+    for name in (wr.SOCKET_ENV, wr.TASKS_TASK_MARKER_ENV, wr.PROOF_RUN_ENV):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(wr, "DEFAULT_SOCKET", str(tmp_path / "no.sock"))
     made = Watch(tmp_path, monkeypatch)

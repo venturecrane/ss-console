@@ -100,7 +100,7 @@ from .page_finder_prompts import (
 )
 
 INDEX_DIR_ENV = "SMOKEBALL_PAGE_INDEX_DIR"
-DEFAULT_INDEX_DIR = seat_layout.JOBS_PAGE_INDEX
+DEFAULT_INDEX_DIR = seat_layout.TASKS_PAGE_INDEX
 MODEL_ENV = "SMOKEBALL_PAGE_FINDER_MODEL"
 #: Bumped when the index prompt or schema changes; an index of another version is
 #: not reused, and every page is paid for again. It is the on-disk key ``version``

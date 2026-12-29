@@ -576,7 +576,7 @@ def test_a_second_document_waits_then_is_refused_busy_without_spending(monkeypat
     assert calls == []
 
 
-def test_the_lane_cap_argument_overrides_only_its_own_call(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_work_kind_cap_argument_overrides_only_its_own_call(monkeypatch: pytest.MonkeyPatch) -> None:
     assert vision.gate(SCANNED_5, pages=41) == extract.REASON_OVER_PAGE_CAP
     assert vision.gate(SCANNED_5, pages=41, page_cap=80) is None
     assert vision.gate(SCANNED_5, pages=81, page_cap=80) == extract.REASON_OVER_PAGE_CAP

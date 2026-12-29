@@ -239,7 +239,7 @@ def test_an_email_whose_words_could_not_be_read_submits_nothing(lit) -> None:
     assert client.envelopes == []
 
 
-def test_a_broker_refusal_is_relayed_with_the_existing_job(lit, monkeypatch) -> None:
+def test_a_broker_refusal_is_relayed_with_the_existing_task(lit, monkeypatch) -> None:
     mod, _ = lit
     client = _Client({"ok": True, "accepted": False, "reason": "already underway", "job_id": JOB})
     monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
@@ -248,7 +248,7 @@ def test_a_broker_refusal_is_relayed_with_the_existing_job(lit, monkeypatch) -> 
     assert out == {"accepted": False, "reason": "already underway", "job_id": JOB}
 
 
-def test_a_broker_answer_without_accepted_needs_a_job_id(lit, monkeypatch) -> None:
+def test_a_broker_answer_without_accepted_needs_a_task_id(lit, monkeypatch) -> None:
     mod, _ = lit
     monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Client({"ok": True, "reason": "x"}))
     _email()
@@ -325,7 +325,7 @@ def test_status_projects_counts_only(lit, monkeypatch, nested) -> None:
     }
 
 
-def test_status_without_a_job_id_asks_nothing(lit, monkeypatch) -> None:
+def test_status_without_a_task_id_asks_nothing(lit, monkeypatch) -> None:
     mod, _ = lit
 
     class _Never:
@@ -336,7 +336,7 @@ def test_status_without_a_job_id_asks_nothing(lit, monkeypatch) -> None:
     assert json.loads(mod.litigation_job_status({}))["job"] is None
 
 
-def test_a_failed_job_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
+def test_a_failed_task_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
     """FALSIFIER: return the bare job and the failure is an ordinary ok read, so
     nobody at SMD hears; the message tells the agent to send the client nothing."""
     from tests.conftest import load_plugin
@@ -350,7 +350,7 @@ def test_a_failed_job_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("state", ["delivered", "held", "running"])
-def test_a_non_failed_job_status_is_an_ordinary_read(lit, monkeypatch, state) -> None:
+def test_a_non_failed_task_status_is_an_ordinary_read(lit, monkeypatch, state) -> None:
     from tests.conftest import load_plugin
 
     mod, _ = lit

@@ -276,7 +276,7 @@ def test_a_held_set_the_box_read_cannot_settle_stays_smds(tmp_path: Path, blank:
     assert raw["drafted_by"] == "smd" and "request_count" not in raw
 
 
-def test_a_set_this_job_already_held_is_not_read_again_on_a_resume(tmp_path: Path) -> None:
+def test_a_set_this_task_already_held_is_not_read_again_on_a_resume(tmp_path: Path) -> None:
     """2026-12-02 review: a finder-held set whose box read failed keeps its
     finder row, so every resume read it again, and paid again. Its own
     ``form-read.json`` record says it was held: the read stage skips it.
@@ -318,7 +318,7 @@ def test_the_projection_covers_every_attempt_of_every_page() -> None:
     assert read_stage.plan_tokens(0)[0] < read_stage.plan_tokens(8)[0]
 
 
-def test_the_job_prices_the_read_at_the_models_rate_against_what_it_has_spent() -> None:
+def test_the_task_prices_the_read_at_the_models_rate_against_what_it_has_spent() -> None:
     """``read_stage.pricer`` is what the plan stage passes (``served_plan._find_served``)."""
 
     class Rate:

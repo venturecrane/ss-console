@@ -76,7 +76,7 @@ def test_submit_writes_the_row_then_the_queue_file(ledger, tmp_path) -> None:
     assert "request_text" not in json.dumps(ledger.project(row))  # the projection carries no brief
 
 
-def test_in_flight_and_paid_jobs_use_the_allowance(ledger) -> None:
+def test_in_flight_and_paid_tasks_use_the_allowance(ledger) -> None:
     """In flight (submitted/running) reserves a slot; a job that ended
     without paying frees it, and held is an ending. FALSIFIER: count cents > 0
     only and the in-flight job stops reserving, so two submits could take the
@@ -159,7 +159,7 @@ def test_a_resume_starts_a_new_attempt_with_its_own_reply(ledger) -> None:
     assert ledger.mark_replied(job, "2:failed") is True
 
 
-def test_the_asking_job_never_counts_against_its_own_slot(ledger) -> None:
+def test_the_asking_task_never_counts_against_its_own_slot(ledger) -> None:
     """The runner asks before its first paid stage, excluding itself. The job
     holding the cycle's LAST slot must see 1 remaining, not 0. FALSIFIER: drop
     the exclude from the count and the last job fails before paying."""
@@ -169,7 +169,7 @@ def test_the_asking_job_never_counts_against_its_own_slot(ledger) -> None:
     assert ledger.allowance(1, exclude=job)["remaining"] == 1
 
 
-def test_a_held_job_does_not_lock_its_matter(ledger) -> None:
+def test_a_held_task_does_not_lock_its_matter(ledger) -> None:
     """Held is final in the runner. FALSIFIER: treat held as in flight and the
     matter refuses every later request forever."""
     job = ledger.submit(_env())
@@ -182,7 +182,7 @@ def test_a_held_job_does_not_lock_its_matter(ledger) -> None:
         ledger.submit(_env())
 
 
-def test_an_unfinished_job_on_the_matter_is_a_duplicate(ledger) -> None:
+def test_an_unfinished_task_on_the_matter_is_a_duplicate(ledger) -> None:
     job = ledger.submit(_env())
     assert ledger.active_on_matter(MATTER) == job
     ledger.record(job, "failed", {"reason": "cap"})

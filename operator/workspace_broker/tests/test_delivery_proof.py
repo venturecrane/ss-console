@@ -145,7 +145,7 @@ def _claim(db: str, key: str) -> None:
     assert bound_replies.claim(db, key, "G", "<i@x>", "sess")
 
 
-def test_reply_status_reads_only_that_jobs_rows(tmp_path):
+def test_reply_status_reads_only_that_tasks_rows(tmp_path):
     broker = _broker(tmp_path)
     db = broker.audit_db_path
     _claim(db, "demand_job:01J:1:delivered")
@@ -177,7 +177,7 @@ def _held_row(db: str, ts: str, meta: dict) -> None:
         conn.close()
 
 
-def test_reply_status_counts_the_holds_in_that_jobs_own_wake_since_the_watch(tmp_path):
+def test_reply_status_counts_the_holds_in_that_tasks_own_wake_since_the_watch(tmp_path):
     """A held reply claims no bound row; the watch pages on this count
     (A&P 201167, 2026-10-20). FALSIFIER: drop "holds" from the verb."""
     broker = _broker(tmp_path)
@@ -215,7 +215,7 @@ def test_reply_status_names_no_key_for_a_held_chronology(tmp_path):
     for every kind in ``_expected_key``."""
     from workspace_broker.medchron_ledger import MedchronLedger
 
-    job = rb._chronology_job(tmp_path, ["running"])
+    job = rb._chronology_task(tmp_path, ["running"])
     ledger = MedchronLedger(str(tmp_path / "audit.db"), tmp_path / "mq")
     ledger.record(job, "held", {"reason": "identity: x"})
     out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=job)
@@ -226,7 +226,7 @@ def test_reply_status_names_no_key_for_a_held_chronology(tmp_path):
     assert out["expected_key"] == f"medchron_job:{job}:1:delivered"
 
 
-def test_reply_status_names_no_key_for_a_job_owed_no_reply(tmp_path):
+def test_reply_status_names_no_key_for_a_task_owed_no_reply(tmp_path):
     job = rb._job(tmp_path, ["running"])
     out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_job", job_id=job)
     assert out["expected_key"] == "" and out["replies"] == []
@@ -259,7 +259,7 @@ def test_an_existing_bound_replies_table_gains_the_located_column(tmp_path):
         ({"lookup": "failed: not on any of the newest 25 sent items"}, False, ["reply_not_in_sent_items"]),
     ],
 )
-def test_a_job_reply_settles_located_and_an_unlocated_one_pages(tmp_path, monkeypatch, lookup, located, alerts):
+def test_a_task_reply_settles_located_and_an_unlocated_one_pages(tmp_path, monkeypatch, lookup, located, alerts):
     job = rb._job(tmp_path, ["running", "delivered"])
     monkeypatch.setattr(MsGraphOps, "_locate_sent", lambda self, _audit_ref, conversation_id="": dict(lookup))
     broker = _broker(tmp_path)
@@ -326,7 +326,7 @@ def _medchron(tmp_path):
 )
 def test_a_chronology_held_by_its_review_or_a_dry_run_resumes_with_a_release(tmp_path, reason):
     mt, v, queue = _medchron(tmp_path)
-    j = mt._held_job(v, reason)
+    j = mt._held_task(v, reason)
     out = mt.call(
         v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="read it; file it", redo=[], release_review=True
     )
@@ -337,14 +337,14 @@ def test_a_chronology_held_by_its_review_or_a_dry_run_resumes_with_a_release(tmp
 
 def test_a_chronology_resume_with_redo_review_adds_the_review_stage_once(tmp_path):
     mt, v, queue = _medchron(tmp_path)
-    j = mt._held_job(v, "review_held: 1 MUST-FIX")
+    j = mt._held_task(v, "review_held: 1 MUST-FIX")
     mt.call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="fixed", redo=["review"], redo_review=True)
     assert json.loads((queue / f".resume-{j}.json").read_text())["redo"] == ["review"]
 
 
 def test_a_chronology_resume_refuses_both_decisions_and_writes_nothing(tmp_path):
     mt, v, queue = _medchron(tmp_path)
-    j = mt._held_job(v, "review_held: 1 MUST-FIX")
+    j = mt._held_task(v, "review_held: 1 MUST-FIX")
     with pytest.raises(ValueError):
         mt.call(
             v,
@@ -365,7 +365,7 @@ def test_a_review_release_on_a_hold_that_is_not_the_reviews_is_refused(tmp_path)
     """A stage-refusal hold resumes (2026-10-24), but ``release_review`` files
     past review findings, and a stage refusal has none to release past."""
     mt, v, queue = _medchron(tmp_path)
-    j = mt._held_job(v, "refused: the firm must decide which folder")
+    j = mt._held_task(v, "refused: the firm must decide which folder")
     with pytest.raises(ValueError, match="release_review does not apply"):
         mt.call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
 

@@ -82,7 +82,7 @@ def test_a_fresh_page_reaches_the_source_text_without_the_field(tmp_path, answer
     assert out == "[p.1] (machine transcription)\nBP 142/102 on 2024-03-01.\n"
 
 
-def test_a_resumed_job_drops_the_field_from_a_page_it_already_paid_for(tmp_path):
+def test_a_resumed_task_drops_the_field_from_a_page_it_already_paid_for(tmp_path):
     data, text = _job(tmp_path)
     (data / "partial").mkdir()
     (data / "partial" / "doc-1.jsonl").write_text(
@@ -159,17 +159,17 @@ def test_probe_a_seat_re_pays_nothing_for_text_it_already_transcribed(tmp_path):
     transcribe stage done and its text unchanged, so its digest cache hits."""
     from jobs.demand import seed
 
-    old_job, new_job = tmp_path / "old", tmp_path / "new"
-    (old_job / "data" / "digest").mkdir(parents=True)
-    (old_job / "data" / "doc-1.txt").write_text(OLD, encoding="utf-8")
+    old_task, new_task = tmp_path / "old", tmp_path / "new"
+    (old_task / "data" / "digest").mkdir(parents=True)
+    (old_task / "data" / "doc-1.txt").write_text(OLD, encoding="utf-8")
     state = {"transcribe": {"status": "done"}, "summarize": {"status": "done"}}
-    (old_job / "data" / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    (old_task / "data" / "state.json").write_text(json.dumps(state), encoding="utf-8")
     client = StreamClient("")
-    _summarizer(old_job / "data", client).run_round({"00": OLD})
+    _summarizer(old_task / "data", client).run_round({"00": OLD})
     assert client.calls == 1
-    carried = seed.seed(new_job, old_job)
+    carried = seed.seed(new_task, old_task)
     assert "transcribe" in carried
-    text = (new_job / "data" / "doc-1.txt").read_text(encoding="utf-8")
+    text = (new_task / "data" / "doc-1.txt").read_text(encoding="utf-8")
     assert text == OLD  # never re-merged: transcribe is done
-    _summarizer(new_job / "data", client).run_round({"00": text})
+    _summarizer(new_task / "data", client).run_round({"00": text})
     assert client.calls == 1  # nothing re-paid

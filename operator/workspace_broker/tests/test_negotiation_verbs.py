@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.negotiation_ledger import EnvelopeError, NegotiationLedger, validate_envelope
-from workspace_broker.negotiation_verbs import DEFAULT_PER_JOB_USD, NegotiationVerbs, slot_ref
+from workspace_broker.negotiation_verbs import DEFAULT_PER_TASK_USD, NegotiationVerbs, slot_ref
 from workspace_broker.server import Broker
 
 GATEWAY_PID = 4242
@@ -95,7 +95,7 @@ def audit_types(db: str) -> list[str]:
         conn.close()
 
 
-def test_the_cron_submits_one_job_per_slot_with_the_authored_settings(seat):
+def test_the_cron_submits_one_task_per_slot_with_the_authored_settings(seat):
     broker, db, _y, queue = seat
     out = submit(broker)
     assert out["accepted"] is True
@@ -116,7 +116,7 @@ def test_the_runs_cap_is_the_authored_one_in_either_word(seat, word):
     broker, _db, yaml_path, queue = seat
     yaml_path.write_text(_yaml().replace("per_job_cap_usd: 8", f"{word}: 7"))
     env = json.loads((queue / f"{submit(broker)['job_id']}.json").read_text())
-    assert env["per_job_cap_usd"] == 7.0 != DEFAULT_PER_JOB_USD
+    assert env["per_job_cap_usd"] == 7.0 != DEFAULT_PER_TASK_USD
 
 
 def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):
@@ -137,7 +137,7 @@ def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):
         validate_envelope({**bad, "firm_domains": ["not a domain"]})
 
 
-def test_one_job_at_a_time(seat):
+def test_one_task_at_a_time(seat):
     """A run on the seat's own route is never ended by a later slot (one that is stuck gives way:
     runners/jobs/tests/test_negotiation_give_way.py)."""
     broker, _db, _y, _q = seat
@@ -264,7 +264,7 @@ def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
     ]
 
 
-def test_roots_status_carries_the_seats_settings_for_a_run_with_no_job(seat):
+def test_roots_status_carries_the_seats_settings_for_a_run_with_no_task(seat):
     broker, _db, yaml_path, _q = seat
     yaml_path.write_text(_yaml().replace("scope:\n", "scope:\n  inbound_allow_from:\n    - '@FirmLaw.example'\n"))
     assert "settings" not in call(broker, "negotiation_job_status", uid=0)

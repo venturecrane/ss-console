@@ -64,7 +64,7 @@ ALONE = "index_alone"
 #: responses' own spend counts inside it. Absent: the ordinary per-job cap.
 #: WHY (Captain, 2026-12-02): the readings of a scanned production run past the
 #: firm's per-job cap, and only a job that builds exhibits may spend more.
-JOB_CAP = "job_cap_usd"
+TASK_CAP = "job_cap_usd"
 
 
 @dataclass(frozen=True)
@@ -119,11 +119,11 @@ def _matchers(where: str, raw: dict[str, Any], categories: tuple[str, ...]) -> l
 def validate(body: object, categories: tuple[str, ...], where: str = f"response_scope.{KEY}") -> list[str]:
     """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool, build: bool,
     pages: [...], job_cap_usd: number}`` (all but ``letters`` optional; ``pages``: ``exhibit_firm_pages``)."""
-    keys = {"letters", "never", ALONE, "build", "pages", JOB_CAP}
+    keys = {"letters", "never", ALONE, "build", "pages", TASK_CAP}
     if not isinstance(body, dict) or "letters" not in body or not set(body) <= keys:
         return [
             f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false, build: true|false,"
-            f" pages: [...], {JOB_CAP}: <USD>}} (never, {ALONE}, build, pages, {JOB_CAP} optional)"
+            f" pages: [...], {TASK_CAP}: <USD>}} (never, {ALONE}, build, pages, {TASK_CAP} optional)"
         ]
     from .exhibit_firm_pages import validate as pages_valid
 
@@ -132,9 +132,9 @@ def validate(body: object, categories: tuple[str, ...], where: str = f"response_
         out.append(f"{where}.{ALONE}: expected true or false")
     if "build" in body and not isinstance(body["build"], bool):
         out.append(f"{where}.build: true or false (whether the exhibit PDFs are built)")
-    cap = body.get(JOB_CAP)
-    if JOB_CAP in body and (isinstance(cap, bool) or not isinstance(cap, (int, float)) or not cap > 0):
-        out.append(f"{where}.{JOB_CAP}: a number of USD above 0 (the cost cap of a job that builds exhibits)")
+    cap = body.get(TASK_CAP)
+    if TASK_CAP in body and (isinstance(cap, bool) or not isinstance(cap, (int, float)) or not cap > 0):
+        out.append(f"{where}.{TASK_CAP}: a number of USD above 0 (the cost cap of a job that builds exhibits)")
     letters = body["letters"]
     if not isinstance(letters, list) or not letters:
         return [f"{where}.letters: expected a list of one or more exhibits"]
@@ -181,13 +181,13 @@ def index_alone(firm_data: dict[str, Any] | None) -> bool:
     return isinstance(body, dict) and body.get(ALONE) is True
 
 
-def job_cap(firm_data: dict[str, Any] | None) -> float | None:
+def task_cap(firm_data: dict[str, Any] | None) -> float | None:
     """The firm's authored cost cap for a job that builds exhibits; None when absent."""
     from .response_scope import KEY as SCOPE
 
     scope = (firm_data or {}).get(SCOPE)
     body = scope.get(KEY) if isinstance(scope, dict) else None
-    cap = body.get(JOB_CAP) if isinstance(body, dict) else None
+    cap = body.get(TASK_CAP) if isinstance(body, dict) else None
     return float(cap) if isinstance(cap, (int, float)) and not isinstance(cap, bool) and cap > 0 else None
 
 

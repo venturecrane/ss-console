@@ -420,7 +420,7 @@ def test_a_claim_left_open_by_a_stop_is_never_resent_and_the_setter_is_told(seat
 # -------------------------------------------------------------------- email
 
 
-def test_a_person_reached_by_email_gets_it_on_the_space_lane(seat, monkeypatch, tmp_path):
+def test_a_person_reached_by_email_gets_it_on_the_space_work_kind(seat, monkeypatch, tmp_path):
     doc = couples_yaml()
     doc["people"][1]["channel"] = "email"
     write_seat(monkeypatch, tmp_path, doc)
@@ -429,7 +429,7 @@ def test_a_person_reached_by_email_gets_it_on_the_space_lane(seat, monkeypatch, 
     assert rec.channel == "email" and rec.status == store.STATUS_SENT and SENT == []
     (mail,) = MAILED
     assert mail["to"] == [B_EMAIL] and mail["text"] == TEXT
-    assert mail["lane"] == send_anchor.LANE_SPACE and mail["anchor"] is None
+    assert mail["lane"] == send_anchor.WORK_KIND_SPACE and mail["anchor"] is None
 
 
 # ------------------------------------------------------------------ context

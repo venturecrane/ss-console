@@ -101,7 +101,7 @@ def test_one_yes_never_moves_twice(firm: Firm, monkeypatch) -> None:
     assert len(moves(firm)) == 1 and assisting(firm.vendor, mid(1)) == PAT
 
 
-def test_the_database_holds_one_job_for_a_yes(firm: Firm) -> None:
+def test_the_database_holds_one_task_for_a_yes(firm: Firm) -> None:
     out = firm.yes(firm.list_for(MOVE_ALL, ALL))
     ask = firm.job(out["job_id"])["answers_ask"]
     conn = sqlite3.connect(firm.db)
@@ -263,7 +263,7 @@ def test_two_moves_never_run_at_once(firm: Firm) -> None:
 
 
 @pytest.mark.parametrize("what", ["a move", "a list"])
-def test_a_job_file_that_cannot_be_written_blocks_nothing(firm: Firm, monkeypatch, what: str) -> None:
+def test_a_task_file_that_cannot_be_written_blocks_nothing(firm: Firm, monkeypatch, what: str) -> None:
     email = firm.list_for(MOVE_ALL, ALL)
     db = firm.broker.litigation._db
     with monkeypatch.context() as m:

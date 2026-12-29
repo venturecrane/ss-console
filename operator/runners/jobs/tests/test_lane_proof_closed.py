@@ -75,7 +75,7 @@ def test_an_authored_revocation_carries_its_taker(lane, pages):
                      "the firm's workspace takes it"]  # fmt: skip
 
 
-def test_a_lane_never_proven_pages_as_it_always_did(lane, pages):
+def test_a_work_kind_never_proven_pages_as_it_always_did(lane, pages):
     d, client = lane
     _authored(d.run_dir, {})
     _submit(d, client, A)
@@ -84,7 +84,7 @@ def test_a_lane_never_proven_pages_as_it_always_did(lane, pages):
     assert _hold(d)["why"] == "never proven on this seat"
 
 
-def test_a_lane_proven_again_after_a_runtime_revocation_runs(lane):
+def test_a_work_kind_proven_again_after_a_runtime_revocation_runs(lane):
     d, client = lane
     _authored(d.run_dir, {})
     lane_proof.append_event(

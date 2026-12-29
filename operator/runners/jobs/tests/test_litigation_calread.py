@@ -57,7 +57,7 @@ def _calendar(run: Any) -> dict[str, list[dict[str, Any]]]:
     return calread.calendar(run, run.seat, [M1, M2])
 
 
-def test_words_are_read_once_and_kept_across_jobs_without_the_words(tmp_path: Path):
+def test_words_are_read_once_and_kept_across_tasks_without_the_words(tmp_path: Path):
     events = {M1: [ev("Jury selection"), ev("Jury  selection", "2027-04-01"), ev("gone", isDeleted=True), ev(" ")],
               M2: [ev("Jury selection")]}  # fmt: skip
     first = _run(tmp_path, events)

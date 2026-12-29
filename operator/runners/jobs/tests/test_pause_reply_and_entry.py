@@ -186,7 +186,7 @@ def test_a_retry_that_is_not_the_pauses_names_no_code(seat, capsys, monkeypatch)
     assert code == ww.PARTWAY and said["retry"] is True and "code" not in said
 
 
-def test_smds_stop_of_a_job_is_a_refusal_paused_or_not(seat, capsys, monkeypatch) -> None:
+def test_smds_stop_of_a_task_is_a_refusal_paused_or_not(seat, capsys, monkeypatch) -> None:
     old, rec, dry, _down = cut_short(seat, capsys, monkeypatch)
     monkeypatch.setattr(smd_stop, "read", lambda _dir: {"by": "smd"})
     pause(seat)

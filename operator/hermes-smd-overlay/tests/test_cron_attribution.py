@@ -43,11 +43,11 @@ JOB = {
 # ---------------------------------------------------------------- parse
 
 
-def test_parse_extracts_job_id():
+def test_parse_extracts_task_id():
     assert parse_cron_session("cron_a726fd5efd24_20260802_070001") == "a726fd5efd24"
 
 
-def test_parse_job_id_containing_underscore():
+def test_parse_task_id_containing_underscore():
     assert parse_cron_session("cron_ab_cd_20260802_070001") == "ab_cd"
 
 
@@ -69,7 +69,7 @@ def test_parse_rejects_non_cron_shapes(session_id):
 # ---------------------------------------------------------------- resolve
 
 
-def test_resolves_managed_job_to_persona_and_skill(tmp_path):
+def test_resolves_managed_task_to_persona_and_skill(tmp_path):
     _write_store(tmp_path, "operator", [JOB])
     identity = resolve_routine("cron_a726fd5efd24_20260802_070001", hermes_home=str(tmp_path))
     assert identity == RoutineIdentity(
@@ -80,7 +80,7 @@ def test_resolves_managed_job_to_persona_and_skill(tmp_path):
     )
 
 
-def test_unknown_job_id_resolves_to_none(tmp_path):
+def test_unknown_task_id_resolves_to_none(tmp_path):
     """FALSE CONTROL: a perfectly cron-shaped session whose id is not in any
     store must yield None — never a guess from an unrelated job."""
     _write_store(tmp_path, "operator", [JOB])
@@ -92,7 +92,7 @@ def test_non_cron_session_resolves_to_none(tmp_path):
     assert resolve_routine("some-interactive-session", hermes_home=str(tmp_path)) is None
 
 
-def test_unmanaged_job_falls_back_to_declared_skill(tmp_path):
+def test_unmanaged_task_falls_back_to_declared_skill(tmp_path):
     _write_store(
         tmp_path,
         "operator",

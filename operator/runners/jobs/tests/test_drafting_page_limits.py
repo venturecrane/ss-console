@@ -102,7 +102,7 @@ def test_still_over_after_the_repair_stops_for_smd_with_the_count(monkeypatch, t
         run.enforce(tmp_path / "x.docx", _fmt(), format_check.Result())
 
 
-def test_no_converter_stops_the_job_never_passes_it(monkeypatch, tmp_path):
+def test_no_converter_stops_the_task_never_passes_it(monkeypatch, tmp_path):
     run = _run(monkeypatch, tmp_path, LONG)
     monkeypatch.setattr(page_limits, "convert", _REAL_CONVERT)  # the real one, with no soffice on PATH
     monkeypatch.setattr(page_limits, "soffice", lambda: None)
@@ -131,7 +131,7 @@ def test_the_real_conversion_measures_a_rendered_brief(tmp_path):
     assert s.title == LIAB and s.pages > 3 and s.over
 
 
-def test_the_job_step_reads_the_repair_state_and_records_the_measure(monkeypatch, tmp_path):
+def test_the_task_step_reads_the_repair_state_and_records_the_measure(monkeypatch, tmp_path):
     _run(monkeypatch, tmp_path, LONG)
     wrote: dict = {}
     run = SimpleNamespace(

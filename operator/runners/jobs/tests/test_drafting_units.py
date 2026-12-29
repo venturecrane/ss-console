@@ -470,7 +470,7 @@ def test_a_model_written_declaration_and_proof_of_service_are_replaced_by_the_fi
 
 
 @pytest.mark.parametrize("cls", ["discovery_set", "discovery_response"])
-def test_the_job_appends_the_proof_of_service_last_with_at_service_slots_verbatim(cls):
+def test_the_task_appends_the_proof_of_service_last_with_at_service_slots_verbatim(cls):
     body = "| | |\n| --- | --- |\n| RESPONDING PARTY: | DELTA EXAMPLE |\n\nSignature block.\n"
     doc, notes = render.attach(body, cls, _Firm(), _digest())
     assert doc.rstrip().endswith("I served the foregoing document.")

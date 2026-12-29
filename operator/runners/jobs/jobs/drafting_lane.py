@@ -168,7 +168,7 @@ class DraftingLane(Daemon):
     HEARTBEAT = "drafting-heartbeat"
     LOGGER = LOOP_LOGGER = "jobs.drafting"
     BACKS_OFF = True
-    JOB_WORD = "drafting"
+    TASK_WORD = "drafting"
     HELD_RESUME_REFUSED = "resume of held drafting job %s refused: a held job is final; ask again"
     #: The warning the first deferral on unusable firm inputs logs (job id, error).
     INPUTS_DEFERRED = "drafting inputs not usable yet, deferring %s once: %s"
@@ -280,7 +280,7 @@ class DraftingLane(Daemon):
             firm_rules.alert_unusable(self, job_id)
             firm_wording.alert_unusable(self, job_id)
 
-    def _lane_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, job_id: str) -> dict[str, str]:
         out: dict[str, str] = page_store_mod.child_env()
         if os.environ.get(firm_rules.PINS_ENV):
             out[firm_rules.PINS_ENV] = os.environ[firm_rules.PINS_ENV]

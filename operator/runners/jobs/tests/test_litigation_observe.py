@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 import litigation_observe_shapes as shapes
-from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_task, matter_docs
 from jobs.litigation import defstatus, eventmode, finalload, manifest, read, statusshadow, update, vocab
 from jobs.litigation.discovery12 import batch, sections
 from jobs.litigation.run import LitigationRun
@@ -35,7 +35,7 @@ def _run(
     tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str = "job", job_id: str = "01KTJ0BX0000000000000000AA"
 ):
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / job, job_id=job_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -501,7 +501,7 @@ def test_a_read_of_the_case_alone_does_not_count_its_defendants(tmp_path: Path) 
         ("a: [unclosed\n", True),
     ],
 )
-def test_the_switch_decides_the_jobs_mode(
+def test_the_switch_decides_the_tasks_mode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str | None, enforced: bool
 ) -> None:
     path = tmp_path / "customer.yaml"
@@ -512,7 +512,7 @@ def test_the_switch_decides_the_jobs_mode(
     assert r.events_enforced is enforced
 
 
-def test_one_job_is_one_mode_however_it_resumes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_one_task_is_one_mode_however_it_resumes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     r = _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()}))
     assert r.events_enforced is False and r._state()[eventmode.STATE_KEY] == "observe"
     path = tmp_path / "customer.yaml"
@@ -546,7 +546,7 @@ def _hand_finish(tmp_path: Path, final: dict) -> dict:
     return manifest.load_prior(state, M1)
 
 
-def test_a_hand_finish_on_an_observe_job_loads_as_it_always_did(tmp_path: Path) -> None:
+def test_a_hand_finish_on_an_observe_task_loads_as_it_always_did(tmp_path: Path) -> None:
     client = ScriptedLit(result_fn=_shadow_result(dismissed=("2026-06-01", "f-a1")))
     r = _run(tmp_path, client, LitSeat({M1: matter_docs()}))
     assert r.run().verdict == "delivered"
@@ -557,7 +557,7 @@ def test_a_hand_finish_on_an_observe_job_loads_as_it_always_did(tmp_path: Path) 
     assert d["status"] == vocab.D_DISMISSED and "status_from" not in d
 
 
-def test_a_hand_finish_on_an_enforce_job_keeps_the_correction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_hand_finish_on_an_enforce_task_keeps_the_correction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "customer.yaml").write_text("logic_in_code:\n  status_from_events: enforce\n")
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "customer.yaml"))
     r = _run(tmp_path, ScriptedLit(), LitSeat({M1: matter_docs()}))

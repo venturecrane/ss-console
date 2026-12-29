@@ -31,7 +31,7 @@ from . import (
     firm as firm_mod,
     gates,
     inventory,
-    job as job_mod,
+    job as task_mod,
 )
 from . import (
     answers,
@@ -90,7 +90,7 @@ class LitigationRun(BookStages, RunBase):
         readback_pause: float | None = None,
         textcache_dir: str | Path | None = None,
     ) -> None:
-        self.job = job_mod.load(job_dir)
+        self.job = task_mod.load(job_dir)
         self.firm = firm_mod.load(inputs_dir)
         self.data = self.job.data
         self.data.mkdir(parents=True, exist_ok=True)

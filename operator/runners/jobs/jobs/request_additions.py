@@ -189,11 +189,11 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
         env["request_text"] = text
     env["request_additions"] = [*seen, {**item, "result": result}]
     _write_as_it_was(path, env)
-    job_file = path.with_name(JOB_FILE)
-    if path.name == ENVELOPE and job_file.is_file():
-        doc = json.loads(job_file.read_text(encoding="utf-8"))
+    task_file = path.with_name(JOB_FILE)
+    if path.name == ENVELOPE and task_file.is_file():
+        doc = json.loads(task_file.read_text(encoding="utf-8"))
         _write_as_it_was(
-            job_file, {**doc, "request_text": env["request_text"], "request_additions": env["request_additions"]}
+            task_file, {**doc, "request_text": env["request_text"], "request_additions": env["request_additions"]}
         )
     return {"result": result, "envelope_digest": _digest(env)}
 

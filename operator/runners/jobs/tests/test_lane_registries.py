@@ -26,7 +26,7 @@ from jobs.medchron import lane as medchron_lane
 from jobs.proof import holds, watch
 
 
-def _lane_name(mod: ModuleType) -> str:
+def _work_kind_name(mod: ModuleType) -> str:
     """The ``LANE`` of the lane class this module defines (not one it imports)."""
     names = {
         cls.__dict__["LANE"]
@@ -50,22 +50,22 @@ QUEUED = [m for m in MODULES if m is medchron_lane or hasattr(m, "QUEUE_ENV")]
 DEMAND_CGROUP = [m for m in MODULES if m is not medchron_lane and hasattr(m, "MEMORY_ENV")]
 
 
-def test_every_lane_module_names_its_lane() -> None:
-    names = [_lane_name(m) for m in MODULES]
+def test_every_work_kind_module_names_its_work_kind() -> None:
+    names = [_work_kind_name(m) for m in MODULES]
     assert len(names) == len(set(names)), f"two lane modules share a LANE: {names}"
     assert "medchron" in names and "demand" in names
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
-def test_every_lane_has_a_reply_kind(mod: ModuleType) -> None:
-    lane = _lane_name(mod)
+def test_every_work_kind_has_a_reply_kind(mod: ModuleType) -> None:
+    lane = _work_kind_name(mod)
     assert lane in watch.REPLY_KIND, f"proof.watch.REPLY_KIND has no entry for lane {lane!r}"
     assert re.fullmatch(r"[a-z_]+_job", watch.REPLY_KIND[lane])
 
 
 @pytest.mark.parametrize("mod", QUEUED, ids=_short)
-def test_every_queued_lane_has_a_proof_skill_and_key(mod: ModuleType) -> None:
-    lane = _lane_name(mod)
+def test_every_queued_work_kind_has_a_proof_skill_and_key(mod: ModuleType) -> None:
+    lane = _work_kind_name(mod)
     assert lane in lane_proof.SKILLS, f"lane_proof.SKILLS has no skill for lane {lane!r}"
     key = lane_proof.lane_key(lane, {})
     assert key.split(".", 1)[0] == lane_proof.SKILLS[lane]
@@ -73,8 +73,8 @@ def test_every_queued_lane_has_a_proof_skill_and_key(mod: ModuleType) -> None:
 
 
 @pytest.mark.parametrize("mod", QUEUED, ids=_short)
-def test_every_queued_lane_has_its_queue_and_jobs_dirs(mod: ModuleType) -> None:
-    lane = _lane_name(mod)
+def test_every_queued_work_kind_has_its_queue_and_tasks_dirs(mod: ModuleType) -> None:
+    lane = _work_kind_name(mod)
     assert lane in lane_proof_cli.QUEUES, f"lane_proof_cli.QUEUES has no queue for lane {lane!r}"
     assert lane in lane_proof_cli.JOBS, f"lane_proof_cli.JOBS has no jobs dir for lane {lane!r}"
     assert lane in rewake.JOBS, f"rewake.JOBS has no jobs dir for lane {lane!r}"
@@ -85,13 +85,13 @@ def test_every_queued_lane_has_its_queue_and_jobs_dirs(mod: ModuleType) -> None:
         assert lane_proof_cli.JOBS[lane] == f"{lane}-jobs"
 
 
-def test_queue_and_jobs_dirs_are_distinct() -> None:
+def test_queue_and_tasks_dirs_are_distinct() -> None:
     assert len(set(lane_proof_cli.QUEUES.values())) == len(lane_proof_cli.QUEUES)
     assert len(set(lane_proof_cli.JOBS.values())) == len(lane_proof_cli.JOBS)
 
 
 @pytest.mark.parametrize("mod", DEMAND_CGROUP, ids=_short)
-def test_every_demand_cgroup_lane_reads_the_authored_demand_cap(mod: ModuleType) -> None:
+def test_every_demand_cgroup_work_kind_reads_the_authored_demand_cap(mod: ModuleType) -> None:
     # Every lane other than the chronology runs its child in the shared demand
     # cgroup; an authored ``demand`` cap must reach each one's own env.
     assert mod.MEMORY_ENV in lane_memory.LANE_ENVS["demand"], (
@@ -104,8 +104,8 @@ def test_the_chronology_cap_is_its_own() -> None:
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
-def test_every_lane_is_classified_by_holds_or_named_as_using_the_default(mod: ModuleType) -> None:
-    lane = _lane_name(mod)
+def test_every_work_kind_is_classified_by_holds_or_named_as_using_the_default(mod: ModuleType) -> None:
+    lane = _work_kind_name(mod)
     # A lane with its own table pages an unknown reason (an unrecognised hold
     # never goes unseen); a lane on the default branch never pages from here
     # and must be named where holds.py says so, so the choice is deliberate.
@@ -133,25 +133,25 @@ def _frozenset_literal(path: Path, name: str) -> set[str]:
 
 
 def _heartbeat(mod: ModuleType) -> str:
-    lane = _lane_name(mod)
+    lane = _work_kind_name(mod)
     cls = next(c for _n, c in inspect.getmembers(mod, inspect.isclass) if c.__dict__.get("LANE") == lane)
     return str(cls.HEARTBEAT)
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
-def test_every_lane_heartbeat_is_read_by_the_seat_fleet_facts(mod: ModuleType) -> None:
+def test_every_work_kind_heartbeat_is_read_by_the_seat_fleet_facts(mod: ModuleType) -> None:
     # The overlay sums every lane's heartbeat into the fleet table's job counts;
     # a lane it does not list runs jobs the console never sees.
     beat = _heartbeat(mod)
     src = (_OPERATOR / "hermes-smd-overlay" / "shared" / "fleet_facts.py").read_text(encoding="utf-8")
-    assert f'"{beat}",' in src, f"fleet_facts.LANE_HEARTBEATS does not read {beat!r} (lane {_lane_name(mod)!r})"
+    assert f'"{beat}",' in src, f"fleet_facts.LANE_HEARTBEATS does not read {beat!r} (lane {_work_kind_name(mod)!r})"
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
-def test_every_lane_can_record_a_delivery_proof_under_its_reply_kind(mod: ModuleType) -> None:
+def test_every_work_kind_can_record_a_delivery_proof_under_its_reply_kind(mod: ModuleType) -> None:
     # proof/watch.py alerts under the lane's name and binds under its reply
     # kind; the broker refuses a lane or kind it does not know.
-    lane = _lane_name(mod)
+    lane = _work_kind_name(mod)
     # The broker's delivery_proof.LANES and the overlay's heartbeat
     # DELIVERY_PROOF_LANES are job_lanes.JOB_LANES, generated from
     # operator/contracts/job-lanes.yaml into each tree (each tree's

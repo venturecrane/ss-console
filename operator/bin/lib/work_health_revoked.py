@@ -90,7 +90,7 @@ def hold_key(job: Any) -> Optional[str]:
         if token == "workrunner":
             return None
         if token == "lane_unproven":
-            return job.lane_note
+            return job.work_kind_note
     return None
 
 

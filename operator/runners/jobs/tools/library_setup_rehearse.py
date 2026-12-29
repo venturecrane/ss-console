@@ -246,10 +246,10 @@ def accept_dry(
 
 
 def _roster_attorney(name: str, inputs: str | None, client: Any) -> tuple[Any, str]:
-    from jobs.library_setup import job as job_mod, roster
+    from jobs.library_setup import job as task_mod, roster
 
     try:
-        found, outcome = roster.pick(name, roster.attorneys(job_mod._inputs(inputs), client))
+        found, outcome = roster.pick(name, roster.attorneys(task_mod._inputs(inputs), client))
     except roster.RosterUnusable as exc:
         return None, exc.code
     return found, outcome
@@ -266,14 +266,14 @@ def _pieces(args: argparse.Namespace) -> list[str]:
 def rehearse_library(args: argparse.Namespace, client: Any) -> dict[str, Any]:
     """Every kind over one listing, as the "set up the document library" job runs it."""
     from jobs.firmbase import hunt as hunt_mod
-    from jobs.library_setup import KINDS, job as job_mod
+    from jobs.library_setup import KINDS, job as task_mod
 
     client = ReadOnly(client)
     pieces = _pieces(args)
     hunts = hunt_mod.hunt_all(KINDS, client, closed_since=args.closed_since or "")
     out: dict[str, Any] = {"kind": "library", "kinds": []}
     for kind in KINDS:
-        entry = job_mod._one_kind(kind, hunts[kind], client, pieces, None)
+        entry = task_mod._one_kind(kind, hunts[kind], client, pieces, None)
         out["kinds"].append(
             {
                 "kind": kind,
@@ -290,7 +290,7 @@ def rehearse_library(args: argparse.Namespace, client: Any) -> dict[str, Any]:
 
 def rehearse(args: argparse.Namespace, client: Any) -> dict[str, Any]:
     from jobs.firmbase import hunt as hunt_mod
-    from jobs.library_setup import job as job_mod
+    from jobs.library_setup import job as task_mod
 
     if args.kind == "library":
         return rehearse_library(args, client)
@@ -305,8 +305,8 @@ def rehearse(args: argparse.Namespace, client: Any) -> dict[str, Any]:
         args.kind, client, closed_since=args.closed_since or "", person=attorney.case_system_name if attorney else None
     )
     pieces = _pieces(args)
-    shown = job_mod.candidates(hunted, client, args.kind, pieces)
-    donors = job_mod.chart_donors(hunted, client, args.kind) if shown else []
+    shown = task_mod.candidates(hunted, client, args.kind, pieces)
+    donors = task_mod.chart_donors(hunted, client, args.kind) if shown else []
     report.update(
         chart_donors=[d["file_id"] for d in donors],
         counts=dict(sorted(hunted.counts.items())),

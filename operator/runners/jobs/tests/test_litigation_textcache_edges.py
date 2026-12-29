@@ -148,14 +148,14 @@ def test_a_lost_cached_text_is_healed_never_recorded_as_unreadable(tmp_path):
     assert json.loads((b.data / "extract.json").read_text())[M1]["failed"] == []
 
 
-def test_a_cache_that_cannot_write_is_recorded_in_the_job_state(tmp_path, monkeypatch):
+def test_a_cache_that_cannot_write_is_recorded_in_the_task_state(tmp_path, monkeypatch):
     (tmp_path / "afile").write_text("not a dir")
     monkeypatch.setenv(textcache.ENV, str(tmp_path / "afile" / "tc"))
     a, _ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
     assert a.cache.quiet and a._state()["cache_disabled"]
 
 
-def test_the_lane_hands_the_child_the_cache_dir(tmp_path):
+def test_the_work_kind_hands_the_child_the_cache_dir(tmp_path):
     from test_litigation_lane import _lane
 
     from jobs.litigation_lane import TEXTCACHE_ENV

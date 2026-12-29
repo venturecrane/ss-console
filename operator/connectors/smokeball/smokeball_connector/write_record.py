@@ -66,7 +66,7 @@ ACTION_TYPE = "SMOKEBALL_WRITE"
 #: operator/runners/jobs/jobs/daemon.py). A person running as jobs by
 #: hand has no marker and must name themselves like anyone else.
 EXEMPT_USER = "jobs"
-JOBS_JOB_MARKER_ENV = "JOBS_DAEMON_JOB_ID"
+TASKS_TASK_MARKER_ENV = "JOBS_DAEMON_JOB_ID"
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 #: Above the broker's 5 s sqlite busy timeout (workspace_broker/audit_ledger.py),
 #: so a slow lock is waited out rather than refused after the row landed.
@@ -184,7 +184,7 @@ def _user() -> str:
 
 
 def _exempt() -> bool:
-    return _user() == EXEMPT_USER and bool(os.environ.get(JOBS_JOB_MARKER_ENV, "").strip())
+    return _user() == EXEMPT_USER and bool(os.environ.get(TASKS_TASK_MARKER_ENV, "").strip())
 
 
 def resolve_actor() -> str | None:

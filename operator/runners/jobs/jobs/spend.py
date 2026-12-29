@@ -113,7 +113,7 @@ def recorded_cents(job_dir: Path | str, lane: str, reported: int | None) -> int:
 
 
 #: The watermark's file name, under the lane's run dir (the generated seat path's).
-WATERMARK = Path(seat_layout.JOBS_SPEND_WATCH).name
+WATERMARK = Path(seat_layout.TASKS_SPEND_WATCH).name
 #: How often each lane sweeps.
 SWEEP_SECONDS = 3600.0
 #: The proof code a job whose usage shows spend while its row shows $0 raises.

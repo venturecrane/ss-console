@@ -123,7 +123,7 @@ def expectations(args: argparse.Namespace, operator: Path = OPERATOR) -> judge.E
         boot_budget_s=args.boot_budget,
         brotlicffi=security_pin(ref, operator),
         require_virtual_env=exports_virtual_env(ref, operator),
-        require_managed_jobs=bool(getattr(args, "keep_routines", False)),
+        require_managed_tasks=bool(getattr(args, "keep_routines", False)),
     )
 
 

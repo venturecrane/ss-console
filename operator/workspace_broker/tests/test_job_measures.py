@@ -74,7 +74,7 @@ def test_an_absent_file_lifts_nothing(tmp_path, monkeypatch) -> None:
 # -- the columns, the verb and the read -------------------------------------------------------------
 
 
-def test_every_lane_table_gains_the_two_columns(tmp_path) -> None:
+def test_every_work_kind_table_gains_the_two_columns(tmp_path) -> None:
     db = str(tmp_path / "audit.db")
     DraftingLedger(db, tmp_path / "q")
     DemandLedger(db, tmp_path / "q2")
@@ -96,7 +96,7 @@ def _verb(db: str, **request) -> dict:
     return jm.record_verb(_Broker(db), "job_measures_record", request, 1, 0)  # type: ignore[arg-type]
 
 
-def test_the_verb_is_root_only_and_merges_onto_the_jobs_row(tmp_path) -> None:
+def test_the_verb_is_root_only_and_merges_onto_the_tasks_row(tmp_path) -> None:
     from workspace_broker import verbs
 
     assert verbs.TABLE["job_measures_record"].auth == frozenset({verbs.ROOT})
@@ -144,12 +144,12 @@ def test_a_malformed_record_is_refused(tmp_path, request_) -> None:
         ({}, 99_999, 99_999, (0, 0, 0, 0)),  # no limit on record: nothing is over
     ],
 )
-def test_what_a_job_went_past_is_measurement_minus_limit(limits, cents, pages, want) -> None:
+def test_what_a_task_went_past_is_measurement_minus_limit(limits, cents, pages, want) -> None:
     got = jm.over({"limits": limits, "cents": cents, "pages": pages})
     assert (got["pages_over"], got["cents_over_cap"], got["cents_over_month"], got["count_over"]) == want
 
 
-def test_the_month_reads_every_lanes_jobs_with_their_measures_and_what_they_passed(tmp_path, capsys) -> None:
+def test_the_month_reads_every_work_kinds_tasks_with_their_measures_and_what_they_passed(tmp_path, capsys) -> None:
     db = str(tmp_path / "audit.db")
     led = DraftingLedger(db, tmp_path / "q")
     job = led.submit(dr._env(), allowance=1)
@@ -261,7 +261,7 @@ def test_a_spent_negotiation_month_queues_under_the_setting(seat_nv, lifted) -> 
 # -- a lane keyed by job_id (records) ------------------------------------------------------------
 
 
-def test_a_lane_keyed_by_job_id_is_written_and_read_back() -> None:
+def test_a_work_kind_keyed_by_task_id_is_written_and_read_back() -> None:
     """The old records job (deleted 2026-12-25, its rows kept as history) keyed its jobs by ``job_id``, not ``id``: the writer finds the row and the month's
     read lists it (the read crashed on the seat with KeyError 'id', 2026-12-09)."""
     conn = sqlite3.connect(":memory:")
@@ -271,5 +271,5 @@ def test_a_lane_keyed_by_job_id_is_written_and_read_back() -> None:
         "INSERT INTO records_jobs VALUES ('01JOBRECORDS0000000000000A', 'delivered', 7, '2026-12-02T10:00:00Z')"
     )
     assert jm.write(conn, "records", "01JOBRECORDS0000000000000A", {"pages": 3}, None) is True
-    jobs = jm._lane_jobs(conn, "records", "2026-12")
+    jobs = jm._work_kind_tasks(conn, "records", "2026-12")
     assert [(j["job_id"], j["cents"], j["pages"]) for j in jobs] == [("01JOBRECORDS0000000000000A", 7, 3)]

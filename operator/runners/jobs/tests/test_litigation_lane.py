@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from litigation_testkit import JOB, envelope, make_inputs, make_job
+from litigation_testkit import JOB, envelope, make_inputs, make_task
 from jobs import verdict as verdict_mod
 from jobs.litigation_lane import LitigationBroker, LitigationLane
 from jobs.skill_load import load_line
@@ -89,7 +89,7 @@ def _submit(lane: LitigationLane, client: FakeClient, **extra) -> str:
     return JOB
 
 
-def test_the_lane_runs_a_job_and_records_the_counts(tmp_path):
+def test_the_work_kind_runs_a_task_and_records_the_counts(tmp_path):
     lane, client = _lane(tmp_path)
     _submit(lane, client)
     assert lane.tick() == "delivered"
@@ -120,7 +120,7 @@ def test_the_wake_is_the_interface_text_with_counts_only(tmp_path):
     assert "Litigation status" not in task
 
 
-def test_a_held_job_wakes_with_the_stage_never_the_reason(tmp_path):
+def test_a_held_task_wakes_with_the_stage_never_the_reason(tmp_path):
     lane, client = _lane(tmp_path, script=HELD)
     _submit(lane, client)
     assert lane.tick() == "held"
@@ -143,7 +143,7 @@ def test_the_lane_waits_behind_a_live_demand_or_drafting_child(tmp_path):
     assert lane.tick() == "delivered"
 
 
-def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_job(tmp_path, monkeypatch):
+def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_task(tmp_path, monkeypatch):
     lane, client = _lane(tmp_path)
     """The child runs until the beat thread has rewritten the heartbeat three
     times, however slowly the host schedules it: a fixed-length child made the
@@ -186,7 +186,7 @@ def test_read_verdict_prefers_the_file_and_ignores_noise(tmp_path):
 
 
 def test_the_cli_prints_one_verdict_line_and_exits_by_outcome(tmp_path):
-    jd = make_job(tmp_path / "job", job_id="bad")
+    jd = make_task(tmp_path / "job", job_id="bad")
     env = {k: v for k, v in os.environ.items() if k != "JOBS_LITIGATION_INPUTS"}
     r = subprocess.run(  # noqa: S603 - the test interpreter running this repo's own CLI on a temp dir
         [sys.executable, "-m", "jobs", "litigate", str(jd), "--inputs", str(make_inputs(tmp_path / "in"))],

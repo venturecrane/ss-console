@@ -585,9 +585,9 @@ def test_a_persons_routine_joins_their_own_dm_conversation(seat):
         person["channel"] = "telegram"
     materialize_cron(customer, lambda slug: store, stage_slot_gate=lambda *a: ".smd-couples/x.py")
     by_name = {j["name"]: j for j in store.jobs}
-    person_jobs = [j for n, j in by_name.items() if "@person:" in n]
-    assert person_jobs and all(str(j["deliver"]).startswith("telegram:") for j in person_jobs)
-    assert all(j.get("attach_to_session") is True for j in person_jobs)
+    person_tasks = [j for n, j in by_name.items() if "@person:" in n]
+    assert person_tasks and all(str(j["deliver"]).startswith("telegram:") for j in person_tasks)
+    assert all(j.get("attach_to_session") is True for j in person_tasks)
     shared = by_name["op-managed:mark:weekly-checkin-agenda@shared"]
     assert "attach_to_session" not in shared
 
@@ -912,7 +912,7 @@ def test_the_recipient_sees_a_written_message_set_for_her(seat, monkeypatch):
     assert routine["kind"] == "written-message" and routine["text"] == QUESTION
 
 
-def test_a_written_message_makes_no_slot_job(seat):
+def test_a_written_message_makes_no_slot_task(seat):
     """written-message is code-sent: no quarter-hour job and no skill."""
     doc = seat_doc()
     specs = couples_slots.slot_specs(doc, doc["personas"][0], space.space_config())

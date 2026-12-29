@@ -26,7 +26,7 @@ def _wiped(seat) -> tuple[str, dict]:
     return jid, env
 
 
-def test_a_dry_read_builds_a_wiped_jobs_file_from_the_envelope_it_is_handed(seat) -> None:
+def test_a_dry_read_builds_a_wiped_tasks_file_from_the_envelope_it_is_handed(seat) -> None:
     _broker, lane, _db = seat
     jid, env = _wiped(seat)
     with pytest.raises(Refused):

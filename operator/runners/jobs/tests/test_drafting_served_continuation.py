@@ -23,7 +23,7 @@ from jobs.drafting.outcome import DraftingFailed
 from jobs.drafting.paper import target as rs
 from test_drafting_served import (  # noqa: F401 - pricing is a pytest fixture, used by name
     _Broker,
-    _cli_job,
+    _cli_task,
     _set,
     _write_served,
     pricing,
@@ -120,7 +120,7 @@ def test_an_smd_set_first_number_must_match_its_texts_run(tmp_path):
 
 
 def test_served_write_accepts_a_hand_file_with_first_number_26(tmp_path, monkeypatch, capsys):
-    jd, src, one = _cli_job(tmp_path, monkeypatch)
+    jd, src, one = _cli_task(tmp_path, monkeypatch)
     (src / "srog.txt").write_text("\n\n".join(f"SPECIAL INTERROGATORY NO. {i}: Example {i}." for i in range(26, 51)))
     (src / "served.json").write_text(
         json.dumps({"sets": [{**one, "set_number": 2, "request_count": 25, "first_number": 26}]})

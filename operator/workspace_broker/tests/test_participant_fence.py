@@ -282,7 +282,7 @@ def test_a_firm_send_that_answers_no_request_is_refused(tmp_path: Path) -> None:
 # -- lanes ----------------------------------------------------------------------------
 
 
-def test_each_lane_reaches_exactly_its_authored_key(tmp_path: Path) -> None:
+def test_each_work_kind_reaches_exactly_its_authored_key(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     assert _send(broker, [PAULA, SCOTT], lane="escalation")["ok"] is True
@@ -297,14 +297,14 @@ def test_each_lane_reaches_exactly_its_authored_key(tmp_path: Path) -> None:
     _refused(broker, box, lambda: _send(broker, [ALICE], lane="skill:no-such-skill"))
 
 
-def test_the_broker_own_send_as_lane_cannot_be_named_by_a_caller(tmp_path: Path) -> None:
+def test_the_broker_own_send_as_work_kind_cannot_be_named_by_a_caller(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     _refused(broker, box, lambda: _send(broker, [ALICE], lane="send_as"))
     _refused(broker, box, lambda: _send(broker, [ALICE], lane="anything"))
 
 
-def test_a_lane_and_an_anchor_together_cover_their_union(tmp_path: Path) -> None:
+def test_a_work_kind_and_an_anchor_together_cover_their_union(tmp_path: Path) -> None:
     """The escalation's people by lane, the requester (cc) by the anchor."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
@@ -446,7 +446,7 @@ def test_a_held_send_is_rechecked_at_replay(tmp_path: Path) -> None:
 # -- job and rule anchors -------------------------------------------------------------------
 
 
-def _demand_job(tmp_path: Path, requester: str, request_ref: str) -> str:
+def _demand_task(tmp_path: Path, requester: str, request_ref: str) -> str:
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     return ledger.submit(
         {
@@ -460,20 +460,20 @@ def _demand_job(tmp_path: Path, requester: str, request_ref: str) -> str:
     )
 
 
-def test_a_job_anchor_is_its_request_email_from_its_requester(tmp_path: Path) -> None:
+def test_a_task_anchor_is_its_request_email_from_its_requester(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    job = _demand_job(tmp_path, ALICE, "<REQ@mail.firm.example>")
+    job = _demand_task(tmp_path, ALICE, "<REQ@mail.firm.example>")
     anchor = {"kind": "demand_job", "job_id": job}
     assert _send(broker, [ALICE, DANA], anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))
 
 
-def test_a_job_whose_request_email_another_person_sent_is_no_anchor(tmp_path: Path) -> None:
+def test_a_task_whose_request_email_another_person_sent_is_no_anchor(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    job = _demand_job(tmp_path, CARL, "<REQ@mail.firm.example>")
+    job = _demand_task(tmp_path, CARL, "<REQ@mail.firm.example>")
     _refused(
         broker,
         box,
@@ -548,7 +548,7 @@ def test_a_malformed_rule_origin_is_refused_at_creation(tmp_path: Path) -> None:
 # -- the bound reply and staff send-as keep working ---------------------------------------
 
 
-def test_the_staff_send_as_lane_is_the_brokers_own(tmp_path: Path) -> None:
+def test_the_staff_send_as_work_kind_is_the_brokers_own(tmp_path: Path) -> None:
     from workspace_broker.send_as_transport import audited_send
 
     box = FakeMailbox()
@@ -671,7 +671,7 @@ LIT_YAML = YAML + (
 )
 
 
-def _litigation_job(tmp_path: Path, *, trigger: str, requester: str = ALICE, ending: str = "delivered") -> str:
+def _litigation_task(tmp_path: Path, *, trigger: str, requester: str = ALICE, ending: str = "delivered") -> str:
     from workspace_broker.litigation_ledger import LitigationLedger
 
     ledger = LitigationLedger(str(tmp_path / "audit.db"), tmp_path / "lq")
@@ -692,7 +692,7 @@ def _litigation_job(tmp_path: Path, *, trigger: str, requester: str = ALICE, end
     return job
 
 
-def test_the_litigation_skill_lane_reads_its_comma_string_of_scheduled_recipients(tmp_path: Path) -> None:
+def test_the_litigation_skill_work_kind_reads_its_comma_string_of_scheduled_recipients(tmp_path: Path) -> None:
     """FALSIFIER: drop the scheduled_recipients read and the lane is empty."""
     customer = tmp_path / "customer.yaml"
     customer.write_text(LIT_YAML)
@@ -705,7 +705,7 @@ def test_a_scheduled_litigation_send_to_its_authored_recipient_is_permitted(tmp_
     reply_binding, or the scheduled_recipients read here, and it is refused."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
-    job = _litigation_job(tmp_path, trigger="scheduled")
+    job = _litigation_task(tmp_path, trigger="scheduled")
     binding = {"kind": "litigation_job", "job_id": job}
     bound = broker.handle(
         {"action": "msgraph_reply_bind", "binding": binding}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
@@ -721,26 +721,26 @@ def test_a_scheduled_litigation_send_to_its_authored_recipient_is_permitted(tmp_
     assert _rows(broker, "CONFIRM_SEND_DISPATCHED")[-1]["lane"] == "skill:litigation-status"
 
 
-def test_the_litigation_lane_reaches_no_one_else_at_the_firm(tmp_path: Path) -> None:
+def test_the_litigation_work_kind_reaches_no_one_else_at_the_firm(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
     _refused(broker, box, lambda: _send(broker, [BRUNO], lane="skill:litigation-status"))
 
 
-def test_a_requested_litigation_reply_anchors_on_its_job_id(tmp_path: Path) -> None:
+def test_a_requested_litigation_reply_anchors_on_its_task_id(tmp_path: Path) -> None:
     """FALSIFIER: drop litigation_job from the fence's JOB_KINDS (the anchor is
     refused as malformed) or from reply_binding.job_ledger (the job is read on
     another lane's ledger and is unverifiable)."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
-    job = _litigation_job(tmp_path, trigger="request")
+    job = _litigation_task(tmp_path, trigger="request")
     anchor = {"kind": "litigation_job", "job_id": job}
     assert _reply(broker, "REQ", anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))
 
 
-def test_a_skills_scheduled_recipients_are_its_lane(tmp_path: Path) -> None:
+def test_a_skills_scheduled_recipients_are_its_work_kind(tmp_path: Path) -> None:
     """The negotiation watch's offer emails go to the skill's authored
     scheduled_recipients (a comma-separated scalar). FALSIFIER: read only
     settings.recipient and the notice's new message is refused at the fence."""
@@ -791,7 +791,7 @@ def _no_lookup(_anchor):
     raise AssertionError("a lane-covered send must read no mailbox")
 
 
-def test_the_roster_lane_reaches_the_exact_rostered_addresses(tmp_path: Path) -> None:
+def test_the_roster_work_kind_reaches_the_exact_rostered_addresses(tmp_path: Path) -> None:
     facts = _roster_facts(tmp_path)
     pf.check_send(
         facts, ["tim@brokery.example"], lane="skill:open-house-visitor-capture", anchor=None, resolve=_no_lookup
@@ -807,7 +807,7 @@ def test_the_roster_lane_reaches_the_exact_rostered_addresses(tmp_path: Path) ->
         "anyone@team.brokery.example",
     ],
 )
-def test_the_roster_lane_admits_nobody_off_the_exact_roster(tmp_path: Path, recipient: str) -> None:
+def test_the_roster_work_kind_admits_nobody_off_the_exact_roster(tmp_path: Path, recipient: str) -> None:
     facts = _roster_facts(tmp_path)
     assert facts.classify(recipient) == "firm"
     with pytest.raises(pf.FenceRefused):
@@ -815,7 +815,7 @@ def test_the_roster_lane_admits_nobody_off_the_exact_roster(tmp_path: Path, reci
 
 
 @pytest.mark.parametrize("lane", ["skill:parked", "skill:single", None])
-def test_no_roster_lane_without_an_enabled_opt_in(tmp_path: Path, lane) -> None:
+def test_no_roster_work_kind_without_an_enabled_opt_in(tmp_path: Path, lane) -> None:
     """A disabled skill, the single-recipient key holding the word, and no lane
     at all each leave a rostered agent refused."""
     facts = _roster_facts(tmp_path)
@@ -849,7 +849,7 @@ def test_a_note_anchors_on_its_request_email_by_graph_id(tmp_path: Path) -> None
 # the skill authors, with no anchor.
 
 
-def test_the_smd_note_lane_admits_its_authored_admin_and_no_one_else(tmp_path: Path) -> None:
+def test_the_smd_note_work_kind_admits_its_authored_admin_and_no_one_else(tmp_path: Path) -> None:
     from workspace_broker import participant_fence as pf
 
     path = tmp_path / "customer.yaml"

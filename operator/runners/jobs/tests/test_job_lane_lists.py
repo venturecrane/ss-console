@@ -13,24 +13,24 @@ from jobs import lane_proof, lane_proof_cli, lanes, stop
 from jobs.proof import watch
 
 
-def test_lane_proof_covers_every_queued_lane_by_its_skill() -> None:
+def test_work_kind_proof_covers_every_queued_work_kind_by_its_skill() -> None:
     assert lane_proof.SKILLS == {lane: jl.LANE_SKILL[lane] for lane in jl.QUEUED_LANES}
 
 
-def test_each_queued_lanes_queue_and_job_dirs() -> None:
+def test_each_queued_work_kinds_queue_and_task_dirs() -> None:
     assert lane_proof_cli.QUEUES == jl.LANE_QUEUE_DIR
     assert lane_proof_cli.JOBS == jl.LANE_JOBS_DIR
 
 
-def test_the_stop_tool_knows_each_queued_lanes_dirs_and_pid() -> None:
+def test_the_stop_tool_knows_each_queued_work_kinds_dirs_and_pid() -> None:
     assert stop.LANES == {lane: (jl.LANE_JOBS_DIR[lane], jl.LANE_CHILD_PID[lane]) for lane in jl.QUEUED_LANES}
 
 
-def test_the_watch_answers_each_lane_under_its_job_kind() -> None:
+def test_the_watch_answers_each_work_kind_under_its_task_kind() -> None:
     assert watch.REPLY_KIND == jl.LANE_JOB_KIND
 
 
-def test_the_daemon_starts_a_module_for_every_declared_lane() -> None:
+def test_the_daemon_starts_a_module_for_every_declared_work_kind() -> None:
     named = {
         cls.__dict__["LANE"]
         for name in lanes.LANES

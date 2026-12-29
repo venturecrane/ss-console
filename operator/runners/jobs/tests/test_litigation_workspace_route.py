@@ -90,7 +90,7 @@ def _tenant() -> LitSeat:
 def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch) -> Any:
     """``run`` for the driver: ``jobs litigate`` run in this process under the child's environment, its
     Smokeball and its model the two stand-ins."""
-    from jobs import __main__ as jobs_main
+    from jobs import __main__ as tasks_main
 
     def run(argv: list[str], **kw: Any) -> Any:
         env = dict(kw["env"])
@@ -103,7 +103,7 @@ def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch)
         assert argv[1:4] == ["-m", "jobs", "litigate"]
         out = io.StringIO()
         with redirect_stdout(out):
-            code = jobs_main.main(argv[3:])
+            code = tasks_main.main(argv[3:])
         return SimpleNamespace(stdout=out.getvalue(), returncode=code)
 
     return run
@@ -176,7 +176,9 @@ def test_a_list_the_gates_still_hold_is_recorded_held_on_the_seat_and_ends_could
     assert broker.litigation._db.read(jid)["state"] == "held"
 
 
-def test_the_lanes_state_comes_from_the_seat_once_and_is_kept_here_after(seat, tmp_path, monkeypatch, pricing_path):
+def test_the_work_kinds_state_comes_from_the_seat_once_and_is_kept_here_after(
+    seat, tmp_path, monkeypatch, pricing_path
+):
     _broker, lane, _db = seat
     jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path)
     assert end == "delivered"
@@ -423,7 +425,7 @@ def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_e
     assert "litigation_textcache" not in ops.calls  # nothing else fetched for a list that does not run
 
 
-def test_the_seed_lays_state_and_paid_text_with_no_job_and_the_first_list_then_asks_for_neither(
+def test_the_seed_lays_state_and_paid_text_with_no_task_and_the_first_list_then_asks_for_neither(
     seat, tmp_path, monkeypatch, pricing_path
 ) -> None:
     _broker, lane, _db = seat
@@ -455,7 +457,7 @@ def test_a_seed_whose_state_copy_fails_exits_nonzero_and_marks_nothing(seat, tmp
     assert not (ls.state_dir(tmp_path / "workrunner" / "seed") / ls.SEEDED).exists()
 
 
-def test_the_seats_no_job_reads_are_the_workspaces_only(seat) -> None:
+def test_the_seats_no_task_reads_are_the_workspaces_only(seat) -> None:
     _broker, lane, _db = seat
     assert wj.state(lane, wj.SEED, by="workrunner")["state_count"] == 1
     with pytest.raises(wj.Refused):

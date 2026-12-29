@@ -58,7 +58,7 @@ def load_daemon_env(proc: Path = Path("/proc")) -> None:
         os.environ[k] = v
 
 
-def job_dir_for(job_id: str) -> Path:
+def task_dir_for(job_id: str) -> Path:
     """The drafting job's directory on the seat, from its id (a ULID only)."""
     from .. import job_lanes, seat_layout
 
@@ -190,7 +190,7 @@ def write(job_id: str, source: Path, jd: Path | None = None, client: Any = None)
     """Validate SMD's file with the job's own validator and write it into the
     job dir as ``served.json`` (texts inlined), and say what was written and
     how to resume."""
-    jd = jd or job_dir_for(job_id)
+    jd = jd or task_dir_for(job_id)
     check_job(job_id, jd, _client(client))
     found = _validated(source, jd)
     p = _write_root(jd, FILE, to_file(found))
@@ -213,7 +213,7 @@ def replan(job_id: str, source: Path, by: str, why: str, jd: Path | None = None,
     """Replace a job's frozen served plan with a corrected file, while no
     document has been composed: the hand file, the frozen plan and the unit
     plan are all replaced, and who and why are recorded."""
-    jd = jd or job_dir_for(job_id)
+    jd = jd or task_dir_for(job_id)
     check_job(job_id, jd, _client(client))
     if _composed(jd):
         raise SystemExit(f"served: job {job_id} has composed a document; its plan stands. Draft the change by hand")
@@ -237,7 +237,7 @@ def replan(job_id: str, source: Path, by: str, why: str, jd: Path | None = None,
 
 
 def show(job_id: str, jd: Path | None = None) -> list[str]:
-    jd = jd or job_dir_for(job_id)
+    jd = jd or task_dir_for(job_id)
     out = []
     note = jd / STOP_NOTE
     if note.is_file():
@@ -263,7 +263,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
     ap.add_argument("--why", default="")
     a = ap.parse_args(argv)
     load_daemon_env()
-    jd = job_dir_for(a.job_id)
+    jd = task_dir_for(a.job_id)
     if a.verb == "template":
         print(json.dumps(template(), indent=1))
     elif a.verb == "write":

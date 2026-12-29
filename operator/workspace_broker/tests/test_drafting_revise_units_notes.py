@@ -46,7 +46,7 @@ def test_a_delivery_with_no_notes_names_none() -> None:
     assert block is not None and "notes" not in block
 
 
-def test_notes_come_only_from_the_threads_own_jobs() -> None:
+def test_notes_come_only_from_the_threads_own_tasks() -> None:
     """A job outside the thread that only holds a draft of the same set.
     FALSIFIER: take notes from every job passing the unit filter and the
     revision files a new version of another request's attorney notes."""

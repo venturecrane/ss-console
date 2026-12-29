@@ -140,7 +140,7 @@ def test_both_end_of_turn_hooks_send_it_once(seat) -> None:
     assert len(broker.sends) == 1
 
 
-def test_a_jobs_later_wake_sends_its_own_reply(seat) -> None:
+def test_a_tasks_later_wake_sends_its_own_reply(seat) -> None:
     """A&P 201617 (November): the job's failure wake settled the in-process
     guard on the job id, so its delivery wake an hour later (a new session, in
     the same gateway process) sent nothing until a restart. The guard is per
@@ -157,7 +157,7 @@ def test_a_jobs_later_wake_sends_its_own_reply(seat) -> None:
     assert len(broker.sends) == 2 and broker.sends[1]["session_id"] == "wake-2"
 
 
-def test_a_failed_send_alerts_smd_with_the_job(seat) -> None:
+def test_a_failed_send_alerts_smd_with_the_task(seat) -> None:
     mod, d1, broker = seat
     broker.fail_send = BrokerError("fixed_wording: nothing was sent", code="FixedWordingRefused")
     _drafting_wake(mod)
@@ -206,7 +206,7 @@ def test_a_broker_that_cannot_be_reached_alerts_smd(seat, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("code", ["already_replied", "job_failed", "job_held"])
-def test_a_reply_already_sent_or_a_failed_job_is_not_a_new_alert(seat, code) -> None:
+def test_a_reply_already_sent_or_a_failed_task_is_not_a_new_alert(seat, code) -> None:
     """Already sent is the success; a failed or held job is SMD's through its
     own ``job_stopped`` alert, and the firm is told nothing (2026-11-06).
     FALSIFIER for ``job_held``: on the parent commit it writes a REPLY_FAILED row."""
@@ -224,7 +224,7 @@ def test_a_demand_wake_is_untouched(seat) -> None:
     assert broker.binds == [] and broker.sends == [] and not _alerts(d1)
 
 
-def test_the_heartbeat_names_the_undelivered_job_reply() -> None:
+def test_the_heartbeat_names_the_undelivered_task_reply() -> None:
     from shared import heartbeat
 
     assert heartbeat._reply_code("REPLY_FAILED", "job_reply_undelivered: the send failed") == (
@@ -311,7 +311,7 @@ def test_a_chronology_wake_says_whether_it_is_a_redo() -> None:
     assert src.redo("s2") is False
 
 
-def test_the_seat_reads_whether_a_chronology_job_is_a_redo(monkeypatch) -> None:
+def test_the_seat_reads_whether_a_chronology_task_is_a_redo(monkeypatch) -> None:
     from shared import workspace_broker
 
     mod = load_plugin("hermes-smd-reply")

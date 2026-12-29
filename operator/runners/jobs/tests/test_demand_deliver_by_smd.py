@@ -328,7 +328,7 @@ def test_notify_refuses_a_file_filed_on_another_day(seat):
     assert _row(broker, jid)["state"] == "failed"
 
 
-def test_a_held_job_is_refused_until_withdrawn(seat):
+def test_a_held_task_is_refused_until_withdrawn(seat):
     broker, client, lane, _db, _q = seat
     jid = _ended(seat, "held")
     with pytest.raises(dbs.Refused, match="is held. Withdraw it first"):

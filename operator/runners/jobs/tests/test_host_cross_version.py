@@ -52,7 +52,7 @@ from host_matrix_lanes import remove
 
 OLD_ENV = "JOBS_CROSS_VERSION_OLD"
 #: The lanes checked (comma-separated); unset, every lane in ``LANES``.
-LANES_ENV = "JOBS_CROSS_VERSION_LANES"
+WORK_KINDS_ENV = "JOBS_CROSS_VERSION_LANES"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 WORKER = TESTS / "host_cross_version_worker.py"
@@ -90,7 +90,7 @@ def _old() -> Path:
 
 
 def _lanes() -> tuple[str, ...]:
-    raw = os.environ.get(LANES_ENV, "")
+    raw = os.environ.get(WORK_KINDS_ENV, "")
     return tuple(x for x in raw.replace(",", " ").split() if x) or LANES
 
 
@@ -272,7 +272,7 @@ def _judge(found: list[str], allowed: list[str], inherited: list[str], exact: li
     return left + [f"stale cross-version entry: {e}" for e in exact if e not in set(found)]
 
 
-def test_every_cell_of_the_checked_lanes_has_its_cases():
+def test_every_cell_of_the_checked_work_kinds_has_its_cases():
     """MUTATION: a cell of a checked lane with no restart point between its ticks is not checked."""
     cells = [c for c in CELLS if c.split("/")[0] in _lanes()]
     assert cells and all(_ticks(c) >= 1 for c in cells)
@@ -284,7 +284,7 @@ def test_every_cell_of_the_checked_lanes_has_its_cases():
 
 
 @pytest.mark.parametrize(("cell", "k"), _cases())
-def test_a_job_folder_carries_across_versions(tmp_path, monkeypatch, real_lane_gate, cell, k):
+def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_lane_gate, cell, k):
     """MUTATION: a host that reads an older or newer job folder differently
     (a state word, a wake, a deferral count, a pending marker) fails here."""
     old, new = ("old", _old()), ("new", NEW)

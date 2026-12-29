@@ -90,7 +90,7 @@ def test_a_chronology_with_no_record_is_refused_and_nothing_is_written(db) -> No
     assert row["closed_at"] is None and _debit_rows(db) == []
 
 
-def test_other_lanes_debit_nothing(db) -> None:
+def test_other_work_kinds_debit_nothing(db) -> None:
     owed = _request(db, "drafting")
     assert handover_return.deliver(db, None, owed, "new_document", FILED, [])["delivered"] is True
     assert MedchronLedger(db).debits(ALL_TIME)["pages"] == 0

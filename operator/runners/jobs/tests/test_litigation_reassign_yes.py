@@ -37,7 +37,7 @@ from reassign_testkit import (
     assisting,
     eid,
     event,
-    job_run,
+    task_run,
     mid,
     tid,
 )
@@ -126,7 +126,7 @@ class Firm:
         self.broker.handle(
             {"action": "litigation_job_record", "job_id": job, "state": "running", "fields": {}}, peer_pid=1, peer_uid=0
         )
-        out = json.loads(job_run(jd, Path(self.lane.inputs_dir), self.vendor).run().to_json())
+        out = json.loads(task_run(jd, Path(self.lane.inputs_dir), self.vendor).run().to_json())
         (jd / "verdict.json").write_text(json.dumps(out))
         self.lane._report(job, 0, json.dumps(out))
         return out

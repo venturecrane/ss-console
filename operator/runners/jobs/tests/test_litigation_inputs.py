@@ -10,11 +10,11 @@ from litigation_testkit import LIBRARY, STAFF_A, STAFF_B, envelope, firm_data, m
 from jobs import arrivals
 from types import SimpleNamespace
 
-from jobs.litigation import firm as firm_mod, job as job_mod, manifest, people, vocab
+from jobs.litigation import firm as firm_mod, job as task_mod, manifest, people, vocab
 
 
 def _job(**over):
-    return job_mod.parse({**envelope(**over), "slug": "example", "month_cents_used": 0}, Path("/tmp/j"))
+    return task_mod.parse({**envelope(**over), "slug": "example", "month_cents_used": 0}, Path("/tmp/j"))
 
 
 def test_a_good_envelope_parses_both_scopes():
@@ -95,13 +95,13 @@ def test_assisting_ids_reads_every_shape_once():
     ],
 )
 def test_a_bad_envelope_is_refused(over, needle):
-    with pytest.raises(job_mod.LitigationJobError, match=needle):
+    with pytest.raises(task_mod.LitigationTaskError, match=needle):
         _job(**over)
 
 
-def test_an_unstamped_job_is_refused():
-    with pytest.raises(job_mod.LitigationJobError, match="month_cents_used"):
-        job_mod.parse({**envelope(), "slug": "example"}, Path("/tmp/j"))
+def test_an_unstamped_task_is_refused():
+    with pytest.raises(task_mod.LitigationTaskError, match="month_cents_used"):
+        task_mod.parse({**envelope(), "slug": "example"}, Path("/tmp/j"))
 
 
 def test_the_firm_config_loads_and_the_validator_cli_answers(tmp_path, capsys):

@@ -499,7 +499,7 @@ def test_lane_an_outsider_on_the_reply_roster_gets_no_files(lane) -> None:
     assert len(sent) == 1 and "attachments" not in sent[0]
 
 
-def test_lane_no_email_this_turn_stages_nothing(lane) -> None:
+def test_work_kind_no_email_this_turn_stages_nothing(lane) -> None:
     mod, _d1, _sent, spool, broker = lane
     told = _stage_call(mod, spool, [("R.pdf", _pdf(1))])
     assert "no email opened this turn" in told and broker.calls == 0

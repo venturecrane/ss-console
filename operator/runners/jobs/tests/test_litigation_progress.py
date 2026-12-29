@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from jobs.litigation.progress import Progress
 from jobs.litigation.run import LitigationRun
 from jobs_testkit import make_pdf
@@ -44,7 +44,7 @@ def test_a_run_logs_progress_for_every_long_stage_and_never_a_name(tmp_path):
     seat = LitSeat({M1: docs})
     lines: list[str] = []
     r = LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -65,7 +65,7 @@ def test_a_run_logs_progress_for_every_long_stage_and_never_a_name(tmp_path):
         assert not any(n.split(".")[0] in ln for n in names), ln
 
 
-def test_the_lane_heartbeat_is_a_timer_not_the_log():
+def test_the_work_kind_heartbeat_is_a_timer_not_the_log():
     import inspect
 
     from jobs.litigation_lane import LitigationLane

@@ -94,7 +94,7 @@ def test_another_matters_or_classs_delivery_is_never_handed(db) -> None:
     assert handover_return.read_row(db, _owed(db, "<req-B3@firm.example>"))["delivered"] == []
 
 
-def test_the_revision_its_lane_found_is_kept_on_the_row(db) -> None:
+def test_the_revision_its_work_kind_found_is_kept_on_the_row(db) -> None:
     _ask(db, "<req-C1@firm.example>", found={"revise_of": PRIOR, "folder_id": "never-kept"})
     (row,) = _rows(db)
     kept = json.loads(row["envelope_json"])
@@ -156,7 +156,7 @@ def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -
     assert all("attach" in _supports(db, r["id"]) for r in rows)
 
 
-def test_each_email_is_its_own_request_by_the_lanes_declared_property_not_its_name(db, monkeypatch) -> None:
+def test_each_email_is_its_own_request_by_the_work_kinds_declared_property_not_its_name(db, monkeypatch) -> None:
     assert "drafting" not in job_lanes.REPLY_TO_ASKER_ONLY_LANES and "records" in job_lanes.REPLY_TO_ASKER_ONLY_LANES
     monkeypatch.setattr(job_lanes, "REPLY_TO_ASKER_ONLY_LANES", ("drafting",))
     _ask(db, "<req-Q1@firm.example>")
@@ -198,7 +198,7 @@ def test_without_the_mailbox_to_compare_threads_each_email_opens_its_own(db, mon
     assert len(_rows(db)) == 2
 
 
-def test_the_matter_id_the_lanes_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
+def test_the_matter_id_the_work_kinds_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
     """FALSIFIER: keep only the turn's envelope and a request whose lane resolved the matter reaches the workspace
     as having no matter id: nothing pulled, nothing prepared."""
     envelope = {"request_ref": "<req-K1@firm.example>", "matter_id": "2026-0099", "request_text": "Invented."}

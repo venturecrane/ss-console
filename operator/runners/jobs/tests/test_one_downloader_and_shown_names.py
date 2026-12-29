@@ -59,7 +59,7 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return out
 
 
-def test_each_lane_mints_by_its_own_declared_policy(sleeps: list[float]) -> None:
+def test_each_work_kind_mints_by_its_own_declared_policy(sleeps: list[float]) -> None:
     said: list[str] = []
     got = matter_pull.mint(_Seat(mint_fails=2), "m", ["a"], said.append, matter_pull.STAGES)
     assert got == {"a": {"id": "a", "error": "mint failed twice: boom"}}

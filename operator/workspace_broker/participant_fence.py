@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any
 
 
-from .space_people import LANE_SPACE, people_emails
+from .space_people import WORK_KIND_SPACE, people_emails
 from .recipient_policy import (
     canonicalize,
     domain_of,
@@ -234,7 +234,7 @@ def _comma_addresses(value: Any) -> list[str]:
     return _addresses(value) if isinstance(value, list) else []
 
 
-def _skill_lanes(personas: Any, roster: frozenset[str] = frozenset()) -> dict[str, frozenset[str]]:
+def _skill_work_kinds(personas: Any, roster: frozenset[str] = frozenset()) -> dict[str, frozenset[str]]:
     lanes: dict[str, frozenset[str]] = {}
     for persona in personas if isinstance(personas, list) else []:
         skills = persona.get("skills") if isinstance(persona, dict) else None
@@ -253,7 +253,7 @@ def _skill_lanes(personas: Any, roster: frozenset[str] = frozenset()) -> dict[st
     return lanes
 
 
-def _escalation_lane(escalation: Any) -> frozenset[str]:
+def _escalation_work_kind(escalation: Any) -> frozenset[str]:
     """Every authored ``*_recipients`` list under ``escalation`` and its
     ``case_alert_routing``: the central, failure and fallback lists."""
     found: set[str] = set()
@@ -287,13 +287,13 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     staff, _ = split_authored(scope.get("staff_send_as"))
     devices = split_device_replies(scope.get("device_senders"))
     lanes = {
-        LANE_ESCALATION: _escalation_lane(data.get("escalation")),
+        LANE_ESCALATION: _escalation_work_kind(data.get("escalation")),
         LANE_SEND_AS: frozenset(staff),
-        **_skill_lanes(data.get("personas"), frozenset(inbound_exact)),
+        **_skill_work_kinds(data.get("personas"), frozenset(inbound_exact)),
         # A space-mode seat's people, exactly (space_people.py): a routine's
         # email to a person, or to both, when Telegram is not bound. Empty on
         # every seat that authors no ``people:``, so the lane reaches nobody there.
-        LANE_SPACE: frozenset(people_emails(data)),
+        WORK_KIND_SPACE: frozenset(people_emails(data)),
     }
     # A new-message SMD note's lane reads either home of its list, the
     # seat-level ``scope.note_recipients`` first (note_recipients.py): the
@@ -331,7 +331,7 @@ def parse_lane(raw: Any) -> str | None:
     """A caller's lane, or None. ``send_as`` is the broker's own and refused here."""
     if raw is None or raw == "":
         return None
-    if raw in (LANE_ESCALATION, LANE_SPACE):
+    if raw in (LANE_ESCALATION, WORK_KIND_SPACE):
         return str(raw)
     if isinstance(raw, str) and raw.startswith(LANE_SKILL_PREFIX) and _SKILL_SLUG.match(raw[len(LANE_SKILL_PREFIX) :]):
         return raw

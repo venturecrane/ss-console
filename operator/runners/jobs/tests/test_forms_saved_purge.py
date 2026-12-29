@@ -18,7 +18,7 @@ def _job(root: Path, job_id: str, matter: str) -> Path:
     return jd / "data"
 
 
-def test_purge_by_matter_and_by_job(tmp_path: Path, capsys) -> None:
+def test_purge_by_matter_and_by_task(tmp_path: Path, capsys) -> None:
     run = tmp_path / "run"
     for job_id, matter in (("J1", "M-100"), ("J2", "M-100"), ("J3", "M-200")):
         assert saved.keep(run, job_id, _job(tmp_path, job_id, matter))

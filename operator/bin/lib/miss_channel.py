@@ -97,7 +97,7 @@ class State:
         return replace(m, kind=kind, stage=stage, request=request)
 
     def prune(self, now: datetime) -> None:
-        cut = (now - timedelta(days=JOB_KEEP_DAYS)).strftime("%Y-%m-%d")
+        cut = (now - timedelta(days=TASK_KEEP_DAYS)).strftime("%Y-%m-%d")
         self.jobs = {j: e for j, e in self.jobs.items() if e.get("at", "") >= cut}
 
     def count(self, m: ms.Miss) -> bool:
@@ -123,7 +123,7 @@ STAGE_OF = "stage:"
 RELEASE_OF = "release:"
 #: Longer than any window the collector reads (7 days), so a job's first
 #: reading outlives every hour that can still see the job.
-JOB_KEEP_DAYS = 30
+TASK_KEEP_DAYS = 30
 
 
 @dataclass

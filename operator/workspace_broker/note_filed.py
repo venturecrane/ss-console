@@ -32,7 +32,7 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 #: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
 #: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
 #: ``job_lanes.JOB_LANES``, their one home (``job-lanes.yaml``).
-_JOBS_TABLE = {lane: f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
+_TASKS_TABLE = {lane: f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
 _IDENT = re.compile(r"^[a-z_]+$")
 #: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
 _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"
@@ -121,7 +121,7 @@ def _select_ref(table: str, key: str) -> str:
 
 
 def _request_ref(conn: sqlite3.Connection, lane: str, job_id: str) -> str:
-    table = _JOBS_TABLE.get(lane)
+    table = _TASKS_TABLE.get(lane)
     if table is None:
         return ""
     try:

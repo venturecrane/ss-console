@@ -169,7 +169,7 @@ def _calls(mod, session: str, tool: str, n: int = 1, args: dict | None = None) -
 # --- the switch off --------------------------------------------------------------------------------------------------
 
 
-def test_off_the_handed_answer_and_the_lane_text_are_todays_byte_for_byte(broker) -> None:
+def test_off_the_handed_answer_and_the_work_kind_text_are_todays_byte_for_byte(broker) -> None:
     _proofs(broker["tmp"], whole=False)
     assert job_intake.handed_answer() == {
         "ok": True,
@@ -382,7 +382,9 @@ def test_a_wake_or_cron_turn_is_never_held(relay_mod, broker) -> None:  # noqa: 
     assert _rows(broker["db"]) == []
 
 
-def test_each_lane_tells_its_turn_the_whole_email_is_the_workspaces(broker, monkeypatch) -> None:
+def test_each_work_kind_tells_its_turn_the_whole_email_is_the_workspaces(
+    broker, monkeypatch
+) -> None:
     """The medchron, demand and drafting tools' real handed answer; with the option off, each says what it did."""
     from tests import test_job_intake_envelopes as kit
 

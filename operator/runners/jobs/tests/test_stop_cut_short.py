@@ -237,7 +237,7 @@ def test_a_stop_signal_with_no_stop_after_the_grace_is_a_failure(tmp_path, make,
     assert _states(client)[-1] == "failed"
 
 
-def test_run_forever_binds_the_loop_stop_flag_the_lanes_read(tmp_path):
+def test_run_forever_binds_the_loop_stop_flag_the_work_kinds_read(tmp_path):
     d, _broker, _submit, _skill = _chronology(tmp_path)
     assert d.stopping() is False  # unbound: never stopping
     flag = {"stop": True}

@@ -248,7 +248,7 @@ def test_the_old_document_key_reads_as_unauthored_and_the_refusal_names_the_rena
 # -- the one debit rule -------------------------------------------------------
 
 
-def test_a_job_debits_the_month_whenever_it_recorded_cents(verbs):
+def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
     """The rule before 2026-09-09 counted DELIVERED jobs only, so a run that
     read pages and spent real money left no mark when it held or failed after
     the money had moved. Each case below is a separate falsifier of that."""
@@ -353,7 +353,7 @@ def call_now() -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
 
 
-def test_exclude_job_id_leaves_out_exactly_that_row(verbs):
+def test_exclude_task_id_leaves_out_exactly_that_row(verbs):
     """What a resume needs: the run must not be metered against the cents it
     already recorded, and must still be metered against every other job."""
     v, _, _ = verbs
@@ -375,7 +375,7 @@ def test_exclude_job_id_leaves_out_exactly_that_row(verbs):
     assert call(v, "medchron_allowance", exclude_job_id="not-a-job")["used"] == 300
 
 
-def test_exclude_job_id_leaves_out_that_jobs_whole_work_group(verbs):
+def test_exclude_task_id_leaves_out_that_tasks_whole_work_group(verbs):
     """A resume of attempt two of a chronology is metered against OTHER work
     only. Excluding one id would leave attempt one's pages in the figure and
     refuse the resume for pages it is itself re-reading. Falsifier: the old
@@ -398,7 +398,7 @@ def test_exclude_job_id_leaves_out_that_jobs_whole_work_group(verbs):
     assert without_second["cents_used"] == 700
 
 
-def test_a_job_debits_the_month_it_was_created_in_not_the_month_its_cents_landed(verbs):
+def test_a_task_debits_the_month_it_was_created_in_not_the_month_its_cents_landed(verbs):
     """A run that starts on the 31st and finishes on the 1st debits the month
     it was CREATED in, on this surface and on the console's.
 
@@ -511,7 +511,7 @@ def test_submit_writes_the_row_then_the_queue_file_with_the_remainder(verbs):
     assert audit_types(ledger._db_path) == ["MEDCHRON_TASK_SUBMITTED"]
 
 
-def _failed_job(v, **env_over) -> str:
+def _failed_task(v, **env_over) -> str:
     j = call(v, "medchron_job_submit", envelope=envelope(**env_over))["job_id"]
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     call(
@@ -528,12 +528,12 @@ def _failed_job(v, **env_over) -> str:
     return j
 
 
-def test_a_failed_job_resumes_but_a_delivered_one_never_does(verbs):
+def test_a_failed_task_resumes_but_a_delivered_one_never_does(verbs):
     """ss#2903. `failed -> running` is the one new edge; `delivered` stays a
     dead end, because a delivered package that needs redoing is new work, not a
     rewind of the row that says it shipped."""
     v, _ledger, queue = verbs
-    j = _failed_job(v)
+    j = _failed_task(v)
     out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="merge salvage shipped", redo=[])
     assert out["queued"] is True
     marker = queue / f".resume-{j}.json"
@@ -553,7 +553,7 @@ def test_resume_refuses_without_a_reason_and_without_a_redo_list(verbs):
     """ADR 0088: a park without a reason is the same stranding under a
     friendlier name. A resume that does not say why is the same again."""
     v, _ledger, _queue = verbs
-    j = _failed_job(v)
+    j = _failed_task(v)
     with pytest.raises(ValueError, match="reason"):
         call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="   ", redo=[])
     with pytest.raises(ValueError, match="redo"):
@@ -562,7 +562,7 @@ def test_resume_refuses_without_a_reason_and_without_a_redo_list(verbs):
         call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="fixed", redo=["ok", ""])
 
 
-def test_resume_refuses_a_job_that_is_not_failed_and_one_that_does_not_exist(verbs):
+def test_resume_refuses_a_task_that_is_not_failed_and_one_that_does_not_exist(verbs):
     v, _ledger, _queue = verbs
     j = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
     with pytest.raises(ValueError, match="not failed"):
@@ -576,7 +576,7 @@ def test_resume_is_root_only(verbs):
     judgment only a person can make. An Operator that could resume its own
     failures is the every-tick loop the daemon learned about on 2026-08-31."""
     v, _ledger, _queue = verbs
-    j = _failed_job(v)
+    j = _failed_task(v)
     with pytest.raises(PermissionError):
         call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
     with pytest.raises(PermissionError):
@@ -588,7 +588,7 @@ def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
     the standing example: failed rows whose work a later job finished. Resuming
     the stale one uploads onto a matter that already has the package."""
     v, _ledger, queue = verbs
-    stale = _failed_job(v)
+    stale = _failed_task(v)
     fresh = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=fresh, state="running", fields={})
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=fresh, state="delivered", fields={})
@@ -597,21 +597,21 @@ def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
     assert not (queue / f".resume-{stale}.json").exists()
 
 
-def _held_job(v, reason: str, **env) -> str:
+def _held_task(v, reason: str, **env) -> str:
     j = call(v, "medchron_job_submit", envelope=envelope(**env))["job_id"]
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
     return j
 
 
-def test_a_job_held_at_the_audit_gate_resumes_through_the_same_verb(verbs):
+def test_a_task_held_at_the_audit_gate_resumes_through_the_same_verb(verbs):
     """2026-10-07: a chronology held at the final audit gate on two PARTIAL
     claims the loop exists to drop. That hold is our defect, not the firm's
     decision; once the loop is fixed the audit stage re-runs from its cached
     verdicts. Same marker, same reason and redo rules, and the ledger's
     existing held -> running edge carries the restart."""
     v, _ledger, queue = verbs
-    j = _held_job(v, "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL")
+    j = _held_task(v, "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL")
     out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="audit loop now drops a residual", redo=[])
     assert out["queued"] is True and (queue / f".resume-{j}.json").is_file()
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
@@ -626,20 +626,20 @@ VISIT_CHECK_HOLD = (
 )
 
 
-def test_a_job_held_at_the_visit_check_resumes_through_the_same_verb(verbs):
+def test_a_task_held_at_the_visit_check_resumes_through_the_same_verb(verbs):
     """2026-12-07: a chronology held at the visit check on one residual entry
     whose date its cited page's text layer misprinted. The cause was ours and
     was corrected, and the verb refused the resume: the only way out was root
     writing the daemon's marker by hand. Same marker, reason and redo rules."""
     v, _ledger, queue = verbs
-    j = _held_job(v, VISIT_CHECK_HOLD)
+    j = _held_task(v, VISIT_CHECK_HOLD)
     out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="date widens to its page", redo=[])
     marker = json.loads((queue / f".resume-{j}.json").read_text())
     assert out["queued"] is True and marker["redo"] == [] and marker["reason"] == "date widens to its page"
     with pytest.raises(PermissionError):
         call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
     repeat = VISIT_CHECK_HOLD.replace("a number, drug or negation is not on a page its entry cites", "a visit has")
-    other = _held_job(v, repeat, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
+    other = _held_task(v, repeat, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
     assert call(v, "medchron_job_resume", peer_uid=ROOT, job_id=other, reason="re-cut", redo=[])["queued"] is True
 
 
@@ -647,7 +647,7 @@ def test_a_visit_check_hold_takes_no_release_and_no_limit_flag(verbs):
     """The visit check's hold resumes as a plain re-run: it has no review to
     release past and no dollar limit to have been raised."""
     v, _ledger, queue = verbs
-    j = _held_job(v, VISIT_CHECK_HOLD)
+    j = _held_task(v, VISIT_CHECK_HOLD)
     with pytest.raises(ValueError, match="not held by the pre-delivery review"):
         call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
     with pytest.raises(ValueError, match="not held on a dollar limit"):
@@ -661,12 +661,12 @@ BUDGET_HOLD = (
 )
 
 
-def test_a_job_held_on_a_dollar_limit_resumes_once_smd_raised_it(verbs):
+def test_a_task_held_on_a_dollar_limit_resumes_once_smd_raised_it(verbs):
     """2026-12-06: nothing released a dollar hold. Root's resume with
     ``limit_raised_by`` (``jobs.medchron.allowance resume-limit``) queues it at
     the stage it held; a resume without it, or on another hold, is refused."""
     v, _ledger, queue = verbs
-    j = _held_job(v, BUDGET_HOLD)
+    j = _held_task(v, BUDGET_HOLD)
     with pytest.raises(ValueError, match="not failed"):
         call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[])
     out = call(
@@ -674,14 +674,14 @@ def test_a_job_held_on_a_dollar_limit_resumes_once_smd_raised_it(verbs):
     )
     marker = json.loads((queue / f".resume-{j}.json").read_text())
     assert out["queued"] is True and marker["limit_raised_by"] == "Scott" and marker["redo"] == []
-    other = _held_job(v, AUDIT_HOLD, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
+    other = _held_task(v, AUDIT_HOLD, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
     with pytest.raises(ValueError, match="not held on a dollar limit"):
         call(v, "medchron_job_resume", peer_uid=ROOT, job_id=other, reason="x", redo=[], limit_raised_by="Scott")
 
 
 def test_only_root_resumes_a_dollar_hold(verbs):
     v, _ledger, queue = verbs
-    j = _held_job(v, BUDGET_HOLD)
+    j = _held_task(v, BUDGET_HOLD)
     with pytest.raises(PermissionError):
         call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
     assert not (queue / f".resume-{j}.json").exists()
@@ -697,7 +697,7 @@ def test_a_resumed_hold_delivers_with_no_leftover_reason(verbs):
     delivered document had them correctly worded. A reason describes the state
     that wrote it: the resume clears it, and so does the delivery."""
     v, _ledger, _queue = verbs
-    j = _held_job(v, AUDIT_HOLD)
+    j = _held_task(v, AUDIT_HOLD)
     rec = lambda state, **f: call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state=state, fields=f)  # noqa: E731 - test-local shorthand
     assert rec("running")["job"]["reason"] is None
     # The falsifier: re-seat the stale reason as the ledger held it on the
@@ -711,7 +711,7 @@ def test_a_resumed_hold_delivers_with_no_leftover_reason(verbs):
 
 def test_a_transition_that_carries_its_own_reason_keeps_it(verbs):
     v, _ledger, _queue = verbs
-    j = _held_job(v, AUDIT_HOLD)
+    j = _held_task(v, AUDIT_HOLD)
     rec = lambda state, **f: call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state=state, fields=f)  # noqa: E731 - test-local shorthand
     assert rec("running", reason="resumed: audit loop fixed")["job"]["reason"] == "resumed: audit loop fixed"
     assert rec("delivered", reason="delivered with 1 exclusion")["job"]["reason"] == "delivered with 1 exclusion"
@@ -719,7 +719,7 @@ def test_a_transition_that_carries_its_own_reason_keeps_it(verbs):
 
 def test_a_failure_reason_does_not_survive_its_resume(verbs):
     v, _ledger, _queue = verbs
-    j = _failed_job(v)
+    j = _failed_task(v)
     assert call(v, "medchron_job_status", job_id=j)["job"]["reason"]
     row = call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})["job"]
     assert row["reason"] is None
@@ -729,7 +729,7 @@ def test_hold_and_failure_still_record_their_reason(verbs):
     """Only the moves AWAY from a hold or a failure clear; the hold itself
     must keep saying why it held."""
     v, _ledger, _queue = verbs
-    j = _held_job(v, AUDIT_HOLD)
+    j = _held_task(v, AUDIT_HOLD)
     assert call(v, "medchron_job_status", job_id=j)["job"]["reason"] == AUDIT_HOLD
 
 
@@ -740,7 +740,7 @@ def test_a_stage_refusal_hold_resumes_through_the_same_verb(verbs):
     as if the firm had to decide."""
     v, _ledger, queue = verbs
     reason = "refused: strip falsifier: the content check cannot fail, so it proves nothing; last output: x"
-    j = _held_job(v, reason)
+    j = _held_task(v, reason)
     out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="cited pages now kept (#3460)", redo=[])
     assert out["queued"] is True and (queue / f".resume-{j}.json").is_file()
 
@@ -755,7 +755,7 @@ def test_an_update_review_hold_resumes_through_the_same_verb(verbs):
         "correct against the pages; SMD finishes it; last output: update_held: the independent review of the "
         "update left 1 must-fix finding(s) the finisher could not correct against the pages; SMD finishes it: x"
     )
-    j = _held_job(v, reason)
+    j = _held_task(v, reason)
     out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="SMD corrected entry N3", redo=[])
     assert out["queued"] is True and (queue / f".resume-{j}.json").is_file()
     with pytest.raises(ValueError, match="not held by the pre-delivery review"):
@@ -781,7 +781,7 @@ def test_every_other_hold_still_refuses_a_resume(verbs, reason):
     for the firm, a limit hold lifts through the limit, a seat pause
     self-resumes. None of those is ours to re-run."""
     v, _ledger, queue = verbs
-    j = _held_job(v, reason)
+    j = _held_task(v, reason)
     with pytest.raises(ValueError, match="not failed"):
         call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[])
     assert not (queue / f".resume-{j}.json").exists()
@@ -963,7 +963,7 @@ def test_the_same_package_asked_for_twice_is_refused_and_names_the_twin(verbs):
         ("held", "waiting on a decision"),
     ],
 )
-def test_the_refusal_says_what_is_true_of_THAT_job(verbs, state, phrase):
+def test_the_refusal_says_what_is_true_of_THAT_task(verbs, state, phrase):
     """'Already running' about a job that stopped hours ago for a spend decision
     is the kind of confident wrong sentence somebody then relays to a client."""
     v, _, _ = verbs
@@ -1062,7 +1062,7 @@ def test_a_recent_hold_still_refuses(verbs):
     assert r["accepted"] is False and r["job_id"] == held
 
 
-def test_provenance_does_not_make_it_a_different_job(verbs):
+def test_provenance_does_not_make_it_a_different_task(verbs):
     """The duplicate key is the WORK, not who asked or how they worded it. An
     administrator who asks again in the same thread produces a different
     request_ref, and that must not read as a new package."""
@@ -1230,7 +1230,7 @@ def test_a_delivery_records_what_it_covered_and_what_it_did_not(verbs):
     assert job["uncovered_document_ids"] == ["c"]
 
 
-def test_a_job_with_no_record_reads_as_unknown_not_as_nothing_covered(verbs):
+def test_a_task_with_no_record_reads_as_unknown_not_as_nothing_covered(verbs):
     """Nothing-was-covered and nobody-wrote-it-down send an update in opposite
     directions, so an absent record stays absent rather than reading empty."""
     v, _ledger, _queue = verbs
@@ -1398,7 +1398,7 @@ def test_a_backfill_is_idempotent_so_a_partial_run_is_safe_to_repeat(verbs):
     assert matter["covered_document_ids"] == ["a", "b"]
 
 
-def test_status_refuses_a_job_id_and_a_matter_id_together(verbs):
+def test_status_refuses_a_task_id_and_a_matter_id_together(verbs):
     """Resolving by precedence would hand an update a delta measured against
     something other than what it asked for, silently."""
     v, _ledger, _queue = verbs
@@ -1607,19 +1607,19 @@ def test_a_delivery_read_failure_refuses_with_its_own_reason(verbs, monkeypatch)
     assert not list(queue.glob("*.json"))
 
 
-def test_a_held_job_carries_its_firm_safe_hold_class_beside_the_reason(verbs):
+def test_a_held_task_carries_its_firm_safe_hold_class_beside_the_reason(verbs):
     """2026-10-13: the agent words a hold by its class, never by the reason."""
     v, _ledger, _queue = verbs
-    j = _held_job(v, "update_held: the delivered chronology does not re-render to itself (3 differing paragraph(s))")
+    j = _held_task(v, "update_held: the delivered chronology does not re-render to itself (3 differing paragraph(s))")
     job = call(v, "medchron_job_status", job_id=j)["job"]
     assert job["hold_class"] == "smd_finishing" and job["reason"].startswith("update_held: ")
-    j2 = _held_job(v, "update_held: nothing new to add: the 2 new document(s) record no visit")
+    j2 = _held_task(v, "update_held: nothing new to add: the 2 new document(s) record no visit")
     assert call(v, "medchron_job_status", job_id=j2)["job"]["hold_class"] == "already_current"
 
 
-def test_a_job_that_is_not_held_carries_no_hold_class(verbs):
+def test_a_task_that_is_not_held_carries_no_hold_class(verbs):
     v, _ledger, _queue = verbs
-    assert "hold_class" not in call(v, "medchron_job_status", job_id=_failed_job(v))["job"]
+    assert "hold_class" not in call(v, "medchron_job_status", job_id=_failed_task(v))["job"]
 
 
 def test_the_broker_hold_classifier_is_the_runners_byte_for_byte():

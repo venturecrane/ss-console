@@ -169,7 +169,7 @@ MATTER = "0f0f0f0f-0000-4000-8000-000000000001"
 LIBRARY = "0f0f0f0f-0000-4000-8000-000000000002"
 
 
-def job_doc(
+def task_doc(
     job_id: str = "01DEMANDJOB0000000000000001", file_to: bool = False, cents: int = 0, deliverables=None
 ) -> dict[str, Any]:
     return {
@@ -187,9 +187,9 @@ def job_doc(
     }
 
 
-def make_job(job_dir: Path, **kw: Any) -> Path:
+def make_task(job_dir: Path, **kw: Any) -> Path:
     job_dir.mkdir(parents=True, exist_ok=True)
-    (job_dir / "job.json").write_text(json.dumps(job_doc(**kw)), encoding="utf-8")
+    (job_dir / "job.json").write_text(json.dumps(task_doc(**kw)), encoding="utf-8")
     return job_dir
 
 
