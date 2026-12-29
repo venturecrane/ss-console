@@ -2,7 +2,7 @@
 
     python -m eight.coordinator <row> --seat-app A --repo R --model M
 
-Lead, Worker, Checker; Worker and Checker once more when something was WRONG, and once when the save refused; the finish.
+Lead, Worker, Checker; Worker and Checker again when something was WRONG or the save refused, twice at most; the finish.
 Each step's words are on the record before the next starts. When the client writes again, or a reply goes out, before
 anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's.
 A scheduled run (take.py ``--routine``) has none of these: its program is started, and waited for.
@@ -116,7 +116,7 @@ class Coordinator:
         return self.step(name, "lead.md", own, *given)
 
     def make(self, plan: str, again: str = "") -> None:
-        """The plan's work, checked, and fixed once."""
+        """The plan's work, checked, and fixed."""
         self.rec.work.mkdir(parents=True, exist_ok=True)
         self.step("worker" + again, "worker.md", WORKER, ("The Lead's plan", plan))
         new = changes.listed(self.rec, self.route.settings, "worker" + again)
@@ -132,14 +132,18 @@ class Coordinator:
         return verdict(said) == RIGHT
 
     def fix(self, plan: str, found: str, again: str) -> None:
+        """What was found WRONG put right and checked: twice at most, as a fix can bring a slip of its own."""
         lead = ("The Lead's plan", plan)
-        changes.keep_read(self.rec, "fix" + again)
-        fixed = self.step("fix" + again, "worker.md", WORKER, lead, ("This was sent back: fix each WRONG", found))
-        back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
-        new = changes.listed(self.rec, self.route.settings, "fix" + again)
-        left = self.step("confirm" + again, "checker.md", CHECKER, lead, back, ("What the Worker changed", fixed), *new)
-        if not self.right("confirm" + again, left):
-            raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's one fix.")
+        for n in (again, " 2" + again):
+            changes.keep_read(self.rec, "fix" + n)
+            fixed = self.step("fix" + n, "worker.md", WORKER, lead, ("This was sent back: fix each WRONG", found))
+            back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
+            new = changes.listed(self.rec, self.route.settings, "fix" + n)
+            given = (lead, back, ("What the Worker changed", fixed), *new)
+            found = self.step("confirm" + n, "checker.md", CHECKER, *given)
+            if self.right("confirm" + n, found):
+                return
+        raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's second fix.")
 
     def finish(self, plan: str) -> str:
         """Saved and replied to; what the save refused is fixed once a request, its words on the record first."""

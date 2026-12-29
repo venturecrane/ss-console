@@ -275,10 +275,27 @@ def test_a_document_the_worker_could_not_make_is_smds_at_once(stand: Stand, at: 
     assert stand.steps()[-1] == at and not stand.seat.files()
 
 
-def test_what_the_checker_still_finds_wrong_after_one_fix_is_smds(stand: Stand) -> None:
+@pytest.mark.parametrize("again", ["", " refused"])
+def test_a_slip_a_fix_brought_is_fixed_too_and_the_work_is_saved(stand: Stand, again: str) -> None:
+    """FALSIFIER: end at the first confirm, and a finished document is lost over one wrong page number."""
     fixed_once(stand)
-    stand.does["confirm"] = lambda: WRONG
-    assert stand.smds() == "still_wrong" and stand.steps() == STEPS and not stand.seat.files()
+    if again:
+        stand.makes(words=SSN)
+        stand.does.pop("checker")
+        stand.makes("fix refused", words="The mended draft, page 8.")
+    slip = "WRONG: page 8 is page 9.\nVERDICT: WRONG"
+    stand.does["confirm" + again] = lambda: slip
+    stand.makes("fix 2" + again, words="The mended draft, page 9.")
+    assert stand.go() == "filed" and len(stand.seat.files()) == len(stand.replies()) == 1
+    assert stand.steps()[-4:] == [s + again for s in ("fix", "confirm", "fix 2", "confirm 2")]
+    assert slip in stand.given("fix 2" + again) and slip in stand.given("confirm 2" + again)
+    assert WRONG not in stand.given("fix 2" + again)  # what the first fix put right is not sent back again
+
+
+def test_what_the_checker_still_finds_wrong_after_two_fixes_is_smds(stand: Stand) -> None:
+    fixed_once(stand)
+    stand.does["confirm"] = stand.does["confirm 2"] = lambda: WRONG
+    assert stand.smds() == "still_wrong" and stand.steps() == [*STEPS, "fix 2", "confirm 2"] and not stand.seat.files()
 
 
 @pytest.mark.parametrize("mended", [True, False])
