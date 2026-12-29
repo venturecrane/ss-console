@@ -33,15 +33,27 @@ def _adj(text: str, **reach) -> dict:
     return {"id": "b0000001", "text": text, "at": "2026-12-01T00:00:00Z", **reach}
 
 
-# ---- off: main's bytes --------------------------------------------------------------------
-def test_off_every_case_compiles_exactly_as_main_did():
-    assert layout_reach.compile_adjustments(CASES, reach_on=False) == MAIN
+# ---- off: main's bytes, but for a rule whose recorded kinds are none the lane lays out --------
+NOT_LAID_OUT = "a0000009"  # recorded for a demand letter; main compiled it for every kind
 
 
-def test_off_the_applier_installs_mains_layout(tmp_path, monkeypatch):
+def _off_as_main_but_one(rules: list[dict]) -> None:
+    assert [r for r in rules if r["rule_id"] != NOT_LAID_OUT] == [
+        r for r in MAIN["rules"] if r["rule_id"] != NOT_LAID_OUT
+    ]
+    (rule,) = [r for r in rules if r["rule_id"] == NOT_LAID_OUT]
+    assert rule["doc_classes"] == ["demand_letter"] and rule["compiled"] == []
+
+
+def test_off_every_other_case_compiles_exactly_as_main_did():
+    _off_as_main_but_one(layout_reach.compile_adjustments(CASES, reach_on=False)["rules"])
+
+
+def test_off_the_applier_installs_the_same(tmp_path, monkeypatch):
     _seat(tmp_path, monkeypatch, on=False)
     spec_dir = _install(tmp_path, CASES)
-    assert json.loads((spec_dir / "classes/work_product/layout.json").read_text()) == MAIN
+    doc = json.loads((spec_dir / "classes/work_product/layout.json").read_text())
+    _off_as_main_but_one(doc["rules"])
 
 
 def test_the_unchanged_compile_rule_still_reads_kinds_from_words():
@@ -74,6 +86,14 @@ def test_on_a_rule_for_no_laid_out_kind_compiles_nothing_and_never_an_empty_list
     assert rule["compiled"] == []
     assert rule["doc_classes"] == ["demand_letter"]
     assert rule["prose"][0]["reason"] == layout_reach.NO_LAID_OUT_KIND
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("kind", ["complaint", "gadget_waiver"])
+def test_a_layout_rule_for_a_kind_in_no_list_reaches_no_other_kind_on_or_off(kind, on):
+    (rule,) = layout_reach.compile_adjustments([_adj(TEXT, doc_kinds=[kind])], on)["rules"]
+    assert rule["doc_classes"] == [kind] and rule["compiled"] == []
+    assert [c["text"] for c in rule["prose"]] == [TEXT]
 
 
 def test_on_an_old_rule_with_no_recorded_kinds_keeps_what_it_compiled_to():

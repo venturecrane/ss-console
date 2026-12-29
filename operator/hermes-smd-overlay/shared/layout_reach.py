@@ -11,16 +11,17 @@ and 131), one compiler over.
 THE RULE, the wording path's: an installed rule carries the kinds it was
 recorded for (``doc_kinds``, ``shared/wording_rules.py``), and this module
 compiles it for exactly those of them the drafting lane lays out. A
-rule whose kinds include none of them (a demand letter, a letter) compiles no
-layout clause at all.
+rule whose kinds include none of them (a demand letter, a complaint) compiles no
+layout clause at all, whatever the switch says: it is kept under its own kinds,
+for whoever makes those documents to read, and never reaches another kind.
 
 EXISTING RULES ARE NOT REWRITTEN. A rule confirmed before its kinds were
 recorded compiles exactly as :func:`shared.layout_rules.compile_adjustments`
 always compiled it, so every rule installed on a seat keeps the kinds it has.
 
 THE SWITCH is the seat's ``logic_in_code.wording_rules``, the one the wording
-path uses. Off, :func:`compile_adjustments` returns what
-:func:`shared.layout_rules.compile_adjustments` returns, byte for byte.
+path uses. Off, every other rule compiles as
+:func:`shared.layout_rules.compile_adjustments` compiles it, byte for byte.
 
 STDLIB ONLY beyond the overlay's own shared modules.
 """
@@ -73,18 +74,18 @@ def _scoped_rule(adj: dict[str, Any]) -> dict[str, Any]:
 def compile_adjustments(adjustments: Any, reach_on: bool) -> dict[str, Any]:
     """The ``layout.json`` document for one class's adjustments, oldest first.
 
-    Off, or for a rule that recorded no kinds, exactly
-    :func:`shared.layout_rules.compile_adjustments`. On, a rule that recorded its
-    kinds compiles for them and nothing else.
+    A rule that recorded no kinds compiles as
+    :func:`shared.layout_rules.compile_adjustments` does it. One that recorded
+    its kinds compiles for them and nothing else: always when none of them is
+    laid out, and otherwise only when on.
     """
-    if not reach_on:
-        return layout_rules.compile_adjustments(adjustments)
     rules: list[dict[str, Any]] = []
     for adj in adjustments or ():
         if not isinstance(adj, dict):
             continue
         rule_id, text = str(adj.get("id") or ""), str(adj.get("text") or "")
-        if adj.get("doc_kinds"):
+        kinds = adj.get("doc_kinds")
+        if kinds and (reach_on or not _laid_out(kinds)):
             body = _scoped_rule(adj)
         else:
             body = layout_rules.compile_rule(text, str(adj.get("at") or ""))
