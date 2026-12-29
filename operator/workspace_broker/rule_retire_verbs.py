@@ -137,6 +137,8 @@ def narrower(survivor: dict[str, Any], retired: dict[str, Any]) -> list[str]:
     # No set types reach every set; a survivor naming some must name all the retired rule's.
     if sets and (not theirs or not set(theirs) <= set(sets)):
         out.append("kinds of set")
+    if survivor.get("scope") != retired.get("scope"):
+        out.append("the documents it was said for")
     out += [f"its {k}" for k in ("attorney", "reader") if survivor.get(k) and survivor.get(k) != retired.get(k)]
     return out
 

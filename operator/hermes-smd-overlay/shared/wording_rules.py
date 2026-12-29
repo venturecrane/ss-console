@@ -45,13 +45,14 @@ MAX_ATTORNEY_CHARS = 120
 
 
 def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
-    """``({doc_kinds, attorney, reader, set_types, replaces}, errors)``, each only when present.
+    """``({doc_kinds, scope, attorney, reader, set_types, replaces}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct well-formed kinds
     (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``attorney`` is a non-empty name;
     ``reader`` is one of :data:`shared.wording_rules_store.READERS`. An attorney
     or a reader with no kinds is refused: which documents, whose and for whom is
-    one reach, and part of it is not a rule a job could select on. ``set_types``
+    one reach, and part of it is not a rule a job could select on. ``scope`` is
+    :func:`_scope`. ``set_types``
     is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
     :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
     checked here so the intake and the applier check them the same way).
@@ -65,6 +66,9 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
             errors.append(f"{where}.doc_kinds: must be a non-empty list of distinct kind names")
         else:
             out["doc_kinds"] = ordered
+    scope, scope_error = _scope(item.get("scope"), kinds, where)
+    if scope:
+        out["scope"] = scope
     attorney = item.get("attorney")
     if attorney is not None:
         if (
@@ -89,7 +93,7 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     set_types, set_error = _set_types(item.get("set_types"), out.get("doc_kinds"), kinds, where)
     replaces, replace_error = _replaces(item, where)
     refers_to, refers_error = _refers_to(item, where)
-    errors.extend(e for e in (set_error, replace_error, refers_error) if e)
+    errors.extend(e for e in (scope_error, set_error, replace_error, refers_error) if e)
     if set_types:
         out["set_types"] = set_types
     if replaces:
@@ -97,6 +101,22 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     if refers_to:
         out["refers_to"] = refers_to
     return out, errors
+
+
+def _scope(raw: Any, kinds: Any, where: str) -> tuple[str, str]:
+    """``(scope, "")`` or ``("", why refused)``: the plain words for which
+    documents a rule kept as it was said is for (2026-12-29), one line of at most
+    ``SCOPE_MAX`` characters, and only on a rule of that one kind: beside a kind
+    a lane selects on, they would limit nothing. Without them the rule is kept
+    all the same, and whoever reads it is told nothing says which documents."""
+    if raw is None:
+        return "", ""
+    if not isinstance(raw, str) or not raw or wording_rules_store.scope_words(raw) != raw:
+        most = wording_rules_store.SCOPE_MAX
+        return "", f"{where}.scope: must be one line of at most {most} characters"
+    if kinds != [wording_rules_store.AS_SAID]:
+        return "", f"{where}.scope: only a rule kept as it was said carries one"
+    return raw, ""
 
 
 def _refers_to(item: dict[str, Any], where: str) -> tuple[str, str]:
@@ -314,6 +334,8 @@ def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[
     # Each written only when there is one, so a rule recorded before they
     # existed renders the bytes it rendered then. The rules a restatement
     # replaced are its aliases: a hand list naming one still finds this rule.
+    if adj.get("scope"):
+        rule["scope"] = adj["scope"]
     if adj.get("set_types"):
         rule["set_types"] = list(adj["set_types"])
     if adj.get("replaces"):

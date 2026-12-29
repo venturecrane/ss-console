@@ -8,6 +8,10 @@ seat's registry, so it checks only that the two fields are well formed and
 carries them from the proposal row to the committed adjustment unchanged: what
 the person confirmed is what is installed.
 
+KEPT AS SAID (2026-12-29). A rule for documents outside those kinds carries the
+plain words for which they are (``scope``), one line. They are the person's own
+meaning: no code reads them, and they go into no audit row (:func:`logged`).
+
 SET TYPES (2026-12-02). A discovery-response rule may name the served sets it
 covers (``set_types``, the runner's ``drafting/set_types.py`` keys). Only SMD's
 recorder gives them; whether the sender meant those sets is SMD's to read in the
@@ -24,6 +28,8 @@ from .establishment_validation import EstablishmentValidationError, _require_cla
 _KIND = re.compile(r"\A[a-z0-9_]{1,40}\Z")
 MAX_KINDS = 10
 MAX_ATTORNEY_CHARS = 120
+#: The store's ``SCOPE_MAX`` (a test pins the two).
+MAX_SCOPE_CHARS = 80
 
 #: The served set types, in the runner's order (``drafting/set_types.py``
 #: ``SET_TYPES``; ``test_the_broker_set_types_are_the_runners`` pins the two).
@@ -53,7 +59,7 @@ def _set_types(raw: Any, kinds: list[str] | None) -> list[str]:
 
 
 def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
-    """``{doc_kinds?, attorney?, reader?, set_types?}`` from a proposal's subject,
+    """``{doc_kinds?, scope?, attorney?, reader?, set_types?}`` from a proposal's subject,
     each only when given."""
     out: dict[str, Any] = {}
     kinds = subject_raw.get("doc_kinds")
@@ -69,6 +75,15 @@ def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
                 f"subject.doc_kinds must be a list of 1 to {MAX_KINDS} distinct kind slugs"
             )
         out["doc_kinds"] = list(kinds)
+    scope = subject_raw.get("scope")
+    if scope is not None:
+        if not isinstance(scope, str) or not scope or " ".join(scope.split()) != scope or len(scope) > MAX_SCOPE_CHARS:
+            raise EstablishmentValidationError(
+                f"subject.scope must be one line of at most {MAX_SCOPE_CHARS} characters"
+            )
+        if "doc_kinds" not in out:
+            raise EstablishmentValidationError("subject.scope needs subject.doc_kinds beside it")
+        out["scope"] = scope
     attorney = subject_raw.get("attorney")
     if attorney is not None:
         if (
@@ -104,14 +119,21 @@ def firm_subject(subject_raw: dict[str, Any]) -> dict[str, Any]:
 
 
 #: The reach fields an adjustment carries from its row's subject.
-REACH_KEYS = ("doc_kinds", "attorney", "reader", "set_types")
+REACH_KEYS = ("doc_kinds", "scope", "attorney", "reader", "set_types")
+
+
+def logged(subject: dict[str, Any]) -> dict[str, Any]:
+    """A subject as an audit row carries it: never a person's free words (``scope``, which there says what kind of
+    record the row is)."""
+    return {k: v for k, v in subject.items() if k != "scope"}
 
 
 def canon_subject(subject: Any) -> dict[str, Any]:
-    """A subject as two are compared: its document kinds and set types in sorted order."""
+    """A subject as two are compared: its document kinds and set types in sorted order, ``scope`` in one case."""
     if not isinstance(subject, dict):
         return {}
-    return {**subject, **{k: sorted(subject[k]) for k in ("doc_kinds", "set_types") if subject.get(k)}}
+    in_order = {k: sorted(subject[k]) for k in ("doc_kinds", "set_types") if subject.get(k)}
+    return {**subject, **in_order, **({"scope": subject["scope"].casefold()} if subject.get("scope") else {})}
 
 
 def adjustment_for(
@@ -154,11 +176,13 @@ def adjustment_for(
 __all__ = [
     "MAX_ATTORNEY_CHARS",
     "MAX_KINDS",
+    "MAX_SCOPE_CHARS",
     "REACH_KEYS",
     "SET_TYPES",
     "SET_TYPE_KINDS",
     "adjustment_for",
     "canon_subject",
     "firm_subject",
+    "logged",
     "reach_of",
 ]

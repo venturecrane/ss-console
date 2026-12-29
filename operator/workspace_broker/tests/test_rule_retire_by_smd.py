@@ -282,6 +282,11 @@ def test_a_survivor_listed_for_the_same_stops_may_take_the_retire(seat, tmp_path
         ({"set_types": ["form_interrogatories"]}, {}, "kinds of set"),
         ({"set_types": ["form_interrogatories"]}, {"set_types": ["requests_for_production"]}, "kinds of set"),
         ({"attorney": "Dana Whitlock"}, {}, "attorney"),
+        (
+            {"doc_kinds": ["as_said"], "scope": "claims"},
+            {"doc_kinds": ["as_said"], "scope": "letters"},
+            "the documents it was said for",
+        ),
     ],
 )
 def test_a_narrower_survivor_is_refused(seat, survivor_reach, duplicate_reach, why) -> None:

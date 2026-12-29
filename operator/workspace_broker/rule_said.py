@@ -64,15 +64,26 @@ def _every(kinds: list[str]) -> str:
     return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
 
 
+def documents(rule: dict[str, Any]) -> str:
+    """Which documents a rule is for, in words: the store's kinds, or the words it was said with."""
+    if wording_rules_store.AS_SAID in (rule.get("doc_kinds") or []):
+        return str(rule.get("scope") or "the documents they meant")
+    return wording_rules_store.kinds_said(rule.get("doc_kinds") or [])
+
+
 def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> str:
     """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words. ``me``: the
     roster's name for the person the sentence is said to."""
     kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
+    own = "your" if attorney == me else f"{attorney}'s"
     to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
-    if attorney:
+    if wording_rules_store.AS_SAID in kinds:
+        whose = f"in {own} own documents, for" if attorney else "for everyone here, for"
+        whose = f"{whose} {documents(subject)}{to}"
+    elif attorney:
         whole = set(kinds) >= set(wording_rules_store.KINDS)
-        what = "documents" if whole else wording_rules_store.kinds_said(kinds)
-        whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
+        what = "documents" if whole else documents(subject)
+        whose = f"for {own} {what}{to}"
     else:
         whose = f"for {_every(kinds)}{to}, for everyone here"
     return f'Got it. From now on, {whose}: "{quoted(text)}". {CORRECT_ME}'
@@ -87,12 +98,15 @@ def someone_elses(text: str) -> str:
 
 
 def reach(rule: dict[str, Any]) -> dict[str, Any]:
-    """Whose documents a rule covers, which kinds and written to whom, as two rules are compared."""
+    """Whose documents a rule covers, which kinds (or the words for which) and written to whom, as two rules are
+    compared. ``scope`` only when there is one: a row kept before it existed compares as it did."""
+    scope = fold(str(rule.get("scope") or ""))
     return {
         "doc_kinds": sorted(rule.get("doc_kinds") or []),
         "set_types": sorted(rule.get("set_types") or []),
         "attorney": fold(str(rule.get("attorney") or "")),
         "reader": str(rule.get("reader") or ""),
+        **({"scope": scope} if scope else {}),
     }
 
 
@@ -321,6 +335,7 @@ __all__ = [
     "UNDONE",
     "add",
     "answered",
+    "documents",
     "goes_to",
     "in_force",
     "installed",

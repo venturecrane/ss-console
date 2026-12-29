@@ -71,6 +71,11 @@ def test_a_duplicate_already_gone_changes_nothing_and_says_so() -> None:
         ({"attorney": "Dana Whitlock"}, {}),
         ({"reader": "court"}, {"reader": "opposing_counsel"}),
         ({"doc_kinds": []}, {}),
+        (
+            {"doc_kinds": ["as_said"], "scope": "claims"},
+            {"doc_kinds": ["as_said"], "scope": "letters"},
+        ),
+        ({"doc_kinds": ["as_said"]}, {"doc_kinds": ["as_said"], "scope": "letters"}),
     ],
 )
 def test_a_narrower_survivor_refuses_the_whole_run(keep: dict, gone: dict) -> None:
