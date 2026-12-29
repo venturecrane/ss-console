@@ -140,7 +140,7 @@ One further generic wall at step 7: a second agent process on the seat (not the 
 
 ## 4. Lifecycle of a task
 
-Two task substrates exist and should not be merged in a diagram: the seat's own runner (below, ADR 0103) and a durable agent-loop substrate (ADR 0051) that no live seat permits (ADR 0062, 07-04 amendment).
+A queued task runs on the seat's own runner (below, ADR 0103). A second, agent-loop substrate (ADR 0051) never ran a client's work and was removed on 2026-12-28.
 
 ### 4.1 Task versus turn
 
@@ -579,7 +579,6 @@ Packs that exist (13 directories plus `_template`): accounting, dental, home-ser
 | `build:` adapters; static-secret portal relay                               | Configured per engagement                                                                                      | contract file; ADR 0061                                   |
 | Brokered Google Workspace, managed mailbox                                  | Built, set up per client                                                                                       | `HB/connectors-channels.md:202`                           |
 | Queued tasks with proof gate, review, read-back, reply watch                | Running for a client today                                                                                     | ADR 0103; authored proven seed on the client seat         |
-| Durable agent-loop task substrate                                           | Built, set up per client                                                                                       | ADR 0051; ADR 0062 amendment                              |
 | Execution-class frontmatter and lint                                        | Configured per engagement                                                                                      | ADR 0050; zero skills carry it                            |
 | Daily cost breaker, cost telemetry, anomaly digest                          | Running for a client today                                                                                     | `runtime-controls.yaml:441-490`; `sticky_stop.py:246-260` |
 | Hourly work-health triage, request cards, no-answer alarm                   | Running for a client today                                                                                     | `operator/ops-machine/crontab:8`; `HB/roadmap.md:51`      |

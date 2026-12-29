@@ -1,16 +1,29 @@
 ---
 title: Operator Durable Task-Execution Substrate (B1)
 date: 2026-06-18
-status: accepted
+status: superseded
+superseded-date: 2026-12-28
+superseded-by: 0108-the-work-runner.md
 captain: Scott Durgan
 related-adr: 0050-operator-task-execution-framework.md, 0037-operator-thesis.md, 0021-leverage-hermes-native-primitives.md, 0045-mediated-connector-capability-broker.md, 0049-operator-model-selection.md, 0043-operator-runtime-read-path.md, 0007-per-customer-machine-isolation.md, 0016-honcho-disposition.md, 0053-author-built-mcp-connectors-per-customer-installed.md
 ---
 
 # ADR 0051 — Operator Durable Task-Execution Substrate (B1)
 
-**Status:** Accepted (Captain decision, 2026-06-18; plan rev. 2, hardened against three critique rounds + a source-level Phase-0 verification). This ADR is the **decision record**; the full design (decisions, lifecycle, file map, verification) lives in [`docs/design/operator/durable-task-execution-substrate.md`](../design/operator/durable-task-execution-substrate.md). **Amended 2026-06-23** — B1 acceptance is re-pointed to a synthetic `_reference` duration job; see § Amendment.
+**Status:** **Superseded; retired 2026-12-28** (see § Retirement). Accepted (Captain decision, 2026-06-18; plan rev. 2, hardened against three critique rounds + a source-level Phase-0 verification). This ADR is the **decision record**; the full design (decisions, lifecycle, file map, verification) lives in [`docs/design/operator/durable-task-execution-substrate.md`](../design/operator/durable-task-execution-substrate.md). **Amended 2026-06-23** — B1 acceptance is re-pointed to a synthetic `_reference` duration job; see § Amendment.
 
-**Superseded in part by [ADR 0108](./0108-the-work-runner.md):** tenets 1, 2, 3 and 7.
+**Superseded by [ADR 0108](./0108-the-work-runner.md):** tenets 1, 2, 3 and 7 on 2026-12-05; the code went on 2026-12-28.
+
+## Retirement (2026-12-28)
+
+The substrate was built and never ran a client's work. Its toolset was off every persona's menu, and a read-only count on the client Operator that day found no row in either of its tables. The code is removed: the broker's `job_ledger.py` and `job_verbs.py` with their ten `job_*` verbs, the `hermes-smd-jobs` plugin with its four tools, the worker thread, and the `jobs` runtime read.
+
+- **What stands of it.** Tenets 4 (lease fencing) and 5 (cost enforced before the spend) live on in the work runner, as ADR 0108 records.
+- **What moved.** The removed plugin also started the sweep of empty scheduled-check sessions (`shared/cron_session_sweep.py`). `shared/gateway_threads.py`, called by the `hermes-smd-webhook-router` plugin, starts it now.
+- **The tables.** A seat that already holds `jobs` and `idempotency_keys` keeps them, empty. Nothing creates, reads or drops them. Dropping them is a separate act on each seat (`docs/plans/product-definition/seat-stores.md`).
+- **Names that only look alike** and are not part of this: `operator/runners/jobs`, the `<kind>_jobs` tables, and the heartbeat's `jobs_running` and `jobs_queued`, which count the document runner's queues.
+
+Everything below is the decision as it was made.
 
 ## Amendment (2026-06-23) — B1 is accepted against a synthetic reference job, not "multi-document review"
 

@@ -1000,8 +1000,8 @@ ${SMD_LAYOUT_HERMES_PYTHON3} -m bootstrap.pm_state check "${HERMES_HOME}" \
 # `no such savepoint: fts_align_empty` (hermes_state_schema.py
 # _migrate_misaligned_fts_source: executescript COMMITs inside its savepoint);
 # the second open completes at the current schema. In the gateway that first
-# open is the overlay job worker's, so the seat's first v0.22 boot came up
-# with no durable-job worker (boot harness, restored smd-staging volume).
+# open killed the overlay thread that made it, so the seat's first v0.22 boot
+# came up without that thread (boot harness, restored smd-staging volume).
 # bootstrap/state_db_open.py opens each existing state.db once in a throwaway
 # isolated interpreter (imports hermes_state only, never hermes_bootstrap),
 # retries exactly that error once, and fails the boot unless the schema is the
@@ -1010,7 +1010,7 @@ ${SMD_LAYOUT_HERMES_PYTHON3} -m bootstrap.pm_state check "${HERMES_HOME}" \
 for _state_db in "${HERMES_HOME}"/profiles/*/state.db "${HERMES_HOME}/state.db"; do
   [ -f "${_state_db}" ] || continue
   HERMES_HOME="$(dirname "${_state_db}")" ${SMD_LAYOUT_HERMES_PYTHON3} -I -m bootstrap.state_db_open "${_state_db}" \
-    || die "Hermes could not open ${_state_db} at the image's schema — refusing to launch a gateway whose job worker would fail on it"
+    || die "Hermes could not open ${_state_db} at the image's schema — refusing to launch a gateway that would fail on it"
 done
 unset _state_db
 

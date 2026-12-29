@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import sqlite3
 
-# journal_mode=DELETE for the reason workspace_broker/job_ledger.py gives: a
+# journal_mode=DELETE for the reason workspace_broker/audit_ledger.py gives: a
 # read-only reader on another uid never meets -wal/-shm files it cannot open.
 # synchronous=FULL because a commit is a promise that a kill cannot take back.
 PRAGMAS: tuple[str, ...] = (

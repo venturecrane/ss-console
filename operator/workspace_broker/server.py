@@ -4,7 +4,7 @@ The verb surface lives in ``verbs.py``: every verb declares who may call it
 (gateway PID, agent uid, root, or anyone for the read-only ``health``) and the
 dispatcher there checks that BEFORE calling a handler. Handlers are grouped by
 what they write: ``audit_verbs`` (one-pinned-action_type appenders),
-``establish_verbs`` (ADR 0085), ``job_verbs`` (B1 control plane),
+``establish_verbs`` (ADR 0085),
 ``transmit_verbs`` (ss#2258, the only transmit path), ``workspace_verbs`` (the
 grant pair), ``medchron_verbs`` (routine 11). This module keeps what is not a
 verb: the grant store, the broker's construction from its environment, the
@@ -34,7 +34,6 @@ from .audit_ledger import LedgerWriter
 from .canon import canonical as _canonical
 from .establishment import EstablishmentStore
 from .google_auth import materialize_credential
-from .job_ledger import JobLedgerWriter
 from .demand_verbs import DemandVerbs
 from .drafting_verbs import DraftingVerbs
 from .litigation_verbs import LitigationVerbs
@@ -120,10 +119,6 @@ class Broker:
     # here and never did" — it allows the raise rather than converting an
     # audit-disabled seat into one that cannot escalate at all.
     audit_db_path: str | None = None
-    # B1 job-control plane. Same default-disabled posture as ``ledger`` so
-    # instances built via ``__new__`` (tests) and pre-B1 images have a defined,
-    # job-disabled ledger.
-    job_ledger: JobLedgerWriter | None = None
     # ADR 0021 Stream B: agent uid for the suppressed_wake_append heartbeat
     # verb. None (the ``__new__``/pre-heartbeat default) keeps the verb
     # fail-closed until __init__ resolves it from the gateway process.
@@ -180,11 +175,6 @@ class Broker:
         # entrypoint (the exec-drop to the agent user happens after the broker
         # launches; live-caught on pilot-smokeball 2026-07-06).
         self.agent_uid = None
-        # B1: the job ledger folds into the SAME broker-owned DB file (one
-        # mount, one uid boundary). Mutable control state, distinct table set;
-        # the audit_log append-only guarantee is untouched (no job verb writes
-        # audit_log). Disabled when the audit DB is unconfigured (pre-B1 image).
-        self.job_ledger = JobLedgerWriter(audit_db_path) if audit_db_path else None
         # WP-A escalation ledger: append-only JSONL of escalation telemetry
         # (fired/acked/handed_off/resolved), written ONLY by this broker so the
         # agent uid cannot forge an ack that silences a deadline alarm. It lives
@@ -206,7 +196,7 @@ class Broker:
         establish_spool = os.environ.get("SMD_ESTABLISH_SPOOL_DIR")
         if establish_spool and self.ledger is not None:
             # ss-console#2529: the pending-rules table rides the SAME
-            # broker-owned DB file the audit log and the job ledger use — one
+            # broker-owned DB file the audit log uses — one
             # mount, one uid boundary. It has to outlive the spool's 30-minute
             # TTL, because a rule proposed on Friday is confirmed on Monday and
             # every inbound email is its own session.

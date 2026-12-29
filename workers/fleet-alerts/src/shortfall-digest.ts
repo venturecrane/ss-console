@@ -34,7 +34,6 @@ const TOOL_WORDS: Record<string, string> = {
   calendar_invite_create: 'Send a calendar invite',
   partner_message_send: 'Send a message to a partner',
   record_store_write: 'Save a record',
-  start_background_job: 'Start a background job',
   web_extract: 'Read a web page',
   read_file: 'Read a file',
 }

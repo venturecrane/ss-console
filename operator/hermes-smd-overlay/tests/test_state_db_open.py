@@ -150,7 +150,7 @@ def test_real_v2026_9_14_empty_db_migrates_in_one_open_on_the_pinned_hermes(tmp_
     assert "opening once more" not in done.stdout, done.stdout
     assert "30 -> 35, integrity ok" in done.stdout, done.stdout
     assert state_db_open.schema_version(fixed) == 35
-    # The gateway's own open is now clean, which is what the job worker does.
+    # The gateway's own open is now clean, as at every start.
     assert _hermes_open(fixed) == "ok"
     # A second boot does one open and no rescan.
     again = _real(tmp_path, fixed)

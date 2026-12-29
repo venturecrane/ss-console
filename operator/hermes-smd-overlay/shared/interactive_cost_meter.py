@@ -1,8 +1,7 @@
 """Interactive-turn cost meter — ADR 0062 §4, ss-console #1701.
 
-The cost breaker's exact-cents enforcement (shared/cost_breaker.py) covers the
-durable-job path, where the overlay constructs the agent and reads its real
-`session_*_tokens`. But the DOMINANT spend path is interactive turns
+The cost breaker (shared/cost_breaker.py) needs cents to count. The DOMINANT
+spend path is interactive turns
 (webhook-routed inbound + the console `/mcp/turn`), which Hermes drives — the
 overlay sees them only through the `post_llm_call` hook, and our doctrine
 (ADR 0015: pin-only Hermes, plugin-only overlay) forbids patching core to
@@ -10,7 +9,7 @@ enrich that hook with token counts.
 
 So this module meters interactive turns from what the hook DOES provide —
 `conversation_history`, `assistant_response`, `model` — with a local estimate,
-and feeds the same sticky_stop ladder as the job path (one `record_cost_cents`,
+and feeds the same sticky_stop ladder as every other caller (one `record_cost_cents`,
 one HARD_STOP state per Machine). This is the correct architecture for a
 real-time safety cap: it computes locally and instantly, on every turn, with
 no external call; the nightly Anthropic usage-report ingest (#1660) is the

@@ -24,6 +24,12 @@
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys.37",
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys.38",
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys.39",
-    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys.40"
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys.40",
+    "concepts.broker-socket.rows.operator/hermes-smd-overlay/shared/job_ledger_client.py::BrokerJobClient._send_once",
+    "concepts.broker-socket.rows.operator/hermes-smd-overlay/shared/job_worker_runtime.py::_broker_healthy",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml.behaviour.good",
+    "concepts.slug.rows.operator/hermes-smd-overlay/plugins/hermes-smd-jobs/__init__.py::_start_background_job",
+    "concepts.slug.rows.operator/hermes-smd-overlay/shared/job_worker_runtime.py::_build_cost_breaker",
+    "concepts.slug.rows.operator/hermes-smd-overlay/shared/job_worker_runtime.py::_r2_results_config_from_env"
   ]
 }
