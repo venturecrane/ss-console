@@ -122,6 +122,27 @@ def test_the_firms_batch_is_half_price_and_answers_each_call(tmp_path: Path) -> 
     assert "Second" in replies[1].content["json"]["rows"][0], "each reply is its own call's"
 
 
+def test_an_item_a_batch_refused_is_sent_again_only_under_a_new_try_of_its_call(tmp_path: Path) -> None:
+    """Why a clearance gives a refused call a new idem key (workrunner spend ``set_aside_failed_calls``): under its
+    old one the doorway reads the ended batch again, and its refusal with it."""
+    api = Api()
+    batches = api.messages.batches
+    batches.results = lambda bid: [
+        SimpleNamespace(custom_id=r["custom_id"], result=SimpleNamespace(type="errored"))
+        for r in batches.made[int(bid.split("_")[1]) - 1]
+    ]
+    first = [(f"7:1:facts:facts:v00{n}:abcdef0123456789", _request()) for n in range(2)]
+    refused = _port(tmp_path, api, frozenset({"facts"})).call_many(first)
+    assert [(r.content, r.cost_micros) for r in refused] == [({"error": "errored"}, 0)] * 2
+    sent = len(batches.made)  # the round and its one retry
+    _port(tmp_path, api, frozenset({"facts"})).call_many(first)
+    assert len(batches.made) == sent, "the same try: nothing is sent, the ended batches are read again"
+    del batches.results  # the cause put right: a batch is answered now
+    again = [(key.replace("abcdef", "fedcba"), request) for key, request in first]
+    got = _port(tmp_path, api, frozenset({"facts"})).call_many(again)
+    assert len(batches.made) == sent + 1 and all(r.content["json"]["rows"] for r in got)
+
+
 def test_a_stage_the_firm_does_not_batch_is_called_one_by_one(tmp_path: Path) -> None:
     api = Api()
     pairs = [(f"7:1:labels:labels:{n}:abcdef0123456789", _request(stage="labels")) for n in range(2)]

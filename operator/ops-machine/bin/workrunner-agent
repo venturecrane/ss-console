@@ -104,6 +104,7 @@ client workspace), 3 not on the volume.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import pwd
@@ -638,10 +639,10 @@ def _why(exc: urllib.error.HTTPError, key: str) -> str:
     """The API's own type and message for a refusal, on one line; nothing where it gave none, or it holds the key."""
     try:
         error = json.loads(exc.read(65536).decode("utf-8"))["error"]
-        said = " ".join(f" {error['type']}: {error['message']}".split())[:400]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        said = " ".join(f" {error['type']}: {error['message']}".split())
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
         return ""
-    return "" if key in said else f" {said}"
+    return "" if key in said else f" {said[:400]}"  # the key is looked for before the cut, which could leave part of it
 
 
 def api(argv: list[str], key: str, body: bytes) -> int:

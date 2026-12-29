@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import http.client
 import io
 import json
 import os
@@ -124,6 +125,8 @@ def test_a_failure_says_only_its_status_and_an_answer_holding_the_key_is_never_p
          "HTTP 400 invalid_request_error: a side is over the limit"),
         (b"<html>a gateway</html>", "HTTP 400"), (b'{"error": "a word"}', "HTTP 400"), (b"[]", "HTTP 400"),
         (b'{"error": {"type": "t", "message": "it held %s"}}' % KEY.encode(), "HTTP 400"),
+        # the key at the cut: all of it but its last letter would have been printed
+        (json.dumps({"error": {"type": "t", "message": "x" * (400 - 3 - len(KEY) + 1) + KEY}}).encode(), "HTTP 400"),
     ],
 )  # fmt: skip
 def test_a_refusal_carries_the_apis_own_reason_on_one_line_and_never_the_key(
@@ -132,6 +135,18 @@ def test_a_refusal_carries_the_apis_own_reason_on_one_line_and_never_the_key(
     wall["opener"].fail = urllib.error.HTTPError("u", 400, "bad", None, io.BytesIO(said))  # type: ignore[arg-type]
     rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", "messages")
     assert (rc, out.strip()) == (wall["agent"].API_HTTP_EXIT, line)
+
+
+def test_a_refusal_whose_body_is_cut_off_still_says_its_status(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    class CutOff(io.BytesIO):
+        def read(self, _most: int | None = -1) -> bytes:
+            raise http.client.IncompleteRead(b'{"error"')
+
+    wall["opener"].fail = urllib.error.HTTPError("u", 400, "bad", None, CutOff())  # type: ignore[arg-type]
+    rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", "messages")
+    assert (rc, out.strip()) == (wall["agent"].API_HTTP_EXIT, "HTTP 400")
 
 
 def test_a_machine_with_no_client_key_makes_no_direct_call(wall: dict[str, Any], monkeypatch: Any, capsys: Any) -> None:

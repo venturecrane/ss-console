@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import base64
 import io
+import struct
 from types import SimpleNamespace as NS
 from typing import Any
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageFile, JpegImagePlugin
 
 from tasks import ledger as ledger_mod, llm, picture_size as PS
 
@@ -144,3 +145,86 @@ def test_what_cannot_be_read_here_is_left_for_the_api_to_answer() -> None:
     linked = {"type": "image", "source": {"type": "url", "url": "https://example.test/a.png"}}
     params = {"messages": turn(*[broken] * PS.MANY, linked)}
     assert PS.fit(params, print) is params
+
+
+def fitted(data: bytes, kind: str, said: list[str] | None = None) -> dict[str, Any]:
+    """The picture as a request of more than twenty sends it."""
+    source = {"type": "base64", "media_type": f"image/{kind}", "data": base64.b64encode(data).decode()}
+    messages = turn(*[picture(9, 9)] * PS.MANY, {"type": "image", "source": source})
+    return pictures(PS.fit({"messages": messages}, (said if said is not None else []).append))[-1]
+
+
+def saved(image: Image.Image, kind: str, **kw: Any) -> bytes:
+    out = io.BytesIO()
+    image.save(out, kind, **kw)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("clear", [False, True])
+def test_a_greyscale_of_sixteen_bits_keeps_its_greys(clear: bool) -> None:
+    ramp = Image.new("I;16", (2400, 600), 16_000)
+    ramp.paste(Image.new("I;16", (1200, 600), 48_000), (1200, 0))
+    got = opened(fitted(saved(ramp, "PNG", **({"transparency": 1} if clear else {})), "png"))
+    left, right = (got.convert("L").getpixel((x, 250)) for x in (300, 1700))
+    assert max(got.size) == PS.MANY_SIDE and abs(left - 62) < 4 and abs(right - 187) < 4  # type: ignore[operator]
+
+
+@pytest.mark.parametrize(
+    ("mode", "dot", "grey"), [("I", 32_768, 127), ("I;16B", 32_768, 127), ("F", 32_768, 127), ("I", 200, 200)]
+)
+def test_the_other_deep_greyscales_are_scaled_too(mode: str, dot: float, grey: int) -> None:
+    got = PS._drawn(Image.new(mode, (2400, 600), dot))
+    assert got.size == (2000, 500) and abs(got.getpixel((900, 250))[0] - grey) < 3
+
+
+@pytest.mark.parametrize("lost", [1, 40, 0.3])
+def test_a_photograph_cut_short_is_still_drawn_smaller(lost: float) -> None:
+    whole = saved(Image.effect_noise((3000, 2000), 60).convert("RGB"), "JPEG")
+    before = ImageFile.LOAD_TRUNCATED_IMAGES
+    cut = whole[: -int(lost if lost >= 1 else len(whole) * lost)]
+    assert opened(fitted(cut, "jpeg")).size == (2000, 1333)
+    assert ImageFile.LOAD_TRUNCATED_IMAGES is before is False  # a setting of the whole process, never touched
+
+
+def test_a_photograph_past_pillows_own_limit_is_drawn_smaller_and_what_memory_cannot_hold_is_said(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1_400_000)  # so that 3000 by 2000 is past twice it
+    large, said = Image.new("RGB", (3000, 2000), "red"), []
+    assert opened(fitted(saved(large, "JPEG"), "jpeg", said)).size == (2000, 1333)
+    bomb = saved(large, "PNG")
+    assert fitted(bomb, "png", said)["source"]["data"] == base64.b64encode(bomb).decode()
+    assert "1 picture(s) could not be drawn smaller" in said[-1] and "DecompressionBombError" in said[-1]
+    monkeypatch.undo()
+    monkeypatch.setattr(PS, "MOST_MEMORY", 3000 * 2000 * 4 - 1)
+    for kind, kw in (("PNG", {}), ("JPEG", {"progressive": True})):
+        data = saved(large, kind, **kw)
+        assert fitted(data, kind.lower(), said)["source"]["data"] == base64.b64encode(data).decode()
+        assert "3000 by 2000 is too large to open here" in said[-1]
+    assert opened(fitted(saved(large, "JPEG"), "jpeg")).size == (2000, 1333)
+
+
+@pytest.mark.parametrize("raised", [struct.error("bad"), KeyError(3), RecursionError()])
+def test_damaged_notes_leave_the_picture_as_it_is_stored(monkeypatch: pytest.MonkeyPatch, raised: Exception) -> None:
+    def broken(_self: Any) -> Any:
+        raise raised
+
+    whole = saved(Image.new("RGB", (3000, 2000)), "JPEG")
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "getexif", broken)
+    assert opened(fitted(whole, "jpeg")).size == (2000, 1333)
+
+
+def test_notes_cut_short_in_the_file_itself_do_not_stop_it() -> None:
+    noted = saved(Image.new("RGB", (3000, 2000)), "JPEG", exif=b"Exif\0\0II*\0\x08\0\0\0\x05\0\x12\x01\x03")
+    assert opened(fitted(noted, "jpeg")).size == (2000, 1333)
+
+
+def test_no_picture_stops_a_request_whatever_it_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_data: bytes) -> Any:
+        raise MemoryError
+
+    monkeypatch.setattr(PS, "_opened", broken)
+    said: list[str] = []
+    params = {"messages": turn(*[picture(3000, 2000)] * (PS.MANY + 1))}
+    assert PS.fit(params, said.append) is params
+    assert len(said) == 1 and "21 picture(s) could not be drawn smaller" in said[0] and "MemoryError" in said[0]
