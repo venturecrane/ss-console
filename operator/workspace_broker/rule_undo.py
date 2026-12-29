@@ -32,7 +32,7 @@ VERB, LIST = "rule_stated_undo", "rule_undo_list"
 #: How many rules the Operator Agent is shown at most, the newest first.
 LIST_MAX = 40
 MINE, THEIRS, GONE = "yours", "someone_else", "already_undone"
-_REACH = ("doc_kinds", "set_types", "attorney", "reader")
+_REACH = ("doc_kinds", "scope", "set_types", "attorney", "reader")
 
 
 def _installed() -> list[dict[str, Any]]:
@@ -116,7 +116,7 @@ def list_verb(
             {
                 "id": r["id"],
                 "text": rule_said.quoted(r["text"]),
-                "for": rule_said.wording_rules_store.kinds_said(r["doc_kinds"] or []),
+                "for": rule_said.documents(r),
                 "whose": r["whose"],
             }
             for r in shown

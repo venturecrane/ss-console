@@ -124,6 +124,8 @@ def _wider(survivor: dict[str, Any], retired: dict[str, Any]) -> list[str]:
     sets, gone_sets = survivor.get("set_types"), retired.get("set_types")
     if sets and (not gone_sets or not set(gone_sets) <= set(sets)):
         out.append(f"rule {sid} covers fewer kinds of set than rule {rid}")
+    if survivor.get("scope") != retired.get("scope"):
+        out.append(f"rules {sid} and {rid} were said for different documents")
     for key in ("attorney", "reader"):
         if survivor.get(key) and survivor.get(key) != retired.get(key):
             out.append(

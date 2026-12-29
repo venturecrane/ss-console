@@ -79,6 +79,29 @@ def test_a_memo_rule_is_stored_byte_for_byte_as_before_any_kind_was_kept(tmp_pat
     )
 
 
+@pytest.mark.parametrize("scope", ["salvage claims, and their amendments", None])
+@pytest.mark.parametrize("prop", ["voice", "format"])
+def test_a_rule_kept_as_said_carries_its_words_to_the_store_and_the_chat(
+    tmp_path, monkeypatch, scope, prop
+):
+    """FALSIFIER: a chat turn read it as a rule for every document. One with no words for which is kept too."""
+    text = "Double space the caption, then name the vessel."
+    reach = {"doc_kinds": ["as_said"], "attorney": ATTORNEY, **({"scope": scope} if scope else {})}
+    result, spec_dir = _install(tmp_path, monkeypatch, [_adj(text=text, **reach)], prop=prop)
+    assert result.applied
+    (rule,) = wording_rules_store.read(spec_dir).rules
+    assert (rule["doc_kinds"], rule.get("scope"), "scope" in rule) == (
+        ["as_said"],
+        scope,
+        scope is not None,
+    )
+    said = (spec_dir / f"classes/work_product/{prop}.md").read_text()
+    assert said.count("said for: ") == (1 if scope else 0) and (scope or "") in said
+    if prop == "format":  # code lays out only the kinds it knows: the whole sentence stays words
+        layout = json.loads((spec_dir / "classes/work_product/layout.json").read_text())
+        assert [r["compiled"] for r in layout["rules"]] == [[]]
+
+
 def test_the_voice_file_is_unchanged_by_a_reach(tmp_path, monkeypatch):
     """Chat turns read the .md: the reach lives in wording.json only."""
     _, with_reach = _install(tmp_path, monkeypatch, [_adj(doc_kinds=["memo"])])
@@ -118,6 +141,13 @@ def test_a_layout_clause_is_not_said_to_the_model_twice(tmp_path, monkeypatch):
         {"doc_kinds": ["memo"], "attorney": " "},
         {"doc_kinds": ["memo"], "reader": "jury"},
         {"reader": "mediator"},
+        {"doc_kinds": ["memo"], "scope": "claims"},
+        {"doc_kinds": ["as_said", "memo"], "scope": "claims"},
+        {"scope": "claims"},
+        {"doc_kinds": ["as_said"], "scope": ""},
+        {"doc_kinds": ["as_said"], "scope": "claims\nand letters"},
+        {"doc_kinds": ["as_said"], "scope": "w" * 81},
+        {"doc_kinds": ["as_said"], "scope": ["claims"]},
     ],
 )
 def test_a_malformed_reach_refuses_the_whole_document(tmp_path, monkeypatch, reach):
@@ -127,7 +157,7 @@ def test_a_malformed_reach_refuses_the_whole_document(tmp_path, monkeypatch, rea
         {**_adj(**reach), "sha256": "x", "applied_by": ADMIN}
     )
     assert record is None and any(
-        "doc_kinds" in p or "attorney" in p or "reader" in p for p in problems
+        any(key in p for key in ("doc_kinds", "attorney", "reader", "scope")) for p in problems
     )
 
 

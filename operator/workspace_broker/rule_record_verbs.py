@@ -89,7 +89,7 @@ from .establishment_validation import (
 )
 from .recipient_policy import authored_policy
 from .rule_reach import canon_subject as _canon
-from .rule_reach import firm_subject
+from .rule_reach import firm_subject, logged
 from .rule_record_words import NotTheirRule, RecordRefused, pieces_of, stated_at
 
 VERB_RECORD = "rule_record_by_smd"
@@ -433,7 +433,7 @@ def _record(
                         **({"stated_in_revision": True} if stated_in_revision else {}),
                         "has_refers_to": bool(p["refers_to"]),
                         "replaces": replacing,
-                        **p["subject"],
+                        **logged(p["subject"]),
                     },
                     sort_keys=True,
                     separators=(",", ":"),

@@ -278,8 +278,8 @@ class ParsedSpec:
 
 def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
     """One adjustment's line: who said it, when (the firm's own date when the
-    seat has a zone, else the stored UTC time, as before), and the set types it
-    is limited to, so a chat turn never reads a scoped rule as unscoped."""
+    seat has a zone, else the stored UTC time, as before), and the set types or
+    the documents it is limited to, so a chat turn never reads a scoped rule as unscoped."""
     who = f"instructed by {adj['instructed_by']}"
     applied_by = adj.get("applied_by")
     if applied_by:
@@ -290,6 +290,8 @@ def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
         words = [wording_rules_store.SET_TYPE_WORDS[t] for t in adj["set_types"]]
         said = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
         limit = f"; for responses to {said} only"
+    if adj.get("scope"):
+        limit += f"; said for: {adj['scope']}"
     return f"- [rule {adj['id']}] ({who}, {when}{limit}): {adj['text']}"
 
 

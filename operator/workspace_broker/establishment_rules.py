@@ -30,7 +30,7 @@ from .establishment_validation import (
     readback_for,
     require_address,
 )
-from .rule_reach import firm_subject
+from .rule_reach import firm_subject, logged
 
 
 #: The scope of a rule row: one sentence about how the firm's documents are written.
@@ -105,7 +105,7 @@ class RuleProposals(ProposalLifecycle):
             # without keeping a second copy of it in the ledger.
             "text_sha256": row["text_sha256"],
         }
-        metadata.update(subject)
+        metadata.update(logged(subject))
         self.ledger.append(
             {
                 "action_type": RULE_PROPOSED_ACTION_TYPE,
