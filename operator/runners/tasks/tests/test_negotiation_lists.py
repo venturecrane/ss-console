@@ -13,6 +13,7 @@ from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, eml, 
 from tasks import arrivals
 from tasks.negotiation import state as state_mod, votes
 from tasks.negotiation.enter_apply import TAB_CHANGED
+from workspace_broker.negotiation_ledger import subject
 
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
 DEMAND = "Our client demands $250,000 to resolve this claim."
@@ -416,3 +417,60 @@ def test_a_tab_changed_before_the_confirm_is_read_again(tmp_path, monkeypatch, c
     _rows(seat)[0] = {"row": 0, "offer_amount": "9000", "offer_date": "2026-10-01"}
     code, _out = seat.enter(job, rec, capsys, dry=dry)
     assert code == 5 and seat.sb.writes == [] and seat.notices(job) == []
+
+
+# -- a paper held for SMD when it was new -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("theirs", [False, True])
+def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once_and_without_an_email(
+    tmp_path, monkeypatch, capsys, theirs
+):
+    """FALSIFIER: "judged when it was new" without asking whether it was settled: a figure one run could not settle is
+    dropped by every later one, both readers agreeing on it, and nobody is told. Whatever it was held for."""
+    seat = _seat(tmp_path, monkeypatch)
+    if theirs:
+        _save(seat, "h1", "Offer", carrier_email(OFFER, 5))
+        old, amount = _offer("h1"), ("offer_amount", "15000")
+        unsure = [listed(old), listed(asides=[aside([("h1", 0)], "cannot_tell", 15000)])]
+    else:
+        _save(seat, "h1", "Demand", _firm_email(f"Dana Example. {DEMAND}", 5))
+        old, amount = event([("h1", 0)], DEMAND, "demand", 250000, "2026-10-05"), ("demand_amount", "250000")
+        unsure = both(asides=[aside([("h1", 0)], "cannot_tell")])  # held with no amount, as an earlier release did
+    seat.run(unsure, capsys)
+    assert seat.sb.writes == [] and _held(seat)
+    news = "We now offer $20,000 to resolve all claims."
+    _save(seat, "n1", "Offer two", carrier_email(news, 7), 7)
+    new = event([("n1", 0)], news, "counter_offer", 20000, "2026-10-07")
+    job, _dry = seat.run(both(old, new), capsys)
+    assert [r.get(amount[0]) for r in _rows(seat).values()][0] == amount[1] and len(_rows(seat)) == 2
+    assert [("$20,000" in n["text"]) for n in seat.notices(job)] == [True]
+    # The firm takes the row off: it is not put back.
+    del _rows(seat)[0]
+    _save(seat, "n2", "Offer status", carrier_email("Please call me about Dana Example.", 8), 8)
+    seat.run(both(old, {**new, "row": 2}), capsys)
+    assert len(_rows(seat)) == 1
+
+
+def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    words = "We accept your demand and tender $15,000."
+    _save(seat, "a1", "Acceptance", carrier_email(words, 9), 9)
+    job, _dry = seat.run(both(event([("a1", 0)], words, "acceptance", 15000, "2026-10-09")), capsys)
+    (notice,) = seat.notices(job)
+    assert "accepted our demand of $15,000, per" in notice["text"]
+    assert subject(dict(notice)) == "Acceptance, matter 915260"
+
+
+@pytest.mark.parametrize("named", [1, None])
+def test_a_held_figure_a_person_has_since_entered_is_not_entered_again(tmp_path, monkeypatch, capsys, named):
+    """Whether or not the readers see that the row is it."""
+    seat = _seat(tmp_path, monkeypatch)
+    words = "This is our demand for the policy limits."
+    _save(seat, "h1", "Demand", _firm_email(f"Dana Example. {words}", 5))
+    seat.run(both(asides=[aside([("h1", 0)], "cannot_tell")]), capsys)
+    _rows(seat)[0] = {"row": 0, "demand_date": "2026-10-05", "note": "Our policy limits demand"}
+    _save(seat, "n1", "Offer status", carrier_email("Please call me about Dana Example.", 7), 7)
+    old = event([("h1", 0)], words, "demand", None, "2026-10-05", limits=True, row=named)
+    job, _dry = seat.run(both(old), capsys)
+    assert len(_rows(seat)) == 1 and seat.sb.writes == [] and seat.notices(job) == []

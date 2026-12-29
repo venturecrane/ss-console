@@ -33,6 +33,12 @@ Example Mutual offer of $15,000 dated 10/7/26, per 'Offer letter 10-07.pdf' lett
 Not entered in Negotiation Details, please check the letter: the same amount is already on row 2 with a different date.
 ```
 
+```
+Acceptance on matter 915260, Doe v. Example.
+Example Mutual accepted our demand of $15,000 dated 9/1/26, per 'Accept.pdf' letter.
+Entered in Negotiation Details, row 4.
+```
+
 ## Never sent
 
 - Anything on a `failed` wake (SMD's shortfall alert carries it).

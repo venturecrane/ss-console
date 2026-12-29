@@ -15,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from workspace_broker import negotiation_ledger
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.negotiation_ledger import EnvelopeError, NegotiationLedger, validate_envelope
 from workspace_broker.negotiation_verbs import DEFAULT_PER_TASK_USD, NegotiationVerbs, slot_ref
@@ -278,3 +279,9 @@ def test_roots_status_carries_the_seats_settings_for_a_run_with_no_task(seat):
         "matter_statuses": ["Open"],
     }
     assert "settings" not in call(broker, "negotiation_job_status", pid=GATEWAY_PID, settings=True)
+
+
+def test_an_acceptance_is_not_called_a_new_offer_in_its_subject():
+    row = {"matter_number": "915260", "text": "Acceptance on matter 915260.\nSample Mutual accepted our demand."}
+    assert negotiation_ledger.subject(row) == "Acceptance, matter 915260"
+    assert negotiation_ledger.subject({**row, "text": "New offer on matter 915260."}) == "New offer, matter 915260"
