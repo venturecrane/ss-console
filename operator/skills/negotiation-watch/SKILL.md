@@ -91,6 +91,8 @@ then enters each one and records each notice.
    - An email and the letter it encloses are one event.
    - The firm's own unsent letter or draft, a letter between other people and a
      mere mention are left without a word, when both readers say so.
+   - A new document with a page or attachment that has no readable text, and that
+     neither reader names, is SMD's to look at.
    - Everything else is SMD's to look at: an entry the readers do not give alike
      or code does not find in the papers, a figure of the other side's set aside,
      a letter that changes an earlier one, an acceptance with a condition, two
@@ -110,12 +112,16 @@ then enters each one and records each notice.
    Operator's own, and any newer figure of ours with no response), then read back. A summary the
    firm wrote is never touched.
 5. **Records one notice per new offer or acceptance.** One already on the tab is
-   not a notice and nobody is emailed. The other side's figure that both readers
-   give but that could not be entered (it is on a row with another date or no
+   not a notice and nobody is emailed: a row that both readers name and that
+   holds the amount is that offer, whatever its date (SMD is told once when the
+   dates differ). The other side's figure that both readers give, that the tab
+   does not hold with its amount and that could not be entered (its row has no
    amount, the readers differ on its date or row, a tab the firm keeps, a full
-   tab, an entry Smokeball did not show when checked) IS a notice, saying it was
-   not entered and to check the letter. So is a document the Operator could not
-   read after three tries. Our own figure that could not be entered is SMD's.
+   tab, an entry Smokeball did not show when checked) IS a notice the first time
+   it is seen, saying it was not entered and to check the letter. A later email
+   or letter about it is not: when an earlier paper shows it too, only SMD is
+   told. So is a document the Operator could not read after three tries a
+   notice. Our own figure that could not be entered is SMD's.
 
 One sitting decides: a document that was read is never read again to settle a
 question. A matter whose readers gave no usable list is tried again in the next

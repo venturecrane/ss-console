@@ -7,12 +7,19 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * AGREED AND NEW: one row in the tab's next free one. The other side's: the firm gets its one notice
   (``notice.compose``, ``notice.acceptance``). Our own figure, and what a never-seen matter's offer files from
   before the watch show, are entered with none.
-* AGREED AND ALREADY ROW N, which holds that amount and date: nothing is written or said.
-* AGREED, NOT ENTERABLE (row N lacks the amount or has another date; another row already holds that amount
-  and date; no tab, a tab the firm keeps, ten rows full): nothing is written. SMD is told, and the firm gets
-  "not entered, please check the letter" when it is the other side's.
+* AGREED AND ALREADY ROW N, which holds that amount: it is on the tab, whatever its date. Nothing is written and
+  the firm is told nothing; SMD is told once when the dates differ, with both.
+* AGREED, NOT ENTERABLE (row N lacks the amount; another row already holds that amount and date; no tab, a tab
+  the firm keeps, ten rows full): nothing is written. SMD is told, and the firm gets "not entered, please check
+  the letter" when it is the other side's and no row holds that amount and date.
 * NOT AGREED, OR SET ASIDE WITH A QUESTION (``votes.Question``): nothing is written and SMD is told. The firm
-  is told as well when enough readers give the same figure of the other side's for the same tab.
+  is told as well when enough readers give the same figure of the other side's for the same tab, and do not
+  name a row that holds it.
+* NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
+  paper was new. SMD is told, an agreed event once (``_Matter.heard``); what is not agreed may be a new thing about
+  the same papers, so it is told each time.
+* A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, which no reader names: held for SMD, the firm told
+  nothing.
 * ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
   LIMIT: one email saved to two matters in different runs, or as files whose bytes differ, is entered on both.
 * A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
@@ -49,6 +56,7 @@ FIRM_KEEPS = "the firm keeps this tab itself"
 FULL = f"all {ROWS} rows of the tab are filled"
 TWICE = "the same file is saved to two matters and would be entered on both"
 #: What the firm is told of a figure the readers agree on but not on its day or its row.
+NO_TEXT = "a page or attachment has no readable text"
 UNSETTLED = "its date, or the row it belongs on, could not be settled"
 #: The keys a kept document carries once SMD was told that it was read under other instructions, or not read
 #: for the job's spend limit.
@@ -65,6 +73,11 @@ class Context:
     stale: bool = False
     #: The files whose same bytes would enter on two matters of this run (``enter_plan.decided``).
     twice: frozenset[str] = frozenset()
+
+    @property
+    def holds(self) -> list[dict[str, Any]]:
+        got = state_mod.load(self.state / state_mod.HELD, [])
+        return [h for h in got if isinstance(h, dict)] if isinstance(got, list) else []
 
     @property
     def attempts(self) -> dict[str, int]:
@@ -112,6 +125,16 @@ class _Matter:
         self.held.append({"matter_id": self.m.id, "matter_number": self.matter["number"], "file_id": fid,
                           "file": self.meta(fid)["name"], "files": files, **about, "reason": reason,
                           "held_by": "code"})  # fmt: skip
+
+    def heard(self, about: dict[str, Any], reason: str, sources: list[votes.Source]) -> bool:
+        """SMD was already told of this very event, for this reason, from one of these papers (``held.json``)."""
+        files, same = {f for f, _n in sources}, ("tab", "side", "cents", "date", "row")
+        return any(
+            h.get("matter_id") == self.m.id and h.get("reason") == reason and files & set(state_mod.held_files(h))
+            and (h.get("kind") == ACCEPTANCE) == (about["kind"] == ACCEPTANCE)
+            and all(h.get(k) == about[k] for k in same)
+            for h in self.ctx.holds
+        )  # fmt: skip
 
     def outcome(self, status: str, about: dict[str, Any], sources: list[votes.Source], reason: str = "") -> None:
         fid, message = sources[0] if sources else ("", -1)
@@ -202,7 +225,8 @@ def _enter(pm: _Matter, a: Agreed, t: _Tab, p: Papers) -> dict[str, Any]:
         if kind == ACCEPTANCE:
             event["answers_date"] = str(demand.get("demand_date") or "")[:10] if demand else None
         pm.notices.append({"group": key, "entry": 0, "doc": doc, "plaintiff": plaintiff, "matter": pm.matter,
-                           "type": ACCEPTANCE if kind == ACCEPTANCE else "offer", "event": event})  # fmt: skip
+                           "type": ACCEPTANCE if kind == ACCEPTANCE else "offer", "event": event,
+                           "earlier": _earlier(a.sources, p)})  # fmt: skip
     return row
 
 
@@ -213,12 +237,17 @@ def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers) -> bool:
     return bool(new) and new <= pm.m.quiet
 
 
+def _earlier(sources: list[votes.Source], p: Papers) -> bool:
+    """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
+    return any(f in p.docs and f not in p.new for f, _n in sources)
+
+
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,
          event: dict[str, Any] | None = None, firm_reason: str = "") -> None:  # fmt: skip
     """SMD told once, and the firm as well when ``event`` is given: "not entered, please check"."""
     fid = sources[0][0] if sources else ""
     pm.hold(fid, about, reason, sorted({f for f, _n in sources}))
-    if event is None or _quiet(pm, sources, p) or pm.told(sources, about["cents"]):
+    if event is None or _earlier(sources, p) or _quiet(pm, sources, p) or pm.told(sources, about["cents"]):
         return
     rec = {"event": event, "status": "not_entered", "reason": firm_reason or reason}
     fn = notice_mod.acceptance if event["kind"] == ACCEPTANCE else None
@@ -237,10 +266,16 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
     if e.said["row"] is not None and t is not None:
         row = t.rows.get(e.said["row"] - 1) or {}
         same_day = cents is None and str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10] == when
-        if same_day or rows_mod.holds(row, side, cents, when):
-            pm.outcome("already_present", about, a.sources)
+        if same_day or rows_mod.same_amount(row, side, cents):
+            has = str(row.get(f"{'demand' if side == 'ours' else 'offer'}_date") or "")[:10]
+            why = (
+                "" if has == when else f"row {e.said['row']} of the tab dates it {has or 'nowhere'}, its papers {when}"
+            )
+            pm.outcome("already_present", about, a.sources, why)
+            if why and not pm.heard(about, why, a.sources):
+                _say(pm, p, a.sources, about, why)
             return
-        why = f"it is row {e.said['row']} of the tab, which holds another date or lacks its amount"
+        why = f"it is row {e.said['row']} of the tab, which lacks its amount"
     else:
         why = _blocked(pm, a, t, p)
     if not why and t is not None:
@@ -248,8 +283,11 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         pm.outcome("enter", {**about, "row": row["row"] + 1}, a.sources)
         return
     pm.outcome("surfaced", about, a.sources, why)
+    if pm.heard(about, why, a.sources):
+        return
     event = _event(_payer([x.said for x in a.entries], p), e.said["kind"], cents, when)
-    _say(pm, p, a.sources, about, why, event if side == "theirs" and why != TWICE else None)
+    there = t is not None and t.holder(side, cents, when) is not None
+    _say(pm, p, a.sources, about, why, event if side == "theirs" and why != TWICE and not there else None)
 
 
 def _asked(pm: _Matter, q: Question, p: Papers) -> None:
@@ -259,6 +297,14 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
     pm.outcome("surfaced", about, q.sources, why)
     event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if q.firm else None
     _say(pm, p, q.sources, about, why, event, UNSETTLED)
+
+
+def _unread(pm: _Matter, read: list[str], reads: list[dict[str, Any]], p: Papers) -> None:
+    """Each document read in this run that has a page or attachment without text, and that no reader names."""
+    named = {f for one in reads for e in [*one["events"], *one["set_aside"]] for f, _n in votes.sources_of(e)}
+    for fid in read:
+        if fid not in named and (p.docs[fid].unread or any(x.unread for x in p.messages[fid])):
+            pm.hold(fid, {"side": "", "kind": "unread", "cents": None, "date": "", "row": None}, NO_TEXT, [fid])
 
 
 def _failed(pm: _Matter, fid: str) -> None:
@@ -310,6 +356,7 @@ def matter_plan(
         _settled(pm, a, tabs, p)
     for q in questions:
         _asked(pm, q, p)
+    _unread(pm, [d["file_id"] for d in docs if "failed" not in d and "later" not in d], reads, p)
     return _finish(pm, set(fids))
 
 
@@ -338,4 +385,4 @@ def _finish(pm: _Matter, read: set[str]) -> dict[str, Any]:
     }
 
 
-__all__ = ["FIRM_KEEPS", "FULL", "GAVE_UP", "NO_TAB", "TWICE", "UNSETTLED", "Context", "matter_plan"]
+__all__ = ["FIRM_KEEPS", "FULL", "GAVE_UP", "NO_TAB", "NO_TEXT", "TWICE", "UNSETTLED", "Context", "matter_plan"]

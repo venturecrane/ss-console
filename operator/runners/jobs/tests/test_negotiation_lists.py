@@ -89,7 +89,7 @@ def test_a_copy_the_readers_call_new_is_never_a_second_row(tmp_path, monkeypatch
     _save(seat, "o2", "Offer copy", carrier_email(f"{OFFER} Second copy.", 5), 6)
     job, _dry = seat.run(both(_offer("o2")), capsys)
     assert len(_rows(seat)) == 1 and _alerts(seat) == 1
-    assert "row 1 of the tab already holds" in seat.notices(job)[0]["text"]
+    assert seat.notices(job) == [] and "row 1 of the tab already holds" in _held(seat)[0]["reason"]
 
 
 def test_two_insurers_offering_one_sum_on_two_days_are_two_rows(tmp_path, monkeypatch, capsys):
@@ -182,13 +182,17 @@ def test_a_demand_whose_letter_is_one_file_and_its_sending_another_is_entered(tm
 
 
 @pytest.mark.parametrize("held", [{"offer_date": "2026-10-05"}, {"offer_amount": "15000", "offer_date": "2026-10-04"}])
-def test_an_offer_for_a_row_that_lacks_its_amount_or_has_another_day_is_told_and_the_row_left(
+def test_an_offer_for_a_row_without_its_amount_is_told_and_one_with_another_day_is_smds(
     tmp_path, monkeypatch, capsys, held
 ):
     seat = _seat(tmp_path, monkeypatch, rows=[{"row": 0, **held}])
     _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
     job, _dry = seat.run(both(_offer(row=1)), capsys)
     assert _rows(seat) == {0: {"row": 0, **held}} and seat.sb.writes == [] and _alerts(seat) == 1
+    if "offer_amount" in held:  # the offer is on the tab: both dates go to SMD alone
+        assert seat.notices(job) == []
+        assert _held(seat)[0]["reason"] == "row 1 of the tab dates it 2026-10-04, its papers 2026-10-05"
+        return
     (notice,) = seat.notices(job)
     assert "Not entered in Negotiation Details, please check the letter" in notice["text"]
 

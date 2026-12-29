@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import messages as msgs, quotes
-from .rows import real_date
+from .rows import real_date, same_amount
 
 #: How many readers read each matter, and how many must give the identical entry. The two numbers live here
 #: alone: the plan tells the workspace the first, and the record must hold that many lists.
@@ -265,13 +265,22 @@ def _agreed(entries: list[Entry]) -> list[Agreed]:
     return [Agreed(es) for es in votes.values() if len(es) >= VOTES]
 
 
-def _not_entered(left: list[Entry]) -> list[Question]:
-    """One question per entry left over; the firm hears of the other side's figure enough readers give alike."""
+def _on_tab(e: Entry, p: Papers) -> bool:
+    """Whether the row the entry names holds its amount."""
+    rows = tab_of(e.figure[0], p).get("rows") or [] if e.figure else []
+    return any(int(r["row"]) + 1 == e.said["row"] and same_amount(r, e.said["side"], e.cents) for r in rows)
+
+
+def _not_entered(left: list[Entry], p: Papers) -> list[Question]:
+    """One question per entry left over; the firm hears of the other side's figure enough readers give alike,
+    unless as many name a row that holds it."""
+    held = Counter(key for _r, key in {(e.reader, (e.figure, e.said["row"])) for e in left if _on_tab(e, p)})
     by = {(e.reader, e.figure, day) for e in left if e.figure for day in ("", e.said["date"])}
     readers: Counter[Any] = Counter((figure, day) for _r, figure, day in by)
     out = []
     for e in left:
-        firm = e.said["side"] == "theirs" and readers[(e.figure, "")] >= VOTES
+        there = held[(e.figure, e.said["row"])] >= VOTES
+        firm = e.said["side"] == "theirs" and readers[(e.figure, "")] >= VOTES and not there
         day = e.said["date"] if readers[(e.figure, e.said["date"])] >= VOTES else ""
         tab = e.figure[0] if e.figure else None
         out.append(Question([e.why or NOT_AGREED], e.sources, e.cents, e.said, tab, firm, day))
@@ -353,7 +362,7 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     agreed = _agreed(entries)
     carried = {id(e) for a in agreed for e in a.entries}
     left = [e for e in entries if id(e) not in carried]
-    questions = [*_not_entered(left), *_set_aside(asides, agreed, p)]
+    questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 

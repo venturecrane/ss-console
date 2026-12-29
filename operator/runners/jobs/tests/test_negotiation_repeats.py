@@ -1,0 +1,139 @@
+"""One offer over several slots: the firm hears of it once, SMD once, and a page nobody could read reaches SMD.
+Every case runs the real take, plan, writer and broker ledger (``negotiation_ws_kit``). Every name is invented."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from email.policy import SMTP
+from typing import Any
+
+import pytest
+from jobs_testkit import make_pdf
+from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, event, listed
+
+from jobs import arrivals
+from jobs.negotiation import state as state_mod
+
+NO_TEXT = "a page or attachment has no readable text"
+OFFER = "We are authorized to offer $15,000 to resolve all claims."
+
+
+def _seat(
+    tmp_path, monkeypatch, *rows: dict[str, Any], details: str = "Entered 9/1/26 from the offer letters."
+) -> Seat:
+    seat = Seat(tmp_path, monkeypatch)
+    seat.sb.matter(rows=rows, details=details if rows else None)
+    arrivals.commit("negotiation", M1, [], data=seat.state)
+    return seat
+
+
+def _offer(*fids: str, date: str = "2026-10-05", **more: Any) -> dict[str, Any]:
+    return event([(f, 0) for f in fids], OFFER, "offer", 15000, date, **more)
+
+
+def _slot(seat: Seat, capsys: Any, fid: str, blob: bytes, lists: Any, day: int, ext: str = ".eml") -> tuple[int, int]:
+    """One new file and the slot that reads it: (emails to the firm, alerts to SMD)."""
+    seat.sb.add_file(fid, f"Offer {fid}", blob, f"2026-10-{day:02d}T18:00:00Z", ext=ext)
+    before = len(seat.client.alerts)
+    job, _dry = seat.run(lists, capsys)
+    return len(seat.notices(job)), len(seat.client.alerts) - before
+
+
+def _reply(day: int) -> bytes:
+    return carrier_email(f"Following up. {OFFER}", day)
+
+
+def _held(seat: Seat) -> list[dict[str, Any]]:
+    return state_mod.load(seat.state / state_mod.HELD, [])
+
+
+def test_a_row_dated_the_day_the_letter_came_is_that_offer_and_smd_hears_once(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, {"row": 0, "offer_amount": "15000", "offer_date": "2026-10-08"})
+    got = [_slot(seat, capsys, "o1", carrier_email(OFFER, 5), both(_offer("o1", row=1)), 8)]
+    got += [_slot(seat, capsys, f"r{d}", _reply(d), both(_offer("o1", f"r{d}", row=1)), d) for d in (9, 10)]
+    assert got == [(0, 1), (0, 0), (0, 0)] and seat.sb.writes == []
+    assert [h["reason"] for h in _held(seat)] == ["row 1 of the tab dates it 2026-10-08, its papers 2026-10-05"]
+
+
+def test_an_offer_entered_from_its_email_is_not_new_again_from_its_letter(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    letter = docx(f"October 4, 2026\nRe: Dana Example\n{OFFER}\nSample Mutual")
+    said = both(_offer("l1", "o1", row=1, date="2026-10-04", date_words="October 4, 2026"))
+    got = [
+        _slot(seat, capsys, "o1", carrier_email(OFFER, 5), both(_offer("o1")), 5),
+        _slot(seat, capsys, "l1", letter, said, 6, ext=".docx"),
+    ]
+    later = _offer("l1", "o1", "r9", row=1, date="2026-10-04", date_words="October 4, 2026")
+    got.append(_slot(seat, capsys, "r9", _reply(9), both(later), 9))
+    assert got == [(1, 0), (0, 1), (0, 0)] and len(seat.sb.writes) == 1
+
+
+def test_an_offer_a_tab_the_firm_keeps_lacks_is_told_once(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}, details="Ours.")
+    got = [_slot(seat, capsys, "o1", carrier_email(OFFER, 5), both(_offer("o1")), 5)]
+    got += [_slot(seat, capsys, f"r{d}", _reply(d), both(_offer("o1", f"r{d}")), d) for d in (9, 10)]
+    assert got == [(1, 1), (0, 0), (0, 0)] and seat.sb.writes == []
+
+
+def test_what_readers_still_do_not_agree_on_repeats_to_smd_and_never_to_the_firm(tmp_path, monkeypatch, capsys):
+    def reads(*fids: str) -> list[dict[str, Any]]:
+        return [listed(_offer(*fids)), listed(_offer(*fids, date="2026-10-04", date_words="October 4, 2026"))]
+
+    seat = _seat(tmp_path, monkeypatch)
+    got = [_slot(seat, capsys, "o1", carrier_email(OFFER, 5), reads("o1"), 5)]
+    got.append(_slot(seat, capsys, "r9", _reply(9), reads("o1", "r9"), 9))
+    assert got == [(1, 1), (0, 1)]
+
+
+def test_readers_naming_one_row_that_holds_the_amount_on_two_days_email_the_firm_nothing(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, {"row": 0, "offer_amount": "15000", "offer_date": "2026-10-08"})
+    reads = [listed(_offer("o1", row=1)), listed(_offer("o1", row=1, date="2026-10-04", date_words="October 4, 2026"))]
+    assert _slot(seat, capsys, "o1", carrier_email(OFFER, 5), reads, 8) == (0, 1)
+
+
+def test_a_new_offer_of_the_same_sum_later_is_entered_and_emailed(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    first = _slot(seat, capsys, "o1", carrier_email(OFFER, 5), both(_offer("o1")), 5)
+    again = _slot(seat, capsys, "o2", carrier_email(OFFER, 9), both(_offer("o2", date="2026-10-09")), 9)
+    assert (first, again) == ((1, 0), (1, 0)) and len(seat.sb.writes) == 2
+
+
+def test_a_row_the_tab_keeps_refusing_is_the_firms_once(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    monkeypatch.setattr(seat.sb, "add_negotiation_rows", lambda *a, **k: {"status": "refused", "reason": "locked"})
+    got = [_slot(seat, capsys, "o1", carrier_email(OFFER, 5), both(_offer("o1")), 5)]
+    got.append(_slot(seat, capsys, "r9", _reply(9), both(_offer("o1", "r9")), 9))
+    assert got == [(1, 1), (0, 1)]
+
+
+# -- a page nobody could read ------------------------------------------------------------------------------
+
+
+def _scan() -> bytes:
+    """A PDF whose one page has no text layer."""
+    return make_pdf([""])
+
+
+def _email_with_scan() -> bytes:
+    m = EmailMessage(policy=SMTP)
+    m["From"], m["To"] = "Casey Adjuster <casey@carrier.example>", "Pat Lawyer <pat@firmlaw.example>"
+    m["Date"], m["Subject"] = datetime(2026, 10, 5, 17, tzinfo=timezone.utc), "Dana Example"
+    m.set_content("Please see attached.")
+    m.add_attachment(_scan(), maintype="application", subtype="pdf", filename="Letter.pdf")
+    return m.as_bytes()
+
+
+@pytest.mark.parametrize(("blob", "ext"), [(_scan, ".pdf"), (_email_with_scan, ".eml")])
+def test_a_scan_no_reader_names_reaches_smd_once_and_the_firm_never(tmp_path, monkeypatch, capsys, blob, ext):
+    seat = _seat(tmp_path, monkeypatch)
+    got = [_slot(seat, capsys, "s1", blob(), both(), 5, ext=ext)]
+    got.append(_slot(seat, capsys, "r9", carrier_email("Please call me.", 9), both(), 9))
+    assert got == [(0, 1), (0, 0)]
+    assert [(h["file_id"], h["reason"]) for h in _held(seat)] == [("s1", NO_TEXT)]
+
+
+def test_a_scan_a_reader_sets_aside_is_told_once(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    said = both(asides=[aside([("s1", 0)], "cannot_tell")])
+    assert _slot(seat, capsys, "s1", _email_with_scan(), said, 5) == (0, 1)

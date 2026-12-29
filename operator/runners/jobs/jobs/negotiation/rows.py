@@ -102,6 +102,15 @@ def holds(row: dict[str, Any], side: str, cents: int | None, when: str) -> bool:
                for k in (f"{prefix}_amount", f"{prefix}_date"))  # fmt: skip
 
 
+def same_amount(row: dict[str, Any], side: str, cents: int | None) -> bool:
+    """Whether a row holds this amount on this side, whatever its date; with no amount stated, a dated figure of
+    that side with none either."""
+    prefix, want = "demand" if side == "ours" else "offer", figures(side, cents, "")
+    key = f"{prefix}_amount"
+    filled = cents is not None or bool(row.get(f"{prefix}_date"))
+    return filled and (norm(key, row.get(key)) or None) == (norm(key, want.get(key)) or None)
+
+
 def answers_phrase(row: dict[str, Any]) -> str:
     """Which figure of ours a row of the tab is, by its own amount and date: "our 9/1/26 figure of $500,000"."""
     when, amount = real_date(str(row.get("demand_date") or "")[:10]), money(number(row.get("demand_amount")))

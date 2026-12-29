@@ -176,6 +176,8 @@ def notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:
             if got["status"] == "already_present":
                 continue
             status = "entered" if got["status"] == "written" else "not_entered"
+            if status == "not_entered" and n.get("earlier"):
+                continue  # refused at the write, and the firm heard of it when its earlier paper was new
             rec = {**got, "event": n["event"], "status": "written" if status == "entered" else "not_entered"}
             rec["summary_stale"] = g["summary_stale"]
             fn = notice_mod.acceptance if n["type"] == "acceptance" else None
