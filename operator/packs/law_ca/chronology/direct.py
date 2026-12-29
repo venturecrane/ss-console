@@ -155,7 +155,7 @@ def work(ctx: Any, key: str, brief: str, *, reads: list[Any], answer: str, timeo
     itself: the answer kept as the file ``answer``, so the step reads it as a session's (``common.json_out``). An
     answer cut off at its token cap is asked once more with the larger cap (``<key>:long``); no answer is the
     session's ``no_output``. ``cache_inputs``: the inputs are a cached prefix too, for a step that asks several
-    calls of the same brief on the same inputs (the negotiation watch's three reads), each after the first billed
+    calls of the same brief on the same inputs (the negotiation watch's reads), each after the first billed
     at the cache rate."""
     asked = request(ctx, key, brief, reads, answer, cache_inputs=cache_inputs) if direct else None
     if asked is None:

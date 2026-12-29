@@ -1,9 +1,10 @@
-"""A negotiation read run's events.json as code takes it (packs/law_ca/negotiation/reads.py), and the kind's
-declaration: three reads, ten dollars a job, its stops. Made-up values only."""
+"""One reader's lists.json as code takes it (packs/law_ca/negotiation/reads.py), and the kind's declaration.
+Made-up values only."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -12,95 +13,57 @@ from workrunner.core import declaration
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "negotiation_offers"
 INDEX = [
-    {"doc": 1, "file": "doc-1.txt", "file_id": "f1", "name": "Offer.eml", "matter": "24-1", "messages": 2},
-    {"doc": 2, "file": "doc-2.txt", "file_id": "f2", "name": "Letter.pdf", "matter": "24-1", "messages": 1},
+    {"doc": 1, "file": "doc-1.txt", "file_id": "f1", "matter": "m1", "messages": 2},
+    {"doc": 2, "file": "doc-2.txt", "file_id": "f2", "matter": "m1", "messages": 1},
+    {"doc": 3, "file": "doc-3.txt", "file_id": "f3", "matter": "m2", "messages": 1},
 ]
-SAID = "Sample Mutual offers $15,000.00 to resolve all claims."
 
 
-def test_each_event_a_read_names_is_kept_per_document_with_every_document_listed() -> None:
-    raw = {
-        "documents": [
-            {
-                "doc": 1,
-                "events": [{"message": 1, "sentence": SAID, "kind": "offer", "amount": 15000, "by": "Sample Mutual"}],
-            }
-        ]
-    }
-    got = reads.parse(raw, INDEX)
-    assert got == {
-        "f1": [{"message": 1, "sentence": SAID, "kind": "offer", "amount": 15000.0, "by": "Sample Mutual"}],
-        "f2": [],  # a document the read gave no entry for names nothing
-    }
+def _said(m1: Any = (), aside: Any = (), **m2: Any) -> dict[str, Any]:
+    return {"matters": [{"matter": "m1", "events": list(m1), "set_aside": list(aside)},
+                        {"matter": "m2", "events": [], "set_aside": [], **m2}]}  # fmt: skip
+
+
+def test_each_place_becomes_a_file_of_the_entrys_own_matter_and_everything_else_goes_on_as_given() -> None:
+    event = {"sources": [{"doc": 1, "message": 1}, {"doc": 3, "message": 0}, {"doc": 9, "message": 0}, "junk"],
+             "amount": "a lot", "sent": {"by": "email", "doc": 2, "message": 0, "words": "x"}}  # fmt: skip
+    aside = {"sources": [{"doc": 2, "message": 0}], "why": "draft"}
+    got = reads.parse(_said([event], [aside]), INDEX)
+    assert got["m1"]["events"] == [
+        {"sources": [{"file": "f1", "message": 1}], "amount": "a lot",
+         "sent": {"by": "email", "words": "x", "file": "f2", "message": 0}}
+    ]  # fmt: skip
+    assert got["m1"]["set_aside"] == [{"sources": [{"file": "f2", "message": 0}], "why": "draft"}]
+    assert got["m2"] == {"events": [], "set_aside": []}
+
+
+def test_a_sending_or_a_source_that_names_no_paper_names_nothing() -> None:
+    event = {"sources": "doc 1", "sent": {"by": "email", "doc": 3, "message": 0}}
+    (got,) = reads.parse(_said([event]), INDEX)["m1"]["events"]
+    assert got == {"sources": [], "sent": {"by": "email"}}
 
 
 @pytest.mark.parametrize(
-    ("event", "message"),
-    [({"message": 2}, reads.NO_MESSAGE), ({"message": -3}, reads.NO_MESSAGE), ({"message": "1"}, reads.NO_MESSAGE),
-     ({"message": True}, reads.NO_MESSAGE), ({"message": 0}, 0)],
+    "raw",
+    [None, [], "text", {"matters": None}, {"matters": []}, {"matters": ["m1", "m2"]},
+     {"matters": _said()["matters"][:1]},  # one matter left out
+     _said(events=None), _said(events=["junk"]), _said(set_aside={}),
+     {"matters": [*_said()["matters"], {"matter": "m9", "events": [], "set_aside": []}]},
+     _said([{"sources": []}] * (reads.MAX_ENTRIES + 1))],
 )  # fmt: skip
-def test_a_message_the_document_does_not_hold_is_kept_as_naming_none(event: dict[str, object], message: int) -> None:
-    raw = {"documents": [{"doc": 1, "events": [{"sentence": SAID, "kind": "offer", "amount": 15000, **event}]}]}
-    assert reads.parse(raw, INDEX)["f1"][0]["message"] == message
-
-
-def test_what_is_not_an_event_of_a_listed_kind_or_document_is_dropped() -> None:
-    raw = {
-        "documents": [
-            {"doc": 1, "events": [{"message": 0, "sentence": SAID, "kind": "rejection"}, "junk"]},
-            {"doc": 9, "events": [{"message": 0, "sentence": SAID, "kind": "offer"}]},
-            {"doc": 2, "events": "not a list"},
-            "junk",
-        ]
-    }
-    assert reads.parse(raw, INDEX) == {"f1": [], "f2": []}
-
-
-def test_an_amount_that_is_not_a_positive_number_is_none() -> None:
-    for amount in (0, -5, "15000", True, None):
-        raw = {
-            "documents": [
-                {"doc": 1, "events": [{"message": 0, "sentence": SAID, "kind": "acceptance", "amount": amount}]}
-            ]
-        }
-        assert reads.parse(raw, INDEX)["f1"][0]["amount"] is None
-
-
-@pytest.mark.parametrize("raw", [None, [], {"documents": None}, {"events": []}, "text"])
-def test_a_file_without_a_documents_list_is_unusable(raw: object) -> None:
+def test_what_is_not_the_lists_asked_for_is_no_answer(raw: Any) -> None:
     with pytest.raises(reads.ReadUnusable):
         reads.parse(raw, INDEX)
 
 
-def test_the_kind_declares_three_reads_its_cap_and_its_stops() -> None:
+def test_the_kind_declares_its_cap_its_stops_and_its_one_effect() -> None:
     decl = declaration.load(KIND / "kind.toml")
-    assert decl.cap_micros == 10_000_000 and job.READS == 3
-    assert {job.WORK_FAILED, "brief_version_unknown"} <= set(decl.stops)
+    assert decl.cap_micros == 10_000_000
+    assert {job.WORK_FAILED, job.OVER_CAP, "brief_version_unknown"} <= set(decl.stops)
     assert [s.id for s in decl.steps] == ["documents", "read", "stage"]
-    # Its one effect is the staged record; the seat's writer decides and enters.
     assert [(s.id, s.effects) for s in decl.steps if s.effects] == [("stage", (job.STAGE,))]
-    assert "{out_dir}/events.json" in (Path(job.BRIEF_DIR) / "read_v1.txt").read_text()
 
 
-def test_a_read_names_at_most_as_many_events_in_a_document_as_the_seat_writer_takes() -> None:
-    many = [{"message": 0, "sentence": SAID, "kind": "offer", "amount": n + 1} for n in range(reads.MAX_EVENTS + 5)]
-    got = reads.parse({"documents": [{"doc": 1, "events": many}]}, INDEX)["f1"]
-    assert len(got) == reads.MAX_EVENTS and got[0]["amount"] == 1.0
-
-
-JOINT = [{**INDEX[0], "plaintiffs": ["Dana Example", "Sam Example"]}]
-
-
-@pytest.mark.parametrize(
-    ("said", "kept"),
-    [("Dana Example", "Dana Example"), ("  Sam  ", "Sam"), (None, None), ("", None), ("   ", None), (1, None),
-     ("x" * 300, "x" * reads.MAX_BY)],
-)  # fmt: skip
-def test_on_a_joint_matter_each_event_carries_the_plaintiff_the_read_names(said: object, kept: object) -> None:
-    event = {"message": 0, "sentence": SAID, "kind": "offer", "plaintiff": said}
-    assert reads.parse({"documents": [{"doc": 1, "events": [event]}]}, JOINT)["f1"][0]["plaintiff"] == kept
-
-
-def test_on_a_matter_with_one_plaintiff_no_event_carries_a_name() -> None:
-    event = {"message": 0, "sentence": SAID, "kind": "offer", "plaintiff": "Dana Example"}
-    assert "plaintiff" not in reads.parse({"documents": [{"doc": 1, "events": [event]}]}, INDEX)["f1"][0]
+def test_the_one_brief_kept_is_the_one_planned_with_and_names_the_file_code_reads() -> None:
+    assert [p.name for p in job.BRIEF_DIR.iterdir()] == [f"read_{job.BRIEFS}.txt"]
+    assert f"{{out_dir}}/{job.ANSWER}" in (job.BRIEF_DIR / f"read_{job.BRIEFS}.txt").read_text()

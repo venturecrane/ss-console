@@ -7,9 +7,11 @@ No client text: every name, address, amount and sentence here is invented.
 
 from __future__ import annotations
 
+import io
 import json
-import re
 import sys
+from email.message import EmailMessage
+from email.policy import SMTP
 from email.utils import format_datetime
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,11 +20,11 @@ from typing import Any
 from jobs.negotiation import (
     enter_by_workspace as ebw,
     doc_text,
-    messages as msgs,
     plan_by_workspace as pbw,
     scan as scan_mod,
     seat_view,
-    text as text_mod,
+    view as view_mod,
+    votes,
     workspace_job as wj,
 )
 from jobs.negotiation_lane import NegotiationBroker, NegotiationLane
@@ -33,6 +35,7 @@ from workspace_broker.negotiation_verbs import NegotiationVerbs
 
 WR = "workrunner"
 M1 = "11111111-1111-4111-8111-111111111111"
+DOCX = "vnd.openxmlformats-officedocument.wordprocessingml.document"
 ENV = {
     "trigger": "scheduled",
     "requester": "admin@firmlaw.example",
@@ -55,6 +58,27 @@ def eml(sender: str, to: str, when: datetime, body: str) -> bytes:
     ).encode()
 
 
+def multi(sender: str, to: str, when: datetime, body: str, letter: str) -> bytes:
+    """An email with one Word letter attached."""
+    m = EmailMessage(policy=SMTP)
+    m["From"], m["To"], m["Date"], m["Subject"] = sender, to, format_datetime(when), "Settlement, Dana Example"
+    m.set_content(body)
+    m.add_attachment(docx(letter), maintype="application", subtype=DOCX, filename="Letter.docx")
+    return m.as_bytes()
+
+
+def docx(text: str) -> bytes:
+    import docx as docx_mod
+
+    doc, out = docx_mod.Document(), io.BytesIO()
+    for line in text.splitlines():
+        doc.add_paragraph(line)
+    # Padding past the size under which an attachment is taken for a signature's picture.
+    doc.core_properties.comments = "".join(chr(33 + (n * n * 7) % 90) for n in range(250))
+    doc.save(out)
+    return out.getvalue()
+
+
 def carrier_email(body: str, day: int = 5) -> bytes:
     when = datetime(2026, 10, day, 17, 0, tzinfo=timezone.utc)
     return eml(
@@ -66,7 +90,7 @@ def carrier_email(body: str, day: int = 5) -> bytes:
 
 
 class Smokeball:
-    """One firm's matters, files, tabs and file bytes; the layout tools' three calls."""
+    """One firm's matters, files, tabs and file bytes; the layout tools' both calls."""
 
     def __init__(self) -> None:
         self.matters: dict[str, dict[str, Any]] = {}
@@ -223,6 +247,7 @@ class Seat:
             scan_mod.arrivals, "open_matters", lambda seat, statuses: [dict(m) for m in self.sb.matters.values()]
         )
         monkeypatch.setattr(doc_text, "fetch", self._fetch)
+        monkeypatch.setattr(view_mod, "now", lambda: datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc))
 
     @property
     def state(self) -> Path:
@@ -248,29 +273,37 @@ class Seat:
         assert code == 0, out
         return out
 
-    def text_of(self, fid: str, ext: str = ".eml") -> str:
-        p = self.tmp / "ws" / fid
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(self.sb.blobs[fid])
-        return text_mod.text_of(p, ext, None)[0]
+    def record(self, job: str, plan: dict[str, Any], lists: Any, failed: tuple[str, ...] = ()) -> dict[str, Any]:
+        """The record the workspace sends: every planned document read or failed, the plan's ``seen``, and each
+        matter's lists. ``lists``: one matter's readers' lists (every matter with a document read gets them),
+        or ``{matter id: its lists}``, a matter left out with empty ones."""
+        docs = [
+            {"file_id": d["file_id"], "failed": "fetch_failed"}
+            if d["file_id"] in failed
+            else {"file_id": d["file_id"], "sha256": d["sha256"]}
+            for d in plan["documents"]
+        ]
+        mids = list(dict.fromkeys(d["matter_id"] for d in plan["documents"] if d["file_id"] not in failed))
+        by = lists if isinstance(lists, dict) else {mid: lists for mid in mids}
+        matters = [{"matter": mid, "reads": by.get(mid) or both()} for mid in mids]
+        return {
+            "job": job,
+            "asks": plan["asks"],
+            "seen": plan["seen"],
+            "cents": 120,
+            "documents": docs,
+            "matters": matters,
+        }
 
-    def record(self, job: str, plan: dict[str, Any], reads: dict[str, list[list[dict[str, Any]]]], failed=()) -> dict:
-        """The record the workspace sends: every planned document read (``reads`` by file id: three
-        reads, each a list of events) or failed, and the plan's ``seen``."""
-        docs = []
-        for d in plan["documents"]:
-            fid = d["file_id"]
-            ms = msgs.split(self.text_of(fid, d["ext"]), d["ext"]) if reads.get(fid) and fid not in failed else []
-            for e in (e for one in reads.get(fid, []) for e in one):  # a careful reader's quote of the message's date
-                if isinstance(e, dict) and 0 <= int(e.get("message") or 0) < len(ms):
-                    m = ms[int(e.get("message") or 0)]
-                    printed = re.search(r"[A-Z][a-z]+ \d{1,2}, \d{4}", m.body)
-                    e.setdefault("dated", m.sent or (printed.group(0) if printed else ""))
-            if fid in failed:
-                docs.append({"file_id": fid, "failed": "fetch_failed"})
-            else:
-                docs.append({"file_id": fid, "sha256": d["sha256"], "reads": reads.get(fid, [[], [], []])})
-        return {"job": job, "asks": plan["asks"], "seen": plan["seen"], "cents": 120, "documents": docs}
+    def run(self, lists: Any, capsys: Any, failed: tuple[str, ...] = ()) -> tuple[str, dict[str, Any]]:
+        """One slot from its queueing to its delivery: (the job, what the dry run said it would do)."""
+        job = self.submit()
+        self.take(job)
+        rec = self.record(job, self.plan(job, capsys), lists, failed)
+        dry = self.dry(job, rec, capsys)
+        code, out = self.enter(job, rec, capsys, dry=dry)
+        assert code == 0, out
+        return job, dry
 
     def enter(self, job: str, rec: dict[str, Any], capsys: Any, *, dry: dict | None = None) -> tuple[int, dict]:
         if dry is None:
@@ -303,43 +336,48 @@ class Seat:
         return self.lane._wakes_pending()
 
 
-def said(who: str, words: str) -> dict[str, str]:
-    return {"who": who, "words": words}
+def _sources(at: Any) -> list[dict[str, Any]]:
+    return [{"file": f, "message": n} for f, n in at]
 
 
-CARRIER, FIRM = said("paying_side", "carrier.example"), said("our_firm", "pat@firmlaw.example")
-
-
-def read(
-    message: int, sentence: str, kind: str, amount: float | None, by: str = "Sample Mutual", **answers: Any
-) -> dict[str, Any]:
-    """One event as a read answers it, with a careful reader's answers for its kind on this kit's emails;
-    ``answers`` changes any of them (``sender`` stands for ``from``)."""
-    ours = kind in ("demand", "998_offer_by_us")
+def event(at: list[tuple[str, int]], sentence: str, kind: str, amount: float | None, date: str, **more: Any) -> dict:
+    """One entry as a careful reader gives it on this kit's emails: ``at`` its sources, the first one stating
+    it, its date the one in that email's header unless ``more`` quotes another."""
+    ours = kind in ("demand", "998_offer_by_us") or more.get("side") == "ours"
     out: dict[str, Any] = {
-        "message": message,
+        "sources": _sources(at),
         "sentence": sentence,
+        "side": "ours" if ours else "theirs",
         "kind": kind,
         "amount": amount,
         "amount_words": sentence if amount is not None else "",
-        "by": by,
-        "from": answers.pop("sender", FIRM if ours else CARRIER),
-        "to": CARRIER if ours else FIRM,
-        "about": {"matter": "this_matter", "words": "Dana Example"},
-        "draft": False,
+        "limits": False,
+        "date": date,
+        "date_words": date,
+        "sent": {"by": "email", "file": at[0][0], "message": 0, "words": "carrier.example"} if ours else None,
+        "payer": "Sample Mutual",
+        "about_words": "Dana Example",
+        "tab": 1,
+        "row": None,
+        "answers_row": None,
     }
-    if kind == "acceptance":
-        out["accepts"] = True
-    else:
-        out["figure"] = "policy_limits" if amount is None else "stated"
-    if ours:
-        out["sent"] = {"by": "email", "message": 0, "words": "carrier.example"}
-    return out | answers
+    return out | more
 
 
-def three(*events: dict[str, Any]) -> list[list[dict[str, Any]]]:
-    """Three reads that each name the same events."""
-    return [list(events), list(events), list(events)]
+def aside(
+    at: list[tuple[str, int]], why: str, amount: float | None = None, firm: bool = False, row: Any = None
+) -> dict:
+    return {"sources": _sources(at), "why": why, "from_firm": firm, "amount": amount, "row": row}
 
 
-__all__ = ["M1", "Seat", "Smokeball", "carrier_email", "eml", "read", "said", "three"]
+def listed(*events: dict[str, Any], asides: Any = ()) -> dict[str, Any]:
+    """One reader's list."""
+    return {"events": list(events), "set_aside": list(asides)}
+
+
+def both(*events: dict[str, Any], asides: Any = ()) -> list[dict[str, Any]]:
+    """Every reader giving the same list."""
+    return [listed(*events, asides=asides) for _ in range(votes.READERS)]
+
+
+__all__ = ["M1", "Seat", "Smokeball", "aside", "carrier_email", "eml", "event", "docx", "listed", "multi", "both"]

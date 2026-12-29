@@ -35,28 +35,25 @@ What is written to ``<out>``:
 - ``slots.json``: each slot's file ids and the ending it reached, so a stopped slot is visible;
 - ``negotiation/<job>.json``: the staged record each slot sent to the writer's dry run.
 
-A FREE TRIAL OF THE READERS' INSTRUCTIONS on saved documents: no model call, no seat, nothing written outside
-the folder named, and only counts and codes printed.
+SAVED ANSWERS THROUGH THE SEAT'S OWN CODE, for new instructions or new checks: no model call, no seat, no job,
+nothing written anywhere.
 
-    python -m workrunner_adapters.negotiation_check collect --state <a saved run's state folder> [--state ...]
-        --matters <matters.json> --to <saved.json>
-    python -m workrunner_adapters.negotiation_check give --saved <saved.json> --to <folder>
-    python -m workrunner_adapters.negotiation_check decide --saved <saved.json> --to <folder> [--right <right.json>]
+    python -m workrunner_adapters.negotiation_check <folder> [--keys <keys.json>] [--text]
 
-``saved.json`` is the seat's plan in shape: ``firm`` ({"domains", "names"}), ``matters`` (each ``matter_id``,
-``number``, ``title``, ``tabs`` and ``known`` {"parties", "claims", "losses", "other_matters": [{"number",
-"title"}, the same client's]}) and ``documents`` (each ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
-its words as ``text``, or in ``file``, a path beside it, and ``scan`` true for a scan). A
-document's words may be already numbered (``=== MESSAGE 0 | ...``), as a saved run keeps them: ``collect`` makes
-``saved.json`` from the documents saved runs kept (the folder holding ``state.db`` and ``kept``), with the
-``firm`` and ``matters`` of ``matters.json``.
+A case is any folder under ``<folder>`` (or itself) that holds ``inputs/index.json``: the readers' inputs as
+the job gives them (``index.json``, ``about.json`` with each matter's numbered tabs, and each document's numbered
+text), and beside them, at any depth, each reader's answer as a ``lists*.json``. A case with more answers than an
+entry needs readers is checked once for every set of them. Each case goes through the job's own parser
+(packs/law_ca/negotiation/reads.py), the seat's record (``enter_record``) and what the seat makes of it
+(``enter_outcomes``), every tab taken as one the Operator keeps. Printed, one JSON line each: every matter's
+rows entered and already there, the questions SMD would get with their reasons and how many emails the firm would
+get (``--text``: the emails too), then the totals. What needs more than one matter's papers (one file on two
+matters) is not tried here.
 
-``give`` writes ``read-<1..3>/batch-<n>/system.txt`` and ``message.txt``: exactly what each read is given. A
-reader answers each on its own with one JSON object, saved beside them as ``events.json``. ``decide`` holds the
-answers to the seat's own code, on each matter's first tab, and leaves what it decided per document in
-``decided.json`` in the folder. ``right.json`` is the right answers, ``{"documents": [{"file_id": "...",
-"events": [{"side": "theirs", "kind": "offer", "amount": 15000, "date": "2026-10-05"}]}]}``: an event is held
-only to the keys given (``amount`` null: no figure), and a document with no events must enter nothing.
+``keys.json`` is the right answers, ``{"<matter id, or the case folder's name>": {"events": [{"side": "theirs",
+"amount": 15000, "date": "2026-10-05", "tab": 1, "row": null}], "question": true}}``: an event is held only to the
+keys given, ``row`` null for one that must be entered and a number for one already on that row; ``question``,
+when given, whether SMD must be told of the matter.
 """
 
 from __future__ import annotations
@@ -66,11 +63,12 @@ import json
 import re
 from collections import Counter
 from collections.abc import Callable
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import Worker
-from workrunner_adapters import negotiation_sitting, sitting_lanes
+from workrunner_adapters import sitting_lanes
 
 #: Documents per slot: as many as the seat plans for one (plan_by_workspace).
 SLOT = 20
@@ -147,224 +145,169 @@ def hold_and_check(
     return {"slots": slots, "outcomes": len(outcomes), "documents": sum(len(s["files"]) for s in slots)}
 
 
-# -- the free trial of the readers' instructions (the module's docstring) ----------------------------------------
+# -- saved answers through the seat's own code (the module's docstring) -----------------------------------------
 
-_NUMBERED = re.compile(
+_HEAD = re.compile(
     r"^=== MESSAGE (\d+) \| (\w+) \| from: (.*?) \| to: (.*) \| dated: (\d{4}-\d\d-\d\d|not shown)"
     r"(?: \| subject: (.*))? ===$",
     re.MULTILINE,
 )
 
 
-def _messages(doc: dict[str, Any]) -> list[Any]:
-    """The document's messages: split by the seat's code, or read back from the numbered words a run kept (a
-    header repeated for one message's next piece, batches.py ``_cut``, joins that message)."""
+def _messages(text: str) -> list[Any]:
+    """A document's messages read back from its numbered text (the seat's ``messages.render``): its headers are
+    the ones numbered 0, 1, 2 ... in order."""
     from jobs.negotiation import messages as msgs  # pyright: ignore[reportMissingImports] - the jobs runner
 
-    text = str(doc.get("text") or "")
-    if not text.startswith("=== MESSAGE 0 | "):
-        return list(msgs.split(text, str(doc.get("ext") or "")))
-    found: list[list[Any]] = []
-    for m in _NUMBERED.finditer(text):
-        n = int(m.group(1))
-        if n == len(found) or (found and n == len(found) - 1):
-            found.append([m]) if n == len(found) else found[-1].append(m)
-    heads = [m for ms in found for m in ms]
-    ends = {m: after.start() for m, after in zip(heads, heads[1:], strict=False)}
+    heads: list[re.Match[str]] = []
+    for m in _HEAD.finditer(text):
+        if int(m.group(1)) == len(heads):
+            heads.append(m)
+    ends = [m.start() for m in heads[1:]] + [len(text)]
 
     def shown(raw: str) -> str:
         return "" if raw == "not shown" else raw
 
     return [
         msgs.Message(
-            n, ms[0].group(2), shown(ms[0].group(3)), shown(ms[0].group(4)), shown(ms[0].group(5)) or None,
-            "\n".join(text[m.end() + 1 : ends.get(m, len(text))].rstrip("\n") for m in ms),
-            ms[0].group(6) or "",
+            n, m.group(2), shown(m.group(3)), shown(m.group(4)), shown(m.group(5)) or None,
+            text[m.end() + 1 : end].rstrip("\n"), m.group(6) or "",
         )
-        for n, ms in enumerate(found)
+        for n, (m, end) in enumerate(zip(heads, ends, strict=True))
     ]  # fmt: skip
 
 
-def _saved(path: Path) -> dict[str, Any]:
-    """The saved documents as a plan the seat's current code would give, each with its words in hand."""
-    from jobs.negotiation import messages as msgs, named  # pyright: ignore[reportMissingImports]
-
-    plan = {**json.loads(path.read_text(encoding="utf-8")), "asks": named.ASKS}
-    for doc in plan["documents"]:
-        if doc.get("file"):
-            doc["text"] = (path.parent / str(doc["file"])).read_text(encoding="utf-8")
-        ms = _messages(doc)
-        doc["laid"] = {"messages": len(ms), "text": msgs.render(ms)}
-    return plan
+def _case(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
+    """A case's index (a document with no file id named by its number), what was known, and its texts by file id."""
+    inputs = folder / "inputs"
+    raw = json.loads((inputs / "index.json").read_text(encoding="utf-8"))
+    index = [{**d, "file_id": str(d.get("file_id") or f"doc-{d['doc']}"), "matter": str(d["matter"])} for d in raw]
+    about = json.loads((inputs / "about.json").read_text(encoding="utf-8"))
+    texts = {d["file_id"]: (inputs / str(d["file"])).read_text(encoding="utf-8") for d in index}
+    return index, about, texts
 
 
-def _batches(plan: dict[str, Any]) -> tuple[str, Any, list[list[tuple[dict[str, Any], str]]]]:
-    from packs.law_ca.negotiation import job
+def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tabs the readers were shown (jobs/negotiation/view.py ``shown``) as the seat holds them."""
+    from jobs.negotiation import rows  # pyright: ignore[reportMissingImports]
 
-    laid = negotiation_sitting.laid_out(plan)
-    words = {str(d["file_id"]): d["laid"] for d in plan["documents"]}
-    laid["documents"] = [{**d, **words[d["file_id"]]} for d in laid["documents"]]
-    version, packed = job.batched(laid)
-    return version, laid["about"], packed
-
-
-def give(saved: Path, to: Path) -> dict[str, int]:
-    """Each read's system words and message for each batch, written where its answer goes beside them."""
-    from packs.law_ca.chronology import common, direct
-    from packs.law_ca.negotiation import job
-
-    version, about, packed = _batches(_saved(saved))
-    brief = common.brief("read", version, job.BRIEF_DIR, job.BRIEFS)
-    for b, batch in enumerate(packed, start=1):
-        files = {"index.json": json.dumps([e for e, _t in batch], sort_keys=True, ensure_ascii=False)}
-        files[job.ABOUT] = json.dumps(about, sort_keys=True, ensure_ascii=False)
-        files |= {e["file"]: t for e, t in batch}
-        refs = [{"name": name, "sha256": name, "size": len(text)} for name, text in files.items()]
-        asked = direct.request(None, "read", brief, refs, job.EVENTS, dict(files))
-        assert asked is not None  # every input is a text already in hand
-        for r in range(1, job.READS + 1):
-            folder = to / f"read-{r}" / f"batch-{b}"
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / "system.txt").write_text(asked["system"], encoding="utf-8")
-            message = "\n\n".join(block["text"] for block in asked["messages"][0]["content"])
-            (folder / "message.txt").write_text(message, encoding="utf-8")
-    return {"documents": len({e["file_id"] for batch in packed for e, _t in batch}), "batches": len(packed)}
+    return [
+        {"plaintiff_index": int(t["tab"]) - 1, "name": str(t.get("name") or ""), "details": rows.OPERATOR_MARK,
+         "rows": [{**r, "row": int(r["row"]) - 1} for r in t.get("rows") or []]}
+        for t in shown
+    ]  # fmt: skip
 
 
-def _answers(plan: dict[str, Any], to: Path) -> dict[str, list[list[dict[str, Any]]]]:
-    """file_id -> its three reads' namings, from the answers put beside what ``give`` wrote."""
-    from packs.law_ca.negotiation import job, reads
+def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], said: list[Any]) -> list[dict]:
+    """What the seat would do with these answers, matter by matter: its own plan of each
+    (``enter_outcomes.matter_plan``)."""
+    from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, votes  # pyright: ignore[reportMissingImports]
+    from packs.law_ca.negotiation import reads
 
-    _version, _about, packed = _batches(plan)
-    out: dict[str, list[list[dict[str, Any]]]] = {
-        e["file_id"]: [[] for _r in range(job.READS)] for batch in packed for e, _t in batch
-    }
-    for b, batch in enumerate(packed, start=1):
-        for r in range(job.READS):
-            path = to / f"read-{r + 1}" / f"batch-{b}" / job.EVENTS
-            if not path.is_file():
-                raise SystemExit(f"answer_missing: read {r + 1}, batch {b}")
-            try:
-                got = reads.parse(json.loads(path.read_text(encoding="utf-8")), [e for e, _t in batch], judges=True)
-            except (ValueError, reads.ReadUnusable):
-                raise SystemExit(f"answer_unusable: read {r + 1}, batch {b}") from None
-            for file_id, named in got.items():
-                out[file_id][r].extend(named)
+    given = [reads.parse(raw, index) for raw in said]
+    firm = quotes.Firm(frozenset(about["firm"].get("domains") or []), tuple(about["firm"].get("names") or []))
+    out = []
+    for mid in dict.fromkeys(d["matter"] for d in index):
+        mine = [d for d in index if d["matter"] == mid]
+        known = about["matters"].get(mid) or {}
+        docs, messages = {}, {}
+        for d in mine:
+            ms = messages[d["file_id"]] = _messages(texts[d["file_id"]])
+            words = "\n\n".join(m.body for m in ms)
+            docs[d["file_id"]] = quotes.Doc(d["file_id"], str(d["name"]), Path(str(d["name"])).suffix.lower(), words)
+        new = [d["file_id"] for d in mine if not d.get("earlier")]
+        rec = {"job": "check", "asks": votes.ASKS, "seen": "0" * 16,
+               "documents": [{"file_id": f, "sha256": "0" * 64} for f in new],
+               "matters": [{"matter": mid, "reads": [one[mid] for one in given]}]}  # fmt: skip
+        fields = enter_record.parse(rec, "check", {})
+        files = [{"id": f, "name": Path(d.name).stem, "ext": d.ext} for f, d in docs.items()]
+        row = {"id": mid, "number": known.get("number") or "", "title": known.get("title") or ""}
+        papers = votes.Papers(docs, messages, frozenset(new), _tabs(known.get("tabs") or []), firm)
+        ctx = enter_outcomes.Context(state=Path("/nonexistent"), today="2000-01-01")
+        matter = scan.Matter(row, files, {})
+        out.append(enter_outcomes.matter_plan(ctx, matter, fields["documents"], fields["matters"][0]["reads"], papers))
     return out
 
 
-def _decided(plan: dict[str, Any], answers: dict[str, list[list[dict[str, Any]]]]) -> dict[str, list[dict[str, Any]]]:
-    """file_id -> what the seat's code decides of it, on its matter's first tab."""
-    from jobs.negotiation import decide, named  # pyright: ignore[reportMissingImports] - the jobs runner
+def score(key: dict[str, Any], plan: dict[str, Any]) -> Counter[str]:
+    """One matter's right answers against what the seat would do."""
 
-    told = plan.get("firm") or {}
-    firm = decide.Firm(frozenset(told.get("domains") or []), tuple(told.get("names") or []))
-    tabs = {str(m["matter_id"]): (m.get("tabs") or [{"rows": []}])[0] for m in plan.get("matters") or []}
-    out: dict[str, list[dict[str, Any]]] = {str(d["file_id"]): [] for d in plan["documents"]}
-    batches: dict[str, Any] = {}
-    for d in sorted(plan["documents"], key=lambda d: (str(d.get("saved") or ""), str(d["file_id"]))):
-        fid = str(d["file_id"])
-        doc = decide.Doc(
-            fid, str(d.get("name") or ""), str(d.get("ext") or ""), str(d.get("text") or ""), str(d.get("saved") or ""),
-            tuple(d.get("transcriptions") or ()), bool(d.get("scan")) and not d.get("transcriptions"),
-        )  # fmt: skip
-        judged = decide.judge_messages(doc, _messages(d), named.named_from_json(answers.get(fid)), firm)
-        batch = batches.setdefault(str(d.get("matter_id") or ""), decide.Batch())
-        batch.judged.extend((doc, j) for j in judged)
-    for mid, batch in batches.items():
-        for o in batch.on(tabs.get(mid) or {"rows": []})[1]:
-            out[o.file_id].append(o.to_json())
-    return out
+    def is_it(event: dict[str, Any], o: dict[str, Any]) -> bool:
+        got = {**o, "amount": None if o["cents"] is None else o["cents"] / 100}
+        want = {k: v for k, v in event.items() if k in ("tab", "side", "kind", "amount", "date")}
+        row = event.get("row")
+        there = o["status"] == "enter" if row is None else (o["status"], o["row"]) == ("already_present", row)
+        return there and all(got.get(k) == v for k, v in want.items())
 
-
-def _is(event: dict[str, Any], o: dict[str, Any]) -> bool:
-    """Whether a decided event is the right one, on the keys the right answer gives."""
-    got = {**o, "amount": None if o["cents"] is None else o["cents"] / 100}
-    return all(got.get(k) == v for k, v in event.items() if k in ("side", "kind", "amount", "date"))
-
-
-def score(right: dict[str, Any], decided: dict[str, list[dict[str, Any]]]) -> Counter[str]:
-    """The right answers against what was decided. An event already on the tab, from an earlier copy, counts as
-    entered."""
-    n: Counter[str] = Counter({"right": 0, "wrong": 0, "missed": 0, "left_alone": 0, "not_given": 0})
-    for doc in right["documents"]:
-        if str(doc["file_id"]) not in decided:
-            n["not_given"] += 1
-            continue
-        on = [o for o in decided[str(doc["file_id"])] if o["status"] in ("enter", "already_present")]
-        n["left_alone"] += not on and not doc.get("events")
-        for event in doc.get("events") or []:
-            hit = next((o for o in on if _is(event, o)), None)
-            n["right" if hit else "missed"] += 1
-            if hit:
-                on.remove(hit)
-        n["wrong"] += len(on)
+    left = [o for o in plan["outcomes"] if o["status"] in ("enter", "already_present")]
+    n: Counter[str] = Counter()
+    for event in key.get("events") or []:
+        hit = next((o for o in left if is_it(event, o)), None)
+        n["right" if hit else "missed"] += 1
+        if hit:
+            left.remove(hit)
+    n["wrong"] += sum(o["status"] == "enter" for o in left)
+    if "question" in key:
+        n["question_right" if bool(plan["held"]) == bool(key["question"]) else "question_wrong"] += 1
     return n
 
 
-def collect(states: list[Path], matters: Path, to: Path) -> dict[str, int]:
-    """``saved.json`` from what saved runs kept: each document once, by its file and matter, as last read."""
-    from workrunner.core import kept, store
+def _line(plan: dict[str, Any], text: bool) -> dict[str, Any]:
+    from jobs.negotiation import enter_apply  # pyright: ignore[reportMissingImports]
 
-    docs: dict[tuple[str, str], dict[str, Any]] = {}
-    for state in states:
-        st = store.Store(state / "state.db")
-        rows = st.conn.execute(
-            "SELECT job_id, result_json FROM step_results WHERE step = 'documents' ORDER BY generation"
-        )
-        for row in rows.fetchall():
-            for batch in (json.loads(row["result_json"] or "{}")).get("batches") or []:
-                for e, ref in zip(batch["index"], batch["texts"], strict=True):
-                    text = kept.read_kept(state, row["job_id"], dict(ref)).decode("utf-8")
-                    key = (str(e["matter"]), str(e["file_id"]))
-                    if e.get("part", 1) > 1 and key in docs:
-                        own = text.find(f"=== MESSAGE {int(e['first_message'])} |")  # past the email it repeats
-                        docs[key]["text"] += "\n\n" + text[max(own, 0) :]
-                        continue
-                    docs[key] = {"file_id": key[1], "matter_id": key[0], "name": e["name"],
-                                 "ext": Path(e["name"]).suffix.lower(), "saved": "", "text": text}  # fmt: skip
-    told = json.loads(matters.read_text(encoding="utf-8"))
-    plan = {"firm": told.get("firm") or {}, "matters": told.get("matters") or [], "documents": list(docs.values())}
-    to.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
-    return {"documents": len(docs), "runs": len(states)}
+    done = {
+        g["key"]: {"entries": [{"status": "written", "row": e["row"]} for e in g["entries"]], "summary_stale": False}
+        for g in plan["groups"]
+    }
+    mails = [n["text"] for n in enter_apply.notices(plan, done)]
+    about = ("tab", "row", "side", "kind", "cents", "date", "files")
+    rows = {s: [{k: o[k] for k in about} for o in plan["outcomes"] if o["status"] == s]
+            for s in ("enter", "already_present")}  # fmt: skip
+    asks = [{k: h[k] for k in ("reason", "cents", "files")} for h in plan["held"]]
+    return {**rows, "questions": asks, "emails": mails if text else len(mails)}
+
+
+def check(folder: Path, keys: dict[str, Any], text: bool = False) -> list[dict[str, Any]]:
+    """Every case under ``folder``: a line per matter and set of answers, then the totals."""
+    from jobs.negotiation import votes  # pyright: ignore[reportMissingImports]
+
+    lines: list[dict[str, Any]] = []
+    total: Counter[str] = Counter()
+    for case in sorted(p.parent.parent for p in folder.rglob("inputs/index.json")):
+        index, about, texts = _case(case)
+        answers = sorted(p for p in case.rglob("lists*.json") if case / "inputs" not in p.parents)
+        if len(answers) < votes.READERS:
+            raise SystemExit(f"{case}: {len(answers)} answers saved; an entry needs {votes.READERS} readers")
+        for some in combinations(answers, votes.READERS):
+            said = [json.loads(p.read_text(encoding="utf-8")) for p in some]
+            for plan in decided(index, about, texts, said):
+                mid = plan["matter"]["id"]
+                line = {"case": case.name, "matter": mid, "answers": [str(p.relative_to(case)) for p in some],
+                        **_line(plan, text)}  # fmt: skip
+                key = keys.get(mid) or keys.get(case.name)
+                if key is not None:
+                    line["score"] = dict(got := score(key, plan))
+                    total += got
+                total.update(matters=1, entered=len(line["enter"]), already_there=len(line["already_present"]),
+                             questions=len(line["questions"]), matters_asked=int(bool(line["questions"])))  # fmt: skip
+                lines.append(line)
+    return [*lines, {"total": dict(total)}]
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The free trial (the module's docstring): prints one line of counts and codes."""
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.negotiation_check")
-    ap.add_argument("mode", choices=("collect", "give", "decide"))
-    ap.add_argument("--state", action="append", type=Path, default=[])
-    ap.add_argument("--matters", type=Path)
-    ap.add_argument("--saved", type=Path)
-    ap.add_argument("--right", type=Path)
-    ap.add_argument("--to", type=Path, required=True)
+    ap.add_argument("folder", type=Path)
+    ap.add_argument("--keys", type=Path)
+    ap.add_argument("--text", action="store_true", help="print the emails the firm would get")
     a = ap.parse_args(argv)
-    if a.mode == "collect":
-        if not a.state or a.matters is None:
-            ap.error("collect needs --state and --matters")
-        print(json.dumps(collect(a.state, a.matters, a.to)))
-        return 0
-    if a.saved is None:
-        ap.error(f"{a.mode} needs --saved")
-    if a.mode == "give":
-        print(json.dumps(give(a.saved, a.to)))
-        return 0
-    plan = _saved(a.saved)
-    decided = _decided(plan, _answers(plan, a.to))
-    (a.to / "decided.json").write_text(json.dumps(decided, indent=1, ensure_ascii=False), encoding="utf-8")
-    codes = Counter(f"{o['status']}:{o['stop']}".rstrip(":") for outs in decided.values() for o in outs)
-    line: dict[str, Any] = {"documents": len(decided), "named_nothing": sum(not outs for outs in decided.values())}
-    line["outcomes"] = dict(sorted(codes.items()))
-    if a.right is not None:
-        line["score"] = dict(score(json.loads(a.right.read_text(encoding="utf-8")), decided))
-    print(json.dumps(line))
+    keys = json.loads(a.keys.read_text(encoding="utf-8")) if a.keys else {}
+    for line in check(a.folder, keys, a.text):
+        print(json.dumps(line, ensure_ascii=False))
     return 0
 
 
-__all__ = [
-    "SLOT", "SYNTHETIC", "collect", "give", "given_slots", "held_slots", "hold_and_check", "main",
-    "score", "slots_of",
-]  # fmt: skip
+__all__ = ["SLOT", "SYNTHETIC", "check", "decided", "given_slots", "held_slots", "hold_and_check", "main", "score",
+           "slots_of"]  # fmt: skip
 
 
 if __name__ == "__main__":

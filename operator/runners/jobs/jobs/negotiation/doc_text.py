@@ -3,13 +3,13 @@ sha256, and its text by the negotiation watch's own reader (``text.text_of``), n
 
 A page with no text layer is a scan. The seat transcribes nothing: a scan's text is each transcription of it
 the seat already keeps (the store of paid page text, ``matter/store``, keyed by the file's bytes and the way
-the page was read), one whole-document text per way every scanned page was read. ``decide`` enters an event
-from a scan only when two such transcriptions agree on its sentence; with fewer, the scan's events are
-surfaced, never entered.
+the page was read), one whole-document text per way every scanned page was read. An event is
+entered from a scan only when two such transcriptions print its words (``quotes``); with fewer, it is told to
+a person, never entered.
 
 The plan prints this for the workspace (``plan_by_workspace``) and the seat writer reads it again before it
-writes (``enter_plan``): the same function both times, so the text the reads numbered messages in is the
-text code decides on.
+writes (``enter_plan``): the same function both times, so the text whose messages the readers name is
+the text code holds them to.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from ..matter import paid as matter_paid, pull as matter_pull, store as page_sto
 from ..stages.base import read_jsonl
 from ..text_rules import ExtractFailure
 from ..workspace_write import Transient
-from . import decide, scan as scan_mod, text as text_mod
+from . import quotes, scan as scan_mod, text as text_mod
 
 LANE = "negotiation"
 
@@ -161,8 +161,8 @@ def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | Non
     }
 
 
-def as_doc(d: dict[str, Any]) -> decide.Doc:
-    return decide.Doc(
+def as_doc(d: dict[str, Any]) -> quotes.Doc:
+    return quotes.Doc(
         d["file_id"],
         d["name"],
         d["ext"],

@@ -3,14 +3,14 @@
     python -m jobs.negotiation.enter_by_workspace <job_id> <record.json> --by workrunner --dry-run
     python -m jobs.negotiation.enter_by_workspace <job_id> <record.json> --by workrunner --confirm <digest> --plan <plan>
 
-The record (``enter_record``) is what the workspace's three reads named in each document of the run
-``plan_by_workspace`` gave it. The seat takes no read's word: it works the run out again, fetches each file
+The record (``enter_record``) is what the workspace's readers listed for each matter of the run
+``plan_by_workspace`` gave it. The seat takes no reader's word: it works the run out again, fetches each file
 again and checks its bytes, and decides every event in code (``enter_plan``); then it writes the rows, moves
 each matter's cursor only past what was handled, sends the firm one email per notice and ends the job
 delivered (``enter_apply``). Every lane's seat writer rule holds (``jobs.workspace_write``): the plan is
 saved before the first write, a repeat of the same confirm finishes it and never re-plans, one record per
-job. A dry run and a confirm print ``outcomes``: one object per decided event, in decide order
-(``place.Outcome.to_json``).
+job. A dry run and a confirm print ``outcomes``: one object per event decided or
+question raised (``enter_outcomes``).
 
 A HOLD-AND-CHECK RUN of given documents has no job: ``<job_id>`` is a name that is not a job id (such as
 ``dry-sitting-negotiation-1``), ``--dry-run`` only, and the record's documents are files of any matter
@@ -50,7 +50,6 @@ def shown(plan: dict[str, Any]) -> dict[str, Any]:
     groups = [g for mp in plan["matters"] for g in mp["groups"]]
     return {
         "matters": len(plan["matters"]),
-        "files_with_rows": len(groups),
         "rows": sum(len(g["entries"]) for g in groups),
         "notices": sum(len(mp["notices"]) for mp in plan["matters"]),
         "held": sum(len(mp["held"]) for mp in plan["matters"]),
@@ -96,7 +95,7 @@ def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(json.dumps({"ok": False, "refused": str(exc)}))
         return workspace_write.REFUSED
-    digest = hand_delivery.digest({"given": name, "asks": fields["asks"], "documents": fields["documents"]})
+    digest = hand_delivery.digest({"given": name, **{k: fields[k] for k in ("asks", "documents", "matters")}})
     print(json.dumps({"dry_run": True, "job_id": name, "digest": digest, "outcomes": outcomes(plan)}))
     return workspace_write.DONE
 

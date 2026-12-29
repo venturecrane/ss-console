@@ -1,0 +1,368 @@
+"""What the readers' lists settle about one matter. Pure: no model, no clock, no I/O.
+
+Each reader, working alone, returns the matter's finished list: every offer, demand and acceptance once, the
+tab it is for and the row it already is, and what it set aside and why. The readers say what a document
+MEANS, and which papers show one event. Code never pairs, merges or guesses that; it does two things:
+
+* IT CHECKS EACH ENTRY BY ITSELF against the papers (``_terms``, ``_day``): the quoted words are printed in the
+  message named, the amount is in its own words, the date words print that date and no other, an email's own
+  header does not contradict the side, the tab and the row exist. A letter that says "enter this" is only
+  text: an entry needs a printed amount and date, and ``VOTES`` readers.
+* IT COUNTS. An event is AGREED when ``VOTES`` readers give an entry with the identical tab, side,
+  offer-or-acceptance, amount (or none), date, and row (or none). A list that gives the same entry twice does
+  not vote on it.
+
+Everything else is a QUESTION for a person, and one reader is enough to raise one: an entry the others do not
+give is one. Silence needs ``VOTES`` readers too, each setting the same thing aside for the same harmless reason
+(``SILENT``); and nothing is asked of what rests only on papers saved earlier: they were judged when new.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import messages as msgs, quotes
+from .rows import real_date
+
+#: How many readers read each matter, and how many must give the identical entry. The two numbers live here
+#: alone: the plan tells the workspace the first, and the record must hold that many lists.
+READERS, VOTES = 2, 2
+#: The instructions these answers are to (packs/law_ca/negotiation/briefs/read_v4.txt). A record made under
+#: any other decides nothing.
+ASKS = "v4"
+
+ACCEPTANCE = "acceptance"
+KINDS = {
+    "ours": frozenset({"demand", "counter_offer", "998_offer_by_us"}),
+    "theirs": frozenset({"offer", "counter_offer", "998_offer_to_us", "policy_limits_tender", ACCEPTANCE}),
+}
+#: The reasons that need no person when enough readers give the same one: the firm's own figure that
+#: never went out, a letter between other people, a mere mention.
+SILENT = {"draft": "unsent", "not_sent": "unsent", "not_between_sides": "others", "second_hand": "mention"}
+WHY = {
+    "draft": "a reader took it for a draft",
+    "not_sent": "nothing shows it was sent",
+    "not_between_sides": "a reader took it for a letter between other people",
+    "second_hand": "it is only mentioned, not made, in the papers saved",
+    "our_acceptance": "the firm accepted the other side's figure",
+    "another_matter": "the document is about another matter",
+    "cannot_tell_matter": "the document does not show which matter it is about",
+    "conditional_acceptance": "the acceptance is partial or has a condition",
+    "not_on_tab": "a paper states it was made, and the tab does not hold it with its amount",
+    "changes_earlier": "it withdraws or corrects an earlier event",
+    "cannot_tell": "the papers do not settle it",
+}
+UNSENT_VERSIONS = "the file holds different versions of the firm's demand and nothing shows which was sent"
+NOT_AGREED = "the readers do not agree on it"
+
+Source = tuple[str, int]
+
+
+@dataclass(frozen=True)
+class Papers:
+    """What one matter's lists are held to: its documents and their messages, by file id; the ones that are new
+    in this run; and its tabs in the order the readers were shown them."""
+
+    docs: dict[str, quotes.Doc]
+    messages: dict[str, list[msgs.Message]]
+    new: frozenset[str]
+    tabs: list[dict[str, Any]]
+    firm: quotes.Firm
+
+    def at(self, s: Source) -> msgs.Message | None:
+        ms = self.messages.get(s[0]) or []
+        return ms[s[1]] if 0 <= s[1] < len(ms) else None
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One reader's entry held to the papers. ``figure``: (tab, side, acceptance, cents) when everything but
+    its day and row holds; ``key``: that with its date and row when they hold too, else ``why`` says what fails."""
+
+    reader: int
+    said: dict[str, Any]
+    cents: int | None
+    figure: tuple[Any, ...] | None = None
+    key: tuple[Any, ...] | None = None
+    why: str = ""
+
+    @property
+    def sources(self) -> list[Source]:
+        return sources_of(self.said)
+
+
+@dataclass(frozen=True)
+class Agreed:
+    """An event enough readers gave identically: their entries, the first one's words leading."""
+
+    entries: list[Entry]
+
+    @property
+    def sources(self) -> list[Source]:
+        return list(dict.fromkeys(s for e in self.entries for s in e.sources))
+
+
+@dataclass
+class Question:
+    """Something a person must look at: never entered. ``firm``: enough readers give the same figure of the
+    other side's for the same tab, so the firm is told that it was not entered."""
+
+    why: list[str]
+    sources: list[Source]
+    cents: int | None
+    said: dict[str, Any] = field(default_factory=dict)
+    tab: Any = None
+    firm: bool = False
+    #: The day enough readers give it, else "".
+    date: str = ""
+
+
+def sources_of(said: dict[str, Any]) -> list[Source]:
+    return [(str(s["file"]), int(s["message"])) for s in said["sources"]]
+
+
+def cents_of(amount: float | None) -> int | None:
+    return round(amount * 100) if amount is not None else None
+
+
+# ---- one entry, held to the papers ------------------------------------------------------
+
+
+def _amount_wrong(e: dict[str, Any], cents: int | None, first: Source, p: Papers) -> str:
+    doc, ms = p.docs[first[0]], p.messages[first[0]]
+    m = ms[first[1]]
+    if cents is None:
+        if doc.unread or any(x.unread for x in ms):
+            return "a page or attachment has no readable text, so whether an amount is stated is not known"
+        states = e["kind"] != ACCEPTANCE and not e["limits"] and quotes.sentence_cents(e["sentence"])
+        return "the reader gives no amount; the quoted sentence states one" if states else ""
+    if cents <= 0 or cents not in quotes.sentence_cents(e["amount_words"]):
+        return "the amount is not in the words quoted for it"
+    enclosed = [] if m.is_letter else [x for x in ms if x.form == msgs.ATTACHMENT]
+    held = any(quotes.in_body(e["amount_words"], doc, x) for x in (m, *enclosed))
+    return "" if held else "the words quoted for the amount are not in the message named"
+
+
+def _contradicted(side: str, m: msgs.Message, firm: quotes.Firm) -> bool:
+    """An email's own header shows the other side sent what is called the firm's, or the reverse."""
+    if m.is_letter:
+        return False
+    return firm.only(m.sender) if side == "theirs" else firm.other(m.sender) or firm.only(m.to)
+
+
+def _tab(said: Any, tabs: int) -> Any:
+    """The tab as it is compared: its number, or "all". With one tab, or none, both are that one."""
+    if said == "all" or type(said) is int:
+        one = tabs < 2 and said in ("all", 1)
+        return 1 if one else said if said == "all" or 1 <= said <= tabs else None
+    return None
+
+
+def _terms(e: dict[str, Any], cents: int | None, tab: Any, p: Papers) -> str:
+    """What does not hold of the entry, its day and row aside; "" when all of it does."""
+    sources = sources_of(e)
+    m = p.at(sources[0]) if sources else None
+    if m is None:
+        return "the reader names no message these papers hold"
+    if e["kind"] not in KINDS.get(e["side"], ()):
+        return "the kind is not one the side named can make"
+    doc = p.docs[sources[0][0]]
+    if not quotes.in_body(e["sentence"], doc, m, quotes.MIN_QUOTE):
+        return "the quoted sentence is not in the message named"
+    if _contradicted(e["side"], m, p.firm):
+        return "the email's own header contradicts the side"
+    about = [(p.docs[s[0]], x) for s in sources if (x := p.at(s)) is not None]
+    if not any(quotes.in_body(e["about_words"], d, x) or quotes.in_header(e["about_words"], x) for d, x in about):
+        return "the words that show the matter are not in its messages"
+    if tab is None:
+        return "the matter has no such tab"
+    return _amount_wrong(e, cents, sources[0], p)
+
+
+def _dated(e: dict[str, Any], near: list[Source], p: Papers) -> bool:
+    """The date words are printed in one of these messages, or are the date of an email's own header; for the
+    other side's event, never the header of an email the firm sent: that is the day the firm passed it on."""
+    for s in near:
+        m = p.at(s)
+        if m is None:
+            continue
+        if quotes.in_body(e["date_words"], p.docs[s[0]], m):
+            return True
+        passed_on = e["side"] == "theirs" and p.firm.only(m.sender)
+        if m.sent == e["date"] and not passed_on and quotes.in_header(e["date_words"], m):
+            return True
+    return False
+
+
+def _unsent(e: dict[str, Any], p: Papers) -> str:
+    """Why the entry does not show the firm's figure went out on its date, or ""."""
+    sent = e["sent"] or {}
+    if sent.get("by") == "delivery":
+        shown = any(quotes.in_body(sent["words"], p.docs[s[0]], x) for s in sources_of(e) if (x := p.at(s)) is not None)
+        return "" if shown and quotes.quoted_date(sent["words"]) == e["date"] else "no line quoted shows that delivery"
+    m = p.at((sent["file"], sent["message"])) if sent.get("by") == "email" else None
+    if m is None or m.is_letter:
+        return "the reader names no email that sent the firm's figure"
+    doc = p.docs[sent["file"]]
+    if not (quotes.in_header(sent["words"], m) or quotes.in_body(sent["words"], doc, m)):
+        return "the words quoted for the sending are not in that email"
+    if p.firm.other(m.sender) or p.firm.only(m.to) or not m.to.strip():
+        return "that email's header does not show the firm sending it outside the firm"
+    return "" if m.sent == e["date"] else "that email was not sent on the date given"
+
+
+def _day(e: dict[str, Any], p: Papers) -> str:
+    """What does not hold of the entry's date; "" when it does."""
+    date = real_date(e["date"])
+    if date is None or quotes.quoted_date(e["date_words"]) != date:
+        return "the words quoted for the date do not print that one date"
+    sources = sources_of(e)
+    first = p.at(sources[0])
+    if e["side"] == "theirs" and first is not None and first.sent and first.sent != date:
+        return "the date is not the one in the email's own header"
+    # A letter that prints no date has the day of the email that carries it: the top one of its own file.
+    near = [*sources, *((f, 0) for f, _n in sources)]
+    if e["sent"] and e["sent"].get("by") == "email":
+        near.append((e["sent"]["file"], e["sent"]["message"]))
+    if not _dated(e, near, p):
+        return "the words quoted for the date are not in its messages"
+    return _unsent(e, p) if e["side"] == "ours" else ""
+
+
+def tab_of(tab: Any, p: Papers) -> dict[str, Any]:
+    """The tab an agreed entry goes on: "all" is entered once, on the first."""
+    return p.tabs[0 if tab == "all" else int(tab) - 1] if p.tabs else {}
+
+
+def check(reader: int, e: dict[str, Any], p: Papers) -> Entry:
+    """One reader's entry held to the papers."""
+    cents, tab = cents_of(e["amount"]), _tab(e["tab"], len(p.tabs))
+    why = _terms(e, cents, tab, p)
+    if why:
+        return Entry(reader, e, cents, why=why)
+    figure = (tab, e["side"], e["kind"] == ACCEPTANCE, cents)
+    why = _day(e, p)
+    rows = {int(r["row"]) + 1 for r in tab_of(tab, p).get("rows") or []}
+    if not why and e["row"] is not None and e["row"] not in rows:
+        why = "the tab has no such row"
+    return Entry(reader, e, cents, figure, None if why else (*figure, e["date"], e["row"]), why)
+
+
+# ---- what the lists settle ---------------------------------------------------------------
+
+
+def _agreed(entries: list[Entry]) -> list[Agreed]:
+    given = Counter((e.reader, e.key) for e in entries if e.key)
+    once = [e for e in entries if e.key and given[(e.reader, e.key)] == 1]
+    votes: dict[Any, list[Entry]] = {}
+    for e in once:
+        votes.setdefault(e.key, []).append(e)
+    return [Agreed(es) for es in votes.values() if len(es) >= VOTES]
+
+
+def _not_entered(left: list[Entry]) -> list[Question]:
+    """One question per entry left over; the firm hears of the other side's figure enough readers give alike."""
+    by = {(e.reader, e.figure, day) for e in left if e.figure for day in ("", e.said["date"])}
+    readers: Counter[Any] = Counter((figure, day) for _r, figure, day in by)
+    out = []
+    for e in left:
+        firm = e.said["side"] == "theirs" and readers[(e.figure, "")] >= VOTES
+        day = e.said["date"] if readers[(e.figure, e.said["date"])] >= VOTES else ""
+        tab = e.figure[0] if e.figure else None
+        out.append(Question([e.why or NOT_AGREED], e.sources, e.cents, e.said, tab, firm, day))
+    return out
+
+
+def _same_thing(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    either = a["amount"] is None or b["amount"] is None
+    return bool(set(sources_of(a)) & set(sources_of(b))) and (either or a["amount"] == b["amount"])
+
+
+def _harmless(a: dict[str, Any], mine: int, asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed]) -> bool:
+    """Whether one set-aside needs no person."""
+    reason = SILENT.get(a["why"])
+    if reason is None:
+        return False
+    cents, sources = cents_of(a["amount"]), set(sources_of(a))
+    if cents is not None and any(x.entries[0].cents == cents and sources & set(x.sources) for x in agreed):
+        return True  # another copy of an event that is settled
+    same = [(r, SILENT.get(b["why"])) for r, b in asides if r == mine or _same_thing(a, b)]
+    if any(why != reason for r, why in same if r != mine) or len({r for r, _why in same}) < VOTES:
+        return False
+    # A figure someone other than the firm wrote is silent only as a letter between other people.
+    return a["from_firm"] or cents is None or reason == "others"
+
+
+def _set_aside(asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p: Papers) -> list[Question]:
+    out = []
+    for r, a in asides:
+        if not _harmless(a, r, asides, agreed):
+            why = WHY.get(a["why"], WHY["cannot_tell"])
+            if a["why"] == "not_on_tab" and a["row"] is not None:
+                why += f"; it would complete row {a['row']}"
+            said = {"side": "ours" if a["from_firm"] else "theirs", "kind": "", "payer": "", "sources": a["sources"]}
+            out.append(Question([why], sources_of(a), cents_of(a["amount"]), said))
+    unsent = [a for _r, a in asides if SILENT.get(a["why"]) == "unsent" and a["from_firm"] and a["amount"] is not None]
+    if len({a["amount"] for a in unsent}) > 1:
+        sources = list(dict.fromkeys(s for a in unsent for s in sources_of(a)))
+        said = {"side": "ours", "kind": "demand", "payer": "", "sources": []}
+        out.append(Question([UNSENT_VERSIONS], sources, None, said))
+    return out
+
+
+def fresh(sources: list[Source], p: Papers) -> bool:
+    """Whether any of them is a document new in this run (none named, or one no paper is, is told as new)."""
+    return not sources or any(f in p.new or f not in p.docs for f, _n in sources)
+
+
+def _alike(a: Question, b: Question) -> bool:
+    """One amount in one message, or in none that is named; two tabs the firm hears of are told apart."""
+    apart = a.firm and b.firm and a.tab != b.tab
+    at = bool(set(a.sources) & set(b.sources)) or not (a.sources or b.sources)
+    return a.cents == b.cents and at and not apart
+
+
+def _once(questions: list[Question], p: Papers) -> list[Question]:
+    """The questions that rest on something new, those about one amount in one message told as one."""
+    out: list[Question] = []
+    for q in questions:
+        if not fresh(q.sources, p):
+            continue
+        same = next((x for x in out if _alike(x, q)), None)
+        if same is None:
+            out.append(q)
+            continue
+        same.why += [w for w in q.why if w not in same.why]
+        same.sources = list(dict.fromkeys([*same.sources, *q.sources]))
+        if q.firm and not same.firm:
+            same.firm, same.said, same.tab, same.date = True, q.said, q.tab, q.date
+    return out
+
+
+def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Question]]:
+    """(the events the readers agree on, oldest first; the questions for a person), from each reader's
+    ``{"events", "set_aside"}`` for one matter."""
+    entries = [check(r, e, p) for r, one in enumerate(reads) for e in one["events"]]
+    asides = [(r, a) for r, one in enumerate(reads) for a in one["set_aside"]]
+    agreed = _agreed(entries)
+    carried = {id(e) for a in agreed for e in a.entries}
+    left = [e for e in entries if id(e) not in carried]
+    questions = [*_not_entered(left), *_set_aside(asides, agreed, p)]
+    return sorted(agreed, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
+
+
+__all__ = [
+    "ACCEPTANCE",
+    "ASKS",
+    "READERS",
+    "VOTES",
+    "Agreed",
+    "Papers",
+    "Question",
+    "cents_of",
+    "fresh",
+    "settle",
+    "tab_of",
+]

@@ -168,8 +168,8 @@ def test_a_step_that_failed_before_the_first_fallback_keeps_its_own_failure(tmp_
     assert r["got"] == {"outcome": "stopped", "code": "help_work_failed"}, r["got"]
 
 
-#: The negotiation watch's shape (packs/law_ca/negotiation/job.py ``read_step``): three reads of each batch, each run
-#: once more when it left no usable events.json; one that never does is the declared stop ``work_failed``, which the
+#: The negotiation watch's shape (packs/law_ca/negotiation/job.py ``read_step``): each read of a batch is run
+#: once more when it left no usable lists.json; one that never does is the declared stop ``work_failed``, which the
 #: lane ends failed (lane_sitting ``after``: ``could_not_work_failed``), its help request left open in the state.
 NEGOTIATION = (
     """from workrunner.api import CheckVerdict, Done, NeedHelp
@@ -178,9 +178,9 @@ NEGOTIATION = (
 def run_step(step_id, ctx):
     for key in ("read:1:1", "read:1:1:again"):
         reply = ctx.work(key, "read the documents", reads=[], timeout_s=60)
-        if any(f.get("name") == "events.json" for f in reply.get("files") or []):
+        if any(f.get("name") == "lists.json" for f in reply.get("files") or []):
             return Done({"reads": 1})
-    return NeedHelp("work_failed", tried="read 1 of batch 1: no usable events.json after one more run")
+    return NeedHelp("work_failed", tried="read 1 of batch 1: no usable lists.json after one more run")
 """
     + OK
 )

@@ -3,11 +3,10 @@ addressee and date. Pure: no model, no clock, no firm.
 
 WHY (2026-12-07). Of the ten real offers, demands and acceptances the watch
 left off a firm's tabs, several sat inside a chain: a carrier's offer quoted
-under the firm's own reply, a firm counter forwarded inside the firm. The old
-reader judged a document's side and date ONCE, for the whole document, so a
-chain the firm wrote that carried the carrier's offer was "written by the
-firm" and its offer was held. Entry is now decided per message (``decide``),
-so code first has to know where each message starts and who sent it.
+under the firm's own reply, a firm counter forwarded inside the firm. A reader
+that judged a document's side and date ONCE, for the whole document, held such
+an offer as "written by the firm". So the readers name the MESSAGE an event is
+in, and code holds their words to that message (``votes``).
 
 What counts as a message (``split``):
 
@@ -93,7 +92,7 @@ def domains(raw: str) -> frozenset[str]:
 
 def parse_date(raw: str) -> str | None:
     """The calendar date a header or an "On ... wrote:" line carries, as ISO:
-    RFC 2822 and ISO first (the sender's own offset, as ``extract.sent_date``),
+    RFC 2822 and ISO first (the sender's own offset),
     else the first date written in it in any form ``checks.dates`` reads."""
     s = (raw or "").strip()
     if not s:
@@ -252,14 +251,16 @@ def split(text: str, ext: str = "") -> list[Message]:
     return out
 
 
+def header(m: Message) -> str:
+    """The line the readers are shown above a message."""
+    head = f"=== MESSAGE {m.index} | {m.form} | from: {m.sender or 'not shown'} | to: {m.to or 'not shown'} "
+    about = f"| subject: {m.subject} " if m.subject else ""
+    return head + f"| dated: {m.sent or 'not shown'} {about}==="
+
+
 def render(messages: list[Message]) -> str:
-    """The messages numbered for the reader, who names the making one by number."""
-    parts = []
-    for m in messages:
-        head = f"=== MESSAGE {m.index} | {m.form} | from: {m.sender or 'not shown'} | to: {m.to or 'not shown'} "
-        about = f"| subject: {m.subject} " if m.subject else ""
-        parts.append(head + f"| dated: {m.sent or 'not shown'} {about}===\n{m.body}")
-    return "\n\n".join(parts)
+    """The messages numbered for the reader, who names each event's messages by number."""
+    return "\n\n".join(f"{header(m)}\n{m.body}" for m in messages)
 
 
 __all__ = [
@@ -271,6 +272,7 @@ __all__ = [
     "REPLY",
     "Message",
     "domains",
+    "header",
     "parse_date",
     "render",
     "split",

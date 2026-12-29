@@ -25,46 +25,21 @@ TENDER = {
 
 
 # ---- the pure rule ---------------------------------------------------------------------------
-def test_a_newer_offer_replaces_no_response_with_who_and_when():
-    assert S.refreshed(OURS, [DEMAND, TENDER]) == f"{HEAD} Latest: Example Mutual $956,000 (9/23/26)."
+def test_a_newer_offer_replaces_no_response():
+    assert S.refreshed(OURS, [DEMAND, TENDER]) == f"{HEAD} Latest: offer of $956,000 (9/23/26)."
 
 
-def test_an_offer_the_document_showed_accepted_says_so():
-    new = S.refreshed(OURS, [DEMAND, TENDER], {1: "2026-09-23"})
-    assert new == f"{HEAD} Latest: Example Mutual $956,000 (9/23/26), accepted 9/23/26."
-
-
-def test_a_newer_counter_of_ours_is_named_as_unanswered():
-    rows = [
-        {
-            "row": 0,
-            "offer_amount": "25000",
-            "offer_date": "2026-09-03",
-            "note": "Our counter; Acme / Beta offer, per 'z'",
-        },
-        {"row": 1, "demand_amount": "500000", "demand_date": "2026-10-02", "note": "Our counter, per 'w' email"},
-    ]
-    assert S.latest(rows) == (
-        "Latest: Acme / Beta $25,000 (9/3/26); our $500,000 counter of 10/2/26 has no response in the file."
+def test_a_newer_figure_of_ours_is_named_as_unanswered():
+    counter = {"row": 2, "demand_amount": "975000", "demand_date": "2026-10-02"}
+    assert S.latest([DEMAND, TENDER, counter]) == (
+        "Latest: offer of $956,000 (9/23/26); our $975,000 figure of 10/2/26 has no response in the file."
     )
-
-
-def test_a_carriers_answer_to_that_counter_is_the_latest():
-    rows = [
-        {"row": 0, "demand_amount": "500000", "demand_date": "2026-10-02", "note": "Our counter, per 'w' email"},
-        {
-            "row": 1,
-            "offer_amount": "28000",
-            "offer_date": "2026-10-09",
-            "note": "Acme / Beta offer; answers our counter",
-        },
-    ]
-    assert S.latest(rows) == "Latest: Acme / Beta $28,000 (10/9/26)."
+    answer = {"row": 3, "offer_date": "2026-10-09"}
+    assert S.latest([DEMAND, TENDER, counter, answer]) == "Latest: offer (amount not stated) (10/9/26)."
 
 
 @pytest.mark.parametrize(
-    "firm",
-    ["Attorney: carrier at limits, client deciding.", "Entered by staff; see file.", "", None],
+    "firm", ["Attorney: carrier at limits, client deciding.", "Entered by staff; see file.", "", None]
 )
 def test_a_summary_without_the_operator_marker_is_never_rewritten(firm):
     """FALSIFIER: drop the marker match and the firm's own summary is replaced."""
@@ -72,25 +47,4 @@ def test_a_summary_without_the_operator_marker_is_never_rewritten(firm):
 
 
 def test_a_summary_already_current_is_left_alone():
-    current = f"{HEAD} Latest: Example Mutual $956,000 (9/23/26)."
-    assert S.refreshed(current, [DEMAND, TENDER]) is None
-
-
-@pytest.mark.parametrize(
-    "note,want",
-    [
-        ("Acme / Beta offer; answers our counter of 10/2/26; from 'a' letter", "Acme / Beta"),
-        ("Our demand (amount not stated in the file); Acme / Beta offer, per 'b' email", "Acme / Beta"),
-        ("Joint, all plaintiffs. Gamma counter-offer, per 'c' letter", "Gamma"),
-        ("Delta offer (amount to be checked against the letter), per 'd' letter", "Delta"),
-        ("Our counter, per 'e' email; no response in the file", ""),
-        ("", ""),
-    ],
-)
-def test_who_comes_from_the_rows_own_note_or_not_at_all(note, want):
-    assert S.who_of(note) == want
-
-
-def test_an_offer_whose_maker_the_note_does_not_name_is_given_no_name():
-    row = {"row": 0, "offer_amount": "9000", "offer_date": "2026-10-01", "note": "Settlement figure, per 'f'"}
-    assert S.latest([row]) == "Latest: $9,000 (10/1/26)."
+    assert S.refreshed(f"{HEAD} Latest: offer of $956,000 (9/23/26).", [DEMAND, TENDER]) is None

@@ -5,17 +5,17 @@ One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/nego
 - ``before_take``: the job's cap, the lower of the kind's and the envelope's own (the firm's per-job cap);
 - ``lay_out``, once: the seat's plan read (seat_negotiation ``negotiation_plan``) and kept in the job's home
   (``negotiation-plan.json``, so a later sitting of the same slot never re-plans), and each planned
-  document split into its messages and numbered by the seat's own code (jobs/negotiation/messages.py, the
-  one place this lane imports the jobs runner), as the seat will number them when it decides: the
-  doorway's ``documents`` read. A document the seat could not read (``unreadable``) is not laid out: it
-  goes back to the writer as failed, with its code;
+  document, and each earlier one of its matter, split into its messages and numbered by the seat's own code
+  (jobs/negotiation/messages.py, the one place this lane imports the jobs runner), as the seat will number
+  them when it decides, beside each matter's tabs as they stand: the doorway's ``documents`` read. A document
+  the seat could not read (``unreadable``) is not laid out: it goes back to the writer as failed, with its code;
 - the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
-  lane_sitting ``LaneJob.direct``) and keeps the kind's one effect, the staged record (``negotiation-staged.json``): per document
-  its file id, the sha256 read and the three reads' namings. Nothing is decided here;
+  lane_sitting ``LaneJob.direct``) and keeps the kind's one effect, the staged record (``negotiation-staged.json``): each
+  document's file id and the sha256 read, and each matter's lists, reader by reader. Nothing is decided here;
 - ``deliver``: the staged record sent to the seat writer (``negotiation_enter``: dry run, then both its
   digests confirmed) with the plan's ``seen``, the slot's cost and every planned document the seat could
   not read as failed; the writer fetches each document again, checks its sha256, decides by
-  jobs/negotiation/decide.py and enters and emails from the confirmed plan. Always sent, an empty slot
+  jobs/negotiation/votes.py and enters and emails from the confirmed plan. Always sent, an empty slot
   included: the seat moves its cursor past what the slot read only on a delivery;
 - ``done``: the laid-out inputs, the plan and the staged record removed.
 
@@ -57,21 +57,9 @@ def before_take(s: LaneSitting, cap_micros: int) -> str | None:
     return None
 
 
-def plaintiffs_of(plan: dict[str, Any]) -> dict[str, list[str]]:
-    """Each matter's plaintiffs' names as the readers are shown them, for a matter with more than one
-    plaintiff tab only: there each read names whose an event is, and the seat enters it only when that name
-    matches exactly one plaintiff's tab (else it surfaces it); a matter with one tab needs no answer."""
-    out: dict[str, list[str]] = {}
-    for m in plan.get("matters") or []:
-        tabs = [t for t in m.get("tabs") or [] if isinstance(t, dict)]
-        if len(tabs) > 1:
-            out[str(m.get("matter_id"))] = [str(t.get("name") or "") for t in tabs]
-    return out
-
-
-def split(document: dict[str, Any], plaintiffs: list[str] | None = None) -> dict[str, Any]:
-    """One planned document as the readers get it: its messages split and numbered by the seat's code, and
-    its matter's plaintiffs when it has more than one."""
+def split(document: dict[str, Any], earlier: bool = False) -> dict[str, Any]:
+    """One document as the readers get it: its messages split and numbered by the seat's code. ``earlier``: it was
+    saved before, and is there to show the whole negotiation."""
     from jobs.negotiation import messages  # pyright: ignore[reportMissingImports] - the jobs runner
 
     ms = messages.split(str(document.get("text") or ""), str(document.get("ext") or ""))
@@ -81,22 +69,23 @@ def split(document: dict[str, Any], plaintiffs: list[str] | None = None) -> dict
         "matter": str(document.get("matter_id") or ""),
         "sha256": str(document.get("sha256") or ""),
         "messages": len(ms),
-        "plaintiffs": plaintiffs or [],
+        "earlier": earlier,
         "text": messages.render(ms),
     }
 
 
 def about_of(plan: dict[str, Any]) -> dict[str, Any]:
-    """What the seat knows of the firm and of each matter in the plan, for the readers to judge by: who the
-    firm is, and, for each matter with a document in the run, its clients (its plaintiffs' tabs), other
-    parties, claim numbers, dates of loss and the same client's other matters."""
+    """What the seat knows of the firm and of each matter in the plan, for the readers: who the firm is, and, for
+    each matter with a document to read, its clients (its plaintiffs' tabs), other parties, claim numbers,
+    dates of loss, the same client's other matters, and its tabs as they stand, each and its rows numbered."""
     read = {str(d.get("matter_id")) for d in plan.get("documents") or [] if not d.get("unreadable")}
     matters = {
         str(m.get("matter_id")): {
             "number": m.get("number") or "",
             "title": m.get("title") or "",
-            "clients": [str(t["name"]) for t in m.get("tabs") or [] if isinstance(t, dict) and t.get("name")],
+            "clients": [str(t["name"]) for t in m.get("tabs") or [] if t.get("name")],
             **(m.get("known") or {}),
+            "tabs": m.get("tabs") or [],
         }
         for m in plan.get("matters") or []
         if str(m.get("matter_id")) in read
@@ -105,14 +94,13 @@ def about_of(plan: dict[str, Any]) -> dict[str, Any]:
 
 
 def laid_out(plan: dict[str, Any]) -> dict[str, Any]:
-    """The readers' documents from the seat's plan and, when the seat names the instructions it decides on
-    (``asks``), those and what it knows of each matter (packs/law_ca/negotiation/job.py ``documents_step``)."""
-    joint = plaintiffs_of(plan)
-    documents = [
-        split(d, joint.get(str(d.get("matter_id")))) for d in plan.get("documents") or [] if not d.get("unreadable")
-    ]
-    judged = {"asks": str(plan["asks"]), "about": about_of(plan)} if plan.get("asks") else {}
-    return {**judged, "documents": documents}
+    """What the kind reads (packs/law_ca/negotiation/job.py ``documents_step``) from the seat's plan: the
+    instructions the seat decides on and how many readers it asks for, what it knows, the new documents, and
+    their matters' earlier ones, newest first."""
+    new = [split(d) for d in plan.get("documents") or [] if not d.get("unreadable")]
+    earlier = [split(d, earlier=True) for d in plan.get("earlier") or [] if not d.get("unreadable")]
+    asked = {"asks": plan.get("asks"), "readers": plan.get("readers")}
+    return {**asked, "about": about_of(plan), "documents": [*new, *earlier]}
 
 
 def lay_out(s: LaneSitting) -> str | None:
@@ -236,6 +224,5 @@ __all__ = [
     "kind_of",
     "laid_out",
     "lay_out",
-    "plaintiffs_of",
     "split",
 ]

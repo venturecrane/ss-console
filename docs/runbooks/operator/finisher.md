@@ -291,16 +291,23 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`NEGOTIATION_JOB_*`) the same way as the chronology's: a slot whose
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
-- **A slot.** Three independent reads name the message that makes each offer,
-  demand, counter or acceptance and say, with the document's own words, who
-  sent it to whom, which matter it is about, whether it was sent and whether it
-  plainly accepts; the kind stages them, and the seat's writer
-  (`enter_by_workspace`) holds every answer to the document, needs two reads to
-  agree (`jobs/negotiation/decide.py`), enters the event and emails the firm.
-  The seat's plan names the instructions the reads must answer (`asks`); a
-  record that answered others is read again at the next slot, with nothing
-  entered, emailed or counted as a try, and SMD hears once per document.
-  Update the workspace first, then the seat.
+- **A slot.** Two readers, each alone, get every matter that has a new
+  document: the new documents, its other offer-named files of the last 60 days
+  and its tabs as they stand. Each returns the finished list of the matter's
+  offers, demands and acceptances, quoting the words; the kind stages the lists,
+  and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
+  needs both readers to give the identical entry (`jobs/negotiation/votes.py`,
+  where the number of readers and votes is set), enters it and emails the firm.
+  The seat's plan names the instructions the readers must answer (`asks`) and how
+  many it wants (`readers`). A workspace on another release than the seat reads
+  nothing and ends the slot failed; a seat given lists that answered other
+  instructions enters and emails nothing, keeps the documents new, and SMD hears
+  once per document. Either order of updating is safe; update both within one
+  quiet stretch, the workspace first.
+- **The slot's spend limit.** Before anything is paid the reads are estimated
+  (`packs/law_ca/negotiation/batches.py`). Over the limit, earlier files are left
+  out first, then whole matters wait for the next slot (`later`, SMD told once a
+  document). Only when not one matter fits does the slot stop `over_cap`.
 - **An event it could not enter.** The run that finds one, or whose row the
   client's system refuses, carries `review_held` with the count and the matter
   numbers, and the hourly triage lists it ("with 1 event left off; matter ...",
@@ -375,11 +382,12 @@ revoked for the work runner in `lane-proofs.yaml`.
   slot, on the stub worker by default (no paid call), the seat's writer
   deciding in its dry run. Use it to exercise the kind's own steps at $0 on
   documents you name.
-- **A free trial of the readers' instructions.**
-  `python -m workrunner_adapters.negotiation_check` with `collect`, `give` or
-  `decide` writes out what each read is given for saved documents, then holds the answers
-  put beside it to the seat's own code and, with `--right`, to a file of right
-  answers. It calls no model and no seat and prints counts and codes only. The
+- **Saved answers through the seat's own code.** From `operator`, with the jobs
+  runner importable (`PYTHONPATH=.:runners/jobs:connectors/_sdk:connectors/smokeball:connectors/_contract`),
+  `python -m workrunner_adapters.negotiation_check <folder> --keys <keys.json> [--text]`
+  holds saved readers' answers to the papers and tabs they were given and prints
+  what the seat would enter, ask SMD and email, and the count right, missed and
+  wrong against the keys. It calls no model and no seat and writes nothing. The
   file shapes are in the module's docstring.
 - **Seat commands are bounded on the seat.** Every root command the workspace
   sends under a wait runs under the Machine's own `timeout`, stopped a tenth

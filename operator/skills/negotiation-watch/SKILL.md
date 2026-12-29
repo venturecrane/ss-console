@@ -73,60 +73,52 @@ then enters each one and records each notice.
    PDF, Word document or email. **Coverage gap:** a scan or email saved under a
    generic name (for example "Scan_0042.pdf") is not read, so an offer inside it
    is neither entered nor announced.
-3. **Reads each new document three times, independently.** Each read names the
-   message that makes a demand, offer, counter-offer, 998 offer, policy-limits
-   tender or acceptance, and says, quoting the document: the date that message
-   gives itself, who sent it and to whom, which matter it is about, whether it is a draft, whether a figure is
-   stated, whether an acceptance plainly accepts, and what shows a figure of the
-   firm's own was sent. The seat's code holds every quote, amount and date to
-   the document and enters an event only when two reads give the same answers.
+3. **Two readers, each alone, list what happened.** Each is given, for every
+   matter with a new document, the new documents, the matter's other offer-named
+   files saved in the last 60 days (20 at most) and the matter's tabs as they
+   stand, and returns the finished list of every offer, demand and acceptance
+   with the words that show it, and what it set aside and why. The seat's code
+   holds each entry to the papers (the quoted words, the amount in its words, the
+   date in its words, the side against an email's sender, the tab and the row)
+   and enters an event only when both give the identical entry.
    - The paying side's letter or email is an event as received. The client's own
      insurer is the paying side too.
    - The firm's own demand, counter or 998 offer is an event only when the file
-     shows it was **sent**: the email that carries it, or a page showing
-     service, fax or delivery. Its date is the day it was sent. A letter saved
-     by itself is not entered, held or mentioned; the email that sends it,
-     saved later, enters it once.
+     shows it was **sent**. Its date is the day it was sent.
    - An event with no figure (a demand for the policy limits) is entered with
-     its date and a note saying no figure is stated. The amount is never
-     guessed, and nothing is said to have no figure while an attachment or page
-     of its document could not be read: that is SMD's to look at.
-   - An email and the letter it encloses are one event: the letter gives the
-     terms, the email shows a figure of ours was sent and when. The amount is
-     the one the document states for this event, in whichever sentence.
-   - A letter to anyone else that recites an offer (a lienholder, a medical
-     provider) adds nothing.
-   - A document about **another matter**, one that does not show which matter it
-     is about, an acceptance with a condition, one file that would enter on two
-     matters, and an email and its enclosed letter read as two events are not
-     entered. The firm is told nothing. SMD sees the count
-     and the matter numbers in its hourly work list, once per event.
-4. **Enters the rows** the way the firm approved: an offer answering a demand
-   already on the tab goes on its own row, its note naming the demand it answers
-   (a row already entered is never added to, so its note never turns false); a
-   demand and the offer answering it share a row only when both arrive in the
-   same run; an offer with no open demand, or a new demand, on the next row; a note naming who, what and the source letter or email; an amount
-   that could not be confirmed in the document is left out, the date goes in, and
-   the note says to check the letter; a joint offer to every plaintiff once, on
-   the first plaintiff, marked joint. Nothing already entered is ever changed, and
-   a tab the firm keeps itself (one with rows that the Operator did not enter) is
-   never written. The one exception to "nothing entered is changed" is the
-   summary the Operator itself wrote at the top of the tab (it opens "Entered
-   <date> from the offer letters and emails saved in this file."): after a row
-   goes in, its "Latest:" part is rewritten from the tab as it now stands (the
-   latest offer, who and when, accepted if the document showed it, and any newer
-   figure of ours with no response), then read back. A summary the firm wrote is
-   never touched.
-5. **Records one notice per new offer.** An offer already on the tab is not a
-   notice and nobody is emailed. The other side's offer that could not be entered
-   (the same amount on another date, one of the same day that may or may not be
-   it, a tab the firm keeps, a full tab, an entry Smokeball did not show when
-   checked) IS a notice, saying it was not entered and to check the letter. So is
-   a document the Operator could not read after three tries. An offer or
-   acceptance three tries could not settle is a notice only when two reads call it
-   the other side's and about this matter; otherwise, and when no one plaintiff of
-   a joint matter can be named for it, SMD alone hears. Our own figure that could
-   not be entered (the same amount sent again on a new day) is SMD's too.
+     its date and a note saying no figure is stated. The amount is never guessed.
+   - An email and the letter it encloses are one event.
+   - The firm's own unsent letter or draft, a letter between other people and a
+     mere mention are left without a word, when both readers say so.
+   - Everything else is SMD's to look at: an entry the readers do not give alike
+     or code does not find in the papers, a figure of the other side's set aside,
+     a letter that changes an earlier one, an acceptance with a condition, two
+     unsent demands with different amounts, one file that would enter on two
+     matters. SMD sees the count and the matter numbers in its hourly work list,
+     once per event.
+4. **Enters the rows** the way the firm approved: each event on the next row of
+   its own, a note naming who, what and the source letter or email, and the
+   demand it answers when both readers say which row that is; a joint offer to
+   every plaintiff once, on the first plaintiff, marked joint. Nothing already
+   entered is ever changed, and a tab the firm keeps itself (one with rows that
+   the Operator did not enter) is never written. The one exception to "nothing
+   entered is changed" is the summary the Operator itself wrote at the top of the
+   tab (it opens "Entered <date> from the offer letters and emails saved in this
+   file."): after a row goes in, its "Latest:" part is rewritten from the tab as
+   it now stands (the latest offer and when, accepted if the document showed it,
+   and any newer figure of ours with no response), then read back. A summary the
+   firm wrote is never touched.
+5. **Records one notice per new offer or acceptance.** One already on the tab is
+   not a notice and nobody is emailed. The other side's figure that both readers
+   give but that could not be entered (it is on a row with another date or no
+   amount, the readers differ on its date or row, a tab the firm keeps, a full
+   tab, an entry Smokeball did not show when checked) IS a notice, saying it was
+   not entered and to check the letter. So is a document the Operator could not
+   read after three tries. Our own figure that could not be entered is SMD's.
+
+One sitting decides: a document that was read is never read again to settle a
+question. Matters the slot's spend limit cannot pay for wait for the next slot,
+and SMD is told once.
 
 The watch's cursor for a matter moves only after its writes read back, and only
 past the documents it actually handled. A monthly spend cap stops a runaway run;

@@ -5,16 +5,21 @@ Read only. Two ways to choose the documents:
 * A RUN (``job_view``): the slot's new files by each matter's cursor (``scan``): the offer-named ones,
   oldest saved first, at most ``scan.MAX_DOCS``.
 * GIVEN DOCUMENTS (``given_view``), for a hold-and-check run only, with no job: exactly the files named
-  (``--files``), or every file the lane's state holds for SMD or is still retrying (``--held``:
-  ``held.json`` and each held-retry counter), each with its matter, oldest first, no cap. Nothing
-  about the slot's cursor is read or moved.
+  (``--files``), or every file the lane's state holds for SMD or keeps new (``--held``: ``held.json`` and
+  ``retrying.json``), each with its matter, oldest first, no cap. Nothing about the slot's cursor is read
+  or moved.
 * THE HELD INDEX (``held_index``, ``--held --ids-only``): the same held set from the lane's state alone,
-  each file's id, its matter and its counters, with nothing fetched from Smokeball. A hold-and-check pages
+  each file's id, its matter and its failed reads, with nothing fetched from Smokeball. A hold-and-check pages
   the held set from it, ``--files`` a slot at a time: every held document fetched and read in one call ran
   past the seat call's timeout on a held set of unknown size (2026-12-13).
 
-``seen`` is a digest of what the workspace's reads rest on (the documents, their bytes' hashes, the tabs
-of their matters): the seat writer works the run out again and writes nothing when it differs.
+With each matter that has a document to read go its EARLIER papers: its other offer-named files saved in the
+last ``EARLIER_DAYS`` days, the newest ``EARLIER_MOST``, so the readers see the whole negotiation (an email
+that sent a letter, the demand an offer answers). One that cannot be read is left out: it was read when it
+was new.
+
+``seen`` is a digest of what the workspace's reads rest on (the documents, new and earlier, their bytes'
+hashes, the tabs of their matters): the seat writer works the run out again and writes nothing when it differs.
 """
 
 from __future__ import annotations
@@ -29,9 +34,11 @@ from typing import Any
 from .. import arrivals, hand_delivery
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
-from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod
-from .job import NegotiationJobError, _seed
-from .named import ASKS
+from . import doc_text, plan_budget, quotes, scan as scan_mod, seat_view, state as state_mod
+from .select import select
+from .votes import ASKS, READERS
+
+EARLIER_DAYS, EARLIER_MOST = 60, 20
 
 
 def _log(msg: str) -> None:
@@ -49,6 +56,8 @@ class View:
     planned: list[tuple[str, str]]
     #: Each planned document as the seat reads it (``doc_text.read``), or ``{"unreadable": code, ...}``.
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Each planned matter's earlier papers, as read, newest saved first.
+    earlier: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: What is known of each planned matter (``seat_view.Known``), for the readers.
     known: dict[str, dict[str, Any]] = field(default_factory=dict)
     left: int = 0
@@ -63,6 +72,7 @@ class View:
             {
                 "planned": [fid for _, fid in self.planned],
                 "sha": {fid: d.get("sha256") or d.get("unreadable") for fid, d in sorted(self.docs.items())},
+                "earlier": {mid: [d["sha256"] for d in self.earlier.get(mid) or []] for mid in mids},
                 "tabs": {mid: scan_mod.tabs_digest(self.tabs.get(mid) or []) for mid in mids},
             }
         )
@@ -102,6 +112,43 @@ def read_doc(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str
         return {**scan_mod.doc_of(f), "matter_id": m.id, "unreadable": str(exc) or "unreadable"}
 
 
+def _seed(raw: Any) -> dt.datetime | None:
+    """The slot's seed date: a matter the watch never saw has its files saved before it taken as handled; none
+    given takes every file present so. One that cannot be read is a refusal, never a guess."""
+    if raw in (None, ""):
+        return None
+    try:
+        when = dt.datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        raise PlanRefused("seed_unusable", "seed_saved_before must be an ISO UTC timestamp") from None
+    if when.tzinfo is None:
+        raise PlanRefused("seed_unusable", "seed_saved_before must carry its timezone")
+    return when.astimezone(dt.timezone.utc)
+
+
+def _earlier_ids(m: scan_mod.Matter, planned: set[str]) -> list[str]:
+    since = now() - dt.timedelta(days=EARLIER_DAYS)
+    new = planned | {str(f["id"]) for f in m.named}
+    found = [
+        f
+        for f in m.files
+        if str(f["id"]) not in new
+        and select(f)
+        and seat_view.saved_on_or_after({"created": f.get("created") or f.get("modified")}, since)
+    ]
+    return [str(f["id"]) for f in sorted(found, key=scan_mod.saved_key, reverse=True)[:EARLIER_MOST]]
+
+
+def _read_earlier(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str, Any]:
+    """One earlier paper; one that cannot be read, now or ever, is only marked so: it never stops a run."""
+    try:
+        return read_doc(seat, m, fid, scratch)
+    except Transient as exc:
+        if plan_budget.spent(exc):
+            raise
+        return {"file_id": fid, "unreadable": "fetch_failed"}
+
+
 def _fill(
     v: View,
     seat: Any,
@@ -109,11 +156,13 @@ def _fill(
     ck: plan_budget.Checkpoint | None = None,
     pace: plan_budget.Pace | None = None,
     known: bool = True,
+    back: plan_budget.Checkpoint | None = None,
 ) -> View:
-    """Each planned document read and, for the readers, what is ``known`` of each planned matter, read back
-    from ``ck`` first and kept there (a document read as unreadable is kept as such: the same file gives the
-    same answer)."""
+    """Each planned document and its matter's earlier papers read and, for the readers, what is ``known`` of each
+    planned matter, read back from ``ck`` first and kept there (a document read as unreadable is kept as such:
+    the same file gives the same answer). ``back``: where the earlier papers alone are read back from."""
     ck = ck or plan_budget.Checkpoint(None)
+    back = back or ck
     pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
     for k, (mid, fid) in enumerate(v.planned, 1):
         v.docs[fid] = ck.memo(
@@ -122,7 +171,15 @@ def _fill(
             lambda mid=mid, fid=fid: pace.step("docs", lambda: read_doc(seat, v.matters[mid], fid, scratch)),
         )
         pace.line("docs", k=k, of=len(v.planned))
-    for mid in sorted({mid for mid, _ in v.planned}) if known else ():
+    mids, new = sorted({mid for mid, _ in v.planned}), {fid for _, fid in v.planned}
+    for mid in mids:
+        got = [
+            back.memo("docs", fid, lambda m=v.matters[mid], fid=fid, pace=pace: pace.step(
+                "docs", lambda: _read_earlier(seat, m, fid, scratch)))
+            for fid in back.memo("earlier", mid, lambda m=v.matters[mid]: _earlier_ids(m, new))
+        ]  # fmt: skip
+        v.earlier[mid] = [d for d in got if "unreadable" not in d]
+    for mid in mids if known else ():
         v.known[mid] = ck.memo(
             "known",
             mid,
@@ -141,12 +198,9 @@ def job_view(
 ) -> View:
     """A run: the slot's new files by each matter's cursor. ``ck``: the job's kept reads (``plan_budget``).
     Written (the plan read), every read is kept and read back. Read only (the seat writer, ``write`` False),
-    the open matters, the listings and the tabs of matters it does not plan are read back, and what its
-    "same run" check rests on is read FRESH: each planned document and its matter's tabs."""
-    try:
-        cutoff = _seed(env.get("seed_saved_before"))
-    except NegotiationJobError as exc:  # the slot's seed date cannot be read: a fixed code, never a guess
-        raise PlanRefused("seed_unusable", str(exc)) from None
+    the open matters, the listings, the tabs of matters it does not plan and the earlier papers are read back,
+    and what its "same run" check rests on is read FRESH: each planned document and its matter's tabs."""
+    cutoff = _seed(env.get("seed_saved_before"))
     tabs, read_tabs = reader(seat, env, ck, pace)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     try:
@@ -158,7 +212,7 @@ def job_view(
     v = View({m.id: m for m in got.matters}, tabs, got.planned, left=got.left, skipped=got.skipped)
     if ck is not None and ck.root is not None and not ck.write:
         refresh_tabs(v, seat, env, {mid for mid, _ in v.planned})
-        return _fill(v, seat, scratch, known=False)
+        return _fill(v, seat, scratch, known=False, back=ck)
     return _fill(v, seat, scratch, ck, pace)
 
 
@@ -170,24 +224,23 @@ def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> Non
 
 
 def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
-    """The files the lane's state keeps for SMD (``held.json``) or is still retrying (their held-retry
-    counters), and the matters ``held.json`` names for them."""
+    """The files the lane's state keeps for SMD (``held.json``) or keeps new (``retrying.json``), and the
+    matters ``held.json`` names for them."""
     held = state_mod.load(state / state_mod.HELD, [])
-    attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
     rows = {
         fid: h
         for h in (held if isinstance(held, list) else [])
         if isinstance(h, dict)
         for fid in state_mod.held_files(h)
     }
-    counted = [state_mod.held_file(k) for k in (attempts if isinstance(attempts, dict) else {})]
-    return list(dict.fromkeys([*rows, *(f for f in counted if f)])), rows
+    kept = [str(f) for k in scan_mod.retrying(state).values() if isinstance(k, dict) for f in k.get("files") or {}]
+    return list(dict.fromkeys([*rows, *kept])), rows
 
 
 def held_index(state: Path) -> list[dict[str, Any]]:
     """The held set (``held_ids``) from the lane's state alone, nothing fetched: each file's id, its matter
     (``held.json``'s, else the matter ``retrying.json`` keeps it under, else "" when the state names none)
-    and its counters, in the state's order."""
+    and its failed reads, in the state's order."""
     ids, rows = held_ids(state)
     attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
     attempts = attempts if isinstance(attempts, dict) else {}
@@ -206,7 +259,6 @@ def held_index(state: Path) -> list[dict[str, Any]]:
                 "matter_id": str(h.get("matter_id") or kept_on.get(fid) or ""),
                 "held": fid in rows,
                 "attempts": int(attempts.get(fid) or 0),
-                "held_attempts": int(attempts.get(state_mod.held_key(fid)) or 0),
             }
         )
     return out
@@ -261,14 +313,21 @@ def env_of_seat(lane: Any) -> dict[str, Any]:
     return {**lane.broker.settings(), "seed_saved_before": ""}
 
 
-def doc_out(d: dict[str, Any], m: scan_mod.Matter | None, attempts: dict[str, Any]) -> dict[str, Any]:
-    fid = d["file_id"]
-    return {
-        **d,
-        "quiet": bool(m is not None and fid in m.quiet),
-        "attempts": int(attempts.get(fid) or 0),
-        "held_attempts": int(attempts.get(state_mod.held_key(fid)) or 0),
-    }
+def in_order(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A matter's tabs in the order the readers number them, from 1 (``shown``), and code counts them."""
+    return sorted(tabs, key=lambda t: int(t.get("plaintiff_index") or 0))
+
+
+def shown(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tabs as the readers see them: each numbered from 1, its rows numbered as the firm sees them."""
+    return [
+        {
+            "tab": n,
+            "name": str(t.get("name") or ""),
+            "rows": [{**r, "row": int(r["row"]) + 1} for r in t.get("rows") or []],
+        }
+        for n, t in enumerate(in_order(tabs), start=1)
+    ]
 
 
 def _other_matters(v: View, mid: str) -> list[dict[str, str]]:
@@ -281,27 +340,27 @@ def _other_matters(v: View, mid: str) -> list[dict[str, str]]:
     ]
 
 
-def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
+def to_json(v: View, firm: quotes.Firm) -> dict[str, Any]:
     """The plan the workspace works from."""
-    attempts = state_mod.load(state_mod.state_dir(getattr(lane, "state_dir", None)) / state_mod.ATTEMPTS, {})
-    attempts = attempts if isinstance(attempts, dict) else {}
-    mids = [mid for mid, m in v.matters.items() if any(p == mid for p, _ in v.planned) or m.unnamed]
+    mids = [mid for mid in v.matters if any(p == mid for p, _ in v.planned)]
     return {
-        #: The instructions this seat decides on; the workspace reads with them and its record says so.
+        #: The instructions this seat decides on, which the workspace reads with and its record names, and how
+        #: many readers each matter gets.
         "asks": ASKS,
+        "readers": READERS,
         "seen": v.seen,
         "planned": [fid for _, fid in v.planned],
         "max_docs": scan_mod.MAX_DOCS,
         "left": v.left,
-        "documents": [doc_out(v.docs[fid], v.matters.get(mid), attempts) for mid, fid in v.planned],
+        "documents": [v.docs[fid] for _, fid in v.planned],
+        "earlier": [d for mid in mids for d in v.earlier.get(mid) or []],
         "matters": [
             {
                 "matter_id": mid,
                 "number": str(v.matters[mid].row.get("number") or ""),
                 "title": str(v.matters[mid].row.get("title") or ""),
                 "seed": v.matters[mid].seed,
-                "tabs": v.tabs.get(mid) or [],
-                "may_add": [scan_mod.doc_of(f) for f in v.matters[mid].unnamed],
+                "tabs": shown(v.tabs.get(mid) or []),
                 "known": {**(v.known.get(mid) or seat_view.Known().to_json()), "other_matters": _other_matters(v, mid)},
             }
             for mid in mids
@@ -312,20 +371,25 @@ def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
     }
 
 
+def now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
 def today() -> str:
     return dt.date.today().isoformat()
 
 
 __all__ = [
     "View",
-    "doc_out",
     "env_of_seat",
     "given_view",
     "held_ids",
     "held_index",
+    "in_order",
     "job_view",
     "read_doc",
     "refresh_tabs",
+    "shown",
     "statuses_of",
     "to_json",
     "today",

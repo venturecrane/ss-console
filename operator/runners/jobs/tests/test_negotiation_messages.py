@@ -1,6 +1,6 @@
 """``jobs.negotiation.messages``: a document split into its messages, each with
 its own sender, addressee and date. Fixtures are made up
-(``fixtures/negotiation_decide/README.md``)."""
+(``fixtures/negotiation_messages/README.md``)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from jobs.negotiation import messages as msgs
 
-FIX = Path(__file__).parent / "fixtures" / "negotiation_decide"
+FIX = Path(__file__).parent / "fixtures" / "negotiation_messages"
 
 
 def _split(name: str) -> list[msgs.Message]:

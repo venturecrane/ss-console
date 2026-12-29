@@ -57,28 +57,17 @@ def offer_line(e: dict[str, Any], doc: dict[str, Any]) -> str:
     who = party(e.get("by")) or "The other side"
     what = THEIRS.get(str(e.get("kind")), "offer")
     amt = money(e.get("amount"))
-    if not amt:
-        fig = " (amount not stated)"
-    elif e.get("amount_confirmed") is True:
-        fig = f" of {amt}"
-    else:
-        fig = f" of {amt} as read (not confirmed in the letter)"
+    fig = f" of {amt}" if amt else " (amount not stated)"
     d = real_date(e.get("date"))
-    when = f" dated {mdy(d)}" if d else " (date not stated)"
+    # A day the readers do not agree on is left out, never called missing from the letter.
+    when = f" dated {mdy(d)}" if d else "" if e.get("settled") is False else " (date not stated)"
     return f"{who} {what}{fig}{when}, per {_source(doc)}."
 
 
 def status_line(rec: dict[str, Any], plaintiff: str) -> str:
     whose = f" for {plaintiff}" if plaintiff else ""
     if rec["status"] == "written":
-        row = int(rec["row"]) + 1
-        if rec.get("date_only"):
-            line = (
-                f"Entered in Negotiation Details{whose}, row {row}, with the date only: the amount "
-                "could not be confirmed from the letter, please check it."
-            )
-        else:
-            line = f"Entered in Negotiation Details{whose}, row {row}."
+        line = f"Entered in Negotiation Details{whose}, row {int(rec['row']) + 1}."
         if rec.get("summary_stale"):
             line += " The summary at the top of the tab could not be updated, please check it."
         return line
@@ -106,15 +95,11 @@ def acceptance(
     matter: dict[str, Any], doc: dict[str, Any], e: dict[str, Any], rec: dict[str, Any], plaintiff: str = ""
 ) -> str:
     """A carrier's acceptance of the firm's demand: who accepted which demand (``e``'s ``by`` and
-    ``answers_date``, the demand's date from the tab, or as the letter prints it), whether it was entered,
-    and, when that demand is not on the tab (``demand_on_tab`` False), that it is not."""
+    ``answers_date``, the demand's date from its row on the tab, when one is that demand) and whether it was entered."""
     who = party(e.get("by")) or "The other side"
     d = real_date(e.get("answers_date"))
     line = f"{who} accepted our demand{f' dated {mdy(d)}' if d else ''}, per {_source(doc)}."
-    status = status_line(rec, plaintiff)
-    if rec["status"] == "written" and e.get("demand_on_tab") is False:
-        status += " That demand is not on the tab."
-    return _three((_head("Acceptance", matter), line, status))
+    return _three((_head("Acceptance", matter), line, status_line(rec, plaintiff)))
 
 
 def compose(matter: dict[str, Any], doc: dict[str, Any], rec: dict[str, Any], plaintiff: str = "") -> str:

@@ -19,7 +19,7 @@ def _seed(st):
     arrivals.commit("negotiation", M1, FILES, data=st)
     arrivals.commit("negotiation", M2, [{"id": "f9", "modified": "1"}], data=st)
     (st / state_mod.HANDLED).write_text(json.dumps({M1: {"f2": [{"kind": "offer"}]}, M2: {"f9": [{"kind": "offer"}]}}))
-    (st / state_mod.ATTEMPTS).write_text(json.dumps({"f2": 1, state_mod.held_key("f1"): 1, "f9": 2}))
+    (st / state_mod.ATTEMPTS).write_text(json.dumps({"f2": 1, "held:v2:f1": 1, "f9": 2}))
     (st / state_mod.HELD).write_text(
         json.dumps([{"matter_id": M1, "file_id": "f2"}, {"matter_id": M2, "file_id": "f9"}])
     )
