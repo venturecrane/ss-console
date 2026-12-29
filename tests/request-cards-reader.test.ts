@@ -170,8 +170,8 @@ describe('the footer', () => {
     const delivered = row(A, 'handed_done', { task_state: 'delivered', replies: 1, minutes: 90 })
     expect(summarize([waiting, delivered]).stillUnanswered).toBe(0)
     const text = renderReport([row(B, 'handed', { minutes: 2 }), waiting], 'then')
-    expect(text).toContain('handed to the workspace at +2m')
-    expect(text).toContain('NO REPLY after 40m, workspace not started')
+    expect(text).toContain('handed to the Document Deliverables System at +2m')
+    expect(text).toContain('NO REPLY after 40m, the Document Deliverables System has not started')
   })
 
   it('a later reply is listed under its request and counted (0141)', () => {

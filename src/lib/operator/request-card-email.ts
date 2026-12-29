@@ -110,15 +110,15 @@ function handFinishWords(card: RequestCard): ClosedWords | null {
     return null
   const cause =
     unproven.why === 'unreadable'
-      ? "The seat's switch file could not be read, so this request was not handed to the workspace."
-      : 'The request was queued on the seat and was not handed to the workspace.'
+      ? "The seat's switch file could not be read, so this request was not handed to the Document Deliverables System."
+      : 'The request was queued on the seat and was not handed to the Document Deliverables System.'
   return {
     head: `Task needs a hand finish: ${unproven.taskKind}`,
     happened: 'They asked for a kind of task that nothing takes once it is queued on the seat.',
     todo: 'Give this email to an agent to finish the task by hand. It will not start by itself.',
     tail: [
       cause,
-      "Nothing on the seat or in the firm's workspace takes this queued task, and repairing the switch file does not release it.",
+      'Nothing on the seat takes this queued task, nor does the Document Deliverables System, and repairing the switch file does not release it.',
       'Runbook: docs/runbooks/operator/lane-proof.md, "A task nothing takes".',
     ],
   }
@@ -141,13 +141,13 @@ function closedWords(card: RequestCard): ClosedWords | null {
     return null
   if (unproven.revokedTakenBy === 'workrunner') {
     return {
-      head: `Task waiting for the firm's workspace: ${unproven.taskKind}`,
+      head: `Task waiting for the Document Deliverables System: ${unproven.taskKind}`,
       happened:
-        "They asked for a kind of task the firm's workspace takes. The task is waiting for it.",
+        'They asked for a kind of task the Document Deliverables System does. The task is waiting for it.',
       todo: 'Nothing yet. If it is still waiting after 30 minutes, give this email to an agent.',
       tail: [
-        "The firm's workspace takes it: the Document Deliverables System there picks it up from the seat and replies in the thread.",
-        `If it is still waiting after 30 minutes, check the workspace: ${WORKSPACE_PAGE}.`,
+        'The Document Deliverables System picks it up from the seat and replies in the thread.',
+        `If it is still waiting after 30 minutes, look on the ops workspace: ${WORKSPACE_PAGE}.`,
       ],
     }
   }
@@ -485,6 +485,10 @@ function detailLines(slug: string, card: RequestCard): string[] {
       "Not counted on this card. The request's first-reply card carries the Operator's reply",
       'and every tool it ran.'
     )
+  } else if (isHandedKind(card.kind)) {
+    // The seat sends these cards with no tools and zero counts by construction
+    // (overlay shared/handed_cards.py), so tallies here would read as "did nothing".
+    lines.push("The Document Deliverables System's own work is not counted on this card.")
   } else {
     const did = actionLines(card)
     lines.push(...(did.length > 0 ? did : ['No tools ran for this card.']))

@@ -141,11 +141,12 @@ function outcome(row: CardRow): string {
     return `REQUESTER WROTE on held ${row.work_kind ?? 'unnamed'} task at +${row.minutes}m`
   }
   if (row.kind === 'followup') return `later reply sent at +${row.minutes}m${fulfilledLabel(row)}`
-  // A request handed to the firm's workspace (migration 0155).
-  if (row.kind === 'handed') return `handed to the workspace at +${row.minutes}m`
-  if (row.kind === 'handed_waiting') return `NO REPLY after ${row.minutes}m, workspace not started`
+  // A request handed to the Document Deliverables System (migration 0155).
+  if (row.kind === 'handed') return `handed to the Document Deliverables System at +${row.minutes}m`
+  if (row.kind === 'handed_waiting')
+    return `NO REPLY after ${row.minutes}m, the Document Deliverables System has not started`
   if (row.kind === 'handed_done') {
-    return `workspace ${row.task_state === 'failed' ? 'could not' : 'ended'} at +${row.minutes}m`
+    return `the Document Deliverables System ${row.task_state === 'failed' ? 'could not finish it' : 'finished with it'} at +${row.minutes}m`
   }
   return `${row.work_kind ?? 'task'} ${row.task_state ?? 'ended'} at +${row.minutes}m`
 }
