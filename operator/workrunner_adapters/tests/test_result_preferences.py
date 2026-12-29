@@ -379,6 +379,20 @@ def test_a_kind_the_store_cannot_hold_is_a_note_and_a_listed_line(tmp_path: Path
     assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
 
 
+def test_one_dropped_stays_listed_when_it_is_taken_out_and_only_being_kept_clears_it(tmp_path: Path) -> None:
+    """The session is told to take a dropped one out and check again. FALSIFIER: write the list afresh each check."""
+    other = "Write the caption in capitals every time."
+    home = _home(tmp_path, f"{SAYS}\n\n{other}")
+    _check(home, SAYS, other, kind="a kind nobody lists")
+    _check(home, other)  # one of the two is kept now; the other was taken out
+    for _ in range(2):
+        rp.checked(home, {"form": "new_document"})
+        assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_store_kind"]]
+    assert "every" not in (home / rp.DROPPED).read_text()  # a digest, never their words
+    _check(home, SAYS)
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
 def test_the_most_kept_matches_the_seats_rules_per_attorney_and_kind() -> None:
     from workspace_broker import preference_record
 

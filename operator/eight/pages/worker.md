@@ -56,6 +56,7 @@ Do this:
     over a list ("Never:"), a line after it that changes it, and the sentence
     that "this" or "it" points to. When work is sent back and the Checker's
     line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
+    List it when no kind of the Library fits too, with the kind in their words.
     Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
@@ -130,4 +131,4 @@ Beside these, where there are any:
 - An act the Operator's note says waits, which the client's file shows is done,
   by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
 - Lasting preferences, five at most:
-  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind>", "about": "<wording or layout>"}]`.
+  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind, or their words for it>", "about": "<wording or layout>"}]`.

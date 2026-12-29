@@ -36,7 +36,8 @@ asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. No
 the delivery.
 
 NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
-that could not run is kept in :data:`DROPPED` (its place and code), where the Document Deliverables System
+that could not run is kept in :data:`DROPPED` (its place, code and the digest of its words), and stays there when the
+sentence is taken out of the result, until a later check keeps it. It is where the Document Deliverables System
 leaves each one it did not get kept (:data:`NOT_KEPT`), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
 read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
@@ -46,6 +47,7 @@ only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -208,6 +210,12 @@ def checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"code": "preference_dropped", "answer": 0, "what": NOT_CHECKED}]
 
 
+def _digest(entry: Any) -> str:
+    """Which sentence an entry is, so one dropped is known again when it is kept; its words are not written."""
+    said_ = " ".join(pieces(entry["quote"])) if _shaped(entry) else ""
+    return hashlib.sha256(said_.encode()).hexdigest()
+
+
 def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     asked = result.get("preferences") if isinstance(result, dict) else None
     asked = asked if isinstance(asked, list) else ([] if asked is None else [asked])
@@ -232,8 +240,15 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
             )
             kept[-1].update({"requester": who} if signer == ASK_SEAT else {})
     _whole(home / KEPT, kept)
-    _whole(home / DROPPED, [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes
-                            if n["what"] in LISTED_CODES])  # fmt: skip
+    # One dropped before stays on SMD's list when it is taken out of the result: only being kept ends that.
+    lost = [
+        {"answer": n["answer"], "code": LISTED_CODES[n["what"]], "quote": _digest(asked[n["answer"] - 1])}
+        for n in notes
+        if n["what"] in LISTED_CODES
+    ]
+    known = {_digest(p) for p in kept} | {x["quote"] for x in lost}
+    before = [x for x in _load(home / DROPPED) if isinstance(x, dict) and x.get("quote") and x["quote"] not in known]
+    _whole(home / DROPPED, before + lost)
     return notes
 
 
