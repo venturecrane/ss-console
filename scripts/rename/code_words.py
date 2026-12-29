@@ -65,9 +65,18 @@ def docstring_lines(text: str) -> set[int]:
     """Lines a docstring starts on: prose, which holds no name a program looks up."""
     found = set()
     for node in ast.walk(ast.parse(text)):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+        if (
+            isinstance(
+                node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+            )
+            and node.body
+        ):
             first = node.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
                 found.add(first.lineno)
     return found
 
@@ -77,13 +86,19 @@ def outside_and_defined(text: str, modules: set[str]) -> tuple[set[str], set[str
     outside: set[str] = set()
     defined: set[str] = set()
     for node in ast.walk(ast.parse(text)):
-        if isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").split(".")[0] not in modules:
+        if (
+            isinstance(node, ast.ImportFrom)
+            and not node.level
+            and (node.module or "").split(".")[0] not in modules
+        ):
             outside.update(alias.name for alias in node.names)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             defined.add(node.name)
         elif isinstance(node, ast.arg):
             defined.add(node.arg)
-        elif isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Store):
+        elif isinstance(node, (ast.Name, ast.Attribute)) and isinstance(
+            node.ctx, ast.Store
+        ):
             defined.add(node.id if isinstance(node, ast.Name) else node.attr)
         elif isinstance(node, ast.alias) and node.asname:
             defined.add(node.asname)
@@ -92,16 +107,29 @@ def outside_and_defined(text: str, modules: set[str]) -> tuple[set[str], set[str
     return outside, defined
 
 
-def survey(root: Path) -> tuple[dict[str, str], dict[str, collections.Counter], dict[str, set[str]]]:
+def survey(
+    root: Path,
+) -> tuple[dict[str, str], dict[str, collections.Counter], dict[str, set[str]]]:
     """Every file's text, how often each uses a name, and why a name must be kept."""
-    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout
-    paths = [p for p in listed.split("\0") if p and not p.startswith(("docs/", "scripts/rename/"))]
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout
+    paths = [
+        p
+        for p in listed.split("\0")
+        if p and not p.startswith(("docs/", "scripts/rename/"))
+    ]
     texts: dict[str, str] = {}
     uses: dict[str, collections.Counter] = {}
     kept: dict[str, set[str]] = collections.defaultdict(set)
     everywhere: set[str] = set(dir(builtins)) | set(keyword.kwlist)
     ours: set[str] = set()
-    modules = {part for p in paths if p.endswith(".py") for part in Path(p).with_suffix("").parts}
+    modules = {
+        part
+        for p in paths
+        if p.endswith(".py")
+        for part in Path(p).with_suffix("").parts
+    }
     for path in paths:
         file = root / path
         if file.is_symlink() or not file.is_file():
@@ -128,7 +156,10 @@ def survey(root: Path) -> tuple[dict[str, str], dict[str, collections.Counter], 
                 everywhere.add(token.string)
                 if HIT.search(token.string):
                     names[token.string] += 1
-            elif token.type in (tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", -1)):
+            elif token.type in (
+                tokenize.STRING,
+                getattr(tokenize, "FSTRING_MIDDLE", -1),
+            ):
                 if token.type == tokenize.STRING and token.start[0] in prose:
                     continue
                 for word in WORD.findall(token.string):
@@ -157,7 +188,9 @@ def rewrite(text: str, names: dict[str, str]) -> str:
     for token in reversed(tokens(text)):
         if token.type == tokenize.NAME and token.string in names:
             row, start = token.start[0] - 1, token.start[1]
-            lines[row] = lines[row][:start] + names[token.string] + lines[row][token.end[1] :]
+            lines[row] = (
+                lines[row][:start] + names[token.string] + lines[row][token.end[1] :]
+            )
     changed = "\n".join(lines)
     ast.parse(changed)
     return changed
@@ -166,9 +199,18 @@ def rewrite(text: str, names: dict[str, str]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--kept", action="store_true", help="list each kept name and why")
+    parser.add_argument(
+        "--kept", action="store_true", help="list each kept name and why"
+    )
     args = parser.parse_args()
-    root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
+    root = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
     texts, uses, kept = survey(root)
     total: collections.Counter = collections.Counter()
     for counts in uses.values():
@@ -176,8 +218,12 @@ def main() -> int:
     change = {name: renamed(name) for name in total if name not in kept}
     clash = {new for new, n in collections.Counter(change.values()).items() if n > 1}
     change = {old: new for old, new in change.items() if new not in clash}
-    files = [path for path, counts in uses.items() if any(name in change for name in counts)]
-    print(f"{len(change)} names change, {sum(total[n] for n in change)} uses, {len(files)} files")
+    files = [
+        path for path, counts in uses.items() if any(name in change for name in counts)
+    ]
+    print(
+        f"{len(change)} names change, {sum(total[n] for n in change)} uses, {len(files)} files"
+    )
     why = collections.Counter(reason for name in total for reason in kept.get(name, ()))
     for reason, count in why.most_common():
         print(f"  kept, {reason}: {count}")
