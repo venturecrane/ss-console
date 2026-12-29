@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
 
 from workrunner_adapters import library_find as F
 from workrunner_adapters import stock_keeper_state as S

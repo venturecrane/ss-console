@@ -14,7 +14,7 @@ from eight.plumbing import files, thread
 from eight.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, Killed, killed_everywhere, sha
 from eight.tests.stand import Stand
 from eight.tests.stand import stand as own
-from jobs import handover_attach
+from tasks import handover_attach
 
 __all__ = ["own"]  # the fixture
 WORDS = "Here is what you asked for."

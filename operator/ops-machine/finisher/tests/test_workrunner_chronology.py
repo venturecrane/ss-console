@@ -618,7 +618,7 @@ def test_a_wait_past_the_allowance_is_mailed_with_its_counts_and_what_clears_it(
     assert subject == f"[SMD Ops] Finisher waiting on SMD: acme medical chronology {NEW[-8:]}"
     assert "Pages it needs: 2000" in body and "Pages left in the cycle: 300" in body
     assert "Pages already approved: 0" in body
-    assert f"python -m jobs.medchron.allowance approve {NEW}" in body
+    assert f"python -m tasks.medchron.allowance approve {NEW}" in body
     assert "Nothing was sent to the firm" in body and "A job waiting on SMD" in body
     assert f"ops-finisher-claim ack {NEW}" in fly  # acknowledged, so it is not mailed again
 

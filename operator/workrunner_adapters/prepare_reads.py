@@ -238,7 +238,7 @@ class Purse:
     """What may still be spent, and what was: projections are each request's most (direct_model ``price``)."""
 
     def __init__(self, left: float, still_ours: Callable[[], None]) -> None:
-        from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
         from workrunner_adapters import direct_model
 
         self.pricing = Pricing.load(direct_model.PRICING)
@@ -293,7 +293,7 @@ class Purse:
         return self.spent + self.committed + cost <= self.left + 1e-9
 
     def _hold(self, cost: float) -> None:
-        from jobs.limits import LimitHold  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.limits import LimitHold  # pyright: ignore[reportMissingImports] - the task runner
 
         if not self.fits(cost):
             raise LimitHold("prepare_ceiling", "prepare_ceiling: the request would pass what the row allows")
@@ -395,15 +395,15 @@ class _SeatStore(seat_order.SeatPageStore):
 
 
 class _Renderer:
-    """A page's picture as the seat's chronology renders it (jobs.stages.vision ``render_page``), one file open."""
+    """A page's picture as the seat's chronology renders it (tasks.stages.vision ``render_page``), one file open."""
 
     def __init__(self) -> None:
         self.path: Path | None = None
         self.doc: Any = None
 
     def __call__(self, path: Path, page: int, name: str) -> str:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages.vision import render_page  # pyright: ignore[reportMissingImports] - the jobs runner
+        import pymupdf  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages.vision import render_page  # pyright: ignore[reportMissingImports] - the task runner
 
         if path != self.path:
             self.close()
@@ -426,7 +426,7 @@ class Reader:
 
     def __init__(self, work: Path, matter: str, client: Any, purse: Purse, page_root: Path,
                  render: Callable[[Path, int, str], str] | None = None, batch_dir: Path | None = None) -> None:  # fmt: skip
-        from jobs.matter import paid, policy  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.matter import paid, policy  # pyright: ignore[reportMissingImports] - the task runner
         from workrunner_adapters import chron_page_store
 
         self.work, self.matter, self.client, self.purse = work, matter, client, purse
@@ -444,8 +444,8 @@ class Reader:
         self.purse.per_item[VISION] = (self.page_price(True), self.page_price(False))
 
     def door(self, window: float, batched: bool, gate: bool = True) -> Any:
-        from jobs.ledger import Ledger  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.llm import Doorway  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.ledger import Ledger  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.llm import Doorway  # pyright: ignore[reportMissingImports] - the task runner
 
         self.work.mkdir(parents=True, exist_ok=True)
         return Doorway(ledger=Ledger(self.work / "usage-ledger.jsonl"), client=self.client, log=_log,
@@ -455,21 +455,21 @@ class Reader:
 
     def window(self, stage: str, deadline: float | None) -> float:
         """How long the stage's batch may be waited on: to the wall, and no claim past BATCH_WINDOW_S."""
-        from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the task runner
 
         left = BATCH_WINDOW_S if deadline is None else deadline - time.monotonic()
         ages = [time.time() - _stamp(rec.get("submitted_ts")) for rec in batch_files(self.batch_dir, stage).values()]
         return min(left, BATCH_WINDOW_S - max(ages, default=0.0))
 
     def claimed(self, stage: str) -> bool:
-        from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the task runner
 
         return bool(batch_files(self.batch_dir, stage))
 
     def give_up(self, stage: str) -> None:
         """Every claimed batch of the stage cancelled and forgotten. Its requests no result came back for are
         charged at their projected price: a cancelled batch still bills what finished in it, never $0."""
-        from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the task runner
 
         for fn, rec in batch_files(self.batch_dir, stage).items():
             unanswered = [c for c in rec.get("custom_ids") or [] if c not in self.answered]
@@ -489,9 +489,9 @@ class Reader:
         self.purse.committed = 0.0
 
     def page_price(self, batch: bool) -> float:
-        """One page read, priced as the chronology route projects a page (jobs.budget ``page_usd``, billing_update's RATE:
+        """One page read, priced as the chronology route projects a page (tasks.budget ``page_usd``, billing_update's RATE:
         a page image and its share of the prompt in, a page's transcription out) at this read's model."""
-        from jobs.budget import page_usd  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.budget import page_usd  # pyright: ignore[reportMissingImports] - the task runner
 
         usd = page_usd(self.purse.pricing.rate_for(self.vision_model))
         return usd * (self.purse.pricing.batch_multiplier if batch else 1.0)
@@ -508,8 +508,8 @@ class Reader:
         """Each wanted (entry, page) read by the seat chronology's own page read; ({(sha, page): text}, whether
         a batch is still processing). Batched: every group is submitted first, then the batches are waited on
         once, to ``window``. An answer is kept in the page store; a failed or refused page stays unread."""
-        from jobs.llm import Item  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages import vision  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.llm import Item  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages import vision  # pyright: ignore[reportMissingImports] - the task runner
 
         wanted = list({(e["sha256"], n): (e, n) for e, n in wanted}.values())  # one request per page of bytes
         by_id = {_rid(e): e for e, _ in wanted}
@@ -558,8 +558,8 @@ class Reader:
     def _submit(self, items: Iterator[Any], batched: bool, on_result: Any, ask: dict[str, Any]) -> None:
         """Every page item sent in byte groups (batched: each group submitted and polled once, never waited on);
         the ceiling holding leaves the rest unread. The renderer is closed either way."""
-        from jobs.limits import LimitHold  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages import page_images, vision  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.limits import LimitHold  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages import page_images, vision  # pyright: ignore[reportMissingImports] - the task runner
 
         try:
             door = self.door(0.0, batched)
@@ -572,7 +572,7 @@ class Reader:
                 self.render.close()
 
     def _claims(self, stage: str) -> dict[str, dict[str, Any]]:
-        from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the task runner
 
         return dict(batch_files(self.batch_dir, stage))
 

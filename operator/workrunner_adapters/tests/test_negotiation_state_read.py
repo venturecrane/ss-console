@@ -45,8 +45,8 @@ def test_an_unknown_row_and_no_answer_exit_nonzero_and_print_nothing(monkeypatch
 
 
 def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, capsys):
-    from jobs import broker_client
-    from jobs.seat_env import SOCKET_ENV
+    from tasks import broker_client
+    from tasks.seat_env import SOCKET_ENV
 
     monkeypatch.setenv(SOCKET_ENV, "/nowhere.sock")
     asked = []

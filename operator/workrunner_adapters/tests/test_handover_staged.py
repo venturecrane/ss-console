@@ -23,7 +23,7 @@ ANSWERED = [{"sentence": "The deposition is set for March 4, 2025 at 10:00 a.m."
 
 
 class RowSeat(FakeSeat):
-    """The fake seat as root's ``jobs.handover_seat`` answers for one row through its life: staged, delivered
+    """The fake seat as root's ``tasks.handover_seat`` answers for one row through its life: staged, delivered
     (closed), its one reply sent at most once per row, and read back by sha on the matter.
 
     ``replies``: the outcome of each reply ask in turn, as ``job_note_send`` answers; ``sent`` once it went."""

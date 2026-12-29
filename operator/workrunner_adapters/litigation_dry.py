@@ -1,6 +1,6 @@
 """A litigation job's $0 dry sitting (dry_sitting.py): the child's doors and the scratch it runs in.
 
-The litigation sitting (litigation_sitting.py) runs the jobs runner's own job in a CHILD process that opens its
+The litigation sitting (litigation_sitting.py) runs the task runner's own job in a CHILD process that opens its
 own seat and its own model client, so the parent's DrySeat and stub never reach it. A dry sitting therefore
 gives the child two other doors (``child_doors``):
 
@@ -30,7 +30,7 @@ from workrunner_adapters import litigation_sitting as ls
 
 #: Where the workspace keeps the lane's data: beside the work runner's job homes (litigation_sitting ``DATA``).
 WORKSPACE_DATA = Path.home() / "workrunner" / ls.DATA
-#: A matter's saved reads: what a run paid a model for, by matter (jobs/litigation/passes.py).
+#: A matter's saved reads: what a run paid a model for, by matter (tasks/litigation/passes.py).
 READS = ("read1.json", "read2.json", "read3.json")
 
 
@@ -40,8 +40,8 @@ class OutsideScratch(RuntimeError):
 
 def child_doors(out: Path, model_client: str) -> dict[str, str]:
     """The child's seat and model doors in a dry sitting (module docstring)."""
-    from jobs import dry_seat, seat  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.paid import session  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import dry_seat, seat  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.paid import session  # pyright: ignore[reportMissingImports] - the task runner
 
     return {seat.SEAT_ENV: "dry", dry_seat.DRY_OUT_ENV: str(out), session.CLIENT_ENV: model_client}
 

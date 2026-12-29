@@ -1,4 +1,4 @@
-"""The workspace's Model port (direct_model.py) on the jobs runner's own doorway, and its client over the root
+"""The workspace's Model port (direct_model.py) on the task runner's own doorway, and its client over the root
 wrapper (wrapper_api.py): one call with its brief cached, a page picture read from the job's kept files, the cost
 priced from the reply's usage, the firm's batch at half price with a window after which the rest is called
 directly, and no direct call at all where the wrapper cannot make one.
@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("jobs.llm", reason="the jobs runner's own venv")
-pytest.importorskip("anthropic", reason="the jobs runner's own venv")
+pytest.importorskip("tasks.llm", reason="the task runner's own venv")
+pytest.importorskip("anthropic", reason="the task runner's own venv")
 
 from workrunner.ports.model import is_window_elapsed
 from workrunner_adapters import direct_model as DM, wrapper_api as WA
@@ -151,7 +151,7 @@ class Clock:
 
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    from jobs import llm  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import llm  # pyright: ignore[reportMissingImports] - the task runner
 
     c = Clock()
     fake_time = SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})

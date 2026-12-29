@@ -88,12 +88,12 @@ class Vendor:
 
 @pytest.fixture
 def seat(monkeypatch: pytest.MonkeyPatch) -> tuple[seat_calls.RealSeat, Vendor, list[str]]:
-    readback = types.ModuleType("jobs.proof.readback")
+    readback = types.ModuleType("tasks.proof.readback")
     readback.READBACK_TRIES, readback.READBACK_PAUSE_SECONDS = 3, 0  # type: ignore[attr-defined]
-    import jobs.proof
+    import tasks.proof
 
-    monkeypatch.setitem(sys.modules, "jobs.proof.readback", readback)
-    monkeypatch.setattr(jobs.proof, "readback", readback, raising=False)
+    monkeypatch.setitem(sys.modules, "tasks.proof.readback", readback)
+    monkeypatch.setattr(tasks.proof, "readback", readback, raising=False)
     lines: list[str] = []
     s = seat_calls.RealSeat("hermes-example", REPO, log=lines.append)
     v = Vendor()

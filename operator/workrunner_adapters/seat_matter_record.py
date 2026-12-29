@@ -2,9 +2,9 @@
 
 One read-only seat op, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like every
 read: ``matter_record`` ``{matter_id}``. It runs as root in the jobs venv on the seat, from the daemon's
-environment exactly as the demand lane's own ``inputs`` read does (jobs/demand/workspace_job.py), and answers:
+environment exactly as the demand lane's own ``inputs`` read does (tasks/demand/workspace_task.py), and answers:
 
-- ``record``: the matter record as every lane reads it (jobs/demand/facts.py ``read``: the matter number, the
+- ``record``: the matter record as every lane reads it (tasks/demand/facts.py ``read``: the matter number, the
   clients' names and email addresses, the insurer, the date of loss, the responsible attorney, defense counsel,
   and the claim number where the record carries one), each field null when the record does not give it;
 - ``privilege``: the firm's own authored privilege settings (``demand-firm.yaml`` ``privilege``: its email
@@ -29,10 +29,10 @@ FIELDS = ("matter_number", "client_name", "client_names", "client_emails", "insu
 
 RECORD_SCRIPT = """
 import json, sys
-from jobs import workspace_take as wt
-from jobs.demand import facts, firm as firm_mod, workspace_job as wj
-from jobs.seat import open_seat
-from jobs import seat_config
+from tasks import workspace_take as wt
+from tasks.demand import facts, firm as firm_mod, workspace_task as wj
+from tasks.seat import open_seat
+from tasks import seat_config
 matter_id = sys.argv[1]
 fields = sys.argv[2].split(",")
 wt.daemon_env(wj.BINDING)

@@ -108,7 +108,7 @@ def test_two_claims_check_refresh_and_check_again_under_one_lock(tmp_path: Path)
 
 def test_the_check_sees_the_venv_as_a_steps_child_does(tmp_path: Path) -> None:
     """A step's child gets PYTHONPATH the operator tree alone (workrunner/core/executor.py CHILD_ENV), so the
-    jobs runner it reads is the venv's install: the check is run the same way, never with the checkout's
+    task runner it reads is the venv's install: the check is run the same way, never with the checkout's
     runners/jobs on the path, which would hide a stale installed copy of it."""
     seen = tmp_path / "seen"
     python = f'case "$*" in *--check-kind*) echo "$PYTHONPATH" > {seen}; exit 0 ;; esac'
@@ -198,7 +198,7 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     (op / "workrunner_adapters").mkdir(parents=True)
     (op / "workrunner_adapters" / "__init__.py").write_text("")
     shutil.copy2(lane_python.__file__, op / "workrunner_adapters" / "lane_python.py")
-    ours = {"jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
+    ours = {"tasks": "runners/tasks", "jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
     (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["workrunner_adapters"]\n')

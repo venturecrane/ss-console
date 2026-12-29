@@ -104,7 +104,7 @@ def test_a_seat_failure_is_a_code_with_its_cause_and_never_a_client_file_name(tm
     class SeatError(RuntimeError):
         pass
 
-    SeatError.__module__ = "jobs.seat"
+    SeatError.__module__ = "tasks.seat"
     code = seat_calls.error_code(SeatError("seat call list returned no payload: Medical Records of J.pdf"))
     assert code == "seat_error:seat_call_list_returned_no_payload" and seat_calls.transient(SeatError("x"))
     assert not seat_calls.transient(ValueError("bad json"))

@@ -134,8 +134,8 @@ class UploadOps:
     def _read_back(
         self, matter_id: str, folder_id: str, name: str, sha: str, size: int, tries: int = 0
     ) -> dict[str, Any]:
-        from jobs import filing  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks import filing  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
+        from tasks.proof import readback  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         scratch = self.scratch
         scratch.mkdir(parents=True, exist_ok=True)
@@ -193,10 +193,10 @@ class UploadOps:
 
     def _version_landed(self, matter_id: str, file_id: str, sha: str) -> bool:
         """Whether the file by id reads back at our bytes, with the same tries and pause a new file's
-        read-back takes (``op_file``, jobs/proof/readback.py): the practice system materializes a new
+        read-back takes (``op_file``, tasks/proof/readback.py): the practice system materializes a new
         version some time after the upload, and one read at once found the old bytes (2026-12-06, the
         version there minutes later). Never a second upload: a read-back that never matches opens help."""
-        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks.proof import readback  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         for attempt in range(readback.READBACK_TRIES):
             if attempt:
@@ -303,7 +303,7 @@ class UploadOps:
 
     def _current(self, matter_id: str, file_id: str) -> str | None:
         """The file's bytes' sha256 by id, read with the read-back's own tries and pause; None if none read."""
-        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks.proof import readback  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         for attempt in range(readback.READBACK_TRIES):
             if attempt:

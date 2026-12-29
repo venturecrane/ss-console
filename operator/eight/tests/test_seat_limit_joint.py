@@ -10,8 +10,8 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from jobs.seat import SeatError
-from jobs.workspace_seat import SeatPaused, WorkspaceSeat
+from tasks.seat import SeatError
+from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
 from eight.plumbing import PAUSED
 from eight.plumbing import seat as real
@@ -122,7 +122,7 @@ def test_reads_go_on_where_the_limit_refuses(here: Here) -> None:
 def test_the_seats_own_command_says_the_word_in_the_row_and_refuses_the_stage_and_the_reply(
     far: Far, seat: real.RealSeat, tmp_path: Path, text: str, code: str
 ) -> None:
-    """The real ``jobs.handover_seat`` over the wire: the row is a good answer that carries the word, so the workspace
+    """The real ``tasks.handover_seat`` over the wire: the row is a good answer that carries the word, so the workspace
     holds before it pays an agent."""
     (tmp_path / "customer.yaml").write_text(text)
     row = seat.call("handover_row", owed_id=ROW)

@@ -458,7 +458,7 @@ def _link(source: Path, target: Path) -> None:
 
 
 def _pdf_head() -> Any:
-    """The one rule for a PDF by its bytes: the jobs runner's ``jobs/matter/pdf_head.py``, read by its path."""
+    """The one rule for a PDF by its bytes: the task runner's ``tasks/matter/pdf_head.py``, read by its path."""
     from workrunner_adapters.exhibit_check import jobs_module
 
     return jobs_module("matter/pdf_head.py")
@@ -614,9 +614,9 @@ class _Layout:
             self.unread_file(name, file_id, WORD_NOT_READ)
             return
         try:
-            # The jobs runner's own Word reader (jobs/matter/word.py, the chronology lanes' form), in the jobs
+            # The task runner's own Word reader (tasks/matter/word.py, the chronology lanes' form), in the jobs
             # venv the driver runs in: one reader of a Word file for every lane.
-            from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner
+            from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
 
             text = record_docx_text(path)
         except ImportError:

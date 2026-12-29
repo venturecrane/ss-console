@@ -100,7 +100,7 @@ def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch)
             monkeypatch.setenv(k, env[k])
         monkeypatch.setattr(seat_mod, "open_seat", lambda _slug: tenant)
         monkeypatch.setattr(paid_session, "env_client", lambda: model)
-        assert argv[1:4] == ["-m", "jobs", "litigate"]
+        assert argv[1:4] == ["-m", "tasks", "litigate"]
         out = io.StringIO()
         with redirect_stdout(out):
             code = tasks_main.main(argv[3:])
@@ -508,4 +508,4 @@ def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path
     assert all(r.get("ok") for r in results), results
     verbs = [a[a.index(sl.LITIGATION.module) + 1] for a in argvs[:-1]]
     assert verbs == ["take", "progress", "release", "end", "inputs", "allowance", "deliver", "state"]
-    assert "jobs.litigation.workspace_job textcache seed --by workrunner" in argvs[-1][-1]
+    assert "tasks.litigation.workspace_task textcache seed --by workrunner" in argvs[-1][-1]

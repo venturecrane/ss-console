@@ -109,7 +109,7 @@ def test_filings_own_check_draws_nothing(tmp_path: Path, monkeypatch) -> None:
 def test_a_converter_that_hangs_holds_every_file_together_to_one_limit(tmp_path: Path, monkeypatch) -> None:
     """Three files and their examples, through the real converter's own cut-off. FALSIFIER: a limit for each file."""
     pytest.importorskip("pymupdf")
-    page_limits = pytest.importorskip("jobs.drafting.page_limits")
+    page_limits = pytest.importorskip("tasks.drafting.page_limits")
     hung = tmp_path / "soffice"
     hung.write_text("#!/bin/sh\nsleep 30 &\nwait\n")
     hung.chmod(0o755)
