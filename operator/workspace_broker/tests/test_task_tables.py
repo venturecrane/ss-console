@@ -6,6 +6,7 @@ import datetime as dt
 import importlib.util
 import re
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -120,7 +121,8 @@ def test_a_seat_with_no_task_tables_boots(tmp_path, capsys) -> None:
     assert "none renamed" in capsys.readouterr().out
 
 
-def test_the_daily_list_of_requests_reads_the_same_rows_after_a_rename(db, capsys) -> None:
+def test_the_daily_list_of_requests_reads_the_same_rows_after_a_rename(db, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)  # the laptop folder is copied whole by its installer
     source = Path(task_tables.__file__).parents[1] / "ops-machine" / "laptop" / "requests_digest.py"
     spec = importlib.util.spec_from_file_location("requests_digest", source)
     digest = importlib.util.module_from_spec(spec)

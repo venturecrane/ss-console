@@ -5,7 +5,7 @@
 # runs (ADR 0100) and builds only their tree: the chronology runner's firm config
 # and controls, the runner's run dir and bind mount, each authored lane's dirs.
 # Exports SMD_AUTHORED_LANES and lane_on for the entrypoint and the lane files.
-# Reads CONFIG_DIR, LIVE_CUSTOMER_YAML, JOBS_DATA_DIR, CUSTOMER_SLUG,
+# Reads AUDIT_BIND_DB, CONFIG_DIR, LIVE_CUSTOMER_YAML, JOBS_DATA_DIR, CUSTOMER_SLUG,
 # R2_* and _seed_endpoint from the entrypoint.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # _seed_endpoint, CUSTOMER_SLUG and the R2_* names are set by entrypoint.sh, which sources this file
@@ -15,6 +15,14 @@
 # entrypoint.sh, so this file reads it on every path that reaches it.
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
+
+# The task tables take the names this release's code uses, once, before the
+# broker starts (workspace_broker/task_tables.py): a release that renamed them
+# is undone by booting the one before it. A failure stops the boot.
+setpriv --reuid=workspace-broker --regid=workspace-broker --init-groups --no-new-privs \
+  /usr/bin/env -i PATH="/usr/bin:/bin" PYTHONPATH="${SMD_LAYOUT_BROKER_ROOT}" \
+  "${SMD_LAYOUT_BROKER_PYTHON}" -m workspace_broker.task_tables "${AUDIT_BIND_DB}" \
+  || { log "FATAL: the task tables could not be settled"; exit 1; }
 
 # ADR 0100: what this seat authors decides what boots. A job lane is authored when a
 # persona enables its skill (shared/capabilities.py: the one predicate the gateway,
