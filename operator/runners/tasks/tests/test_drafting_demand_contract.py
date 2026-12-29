@@ -14,10 +14,9 @@ from __future__ import annotations
 import inspect
 
 
-from tasks.demand import summarize, transcribe
+from tasks.demand import transcribe
 
 
-def test_transcribe_and_summarize_take_a_doorway_shaped_object():
-    # drafting passes its Doorway; the demand stages call .call(stage, model=, ...)
+def test_transcribe_takes_a_doorway_shaped_object():
+    # drafting passes its Doorway; the demand stage calls .call(stage, model=, ...)
     assert "doorway" in inspect.signature(transcribe.run).parameters
-    assert "doorway" in inspect.signature(summarize.Summarizer).parameters
