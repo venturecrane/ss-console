@@ -203,7 +203,8 @@ def test_the_agents_settings_leave_out_every_page_written_for_smds_own_sessions(
 
 def test_an_agents_tool_environment_drops_the_seat_token_and_row_tools_reads_it_itself(tmp_path: Path) -> None:
     """FALSIFIER: drop the OPS_LEAD line from ops-tool-env and an agent's Bash command holds the seat token."""
-    from workrunner_adapters import row_tools
+    from tasks.seat_env import SEAT_TOKEN as name
+    from tasks.seat_env import seat_token
 
     secrets = tmp_path / ".ops-secrets"
     secrets.write_text("export FLY_API_TOKEN=FlyV1\\ fm2_invented,more\nexport OPS_SEAT_APP=hermes-x\n")
@@ -213,10 +214,9 @@ def test_an_agents_tool_environment_drops_the_seat_token_and_row_tools_reads_it_
             ["/bin/bash", "-c", probe], env={"HOME": str(tmp_path), "OPS_LEAD": agent}, capture_output=True, text=True
         )
         assert got.stdout == want
-    name = row_tools.SEAT_TOKEN
     saved = os.environ.pop(name, None)
     try:
-        row_tools.seat_token(secrets)
+        seat_token(secrets)
         assert os.environ.get(name) == "FlyV1 fm2_invented,more"
     finally:
         os.environ.pop(name, None)
