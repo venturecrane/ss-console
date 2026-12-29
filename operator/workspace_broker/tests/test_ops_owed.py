@@ -21,7 +21,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import note_ledger, ops_owed, smd_owed
+from workspace_broker import ops_owed, smd_owed
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.establishment import RULE_TTL_SECONDS, EstablishmentStore
 from workspace_broker.medchron_ledger import CREATE_SQL as MEDCHRON_SQL
@@ -174,20 +174,6 @@ def test_a_note_in_reply_to_the_asking_email_closes_it_with_no_letter(tmp_path):
     assert "note" in (row["outcome_reason"] or "")
     assert broker.establishment.pending.unreported_outcomes_for(None) == []
     assert _owed(broker) == []
-
-
-def test_the_stuck_word_answers_nothing(tmp_path):
-    """A late request's "it is with SMD" goes out as a note to the same email; the decision
-    is still SMD's to make. FALSIFIER: count every note and the ask closes unanswered."""
-    broker = _broker(tmp_path)
-    pid = _ask(broker)
-    _note(broker, ASK_GRAPH_ID, time.time() + 5, by=note_ledger.RECORDED_BY_STUCK_WORD)
-    broker.establishment.sweep()
-    assert _row(broker, pid)["smd_closed_at"] is None and len(_owed(broker)) == 1
-
-    _note(broker, ASK_GRAPH_ID, time.time() + 6, note_id="01NOTEJOB0000000000000002")
-    broker.establishment.sweep()
-    assert _row(broker, pid)["smd_closed_at"] is not None
 
 
 def test_an_already_open_request_is_closed_at_its_next_check(tmp_path):

@@ -12,8 +12,7 @@ where a request has more than one task, each file gives its ``task``. The last l
 Only a request given back (``person:<why>``) and not open here again, under the lock every run of it takes. A result
 is saved as the check passed it, byte for byte, or not at all; the check makes its paid read. With no result, a save
 that was begun is gone on with as it was planned and nothing is checked: one the system itself began never was, and is
-said so. The word that the request is still being worked on (stuck_word.py), sent after the conversation was read, stops
-nothing. A person's own hold on the request stops the system's runs; it is set aside here for this command alone.
+said so. A person's own hold on the request stops the system's runs; it is set aside here for this command alone.
 """
 
 from __future__ import annotations
@@ -28,12 +27,12 @@ from pathlib import Path
 from typing import Any
 
 from eight import save as saves
-from eight.finish import ANSWERED, FOR_SMD, Route
-from eight.plumbing import Row, Seat, ops, thread
+from eight.finish import FOR_SMD, Route
+from eight.plumbing import Row, Seat, thread
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 from workrunner_adapters import hand_closed, handover_from_worker, handover_finish, library_choice
-from workrunner_adapters import result_bar, result_check, stuck_word
+from workrunner_adapters import result_bar, result_check
 from workrunner_adapters.seat_home import keep_as_delivered
 
 OPEN, NOT_GIVEN_BACK, WORKING = "still_open_here", "not_given_back", "being_worked_on"
@@ -52,25 +51,6 @@ NOT_LOOKED = (
 
 class Hand(Route):
     """The system's finish, for a person: it saves nothing but the very bytes code's check passed."""
-
-    def _nothing_new(self, row: Row) -> None:
-        try:
-            return super()._nothing_new(row)
-        except saves.Stop as stop:
-            if stop.code != ANSWERED or not self._took_our_word(row):
-                raise
-        super()._nothing_new(row)
-
-    def _took_our_word(self, row: Row) -> bool:
-        """Our own word that the request is still being worked on, sent since the conversation was read, noted as read."""
-        at = self.rec.home / thread.AFTER_CLAIM
-        read = json.loads(at.read_text(encoding="utf-8"))
-        got = ops.answer_thread(self.seat, request_ref=row.request_ref, since=read["read_to"])
-        known = read.get("sent") or []
-        new = [m for m in got.get("sent") or [] if m not in known and stuck_word.ours(str(m.get("text") or ""))]
-        if new:
-            thread.whole(at, json.dumps({**read, "sent": [*known, *new]}, indent=1))
-        return bool(new)
 
     def _readied(self, row: Row) -> dict[str, Any]:
         plan = super()._readied(row)
