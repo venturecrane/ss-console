@@ -18,6 +18,7 @@ job does not hold.
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 from . import book, courtdates, respdue
@@ -90,14 +91,14 @@ def _due(v: Any, sourced: bool, ours: bool = True) -> tuple[str, str]:
     on = basis.get("served")
     if v.get("tag") == FIRM_ENTRY or not on or _worked_out(on, basis.get("method"), ours) != v["date"]:
         return held(v, sourced), ""  # not the date served's own proposal: its paper (Discovery Details) says so
-    said = "; ".join(x for x in (f"from served {on}", book._src(v)) if x)
+    other = respdue.other_reading(dt.date.fromisoformat(str(on)), basis.get("method"), ours)
+    or_else = f"or {other} if the 2 court days for electronic service {'still' if ours else 'no longer'} count"
+    said = "; ".join(x for x in (f"from served {on}", or_else if other else "", book._src(v)) if x)
     return f"{v['date']} ({said})", str(basis.get("rule") or "")
 
 
 def _worked_out(on: str, method: Any, ours: bool) -> str:
     """The due date the served date works out to (``respdue.due_from_service``)."""
-    import datetime as dt
-
     try:
         due = respdue.due_from_service(dt.date.fromisoformat(str(on)), method, ours=ours)[0]
     except ValueError:

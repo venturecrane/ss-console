@@ -133,8 +133,12 @@ def _due(
     proposal = computed.isoformat() if computed else None
     basis = {"served": on, "method": method, "rule": rule}
     screen = dd.to_iso((row or {}).get("due"))
+    who = dd_owner.owner(row or {})
+    if screen and ours and on and who == dd_owner.OPERATOR:
+        # SMD's own entry, worked out before the electronic-service days ended: the earlier date replaces it.
+        other = rd.other_reading(dt.date.fromisoformat(on), method, ours)
+        screen = None if other and screen == other.isoformat() else screen
     if screen:
-        who = dd_owner.owner(row or {})
         tag = rd.TAG_COMPUTED if who == dd_owner.OPERATOR else dd.SCREEN
         # The screen's date names the date served only when it is the one worked out from it.
         if screen != proposal:

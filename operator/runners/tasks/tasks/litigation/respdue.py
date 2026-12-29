@@ -159,7 +159,7 @@ def due_from_service(
     the firm's side answers it. Where the two electronic-service days may or
     may not still count (served before ``ESERVICE_DAYS_END``, ending on or
     after it), the firm's own response is due on the earlier date and the
-    other side is late only after the later one; the rule says so."""
+    other side is late only after the later one (``other_reading``: the date not given)."""
     if method is None:
         due = courtdays.roll_forward(served + dt.timedelta(days=RESPONSE_DAYS))
         return (
@@ -176,14 +176,23 @@ def due_from_service(
         ended = f"the 2 court days for electronic service end {ESERVICE_DAYS_END} (AB 540, Stats. 2026, ch. 263)"
         if served >= ESERVICE_DAYS_END:
             return without, f"served by {method}: {RESPONSE_DAYS} days; {ended} ({courtdays.ROLL_RULE})"
-        which, day, other = ("earlier", without, due) if ours else ("later", due, without)
-        return day, (
-            f"served by {method}: {RESPONSE_DAYS} days, the {which} of two dates; {ended}, and whether they still "
-            f"count for papers served before then is to be confirmed; with the other reading, {other} ({courtdays.ROLL_RULE})"
+        whose = "the side served answers by the earlier date" if ours else "a response is late after the later date"
+        return without if ours else due, (
+            f"served by {method} before {ESERVICE_DAYS_END}: {RESPONSE_DAYS} days, {whose}; {ended}, and whether they "
+            f"still count for papers served before then is to be confirmed ({courtdays.ROLL_RULE})"
         )
     extra = f" + {cal} days" if cal else (f" + {court} court days" if court else "")
     where = f" {place}" if method == "mail" and place != PLACE_CA else ""
     return due, f"served by {method}{where}: {RESPONSE_DAYS} days{extra} ({rule}; {courtdays.ROLL_RULE})"
+
+
+def other_reading(served: dt.date, method: str | None, ours: bool) -> dt.date | None:
+    """The second arguable due date of a set whose electronic-service days may or may not still count; None
+    for every set with one date."""
+    if method != "electronic" or served >= ESERVICE_DAYS_END:
+        return None
+    mine, theirs = (due_from_service(served, method, ours=x)[0] for x in (ours, not ours))
+    return theirs if theirs != mine else None
 
 
 def kind_of(set_name: str) -> str | None:

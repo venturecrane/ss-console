@@ -156,10 +156,13 @@ def test_the_two_days_for_electronic_service_end_with_the_law():
     assert was[0] == on("2026-12-22") and "2 court days" in was[1] and "AB 540" not in was[1]
     for ours, day, other in ((True, "2027-01-20", "2027-01-22"), (False, "2027-01-22", "2027-01-20")):
         due, rule = respdue.due_from_service(on("2026-12-21"), "electronic", ours=ours)
-        assert due == on(day) and other in rule and "AB 540" in rule and "to be confirmed" in rule
+        assert due == on(day) and "AB 540" in rule and "to be confirmed" in rule
+        assert respdue.other_reading(on("2026-12-21"), "electronic", ours) == on(other)
     for ours in (True, False):  # served under the new law: one date, whoever answers
         due, rule = respdue.due_from_service(on("2027-01-04"), "electronic", ours=ours)
         assert due == on("2027-02-03") and "AB 540" in rule and "to be confirmed" not in rule
+        assert respdue.other_reading(on("2027-01-04"), "electronic", ours) is None
+    assert respdue.other_reading(on("2026-11-20"), "electronic", True) is None
     # The ways of serving the law did not change keep their days, across the same new year.
     assert respdue.due_from_service(on("2026-12-21"), "overnight")[0] == on("2027-01-22")
     assert respdue.due_from_service(on("2026-12-21"), "mail")[0] == on("2027-01-25")
@@ -174,7 +177,23 @@ def test_the_list_shows_each_side_its_own_date_across_the_change():
     assert {r["direction"]: r["due"]["date"] for r in got["rows"]} == {
         "received": "2027-01-20", "propounded": "2027-01-22"}  # fmt: skip
     rows, rules = upcomingpage.disc_rows({"discovery": got})
-    assert all("from served 2026-12-21" in r[4] for r in rows) and len(rules) == 2
+    due = {r[0]: r[4] for r in rows}
+    assert due["Received"].startswith("2027-01-20 (from served 2026-12-21; or 2027-01-22 if the 2 court days")
+    assert due["Propounded"].startswith("2027-01-22 (from served 2026-12-21; or 2027-01-20 if the 2 court days")
+    assert "still count" in due["Received"] and "no longer count" in due["Propounded"] and len(rules) == 2
+
+
+def test_only_smds_own_entry_from_the_old_count_gives_way_to_the_earlier_date():
+    pos = "PROOF OF ELECTRONIC SERVICE I caused the document to be served by electronic service."
+    m = _m(discovery_served_on_client=[_received("Form Interrogatories Set One.pdf", "2026-12-21")])
+    row = {"tab": "Interrogatories", "description": "Set One", "party": "Delta Example", "due": "01/22/2027"}
+    for notes, due, want in (
+        ("Due (computed)", "01/22/2027", "2027-01-20"),  # ours, from the count that kept the two days
+        ("", "01/22/2027", "2027-01-22"),  # the firm's own entry stands
+        ("Due (computed)", "02/05/2027", "2027-02-05"),  # ours for another reason, an extension: it stands
+    ):
+        got = discsets.discovery(m, [{**row, "due": due, "notes": notes}], [], lambda *_: pos)["rows"][0]
+        assert got["due"]["date"] == want, (notes, due)
 
 
 # ---- depositions --------------------------------------------------------------------------------
