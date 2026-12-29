@@ -8,7 +8,7 @@ import io
 import re
 import zipfile
 
-from records_contract import file_marks
+from records_contract import file_marks, hidden
 
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 #: A word processor may write a number's hyphens as any of these, and it still reads as the number.
@@ -38,8 +38,10 @@ def _words(data: bytes) -> str | None:
     return html.unescape("\n".join(_TAG.sub("", _HYPHEN_TAG.sub("-", _BREAK.sub("\n", part))) for part in parts))
 
 
-def clean(name: str, data: bytes) -> tuple[bytes, list[str]]:
-    """The bytes to save, hidden data out of an Office file, and the codes (:data:`SAY`) that stop them being saved."""
+def clean(name: str, data: bytes, new: bool) -> tuple[bytes, list[str]]:
+    """The bytes to save and the codes (:data:`SAY`) that stop them being saved. Our own marks go from any Office file;
+    a ``new`` one loses all it hides, since that came with the paper it was started from."""
+    data = hidden.emptied(data) if new else data
     if not file_marks.is_office(name):
         return data, []
     if (words := _words(data)) is None:
