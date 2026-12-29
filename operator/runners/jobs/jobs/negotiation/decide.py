@@ -27,7 +27,7 @@ by, and one rule holds them:
     * for our own figure, that it was SENT: the event is the sending. The reads name the email that carries
       it (its header may not show another sender, or only the firm receiving it) or quote the page of
       service, fax or delivery that prints one date, and the row's date is the day it was sent, not the
-      day the letter prints.
+      day the letter prints. A letter the document may show was sent before that email is not entered by it.
 
     AN EVENT IS STOPPED on two reads that agree on the one answer that stops it (``STOPS``): an unsent
     draft, a demand of ours that nothing shows was sent (2026-12-28: 15 of 26 documents held in two weeks
@@ -35,8 +35,8 @@ by, and one rule holds them:
     message between other people (the firm's letter to a lienholder reciting an offer), an event about
     another matter, one no read can tie to this matter, an acceptance that is refused or conditional, one
     said to state no figure beside an attachment no one can read, an email and its enclosed letter the reads
-    made two events of (``_enclosed``), unless they are plainly one (``_joined``): a row from either could
-    leave out what the other states.
+    made two events of (``_enclosed``; the hold names both): a row from either could leave out what the other
+    states, and code cannot tell one event told twice from two.
     Stopping writes nothing, so it needs no more than that.
 
     Anything else is unsettled: read again on the next runs, never entered (``enter_outcomes``).
@@ -105,6 +105,10 @@ class Firm:
         own = tuple(d.lower() for d in self.domains if d)
         return bool(found) and all(d in own or d.endswith(tuple(f".{o}" for o in own)) for d in found)
 
+    def other(self, raw: str) -> bool:
+        """``raw`` shows a mail address of someone else's. A name alone shows no one's."""
+        return bool(msgs.domains(raw)) and not self.only(raw)
+
 
 @dataclass(frozen=True)
 class Doc:
@@ -134,6 +138,8 @@ class Checked:
     agrees: tuple[Any, ...] | None = None
     stop: str = ""
     why: str = ""
+    #: The making message's own date as this read gives it (``_own_date``).
+    own: str | None = None
 
 
 @dataclass
@@ -217,12 +223,14 @@ def quoted_date(words: str) -> str | None:
     return next(iter(found)) if len(found) == 1 else None if found else msgs.parse_date(words)
 
 
-def _own_date(n: Named, doc: Doc, ms: list[msgs.Message]) -> tuple[str | None, str]:
-    """(the making message's own date, "") from the words the read quotes for it, or (None, why not). A letter
-    said to print none has the date of the email that encloses it."""
+def _own_date(n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> tuple[str | None, str]:
+    """(the making message's own date, "") from the words the read quotes for it, or (None, why not). The other
+    side's letter said to print none has the date of the email that encloses it, when that email's header shows
+    an address that is not the firm's: the firm's own email passes a letter on, on a later day."""
     m = ms[n.message] if 0 <= n.message < len(ms) else msgs.Message(n.message, "", "", "", None, "")
     if not n.dated.strip():
-        if m.form == msgs.ATTACHMENT and ms[0].form == msgs.EMAIL and ms[0].sent:
+        enclosed = m.form == msgs.ATTACHMENT and ms[0].form == msgs.EMAIL and _side(n) == "theirs"
+        if enclosed and ms[0].sent and firm.other(ms[0].sender):
             return ms[0].sent, ""
         return None, "the read quotes no date of the message's own"
     date = quoted_date(n.dated) if _printed(n.dated, doc, m) else None
@@ -251,9 +259,14 @@ def _side(n: Named) -> str:
     return "theirs" if n.sender.value == nm.PAYING and n.to.value in (nm.FIRM, nm.CLIENT) else ""
 
 
-def _sending(n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> tuple[str | None, str]:
+def _sending(
+    n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm, own: tuple[str | None, str]
+) -> tuple[str | None, str]:
     """(the date our figure was sent, "") from the message or page a read says shows it, or (None, why not).
-    A header with names and no address (an Exchange sender, a printed chain) contradicts nothing."""
+    ``own``: the letter's own date (``_own_date``). A header with names and no address (an Exchange sender, a
+    printed chain) contradicts nothing. A letter may have gone out with any earlier email of the document dated
+    from the letter's day on (any earlier one, when the letter's day is not known) that is not shown to be
+    another sender's: the later email may only send it again, so its day is not taken."""
     at = n.sent_in if n.sent.value == nm.EMAILED else n.message
     if at is None or not 0 <= at < len(ms):
         return None, "the read names no email that sent the firm's figure"
@@ -263,15 +276,15 @@ def _sending(n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> tuple[st
         if _dates(n.sent.words):
             date = quoted_date(n.sent.words)
             return date, "" if date else "the words the read rests the sending on print more than one date"
-        return _own_date(n, doc, ms)
+        return own
     m = ms[at]
     if m.is_letter:
         return None, "the read names no email that sent the firm's figure"
-    if (msgs.domains(m.sender) and not firm.only(m.sender)) or firm.only(m.to) or not m.to.strip():
+    if firm.other(m.sender) or firm.only(m.to) or not m.to.strip():
         return None, "the email's own header does not show the firm sending it outside the firm"
-    day = _own_date(n, doc, ms)[0] if n.message != at else None
-    if day and m.sent and day < m.sent and any(x.sent == day and firm.only(x.sender) and not x.is_letter for x in ms):
-        return None, "the document holds an earlier email of the firm's on the letter's own day"
+    first = [x for x in ms if x.sent and not x.is_letter and not firm.other(x.sender)] if n.message != at else []
+    if any((own[0] or "") <= str(x.sent) < (m.sent or "") for x in first):
+        return None, "the document holds an earlier email that may have sent the letter first"
     return m.sent, ""
 
 
@@ -319,9 +332,10 @@ def check(r: int, n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> Che
     """Read ``r``'s naming held to the document (the module docstring's list)."""
     accepts = n.kind == ACCEPTANCE
     cls, cents = ACCEPTANCE if accepts else "figure", _cents(n)
+    own = _own_date(n, doc, ms, firm)
 
     def no(why: str) -> Checked:
-        return Checked(r, n, cls, cents, why=why)
+        return Checked(r, n, cls, cents, why=why, own=own[0])
 
     if not 0 <= n.message < len(ms):
         return no("the read named no message the document holds")
@@ -336,7 +350,7 @@ def check(r: int, n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> Che
     side = _side(n)
     stop = _stop(n, side)
     if stop:
-        return Checked(r, n, cls, cents, stop=stop)
+        return Checked(r, n, cls, cents, stop=stop, own=own[0])
     if n.kind in (OUR_KINDS if side == "theirs" else THEIR_KINDS):
         return no("the read's kind is not a figure of the side that made it")
     wrong = _amount_wrong(n, cents, doc, ms)
@@ -345,12 +359,12 @@ def check(r: int, n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> Che
     if not accepts:
         cents = cents if n.figure == nm.STATED else None
         if n.figure != nm.STATED and (doc.unread or any(x.unread for x in ms)):
-            return Checked(r, n, cls, cents, stop="unread_attachment")
-    date, why = _sending(n, doc, ms, firm) if side == "ours" else _own_date(n, doc, ms)
+            return Checked(r, n, cls, cents, stop="unread_attachment", own=own[0])
+    date, why = _sending(n, doc, ms, firm, own) if side == "ours" else own
     if why or not date:
         return no(why or "the message shows no date of its own")
     agrees = (side, date, _kind(n, side), "" if accepts else n.figure)
-    return Checked(r, n, cls, cents, agrees=agrees)
+    return Checked(r, n, cls, cents, agrees=agrees, own=own[0])
 
 
 # ---- what the three reads settle ------------------------------------------------------
@@ -391,7 +405,7 @@ def _told(cs: Sequence[Checked], doc: Doc, ms: list[msgs.Message], settled: bool
     ours = kind in OUR_KINDS or (kind in EITHER and n.sender.value == nm.FIRM)
     return Outcome(
         "", doc.file_id, n.message, side="ours" if ours else "theirs", kind=kind, cents=c.cents,
-        date=m.sent or _voted(cs, lambda x: _own_date(x.named, doc, ms)[0]), party=_party(cs, doc, m),
+        date=m.sent or _voted(cs, lambda x: x.own), party=_party(cs, doc, m),
         figure=n.figure, votes=_reads(cs), settled=settled,
     )  # fmt: skip
 
@@ -403,7 +417,7 @@ def _entered(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> Judged:
     if o.kind == ACCEPTANCE:
         o.answers_date = _voted(cs, lambda c: _answers(c, doc, m))
     elif o.side == "ours":
-        printed = _voted(cs, lambda c: _own_date(c.named, doc, ms)[0] if c.named.dated.strip() else None)
+        printed = _voted(cs, lambda c: c.own)
         o.letter_date = printed if printed != o.date else None
     return Judged(o, enter=True, several=len(sentence_cents(n.sentence) | sentence_cents(n.amount_words)) > 1)
 
@@ -473,41 +487,31 @@ def _message(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> list[Judged
     return out + [_unsettled(g, doc, ms) for g in _groups(_left(cs, enter, stops), _event)]
 
 
-def _joined(read: Sequence[Named], doc: Doc, ms: list[msgs.Message]) -> list[Named]:
-    """One read's events, an email and the letter it encloses made one when the read names each once for a side,
-    the email states no amount of its own (or the letter's), and the letter bears the email's own day: the
-    letter's terms, sent by THAT email. A later email that carries the letter again is a reminder, whatever the
-    read says of the letter's sending: the first day is the demand's. Any other pair is left to ``_enclosed``."""
-    out = list(read)
-    for side in ("ours", "theirs"):
-        own = [n for n in out if _side(n) == side and n.about.value == nm.THIS and 0 <= n.message < len(ms)]
-        mails = [n for n in own if not ms[n.message].is_letter]
-        letters = [n for n in own if ms[n.message].form == msgs.ATTACHMENT]
-        if len(mails) != 1 or len(letters) != 1 or mails[0].draft or letters[0].draft:
-            continue
-        mail, letter = mails[0], letters[0]
-        alike = (mail.kind == ACCEPTANCE) == (letter.kind == ACCEPTANCE) and place.same_party(mail.by, letter.by)
-        whole = letter.amount is not None and mail.amount in (None, letter.amount)
-        day = ms[mail.message].sent
-        if not (alike and whole and day and _own_date(letter, doc, ms)[0] == day):
-            continue
-        if side == "ours" and (mail.sent.value != nm.EMAILED or mail.sent_in != mail.message):
-            continue
-        one = replace(letter, sent=mail.sent, sent_in=mail.sent_in)
-        out = [one if n is letter else n for n in out if n is not mail]
-    return out
-
-
 def _enclosed(cs: list[Checked], side: str, ms: list[msgs.Message]) -> list[Checked]:
     """The namings of an email two reads call ``side``'s event together with those of a letter it encloses that
-    any read calls ``side``'s too, the letter's first; [] when the reads name only one of the two. An email
-    further down the chain counts when it states no amount: one that states its own is its own event."""
+    any read calls ``side``'s too, the letter's first; [] when the reads name only one of the two. The email is
+    the top one, which carries the letter: one further down the chain is an event of its own."""
     own = [c for c in cs if _side(c.named) == side and c.named.about.value == nm.THIS and not c.named.draft]
     own = [c for c in own if 0 <= c.named.message < len(ms)]
-    chain = [c for c in own if not ms[c.named.message].is_letter]
-    mail = [c for c in chain if ms[c.named.message].form == msgs.EMAIL or c.cents is None]
+    mail = [c for c in own if ms[c.named.message].form == msgs.EMAIL]
     letters = [c for c in own if ms[c.named.message].form == msgs.ATTACHMENT]
     return sorted(letters, key=lambda c: c.cents is None) + mail if letters and _reads(mail) >= VOTES else []
+
+
+def _both(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> Judged:
+    """An email and its letter held for SMD (``_enclosed``), every event named in either said in the reason."""
+
+    def said(c: Checked) -> str:
+        n = c.named
+        refused = n.kind == ACCEPTANCE and not n.accepts
+        what = f"{'refused or conditional ' if refused else ''}{n.kind.replace('_', ' ')}"
+        limits = "the policy limits" if n.figure == nm.LIMITS else "no figure"
+        figure = checks.fmt_cents(c.cents) if c.cents is not None else limits
+        return f"{'letter' if ms[n.message].is_letter else 'email'}: {what}, {figure}"
+
+    j = _stopped([replace(c, stop=ENCLOSED) for c in cs], doc, ms)
+    j.outcome.reason += f" ({'; '.join(dict.fromkeys(map(said, cs)))})"
+    return j
 
 
 def judge(doc: Doc, reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged]:
@@ -517,12 +521,11 @@ def judge(doc: Doc, reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged
 
 def judge_messages(doc: Doc, ms: list[msgs.Message], reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged]:
     """``judge`` on the document's messages as already split."""
-    cs = [check(r, n, doc, ms, firm) for r, read in enumerate(reads) for n in _joined(read, doc, ms)]
+    cs = [check(r, n, doc, ms, firm) for r, read in enumerate(reads) for n in read]
     held = [g for side in ("ours", "theirs") if (g := _enclosed(cs, side, ms))]
     cs = [c for c in cs if not any(c is x for g in held for x in g)]
     by_message = sorted(_groups(cs, lambda c: c.named.message), key=lambda g: g[0].named.message)
-    one = [_stopped([replace(c, stop=ENCLOSED) for c in g], doc, ms) for g in held]
-    return one + [j for g in by_message for j in _message(g, doc, ms)]
+    return [_both(g, doc, ms) for g in held] + [j for g in by_message for j in _message(g, doc, ms)]
 
 
 # ---- onto a tab --------------------------------------------------------------------------

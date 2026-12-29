@@ -939,34 +939,41 @@ NINETY = "Ann, our client demands $90,000 to settle, letter attached."
 
 
 @pytest.mark.parametrize("unsent", [True, False])
-def test_an_email_and_its_same_day_letter_read_as_two_events_are_one_with_the_letters_figure(unsent: bool) -> None:
+def test_an_email_and_its_same_day_letter_read_as_two_events_are_held_and_read_as_one_enter_whole(unsent: bool) -> None:
     dc = made(sent_letter(LETTER).text.replace("Please see attached.", SENDS), "Demand.eml")
-    mail = n(0, SENDS, "demand", None)
     letter = n(1, DEMAND_LETTER, "demand", 100000, **(UNSENT if unsent else {"sent_in": 0}))
-    # A reply that carries the sending email further down, the letter still attached.
-    head = "From: Ann Adjuster <ann.adjuster@samplemutual.example>\nTo: Pat Lawyer <pat@firmlaw.example>\nDate: Fri, 04 Sep 2026 09:00:00 -0700\nSubject: RE: Claim EX-0001\n\nReceived.\n\n"
-    below = made(head + dc.text, "RE.eml")
-    for doc_, m, x in ((dc, mail, letter), (below, replace(mail, message=1, sent_in=1), replace(letter, message=2))):
-        if not unsent:
-            x = replace(x, sent_in=m.message)
-        for reads in (three(m, x), [[m, x], [x], []] if not unsent else [[m, x], [x, m], [m]]):
-            (o,) = [o for o in run(doc_, reads, tab()) if o.status == "enter"]
-            assert (o.fields["demand_amount"], o.date) == ("100000", "2026-09-01")
+    o = one(dc, three(n(0, SENDS, "demand"), letter), tab())
+    assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, place.TRIAGE)
+    assert "(letter: demand, $100,000.00; email: demand, the policy limits)" in o.reason
+    if not unsent:
+        assert one(dc, three(letter), tab()).fields["demand_amount"] == "100000"
 
 
-def test_a_letter_sent_again_with_a_reminder_keeps_the_day_it_was_first_sent() -> None:
-    first = sent_letter(LETTER).text.replace("Please see attached.", SENDS)
-    head = "From: Pat Lawyer <pat@firmlaw.example>\nTo: Ann Adjuster <ann.adjuster@samplemutual.example>\nDate: Fri, 23 Oct 2026 09:00:00 -0700\nSubject: RE: Claim EX-0001\n\nFollowing up, attached again.\n\n"
-    dc = made(head + first, "RE.eml")
-    mail = n(1, SENDS, "demand", None, sent_in=1)
-    again = n(2, DEMAND_LETTER, "demand", 100000, sent_in=0)  # the read says the reminder sent it
-    for reads in (three(mail, again), [[mail, again], [mail, again], [again]]):
-        (o,) = [o for o in run(dc, reads, tab()) if o.status == "enter"]
-        assert (o.date, o.fields["demand_amount"]) == ("2026-09-01", "100000")
-    # No read names the first sending, or one alone does: the later day is never entered, and SMD hears.
-    for reads in (three(again), [[mail, again], [again], [again]]):
-        out = run(dc, reads, tab())
-        assert out and all((o.status, o.channel) == ("surfaced", place.TRIAGE) for o in out)
+ON_TOP = "From: Pat Lawyer <pat@firmlaw.example>\nTo: Ann Adjuster <ann.adjuster@samplemutual.example>\nDate: Fri, 23 Oct 2026 09:00:00 -0700\nSubject: RE: Claim EX-0001\n\nFollowing up, attached again.\n\n"
+PAT = "Pat Lawyer <pat@firmlaw.example>"
+
+
+@pytest.mark.parametrize(
+    ("sender", "day", "letter", "status"),
+    [
+        (PAT, "Tue, 01 Sep 2026 09:00:00 -0700", LETTER, "surfaced"),
+        (PAT, "Wed, 02 Sep 2026 09:00:00 -0700", LETTER, "surfaced"),
+        ("Pat Lawyer", "Tue, 01 Sep 2026 09:00:00 -0700", LETTER, "surfaced"),  # a chain that shows names only
+        ("Pat Lawyer", "Thu, 22 Oct 2026 09:00:00 -0700", LETTER, "surfaced"),
+        (PAT, "Tue, 01 Sep 2026 09:00:00 -0700", LETTER.replace("September 1, 2026", ""), "surfaced"),  # no day known
+        (PAT, "Mon, 31 Aug 2026 09:00:00 -0700", LETTER, "enter"),  # before the letter was written
+        ("Ann Adjuster <ann@samplemutual.example>", "Wed, 02 Sep 2026 09:00:00 -0700", LETTER, "enter"),
+    ],
+)
+def test_a_letter_an_earlier_email_may_have_sent_is_never_dated_by_the_later_one(
+    sender: str, day: str, letter: str, status: str
+) -> None:
+    dc = made(ON_TOP + sent_letter(letter, day).text.replace(PAT, sender), "RE.eml")
+    dated_ = {} if "September 1" in letter else {"dated": "-"}
+    o = one(dc, three(n(2, DEMAND_LETTER, "demand", 100000, sent_in=0, **dated_)), tab())
+    assert (o.status, o.channel) == (status, place.TRIAGE if status == "surfaced" else "")
+    if status == "enter":
+        assert o.date == "2026-10-23"
 
 
 @pytest.mark.parametrize(
@@ -986,18 +993,54 @@ def test_an_email_and_a_letter_of_another_figure_or_day_enter_nothing_and_smd_he
 
 
 @pytest.mark.parametrize("kind", ["offer", "acceptance"])
-def test_the_other_sides_email_and_letter_are_one_event_only_when_nothing_differs(kind: str) -> None:
+def test_the_other_sides_email_and_letter_are_entered_only_when_read_as_one_event(kind: str) -> None:
     said = {"offer": "Sample Mutual offers $42,000 to settle.", "acceptance": f"{TAKES} {PAID}"}[kind]
     body = {"offer": "Pat, we offer $24,000 per the attached.", "acceptance": "Pat, we accept, see attached."}[kind]
     dc = made(f"{CARRIER_MAIL.format(body=body)}\n[ATTACHMENT] L.pdf\n" + LOGO.format(said=said), "RE.eml")
     mail = n(0, body, kind, 24000 if kind == "offer" else None)
     letter = n(1, said, kind, 42000 if kind == "offer" else 50000)
     o = one(dc, three(mail, letter), tab(DEMAND))
-    if kind == "offer":
-        assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, "triage")
-    else:
-        assert (o.status, o.fields["offer_amount"]) == ("enter", "50000")
+    assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, "triage")
     assert one(dc, three(letter), tab(DEMAND)).status == "enter"  # read as one event, it is entered whole
+
+
+PROPERTY = "Sample Mutual offers $5,000 for your client's property damage claim."
+
+
+@pytest.mark.parametrize(
+    ("body", "mail", "letter", "both"),
+    [
+        ("Pat, Sample Mutual tenders its bodily injury policy limits to your client.", ("policy_limits_tender", None, {}),
+         (PROPERTY, "offer", 5000), "letter: offer, $5,000.00; email: policy limits tender, the policy limits"),
+        ("Pat, we accept your demand provided every lien holder signs off first.", ("acceptance", None, {"accepts": False}),
+         (f"{TAKES} {PAID}", "acceptance", 50000),
+         "letter: acceptance, $50,000.00; email: refused or conditional acceptance, no figure"),
+        ("Pat, we offer to settle the wage claim, figure to follow.", ("offer", None, {"figure": nm.NO_FIGURE}),
+         (PROPERTY, "counter_offer", 5000), "letter: counter offer, $5,000.00; email: offer, no figure"),
+    ],
+    ids=["tender_and_property_offer", "condition_in_the_email", "two_claims"],
+)  # fmt: skip
+def test_two_events_in_an_email_and_its_letter_are_held_and_smd_sees_both(
+    body: str, mail: tuple[Any, ...], letter: tuple[Any, ...], both: str
+) -> None:
+    dc = made(f"{CARRIER_MAIL.format(body=body)}\n[ATTACHMENT] L.pdf\n" + LOGO.format(said=letter[0]), "RE.eml")
+    kind, amount, answers = mail
+    o = one(dc, three(n(0, body, kind, amount, **answers), n(1, *letter)), tab(DEMAND))
+    assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, place.TRIAGE) and f"({both})" in o.reason
+
+
+def test_an_older_tender_in_the_chain_and_a_new_letter_on_top_are_two_events() -> None:
+    old = "Pat, Sample Mutual tenders its policy limits to your client."
+    chain = f"\nFrom: Ann Adjuster <ann.adjuster@samplemutual.example>\nSent: Friday, October 2, 2026\nTo: Pat Lawyer <pat@firmlaw.example>\nSubject: Claim EX-0001\n\n{old}\n"
+    dc = made(
+        f"{CARRIER_MAIL.format(body='See attached.')}{chain}\n[ATTACHMENT] L.pdf\n{LOGO.format(said=PROPERTY)}",
+        "RE.eml",
+    )
+    out = run(dc, three(n(1, old, "policy_limits_tender"), n(2, PROPERTY, "offer", 5000)), tab(DEMAND))
+    assert [(o.status, o.date, o.fields.get("offer_amount")) for o in out] == [
+        ("enter", "2026-10-02", None),
+        ("enter", "2026-10-23", "5000"),
+    ]
 
 
 @pytest.mark.parametrize(("day", "ends"), [("2026-10-05", "surfaced"), ("2026-10-01", "enter")])
@@ -1013,10 +1056,21 @@ def test_the_same_amount_under_another_name_is_entered_only_on_another_day(day: 
     (o,) = run(doc(CARRIER), loose, tab(DEMAND, held))
     assert not o.settled
     here = place.Plan(tab(DEMAND, OFFER))
-    assert place.seen(here, o) == (1, "")
+    assert place.seen(here, o) == (1, "", "")
     for unknown in ({"date": None}, {"party": ""}):
         found = place.seen(here, replace(o, **unknown))
-        assert found and found[0] == 1 and found[1]
+        assert found and found[0] == 1 and found[1] and found[2] == place.TRIAGE
+
+
+@pytest.mark.parametrize(
+    ("row_by", "read_by", "told"),
+    [("", "Sample Mutual", place.TRIAGE), ("Sample Mutual", "", place.TRIAGE), ("", "", place.TRIAGE),
+     ("Other Mutual", "Sample Mutual", place.FIRM_EMAIL)],
+)  # fmt: skip
+def test_the_same_amount_and_day_with_a_payer_no_one_can_state_is_for_smd(row_by: str, read_by: str, told: str) -> None:
+    held = {**OFFER, "note": f"{row_by or 'Other side'} offer; from 'Offer.eml' email"}
+    o = one(doc(CARRIER), three(n(0, OFFER_15, "offer", 15000, by=read_by or "Not Printed Co")), tab(DEMAND, held))
+    assert (o.status, o.row, o.party, o.channel) == ("surfaced", 1, read_by, told)
 
 
 def test_our_demand_to_a_second_insurer_the_same_day_for_the_same_amount_is_told_to_smd() -> None:
@@ -1087,6 +1141,13 @@ def test_an_undated_letter_has_the_date_of_the_email_that_encloses_it(ours: bool
     letter = f"SAMPLE MUTUAL\n\nDear Pat Lawyer:\n\nRe: Dana Example, claim EX-0001\n\n{said}\n\nAnn Adjuster"
     dc = made(f"{CARRIER_MAIL.format(body='See attached.')}\n[ATTACHMENT] L.pdf\n{letter}", "RE.eml")
     assert one(dc, three(n(1, said, "offer", 42000, dated="-")), tab(DEMAND)).fields["offer_date"] == "2026-10-23"
+    # Passed on by the firm, or by an email whose sender shows no address, it is not dated by that email.
+    ann = "Ann Adjuster <ann.adjuster@samplemutual.example>"
+    for sender in ("Pat Lawyer <pat@firmlaw.example>", "Pat Lawyer", "Ann Adjuster"):
+        passed = one(
+            made(dc.text.replace(ann, sender), "FW.eml"), three(n(1, said, "offer", 42000, dated="-")), tab(DEMAND)
+        )
+        assert (passed.status, passed.settled, passed.date) == ("surfaced", False, None)
     # The same letter saved by itself has no date anyone can state.
     assert one(made(letter, "L.pdf"), three(n(0, said, "offer", 42000, dated="-")), tab(DEMAND)).status == "surfaced"
 

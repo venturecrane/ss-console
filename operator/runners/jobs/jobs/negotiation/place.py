@@ -20,7 +20,9 @@ row this run created; ten rows is the tab's limit.
   same day where one of the two states no figure, and the same party's same
   amount, limits or acceptance on a new date. The other side's figure goes to
   the firm (the 10-09 rule); our own, an acceptance and an event with no figure
-  to SMD, who can see whether it was only said or sent again.
+  to SMD, who can see whether it was only said or sent again. So does the other
+  side's figure when only a payer or a date no one can state keeps it from being
+  the row: the firm was most likely told of it when that row was entered.
 * A ROW SAYS WHOSE IT IS: "Our demand to X", "X offer", so the rule can be
   asked of it on a later run.
 * A CARRIER'S ACCEPTANCE of our demand: its own row, offer date the
@@ -211,13 +213,14 @@ def _dates_of(plan: Plan, o: Outcome, n: int, prefix: str) -> bool:
     return real_date(str(plan.rows[n].get(f"{prefix}_date") or "")[:10]) == o.date
 
 
-def seen(plan: Plan, o: Outcome) -> tuple[int, str] | None:
-    """The one rule for "already there" (the module docstring): (the row, "") when the tab, with this run's rows,
-    holds this event; (a row, why) when no one can tell whether it does; None when it does not."""
+def seen(plan: Plan, o: Outcome) -> tuple[int, str, str] | None:
+    """The one rule for "already there" (the module docstring): (the row, "", "") when the tab, with this run's
+    rows, holds this event; (a row, why, who is told) when no one can tell whether it does; None when it does not."""
     acceptance, prefix = o.kind == "acceptance", "demand" if o.side == "ours" else "offer"
     amount = f"{prefix}_amount"
     want = norm(amount, amount_text(o.cents / 100)) if o.cents is not None else None
-    unclear: list[tuple[bool, int, str]] = []
+    firms = FIRM_EMAIL if o.side == "theirs" and want and not acceptance else TRIAGE
+    unclear: list[tuple[int, int, str, str]] = []
     for n, r in sorted(plan.kinds(acceptance).items()):
         if r.get(amount) in (None, "") and not r.get(f"{prefix}_date"):
             continue
@@ -227,16 +230,19 @@ def seen(plan: Plan, o: Outcome) -> tuple[int, str] | None:
         # A row from before the notes named the payer: our own figure, on its day, is that row.
         unnamed = o.side == "ours" and bool(want) and not who and n in plan.existing
         if (same or unnamed) and day and held == want:
-            return n, ""
+            return n, "", ""
         if named and not same and held and want and not (day and held == want):
             continue  # another party's figure
         if day and (held == want or acceptance or not (held and want)):
-            unclear.append(
-                (False, n, f"row {n + 1} holds one of the same day, and whether it is this one cannot be told")
-            )
+            likely = held == want and not named
+            why = f"row {n + 1} holds one of the same day, and whether it is this one cannot be told"
+            unclear.append((0 if likely else 1, n, why, TRIAGE if likely else firms))
         elif (same or not named) and (held == want or (acceptance and not (held and want))):
             what = "the same amount" if want else "the same event"
-            unclear.append((True, n, f"{what} is already on row {n + 1} with a different date"))
+            if o.date:
+                unclear.append((2, n, f"{what} is already on row {n + 1} with a different date", firms))
+            else:
+                unclear.append((0, n, f"{what} is already on row {n + 1}, and this one's date is not known", TRIAGE))
     return min(unclear)[1:] if unclear else None
 
 
@@ -245,12 +251,11 @@ def _seen(plan: Plan, o: Outcome) -> Outcome | None:
     found = seen(plan, o)
     if found is None:
         return None
-    n, why = found
+    n, why, channel = found
     if not why:
         o.status, o.row = "already_present", n
         return o
-    firms = o.side == "theirs" and o.cents is not None and o.kind != "acceptance"
-    return _surface(o, why, FIRM_EMAIL if firms else TRIAGE, n)
+    return _surface(o, why, channel, n)
 
 
 def figure(plan: Plan, doc: Any, o: Outcome, several: bool) -> Outcome:
