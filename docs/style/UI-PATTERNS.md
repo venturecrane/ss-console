@@ -1,6 +1,6 @@
 # UI patterns spec for client-facing and admin surfaces
 
-Six rules governing how visual and component semantics are authored across
+Eight rules governing how visual and component semantics are authored across
 Astro and React code. Each rule is narrow, cited to a public authority, and
 documented with real anti-patterns from the audit at
 [`.design/audits/ui-drift-2026-04-16.md`](../../.design/audits/ui-drift-2026-04-16.md).
@@ -39,6 +39,36 @@ cited, it does not belong in this spec.
 - **IBM Carbon** — https://carbondesignsystem.com/
 - **Apple HIG** — https://developer.apple.com/design/human-interface-guidelines/
 - **Atlassian Design System** — https://atlassian.design/
+
+---
+
+## Look and feel
+
+The settled look of the marketing site and both portals, called Plainspoken: a
+1950s commercial sign shop, not a brochure. These are decisions, not values.
+Every value (colors, sizes, spacing, motion) lives in the
+`@venturecrane/tokens` package (`ss.css`, prefix `--ss-*`) and is mapped to
+utilities in [`src/styles/global.css`](../../src/styles/global.css); read it
+there and never copy it into a document.
+
+- **Light only.** Ink on cream paper. There is no dark mode.
+- **One accent.** Burnt orange is primary, action and attention alike. Olive is
+  its complement and means complete; brick means error. Keep olive for real
+  completions (a signature, a payment, a finished engagement), not routine steps.
+- **Muted ink is decoration.** `text-muted` is below the WCAG AA contrast floor
+  on cream (3.44:1), so it never carries information. Burnt orange on cream is
+  4.06:1: large or bold text only.
+- **Square corners.** The card, button and badge radius tokens are 0. Status dots
+  are the round exception.
+- **No drop shadows.** Rules and type separate things, not elevation.
+- **Two type families.** Archivo for display and body, JetBrains Mono for
+  eyebrows, labels and fixed-width data (Captain, 2026-07-06; enforced by
+  `tests/typography-tokens.test.ts`).
+- **Plain imagery.** Material Symbols Outlined for icons. No illustration, no
+  emoji in prose, no photography in the portals, no trust badges.
+- **Quiet motion.** Short transitions, no celebration animations;
+  `global.css` honors `prefers-reduced-motion`.
+- **Accessibility floor.** WCAG AA, visible focus, 44px touch targets.
 
 ---
 
@@ -275,13 +305,13 @@ component-inventory note in this file and re-verify.
 
 | Token          | Size / LH                                | Weight | Use                           |
 | -------------- | ---------------------------------------- | ------ | ----------------------------- |
-| `text-display` | 32px / 40px                              | 700    | Page hero                     |
-| `text-title`   | 20px / 28px                              | 700    | Section heading, card title   |
-| `text-heading` | 16px / 22px                              | 600    | Sub-section heading           |
-| `text-body-lg` | 18px / 28px                              | 400    | Lead paragraph                |
-| `text-body`    | 15px / 24px                              | 400    | Default body                  |
-| `text-caption` | 13px / 18px                              | 500    | Metadata, dates, status prose |
-| `text-label`   | 12px / 16px (uppercase, 0.08em tracking) | 600    | Eyebrow, section label        |
+| `text-display` | 48px / 54px                              | 500    | Page hero                     |
+| `text-title`   | 28px / 34px                              | 500    | Section heading, card title   |
+| `text-heading` | 18px / 24px                              | 600    | Sub-section heading           |
+| `text-body-lg` | 17px / 26px                              | 400    | Lead paragraph                |
+| `text-body`    | 16px / 24.8px                            | 400    | Default body                  |
+| `text-caption` | 14px / 20px                              | 500    | Metadata, dates, status prose |
+| `text-label`   | 12px / 16px (uppercase, 0.08em tracking) | 500    | Eyebrow, section label        |
 
 **Authority.**
 
@@ -323,8 +353,8 @@ Audit flagged 32 arbitrary sizes in this file and 27 in `portal/invoices/[id].as
 
 | Token           | Value | Use                               |
 | --------------- | ----- | --------------------------------- |
-| `space-section` | 32px  | Gap between major page sections   |
-| `space-card`    | 24px  | Card internal padding             |
+| `space-section` | 48px  | Gap between major page sections   |
+| `space-card`    | 32px  | Card internal padding             |
 | `space-row`     | 12px  | Gap between rows in a list        |
 | `space-stack`   | 16px  | Vertical stack of sibling content |
 
@@ -511,7 +541,6 @@ shows it's needed.
 
 ## Tokens
 
-Defined in [`src/styles/global.css`](../../src/styles/global.css) under
-`@theme`. The typography and spacing tokens in Rules 5 and 6 are authoritative;
-color roles (`--color-primary`, `--color-complete`, etc.) are pre-existing
-and continue to serve their current semantics.
+Values are defined in the `@venturecrane/tokens` package and mapped in
+[`src/styles/global.css`](../../src/styles/global.css) under `@theme`. The tables
+in Rules 5 and 6 restate them for reading; where they differ, the package wins.
