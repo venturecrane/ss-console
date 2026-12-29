@@ -9,7 +9,8 @@ from typing import Any
 
 #: The events a run's ending keeps of its runner state (``why.json``).
 WHY_EVENTS = 40
-#: The one stop a resume clears: a run that failed (the kind's ``work_failed``), asked anew from where it failed.
+#: The one stop a resume clears: a run that failed (the kind's ``work_failed``), asked anew from where it
+#: failed (workrunner/core/help.py ``clear``: the step's failed runs and refused model calls; its answers replay).
 WORK_FAILED = "work_failed"
 
 
@@ -96,9 +97,9 @@ def resumable(home: Path, job_home: Path) -> bool:
 
 def clear_work_failed(job_home: Path, key: str) -> int:
     """The resume's one clearance: each open ``work_failed`` help request in clear mode sent its help-clear signal,
-    applied at the runner's next tick (signals ``help_clear``), so the step runs again from where it failed while its
-    settled calls replay. Nothing at all is cleared when any open stop is another one: a clearance on the bar or the
-    measure files the chronology as it stood (measure.py), so that run reports its code again. How many were sent."""
+    applied at the runner's next tick (signals ``help_clear``), so the step runs again from where it failed: each of
+    its model calls that came back an error is asked anew (spend ``set_aside_failed_calls``), its answered ones replay.
+    Nothing at all is cleared when any open stop is another one: a clearance on the bar or the measure files the chronology as it stood (measure.py), so that run reports its code again. How many were sent."""
     from workrunner.core import signals, store
 
     states = _open_help(job_home) or []
