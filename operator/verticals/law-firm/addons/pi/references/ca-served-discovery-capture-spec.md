@@ -64,7 +64,7 @@ infer them from the email/postmark alone (the POS is the authoritative statement
 | Electronic service (ends, see below) | **+2 court days**                  | §1010.6(a)(3)(B) |
 
 **Electronic service adds nothing from January 1, 2027** (AB 540, Stats. 2026, ch. 263).
-For a set served before then whose window ends on or after it, no source settles whether
+For a set served before then whose date with the two court days falls on or after it, no source settles whether
 the two court days still count: the side served works to the date without them, a response
 is not called late until the date with them has passed, and both dates are shown for confirm.
 
