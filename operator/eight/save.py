@@ -3,7 +3,7 @@ client's own file.
 
 One rule for each thing that must never happen:
   saved twice     a receipt is on the disk before every send and every folder made. One that got no answer is looked for
-                  by its bytes, later too, and never sent again.
+                  by its bytes, later too, and never sent again, but for a new version the seat still shows was never made.
   wrong matter    each file goes to the matter of the task it is for, which the plan takes from the seat's row alone.
   client's edit   a new version goes only over the bytes the work was made from.
 The plan, the receipts and the record sent are in ``<home>/saves``. From the first receipt on, the plan is fixed.
@@ -29,6 +29,7 @@ Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
 NOT_SHOWN = "seat_error_not_read_back"
+LANDS_BY = 1200.0  # seconds: the seat ends a call in 900 (tasks.seat_bound), and a version that landed shows in minutes
 FETCH_AGAIN = (
     "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
     "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
@@ -105,9 +106,8 @@ def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
                 _unchanged(home, seat, f["matter_id"], f, files)
         for matter in dict.fromkeys(f["matter_id"] for f in files if not f["file_id"]):
             got = asked(ops.matter_folders(seat, matter_id=matter))
-            for f in files:
-                if not f["file_id"] and f["matter_id"] == matter:
-                    _find(got, _parts(f["folder_name"]))
+            for f in (f for f in files if not f["file_id"] and f["matter_id"] == matter):
+                _find(got, _parts(f["folder_name"]))
     out = []
     for n, f in enumerate(files):
         send = _new_version if f["file_id"] else _new_file
@@ -130,19 +130,24 @@ def _unchanged(home: Path, seat: Seat, matter: str, f: Answer, files: list[Answe
         return {k: got[k] for k in ("version", "folder_id", "name")}
     if began(home):
         raise Stop("client_changed_a_file_after_part_was_saved")
-    for v in files:
-        if v["file_id"]:
-            first_copy.start_over(home, v["file_id"])
+    for v in filter(None, (v["file_id"] for v in files)):
+        first_copy.start_over(home, v)
     raise Stop("client_changed_the_file", FETCH_AGAIN)
 
 
 def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
-    fid = f["file_id"]
-    if not load(at):
-        where = _unchanged(home, seat, matter, f, [f])  # a change made after this look is refused by the seat
-        keep(at, {"file_id": fid})
-        _once(at, ops.send_version(seat, matter_id=matter, file_id=fid, path=f["path"], **where))
-    for n in range(READBACK_TRIES):  # a new version can show the old bytes for minutes: waited for, never sent again
+    fid, held = f["file_id"], load(at)
+    where = {} if held else _unchanged(home, seat, matter, f, [f])  # a change after this look is refused by the seat
+    if held and time.time() - at.stat().st_mtime > LANDS_BY:
+        got = ops.read_sha(seat, matter_id=matter, file_id=fid)
+        if got.get("sha256") == f["base_sha256"] and got["version"] == held.get("version", got["version"]):
+            where = {k: got[k] for k in ("version", "folder_id", "name")}  # the very version: that send never landed
+    if where:
+        keep(at, {"file_id": fid, "version": where["version"]})
+        got = ops.send_version(seat, matter_id=matter, file_id=fid, path=f["path"], **where)
+        if not held:  # a second send's refusal says nothing of the first: its receipt stays
+            _once(at, got)
+    for n in range(READBACK_TRIES):  # a new version can show the old bytes for minutes: waited for
         if n:
             time.sleep(READBACK_PAUSE_SECONDS)
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)

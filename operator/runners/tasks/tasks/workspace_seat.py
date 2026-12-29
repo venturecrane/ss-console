@@ -43,6 +43,9 @@ TIMEOUT_S = 900
 PAUSED_TOKEN = "@@SMD-SEAT-PAUSED@@"
 _WHY = re.compile(re.escape(PAUSED_TOKEN) + r" refused \((\w+)\)")
 
+#: What a program that broke on the seat was stopped by: the type that opens the first line after a traceback's own.
+_BROKE = re.compile(r"(?m)^ .*\n(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)(?=:|$)")
+
 #: One connector call on the seat: argv[1] is base64 JSON {"method", "path", "params", "json"}.
 _CALL_SCRIPT = r"""
 import base64, json, sys
@@ -156,7 +159,10 @@ class WorkspaceSeat(SshSeat):
         if PAUSED_TOKEN in (said := f"{done.stdout}\n{done.stderr}"):
             raise _held(said)
         if SENTINEL not in done.stdout:
-            raise SeatError(f"seat call returned no payload: {done.stderr.strip()[-300:]}")
+            broke = _BROKE.findall(done.stderr)  # its type goes in the code kept of this, before the first colon
+            raise SeatError(
+                f"seat call returned no payload{' ' + broke[-1] if broke else ''}: {done.stderr.strip()[-300:]}"
+            )
         got = json.loads(done.stdout.split(SENTINEL, 1)[1].strip().splitlines()[0])
         return got if isinstance(got, dict) else {}
 
