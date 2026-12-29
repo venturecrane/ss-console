@@ -26,7 +26,7 @@ APART = (
 #: History, dated records, and each client's settings, which are published by themselves.
 LEAVE = (
     "docs/adr/", "docs/handbook/adr-index.md", "docs/archive/", "docs/design/", "docs/plans/", "docs/research/", "docs/reviews/", ".stitch/",
-    "migrations/", "operator/customers/", "scripts/rename/", "operator/bin/tests/test_old_package_name.py", OLD + "/", "node_modules/",
+    "migrations/", "operator/customers/", "scripts/rename/", "operator/bin/tests/test_old_package_name.py", "operator/bin/tests/test_decommission_volume_stores.py", "operator/bin/tests/test_work_health_owed.py", "operator/runners/tasks/tests/test_negotiation_cross_version.py", OLD + "/", "node_modules/",
 )  # fmt: skip
 #: Read by a test, though it sits with the history.
 LIVE = ("docs/adr/single-owner-registry.yaml",)
@@ -42,6 +42,7 @@ SENT = (
     "-m jobs.negotiation.plan_by_workspace``",
     '"-m", "jobs.negotiation.plan_by_workspace"]',
     '"${SMD_LAYOUT_JOBS_PYTHON}" -m jobs.stop',
+    'b"jobs.daemon"',
 )
 SENT_IN = (
     "test_litigation_dry_sitting.py",
@@ -49,7 +50,19 @@ SENT_IN = (
     "test_negotiation_workspace.py",
     "bin/lane-proof.sh",
     "bin/work-kind-proof.sh",
+    "tasks/hand_delivery.py",
+    "tests/test_drafting_deliver_by_smd.py",
 )
+#: Where a person is told what to type on an Operator, which may still run an older release: the old name works on every
+#: release, so these keep it until the last piece.
+TYPED_IN = (
+    "docs/runbooks/",
+    "docs/handbook/",
+    ".claude/rules/removal-layers.md",
+    "operator/bin/lib/decommission_inventory.py",
+    "operator/bin/lib/work_health",
+)
+TYPED = re.compile(r"(?:-m |record it with |\bwith )jobs\.[a-z][\w.]*")
 INSIDE = "jobs|tests|tools|import-roots|pyproject"
 
 
@@ -166,6 +179,9 @@ def main() -> int:
         kept = SENT if name.endswith(SENT_IN) else ()
         for i, said in enumerate(kept):
             text = text.replace(said, f"\1{i}\1")
+        typed = TYPED.findall(text) if name.startswith(TYPED_IN) else []
+        if typed:
+            text = TYPED.sub("\2", text)
         done = paths(text, apart, moved)
         if not apart:
             for pattern, to in ruled:
@@ -177,6 +193,8 @@ def main() -> int:
             )  # the command says its own name in its help
         for i, said in enumerate(kept):
             text, done = (t.replace(f"\1{i}\1", said) for t in (text, done))
+        if typed:
+            text, done = (re.sub("\2", lambda _, said=iter(typed): next(said), t) for t in (text, done))
         if done != text:
             path.write_text(done, encoding="utf-8")
             changed += 1

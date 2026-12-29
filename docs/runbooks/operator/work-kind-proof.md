@@ -154,7 +154,7 @@ and the firm gets a second document for an ask already answered.
 
 It runs the runner's own stop as root on the seat
 (`operator/runners/tasks/tasks/stop.py`); the same thing by hand is
-`fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.stop <lane> <job_id> --by <you> --why '<reason>'"`.
+`fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
 `<lane>` is the queue, not the lane key: `medchron`, `demand`, `drafting`
 (every `document-drafter.<class>`), `litigation` or `negotiation`.
 

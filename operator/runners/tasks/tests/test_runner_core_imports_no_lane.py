@@ -54,7 +54,7 @@ importlib.import_module(sys.argv[1])
 lanes = set(json.loads(sys.argv[3]))
 print(json.dumps(sorted(
     m for m in sys.modules
-    if m.startswith("tasks.") and (m.split(".")[1] in lanes or m.split(".")[1].endswith("_lane"))
+    if m.startswith("tasks.") and (m.split(".")[1] in lanes or m.split(".")[1].endswith("_work_kind"))
 )))
 """
 

@@ -341,7 +341,7 @@ fi
 # shellcheck source=../templates/_work-kinds.generated.sh
 . "${REPO_ROOT}/operator/templates/_work-kinds.generated.sh"
 # shellcheck disable=SC1090,SC2086 # the stage files are named above; the lane list splits on purpose
-for _stage in ${SMD_FIRM_INPUT_DIR_LANES} marketing lane-proofs; do source "${BIN_DIR}/lib/stage-${_stage}-inputs.sh"; done
+for _stage in ${SMD_FIRM_INPUT_DIR_LANES} marketing work-kind-proofs; do source "${BIN_DIR}/lib/stage-${_stage}-inputs.sh"; done
 
 # ---------- Step 3: render fly.toml ----------
 # One renderer, shared with `fleet release` (lib/render-fly-toml.sh).

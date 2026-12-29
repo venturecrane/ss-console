@@ -161,6 +161,10 @@ def digest(p: dict[str, Any]) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
+#: How the image starts the daemon: an image before 2026-12-29 says the old name.
+DAEMON = frozenset({b"tasks.daemon", b"jobs.daemon"})
+
+
 def daemon_env(names: Iterable[str], *, proc: Path = Path("/proc")) -> dict[str, str]:
     """The named variables from the running jobs daemon's environment, and no
     others (the daemon's environment holds secrets; only these names are read).
@@ -175,9 +179,7 @@ def daemon_env(names: Iterable[str], *, proc: Path = Path("/proc")) -> dict[str,
     for pid in sorted(pids, key=lambda p: int(p.name)):
         try:
             argv = (pid / "cmdline").read_bytes().split(b"\0")
-            if b"-m" not in argv or not {b"tasks.daemon", b"tasks.daemon"}.intersection(
-                argv
-            ):  # an image before 2026-12-29 says jobs
+            if b"-m" not in argv or not DAEMON.intersection(argv):
                 continue
             raw = (pid / "environ").read_bytes()
         except OSError:

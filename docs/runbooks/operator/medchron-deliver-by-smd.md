@@ -37,8 +37,8 @@ page allowance exactly as a seat run would.
 **Run it as root on the seat, dry run first:**
 
 ```bash
-/opt/jobs/.venv/bin/python -m tasks.medchron.deliver_by_smd <job_id> record.json --update --notify --dry-run
-/opt/jobs/.venv/bin/python -m tasks.medchron.deliver_by_smd <job_id> record.json --update --notify
+/opt/jobs/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify --dry-run
+/opt/jobs/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify
 ```
 
 `--update` adds the wake's `Request: update into the delivered chronology.`
@@ -80,8 +80,8 @@ one. The record is a JSON object: `files` (each file as read back from the
 matter: `file_id`, `name`, `bytes`, `sha256`), `exhibits` (the ids among them
 that are exhibits) and, optionally, `folder_id` (it must be the delivery's own):
 
-    python -m tasks.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --dry-run
-    python -m tasks.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --confirm <digest>
+    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --dry-run
+    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --confirm <digest>
 
 Only a delivered task takes one. The delivery's original record stays whole; the
 files are added under its `additions`, with a `MEDCHRON_DELIVERY_ADDED` audit
@@ -97,22 +97,22 @@ same tool, called by the Document Deliverables System (`workrunner_adapters/seat
 by a person:
 
 ```bash
-python -m tasks.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --dry-run
-python -m tasks.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --confirm <digest>
+python -m jobs.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --dry-run
+python -m jobs.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --confirm <digest>
 ```
 
 Before it delivers, the workspace takes the task and reports on it with
-`python -m tasks.medchron.workspace_task` (root, on the seat; one line each; exit
+`python -m jobs.medchron.workspace_job` (root, on the seat; one line each; exit
 0 done, 4 already so and nothing written, 2 refused, 3 failed partway and the
 same command again finishes it):
 
 ```bash
-python -m tasks.medchron.workspace_task take <job_id> --by workrunner
-python -m tasks.medchron.workspace_task progress <job_id> <marker> --by workrunner [--cents N]
-python -m tasks.medchron.workspace_task hold-allowance <job_id> <pages> <left> <over> --by workrunner
-python -m tasks.medchron.workspace_task release <job_id> --by workrunner
-python -m tasks.medchron.workspace_task end <job_id> could-not <reason_code> --by workrunner [--cents N]
-python -m tasks.medchron.workspace_task approved <job_id> --by workrunner
+python -m jobs.medchron.workspace_job take <job_id> --by workrunner
+python -m jobs.medchron.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
+python -m jobs.medchron.workspace_job hold-allowance <job_id> <pages> <left> <over> --by workrunner
+python -m jobs.medchron.workspace_job release <job_id> --by workrunner
+python -m jobs.medchron.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
+python -m jobs.medchron.workspace_job approved <job_id> --by workrunner
 ```
 
 - **Take** sets the daemon state `workrunner` (the seat's own route never claims,
@@ -136,7 +136,7 @@ python -m tasks.medchron.workspace_task approved <job_id> --by workrunner
 - **Hold-allowance** keeps the row `running` with the reason
   `workrunner: waiting on page allowance approval: ...` and the figures; the ops
   machine sends the one email to team@ and the seat pages nobody; the firm is
-  told nothing. SMD runs `python -m tasks.medchron.allowance approve <job_id> --by
+  told nothing. SMD runs `python -m jobs.medchron.allowance approve <job_id> --by
 NAME`: the approval file and the billable approval row the old route writes,
   the row still `running` in the workspace (`workrunner: allowance overage
 approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>

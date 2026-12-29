@@ -70,7 +70,7 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
                     f"The {label} job that ended {hhmm(ts)} read pages with the page store off, so every page "
                     "it read was paid for again.",
                     "Check that the seat's boot exported the page store's dir (seat-layout jobs_textcache) and that the lane's child got it "
-                    "(seat-checks <lane>-page-store-dir-child-only; python -m tasks.textcache stats on the seat).",
+                    "(seat-checks <lane>-page-store-dir-child-only; python -m jobs.textcache stats on the seat).",
                 )
             )
             continue
@@ -87,7 +87,7 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
                     ts,
                     f"The {label} job that ended {hhmm(ts)} paid again for {_count(store, 'repeats')} page(s) "
                     "the page store already held, read the same way.",
-                    "Run python -m tasks.textcache stats on the seat: a repeat miss means a stored page was not "
+                    "Run python -m jobs.textcache stats on the seat: a repeat miss means a stored page was not "
                     "served (a page refused or unreadable in the store, or its writes went quiet).",
                 )
             )
