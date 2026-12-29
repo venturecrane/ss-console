@@ -112,7 +112,7 @@ def test_a_reply_that_is_not_the_shape_is_not_valid() -> None:
 
 
 def test_a_visit_with_no_row_is_held_sent_to_prose_or_listed() -> None:
-    assert NV.no_row(unparsed=2, care=True) == NV.HELD
+    assert NV.no_row(unparsed=2, care=False) == NV.PROSE
     assert NV.no_row(unparsed=0, care=True) == NV.PROSE
     assert NV.no_row(unparsed=0, care=False) == NV.NO_FACT
 

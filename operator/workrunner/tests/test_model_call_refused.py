@@ -201,3 +201,72 @@ def test_a_step_out_of_attempts_asks_its_refused_call_anew(tmp_path: Path) -> No
     job.port.refuses = lambda _key: False
     job.clear()
     assert job.run() == ("finished", ["label"])
+
+
+#: A step over two items that needs an answer it can use for each, asked twice, as the chronology's page repair does.
+NEEDS_USABLE = (
+    HEAD
+    + """\
+    for item in ("a", "a.b", "b", "c"):
+        for key in (f"repair:{item}", f"repair:{item}:again"):
+            if ask(ctx, key).get("said") not in (None, "unusable"):
+                break
+        else:
+            return NeedHelp("work_failed", tried=f"{item}: no usable answer, twice", stopped_on=f"repair:{item}")
+    return Done({"read": 3})
+"""
+)
+
+
+class Garbled(Port):
+    """A model port whose answers to item b cannot be used until ``mended``."""
+
+    mended = False
+
+    def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
+        reply = super().call(idem_key, request)
+        bad = self.asked[-1].startswith("repair:b") and not self.mended
+        return ModelReply({"said": "unusable"}, 300, {}) if bad else reply
+
+
+def test_an_answer_the_step_could_not_use_is_asked_anew_after_a_clearance_and_no_other_answer_is(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: both answers replay, so the step stops on them after every clearance, for good; or the newest answer
+    is asked anew instead, here item a's good one, and item b never is."""
+    port = Garbled()
+    job = Job(tmp_path, NEEDS_USABLE, ("check",), port)
+    port.refuses = lambda key: key == "repair:a"  # a's first asking is refused; its second is answered
+    good = ["repair:a", "repair:a:again", "repair:a.b"]
+    assert job.run() == ("waiting_help", [*good, "repair:b", "repair:b:again"])
+    port.refuses = lambda _key: False
+    job.clear()
+    assert job.run() == ("waiting_help", ["repair:a", "repair:b", "repair:b:again"])
+    port.mended = True
+    job.clear()
+    assert job.run() == ("finished", ["repair:b", "repair:c"])
+
+
+def test_every_part_under_the_key_a_step_stopped_on_is_asked_anew(tmp_path: Path) -> None:
+    parts = (
+        HEAD
+        + """\
+    said = [ask(ctx, f"prose:{n}")["said"] for n in ("v1.1", "v1.2", "v10.1")]
+    if said[0] == "unusable":
+        return NeedHelp("work_failed", tried="no part holds an entry", stopped_on="prose:v1")
+    return Done({"read": 3})
+"""
+    )
+
+    class First(Garbled):
+        def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
+            reply = super().call(idem_key, request)
+            bad = self.asked[-1] == "prose:v1.1" and not self.mended
+            return ModelReply({"said": "unusable"}, 300, {}) if bad else reply
+
+    port = First()
+    job = Job(tmp_path, parts, ("write",), port)
+    assert job.run()[0] == "waiting_help"
+    port.mended = True
+    job.clear()
+    assert job.run() == ("finished", ["prose:v1.1", "prose:v1.2"])

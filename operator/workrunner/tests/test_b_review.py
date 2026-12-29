@@ -106,6 +106,22 @@ def test_b2_help_with_no_step_stays_clearable_past_the_time_limit(tmp_path: Path
         runner.close()
 
 
+def test_a_step_in_can_be_cleared_and_the_task_carries_on(tmp_path: Path) -> None:
+    rt = make_runtime(tmp_path)
+    job_id = submit(rt, "scripted", {"label": "n", "block_times": 3}, reply_to="r")
+    runner = _runner(rt)
+    try:
+        for n in range(3):
+            assert _until(runner, rt, job_id, "waiting_help") == "waiting_help"
+            row = _open_help(rt, job_id)
+            assert row["mode"] == ("step_in" if n == 2 else "clear")
+            _signal(rt, job_id, f"c{n}", {"type": "help_clear", "clearance": "fixed", "help": int(row["id"])})
+            runner.tick()
+        assert _until(runner, rt, job_id, "finished", "could_not") == "finished"
+    finally:
+        runner.close()
+
+
 def test_b3_a_step_in_over_an_unknown_act_must_say_whether_it_happened(tmp_path: Path) -> None:
     rt = make_runtime(tmp_path, receiver_lookup=False, receiver_fault="applied_then_raised")
     job_id = submit(rt, "scripted", {"label": "n"}, reply_to="r")

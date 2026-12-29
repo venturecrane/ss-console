@@ -13,6 +13,7 @@ import pytest
 from packs.law_ca.chronology import coverage, visit_steps
 from packs.law_ca.tests import chron_support as cs
 from packs.law_ca.tests import visit_support as vs
+from packs.law_ca.tests.test_chronology_also_image import _mark
 from workrunner.api import Done, NeedHelp
 from workrunner_adapters import chron_pages
 from workrunner_adapters.chron_records import ReadRefused, ToolFailed
@@ -59,6 +60,21 @@ def test_a_visits_result_saved_before_copies_were_recorded_does_not_hold(
     monkeypatch.setattr(visit_steps, "visits_step", old_result)
     step, outcome = cs.run(vs.Ctx(tmp_path))
     assert not (isinstance(outcome, NeedHelp) and outcome.stop_code == coverage.STOP), (step, outcome)
+
+
+def test_a_lost_page_read_by_its_layer_alone_still_holds_the_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: the note that its image was not read counts as the page's place, and its lost visit files unseen."""
+    _drop_visits_of(monkeypatch, vs.PT)
+    ctx = vs.Ctx(tmp_path)
+    _mark(ctx, {(vs.PT, 1): {"also_image": True}})
+    ctx.over["transcribe:0"] = {}
+    vs.measure_passes(ctx)
+    _step, outcome = cs.run(ctx)
+    assert ctx.results["labels"]["image_unread"] == [f"{vs.PT}#1"]
+    assert isinstance(outcome, NeedHelp) and outcome.stop_code == coverage.STOP
+    assert ctx.saved_value == {"unaccounted": [{"file": vs.PT, "page": 1}]}
 
 
 def test_the_same_pages_read_as_another_persons_are_set_aside_and_the_task_files(

@@ -74,6 +74,7 @@ def open_help(
     now: float,
     epoch: int | None = None,
     second_record: dict[str, Any] | None = None,
+    stopped_on: str = "",
 ) -> int:
     """Inside the caller's transaction: open a help row (step-in mode past max_round_trips), stage the
     request, ``help_requested`` (running or queued -> waiting_help) and, in step-in mode,
@@ -109,7 +110,9 @@ def open_help(
         ),
     )
     help_id = int(cur.lastrowid or 0)
-    if (
+    if step is not None and stopped_on:  # the step names the answer it stopped on: that one is asked anew
+        work.set_aside_named(conn, job_id, step, stopped_on)
+    elif (
         step is not None
         and stop_code not in SETS_NOTHING_ASIDE
         and (stop_code not in states.RUNNER_STOP_CODES or stop_code in STEP_ENDINGS)
@@ -149,7 +152,7 @@ def _stage_request(
     )
 
 
-def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> Next:
+def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str, *, stopped_on: str = "") -> Next:
     """The step returned NeedHelp. The code must be declared in the kind's [stops]; an undeclared one
     is a kind defect. Opens help at the step and returns ``release``.
     """
@@ -177,6 +180,7 @@ def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> Next:
             now=now,
             epoch=run.claim.epoch,
             second_record=record,
+            stopped_on=stopped_on,
         )
     crashpoint.hit("request_staged", run.job_id)
     effects.send_outbox(rt, run.job_id)
@@ -263,10 +267,11 @@ def _close(conn: sqlite3.Connection, help_row: sqlite3.Row, state: str, *, now: 
 
 def clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], *, now: float) -> bool:
     """``help_cleared``: back to queued at the same step with the clearance. An act obstacle needs the
-    helper to say whether the act happened (``applied``); a clearance without it settles nothing.
+    helper to say whether the act happened (``applied``); a clearance without it settles nothing. A step-in is
+    cleared too: a helper who put the obstacle right need not hand back the step's result.
     """
     row = named_row(conn, job_id, payload)
-    if row is None or row["mode"] != "clear":
+    if row is None:
         return False
     saved: dict[str, Any] = {"clearance": str(payload.get("clearance", ""))}
     if row["stop_code"] in ACT_OBSTACLES:
