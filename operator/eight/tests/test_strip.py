@@ -71,6 +71,7 @@ def test_an_office_file_that_cannot_be_opened_is_never_passed_and_any_other_file
 # -- a new document leaves with nothing hidden in it ------------------------------------------------------------------
 
 OTHER = "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0"
+ADDIN = "http://schemas.microsoft.com/office/2011/relationships"
 RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 
@@ -80,14 +81,23 @@ def started_from_another(prefix: str = "") -> bytes:
     held = {
         "[Content_Types].xml": '<Types><Override PartName="/docProps/custom.xml" ContentType="c"/>'
         '<Override PartName="/customXml/itemProps1.xml" ContentType="x"/>'
+        '<Override PartName="/word/recipientData.xml" ContentType="r"/>'
         '<Override PartName="/word/document.xml" ContentType="d"/></Types>',
         "_rels/.rels": f'<Relationships><Relationship Id="r1" Type="{RELS}/custom-properties" Target="docProps/custom.xml"/>'
         f'<Relationship Id="r2" Type="{RELS}/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/>'
+        f'<Relationship Id="r4" Type="{ADDIN}/webextensiontaskpanes" Target="/word/webextensions/taskpanes.xml"/>'
         f'<Relationship Id="r3" Type="{RELS}/officeDocument" Target="word/document.xml"/></Relationships>',
         "word/_rels/document.xml.rels": f'<Relationships><Relationship Id="r1" Type="{RELS}/customXml" Target="../customXml/item1.xml"/>'
-        f'<Relationship Id="r2" Type="{RELS}/styles" Target="styles.xml"/></Relationships>',
+        f'<Relationship Id="r2" Type="{RELS}/styles" Target="styles.xml"/>'
+        f'<Relationship Id="r3" Type="{RELS}/settings" Target="settings.xml"/></Relationships>',
         "word/_rels/settings.xml.rels": f'<Relationships><Relationship Id="r1" Type="{RELS}/attachedTemplate" '
-        'Target="file:///C:/Other%20Client.dotx" TargetMode="External"/></Relationships>',
+        'Target="file:///C:/Other%20Client.dotx" TargetMode="External"/>'
+        f'<Relationship Id="r2" Type="{RELS}/recipientData" Target="recipientData.xml"/></Relationships>',
+        "word/recipientData.xml": "<w:recipients>Other Client</w:recipients>",
+        "word/webextensions/taskpanes.xml": "<wetp:taskpanes/>",
+        "word/webextensions/_rels/taskpanes.xml.rels": f'<Relationships><Relationship Id="r1" Type="{ADDIN}/webextension" '
+        'Target="webextension1.xml"/></Relationships>',
+        "word/webextensions/webextension1.xml": f'<we:webextension id="{{{OTHER}}}"/>',
         "word/document.xml": "<w:document><w:body><w:p><w:r><w:t>Motion</w:t></w:r>"
         '<w:sdt><w:sdtPr><w:dataBinding w:xpath="/a" w:storeItemID="{x}"/></w:sdtPr><w:sdtContent><w:r><w:t>Kept words</w:t></w:r>'
         "</w:sdtContent></w:sdt></w:p></w:body></w:document>",
@@ -102,7 +112,8 @@ def started_from_another(prefix: str = "") -> bytes:
         "docProps/thumbnail.jpeg": "a picture of Other Client",
         "customXml/item1.xml": f"<answers>{OTHER}</answers>",
         "customXml/itemProps1.xml": "<props/>",
-        "customXml/_rels/item1.xml.rels": "<Relationships/>",
+        "customXml/_rels/item1.xml.rels": f'<Relationships><Relationship Id="r1" Type="{RELS}/customXmlProps" '
+        'Target="itemProps1.xml"/></Relationships>',
     }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
@@ -116,7 +127,9 @@ def test_a_new_document_carries_nothing_of_the_paper_it_was_started_from(prefix:
     data, codes = strip.clean("Motion.docx", started_from_another(prefix), new=True)
     z = zipfile.ZipFile(io.BytesIO(data))
     everything = b"".join(z.read(n) for n in z.namelist())
-    assert codes == [] and not [x for x in (b"Other", OTHER.encode(), b"customXml", b"thumbnail") if x in everything]
+    assert codes == [] and not [
+        x for x in (b"Other", OTHER.encode(), b"customXml", b"thumbnail", b"recipient", b"webext") if x in everything
+    ]
     body = z.read("word/document.xml")
     assert all(words in body for words in (b"Motion", b"Kept words"))  # not a word is lost
     assert b"styles.xml" in z.read("word/_rels/document.xml.rels") and b"w:zoom" in z.read("word/settings.xml")
