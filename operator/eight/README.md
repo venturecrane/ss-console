@@ -63,8 +63,8 @@ Standards apply, and what the Worker must gather.
 Does the work in the plan: reads the file, starts from the Library paper, and
 writes the document. Where the system has a ready-made run for the document, it
 starts from that. Some of those runs make the document whole: it is handed back
-as the run left it. Fixes what the Checker sends back, once, and what the save
-refuses, once.
+as the run left it. Fixes what the Checker sends back, and what the save refuses;
+a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
 
 ## 4. Checker (pages/checker.md)
 

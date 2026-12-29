@@ -149,7 +149,7 @@ def test_only_the_verbs_that_list_and_file_nothing_wait_and_the_wait_fits_the_le
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     waits: dict[str, bool] = {}
-    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
     monkeypatch.setattr(
         row_tools, "run", lambda verb, *_a, **_k: str(waits.setdefault(verb, case_turn._WAIT.get() is not None))
     )

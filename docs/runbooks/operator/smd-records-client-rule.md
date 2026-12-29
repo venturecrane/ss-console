@@ -18,7 +18,9 @@ its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
 `operator:stated-in-revision`). The Operator Agent reads what they
 mean and declares it: which kinds of document, and whose. Code checks only that it
 is allowed (`workspace_broker/rule_reach_said.py`): each kind is one the rules are kept
-for, and with none declared the rule is for the one kind of all the work in the thread; a rule for one
+for, and with none declared the rule is for the one kind of all the work in the thread. A kind not on that list (a
+complaint) is recorded under one fixed value, `named_in_the_rule`: the rule's own words must name its documents, and
+the agents that make and check a document read it for every request and judge. A rule for one
 attorney's own documents comes from that attorney or an administrator, and the
 roster must have them as a signing attorney. Before anything is recorded a model
 reads the words alone, beside the whole email
@@ -92,7 +94,8 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 
 `--output-class` defaults to `work_product` and `--property` to `voice` (use
 `format` for a layout rule). `--doc-kinds` is one or more of the wording store's
-kinds, comma separated; `--attorney "<name>"` limits the rule to his documents.
+kinds, comma separated, or `named_in_the_rule` when his words name a kind not on
+that list (the text you record must then hold those words); `--attorney "<name>"` limits the rule to his documents.
 The dry run prints the rule, the subject, the email it cites and a digest, and
 writes nothing. The live run must repeat that digest. It prints the new rule's
 id and its install run. One rule per run: five rules are five dry runs and five

@@ -175,6 +175,16 @@ def note_handed(origin: Any) -> bool:
     return True
 
 
+def still_at_work(email_id: str) -> None:
+    """The turn on an email the workspace has just did something more: its open mark is made anew, so the wait for
+    its note (the broker's ``seat_note.TURN_LIMIT``) counts from here and not from the hand-over."""
+    with _LOCK:
+        rec = _get(email_id)
+        ref = rec.ref if rec is not None and rec.with_workspace and not rec.noted else ""
+    if ref:
+        _WORKER.submit(_tell, "seat_turn_open", ref)
+
+
 def _tell(verb: str, ref: str, *args: Any) -> None:
     """Worker: one call of :mod:`shared.smd_owed` (``verb``) about email ``ref``; a False answer is logged."""
     from shared import smd_owed
@@ -502,16 +512,16 @@ def _reset_for_tests() -> None:
 
 
 __all__ = [
+    "ACT",
     "ALL_REFUSAL",
+    "CODE",
     "INSTRUCTION",
     "OWED_ACT_NOTE",
+    "READ",
     "READS_BEFORE_HANDOVER",
     "READ_REFUSAL",
-    "ACT",
-    "CODE",
-    "READ",
-    "REPLY",
     "REFUSALS_BEFORE_ALL",
+    "REPLY",
     "SEND_REFUSAL",
     "end_of_turn",
     "hold_owed_act",
@@ -520,5 +530,6 @@ __all__ = [
     "note_handed",
     "observe",
     "refusal",
+    "still_at_work",
     "with_workspace",
 ]

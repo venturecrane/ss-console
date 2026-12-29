@@ -67,7 +67,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import traceback
 from email.utils import parseaddr
@@ -606,23 +605,6 @@ def side(verb: str, seat: SeatCall, home: Path, rid: str, row: dict[str, Any], r
     return prepare_run(seat, home, row, str(where.get("seat_app") or ""), Path(str(where.get("repo") or ".")))
 
 
-#: The variable seat-probe reads the seat token from (seat_calls.RealSeat, the ops user's ~/.ops-secrets).
-SEAT_TOKEN = "FLY_API_TOKEN"
-
-
-def seat_token(secrets: Path) -> None:
-    """The seat token from the workspace's tool secrets when this process was given none: a lead's tools run
-    without it (bin/ops-monitor, ops-tool-env), so only row_tools' own seat calls hold it."""
-    if os.environ.get(SEAT_TOKEN) or not secrets.is_file():
-        return
-    script = f'. "$1" >/dev/null 2>&1; printf %s "${{{SEAT_TOKEN}:-}}"'
-    got = subprocess.run(  # noqa: S603 - bash reads the secrets file as the shells do (%q-quoted values)
-        ["/bin/bash", "-c", script, "_", str(secrets)], capture_output=True, text=True, timeout=10, env={}, check=False
-    )
-    if got.stdout:
-        os.environ[SEAT_TOKEN] = got.stdout
-
-
 def ended(verb: str, row: str, end: str) -> str:
     """The last line of every verb (main): what the lead reads, and what :func:`reading_failed` reads back."""
     return f"{verb.upper()} {row} {end}"
@@ -633,9 +615,12 @@ CRASHED = "{verb}_failed {code}"
 
 
 def main(argv: list[str] | None = None) -> int:
+    from tasks import seat_env
+
     from workrunner_adapters.seat_calls import RealSeat
 
-    seat_token(Path.home() / ".ops-secrets")
+    # A lead's tools run without the token (bin/ops-monitor, ops-tool-env): only this program's own seat calls hold it.
+    seat_env.seat_token(Path.home() / ".ops-secrets")
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.row_tools")
     ap.add_argument("verb", choices=VERBS)

@@ -64,15 +64,24 @@ def _every(kinds: list[str]) -> str:
     return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
 
 
+def documents(kinds: list[str]) -> set[str]:
+    """``kinds`` as two rules are weighed: every kind is every document, so also the ones a rule names itself."""
+    every = set(kinds) >= set(wording_rules_store.KINDS)
+    return {*kinds, wording_rules_store.NAMED_IN_RULE} if every else set(kinds)
+
+
 def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> str:
-    """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words. ``me``: the
-    roster's name for the person the sentence is said to."""
+    """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words, which alone say
+    the kind when the rule names it itself. ``me``: the roster's name for the person the sentence is said to."""
     kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
     to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
+    named = kinds == [wording_rules_store.NAMED_IN_RULE]
     if attorney:
-        whole = set(kinds) >= set(wording_rules_store.KINDS)
+        whole = named or set(kinds) >= set(wording_rules_store.KINDS)
         what = "documents" if whole else wording_rules_store.kinds_said(kinds)
         whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
+    elif named:
+        whose = f"for documents{to}, for everyone here" if to else "for everyone here"
     else:
         whose = f"for {_every(kinds)}{to}, for everyone here"
     return f'Got it. From now on, {whose}: "{quoted(text)}". {CORRECT_ME}'
@@ -105,15 +114,28 @@ def _when(rule: dict[str, Any]) -> str:
     return str(rule.get("at") or "")
 
 
+def _same(text: str, subject: dict[str, Any], *, either: bool) -> list[dict[str, Any]]:
+    """The installed rules in these words, for the same person or everyone and the same reader, for the same kinds.
+    One whose own words name its documents is the same rule whatever kinds are declared beside it; ``either``: so
+    is one of listed kinds when ``subject`` is by its words."""
+    named, want = wording_rules_store.NAMED_IN_RULE, reach(subject)
+
+    def same(rule: dict[str, Any]) -> bool:
+        have = reach(rule)
+        by_words = named in have["doc_kinds"] or (either and named in want["doc_kinds"])
+        return have == (want | {"doc_kinds": have["doc_kinds"]} if by_words else want)
+
+    return [r for r in _rules() if fold(str(r.get("text") or "")) == fold(text) and same(r)]
+
+
 def installed(text: str, subject: dict[str, Any]) -> dict[str, Any] | None:
-    """The installed rule in these words for these documents, whoever stated it, the one stated last; None if none."""
-    same = [r for r in _rules() if fold(str(r.get("text") or "")) == fold(text) and reach(r) == reach(subject)]
-    return max(same, key=_when, default=None)
+    """The installed rule that already says this, whoever stated it, the one stated last; None if none."""
+    return max(_same(text, subject, either=False), key=_when, default=None)
 
 
-def in_force(text: str, subject: dict[str, Any]) -> str:
-    """The id of an installed rule in these words for these documents, whoever stated it, or ''."""
-    return str((installed(text, subject) or {}).get("rule_id") or "")
+def in_force(text: str, subject: dict[str, Any]) -> bool:
+    """Whether an installed rule still says this, whoever stated it."""
+    return bool(_same(text, subject, either=True))
 
 
 def overtaken(rule: dict[str, Any]) -> bool:
@@ -125,7 +147,7 @@ def overtaken(rule: dict[str, Any]) -> bool:
     def meets(other: dict[str, Any]) -> bool:
         return (
             other["attorney"] == mine["attorney"]
-            and bool(set(other["doc_kinds"]) & set(mine["doc_kinds"]))
+            and bool(documents(other["doc_kinds"]) & documents(mine["doc_kinds"]))
             and (not other["reader"] or not mine["reader"] or other["reader"] == mine["reader"])
         )
 

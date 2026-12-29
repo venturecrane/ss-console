@@ -1209,7 +1209,14 @@ def get_download_url(matter_id: str, file_id: str) -> Any:
 
 @server.tool()
 def list_folders(matter_id: str, limit: int = 500, offset: int = 0) -> Any:
-    """List the document folders on a matter."""
+    """List the document folders on a matter, as a tree: each one's own folders are in its ``folders``.
+
+    When someone names the folder to file in, look for it at EVERY level, whatever its capitals; where each client
+    of the matter has one, use the client's the document is for. Firms do not name it alike on every matter: where
+    none has that name, file in the folder that already holds that kind of document there (``get_files_on_matter``)
+    or is plainly meant for it, and where there is none, ``create_folder`` the one they named. Say in the reply
+    which folder each went in when it is not the one they named. A document whose matter is certain is never held
+    back over a folder."""
     return _get_client().get(f"/matters/{matter_id}/documents/folders", Limit=limit, Offset=offset)
 
 

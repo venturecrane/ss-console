@@ -384,6 +384,15 @@ def test_create_folder_nested(rec: _Recorder) -> None:
     assert rec.calls[0]["json"] == {"name": "Set One", "parentFolderId": "f-root"}
 
 
+def test_the_agent_is_told_how_to_find_a_named_folder_when_it_is_not_at_the_top() -> None:
+    """FALSIFIER: only that folders are listed, and papers are held where the folder is a level down or goes by
+    another name (24 of 80, 2026-12-29)."""
+    said = " ".join((server.list_folders.__doc__ or "").split())
+    for told in ("EVERY level", "the client's the document is for", "already holds that kind", "create_folder",
+                 "never held back over a folder"):  # fmt: skip
+        assert told in said, told
+
+
 def test_list_folders(rec: _Recorder) -> None:
     server.list_folders(matter_id="m-9")
     assert rec.calls[0] == {

@@ -85,7 +85,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **SEV1, SEV2, SEV3.** The three severity levels of an incident. SEV1: the Operator is down or acted outside what the client authorized; work starts at once and the client hears within 24 hours. SEV2: degraded, worked the same business day. SEV3: a question or small request, answered the next business day (ADR 0064; [Incident Response](/admin/playbook/incident-response)).
 
-**NO REPLY.** The alarm kind of **request card** (defined below): a person at the client asked the Operator something and had no answer: a minute or two after the Operator's turn on it ended, or 30 minutes at the latest.
+**NO REPLY.** The alarm kind of **request card** (defined below): a person at the client asked the Operator something and had no answer: a minute or two after the Operator's turn on it ended, or 30 minutes after it last did anything on it.
 
 **SHORTFALL.** The older name of the team@ email about a **shortfall** (below). Since 2026-11-02 it reads `[SMD Ops] <seat>: a reply did not go out` or `a limit stopped the work`, and other shortfalls go to the triage agent without an email.
 
@@ -95,7 +95,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **hand work.** Work on a client's request done by a person's Claude session in the client's ops workspace, because the Operator could not finish it. It is a stopgap and a defect to close, never the normal way a request ends (CLAUDE.md).
 
-**hand-over.** A request passed from the Operator Agent to the client's ops workspace, to be made there. Every request for a chronology, a demand, a drafted document, papers from a file or a litigation list goes this way as it arrives, on a seat switched for it; so does a request the seat has no recipe for or has not answered in 30 minutes. The work is checked, saved and answered from there with nobody at SMD reading it first; SMD is told when it cannot be finished ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**hand-over.** A request passed from the Operator Agent to the client's ops workspace, to be made there. Every request for a chronology, a demand, a drafted document, papers from a file or a litigation list goes this way as it arrives, on a seat switched for it; so does a request the seat has no recipe for or has not answered 30 minutes after it last did anything on it. The work is checked, saved and answered from there with nobody at SMD reading it first; SMD is told when it cannot be finished ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **READY.** The word for a feature that is truly done: built and merged, rehearsed at no cost on real saved inputs, running on the seat, with every gate open for the client's request, and watched by the hourly triage. Merged or tested alone is not READY (CLAUDE.md, "Done means the client can do it").
 

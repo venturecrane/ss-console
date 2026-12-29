@@ -390,6 +390,12 @@ def test_an_installed_rule_twice_is_a_no_op_answering_the_first(tmp_path: Path) 
     assert len(rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE)) == 1
 
 
+def test_smd_records_a_rule_for_the_documents_its_words_name(tmp_path: Path) -> None:
+    broker, _ = _seat(tmp_path)
+    out = _record(broker, subject={**SUBJECT, "doc_kinds": ["named_in_the_rule"]})
+    assert out["accepted"] is True, out
+
+
 def test_kinds_in_another_order_are_the_same_subject(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
     first = _record(broker, subject={**SUBJECT, "doc_kinds": ["memo", "discovery_response"]})
