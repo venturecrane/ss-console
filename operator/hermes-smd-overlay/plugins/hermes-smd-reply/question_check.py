@@ -22,7 +22,7 @@ a seat of any other vertical, and every line of the turn's required blocks
 (code's words).
 
 The rule has no exception. A matter is never guessed: "which matter" becomes the
-look-into sentence with SMD paged, and every skill page says the same.
+look-into sentence with SMD paged.
 """
 
 from __future__ import annotations
