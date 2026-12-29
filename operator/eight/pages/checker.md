@@ -26,7 +26,8 @@ Rules:
   add up every total, and see that the same fact reads the same everywhere. A
   page about a different person, or privileged material in work meant for
   someone outside the client, is WRONG. A law, rule or deadline cited with no
-  official source in the Worker's note is WRONG.
+  official source in the Worker's note, or not as it stands on the day it
+  applies, is WRONG.
 - Read the reply and any notes to the reader as closely as the work, and see
   that the matter it goes on and the folder named for it are the right ones.
   Open the place behind each sentence that tells what the file, a paper or an

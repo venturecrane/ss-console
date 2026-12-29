@@ -104,7 +104,7 @@ own, because each is a legal determination:
    verification status, which is the attorney's call.
 2. **Service method can extend the window.** Where the verified response was served by
    a method other than personal delivery, the 45 days is extended per **CCP §1010.6(a)(3)(B)**
-   (electronic, +2 court days) and **CCP §1013** (mail and the other non-personal methods).
+   (electronic, as it stands on the service date: the two court days end January 1, 2027) and **CCP §1013** (mail and the other non-personal methods).
 
 Because of the pack's bright line (`discovery-deadline-input-capture-only`: the
 certified court-rules engine owns the computation), **this skill does not compute the

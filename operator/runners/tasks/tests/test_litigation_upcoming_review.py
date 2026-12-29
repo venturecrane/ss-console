@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from tasks.litigation import courtdays, depos, discsets, respdue, upcoming
+from tasks.litigation import courtdays, depos, discsets, respdue, upcoming, upcomingpage
 from litigation_testkit import read_as
 
 TODAY = dt.date(2026, 11, 1)
@@ -146,6 +146,35 @@ def test_the_roll_cites_ccp_2016_060():
     assert due == dt.date(2026, 12, 28) and "CCP 2016.060" in rule  # 12/25 is a Friday holiday
     due, _ = respdue.due_from_service(dt.date(2026, 10, 27), "electronic")
     assert due == dt.date(2026, 12, 1)  # day 30 is Thanksgiving; two court days after it
+
+
+def test_the_two_days_for_electronic_service_end_with_the_law():
+    """AB 540 (Stats. 2026, ch. 263): gone from 2027-01-01. A set served before then and ending after it has two
+    arguable dates: ours is due on the earlier, the other side is late only after the later."""
+    on = dt.date.fromisoformat
+    was = respdue.due_from_service(on("2026-11-20"), "electronic")
+    assert was[0] == on("2026-12-22") and "2 court days" in was[1] and "AB 540" not in was[1]
+    for ours, day, other in ((True, "2027-01-20", "2027-01-22"), (False, "2027-01-22", "2027-01-20")):
+        due, rule = respdue.due_from_service(on("2026-12-21"), "electronic", ours=ours)
+        assert due == on(day) and other in rule and "AB 540" in rule and "to be confirmed" in rule
+    for ours in (True, False):  # served under the new law: one date, whoever answers
+        due, rule = respdue.due_from_service(on("2027-01-04"), "electronic", ours=ours)
+        assert due == on("2027-02-03") and "AB 540" in rule and "to be confirmed" not in rule
+    # The ways of serving the law did not change keep their days, across the same new year.
+    assert respdue.due_from_service(on("2026-12-21"), "overnight")[0] == on("2027-01-22")
+    assert respdue.due_from_service(on("2026-12-21"), "mail")[0] == on("2027-01-25")
+
+
+def test_the_list_shows_each_side_its_own_date_across_the_change():
+    pos = "PROOF OF ELECTRONIC SERVICE I caused the document to be served by electronic service."
+    a_set = {"set": "Form interrogatories, set one", "date": "2026-12-21", "source": {"file_id": "f", "name": "S.pdf"}}
+    m = {**_m(), "discovery_served_on_client": [{**a_set, "served_by": "Delta"}],
+         "discovery_propounded": [{**a_set, "served_on": "Delta"}]}  # fmt: skip
+    got = discsets.discovery(m, None, [], lambda *_: pos)
+    assert {r["direction"]: r["due"]["date"] for r in got["rows"]} == {
+        "received": "2027-01-20", "propounded": "2027-01-22"}  # fmt: skip
+    rows, rules = upcomingpage.disc_rows({"discovery": got})
+    assert all("from served 2026-12-21" in r[4] for r in rows) and len(rules) == 2
 
 
 # ---- depositions --------------------------------------------------------------------------------

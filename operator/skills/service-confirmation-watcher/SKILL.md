@@ -106,8 +106,8 @@ surfaced and not asserted final:
   calendar days) does not extend the summons response window** - that is settled: the
   time to respond to a summons runs under the service-of-summons rules (§413.20 et seq.),
   not the extension §1013 grants for service of ordinary papers by mail. What is genuinely
-  **confirm-at-connect** is whether the **§1010.6 electronic** service extension (+2 court
-  days) reaches the summons response window. This skill does **not** compute around either;
+  **confirm-at-connect** is whether the **§1010.6 electronic** service extension (two court
+  days, ending January 1, 2027) reaches the summons response window. This skill does **not** compute around either;
   it surfaces the method as a flag for the attorney/engine to resolve, and it **never**
   applies §1013 to the summons clock.
 

@@ -25,7 +25,7 @@ Fill every `{{FILL: what goes here | source}}` marker from the matter record nam
 
 ## Response deadline computation
 
-<!-- GUIDANCE: Confirm the deadline against the proof of service on the propounded set, not against the date the set was received or opened. The base period is 30 days after service. Service by mail within California extends it under Code of Civil Procedure section 1013; electronic service extends it by two court days under section 1010.6(a)(3)(B). Compute from the served set and record the computation in the matter file. -->
+<!-- GUIDANCE: Confirm the deadline against the proof of service on the propounded set, not against the date the set was received or opened. The base period is 30 days after service. Service by mail within California extends it under Code of Civil Procedure section 1013; electronic service extended it by two court days under section 1010.6(a)(3)(B) until January 1, 2027, when Assembly Bill 540 (Stats. 2026, ch. 263) ends that extension; for a deadline on or after that day use the earlier date. Compute from the served set and record the computation in the matter file. -->
 
 |                                           |                                                            |
 | ----------------------------------------- | ---------------------------------------------------------- |

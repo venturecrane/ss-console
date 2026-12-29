@@ -121,14 +121,15 @@ def _served(s: dict[str, Any], row: dict[str, Any] | None, files: list[dict[str,
 
 
 def _due(
-    row: dict[str, Any] | None, served: dict[str, Any], method: str | None, src_name: str, place: str = rd.PLACE_CA
-) -> dict[str, Any]:
+    row: dict[str, Any] | None, served: dict[str, Any], method: str | None, src_name: str, place: str = rd.PLACE_CA,
+    ours: bool = True,
+) -> dict[str, Any]:  # fmt: skip
     """The set's due date. A worked-out date is only as good as its weaker
     input: ``papers`` only when both the date served and the method were read
     from the set's own papers; a date served from a file name or the screen
     makes it ``computed``."""
     on = served["date"]
-    computed, rule = rd.due_from_service(dt.date.fromisoformat(on), method, place) if on else (None, "")
+    computed, rule = rd.due_from_service(dt.date.fromisoformat(on), method, place, ours) if on else (None, "")
     proposal = computed.isoformat() if computed else None
     basis = {"served": on, "method": method, "rule": rule}
     screen = dd.to_iso((row or {}).get("due"))
@@ -195,7 +196,9 @@ def _set_row(
         "set": s["set"],
         "party": s["party"],
         "served": served,
-        "due": _due(row, served, rd.method_in(text), str(src.get("name") or ""), rd.mail_place(text)),
+        "due": _due(
+            row, served, rd.method_in(text), str(src.get("name") or ""), rd.mail_place(text), s["direction"] == RECEIVED
+        ),  # fmt: skip
         "responses_served": _responses(m, s, row, files),
     }
 
