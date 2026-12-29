@@ -17,7 +17,7 @@ from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat
 
 
 def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
-    from jobs.drafting import folder  # the one home of the folder name, which the drafting lane also uses
+    from tasks.drafting import folder  # the one home of the folder name, which the drafting lane also uses
 
     assert set(seat_job.KIND_OF) == set(folder.TITLES)
     day = time.strptime("2026-12-06", "%Y-%m-%d")
@@ -121,16 +121,16 @@ def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPat
     import sys
     import types
 
-    import jobs.proof
+    import tasks.proof
 
     from workrunner_adapters import seat_calls
 
-    # The read-back's tries and pause (jobs/proof/readback.py) without its seat client, which needs the jobs
+    # The read-back's tries and pause (tasks/proof/readback.py) without its seat client, which needs the jobs
     # venv: eight tries, as there, and no pause, so the test does not wait.
-    readback = types.ModuleType("jobs.proof.readback")
+    readback = types.ModuleType("tasks.proof.readback")
     readback.READBACK_TRIES, readback.READBACK_PAUSE_SECONDS = 8, 0  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "jobs.proof.readback", readback)
-    monkeypatch.setattr(jobs.proof, "readback", readback, raising=False)
+    monkeypatch.setitem(sys.modules, "tasks.proof.readback", readback)
+    monkeypatch.setattr(tasks.proof, "readback", readback, raising=False)
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
     doc = tmp_path / "Responses SI 1.docx"
@@ -164,7 +164,7 @@ def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_remov
 
     def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
         ran.append(argv)
-        if "jobs.drafting.deliver_by_smd" in argv:
+        if "tasks.drafting.deliver_by_smd" in argv:
             return subprocess.CompletedProcess(argv, 1, b"", b"refused")  # the delivery fails
         if seat_notes.BROKER_SCRIPT in argv:  # the question succeeds
             return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "reply": {"outcome": "sent"}}\n', b"")
@@ -390,5 +390,5 @@ def test_the_recorder_is_asked_for_the_email_unless_told_not_to(
     monkeypatch.setattr(seat, "_root", root)
     seat("deliver", {"job": JOB, "record": {"folder_id": "f"}, "confirm": None})
     seat("deliver", {"job": JOB, "record": {"folder_id": "f"}, "confirm": None, "notify": False})
-    runs = [a for a in argvs if "jobs.drafting.deliver_by_smd" in a]
+    runs = [a for a in argvs if "tasks.drafting.deliver_by_smd" in a]
     assert "--notify" in runs[0] and "--notify" not in runs[1]

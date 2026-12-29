@@ -4,7 +4,7 @@ Codes, counts and presence only: never a secret's value, a firm file's name or i
 
 * ``load``: the kind as the runner loads it today: refused at load (``refused_at_load`` and the
   declaration's code, e.g. ``paid_step_without_model``, #4600), not built in the pack (seat_job ``unbuilt``),
-  or loaded. A litigation job has no pack kind: it runs the jobs runner's own job (litigation_sitting.py).
+  or loaded. A litigation job has no pack kind: it runs the task runner's own job (litigation_sitting.py).
 * ``checkout``: this workspace's checkout commit against origin/main (``git ls-remote``, else the local
   origin/main ref, named as not fetched).
 * ``lane_proof``: the kind's lane key in the firm's lane-proofs.yaml in this checkout (merged, it reaches

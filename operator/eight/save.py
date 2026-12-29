@@ -19,8 +19,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from jobs.filing import full_name
-from jobs.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
+from tasks.filing import full_name
+from tasks.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from records_contract import first_copy
 
 from eight.plumbing import NOTHING_SENT, Seat, later, ops

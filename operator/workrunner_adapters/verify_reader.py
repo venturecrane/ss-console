@@ -13,7 +13,7 @@ FIXED WORDS ONLY. The answer is strict JSON, one ``{"n", "verdict", "part"}`` pe
 once more, then ``Unavailable``; a model that cannot be reached is ``Unavailable`` at once. Order is the
 caller's: reader B's reverse order is result_verify's to make, never this module's.
 
-SPEND. The call goes through the jobs runner's doorway (runners/tasks/tasks/llm.py ``Doorway``), on the same
+SPEND. The call goes through the task runner's doorway (runners/tasks/tasks/llm.py ``Doorway``), on the same
 client the worker's page read uses (prepare_reads ``_client``: the walled wrapper, never a key here), and its
 usage row is written to ``<home>/worker-runs/verify-usage.jsonl`` (``ledger_path``): token counts, the model and
 the stage, no text. The caller reserves before its first call (prepare_reads ``reserve(home, "verify", limit)``)
@@ -132,7 +132,7 @@ CALL_S, RETRY_S = 240.0, 60.0
 
 
 def _deadline(max_tokens: int) -> float:
-    from jobs.deadline import deadline_for  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.deadline import deadline_for  # pyright: ignore[reportMissingImports] - the task runner
 
     return min(CALL_S, deadline_for(max_tokens))
 
@@ -168,7 +168,7 @@ def project(page: str, statements: list[str], model: str, picture: bool = False,
     """The most one call can cost, in USD: every input token at the cache-write rate (each statement's context at
     its longest; a picture at :data:`PICTURE_TOKENS` and its ``layer``, its page string not sent), every output token it may write,
     at the price table's rates for ``model``."""
-    from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
 
     pricing = Pricing.load(direct_model.PRICING)
     rate = pricing.rate_for(model)
@@ -210,8 +210,8 @@ def _log(line: str) -> None:
 
 
 def _door(home: Path, client: Any) -> Any:
-    from jobs.ledger import Ledger  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.llm import Doorway  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.ledger import Ledger  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.llm import Doorway  # pyright: ignore[reportMissingImports] - the task runner
 
     return Doorway(
         ledger=Ledger(ledger_path(home)), client=client, log=_log, deadline=_deadline, retry_budget_s=RETRY_S

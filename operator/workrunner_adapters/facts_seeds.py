@@ -46,7 +46,7 @@ SEED_DOC_SHARE, SEED_DOC_FLOOR = 0.03, 12_000
 def _price(ctx: Ctx) -> float | None:
     """USD per character of a call's input, as check_call ``project`` holds a first call to it; None unread."""
     try:
-        from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
         from packs.law_ca.documents import models as model_table
         from workrunner_adapters import direct_model
         from workrunner_adapters import facts_question as fq

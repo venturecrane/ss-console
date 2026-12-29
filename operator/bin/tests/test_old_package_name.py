@@ -1,10 +1,9 @@
-"""The runner's package under its old name (``operator/runners/jobs``): the firm's workspace has only that folder on
-its path until its own piece of docs/plans/product-definition/code-names.md, and says either name. Goes with it."""
+"""The task package under its old name (``operator/runners/jobs``), the folder the firm's workspace still has on its path,
+and the names the workspace says of the package, which are the new ones."""
 
 from __future__ import annotations
 
 import ast
-import json
 import os
 import re
 import subprocess
@@ -43,21 +42,22 @@ def test_a_command_runs_under_either_name(name: str) -> None:
 
 
 SENDERS = ("eight", "workrunner", "workrunner_adapters", "ops-machine")
+PACKAGE = ("tasks", "jobs")
 #: In a text the workspace sends: a module by its whole name, or a line of Python that imports from one.
-SAID = re.compile(r"(?:^|(?<=[\s\"'`]))jobs(?:\.[a-z_]\w*)+(?=$|[\s\"'`;,)])")
-FROM = re.compile(r"from (jobs(?:\.\w+)*) import ([\w, ]+)")
+SAID = re.compile(r"(?:^|(?<=[\s\"'`]))(?:tasks|jobs)(?:\.[a-z_]\w*)+(?=$|[\s\"'`;,)])")
+FROM = re.compile(r"from ((?:tasks|jobs)(?:\.\w+)*) import ([\w, ]+)")
 #: Columns of the work runner's own table, and the pins file.
 NO_MODULE = {"jobs.state", "jobs.attempt", "jobs.cursor_step", "jobs.pending_rerun_json", "jobs.txt"}
 
 
 def _said(code: ast.AST) -> set[str]:
-    """Each module, or name in one, that ``code`` imports, or names in a text it holds, of the old package."""
+    """Each module, or name in one, that ``code`` imports, or names in a text it holds, of the task package, by either name."""
     said: set[str] = set()
     for node in ast.walk(code):
-        if isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").split(".")[0] == "jobs":
+        if isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").split(".")[0] in PACKAGE:
             said |= {f"{node.module}.{a.name}" for a in node.names}
         elif isinstance(node, ast.Import):
-            said |= {a.name for a in node.names if a.name.startswith("jobs.")}
+            said |= {a.name for a in node.names if a.name.split(".")[0] in PACKAGE and "." in a.name}
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             said |= set(SAID.findall(node.value))
             for module, names in FROM.findall(node.value):
@@ -83,21 +83,18 @@ def _names(module: Path) -> set[str]:
     return names
 
 
-def test_everything_the_workspace_says_of_the_old_package_is_there() -> None:
+def test_everything_the_workspace_says_of_the_task_package_is_there_by_its_new_name() -> None:
     """The workspace is released apart from the Operator: a name it says that a rename took away would end its
     command on the Operator, and only there."""
     said = sorted(_said_by_the_workspace())
     assert len(said) > 50
-    stand_in = OPERATOR / "runners/jobs/jobs/__init__.py"
-    read = _run("-c", f"import json, runpy; print(json.dumps(runpy.run_path({str(stand_in)!r})['_RENAMED']))")
-    renamed = json.loads(read.stdout or "null")
-    assert renamed, read.stderr
+    assert [name for name in said if name.startswith("jobs.")] == []
     missing = []
-    for old in said:
-        path = OPERATOR / "runners/tasks" / Path("tasks", *(renamed.get(part, part) for part in old.split(".")[1:]))
+    for name in said:
+        path = OPERATOR / "runners/tasks" / Path(*name.split("."))
         if path.with_suffix(".py").is_file() or path.is_dir():
             continue
         parent = path.parent / "__init__.py" if path.parent.is_dir() else path.parent.with_suffix(".py")
         if not parent.is_file() or path.name not in _names(parent):
-            missing.append(old)
+            missing.append(name)
     assert missing == []

@@ -48,14 +48,14 @@ def _words(raw: str, data: bytes) -> str:
     """The words of ``data``, the bytes just hashed (never a second read of the path)."""
     suffix = Path(raw).suffix.lower()
     if suffix == ".docx":
-        from jobs.matter.word import cells_once_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner, this checkout
+        from tasks.matter.word import cells_once_docx_text  # pyright: ignore[reportMissingImports] - the task runner, this checkout
 
         return cells_once_docx_text(data)
     if suffix in TEXT_SUFFIXES:
         return data.decode("utf-8", errors="replace")
     if suffix != ".pdf":
         raise Refused(f"--filed {raw}: only a Word (.docx), PDF or text file's words are read here")
-    from jobs.matter.pdf import page_texts  # pyright: ignore[reportMissingImports] - the one PDF reader, this checkout
+    from tasks.matter.pdf import page_texts  # pyright: ignore[reportMissingImports] - the one PDF reader, this checkout
 
     try:
         text = "\n".join(page_texts(data, fields=True))

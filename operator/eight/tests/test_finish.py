@@ -446,7 +446,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     ours = {n.partition(".")[0] for p in code for n in imports(p)} - set(sys.stdlib_module_names)
     assert ours == {
         "eight",
-        "jobs",
+        "tasks",
         "records_contract",
         "httpx",
         "operator_connector_sdk",

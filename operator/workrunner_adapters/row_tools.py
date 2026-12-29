@@ -103,7 +103,7 @@ VERBS = (
     "examples-find",
     "examples-keep",
 )
-#: The verbs that list a whole case and can wait their turn for it (jobs/case_turn.py): nothing files or claims in them.
+#: The verbs that list a whole case and can wait their turn for it (tasks/case_turn.py): nothing files or claims in them.
 LISTS = ("list", "prepare-run", "recipe-run")
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
 PREPARE_OUT = "prepare.out"

@@ -1,8 +1,8 @@
 """The Doorway's ``form_sets`` read filling real forms (workrunner_adapters/form_sets.py over
-jobs/drafting/forms/propound.py), in the venv that has the PDF library (the jobs runner's): the substrate suite
+tasks/drafting/forms/propound.py), in the venv that has the PDF library (the task runner's): the substrate suite
 has none, so here these tests skip.
 
-The firm's served sets are synthetic: the firm-style blank of the jobs runner's own tests (forms_firm_blank)
+The firm's served sets are synthetic: the firm-style blank of the task runner's own tests (forms_firm_blank)
 filled with invented names. They are laid out as the seat's library read lays them out (``write_stocked``), the
 matter holds an earlier set to one party, and each line comes back as a filled, gated PDF named for its set and
 party, or as a hold whose words name no value of the matter.
@@ -108,8 +108,8 @@ def test_each_line_is_a_filled_set_on_the_firms_copy_numbered_after_the_matters_
     )
     assert tuple(sam["boxes"]) == PERSON and tuple(acme["boxes"]) == COMPANY  # each kind of party's own pattern
     assert sam["boxes_compact"].startswith("1.1, 2.1-2.2, 4.1") and "4(a)(1)" in sam["boxes_compact"]
-    from jobs.drafting.forms import propound
-    from jobs.library_setup import filed_records
+    from tasks.drafting.forms import propound
+    from tasks.library_setup import filed_records
 
     assert form_sets.FINGERPRINT == propound.FINGERPRINT_KEY
     for line in got:

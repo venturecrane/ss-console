@@ -2,11 +2,11 @@
 
 - ``negotiation_envelope``: the slot's queued envelope, root (``<NEGOTIATION_QUEUE>/<job>.json``, written by
   the broker's ``negotiation_job_submit``; once taken, the copy the job dir keeps).
-- ``negotiation_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.negotiation.workspace_job
+- ``negotiation_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.negotiation.workspace_task
   <verb> <job> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for this lane): the slot
   taken (the row RUNNING with a ``workrunner`` reason), its stage note with the cost so far, given back to
   wait, or ended failed with a code (a declared stop: the next slot runs).
-- ``negotiation_plan``: ``python -m jobs.negotiation.plan_by_workspace <job> --by workrunner``, root, read
+- ``negotiation_plan``: ``python -m tasks.negotiation.plan_by_workspace <job> --by workrunner``, root, read
   only: one JSON line, the slot's new documents (at most 20, oldest first, each with its text as the seat
   extracts it), each matter's Negotiation Details tab as it stands, who the firm is, and the files the seat
   could not read. Valid for a waiting or a taken job. In place of the job, ``--held --ids-only`` gives the
@@ -14,7 +14,7 @@
   exactly those (a dry sitting's hold-and-check pages the held set by them, negotiation_check.py). ``--held``
   alone (every held document fetched and read in one call) is never asked from here: it ran past the
   seat call's timeout (2026-12-13).
-- ``negotiation_enter``: ``python -m jobs.negotiation.enter_by_workspace <job> <record> --by workrunner``,
+- ``negotiation_enter``: ``python -m tasks.negotiation.enter_by_workspace <job> <record> --by workrunner``,
   dry run then ``--confirm <digest>``, root (runners/tasks/tasks/workspace_write.py): every outcome the
   deciding code planned entered on its tab and the firm emailed once per notice, from the confirmed plan;
   exit 5 when a tab changed since the plan (nothing written: the next slot reads again).
@@ -63,7 +63,7 @@ PLAN_RESUMES = 8
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
 NEGOTIATION = Lane(
-    module="jobs.negotiation.workspace_job",
+    module="tasks.negotiation.workspace_task",
     verbs=TAKE_VERBS,
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="NEGOTIATION_QUEUE",
@@ -78,9 +78,9 @@ ROW_STATES = ("queued", "running", "delivered", "failed")
 #: The row's state asked of the broker, root, in the jobs venv: argv is the job.
 STATE_SCRIPT = f"""
 import json, os, sys
-from jobs.broker_client import BrokerClient
-from jobs.seat_env import SOCKET_ENV
-from jobs.negotiation_lane import NegotiationBroker
+from tasks.broker_client import BrokerClient
+from tasks.seat_env import SOCKET_ENV
+from tasks.negotiation_work_kind import NegotiationBroker
 row = NegotiationBroker(BrokerClient(os.environ[SOCKET_ENV])).status(sys.argv[1]) or {{}}
 print({SENTINEL!r} + json.dumps({{"ok": True, "state": row.get("state")}}))
 """
@@ -111,7 +111,7 @@ def plan_argv(
         *budget,
         layout["TASKS_PYTHON"],
         "-m",
-        "jobs.negotiation.plan_by_workspace",
+        "tasks.negotiation.plan_by_workspace",
         *which,
         "--by",
         "workrunner",
@@ -129,7 +129,7 @@ def plan_budget_s(wait_s: float) -> int:
 def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None, plan: str | None = None) -> list[str]:
     """The writer's dry run; or its confirm, which names both digests the dry run printed (the record's and
     its plan's: workspace_write.py)."""
-    argv = [layout["TASKS_PYTHON"], "-m", "jobs.negotiation.enter_by_workspace", job, path, "--by", "workrunner"]
+    argv = [layout["TASKS_PYTHON"], "-m", "tasks.negotiation.enter_by_workspace", job, path, "--by", "workrunner"]
     return argv + (["--confirm", confirm, "--plan", str(plan)] if confirm else ["--dry-run"])
 
 

@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 def _pulled(tmp_path: Path, rows: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch) -> tuple[dict, Path]:
-    """op_pull_matter over ``rows`` as jobs.matter.pull would answer them."""
+    """op_pull_matter over ``rows`` as tasks.matter.pull would answer them."""
     seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb")
     dest = tmp_path / "inputs" / "matter"
     dest.mkdir(parents=True)
@@ -28,7 +28,7 @@ def _pulled(tmp_path: Path, rows: list[dict[str, Any]], monkeypatch: pytest.Monk
 def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cache = tmp_path / "downloaded"  # where jobs.matter.pull left the file (it runs before the move)
+    cache = tmp_path / "downloaded"  # where tasks.matter.pull left the file (it runs before the move)
     cache.mkdir(parents=True)
     (cache / "1.pdf").write_bytes(b"%PDF one")
     rows = [
