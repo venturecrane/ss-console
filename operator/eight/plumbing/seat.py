@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 from tasks import case_turn, seat_bound, seat_layout
 from tasks.seat import SeatError, SshSeat
-from tasks.seat_env import SOCKET_ENV
+from tasks.seat_env import SOCKET_ENV, seat_token
 from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
 from eight.plumbing import OPS, reads
@@ -39,7 +39,6 @@ PUT_S = 120.0  # each read or write of a file's put may wait this long
 RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
 CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
-SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat call of ours holds it
 CRASHED = b"Traceback (most recent call last)"
 
 
