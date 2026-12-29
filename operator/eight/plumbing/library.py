@@ -196,6 +196,8 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
             owner |= {rid: rule} if (rid := str(rule.get("rule_id") or "")) and name == "wording" else {}
             if not (of := rule if name == "wording" else owner.get(rid, {})) and "wording" in unread:
                 continue  # whose it is cannot be known, so perhaps another person's: not shown, and the reading is said
+            if name == "layout" and said == _clauses(of, "doc_kinds"):
+                continue  # one thing said once, kept in both files: it is followed, and checked, once
             if of.get("attorney") is None or _fold(of["attorney"]) == (whose.key or None):
                 kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
                 here = kind.partition(".")[0] in kinds or all(k in kinds for k in KINDS)

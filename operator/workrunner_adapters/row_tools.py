@@ -67,13 +67,13 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import traceback
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
+from eight.plumbing.seat import seat_token  # a lead's tools run without it (bin/ops-monitor, ops-tool-env)
 from records_contract import first_copy
 
 from workrunner_adapters import lead_says, still_ours, tool_says
@@ -604,23 +604,6 @@ def side(verb: str, seat: SeatCall, home: Path, rid: str, row: dict[str, Any], r
     if verb == "recipe-run":
         return row_recipe.run(seat, home, row, rest)
     return prepare_run(seat, home, row, str(where.get("seat_app") or ""), Path(str(where.get("repo") or ".")))
-
-
-#: The variable seat-probe reads the seat token from (seat_calls.RealSeat, the ops user's ~/.ops-secrets).
-SEAT_TOKEN = "FLY_API_TOKEN"
-
-
-def seat_token(secrets: Path) -> None:
-    """The seat token from the workspace's tool secrets when this process was given none: a lead's tools run
-    without it (bin/ops-monitor, ops-tool-env), so only row_tools' own seat calls hold it."""
-    if os.environ.get(SEAT_TOKEN) or not secrets.is_file():
-        return
-    script = f'. "$1" >/dev/null 2>&1; printf %s "${{{SEAT_TOKEN}:-}}"'
-    got = subprocess.run(  # noqa: S603 - bash reads the secrets file as the shells do (%q-quoted values)
-        ["/bin/bash", "-c", script, "_", str(secrets)], capture_output=True, text=True, timeout=10, env={}, check=False
-    )
-    if got.stdout:
-        os.environ[SEAT_TOKEN] = got.stdout
 
 
 def ended(verb: str, row: str, end: str) -> str:

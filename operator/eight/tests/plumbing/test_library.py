@@ -244,6 +244,25 @@ def test_the_rules_are_one_numbered_list_the_firms_then_the_persons(seat: FakeSe
     )
 
 
+@pytest.mark.parametrize("own", [False, True])
+def test_a_rule_kept_as_wording_and_as_layout_in_the_same_words_is_listed_once(
+    seat: FakeSeat, tmp_path: Path, own: bool
+) -> None:
+    whose = {"attorney": SIGNER} if own else {}
+    rules(
+        seat,
+        {"rule_id": "a", "text": "Invented  words, once.", **whose},
+        {"rule_id": "b", "text": "Second rule.", **whose},
+        layout=(
+            {"rule_id": "a", "prose": [{"text": "Invented words, once."}]},
+            {"rule_id": "b", "prose": [{"text": "Second rule, its part on the page."}]},
+        ),
+    )
+    lay(seat, tmp_path)
+    text = held(tmp_path, ".")["rules.txt"]
+    assert text.count("Invented words, once.") == 1 and "3. [layout]" in text and "4. " not in text
+
+
 @pytest.mark.parametrize("classes", [["memo"], ["memo", "depo_outline"], []])
 def test_a_layout_rule_is_for_the_kinds_it_was_recorded_for(seat: FakeSeat, tmp_path: Path, classes: list[str]) -> None:
     """The layout file names only the kinds the drafting job lays out, and none at all reads as every kind."""
