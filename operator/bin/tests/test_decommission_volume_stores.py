@@ -15,7 +15,7 @@ def test_the_residue_report_lists_each_volume_text_store_with_its_probe(tmp_path
     stores = {s["path"]: s for s in report["removed_with_volume"]}
     assert len(stores) == len(VOLUME_TEXT_STORES) and all(s["probe"] and s["what"] for s in stores.values())
     page_store = stores[f"{seat_layout.JOBS_DATA}/litigation/textcache/"]
-    assert page_store["probe"] == "python -m tasks.textcache probe --matter <id>"
+    assert page_store["probe"] == "python -m jobs.textcache probe --matter <id>"
     assert "pages/" in page_store["what"]
     # CN1 (2026-12-04): the page finder's row names a probe that proves one
     # matter gone, at the path the connector purges by default.

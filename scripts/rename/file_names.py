@@ -101,6 +101,9 @@ AS_MODULE = [
 ]
 #: A kind's module, built from the kind's name.
 COMPOSED = [
+    (re.compile(r"(?<=[ ,])lane-proofs(?=(?:[ ,]image-manifest|; do))"), "work-kind-proofs"),
+    (re.compile(r"(?<=\(\?:\\/\|)_lane(?=\\\.py)"), "_work_kind"),
+    (re.compile(r'(?<=\.endswith\(")_lane(?="\))'), "_work_kind"),
     (re.compile(r"(?<=[}*>])_lane(?=\.py\b)"), "_work_kind"),
     (re.compile(r'(?<=tasks\.\{lane\})_lane(?=")'), "_work_kind"),
     (re.compile(r'(?<=removesuffix\(")_lane(?="\))'), "_work_kind"),

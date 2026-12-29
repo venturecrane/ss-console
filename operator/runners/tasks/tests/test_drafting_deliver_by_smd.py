@@ -336,13 +336,14 @@ def test_a_write_that_fails_part_way_exits_3_not_a_traceback(seat, monkeypatch, 
     assert "FAILED PARTWAY" in capsys.readouterr().err
 
 
-def test_the_daemon_env_is_read_by_name_only(tmp_path):
+@pytest.mark.parametrize("daemon", [b"tasks.daemon", b"jobs.daemon"])  # this image's, and one before 2026-12-29
+def test_the_daemon_env_is_read_by_name_only(tmp_path, daemon):
     proc = tmp_path / "proc"
     (proc / "7").mkdir(parents=True)
     (proc / "7" / "cmdline").write_bytes(b"/usr/bin/python3\0-c\0pass\0")
     (proc / "7" / "environ").write_bytes(b"CUSTOMER_SLUG=wrong\0")
     (proc / "42").mkdir()
-    (proc / "42" / "cmdline").write_bytes(b"/opt/jobs/.venv/bin/python\0-m\0tasks.daemon\0")
+    (proc / "42" / "cmdline").write_bytes(b"/opt/jobs/.venv/bin/python\0-m\0" + daemon + b"\0")
     (proc / "42" / "environ").write_bytes(b"CUSTOMER_SLUG=example\0SECRET_KEY=s3cr3t\0SMD_JOBS_RUN_DIR=/run/x\0")
     got = dbs.hand_delivery.daemon_env(["CUSTOMER_SLUG", "SMD_JOBS_RUN_DIR"], proc=proc)
     assert got == {"CUSTOMER_SLUG": "example", "SMD_JOBS_RUN_DIR": "/run/x"}

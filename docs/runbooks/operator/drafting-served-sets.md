@@ -231,7 +231,7 @@ with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
 printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
 in a rule that names a person or a matter. A rule outside these shapes is a
 config error that stops every drafting task for the firm: run the
-provisioning validator, `python -m tasks.drafting.firm <drafting inputs dir>`,
+provisioning validator, `python -m jobs.drafting.firm <drafting inputs dir>`,
 and see it print OK before uploading the firm file. Pages a firm rule leaves out count
 toward the hold below, so a rule that matches too widely (a vendor name printed
 on every page it delivers) holds the set for SMD instead of emptying a client
@@ -257,7 +257,7 @@ Exhibits, and ends delivered with `exhibit_hold: <why>`. The firm is told
 nothing of the exhibits; work health lists it for SMD.
 The plan and page map are kept as `exhibits.held.json` and
 `exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
-`python -m tasks.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
+`python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
 the saved data directory to see the code's decisions.
 
 An exhibit is delivered or never cited. A response that names an exhibit with
@@ -300,7 +300,7 @@ them. A delivered response task's served sets (the requests as served) and what
 each was filed as are kept in the same record, so a change request in the
 thread revises every filed response, each pinned to the request numbers served.
 They are text from the matter file. Remove a task's or a
-matter's with `python -m tasks.drafting.forms.saved purge --job <id>` or
+matter's with `python -m jobs.drafting.forms.saved purge --job <id>` or
 `--matter <id>`.
 
 ## SMD names the sets by hand
@@ -339,7 +339,7 @@ environment, by name only. Copy the file and the request text files onto the
 seat first (`/tmp/served/`).
 
 ```bash
-J='env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.served'
+J='env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.served'
 # 1. A file in the right shape, to fill in.
 fly ssh console -a hermes-<slug> --pty=false -C "$J template <job_id>"
 # 2. Fill it in; put each set's requests in a file beside it (request_text_path).

@@ -117,7 +117,7 @@ def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None
     }
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     assert "added to a draft whose job had stopped" in it.what and REF in it.what
-    assert f"tasks.drafting.deliver_by_smd {task}" in it.todo and "file the new version" in it.todo
+    assert f"jobs.drafting.deliver_by_smd {task}" in it.todo and "file the new version" in it.todo
     assert it.job == OWED
 
 

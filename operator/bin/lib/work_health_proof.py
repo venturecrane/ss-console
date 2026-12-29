@@ -294,7 +294,7 @@ def _owed_item(seat: str, job_id: str, ts: datetime, md: dict, led: _ProofLedger
         f"The drafting job delivered its drafts at {hhmm(ts)} (ref {job_id[-8:]}), and the firm was told SMD is "
         f"preparing the rest: {said}.",
         "Draft each set, file it on the matter, and record it with "
-        f"python -m tasks.drafting.deliver_by_smd {job_id} <record.json> --set '<set>'.",
+        f"python -m jobs.drafting.deliver_by_smd {job_id} <record.json> --set '<set>'.",
         job=job_id,
     )
 
@@ -366,7 +366,7 @@ def served_owed_items(
                         f"SMD owes {label} on matter {matter} (ref {task_id[-8:]}); the attorney was told it is being "
                         "prepared by us.",
                         "Draft it, file it on the matter, and record it with "
-                        f"python -m tasks.drafting.deliver_by_smd {task_id} <record.json> --set '{label}'.",
+                        f"python -m jobs.drafting.deliver_by_smd {task_id} <record.json> --set '{label}'.",
                         job=task_id,
                     )
                 )
@@ -380,7 +380,7 @@ def served_owed_items(
                         parse_ts(r.get("recorded_at")) or on,
                         f"{label} on matter {matter} is filed (ref {task_id[-8:]}), and the attorney has not been told.",
                         f'Tell the attorney: {label}: filed as "{doc}". Send it as an SMD note in his request\'s '
-                        f"thread, then mark it: python -m tasks.drafting.deliver_by_smd {task_id} --set '{label}' --told.",
+                        f"thread, then mark it: python -m jobs.drafting.deliver_by_smd {task_id} --set '{label}' --told.",
                         job=task_id,
                     )
                 )

@@ -92,7 +92,7 @@ export const WORK_KINDS = Object.keys(
     {}
 )
 const KIND_PATH_RE =
-  /^operator\/(?:runners\/tasks\/tasks\/([a-z]+)(?:\/|_lane\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
+  /^operator\/(?:runners\/tasks\/tasks\/([a-z]+)(?:\/|_work_kind\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
 const OPS_FIXES = resolve(CHECKOUT, '.claude/bin/ops-fixes')
 
 /** The kinds of work a set of repo-relative paths changes. */

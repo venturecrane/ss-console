@@ -296,11 +296,11 @@ describe("a change to a lane prints that lane's open miss causes", () => {
     expect(
       workKindsOf([
         'operator/runners/tasks/tasks/drafting/served_find.py',
-        'operator/runners/tasks/tasks/medchron_lane.py',
+        'operator/runners/tasks/tasks/litigation_work_kind.py',
         'operator/workspace_broker/records_verbs.py',
         'operator/templates/demand/letter.md',
       ])
-    ).toEqual(['medchron', 'demand', 'drafting', 'records'])
+    ).toEqual(['demand', 'drafting', 'litigation', 'records'])
     expect(workKindsOf(['operator/runners/tasks/tasks/library_setup/job.py', 'docs/x.md'])).toEqual(
       []
     )
