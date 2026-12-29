@@ -416,3 +416,63 @@ def test_a_tab_changed_before_the_confirm_is_read_again(tmp_path, monkeypatch, c
     _rows(seat)[0] = {"row": 0, "offer_amount": "9000", "offer_date": "2026-10-01"}
     code, _out = seat.enter(job, rec, capsys, dry=dry)
     assert code == 5 and seat.sb.writes == [] and seat.notices(job) == []
+
+
+# -- the email that sent a letter, whatever it was saved as ---------------------------------------------------------
+
+
+def _letter_and_what_sent_it(seat: Seat, *, letter_day: int, email_day: int, first: str) -> dict[str, Any]:
+    """Our demand's letter, and its email saved as its subject alone; ``first`` was read by an earlier run."""
+    letter = f"October 5, 2026\nRe: Dana Example\n{DEMAND}\nPat Lawyer"
+    save = {
+        "l1": lambda: _save(seat, "l1", "Demand letter", docx(letter), letter_day, ext=".docx"),
+        "e1": lambda: _save(seat, "e1", "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5), email_day),
+    }
+    save.pop(first)() if first else None
+    if first:
+        arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
+    for one in save.values():
+        one()
+    sent = {"by": "email", "file": "e1", "message": 0, "words": "Attached."}
+    return event(
+        [("l1", 0), ("e1", 0)], DEMAND, "demand", 250000, "2026-10-05", date_words="October 5, 2026", sent=sent
+    )
+
+
+@pytest.mark.parametrize("first", ["", "l1", "e1"])
+def test_a_demand_whose_email_is_named_by_its_subject_is_entered(tmp_path, monkeypatch, capsys, first):
+    """FALSIFIER: choose papers by their names alone, and the email that proves the demand went out is never read:
+    not beside the letter, not when it was saved first, and not when it is saved a day after the letter was read."""
+    seat = _seat(tmp_path, monkeypatch)
+    said = _letter_and_what_sent_it(seat, letter_day=6 if first == "e1" else 5, email_day=6 if first == "l1" else 5,
+                                    first=first)  # fmt: skip
+    job = seat.submit()
+    seat.take(job)
+    plan = seat.plan(job, capsys)
+    assert {d["file_id"] for d in [*plan["documents"], *plan["earlier"]]} == {"l1", "e1"}
+    assert set(plan["planned"]) == {"l1", "e1"} - {first}
+    code, _out = seat.enter(job, seat.record(job, plan, both(said)), capsys)
+    assert code == 0
+    assert [(r["demand_amount"], r["demand_date"]) for r in _rows(seat).values()] == [("250000", "2026-10-05")]
+
+
+def test_an_email_far_from_any_offer_or_that_is_no_email_is_not_read(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    _save(seat, "far", "Records request", carrier_email("Please send the records.", 9), 9)
+    _save(seat, "scan", "Scan_0042", docx("A bill."), 5, ext=".docx")
+    job = seat.submit()
+    seat.take(job)
+    plan = seat.plan(job, capsys)
+    assert plan["planned"] == ["o1"] and plan["earlier"] == []
+
+
+def test_an_earlier_email_saved_twice_is_given_to_the_readers_once(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    for fid in ("e1", "e2"):
+        _save(seat, fid, "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5))
+    arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
+    _save(seat, "l1", "Demand letter", docx(f"Re: Dana Example\n{DEMAND}"), 6, ext=".docx")
+    job = seat.submit()
+    seat.take(job)
+    assert [d["file_id"] for d in seat.plan(job, capsys)["earlier"]] == ["e1"]

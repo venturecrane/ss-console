@@ -25,8 +25,8 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
 * ``documents``: each file to read, oldest first: ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
   ``sha256``, ``text`` (the seat's own reader, no model), ``scan`` and, for a scan, ``transcriptions`` (each
   kept transcription, the first being ``text``); or ``unreadable`` with its code (send it back as failed);
-* ``earlier``: the same of each planned matter's other offer-named files of the last sixty days, for the
-  readers to see the whole negotiation (``view``); never sent back as read;
+* ``earlier``: the same of the emails saved near a planned document and of the matter's other offer-named
+  files of the last sixty days, for the readers to see the whole negotiation (``view``); never sent back as read;
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
   Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
   ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);

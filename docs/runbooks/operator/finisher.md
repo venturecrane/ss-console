@@ -292,7 +292,7 @@ revoked for the work runner in `lane-proofs.yaml`.
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document, one matter a call: the new documents, its other offer-named files of the last 60 days
+  document, one matter a call: the new documents, the emails saved within three days of one, its other offer-named files of the last 60 days
   and its tabs as they stand. Each returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,

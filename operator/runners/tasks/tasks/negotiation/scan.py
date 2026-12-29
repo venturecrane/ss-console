@@ -4,7 +4,8 @@ anything (``enter_by_workspace``), which refuses to write when the two differ.
 
 For every open matter, and every matter that left Open with a document kept new: its files, its cursor, and its NEW files. A matter the watch has never seen is
 seeded (``seat_view.seed_split``), and its earlier offer-named files are read quietly when its tabs
-hold no offer. Of the new files, the ones whose NAME is offer-related are read. At most ``MAX_DOCS`` named files a run, oldest saved first: the rest
+hold no offer. Of the new files, the ones whose NAME is offer-related are read, and the emails saved near an offer-named
+file of the matter, new or not (``select.near``). At most ``MAX_DOCS`` named files a run, oldest saved first: the rest
 stay new for the next run.
 
 Read only: nothing here writes the firm's records or the lane's state.
@@ -22,7 +23,7 @@ from typing import Any
 
 from .. import arrivals
 from . import plan_budget, seat_view, state as state_mod
-from .select import EXTENSIONS, extension, full_name, select
+from .select import EXTENSIONS, extension, full_name, near, select
 
 LANE = "negotiation"
 #: The most documents one run reads (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation").
@@ -175,8 +176,10 @@ def _matter(
         m.quiet = set(quiet_kept.get(mid) or []) if isinstance(quiet_kept, dict) else set()
         base = prior
     new = arrivals.new_since(files, base)
-    m.named = sorted((f for f in new if select(f)), key=saved_key)
-    m.unnamed = sorted((f for f in new if not select(f) and readable(f)), key=saved_key)
+    beside = {str(f["id"]) for f in near(new, [f for f in files if select(f)])}
+    read = [f for f in new if select(f) or str(f["id"]) in beside]
+    m.named = sorted(read, key=saved_key)
+    m.unnamed = sorted((f for f in new if f not in read and readable(f)), key=saved_key)
     if m.named or m.unnamed:
         read_tabs(mid)  # the tabs the run decides against; a matter whose tabs do not read waits
     return m
