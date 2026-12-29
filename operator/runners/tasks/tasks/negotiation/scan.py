@@ -51,6 +51,9 @@ class Matter:
     unnamed: list[dict[str, Any]] = field(default_factory=list)
     #: Files an earlier run passed without reading, their names saying nothing of an offer (``state_mod.NOT_READ``).
     passed: set[str] = field(default_factory=set)
+    #: The emails read only for being saved near an offer. Any email of the matter may be one, so one that cannot be
+    #: read, or whose attachment cannot, is nobody's alarm.
+    beside: set[str] = field(default_factory=set)
 
     @property
     def id(self) -> str:
@@ -184,6 +187,7 @@ def _matter(
     again = near([f for f in files if str(f["id"]) in m.passed and f not in new], [f for f in new if select(f)])
     beside = near(new, [f for f in files if select(f)])
     read = [*(f for f in new if select(f) or f in beside), *again]
+    m.beside = {str(f["id"]) for f in read if not select(f)}
     m.named = sorted(read, key=saved_key)
     m.unnamed = sorted((f for f in new if f not in read and readable(f)), key=saved_key)
     if m.named or m.unnamed:

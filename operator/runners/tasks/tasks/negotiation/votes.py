@@ -17,8 +17,7 @@ give is one. Silence needs ``VOTES`` readers too, each setting the same thing as
 (``SILENT``).
 
 What rests only on papers saved EARLIER is neither entered nor asked about: they were judged when new. An event
-needs a new document among its sources, or one that was held for SMD when it was new and not looked at since
-(``again``): judged, but never settled.
+needs a new document among its sources.
 """
 
 from __future__ import annotations
@@ -360,19 +359,17 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
     return out
 
 
-def settle(
-    reads: list[dict[str, Any]], p: Papers, again: frozenset[str] = frozenset()
-) -> tuple[list[Agreed], list[Question]]:
+def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Question]]:
     """(the events the readers agree on, oldest first; the questions for a person), from each reader's
     ``{"events", "set_aside"}`` for one matter. An event of earlier papers alone still settles a set-aside copy of
-    it, and goes no further, unless one of them is in ``again``."""
+    it, and goes no further."""
     entries = [check(r, e, p) for r, one in enumerate(reads) for e in one["events"]]
     asides = [(r, a) for r, one in enumerate(reads) for a in one["set_aside"]]
     agreed = _agreed(entries)
     carried = {id(e) for a in agreed for e in a.entries}
     left = [e for e in entries if id(e) not in carried]
     questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
-    arrived = [a for a in agreed if any(f in p.new or f in again for f, _n in a.sources)]
+    arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 
 

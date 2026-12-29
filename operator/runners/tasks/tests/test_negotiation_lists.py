@@ -481,42 +481,6 @@ def test_an_earlier_email_saved_twice_is_given_to_the_readers_once(tmp_path, mon
     assert [d["file_id"] for d in seat.plan(job, capsys)["earlier"]] == ["e1"]
 
 
-# -- a paper held for SMD when it was new -------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("theirs", [False, True])
-def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once(tmp_path, monkeypatch, capsys, theirs):
-    """FALSIFIER: "judged when it was new" without asking whether it was settled: a figure one run could not settle is
-    dropped by every later one, both readers agreeing on it, and nobody is told. Whatever it was held for."""
-    seat = _seat(tmp_path, monkeypatch)
-    if theirs:
-        _save(seat, "h1", "Offer", carrier_email(OFFER, 5))
-        old, amount = _offer("h1"), ("offer_amount", "15000")
-        unsure = [listed(old), listed(asides=[aside([("h1", 0)], "cannot_tell", 15000)])]
-    else:
-        _save(seat, "h1", "Demand", _firm_email(f"Dana Example. {DEMAND}", 5))
-        old, amount = event([("h1", 0)], DEMAND, "demand", 250000, "2026-10-05"), ("demand_amount", "250000")
-        unsure = both(asides=[aside([("h1", 0)], "cannot_tell")])  # held with no amount, as an earlier release did
-    seat.run(unsure, capsys)
-    assert seat.sb.writes == [] and _held(seat)
-    # As an older release kept it: without the matter's id.
-    old_holds = [{k: v for k, v in h.items() if k not in ("matter_id", "firm_told")} for h in _held(seat)]
-    state_mod.dump(seat.state / state_mod.HELD, old_holds)
-    news = "We now offer $20,000 to resolve all claims."
-    _save(seat, "n1", "Offer two", carrier_email(news, 7), 7)
-    new = event([("n1", 0)], news, "counter_offer", 20000, "2026-10-07")
-    job, _dry = seat.run(both(old, new), capsys)
-    assert [r.get(amount[0]) for r in _rows(seat).values()][0] == amount[1] and len(_rows(seat)) == 2
-    # Our own figure is no news to the firm; the other side's, which only SMD was told of, is.
-    texts = " ".join(n["text"] for n in seat.notices(job))
-    assert "$20,000" in texts and ("$15,000" in texts) == theirs and len(seat.notices(job)) == 1 + theirs
-    # The firm takes the row off: it is not put back.
-    del _rows(seat)[0]
-    _save(seat, "n2", "Offer status", carrier_email("Please call me about Dana Example.", 8), 8)
-    seat.run(both(old, {**new, "row": 2}), capsys)
-    assert len(_rows(seat)) == 1
-
-
 def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     words = "We accept your demand and tender $15,000."
@@ -525,32 +489,6 @@ def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
     (notice,) = seat.notices(job)
     assert "accepted our demand of $15,000, per" in notice["text"]
     assert subject(dict(notice)) == "Acceptance, matter 200123"
-
-
-@pytest.mark.parametrize("named", [1, None])
-def test_a_held_figure_a_person_has_since_entered_is_not_entered_again(tmp_path, monkeypatch, capsys, named):
-    """Whether or not the readers see that the row is it."""
-    seat = _seat(tmp_path, monkeypatch)
-    words = "This is our demand for the policy limits."
-    _save(seat, "h1", "Demand", _firm_email(f"Dana Example. {words}", 5))
-    seat.run(both(asides=[aside([("h1", 0)], "cannot_tell")]), capsys)
-    _rows(seat)[0] = {"row": 0, "demand_date": "2026-10-05", "note": "Our policy limits demand"}
-    _save(seat, "n1", "Offer status", carrier_email("Please call me about Dana Example.", 7), 7)
-    old = event([("h1", 0)], words, "demand", None, "2026-10-05", limits=True, row=named)
-    job, _dry = seat.run(both(old), capsys)
-    assert len(_rows(seat)) == 1 and seat.sb.writes == [] and seat.notices(job) == []
-
-
-def test_a_held_offer_the_firm_was_told_of_is_entered_without_a_second_email(tmp_path, monkeypatch, capsys):
-    """Both readers gave the figure and not one day, so the firm was told to check the letter."""
-    seat = _seat(tmp_path, monkeypatch)
-    _save(seat, "h1", "Offer", carrier_email(OFFER, 5))
-    old = _offer("h1")
-    first, _dry = seat.run([listed(old), listed({**old, "date": "2026-10-06"})], capsys)
-    assert seat.sb.writes == [] and len(seat.notices(first)) == 1
-    _save(seat, "n1", "Offer status", carrier_email("Please call me about Dana Example.", 7), 7)
-    job, _dry = seat.run(both(old), capsys)
-    assert len(_rows(seat)) == 1 and seat.notices(job) == []
 
 
 # -- an email read only for being saved near an offer ---------------------------------------------------------------
@@ -573,7 +511,7 @@ def test_an_offer_in_an_email_passed_by_its_name_is_entered_or_the_firm_told(
     assert notice["status"] == ("not_entered" if kept_by_firm else "entered") and "$15,000" in notice["text"]
     assert len(seat.sb.writes) == (0 if kept_by_firm else 1)
     # Read once: a later paper finds it among the earlier ones.
-    _save(seat, "d2", "Demand question", docx("Re: Dana Example\nPlease write."), 7, ext=".docx")
+    _save(seat, "d2", "Demand question", docx("Re: Dana Example\nPlease write."), 6, ext=".docx")
     again = seat.submit()
     seat.take(again)
     plan = seat.plan(again, capsys)

@@ -31,7 +31,7 @@ NAME = re.compile(
 EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".msg", ".eml"})
 EMAILS = frozenset({".msg", ".eml"})
 #: How long before or after a file an email is saved to be read with it.
-NEAR = dt.timedelta(days=3)
+NEAR = dt.timedelta(days=1)
 
 
 #: The extension lower-cased with its dot (``tasks/filing.folded_ext``).

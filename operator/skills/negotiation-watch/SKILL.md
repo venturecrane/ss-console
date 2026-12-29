@@ -70,7 +70,7 @@ then enters each one and records each notice.
    read is never taken as empty.
 2. **Selects offer documents by name.** A file whose name says offer, demand,
    998, tender, counter, settle, accept, evaluation or policy limits, saved as a
-   PDF, Word document or email; and any email saved within three days of one.
+   PDF, Word document or email; and any email saved within a day of one.
    **Coverage gap:** another file under a generic name ("Scan_0042.pdf") is not
    read, so an offer inside it is neither entered nor announced.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
@@ -81,8 +81,7 @@ then enters each one and records each notice.
    holds each entry to the papers (the quoted words, the amount in its words, the
    date in its words, the side against an email's sender, the tab and the row)
    and enters an event only when both give the identical entry and a new document
-   is among its papers: what only earlier files show was judged when
-   new; one held for SMD then gets one more look (no email if the firm heard).
+   is among its papers: what only earlier files show was judged when they were new.
    - The paying side's letter or email is an event as received. The client's own
      insurer is the paying side too.
    - The firm's own demand, counter or 998 offer is an event only when the file
