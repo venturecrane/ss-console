@@ -1,9 +1,9 @@
 """A new document leaves with nothing hidden in it: what an Office file holds beside its words came with the paper it
 was started from, which is often another matter's (the case system's ids, the author, the title, a form's answers).
 
-:func:`emptied` takes all of it out and reads none of it, so no list of ids or names decides. For a NEW document only:
-a new version of a document already on the matter keeps its own. The words, the styles, the fields, tracked changes and
-comments are not touched. Stdlib only.
+:func:`emptied` takes all of it out and reads none of it, so no list of ids or names decides. :func:`as_saved` empties
+a NEW document, and a new version whose own hidden matter id is not the matter it is saved to; any other version keeps
+what it holds. The words, the styles, the fields, tracked changes and comments are not touched. Stdlib only.
 """
 
 from __future__ import annotations
@@ -35,6 +35,8 @@ _MADE_BY = _whole(rb"Company|Manager|HyperlinkBase|Template|HeadingPairs|TitlesO
 _STORED = _whole(rb"docVars|attachedTemplate|mailMerge")
 _BOUND = _whole(rb"dataBinding|alias|tag")
 _FOLDER = _whole(rb"absPath")
+#: The matter the case system says a file belongs to, as it writes it into the file.
+_MATTER = re.compile(rb"""<(?:\w+:)?property\b[^>]*\bname\s*=\s*["']MatterId["'][^>]*>\s*<[^>]*>\s*([^<\s]+)\s*<""")
 
 
 def _says(tag: bytes) -> dict[bytes, bytes]:
@@ -93,3 +95,18 @@ def emptied(data: bytes) -> bytes:
             if info.filename not in gone:
                 z.writestr(info, now[info.filename], compress_type=info.compress_type)
     return out.getvalue()
+
+
+def _another(data: bytes, matter: str) -> bool:
+    """Whether the file names a matter of its own that is not ``matter``. One that names none does not."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            named = _MATTER.findall(z.read("docProps/custom.xml"))
+    except (zipfile.BadZipFile, zlib.error, KeyError, OSError, RuntimeError):
+        return False
+    return any(n.lower() != matter.lower().encode() for n in named)
+
+
+def as_saved(data: bytes, matter: str, new: bool) -> bytes:
+    """The bytes to save on ``matter``: see the top of this file."""
+    return emptied(data) if new or (matter and _another(data, matter)) else data
