@@ -230,11 +230,11 @@ def _counts_lines(review: dict) -> list[str]:
         + str(int(req.get("repeat_ask_threads") or 0))
         + "."
     )
-    jobs = review.get("jobs") or {}
+    tasks = review.get("jobs") or {}
     for label, key in (("Jobs held", "held"), ("Jobs failed", "failed")):
-        by_lane = jobs.get(key) or {}
-        if by_lane:
-            parts = [str(lane) + " " + str(int(n)) for lane, n in sorted(by_lane.items())]
+        by_work_kind = tasks.get(key) or {}
+        if by_work_kind:
+            parts = [str(work_kind) + " " + str(int(n)) for work_kind, n in sorted(by_work_kind.items())]
             lines.append("- " + label + ": " + ", ".join(parts) + ".")
         else:
             lines.append("- " + label + ": none.")

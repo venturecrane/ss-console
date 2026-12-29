@@ -167,8 +167,8 @@ def record_verb(
     on (the far end re-read by id, size and hash; the review's status) and what
     the review cost. The ledger row says delivered; this row says why that is
     believed."""
-    lane = str(request.get("lane") or "")
-    if lane not in LANES:
+    work_kind = str(request.get("lane") or "")
+    if work_kind not in LANES:
         raise ValueError(f"lane must be one of {sorted(LANES)}")
     review = str(request.get("review") or "")
     if review not in ("passed", "released", "code_only"):
@@ -181,7 +181,7 @@ def record_verb(
         raise ValueError("attempt must be a positive integer")
     rows = request.get("rows", 0)
     meta = {
-        "lane": lane,
+        "lane": work_kind,
         "job_id": _ident(request, "job_id"),
         "attempt": attempt,
         "review": review,

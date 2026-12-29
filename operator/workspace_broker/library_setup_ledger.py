@@ -235,7 +235,7 @@ class SetupLedger(StateRecord, ReplyOnce):
     def submit(self, envelope: Any, *, library_number: str, live: bool) -> str:
         """Row, then queue file. Raises ``EnvelopeError`` or ``Underway``."""
         env = validate_envelope(envelope)
-        job_id, now = _ulid(), _iso_utc()
+        task_id, now = _ulid(), _iso_utc()
         digest = hashlib.sha256(json.dumps(env, sort_keys=True).encode()).hexdigest()
         conn = self._connect()
         try:
@@ -253,14 +253,14 @@ class SetupLedger(StateRecord, ReplyOnce):
                 "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number, "
                 "requester, request_ref, envelope_digest, live, attorney_named, pointed) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (job_id, now, now, "submitted", env["kind"], library_number, env["requested_by"],
+                (task_id, now, now, "submitted", env["kind"], library_number, env["requested_by"],
                  env["request_ref"], digest, int(live), env["attorney"], pointed_of(env)),
             )  # fmt: skip
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, library_number, live))
-        return job_id
+        self._write_queue(task_id, queue_record(env, task_id, library_number, live))
+        return task_id
 
     def _check(self, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         """A ``report``, when present, is an object."""

@@ -95,15 +95,15 @@ def test_a_stop_whose_spend_cannot_be_priced_says_so_in_the_ledger_and_the_state
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
     jd = _job(tmp_path)
     smd_stop.request(jd, by="scott", why="over the cap SMD set", at=1.0)
-    lane = _Lane(jd)
+    work_kind = _Lane(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
-    assert smd_stop.finish(lane, "01JOB", -15, "") is True
-    ((_jid, state, fields),) = lane.records
+    assert smd_stop.finish(work_kind, "01JOB", -15, "") is True
+    ((_jid, state, fields),) = work_kind.records
     assert state == "failed" and "cents" not in fields
     assert fields["reason"].startswith("stopped_by_smd: by scott: over the cap SMD set; spend unknown: ")
     assert spend.UNKNOWN_PRICE_TABLE in fields["reason"]
-    assert lane.state["stopped_cents"] is None
-    assert lane.state["stopped_spend_unknown"].startswith(spend.UNKNOWN_PRICE_TABLE)
+    assert work_kind.state["stopped_cents"] is None
+    assert work_kind.state["stopped_spend_unknown"].startswith(spend.UNKNOWN_PRICE_TABLE)
 
 
 def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
@@ -112,12 +112,12 @@ def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(card))
     jd = _job(tmp_path)
     smd_stop.request(jd, by="scott", why="duplicate job", at=1.0)
-    lane = _Lane(jd)
+    work_kind = _Lane(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
-    assert smd_stop.finish(lane, "01JOB", -15, "") is True
-    ((_jid, _state, fields),) = lane.records
+    assert smd_stop.finish(work_kind, "01JOB", -15, "") is True
+    ((_jid, _state, fields),) = work_kind.records
     assert fields == {"reason": "stopped_by_smd: by scott: duplicate job", "cents": 500}
-    assert "stopped_spend_unknown" not in lane.state
+    assert "stopped_spend_unknown" not in work_kind.state
 
 
 def test_the_cli_prints_why_the_spend_is_unknown(tmp_path, monkeypatch, capsys):

@@ -106,20 +106,20 @@ def test_submit_is_gateway_or_root_only(verbs):
 
 def test_record_is_root_only_and_list_is_agent_or_root(verbs):
     v, _, _ = verbs
-    job_id = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
+    task_id = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
     with pytest.raises(PermissionError):
-        call(v, "medchron_job_record", job_id=job_id, state="running", fields={})
+        call(v, "medchron_job_record", job_id=task_id, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(v, "medchron_job_record", peer_pid=999, peer_uid=AGENT_UID, job_id=job_id, state="running", fields={})
+        call(v, "medchron_job_record", peer_pid=999, peer_uid=AGENT_UID, job_id=task_id, state="running", fields={})
     assert (
-        call(v, "medchron_job_record", peer_pid=1, peer_uid=ROOT, job_id=job_id, state="running", fields={})["job"][
+        call(v, "medchron_job_record", peer_pid=1, peer_uid=ROOT, job_id=task_id, state="running", fields={})["job"][
             "state"
         ]
         == "running"
     )
     with pytest.raises(PermissionError):
         call(v, "medchron_job_list", peer_pid=999, peer_uid=12345)
-    assert [j["id"] for j in call(v, "medchron_job_list", peer_pid=999, peer_uid=AGENT_UID)["jobs"]] == [job_id]
+    assert [j["id"] for j in call(v, "medchron_job_list", peer_pid=999, peer_uid=AGENT_UID)["jobs"]] == [task_id]
 
 
 def test_a_broker_without_the_ledger_refuses(tmp_path):
@@ -412,16 +412,16 @@ def test_a_task_debits_the_month_it_was_created_in_not_the_month_its_cents_lande
     import sqlite3
 
     v, _, _ = verbs
-    job = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
+    task = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
     # Backdate the row to the last day of the previous month, then record the
     # cents now: creation in one month, charge in the next.
     conn = sqlite3.connect(v.ledger._db_path)
     try:
-        conn.execute("UPDATE medchron_jobs SET created_at=? WHERE id=?", ("2026-08-31T23:50:00.000Z", job))
+        conn.execute("UPDATE medchron_jobs SET created_at=? WHERE id=?", ("2026-08-31T23:50:00.000Z", task))
         conn.commit()
     finally:
         conn.close()
-    _deliver(v, job, pages=420, cents=1500)
+    _deliver(v, task, pages=420, cents=1500)
 
     august = v.ledger.allowance(1000, now="2026-08-31T23:59:00.000Z")
     september = v.ledger.allowance(1000, now="2026-09-01T00:10:00.000Z")
@@ -442,14 +442,14 @@ def test_the_cycle_window_decides_which_rows_are_debited(verbs):
     import sqlite3
 
     v, _, _ = verbs
-    job = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
+    task = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
     conn = sqlite3.connect(v.ledger._db_path)
     try:
-        conn.execute("UPDATE medchron_jobs SET created_at=? WHERE id=?", ("2026-09-10T12:00:00.000Z", job))
+        conn.execute("UPDATE medchron_jobs SET created_at=? WHERE id=?", ("2026-09-10T12:00:00.000Z", task))
         conn.commit()
     finally:
         conn.close()
-    _deliver(v, job, pages=420, cents=1500)
+    _deliver(v, task, pages=420, cents=1500)
 
     now = "2026-09-20T12:00:00.000Z"
     calendar = v.ledger.allowance(1000, now=now)
@@ -1208,13 +1208,13 @@ def test_a_delivery_records_what_it_covered_and_what_it_did_not(verbs):
     Exhibit A), so the delivery has to write that down. Before 2026-09-17 no
     layer did, and an update either re-read the whole file or guessed at a delta."""
     v, _ledger, _queue = verbs
-    job_id = _submitted(v)
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+    task_id = _submitted(v)
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=task_id, state="running", fields={})
     resp = call(
         v,
         "medchron_job_record",
         peer_uid=ROOT,
-        job_id=job_id,
+        job_id=task_id,
         state="delivered",
         fields={
             "documents": 4,
@@ -1225,19 +1225,19 @@ def test_a_delivery_records_what_it_covered_and_what_it_did_not(verbs):
     )
     assert resp["ok"], resp
 
-    job = call(v, "medchron_job_status", job_id=job_id)["job"]
-    assert job["covered_document_ids"] == ["a", "b"]
-    assert job["uncovered_document_ids"] == ["c"]
+    task = call(v, "medchron_job_status", job_id=task_id)["job"]
+    assert task["covered_document_ids"] == ["a", "b"]
+    assert task["uncovered_document_ids"] == ["c"]
 
 
 def test_a_task_with_no_record_reads_as_unknown_not_as_nothing_covered(verbs):
     """Nothing-was-covered and nobody-wrote-it-down send an update in opposite
     directions, so an absent record stays absent rather than reading empty."""
     v, _ledger, _queue = verbs
-    job_id = _submitted(v)
-    job = call(v, "medchron_job_status", job_id=job_id)["job"]
-    assert job["covered_document_ids"] is None
-    assert job["uncovered_document_ids"] is None
+    task_id = _submitted(v)
+    task = call(v, "medchron_job_status", job_id=task_id)["job"]
+    assert task["covered_document_ids"] is None
+    assert task["uncovered_document_ids"] is None
 
 
 def test_a_coverage_payload_that_does_not_add_up_is_refused(verbs):
@@ -1245,8 +1245,8 @@ def test_a_coverage_payload_that_does_not_add_up_is_refused(verbs):
     either way, and a total that disagrees with what the run pulled means a
     stage dropped rows between the coverage gate and this record."""
     v, _ledger, _queue = verbs
-    job_id = _submitted(v)
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+    task_id = _submitted(v)
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=task_id, state="running", fields={})
 
     for bad, why in [
         ({"covered": ["a"], "uncovered": ["a"]}, "share"),
@@ -1260,13 +1260,13 @@ def test_a_coverage_payload_that_does_not_add_up_is_refused(verbs):
                 v,
                 "medchron_job_record",
                 peer_uid=ROOT,
-                job_id=job_id,
+                job_id=task_id,
                 state="delivered",
                 fields={"covered": bad},
             )
         assert why in str(exc.value), (bad, str(exc.value))
 
-    assert call(v, "medchron_job_status", job_id=job_id)["job"]["covered_document_ids"] is None
+    assert call(v, "medchron_job_status", job_id=task_id)["job"]["covered_document_ids"] is None
 
 
 # ---- a matter's cumulative coverage, and the backfill (ss#2834) ---------------
@@ -1338,13 +1338,13 @@ def test_failed_rows_contribute_nothing_to_a_matters_coverage(verbs):
     `failed` has no transition out of it, so filtering by state is both the only
     cleanup available and the correct one."""
     v, _ledger, _queue = verbs
-    job_id = _submitted(v)
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+    task_id = _submitted(v)
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=task_id, state="running", fields={})
     call(
         v,
         "medchron_job_record",
         peer_uid=ROOT,
-        job_id=job_id,
+        job_id=task_id,
         state="failed",
         fields={"covered": {"covered": ["ghost"], "uncovered": []}},
     )
@@ -1611,8 +1611,8 @@ def test_a_held_task_carries_its_firm_safe_hold_class_beside_the_reason(verbs):
     """2026-10-13: the agent words a hold by its class, never by the reason."""
     v, _ledger, _queue = verbs
     j = _held_task(v, "update_held: the delivered chronology does not re-render to itself (3 differing paragraph(s))")
-    job = call(v, "medchron_job_status", job_id=j)["job"]
-    assert job["hold_class"] == "smd_finishing" and job["reason"].startswith("update_held: ")
+    task = call(v, "medchron_job_status", job_id=j)["job"]
+    assert task["hold_class"] == "smd_finishing" and task["reason"].startswith("update_held: ")
     j2 = _held_task(v, "update_held: nothing new to add: the 2 new document(s) record no visit")
     assert call(v, "medchron_job_status", job_id=j2)["job"]["hold_class"] == "already_current"
 

@@ -252,11 +252,11 @@ def filed_brief(monkeypatch):
     from workspace_broker.drafting_ledger import DraftingLedger
 
     brief = {"role": "draft", "file_id": "F-SEAT", "name": "Invented Brief.docx", "size": 900, "sha256": "f" * 64}
-    jobs = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
+    tasks = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
     monkeypatch.setattr(
         DraftingLedger,
         "delivered_on_matter",
-        lambda _s, m, c, limit=10: [r for (k, mm), rs in jobs.items() if mm == m and c in (None, k) for r in rs],
+        lambda _s, m, c, limit=10: [r for (k, mm), rs in tasks.items() if mm == m and c in (None, k) for r in rs],
     )
     monkeypatch.setattr(DraftingLedger, "proven_files", lambda _s, j: [brief] if j == PRIOR else None)
     return brief

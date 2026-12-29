@@ -555,7 +555,7 @@ def test_person_a_never_sees_person_b(desk) -> None:
         assert json.loads(mark.read_text()) == {"day": "2026-11-10"}
 
 
-def test_the_task_output_carries_counts_only(desk) -> None:
+def test_the_job_output_carries_counts_only(desk) -> None:
     _keep(A, TODAY, f"Call Acme {A_MARK}")
     verdict = person_digest.run(_cfg(), NOW)
     text = json.dumps(verdict)
@@ -573,7 +573,7 @@ def test_the_task_output_carries_counts_only(desk) -> None:
     }
 
 
-def test_the_hourly_task_counts_walled_directories_nobody_listed_owns(desk) -> None:
+def test_the_hourly_job_counts_walled_directories_nobody_listed_owns(desk) -> None:
     """``workspace_broker.person_orphans`` from the hourly job: a count, never a
     slug or anything inside a directory."""
     _purge_cli()  # the operator tree on the path, as the seat's broker tree is

@@ -429,12 +429,26 @@ def own_tests(f: Family, py: Path, cap: Path | None, ov: Path | None = None) -> 
     return []
 
 
+def rename_words(work: Path) -> None:
+    """The base's code under this PR's names, when this PR is a rename (``scripts/rename/code_words.py``): its
+    instrument calls the code by the new names. The recorded answers are not touched, so a rename that changed
+    what the code does still differs from them. A PR whose own tree the tool would still change is not one."""
+    tool = REPO / "scripts/rename/code_words.py"
+    if not tool.is_file():
+        return
+    command = ["uv", "run", "--no-project", "--python", "3.13", str(tool)]
+    if run([*command, "--check"], REPO, check=False) == 0:
+        index(work.parent)
+        run([*command, "--apply"], work.parent)
+
+
 def check(a: argparse.Namespace, tmp: Path) -> tuple[list[str], list[str]]:
     """(problems, notices)."""
     base, work = extract(a.base, tmp / "base"), extract(a.base, tmp / "work")
     families = [f for f in FAMILIES if a.only is None or f.name in a.only]
     new = [f for f in families if introduced(f, base)]
     present = [f for f in families if f not in new]
+    rename_words(work)
     overlay(work)
     clear_outputs(work, present)
     index(work.parent)

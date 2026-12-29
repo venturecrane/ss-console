@@ -74,15 +74,15 @@ def _stop_when_running(lane: Any, jid: str, *, by: str = "scott", why: str = "du
 @cut_t.LANES
 def test_smd_stop_wins_over_a_machine_stop_landing_at_the_same_time(tmp_path, make, monkeypatch):
     monkeypatch.setenv(smd_stop.GRACE_ENV, "0.3")
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    _spin(lane, tmp_path)
-    lane.stopping = lambda: True
-    lane.drain_seconds = 60.0  # the Machine's drain alone would wait a minute
-    t = _stop_when_running(lane, jid)
-    assert lane.tick() == "interrupted"
+    _spin(work_kind, tmp_path)
+    work_kind.stopping = lambda: True
+    work_kind.drain_seconds = 60.0  # the Machine's drain alone would wait a minute
+    t = _stop_when_running(work_kind, jid)
+    assert work_kind.tick() == "interrupted"
     t.join()
-    assert lane._daemon_state(jid)["state"] == "stopped_by_smd"
+    assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
     assert [s for j, s, _f in client.records if j == jid][-1] == "failed"
 
 
@@ -91,44 +91,46 @@ def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_task(tmp_p
     """The stop was asked; the seat restarted before the lane recorded it. The
     job is still claimed and running in daemon.json, so the next boot would
     resume it; it must be recorded stopped without a child ever starting."""
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    cut_t._with_child(lane, tmp_path, "term")
-    lane.stopping = lambda: True
-    assert lane.tick() == "interrupted"  # the Machine stop: left claimed
-    assert lane._daemon_state(jid).get("state") not in daemon_mod.TERMINAL
-    smd_stop.request(lane.job_dir(jid), by="scott", why="stop it", at=time.time())
-    _spin(lane, tmp_path)
-    lane.stopping = lambda: False
+    cut_t._with_child(work_kind, tmp_path, "term")
+    work_kind.stopping = lambda: True
+    assert work_kind.tick() == "interrupted"  # the Machine stop: left claimed
+    assert work_kind._daemon_state(jid).get("state") not in daemon_mod.TERMINAL
+    smd_stop.request(work_kind.job_dir(jid), by="scott", why="stop it", at=time.time())
+    _spin(work_kind, tmp_path)
+    work_kind.stopping = lambda: False
     # Recorded by the sweep before anything is claimed: no child, no run_job.
-    assert lane.tick() is None
-    assert not (lane.job_dir(jid) / "child-ran").exists(), "a stopped job must not start again"
-    assert lane._daemon_state(jid)["state"] == "stopped_by_smd"
+    assert work_kind.tick() is None
+    assert not (work_kind.job_dir(jid) / "child-ran").exists(), "a stopped job must not start again"
+    assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
     assert [s for j, s, _f in client.records if j == jid][-1] == "failed"
 
 
 def test_a_machine_stop_alone_still_leaves_the_task_claimed_for_the_next_boot(tmp_path):
     """The daemon-stop path is unchanged: no SMD marker, a resume on the next boot."""
-    lane, client, submit, _skill = cut_t._drafting(tmp_path)
+    work_kind, client, submit, _skill = cut_t._drafting(tmp_path)
     jid = submit()
-    cut_t._with_child(lane, tmp_path, "term")
-    lane.stopping = lambda: True
-    assert lane.tick() == "interrupted"
-    st = lane._daemon_state(jid)
+    cut_t._with_child(work_kind, tmp_path, "term")
+    work_kind.stopping = lambda: True
+    assert work_kind.tick() == "interrupted"
+    st = work_kind._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
-    assert jid in lane._in_progress()
+    assert jid in work_kind._in_progress()
 
 
 def test_an_explicit_smd_resume_clears_the_old_stop(tmp_path):
-    lane, client, submit, _skill = cut_t._drafting(tmp_path)
+    work_kind, client, submit, _skill = cut_t._drafting(tmp_path)
     jid = submit()
-    jd = lane.job_dir(jid)
+    jd = work_kind.job_dir(jid)
     jd.mkdir(parents=True, exist_ok=True)
     (jd / "envelope.json").write_text("{}")
     smd_stop.request(jd, by="scott", why="dup", at=0)
-    lane.queue.mkdir(parents=True, exist_ok=True)
-    (lane.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(json.dumps({"job_id": jid, "reason": "run it"}))
-    assert resume_mod.take_requests(lane) == [jid]
+    work_kind.queue.mkdir(parents=True, exist_ok=True)
+    (work_kind.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(
+        json.dumps({"job_id": jid, "reason": "run it"})
+    )
+    assert resume_mod.take_requests(work_kind) == [jid]
     assert smd_stop.read(jd) is None
 
 

@@ -177,8 +177,8 @@ def read_firm_inputs(
     if not isinstance(doc, dict):
         return None
     out: dict[str, dict[str, str | None]] = {}
-    for lane in FIRM_INPUT_LANES:
-        entry = doc.get(lane)
+    for work_kind in FIRM_INPUT_LANES:
+        entry = doc.get(work_kind)
         if not isinstance(entry, dict) or entry.get("verdict") not in FIRM_INPUT_VERDICTS:
             continue
         etag = entry.get("etag8")
@@ -191,7 +191,7 @@ def read_firm_inputs(
         rejected = entry.get("rejected_etag8")
         if entry["verdict"] == "rejected" and isinstance(rejected, str) and _ETAG8.match(rejected):
             row["rejected_etag8"] = rejected
-        out[lane] = row
+        out[work_kind] = row
     return out or None
 
 
@@ -259,11 +259,11 @@ def read_work_kind_counts(
     """Sum running/queued/wakes_pending across every lane heartbeat file."""
     root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
     now = clock()
-    per_lane = [_work_kind_counts(root / f"{name}.json", now) for name in names]
+    per_work_kind = [_work_kind_counts(root / f"{name}.json", now) for name in names]
     return WorkKindCounts(
-        _sum(c.running for c in per_lane),
-        _sum(c.queued for c in per_lane),
-        _sum(c.wakes_pending for c in per_lane),
+        _sum(c.running for c in per_work_kind),
+        _sum(c.queued for c in per_work_kind),
+        _sum(c.wakes_pending for c in per_work_kind),
     )
 
 
@@ -277,14 +277,14 @@ def read_fleet_facts(
     run_dir: str | Path | None = None,
     clock: Callable[[], float] = time.time,
 ) -> FleetFacts:
-    lanes = read_work_kind_counts(run_dir, clock=clock)
+    work_kinds = read_work_kind_counts(run_dir, clock=clock)
     return FleetFacts(
         image_ref=read_image_ref(env),
         config_digest=read_config_digest(config_path),
         skills_version=read_skills_version(skills_version_path),
-        jobs_running=lanes.running,
-        jobs_queued=lanes.queued,
-        wakes_pending=lanes.wakes_pending,
+        jobs_running=work_kinds.running,
+        jobs_queued=work_kinds.queued,
+        wakes_pending=work_kinds.wakes_pending,
         bundles=read_bundles(bundle_state_dir),
         firm_inputs=read_firm_inputs(firm_inputs_state),
     )

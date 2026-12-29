@@ -54,19 +54,19 @@ class _Seat:
             (home / "laid").rename(laid / home.name)
 
     def __call__(self, op: str, a: dict[str, Any]) -> dict[str, Any]:
-        job, by = a.get("job", ""), "workrunner"
+        task, by = a.get("job", ""), "workrunner"
         try:
             if op == "litigation_progress":
                 return wj.progress(
-                    self.lane, job, by=by, marker=a["marker"], cents=a.get("cents"), counts=a.get("counts")
+                    self.lane, task, by=by, marker=a["marker"], cents=a.get("cents"), counts=a.get("counts")
                 )
             if op == "litigation_inputs":
                 return wj.inputs(
-                    self.lane, job, by=by, with_state=a["with_state"], dry=a["dry"], envelope=a["envelope"]
+                    self.lane, task, by=by, with_state=a["with_state"], dry=a["dry"], envelope=a["envelope"]
                 )
             if op == "litigation_textcache":
                 with open(a["dest"], "wb") as out:
-                    return {"ok": True, "files": wj.textcache(self.lane, job, by=by, out=out)}
+                    return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out)}
             if op == "measures":
                 return {"ok": True}
         except wj.Refused as exc:
@@ -83,7 +83,7 @@ def _row(blocks: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _build(seat, tmp_path, monkeypatch, pricing_path, past: Path | None) -> tuple[Any, str, dict, Path, int, str]:
-    broker, lane, _db = seat
+    broker, work_kind, _db = seat
     owed, block = _handed(seat, monkeypatch)
     out = tmp_path / "out"
     home = out / "home" / owed
@@ -93,7 +93,7 @@ def _build(seat, tmp_path, monkeypatch, pricing_path, past: Path | None) -> tupl
         monkeypatch.setenv("JOBS_PROOF_RUN", kw["env"].get("JOBS_PROOF_RUN", ""))
         return run(argv, **kw)
 
-    code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(lane, out, past), run=child)
+    code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(work_kind, out, past), run=child)
     return broker, owed, block, home, code, line
 
 
@@ -180,10 +180,10 @@ def test_the_other_reports_are_built_the_same_way(
     monkeypatch.setattr(lv, "submit", lambda b, **kw: ask(b, **handed._of(report), **kw))
     firm = dict(zip(("deadlines", "discovery12"), _both_firms(), strict=True))[report]
     child = _firms_child(firm, tmp_path, monkeypatch, pricing_path)
-    broker, lane, _db = seat
+    broker, work_kind, _db = seat
     owed, block = _handed(seat, monkeypatch)
     home = tmp_path / "out" / "home" / owed
-    code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(lane, tmp_path / "out", None), run=child)
+    code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(work_kind, tmp_path / "out", None), run=child)
     assert code == 0, line
     assert block["report"] == report
     built = json.loads((home / ls.BUILT).read_text())[owed]
@@ -205,7 +205,7 @@ def test_two_lists_one_email_asks_for_are_each_built_and_recorded_and_saved_toge
     seat, tmp_path, monkeypatch, pricing_path, no_network
 ) -> None:
     (tmp_path / "customer.yaml").write_text(handed._yaml())
-    broker, lane, db = seat
+    broker, work_kind, db = seat
     broker.audit_db_path = db
     reports = ["deadlines", "discovery12"]
     with monkeypatch.context() as m:
@@ -219,7 +219,7 @@ def test_two_lists_one_email_asks_for_are_each_built_and_recorded_and_saved_toge
     firms = iter([_firms_child(f, tmp_path, monkeypatch, pricing_path) for f in _both_firms()])
     home = tmp_path / "out" / "home" / row["id"]
     code, line = ls.build(
-        blocks, home=home, seat=_Seat(lane, tmp_path / "out", None), run=lambda *a, **k: next(firms)(*a, **k)
+        blocks, home=home, seat=_Seat(work_kind, tmp_path / "out", None), run=lambda *a, **k: next(firms)(*a, **k)
     )
     assert code == 0, line
     built = json.loads((home / ls.BUILT).read_text())
@@ -240,7 +240,7 @@ def test_a_list_is_accepted_whenever_a_memo_joins_its_request_and_takes_the_requ
     """The seat's own row, the real run and the real judgment: the request opens as the list's, and is the memo's once
     it joins, before the list is begun, while it is being made, or when it is done."""
     (tmp_path / "customer.yaml").write_text(handed._yaml())
-    broker, lane, db = seat
+    broker, work_kind, db = seat
     broker.audit_db_path = db
     monkeypatch.setattr(lane_takers, "authored_list", lambda _key: [handover.TASKS])
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
@@ -265,7 +265,7 @@ def test_a_list_is_accepted_whenever_a_memo_joins_its_request_and_takes_the_requ
 
     home = tmp_path / "out" / "home" / owed
     blocks = ls.lists_of(handover_return.read_row(db, owed))
-    code, line = ls.build(blocks, home=home, seat=_Seat(lane, tmp_path / "out", None), run=run)
+    code, line = ls.build(blocks, home=home, seat=_Seat(work_kind, tmp_path / "out", None), run=run)
     assert code == 0, line
     if joins == "after":
         memo()
@@ -290,7 +290,7 @@ def test_a_list_whose_run_stopped_beside_a_delivered_memo_is_one_line_of_the_rep
 ) -> None:
     """The real judgment passes the memo alone, and the real seat says the list was not made, once."""
     (tmp_path / "customer.yaml").write_text(handed._yaml())
-    broker, _lane, db = seat
+    broker, _work_kind, db = seat
     broker.audit_db_path = db
     monkeypatch.setattr(lane_takers, "authored_list", lambda _key: [handover.TASKS])
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))

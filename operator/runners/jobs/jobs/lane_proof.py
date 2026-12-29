@@ -179,9 +179,9 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         import yaml
 
         doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        lanes = doc.get("lanes") or {}
+        work_kinds = doc.get("lanes") or {}
         revoked = doc.get("revoked") or []
-        if not isinstance(lanes, dict) or not isinstance(revoked, list):
+        if not isinstance(work_kinds, dict) or not isinstance(revoked, list):
             raise ValueError("lanes must be a mapping and revoked a list")
     except Exception as exc:  # noqa: BLE001 - an unreadable seed proves nothing, said once per read
         out.problems.append(f"{path.name} unreadable: {type(exc).__name__}")
@@ -192,7 +192,7 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
             out.revoked[key] = str(item.get("why") or "")
             if item.get("taken_by") in TAKERS:
                 out.revoked_taken[key] = str(item["taken_by"])
-    return {k: dict(v or {}, source="authored") for k, v in lanes.items() if KEY_RE.match(str(k))}
+    return {k: dict(v or {}, source="authored") for k, v in work_kinds.items() if KEY_RE.match(str(k))}
 
 
 def read_events(run_dir: Path) -> list[dict[str, Any]]:
@@ -494,10 +494,10 @@ def validate(path: Path) -> list[str]:
             f"{HANDOVER_OPTIONS_KEY}: whole_email needs {' and '.join(sorted(WHOLE_EMAIL_NEEDS))} in {HANDOVER_KEY}"
             " too, or a job could run on the seat while the workspace also answers the email"
         )
-    lanes, revoked = doc.get("lanes"), doc.get("revoked")
-    if not isinstance(lanes, dict):
+    work_kinds, revoked = doc.get("lanes"), doc.get("revoked")
+    if not isinstance(work_kinds, dict):
         return [*problems, "lanes must be a mapping (use {} for none)"]
-    for key, entry in lanes.items():
+    for key, entry in work_kinds.items():
         if not KEY_RE.match(str(key)):
             problems.append(f"lane key {key!r} is not a lane key")
         if not isinstance(entry, dict) or not str(entry.get("evidence") or "").strip():

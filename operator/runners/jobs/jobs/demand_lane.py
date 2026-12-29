@@ -266,7 +266,7 @@ def build_lane(d: Daemon) -> DemandLane | None:
     if not raw:
         logger.info("no %s; the demand lane is not started", QUEUE_ENV)
         return None
-    lane = DemandLane(
+    work_kind = DemandLane(
         run_dir=d.run_dir,
         broker=DemandBroker(d.broker.client if isinstance(d.broker, DemandBroker) else d.broker),
         runner_cmd=demand_runner_cmd(),
@@ -280,16 +280,16 @@ def build_lane(d: Daemon) -> DemandLane | None:
         queue_dir=Path(raw),
         inputs_dir=os.environ.get(INPUTS_ENV) or None,
     )
-    return lane
+    return work_kind
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_lane(d)
-    if lane is None:
+    work_kind = build_lane(d)
+    if work_kind is None:
         return None
-    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="demand-lane", daemon=True)
+    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="demand-lane", daemon=True)
     t.start()
-    logger.info("demand lane up: queue=%s jobs=%s", lane.queue, lane.jobs)
+    logger.info("demand lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
     return t
 
 

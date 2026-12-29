@@ -284,16 +284,16 @@ def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
 def test_decline_on_a_spent_allowance_ends_the_task_with_nothing_charged(tmp_path):
     d, broker, _ = _spent(tmp_path)
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
-    job, state, fields = broker.records[-1]
-    assert (job, state, fields["pages"]) == (JOB, "failed", 0)
+    task, state, fields = broker.records[-1]
+    assert (task, state, fields["pages"]) == (JOB, "failed", 0)
 
 
 # ---- decline -----------------------------------------------------------------
 def test_decline_ends_the_task_tells_smd_and_writes_no_wake(tmp_path):
     d, broker, _ = _held(tmp_path)
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
-    job, state, fields = broker.records[-1]
-    assert (job, state) == (JOB, "failed")
+    task, state, fields = broker.records[-1]
+    assert (task, state) == (JOB, "failed")
     assert fields["reason"].startswith("chronology_package_page_allowance_per_month: declined by SMD")
     assert "has not been told" in fields["reason"]
     # The held unit read nothing it is charged for.

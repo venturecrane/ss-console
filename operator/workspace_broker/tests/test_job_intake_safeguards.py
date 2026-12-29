@@ -255,12 +255,12 @@ def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_p
     writer = LedgerWriter(db)
     assert smd_owed.owe_drafting(db, writer.append, {"request_ref": FIRST}, "envelope_invalid")
     switch(True)
-    for lane in ("medchron", "drafting"):
-        smd_owed.record(db, None, handover.KIND_TASK_REQUEST, FIRST, "x", page=False, close_first=(lane, "", ""))
+    for work_kind in ("medchron", "drafting"):
+        smd_owed.record(db, None, handover.KIND_JOB_REQUEST, FIRST, "x", page=False, close_first=(work_kind, "", ""))
     assert [r["closed_at"] for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING] == [None]
     # The check can fail: with a class and number named, the drafting lane's row does close it.
     assert smd_owed.owe_drafting(db, writer.append, drafting_t._envelope(request_ref=SECOND), "envelope_invalid")
-    assert smd_owed.record(db, None, handover.KIND_TASK_REQUEST, SECOND, "x", page=False,
+    assert smd_owed.record(db, None, handover.KIND_JOB_REQUEST, SECOND, "x", page=False,
                            close_first=("drafting", "mediation_brief", "900201"))  # fmt: skip
     assert [r["closed_at"] is None for r in _owed(db, SECOND) if r["kind"] == smd_owed.KIND_DRAFTING] == [False]
 

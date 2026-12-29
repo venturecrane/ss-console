@@ -73,9 +73,9 @@ def firm_inputs_cell(raw: str | None) -> str:
     if doc is None:
         return "?"
     cells = []
-    for lane, entry in sorted(doc.items()):
+    for work_kind, entry in sorted(doc.items()):
         entry = entry if isinstance(entry, dict) else {}
-        cell = f"{lane}={entry.get('etag8') or 'none'}"
+        cell = f"{work_kind}={entry.get('etag8') or 'none'}"
         if entry.get("verdict") == "rejected":
             cell += f"(refused {entry.get('rejected_etag8') or '?'})"
         cells.append(cell)

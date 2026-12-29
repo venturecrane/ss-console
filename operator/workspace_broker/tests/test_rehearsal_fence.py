@@ -161,7 +161,7 @@ def _last_failed(broker: Broker) -> dict:
 # -- the passes -------------------------------------------------------------------------
 
 
-def test_an_unmarked_send_to_the_client_on_his_work_kind_goes(tmp_path: Path) -> None:
+def test_an_unmarked_send_to_the_client_on_his_lane_goes(tmp_path: Path) -> None:
     broker, http = _broker(tmp_path)
     assert _send(broker, [TIM], "Getting your pilot set up")["ok"] is True
     assert len(http.posts) == 1
@@ -204,7 +204,7 @@ def test_a_rehearsal_with_the_client_anywhere_on_it_is_refused(tmp_path: Path, w
     assert not http.posts
 
 
-def test_no_work_kind_and_no_approval_can_carry_a_rehearsal_out(tmp_path: Path) -> None:
+def test_no_lane_and_no_approval_can_carry_a_rehearsal_out(tmp_path: Path) -> None:
     broker, http = _broker(tmp_path)
     for lane in (LANE, None):
         with pytest.raises(AgentMailRefused, match="rehearsal"):

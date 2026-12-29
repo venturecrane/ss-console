@@ -190,9 +190,9 @@ class DemandVerbs:
 
     # -- status ---------------------------------------------------------------
     def _status(self, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
-        job_id = str(request.get("job_id") or "")
-        if job_id:
-            row = self._db.read(job_id)
+        task_id = str(request.get("job_id") or "")
+        if task_id:
+            row = self._db.read(task_id)
             if row is None:
                 return {"ok": True, "job": None}
             return {"ok": True, "job": row if full else DemandLedger.project(row)}
@@ -263,7 +263,7 @@ class DemandVerbs:
             # The duplicate, the matter and the cycle are re-checked INSIDE the
             # ledger's write transaction: the checks above are for a readable
             # answer, these are the ones two concurrent submits cannot both pass.
-            job_id = self._db.submit(
+            task_id = self._db.submit(
                 envelope,
                 allowance=state["allowance"],
                 anchor_day=anchor,
@@ -275,7 +275,7 @@ class DemandVerbs:
         self._audit(
             AUDIT_TYPE["submitted"],
             {
-                "job_id": job_id,
+                "job_id": task_id,
                 "matter_number": envelope["matter"]["number"],
                 "file_to_other_matter": envelope["file_to"] is not None,
                 "deliverables": envelope["deliverables"],
@@ -289,30 +289,30 @@ class DemandVerbs:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": job_id,
+            "job_id": task_id,
             "state": "submitted",
             "allowance_remaining": state["remaining"],
         }
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        job_id = str(request.get("job_id") or "")
+        task_id = str(request.get("job_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
-        if not job_id or state not in STATES or not isinstance(fields, dict):
+        if not task_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("demand_job_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take and end
-        row = self._db.record(job_id, state, dict(fields))
+        row = self._db.record(task_id, state, dict(fields))
         # A same-state note writes no row (the runner's lost-wake note), except the lane gate's wait and the
         # workspace's progress, which have rows of their own; the release edge has its own (demand_take.py).
         action = take_action(row, state, fields, AUDIT_TYPE)
         if action is None:
             return {"ok": True, "job": DemandLedger.project(row)}
         meta: dict[str, Any] = {
-            "job_id": job_id,
+            "job_id": task_id,
             "state": state,
             "cents": row["cents"],
             "reason": row["reason"],
@@ -348,12 +348,12 @@ class DemandVerbs:
         def refused(reason: str, **extra: Any) -> dict[str, Any]:
             return {"ok": True, "accepted": False, "reason": reason, **extra}
 
-        job_id = str(request.get("job_id") or "")
-        row = self._db.read(job_id)
+        task_id = str(request.get("job_id") or "")
+        row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such job {job_id}")
+            raise ValueError(f"no such job {task_id}")
         if row["state"] not in ("delivered", "failed", "held"):
-            return refused(f"job {job_id} is {row['state']}; only a finished job is re-run")
+            return refused(f"job {task_id} is {row['state']}; only a finished job is re-run")
         raw = request.get("envelope")
         keys = ("matter", "file_to", "requested_by", "request_ref", "request_text", "deliverables")
         try:
@@ -361,40 +361,40 @@ class DemandVerbs:
         except EnvelopeError as exc:
             return refused(str(exc))
         if digest(env) != row["envelope_digest"]:
-            return refused(f"that envelope is not job {job_id}'s; a re-run carries the original envelope unchanged")
-        return self._submit({"envelope": env}, supersedes=job_id)
+            return refused(f"that envelope is not job {task_id}'s; a re-run carries the original envelope unchanged")
+        return self._submit({"envelope": env}, supersedes=task_id)
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Write the resume marker the runner daemon reads; the row moves when
         the daemon actually starts (it records ``running``)."""
-        job_id = str(request.get("job_id") or "")
+        task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
-        if not job_id:
+        if not task_id:
             raise ValueError("demand_job_resume requires job_id")
         if not reason:
             raise ValueError("demand_job_resume requires a reason: what was fixed, and why the done stages still hold")
-        row = self._db.read(job_id)
+        row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such job {job_id}")
+            raise ValueError(f"no such job {task_id}")
         if row["state"] != "failed":
-            raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
+            raise ValueError(f"job {task_id} is {row['state']}, not failed; only a failed job resumes")
         twin = self._db.active_on_matter(row["matter_id"])
-        if twin is not None and twin != job_id:
-            raise ValueError(f"job {twin} is already underway on this matter; resuming {job_id} would run it twice")
+        if twin is not None and twin != task_id:
+            raise ValueError(f"job {twin} is already underway on this matter; resuming {task_id} would run it twice")
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
-        marker = self._db.queue_dir / f".resume-{job_id}.json"
+        marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": job_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}, sort_keys=True
+                {"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}, sort_keys=True
             ),
             encoding="utf-8",
         )
         self._audit(
             RESUME_AUDIT_TYPE,
-            {"job_id": job_id, "reason": reason[:500]},
+            {"job_id": task_id, "reason": reason[:500]},
             row["matter_id"],
         )
-        return {"ok": True, "job_id": job_id, "queued": True}
+        return {"ok": True, "job_id": task_id, "queued": True}
 
 
 def demand_dispatch(

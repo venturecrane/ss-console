@@ -175,17 +175,17 @@ def test_responses_inside_a_table_are_read(tmp_path, asked):
 
 def test_a_hand_delivery_one_response_short_is_never_recorded(seat, asked):
     """Wired: ``plan`` (the dry run and the live run both) refuses before any write."""
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
-    _plan(lane.job_dir(jid))
-    short = _record(_doc(lane.job_dir(jid) / "short.docx", [1, 2]))
+    _plan(work_kind.job_dir(jid))
+    short = _record(_doc(work_kind.job_dir(jid) / "short.docx", [1, 2]))
     with pytest.raises(Refused, match="no response to asked number 3"):
-        dbs.plan(lane, jid, short, quiet=False)
+        dbs.plan(work_kind, jid, short, quiet=False)
     assert _row(broker, jid)["state"] == "failed"
-    whole = _record(_doc(lane.job_dir(jid) / "whole.docx", [1, 2, 3]))
-    p = dbs.plan(lane, jid, whole, quiet=False)
+    whole = _record(_doc(work_kind.job_dir(jid) / "whole.docx", [1, 2, 3]))
+    p = dbs.plan(work_kind, jid, whole, quiet=False)
     assert fa.answers_line(p["answers"]) == "ANSWERS: checked against the served sets"
-    dbs.apply(lane, p)
+    dbs.apply(work_kind, p)
     row = _row(broker, jid)
     assert row["state"] == "delivered"
     assert json.loads(row["delivery_json"])["answers"] == {"answers_checked": True, "unchecked": []}
@@ -195,12 +195,12 @@ def test_an_unchecked_hand_delivery_says_so_in_the_record_row_and_on_every_run(
     seat, asked, monkeypatch, capsys, tmp_path
 ):
     """No served plan: recorded, and the row and the line printed on the dry and the live run say so."""
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     rec = tmp_path / "record.json"
-    rec.write_text(json.dumps(_record(_doc(lane.job_dir(jid) / "w.docx", [1, 2, 3]))))
+    rec.write_text(json.dumps(_record(_doc(work_kind.job_dir(jid) / "w.docx", [1, 2, 3]))))
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(dbs.drafting_lane, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(dbs.drafting_lane, "build_lane", lambda _d: work_kind)
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
@@ -213,12 +213,12 @@ def test_an_unchecked_hand_delivery_says_so_in_the_record_row_and_on_every_run(
 
 def test_an_owed_set_recorded_on_a_delivered_task_runs_the_same_check(seat, asked):
     """The second hand-filing path (``served_deliver.plan_set``) checks before anything else."""
-    _broker, _client, lane, _db, _queue = seat
+    _broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "failed")
-    _plan(lane.job_dir(jid))
-    short = _record(_doc(lane.job_dir(jid) / "short.docx", [1, 2]))
+    _plan(work_kind.job_dir(jid))
+    short = _record(_doc(work_kind.job_dir(jid) / "short.docx", [1, 2]))
     with pytest.raises(Refused, match="no response to asked number 3"):
-        dbs.plan_set(lane, jid, short, "Responses to Special Interrogatories, Set One", quiet=True)
+        dbs.plan_set(work_kind, jid, short, "Responses to Special Interrogatories, Set One", quiet=True)
 
 
 def _unknown(monkeypatch, set_type: str) -> None:

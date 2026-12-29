@@ -72,7 +72,7 @@ def test_the_bound_send_reads_the_seat_key(tmp_path: Path) -> None:
     assert reply_scheduled.scheduled_recipient_ok(broker, "note_job", rb.ADMIN) is False
 
 
-def test_the_fence_work_kind_reads_the_seat_key(tmp_path: Path) -> None:
+def test_the_fence_lane_reads_the_seat_key(tmp_path: Path) -> None:
     path = tmp_path / "customer.yaml"
     path.write_text(_with_seat_key(TWO_ADMINS, SECOND))
     assert participant_fence.seat_facts(path).lanes["skill:smd-note"] == frozenset({SECOND})

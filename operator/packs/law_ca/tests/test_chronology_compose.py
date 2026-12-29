@@ -273,10 +273,10 @@ def test_a_visit_whose_provider_is_not_an_exhibit_name_keeps_its_provider_line(
     real = cs.compose_answer
 
     def dropped(kept: dict[str, bytes]) -> bytes:
-        job = json.loads(kept["job.json"])
-        for v in job["content"]["medical_summary"]:
+        task = json.loads(kept["job.json"])
+        for v in task["content"]["medical_summary"]:
             v["left"] = v["left"][:1]  # the composer leaves the provider line out of the left cell
-        return real({**kept, "job.json": json.dumps(job).encode()})
+        return real({**kept, "job.json": json.dumps(task).encode()})
 
     monkeypatch.setattr(cs, "compose_answer", dropped)
     ctx = cs.Ctx(tmp_path)
@@ -318,8 +318,8 @@ def test_a_paragraph_citing_a_page_of_its_visits_cut_keeps_its_citation(tmp_path
     (m.get("entry_parts") or {}).pop(vid, None)  # the entry read from its text, as edited
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), outcome
-    job = json.loads(ctx.given["compose"]["job.json"])["content"]["visits"]
-    assert any("(Exhibit 1 - p. 4)" in t for v in job if v["vid"] == vid for _h, t in v["paragraphs"])
+    task = json.loads(ctx.given["compose"]["job.json"])["content"]["visits"]
+    assert any("(Exhibit 1 - p. 4)" in t for v in task if v["vid"] == vid for _h, t in v["paragraphs"])
 
 
 def test_a_repair_that_writes_no_document_says_why(tmp_path: Path, monkeypatch: Any) -> None:

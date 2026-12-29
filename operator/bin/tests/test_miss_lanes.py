@@ -114,7 +114,7 @@ def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
 
     history = mh.with_census(reg)
     assert sorted(c for cs in codes.values() for c in cs if not history.known("drafting", c)) == []
-    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_WORK_KIND])
+    assert all(reg.known(work_kind, c) for work_kind in LANES for c in codes[ms.ANY_WORK_KIND])
     # The census's codes are known to a history run only: live, no lane writes them (r38 P3).
     assert not any(reg.known("drafting", c) for c in codes["drafting"])
 

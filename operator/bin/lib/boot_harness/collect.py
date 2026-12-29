@@ -88,7 +88,7 @@ job = store.create_job(prompt="", schedule="* * * * *", name=sys.argv[3], skills
 print(json.dumps({"id": job.get("id")}))
 """
 
-READ_TASK = """import json, sys
+READ_JOB = """import json, sys
 from pathlib import Path
 from bootstrap.translate import _real_cron_store_for
 store = _real_cron_store_for(Path(sys.argv[1]))(sys.argv[2])
@@ -361,7 +361,7 @@ def cron_probe(skill: str, wait_s: float) -> dict:
     deadline = time.time() + wait_s
     while not os.path.exists(fired_path) and time.time() < deadline:
         time.sleep(5)
-    _, job = _run(_as_hermes([VENV_PY, "-c", READ_TASK, *args]), env=env)
+    _, job = _run(_as_hermes([VENV_PY, "-c", READ_JOB, *args]), env=env)
     child = None
     if os.path.exists(fired_path):
         with open(fired_path, encoding="utf-8") as fh:

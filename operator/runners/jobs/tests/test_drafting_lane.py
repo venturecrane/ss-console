@@ -71,7 +71,7 @@ def _lane(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[Dr
     p = tmp_path / "runner.py"
     p.write_text(script)
     root = make_inputs(tmp_path / "inputs") if inputs else tmp_path / "missing"
-    lane = DraftingLane(
+    work_kind = DraftingLane(
         run_dir=run_dir,
         broker=DraftingBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(p)],
@@ -83,7 +83,7 @@ def _lane(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[Dr
         queue_dir=q,
         inputs_dir=str(root),
     )
-    return lane, client
+    return work_kind, client
 
 
 def _submit(lane: DraftingLane, client: FakeClient, job_id: str = "01DRAFTJ0B000000000000000A") -> str:
@@ -93,9 +93,9 @@ def _submit(lane: DraftingLane, client: FakeClient, job_id: str = "01DRAFTJ0B000
 
 
 def test_the_work_kind_claims_from_its_queue_and_records_through_drafting_verbs(tmp_path):
-    lane, client = _lane(tmp_path)
-    jid = _submit(lane, client)
-    assert lane.tick() == "delivered"
+    work_kind, client = _lane(tmp_path)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
     f = client.records[-1][2]
     assert f["cents"] == 1250 and f["folder_id"] == "folder-9" and f["delivery"]["cents"] == 1250
@@ -103,14 +103,14 @@ def test_the_work_kind_claims_from_its_queue_and_records_through_drafting_verbs(
     assert f["caption_discrepancies"][0]["field"] == "case_number" and f["markers"][0]["kind"] == "ATTORNEY"
     assert f["caption_corrections"][0]["to"] == "GAMMA EXAMPLE"
     assert {"action": "drafting_allowance", "exclude_job_id": jid} in client.requests
-    assert (lane.run_dir / "drafting-jobs" / jid / "job.json").is_file()
+    assert (work_kind.run_dir / "drafting-jobs" / jid / "job.json").is_file()
 
 
 def test_the_wake_asks_for_deliver_mode_and_carries_no_client_text(tmp_path):
-    lane, client = _lane(tmp_path)
-    jid = _submit(lane, client)
-    lane.tick()
-    task = lane._daemon_state(jid)["wake"]["task"]
+    work_kind, client = _lane(tmp_path)
+    jid = _submit(work_kind, client)
+    work_kind.tick()
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert task.splitlines()[0] == f"Run the document-drafter skill's DELIVER mode for drafting job {jid}."
     for line in (
         "Kind: drafting.",
@@ -130,20 +130,20 @@ def test_the_wake_asks_for_deliver_mode_and_carries_no_client_text(tmp_path):
 
 
 def test_a_failed_task_records_failed_and_wakes_with_the_stage_only(tmp_path):
-    lane, client = _lane(tmp_path, script=FAIL_RUNNER)
-    jid = _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=FAIL_RUNNER)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert "Secret Client" in client.records[-1][2]["reason"]
-    task = lane._daemon_state(jid)["wake"]["task"]
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert "Reason: stopped at gate." in task and "Secret Client" not in task
 
 
 def test_a_schema_miss_defers_drafting_tasks_and_backs_off(tmp_path):
-    lane, client = _lane(tmp_path, inputs=False)
-    jid = _submit(lane, client)
-    assert lane.tick() == "deferred"
+    work_kind, client = _lane(tmp_path, inputs=False)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "deferred"
     assert client.records == []
-    assert lane._daemon_state(jid)["retry_after"] > 1_000_000.0
+    assert work_kind._daemon_state(jid)["retry_after"] > 1_000_000.0
 
 
 def test_no_queue_env_no_work_kind(monkeypatch, tmp_path):
@@ -185,24 +185,24 @@ def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_an
 
 
 def test_unusable_inputs_defer_once_then_fail_with_config_missing(tmp_path):
-    lane, client = _lane(tmp_path, inputs=False)
-    jid = _submit(lane, client)
-    assert lane.tick() == "deferred"
+    work_kind, client = _lane(tmp_path, inputs=False)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "deferred"
     assert client.records == []
-    lane._write_state(jid, retry_after=0)
-    assert lane.tick() == "failed"
+    work_kind._write_state(jid, retry_after=0)
+    assert work_kind.tick() == "failed"
     state, fields = client.records[-1][1], client.records[-1][2]
     assert state == "failed" and fields["reason"].startswith("config_missing: ")
-    task = lane._daemon_state(jid)["wake"]["task"]
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert "Outcome: failed." in task and "Reason: stopped at config." in task
 
 
 def test_a_running_demand_child_makes_drafting_wait_without_backoff(tmp_path):
-    lane, client = _lane(tmp_path)
-    jid = _submit(lane, client)
-    (lane.run_dir / "demand-child.pid").write_text("123")
-    assert lane.tick() == "waiting"
-    st = lane._daemon_state(jid)
+    work_kind, client = _lane(tmp_path)
+    jid = _submit(work_kind, client)
+    (work_kind.run_dir / "demand-child.pid").write_text("123")
+    assert work_kind.tick() == "waiting"
+    st = work_kind._daemon_state(jid)
     assert st["retry_after"] == 1_000_000.0 + 30.0 and not st.get("deferrals")
     assert client.records == []
 
@@ -210,9 +210,9 @@ def test_a_running_demand_child_makes_drafting_wait_without_backoff(tmp_path):
 def test_the_drafting_child_joins_the_demand_work_kinds_memory_cgroup(tmp_path, monkeypatch):
     import jobs.drafting_lane as dl
 
-    lane, _client = _lane(tmp_path)
+    work_kind, _client = _lane(tmp_path)
     monkeypatch.setattr(dl, "memory_cap_mode", lambda _root: "cgroup2")
-    lane.cgroup_root.mkdir(parents=True, exist_ok=True)
-    pre = lane._cgroup_preexec()
+    work_kind.cgroup_root.mkdir(parents=True, exist_ok=True)
+    pre = work_kind._cgroup_preexec()
     assert pre is not None
-    assert (lane.cgroup_root / "demand").is_dir() and not (lane.cgroup_root / "drafting").exists()
+    assert (work_kind.cgroup_root / "demand").is_dir() and not (work_kind.cgroup_root / "drafting").exists()

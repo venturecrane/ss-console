@@ -102,7 +102,7 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[i
     firm = tmp_path / "broker-firm.yaml"
     firm.write_text("monthly_budget_usd: 750\nper_job_cap_usd: 500\n")
     verbs = LitigationVerbs(ledger, customer_yaml=str(y), audit_append=lambda row: "id", firm_config_path=str(firm))
-    lane = LitigationLane(
+    work_kind = LitigationLane(
         **_common(tmp_path),
         broker=LitigationBroker(RootClient("litigation_", verbs)),
         queue_dir=q,
@@ -124,7 +124,7 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[i
             }
         )
 
-    return lane, verbs, submit
+    return work_kind, verbs, submit
 
 
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
@@ -135,7 +135,7 @@ def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[
     q = tmp_path / "run" / "negotiation-queue"
     ledger = NegotiationLedger(str(tmp_path / "audit.db"), q)
     verbs = NegotiationVerbs(ledger, customer_yaml=str(tmp_path / "customer.yaml"), audit_append=lambda row: "id")
-    lane = NegotiationLane(
+    work_kind = NegotiationLane(
         **_common(tmp_path),
         broker=NegotiationBroker(RootClient("negotiation_", verbs)),
         queue_dir=q,
@@ -158,7 +158,7 @@ def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[
             }
         )
 
-    return lane, verbs, submit
+    return work_kind, verbs, submit
 
 
 LANES = {"litigation": _litigation, "negotiation": _negotiation}
@@ -174,16 +174,16 @@ def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int
 def test_a_resumed_task_is_metered_against_the_month_once(tmp_path, monkeypatch, lane_name):
     """MUTATION: drop the job id from the lane's month read and the resumed
     child is handed both jobs' spend, so month + own reads 1500 for a true 1000."""
-    lane, verbs, submit = LANES[lane_name](tmp_path, monkeypatch)
-    a = _fail_with_spend(lane, verbs, submit, 1)
-    b = _fail_with_spend(lane, verbs, submit, 2)
+    work_kind, verbs, submit = LANES[lane_name](tmp_path, monkeypatch)
+    a = _fail_with_spend(work_kind, verbs, submit, 1)
+    b = _fail_with_spend(work_kind, verbs, submit, 2)
     # Both jobs' spend is at the broker: A's and the other job B's.
     true_total = verbs.month_cents("")[1]
     assert true_total == 2 * OWN
     assert verbs.handle(f"{lane_name}_job_resume", {"job_id": a, "reason": "fixed the gate"}, 0)["ok"]
-    assert lane.tick() == "failed"
-    seen = [int(x) for x in (lane.job_dir(a) / "month-seen.txt").read_text().split()]
-    own = spend.priced_cents(lane.job_dir(a), lane.LANE)
+    assert work_kind.tick() == "failed"
+    seen = [int(x) for x in (work_kind.job_dir(a) / "month-seen.txt").read_text().split()]
+    own = spend.priced_cents(work_kind.job_dir(a), work_kind.LANE)
     assert own == OWN
     # Run 1 saw nothing spent yet; the resume sees every job's spend but its own.
     assert seen[0] == 0

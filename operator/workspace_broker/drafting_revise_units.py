@@ -76,11 +76,11 @@ def collect(
     identified by file id). ``delivered`` is newest first. ``notes_from``: the
     jobs whose attorney notes may be named (the thread's own, never a job that
     only holds a draft of the same set); None names none."""
-    jobs = [r for r in delivered if in_thread(r)]
+    tasks = [r for r in delivered if in_thread(r)]
     units: dict[str, dict[str, Any]] = {}
     forms: dict[str, dict[str, Any]] = {}
     notes: dict[str, Any] | None = None
-    for row in jobs:
+    for row in tasks:
         files = db.proven_files(row["id"])
         if not files or not row.get("folder_id"):
             return None, str(row["id"])
@@ -105,10 +105,10 @@ def collect(
                 "folder_id": str(row["folder_id"]),
             }
     if not units:
-        return None, str(jobs[0]["id"]) if jobs else ""
+        return None, str(tasks[0]["id"]) if tasks else ""
     block: dict[str, Any] = {
-        "prior_job_id": str(jobs[0]["id"]),
-        "folder_id": str(jobs[0]["folder_id"]),
+        "prior_job_id": str(tasks[0]["id"]),
+        "folder_id": str(tasks[0]["folder_id"]),
         "units": list(units.values()),
     }
     if notes is not None and notes["file_id"] not in units:

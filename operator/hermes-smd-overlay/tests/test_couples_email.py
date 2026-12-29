@@ -148,7 +148,7 @@ def test_an_unbound_person_routine_emails_that_person_and_nobody_else(tmp_path, 
     (call,) = sent
     assert call["to"] == [P1]
     assert P2 not in json.dumps(call["to"]) and call.get("cc") in (None, [])
-    assert call["lane"] == send_anchor.WORK_KIND_SPACE == "space"
+    assert call["lane"] == send_anchor.LANE_SPACE == "space"
     assert call["anchor"] is None
     assert call["templated"] is False
     assert call["subject"] == "Weekly check-in"
@@ -258,7 +258,7 @@ def test_a_seat_without_people_never_emails_a_routine(tmp_path, sent, monkeypatc
     assert sent == []
 
 
-def test_the_run_space_is_readable_from_the_task(tmp_path, sent):
+def test_the_run_space_is_readable_from_the_job(tmp_path, sent):
     cust = _couple()
     sessions = _materialize(tmp_path, cust, [{**CHECKIN, "space": "person:p2"}])
     from shared import cron_space
@@ -299,7 +299,7 @@ def _cron_env(monkeypatch, tmp_path, platform: str, chat: str) -> None:
     monkeypatch.setenv("HERMES_CRON_AUTO_DELIVER_CHAT_ID", chat)
 
 
-def test_a_published_target_decides_over_the_task_name(tmp_path, sent, monkeypatch):
+def test_a_published_target_decides_over_the_job_name(tmp_path, sent, monkeypatch):
     """The name is read only when Hermes published NO target. A Telegram target
     that disagrees with the name wins. Falsifier: consult the name first in
     ``_resolve_cron`` and this resolves person:p1."""

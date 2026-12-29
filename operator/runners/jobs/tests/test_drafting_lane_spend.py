@@ -54,21 +54,21 @@ def _last(client: FakeClient) -> tuple[str, dict]:
 
 def _killed_out_of_retries(tmp_path):
     """A killed runner, requeued until its retries are spent, then recorded."""
-    lane, client = _lane(tmp_path, script=KILLED)
-    jid = _submit(lane, client)
-    assert lane.tick() == "requeued"
-    lane._write_state(jid, infra_requeues=requeue.MAX_REQUEUES, retry_after=0)
-    assert lane.tick() == "failed"
-    return lane, client, jid
+    work_kind, client = _lane(tmp_path, script=KILLED)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "requeued"
+    work_kind._write_state(jid, infra_requeues=requeue.MAX_REQUEUES, retry_after=0)
+    assert work_kind.tick() == "failed"
+    return work_kind, client, jid
 
 
 def test_a_runner_killed_without_a_verdict_records_its_ledger_spend(tmp_path):
     """MUTATION: record cents from the verdict alone and this reads 0."""
-    lane, client, jid = _killed_out_of_retries(tmp_path)
+    work_kind, client, jid = _killed_out_of_retries(tmp_path)
     state, fields = _last(client)
     assert state == "failed" and fields["reason"].startswith("no_verdict: ")
     assert fields["cents"] == 500
-    assert "Spend cents: 500." in lane._daemon_state(jid)["wake"]["task"]
+    assert "Spend cents: 500." in work_kind._daemon_state(jid)["wake"]["task"]
 
 
 def test_a_runner_killed_without_a_verdict_runs_again_instead_of_failing(tmp_path):
@@ -77,34 +77,34 @@ def test_a_runner_killed_without_a_verdict_runs_again_instead_of_failing(tmp_pat
     nothing about the request or the file: the job stays claimed, its ledger
     row gets a running note, and it runs again after the delay.
     MUTATION: drop ``_requeue_killed`` and the first tick records failed."""
-    lane, client = _lane(tmp_path, script=KILLED)
-    jid = _submit(lane, client)
-    assert lane.tick() == "requeued"
+    work_kind, client = _lane(tmp_path, script=KILLED)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "requeued"
     state, fields = _last(client)
     assert state == "running" and fields["reason"].startswith("retried after runner killed by a signal")
     assert fields["cents"] == 500
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st["state"] == "running" and st["claimed"] and st["infra_requeues"] == 1
     assert "wake" not in st  # nothing is said to anyone while it retries
-    assert lane._in_progress() == [jid]
+    assert work_kind._in_progress() == [jid]
 
 
 def test_a_killed_runner_waits_out_its_delay_before_the_next_try(tmp_path):
     """Review 2026-12-03: the back-off cleared the retry delay on "requeued",
     so every retry fired within seconds. MUTATION: clear retry_after on a
     requeue in ``back_off._run_backing_off`` and the next tick runs again."""
-    lane, client = _lane(tmp_path, script=KILLED)
-    jid = _submit(lane, client)
-    assert lane.tick() == "requeued"
-    assert float(lane._daemon_state(jid).get("retry_after") or 0) > lane.clock()
-    assert lane._ready() == []
+    work_kind, client = _lane(tmp_path, script=KILLED)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "requeued"
+    assert float(work_kind._daemon_state(jid).get("retry_after") or 0) > work_kind.clock()
+    assert work_kind._ready() == []
     for _ in range(3):
-        lane.tick()
-    assert lane._daemon_state(jid)["infra_requeues"] == 1
+        work_kind.tick()
+    assert work_kind._daemon_state(jid)["infra_requeues"] == 1
 
 
 def test_a_runner_killed_after_every_retry_fails_naming_the_retries(tmp_path):
-    lane, client, _jid = _killed_out_of_retries(tmp_path)
+    work_kind, client, _jid = _killed_out_of_retries(tmp_path)
     reason = _last(client)[1]["reason"]
     assert reason.startswith("no_verdict: the runner exited -15 without a verdict")
     assert f"retried after runner killed by a signal at an unnamed stage, {requeue.MAX_REQUEUES} time(s)" in reason
@@ -112,54 +112,54 @@ def test_a_runner_killed_after_every_retry_fails_naming_the_retries(tmp_path):
 
 def test_a_crash_with_a_positive_exit_is_never_retried(tmp_path):
     """A runner that exited by itself decided; only a signal is retried."""
-    lane, client = _lane(tmp_path, script=CRASHED)
-    _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=CRASHED)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
 
 
 def test_a_crash_without_a_verdict_records_its_ledger_spend(tmp_path):
-    lane, client = _lane(tmp_path, script=CRASHED)
-    _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=CRASHED)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 500
 
 
 def test_a_failed_verdict_reporting_zero_records_the_ledger_spend(tmp_path):
     """MUTATION: apply the ledger only when there is no verdict and this reads 0."""
-    lane, client = _lane(tmp_path, script=FAILED_AT_ZERO)
-    _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=FAILED_AT_ZERO)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 500
 
 
 def test_a_verdict_above_the_ledger_keeps_its_own_figure(tmp_path):
     """MUTATION: replace the verdict's figure with the ledger's and this reads 500."""
-    lane, client = _lane(tmp_path, script=FAILED_ABOVE_LEDGER)
-    _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=FAILED_ABOVE_LEDGER)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 1250
 
 
 def test_an_unreadable_price_table_keeps_the_reported_figure(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
-    lane, client = _lane(tmp_path, script=FAILED_ABOVE_LEDGER)
-    _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=FAILED_ABOVE_LEDGER)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 1250
 
 
 def test_config_missing_on_a_task_that_already_spent_records_that_spend(tmp_path):
     """A resumed job whose inputs went missing keeps the spend of its earlier
     attempt. MUTATION: record 0 there and this reads 0."""
-    lane, client = _lane(tmp_path, inputs=False)
-    jid = _submit(lane, client)
-    assert lane.tick() == "deferred"
-    data = lane.job_dir(jid) / "data"
+    work_kind, client = _lane(tmp_path, inputs=False)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "deferred"
+    data = work_kind.job_dir(jid) / "data"
     data.mkdir(parents=True, exist_ok=True)
     (data / "usage-ledger.jsonl").write_text(json.dumps(ROW) + "\n")
-    lane._write_state(jid, retry_after=0)
-    assert lane.tick() == "failed"
+    work_kind._write_state(jid, retry_after=0)
+    assert work_kind.tick() == "failed"
     state, fields = _last(client)
     assert state == "failed" and fields["reason"].startswith("config_missing: ")
     assert fields["cents"] == 500
-    assert "Spend cents: 500." in lane._daemon_state(jid)["wake"]["task"]
+    assert "Spend cents: 500." in work_kind._daemon_state(jid)["wake"]["task"]

@@ -46,7 +46,7 @@ from .participant_fence import (
     check_reply,
     check_send,
     parse_anchor,
-    parse_work_kind,
+    parse_lane,
     seat_facts,
 )
 from . import rehearsal_fence
@@ -191,7 +191,7 @@ def enforce(
     *,
     channel: str,
     recipients: list[str],
-    internal_work_kind: str | None = None,
+    internal_lane: str | None = None,
 ) -> dict[str, str]:
     """Refuse (``FenceRefused``) or pass; on a pass, return the audit fields.
 
@@ -204,7 +204,7 @@ def enforce(
     except (OSError, ValueError, AttributeError) as exc:
         raise _unverifiable(f"customer.yaml could not be read ({type(exc).__name__})") from exc
     anchor = parse_anchor(request.get("anchor"))
-    lane = internal_work_kind or parse_work_kind(request.get("lane"))
+    lane = internal_lane or parse_lane(request.get("lane"))
     resolve = resolver(broker, channel)
     # A bound send is a reply, except a scheduled job's one new message (the
     # scheduled litigation list or a negotiation notice), which the broker
@@ -212,7 +212,7 @@ def enforce(
     # The rehearsal fence (rehearsal_fence.py) runs first and on every lane: a
     # message marked as a rehearsal reaches SMD only, whoever composed it.
     subject = payload.get("subject")
-    if action.endswith("_reply") or (action == "msgraph_reply_bound" and not internal_work_kind):
+    if action.endswith("_reply") or (action == "msgraph_reply_bound" and not internal_lane):
         target = str(payload.get("message_id") or "").strip()
         if not target:
             raise FenceRefused(FENCE_PARTICIPANTS, "a reply must name the email it answers.")

@@ -85,13 +85,13 @@ class Firm:
 
 
 def _run(m: K.Matter, tmp_path: Path, doorway: Doorway, facts: dict[str, Any] | None = None) -> Any:
-    job_dir = tmp_path / "job"
-    job_dir.mkdir(exist_ok=True)
+    task_dir = tmp_path / "job"
+    task_dir.mkdir(exist_ok=True)
     facts = facts if facts is not None else K.FACTS
     logs: list[str] = []
     return SimpleNamespace(
         data=m.data, doorway=doorway, firm=Firm(K.firm()), log=logs.append, logs=logs,
-        job=SimpleNamespace(matter_id="m-1", job_dir=job_dir), _json=lambda _name: facts,
+        job=SimpleNamespace(matter_id="m-1", job_dir=task_dir), _json=lambda _name: facts,
         budget=SimpleNamespace(refresh=lambda: 3.0 + doorway.spent), pricing=Pricing(), limits=Limits(),
     )  # fmt: skip
 

@@ -95,18 +95,18 @@ def test_the_heartbeat_sends_on_a_move_and_at_least_every_two_minutes(tmp_path: 
     """FALSIFIER: send only on change and a long, slow batch leaves the row frozen;
     send every beat and the broker is written every 30 seconds for nothing."""
     jd = _job(tmp_path, {"current": {"stage": "pull"}}, {"done": 8, "total": 502})
-    lane, sent, t = _Lane(jd), {}, [1000.0]
-    progress.report(lane, "j", sent, lambda: t[0])
+    work_kind, sent, t = _Lane(jd), {}, [1000.0]
+    progress.report(work_kind, "j", sent, lambda: t[0])
     t[0] += 30
-    progress.report(lane, "j", sent, lambda: t[0])  # nothing moved, under two minutes
-    assert len(lane.sent) == 1
+    progress.report(work_kind, "j", sent, lambda: t[0])  # nothing moved, under two minutes
+    assert len(work_kind.sent) == 1
     t[0] += progress.REFRESH_SECONDS
-    progress.report(lane, "j", sent, lambda: t[0])  # the refresh
+    progress.report(work_kind, "j", sent, lambda: t[0])  # the refresh
     (jd / "data" / matter_pull.PROGRESS).write_text(json.dumps({"done": 16, "total": 502}))
     t[0] += 30
-    progress.report(lane, "j", sent, lambda: t[0])  # moved
-    assert [f["progress"] for _s, f in lane.sent] == ["8/502", "8/502", "16/502"]
-    assert all(s == "running" for s, _f in lane.sent)
+    progress.report(work_kind, "j", sent, lambda: t[0])  # moved
+    assert [f["progress"] for _s, f in work_kind.sent] == ["8/502", "8/502", "16/502"]
+    assert all(s == "running" for s, _f in work_kind.sent)
 
 
 def test_a_refused_note_is_tried_again_and_never_raises(tmp_path: Path) -> None:
@@ -118,9 +118,9 @@ def test_a_refused_note_is_tried_again_and_never_raises(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("bad", [{"current": {"stage": "Pull Files"}}, {}])
 def test_nothing_is_sent_without_a_stage_the_broker_reads(tmp_path: Path, bad: dict) -> None:
-    lane = _Lane(_job(tmp_path, bad))
-    progress.report(lane, "j", {}, lambda: 1.0)
-    assert lane.sent == []
+    work_kind = _Lane(_job(tmp_path, bad))
+    progress.report(work_kind, "j", {}, lambda: 1.0)
+    assert work_kind.sent == []
 
 
 TIMED_RUNNER = """
@@ -138,12 +138,12 @@ def test_the_ending_record_keeps_the_timings_and_the_heartbeat_sends_the_note(tm
     the run dir; drop the lane's ``heartbeat`` override and a running row never moves."""
     from test_drafting_lane import _lane, _submit
 
-    lane, client = _lane(tmp_path, TIMED_RUNNER)
-    jid = _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, TIMED_RUNNER)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     ending = next(f for _j, s, f in client.records if s == "failed")
     assert ending["stage_seconds"] == {"pull": 1560.4} and ending["expected_finish"] == "2026-11-24T21:40:00Z"
     client.rows[jid]["state"] = "running"
-    lane.heartbeat(running=jid)
+    work_kind.heartbeat(running=jid)
     note = client.records[-1]
     assert note[1] == "running" and note[2]["stage"] == "pull"

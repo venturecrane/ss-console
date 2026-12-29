@@ -18,28 +18,28 @@ from jobs.workspace_take import Refused
 
 
 def _wiped(seat) -> tuple[str, dict]:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    queued = lane.queue / f"{jid}.json"
+    queued = work_kind.queue / f"{jid}.json"
     env = json.loads(queued.read_text())
     queued.unlink()  # as the seat wipes a delivered job's copies
     return jid, env
 
 
 def test_a_dry_read_builds_a_wiped_tasks_file_from_the_envelope_it_is_handed(seat) -> None:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid, env = _wiped(seat)
     with pytest.raises(Refused):
-        wj.inputs(lane, jid, by="workrunner", dry=True)  # its own copy is gone
-    got = wj.inputs(lane, jid, by="workrunner", dry=True, envelope=env)
+        wj.inputs(work_kind, jid, by="workrunner", dry=True)  # its own copy is gone
+    got = wj.inputs(work_kind, jid, by="workrunner", dry=True, envelope=env)
     assert got["ok"] and got["job"]["kind"] == "litigation" and got["job"]["job_id"] == jid
 
 
 def test_a_handed_envelope_is_never_read_outside_a_dry_read(seat, monkeypatch: pytest.MonkeyPatch) -> None:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid, env = _wiped(seat)
     with pytest.raises(Refused):
-        wj.inputs(lane, jid, by="workrunner", dry=False, envelope=env)  # not taken: refused as before
+        wj.inputs(work_kind, jid, by="workrunner", dry=False, envelope=env)  # not taken: refused as before
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(env)))
     args = type("A", (), {"envelope_stdin": True, "dry": False})()
     with pytest.raises(ValueError):

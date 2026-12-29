@@ -616,7 +616,7 @@ def test_the_next_tick_tries_another_canary_so_one_stuck_seat_never_holds_the_ri
     assert w.store.states()["ashton-price"] == "tooling_error"
 
 
-def test_a_skills_or_bundle_step_yields_the_work_kind_when_a_newer_image_lands(tmp_path) -> None:
+def test_a_skills_or_bundle_step_yields_the_lane_when_a_newer_image_lands(tmp_path) -> None:
     """The image step hands off through ``refresh``; the skills and bundle steps hand off through
     ``yield_when``, asked between waves and after each ring. 2026-11-05: run 41982023842's bundle step
     carried its release through every ring (06:57 to 07:22Z) while 6db0f014's image waited.
@@ -858,7 +858,7 @@ def test_cli_tick_refuses_an_image_without_the_selftest() -> None:
     assert w.fly.deploys == [] and w.store.rollouts == {}
 
 
-def test_latest_is_the_newest_image_built_from_main_never_a_hotfix_work_kind_image() -> None:
+def test_latest_is_the_newest_image_built_from_main_never_a_hotfix_lane_image() -> None:
     w = World()
     hotfix = dict(w.rel, release_id="img-202610230900-99999999", ss_console_sha="9" * 40)
     w.store.releases = {hotfix["release_id"]: hotfix, **w.store.releases}  # newest first

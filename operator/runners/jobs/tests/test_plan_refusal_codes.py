@@ -64,14 +64,14 @@ CASES = {"no_firm_domain": {"firm_domains": []}, "seed_unusable": {"seed_saved_b
 def test_each_work_kind_refusal_reaches_the_ending_as_its_own_code(tmp_path, monkeypatch, capsys, code):
     """FALSIFIER: raise either of these as a bare ``Refused``: the code is ``unlabelled``, not its own."""
     seat = _seat(tmp_path, monkeypatch)
-    job = seat.submit()
-    path = seat.queue / f"{job}.json"
+    task = seat.submit()
+    path = seat.queue / f"{task}.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), **CASES[code]}))
-    rc = workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
+    rc = workspace_plan.run(seat.lane, task, pbw.READER, by="workrunner")
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert rc == workspace_plan.REFUSED
     assert json.loads(line) == {"ok": False, "refused": code, "code": code}  # the code alone crosses
-    assert _ending(job, rc, line) == ({"ok": False, "error": f"refused:{code}"}, f"plan_refused:{code}")
+    assert _ending(task, rc, line) == ({"ok": False, "error": f"refused:{code}"}, f"plan_refused:{code}")
 
 
 def test_every_code_of_the_work_kind_has_a_case():
@@ -93,17 +93,17 @@ def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path
     """An unexpected error is its kind's fixed code (never one built from its class name), a bare ``Refused`` is ``unlabelled``: never the old ``refused``,
     which could not be told from a lane's correct "no". Its words never cross."""
     seat = _seat(tmp_path, monkeypatch)
-    job = seat.submit()
+    task = seat.submit()
 
     def boom(lane, job_id, env):
         raise exc
 
     rc = workspace_plan.run(
-        seat.lane, job, workspace_plan.Reader(binding=pbw.READER.binding, read=boom), by="workrunner"
+        seat.lane, task, workspace_plan.Reader(binding=pbw.READER.binding, read=boom), by="workrunner"
     )
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert rc == workspace_plan.REFUSED and json.loads(line)["code"] == code and str(exc) not in line
-    got, ending = _ending(job, rc, line)
+    got, ending = _ending(task, rc, line)
     assert got["error"] == f"refused:{code}" and ending == f"plan_refused:{code}"
 
 

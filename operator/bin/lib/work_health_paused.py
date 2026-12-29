@@ -52,8 +52,10 @@ def jobs(found: list[Item], status: Mapping[str, Any], cfg: Config, now: datetim
 
 def _limit(it: Item, cfg: Config) -> timedelta:
     """How long the lane of a ``job_stuck`` line, keyed ``<seat>|job_stuck|<lane>:<job>:<state>``, gives that state."""
-    lane, *_job, state = it.key.rsplit("|", 1)[1].split(":")
-    return timedelta(minutes=cfg.lanes[lane].run_minutes if state == "RUNNING" else cfg.lanes[lane].queue_minutes)
+    work_kind, *_task, state = it.key.rsplit("|", 1)[1].split(":")
+    return timedelta(
+        minutes=cfg.lanes[work_kind].run_minutes if state == "RUNNING" else cfg.lanes[work_kind].queue_minutes
+    )
 
 
 __all__ = ["KIND", "STATUS_SQL", "jobs", "seats", "waits"]

@@ -164,9 +164,9 @@ def test_a_spent_month_does_not_refuse_the_deadlines_report(seat) -> None:
     broker.litigation._now = lambda: datetime.now(timezone.utc)
     yaml_path.write_text(_deadlines_yaml())
     firm.write_text(firm.read_text().replace("monthly_budget_usd: 750", "monthly_budget_usd: 1"))
-    job = submit(broker)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="failed", fields={"cents": 500})
+    task = submit(broker)["job_id"]
+    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 500})
     status = submit(broker, message_ref="<xxx1@mail.firm.example>")
     assert status["accepted"] is False and "budget is spent" in status["reason"]
     again = submit(broker, message_ref="<yyy1@mail.firm.example>", request_text=ASK, asked=DEADLINES)
@@ -176,14 +176,14 @@ def test_a_spent_month_does_not_refuse_the_deadlines_report(seat) -> None:
 def test_the_counts_reach_the_status_read_and_are_integers_only(seat) -> None:
     broker, _db, yaml_path, _queue, _firm = seat
     yaml_path.write_text(_deadlines_yaml())
-    job = submit(broker, request_text=ASK, asked=DEADLINES)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
+    task = submit(broker, request_text=ASK, asked=DEADLINES)["job_id"]
+    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
     with pytest.raises(ValueError, match="counts carries only"):
-        call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="running",
+        call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running",
              fields={"counts": {"client_name": 1}})  # fmt: skip
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="running",
+    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running",
          fields={"counts": {"matters_read": 601, "litigation": 176}})  # fmt: skip
-    got = call(broker, "litigation_job_status", job_id=job)["job"]
+    got = call(broker, "litigation_job_status", job_id=task)["job"]
     assert got["report"] == "deadlines" and got["counts"] == {"litigation": 176, "matters_read": 601}
     assert REF  # the request ref is never projected
     assert "request_ref" not in got

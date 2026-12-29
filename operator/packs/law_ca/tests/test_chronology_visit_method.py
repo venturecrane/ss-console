@@ -83,20 +83,22 @@ def test_a_held_task_of_version_one_resumes_unless_it_stood_past_whose(tmp_path:
     st = store.Store(tmp_path / "state.db")
     registry = Registry([cs.KIND.parent])
     inputs = {"matter": "FX-0412", "ask": "a chronology", "client_name": "Dana Whitcombe", "pages_left": 10}
-    job_id = intake.submit(st, registry, kind="medical_chronology", inputs=inputs, routine_id="r", reply_to=None, now=0)
+    task_id = intake.submit(
+        st, registry, kind="medical_chronology", inputs=inputs, routine_id="r", reply_to=None, now=0
+    )
     done = ["library", "inventory", "sort", "pages", "read", "whose"]
     with st.tx() as conn:
-        conn.execute("UPDATE jobs SET kind_version = 1 WHERE id = ?", (job_id,))
+        conn.execute("UPDATE jobs SET kind_version = 1 WHERE id = ?", (task_id,))
         for step in done:
             conn.execute(
                 "INSERT INTO step_results (job_id, step, input_hash, generation, result_json, result_hash, source, "
                 "committed_at) VALUES (?, ?, 'h', 1, '{}', 'r', 'step', 0)",
-                (job_id, step),
+                (task_id, step),
             )
     for cursor, resumes in (("read", True), ("labels", True), ("write", False)):
         with st.tx() as conn:
-            conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, job_id))
-        problem = versions.incompatibility(st.conn, job_id, 1, 1, decl)
+            conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, task_id))
+        problem = versions.incompatibility(st.conn, task_id, 1, 1, decl)
         assert (problem is None) is resumes, (cursor, problem)
 
 

@@ -531,8 +531,8 @@ def test_a_limit_hold_leaves_as_its_setting(ledger) -> None:
         3,
         reason="drafting_monthly_budget_cents: the month's spend reached the budget during compose",
     )
-    job = _decide(ledger, [_request(60)])[0]["job"]
-    assert job == {
+    task = _decide(ledger, [_request(60)])[0]["job"]
+    assert task == {
         "lane": "drafting",
         "state": "failed",
         "reason": "drafting_monthly_budget_cents",

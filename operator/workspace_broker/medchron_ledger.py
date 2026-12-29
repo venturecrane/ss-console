@@ -567,10 +567,10 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         its row (the daemon quarantines the other way round)."""
         # Every check passed: a firm's request goes to the workspace here, with the matter id its envelope check took.
         job_intake.at_create(None, {"matter_id": (envelope.get("matter") or {}).get("id")})
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         queued = dict(envelope)
-        queued["job_id"] = job_id
+        queued["job_id"] = task_id
         # Both keys, the same integer, for ONE release. The allowance is in
         # pages now; `allowance_remaining_documents` stays because the overlay's
         # pinned tool relays that key by name and an old broker restarting
@@ -586,7 +586,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 "request_ref, envelope_digest, work_digest, client_keys, kind, redo_of) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    job_id,
+                    task_id,
                     now,
                     now,
                     "submitted",
@@ -604,8 +604,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queued)
-        return job_id
+        self._write_queue(task_id, queued)
+        return task_id
 
     def backfill_delivered(
         self,
@@ -644,7 +644,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         history being written down.
         """
         payload = validate_covered(covered)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         # No envelope exists for a delivery that predates this record, and the
         # column is NOT NULL, so the descriptor of the backfill itself is hashed
@@ -662,10 +662,10 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 # Idempotent: a re-run corrects the record instead of adding a
                 # second history row for the same delivery, so a partial run is
                 # safe to repeat.
-                job_id = str(existing["id"])
+                task_id = str(existing["id"])
                 conn.execute(
                     "UPDATE medchron_jobs SET updated_at=?, created_at=?, matter_number=?, covered_json=? WHERE id=?",
-                    (now, delivered_at, str(matter_number), payload, job_id),
+                    (now, delivered_at, str(matter_number), payload, task_id),
                 )
             else:
                 conn.execute(
@@ -673,7 +673,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                     "requester, envelope_digest, documents, pages, cents, reason, covered_json) "
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
-                        job_id,
+                        task_id,
                         delivered_at,
                         now,
                         "delivered",
@@ -689,7 +689,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                     ),
                 )
             conn.commit()
-            row = conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (job_id,)).fetchone()
+            row = conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (task_id,)).fetchone()
         finally:
             conn.close()
         return dict(row)

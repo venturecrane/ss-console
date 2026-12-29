@@ -374,8 +374,8 @@ def test_files_added_to_a_delivered_task_are_recorded_as_an_addition_to_its_deli
     broker.rows[JOB]["folder_id"] = "folder-7"
     p = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
     dbs.apply(d, p)
-    ((job, state, fields),) = broker.records
-    assert (job, state, sorted(fields)) == (JOB, "delivered", ["delivery_addition", "run"])
+    ((task, state, fields),) = broker.records
+    assert (task, state, sorted(fields)) == (JOB, "delivered", ["delivery_addition", "run"])
     assert fields["delivery_addition"]["files"] == [{**f} for f in ADDED["files"]]
     assert (
         fields["delivery_addition"]["exhibits"] == ["ex-1", "ex-2"] and fields["delivery_addition"]["by"] == "smd:scott"

@@ -48,16 +48,16 @@ def test_the_litigation_work_kind_still_runs_on_the_seat():
 
 def test_a_work_kind_that_says_it_runs_no_child_runs_none_whatever_its_command():
     """The chronology lane's own flag still wins (``MedchronLane.RUNS_ON_SEAT``)."""
-    lane = _lane(litigation_lane.litigation_runner_cmd(), RUNS_ON_SEAT=False)
-    assert lane_proof.runs_on_seat(lane, {}) is False
+    work_kind = _lane(litigation_lane.litigation_runner_cmd(), RUNS_ON_SEAT=False)
+    assert lane_proof.runs_on_seat(work_kind, {}) is False
 
 
 def test_a_library_setup_task_runs_its_own_child_on_the_drafting_work_kind():
-    lane = object.__new__(drafting_lane.DraftingLane)
-    lane.runner_cmd = drafting_lane.drafting_runner_cmd()
-    assert lane.child_verb({"kind": library_setup_lane.KIND}) == library_setup_lane.CHILD
-    assert lane_proof.runs_on_seat(lane, {"kind": library_setup_lane.KIND}) is True
-    assert lane_proof.runs_on_seat(lane, {"kind": "memo"}) is False
+    work_kind = object.__new__(drafting_lane.DraftingLane)
+    work_kind.runner_cmd = drafting_lane.drafting_runner_cmd()
+    assert work_kind.child_verb({"kind": library_setup_lane.KIND}) == library_setup_lane.CHILD
+    assert lane_proof.runs_on_seat(work_kind, {"kind": library_setup_lane.KIND}) is True
+    assert lane_proof.runs_on_seat(work_kind, {"kind": "memo"}) is False
 
 
 def test_a_stand_in_runner_is_not_judged():

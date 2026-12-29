@@ -240,8 +240,8 @@ class Run:
 
 
 def run_cell(tmp_path: Path, mp: Any, cell: str) -> list[dict[str, Any]]:
-    lane_name, ending = cell.split("/")
-    r = Run(tmp_path, mp, lane_name, ending)
+    work_kind_name, ending = cell.split("/")
+    r = Run(tmp_path, mp, work_kind_name, ending)
     r.setup()
     r.broker = build_broker(r.seat)
     freeze_broker_clock(mp, r.seat)

@@ -23,11 +23,11 @@ def _none_rows(db: str) -> list[dict]:
 
 
 def test_the_reason_comes_from_a_closed_list(seat):
-    _broker, _client, lane, _db, _queue = seat
+    _broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     with pytest.raises(Refused, match="--no-hand-filing takes one of"):
-        nhf.plan(lane, jid, "forgot")
-    p = nhf.plan(lane, jid, "answered_by_email")
+        nhf.plan(work_kind, jid, "forgot")
+    p = nhf.plan(work_kind, jid, "answered_by_email")
     assert p["audit"] == {"action": nhf.VERB, "job_id": jid, "reason": "answered_by_email"}  # codes only
 
 
@@ -38,21 +38,21 @@ def test_the_seat_and_the_broker_hold_one_closed_list():
 
 
 def test_only_a_failed_or_stopped_task_is_marked(seat):
-    _broker, _client, lane, _db, _queue = seat
+    _broker, _client, work_kind, _db, _queue = seat
     with pytest.raises(Refused, match="no drafting job"):
-        nhf.plan(lane, "01JNOSUCHJOBAAAAAAAAAAAAAA", "withdrawn")
+        nhf.plan(work_kind, "01JNOSUCHJOBAAAAAAAAAAAAAA", "withdrawn")
     held = _ended(seat, "held")
     with pytest.raises(Refused, match="only a failed or stopped job"):
-        nhf.plan(lane, held, "withdrawn")
+        nhf.plan(work_kind, held, "withdrawn")
 
 
 def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, monkeypatch, capsys):
     """End to end through the real broker: dry run, confirmed run, one audit
     row, the job untouched (the broker's note gate, note_hand_filing, reads that row)."""
-    broker, _client, lane, db, _queue = seat
+    broker, _client, work_kind, db, _queue = seat
     jid = _ended(seat, "stopped")
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(dbs.drafting_lane, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(dbs.drafting_lane, "build_lane", lambda _d: work_kind)
     assert dbs.main([jid, "--no-hand-filing", "redone_by_operator", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert _none_rows(db) == []  # the dry run writes nothing

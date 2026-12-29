@@ -216,8 +216,8 @@ def release_parts(release: str) -> tuple[Optional[str], Optional[str]]:
     """(image commit, jobs bundle commit prefix), each None when absent."""
     rel = release or ""
     img = _IMG.match(rel)
-    jobs = _JOBS.search(rel)
-    return (img.group(1) if img else None, jobs.group(1) if jobs else None)
+    tasks = _JOBS.search(rel)
+    return (img.group(1) if img else None, tasks.group(1) if tasks else None)
 
 
 def _bundle_globs(path: Path = BUNDLE_PATHS) -> list[str]:

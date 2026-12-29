@@ -178,13 +178,13 @@ def test_off_the_handed_answer_and_the_work_kind_text_are_todays_byte_for_byte(b
         "handed_to_workspace": True,
         "smd_told": False,
     }
-    lanes = load_plugin("hermes-smd-lanes")
+    work_kinds = load_plugin("hermes-smd-lanes")
     today = (
         '{"accepted": false, "reason": "handed_to_workspace", "say": "none", "instruction": "Say nothing about '
         "this request in your reply: do not acknowledge it, refuse it or explain it. Answer anything else the "
         'email asked."}'
     )
-    assert lanes.demand.handed(job_intake.handed_answer(), _turn("s-today")) == today
+    assert work_kinds.demand.handed(job_intake.handed_answer(), _turn("s-today")) == today
     assert not whole_email.with_workspace(GRAPH)
 
 
@@ -213,8 +213,8 @@ def test_class_ask_with_a_file_ask_one_reply_the_leads(relay_mod, broker, monkey
     mod, _d1, sent = relay_mod
     _turn("s-class")
     _hand_request_row(broker["db"])
-    lanes = load_plugin("hermes-smd-lanes")
-    answer = json.loads(lanes.demand.handed(job_intake.handed_answer(), _turn("s-class")))
+    work_kinds = load_plugin("hermes-smd-lanes")
+    answer = json.loads(work_kinds.demand.handed(job_intake.handed_answer(), _turn("s-class")))
     assert answer["say"] == "none" and answer["instruction"] == whole_email.INSTRUCTION
     assert _calls(mod, "s-class", MOVE) == [None]  # the file act runs
     assert _calls(mod, "s-class", LISTING) == [None]
@@ -388,10 +388,10 @@ def test_each_work_kind_tells_its_turn_the_whole_email_is_the_workspaces(
     """The medchron, demand and drafting tools' real handed answer; with the option off, each says what it did."""
     from tests import test_job_intake_envelopes as kit
 
-    lanes = load_plugin("hermes-smd-lanes")
+    work_kinds = load_plugin("hermes-smd-lanes")
     _turn("mail-turn-lanes", kit.ORIGIN.message_id, kit.ORIGIN.internet_message_id)
-    for lane in ("medchron", "demand", "drafting"):
-        module, tool, args = kit._lanes(lanes)[lane]
+    for work_kind in ("medchron", "demand", "drafting"):
+        module, tool, args = kit._lanes(work_kinds)[work_kind]
         said = {}
         for on in (False, True):
             _proofs(broker["tmp"], whole=on)
@@ -404,18 +404,18 @@ def test_each_work_kind_tells_its_turn_the_whole_email_is_the_workspaces(
                     for n in ("submit", "demand_submit", "drafting_submit")
                 },
             )()
-            for mod in (lanes, lanes.demand, lanes.drafting):
+            for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
                 monkeypatch.setattr(
                     mod, "JobsBrokerClient", lambda *a, c=client, **k: c, raising=False
                 )
                 monkeypatch.setattr(mod, "_origin", lambda *a, **k: kit.ORIGIN, raising=False)
             whole_email._reset_for_tests()
             said[on] = json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-lanes"))
-            assert whole_email.with_workspace(kit.ORIGIN.message_id) is on, lane
+            assert whole_email.with_workspace(kit.ORIGIN.message_id) is on, work_kind
         assert (
             said[True]["instruction"] == whole_email.INSTRUCTION and said[True]["say"] == "none"
-        ), lane
-        assert said[False]["instruction"] != whole_email.INSTRUCTION, lane
+        ), work_kind
+        assert said[False]["instruction"] != whole_email.INSTRUCTION, work_kind
 
 
 def test_every_write_class_starts_the_count_again(relay_mod, broker) -> None:  # noqa: F811
@@ -486,7 +486,7 @@ def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
     gives the workspace the whole email, is the workspace's to answer: the drafting tool's real answer (no class,
     through the real broker's intake) holds the seat's reply, and nothing is sent from the seat."""
     mod, _d1, sent = relay_mod
-    lanes = load_plugin("hermes-smd-lanes")
+    work_kinds = load_plugin("hermes-smd-lanes")
     origin = _turn("s-classless")
 
     def submit(envelope):
@@ -497,14 +497,14 @@ def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
         return job_intake.handed_answer()
 
     client = type("C", (), {"drafting_submit": staticmethod(submit)})()
-    monkeypatch.setattr(lanes.drafting, "JobsBrokerClient", lambda *a, **k: client)
-    monkeypatch.setattr(lanes.drafting, "_origin", lambda *a, **k: origin)
+    monkeypatch.setattr(work_kinds.drafting, "JobsBrokerClient", lambda *a, **k: client)
+    monkeypatch.setattr(work_kinds.drafting, "_origin", lambda *a, **k: origin)
     args = {
         "matter_id": "m-invented",
         "matter_number": NUMBER,
         "document_class": "motion_in_limine",
     }
-    answer = json.loads(lanes.drafting.drafting_job_submit(args, session_id="s-classless"))
+    answer = json.loads(work_kinds.drafting.drafting_job_submit(args, session_id="s-classless"))
     assert answer["say"] == "none" and answer["instruction"] == whole_email.INSTRUCTION, answer
     assert whole_email.with_workspace(GRAPH)
     (refused,) = _calls(mod, "s-classless", SEND)

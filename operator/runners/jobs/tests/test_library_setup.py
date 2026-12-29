@@ -472,7 +472,7 @@ def _lane(tmp_path: Path, outcome: str) -> tuple[DraftingLane, Broker]:
     broker = Broker()
     p = tmp_path / "runner.py"
     p.write_text(RUNNER.replace("OUTCOME", repr(outcome)))
-    lane = DraftingLane(
+    work_kind = DraftingLane(
         run_dir=run_dir,
         broker=DraftingBroker(broker),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(p), "draft"],
@@ -484,7 +484,7 @@ def _lane(tmp_path: Path, outcome: str) -> tuple[DraftingLane, Broker]:
         queue_dir=q,
         inputs_dir=str(tmp_path / "no-drafting-inputs"),
     )
-    return lane, broker
+    return work_kind, broker
 
 
 def _queue(lane: DraftingLane, broker: Broker, live: bool, job_id: str = "01SETUPJ0B00000000000000AB") -> str:
@@ -505,34 +505,34 @@ def _queue(lane: DraftingLane, broker: Broker, live: bool, job_id: str = "01SETU
 
 
 def test_dark_the_work_kind_records_observed_and_wakes_no_one(tmp_path):
-    lane, broker = _lane(tmp_path, "observed")
-    jid = _queue(lane, broker, live=False)
-    assert lane.tick() == "observed"
+    work_kind, broker = _lane(tmp_path, "observed")
+    jid = _queue(work_kind, broker, live=False)
+    assert work_kind.tick() == "observed"
     assert [s for _j, s, _f in broker.records] == ["running", "observed"]
     fields = broker.records[-1][2]
     assert fields["cents"] == 0 and fields["report"]["candidates"][0]["file_id"] == "f-new"
-    assert "wake" not in lane._daemon_state(jid)
-    assert lane.tick() is None  # terminal: never run again
+    assert "wake" not in work_kind._daemon_state(jid)
+    assert work_kind.tick() is None  # terminal: never run again
     assert not any(r["action"] == "drafting_allowance" for r in broker.requests)
 
 
 def test_live_the_work_kind_records_delivered_and_wakes_deliver_mode_with_ids_only(tmp_path):
-    lane, broker = _lane(tmp_path, "delivered")
-    jid = _queue(lane, broker, live=True)
-    assert lane.tick() == "delivered"
-    task = lane._daemon_state(jid)["wake"]["task"]
+    work_kind, broker = _lane(tmp_path, "delivered")
+    jid = _queue(work_kind, broker, live=True)
+    assert work_kind.tick() == "delivered"
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert task.splitlines()[0] == f"Run the document-drafter skill's DELIVER mode for drafting job {jid}."
     assert "Mode: library setup" in task and "Document class: memo." in task and "Files: none." in task
 
 
 def test_a_runner_with_no_verdict_is_failed_and_pages_smd(tmp_path, monkeypatch):
-    lane, broker = _lane(tmp_path, "delivered")
+    work_kind, broker = _lane(tmp_path, "delivered")
     (tmp_path / "runner.py").write_text("import sys\nsys.exit(3)\n")
     told = []
     monkeypatch.setattr("jobs.library_setup_lane.job_notes.tell", lambda *a, **k: told.append(k["why"]))
-    jid = _queue(lane, broker, live=True)
-    assert lane.tick() == "failed"
-    assert told and "wake" not in lane._daemon_state(jid)
+    jid = _queue(work_kind, broker, live=True)
+    assert work_kind.tick() == "failed"
+    assert told and "wake" not in work_kind._daemon_state(jid)
 
 
 def test_the_child_is_the_work_kinds_runner_with_library_setup_for_draft():
@@ -541,10 +541,10 @@ def test_the_child_is_the_work_kinds_runner_with_library_setup_for_draft():
 
 
 def test_a_dark_setup_is_admitted_without_a_proof_and_a_live_one_has_its_own_key(tmp_path):
-    lane, broker = _lane(tmp_path, "observed")  # the real DraftingLane, never a look-alike
+    work_kind, broker = _lane(tmp_path, "observed")  # the real DraftingLane, never a look-alike
     env = tmp_path / "e.json"
     env.write_text(json.dumps({"kind": "library_setup", "live": False}))
-    assert real_admits(lane, "01X", env, {"state": "submitted"}) is True
+    assert real_admits(work_kind, "01X", env, {"state": "submitted"}) is True
     assert lane_proof.lane_key("drafting", {"kind": "library_setup", "document_class": "memo"}) == (
         "document-drafter.library_setup"
     )
@@ -553,4 +553,4 @@ def test_a_dark_setup_is_admitted_without_a_proof_and_a_live_one_has_its_own_key
     )
     env.write_text(json.dumps({"kind": "library_setup", "live": True}))
     broker.rows["01X"] = {"state": "submitted"}
-    assert real_admits(lane, "01X", env, {"state": "submitted"}) is False  # live: waits for its own proof
+    assert real_admits(work_kind, "01X", env, {"state": "submitted"}) is False  # live: waits for its own proof

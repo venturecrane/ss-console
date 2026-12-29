@@ -66,14 +66,16 @@ def _job(v, matter: str, *, deliver: bool = True, covered: dict | None = BROKEN)
         "requested_by": "admin@example.test",
     }
     out = medchron_dispatch(v, "medchron_job_submit", {"envelope": env}, GATEWAY_PID, ROOT)
-    job_id = out["job_id"]
-    medchron_dispatch(v, "medchron_job_record", {"job_id": job_id, "state": "running", "fields": {}}, GATEWAY_PID, ROOT)
+    task_id = out["job_id"]
+    medchron_dispatch(
+        v, "medchron_job_record", {"job_id": task_id, "state": "running", "fields": {}}, GATEWAY_PID, ROOT
+    )
     if deliver:
         fields = {"covered": covered} if covered is not None else {}
         medchron_dispatch(
-            v, "medchron_job_record", {"job_id": job_id, "state": "delivered", "fields": fields}, GATEWAY_PID, ROOT
+            v, "medchron_job_record", {"job_id": task_id, "state": "delivered", "fields": fields}, GATEWAY_PID, ROOT
         )
-    return job_id
+    return task_id
 
 
 def _call(v, job_id: str, covered=FIXED, *, dry_run: bool = False, uid=ROOT) -> dict:
@@ -89,10 +91,10 @@ def _row(v, job_id: str) -> dict:
 
 
 def test_a_delivered_record_is_replaced_once_and_audited_in_counts(v):
-    job_id = _job(v, "m-1")
-    dry = _call(v, job_id, dry_run=True)
-    assert dry["outcome"] == "recomputed" and _row(v, job_id)["covered"]["covered"] == []
-    out = _call(v, job_id)
+    task_id = _job(v, "m-1")
+    dry = _call(v, task_id, dry_run=True)
+    assert dry["outcome"] == "recomputed" and _row(v, task_id)["covered"]["covered"] == []
+    out = _call(v, task_id)
     assert out["outcome"] == "recomputed"
     assert (out["covered_before"], out["uncovered_before"], out["covered_after"], out["uncovered_after"]) == (
         0,
@@ -100,11 +102,11 @@ def test_a_delivered_record_is_replaced_once_and_audited_in_counts(v):
         2,
         1,
     )
-    row = _row(v, job_id)
+    row = _row(v, task_id)
     assert row["covered"]["covered"] == ["a1", "b1"] and row["audits"] == 1
     status = medchron_dispatch(v, "medchron_job_status", {"matter_id": "m-1"}, GATEWAY_PID, ROOT)["matter"]
     assert status["covered_document_ids"] == ["a1", "b1"]
-    assert _call(v, job_id)["outcome"] == "unchanged" and _row(v, job_id)["audits"] == 1
+    assert _call(v, task_id)["outcome"] == "unchanged" and _row(v, task_id)["audits"] == 1
     conn = sqlite3.connect(v.db_path)
     meta = conn.execute("SELECT metadata FROM audit_log WHERE action_type='MEDCHRON_COVERAGE_RECOMPUTED'").fetchone()[0]
     conn.close()
@@ -121,17 +123,17 @@ def test_only_a_delivered_row_with_a_record_is_touched(v):
 
 
 def test_a_malformed_record_is_refused_and_nothing_changes(v):
-    job_id = _job(v, "m-4")
+    task_id = _job(v, "m-4")
     with pytest.raises(ValueError):
-        _call(v, job_id, {"covered": ["a1"], "uncovered": ["a1"]})
+        _call(v, task_id, {"covered": ["a1"], "uncovered": ["a1"]})
     with pytest.raises(ValueError):
-        _call(v, job_id, {"covered": ["a1"], "uncovered": [], "pulled": 5})
-    assert _row(v, job_id)["covered"]["covered"] == []
+        _call(v, task_id, {"covered": ["a1"], "uncovered": [], "pulled": 5})
+    assert _row(v, task_id)["covered"]["covered"] == []
 
 
 def test_no_caller_but_root_reaches_it(v):
-    job_id = _job(v, "m-5")
+    task_id = _job(v, "m-5")
     for uid in (AGENT_UID, None):
         with pytest.raises(PermissionError):
-            _call(v, job_id, uid=uid)
-    assert _row(v, job_id)["covered"]["covered"] == []
+            _call(v, task_id, uid=uid)
+    assert _row(v, task_id)["covered"]["covered"] == []

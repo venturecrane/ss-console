@@ -173,23 +173,23 @@ class NegotiationLane(DraftingLane):
         from .negotiation.enter_apply import FINISH, GAVE_WAY
 
         for path in self._queued():
-            job_id = path.stem
-            st = self._daemon_state(job_id)
+            task_id = path.stem
+            st = self._daemon_state(task_id)
             if st.get("state") != workspace_take.STATE:
                 continue
             try:
-                row = self.broker.status(job_id) or {}
+                row = self.broker.status(task_id) or {}
                 cut = row.get("reason") == FINISH or row.get("state") == "delivered"
                 if cut and workspace_write.busy(st) and not quiesce.active(self) and not workspace_write.held(self):
-                    self._finish(job_id, slot_waits=row.get("reason") == FINISH)
+                    self._finish(task_id, slot_waits=row.get("reason") == FINISH)
                 if not str(row.get("reason") or "").startswith(GAVE_WAY):
                     continue
-                with workspace_take.not_writing(self, job_id):
-                    smd_stop.set_aside_queue_copy(self, job_id, "it gave way to a later slot")
-                    plan_budget.forget(self, job_id)
-                    self._write_state(job_id, state="failed", reason=GAVE_WAY, finished_at=self.clock())
+                with workspace_take.not_writing(self, task_id):
+                    smd_stop.set_aside_queue_copy(self, task_id, "it gave way to a later slot")
+                    plan_budget.forget(self, task_id)
+                    self._write_state(task_id, state="failed", reason=GAVE_WAY, finished_at=self.clock())
             except (BrokerError, workspace_take.Refused, job_lock.Busy) as exc:
-                logger.info("negotiation run %s not closed yet: %s", job_id, exc)
+                logger.info("negotiation run %s not closed yet: %s", task_id, exc)
 
     def _finish(self, job_id: str, *, slot_waits: bool) -> None:
         """The run's entry finished from its saved plan by the confirm's own writes, then the slot refused for it

@@ -53,8 +53,8 @@ def test_the_scope_filter_ands_attorney_and_paralegal():
     }
 
     def kept(staff=(), assist=(), everything=False):
-        job = SimpleNamespace(scope_all=everything, attorney_staff_ids=staff, paralegal_staff_ids=assist, people=None)
-        return sorted(k for k, m in rows.items() if people.in_scope(m, job))
+        task = SimpleNamespace(scope_all=everything, attorney_staff_ids=staff, paralegal_staff_ids=assist, people=None)
+        return sorted(k for k, m in rows.items() if people.in_scope(m, task))
 
     assert kept(everything=True) == sorted(rows)
     assert kept(staff=(a,)) == ["a-p", "a-q"]

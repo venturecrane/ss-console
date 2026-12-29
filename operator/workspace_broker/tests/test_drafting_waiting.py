@@ -120,9 +120,9 @@ def test_changes_sent_while_a_revision_runs_wait_and_run_in_order_with_nobody_in
 
     record(broker, first, "delivered")  # 17:54:39Z
     (started,) = set(queued(queue)) - before
-    job = queued(queue)[started]
-    assert job["message_ref"] == SECOND and job["revise"]["prior_job_id"] == first
-    assert job["request_text"] == "Also change response 4."
+    task = queued(queue)[started]
+    assert task["message_ref"] == SECOND and task["revise"]["prior_job_id"] == first
+    assert task["request_text"] == "Also change response 4."
     assert [w["request_ref"] for w in drafting_waiting.waiting_on(broker.drafting.ledger, started)] == [THIRD]
 
     before = set(queued(queue))

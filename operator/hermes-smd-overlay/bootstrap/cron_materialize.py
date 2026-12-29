@@ -91,7 +91,7 @@ class RoutineChange:
 
 
 @dataclass(frozen=True)
-class _DesiredTask:
+class _DesiredJob:
     """One authored cron entry resolved to its materialization inputs."""
 
     name: str  # managed name (op-managed:<persona>:<skill>[@<space>])
@@ -148,7 +148,7 @@ def _scheduled_initiation_skills(persona: dict[str, Any]) -> set[str]:
     return out
 
 
-def _desired_by_persona(customer: dict[str, Any]) -> dict[str, list[_DesiredTask]]:
+def _desired_by_persona(customer: dict[str, Any]) -> dict[str, list[_DesiredJob]]:
     """Return {persona_slug: [_DesiredJob, ...]} for every authored cron entry,
     grouped by persona.
 
@@ -162,7 +162,7 @@ def _desired_by_persona(customer: dict[str, Any]) -> dict[str, list[_DesiredTask
     wake_policy, or a ``pre_run_decides`` entry with no ``pre_run`` script —
     never silently drops one.
     """
-    by_persona: dict[str, list[_DesiredTask]] = {}
+    by_persona: dict[str, list[_DesiredJob]] = {}
     try:
         space_cfg = cron_space.space_config(customer)
     except cron_space.CronSpaceError as exc:
@@ -170,7 +170,7 @@ def _desired_by_persona(customer: dict[str, Any]) -> dict[str, list[_DesiredTask
     for persona in customer.get("personas") or []:
         pslug = str(persona.get("slug") or persona.get("name") or "").strip()
         scheduled_skills = _scheduled_initiation_skills(persona)
-        entries: list[_DesiredTask] = []
+        entries: list[_DesiredJob] = []
         slots = couples_slots.slot_specs(customer, persona, space_cfg)
         slot_skills = {skill for skill, _space in slots}
         for entry in persona.get("cron") or []:
@@ -241,7 +241,7 @@ def _desired_by_persona(customer: dict[str, Any]) -> dict[str, list[_DesiredTask
                     f"name {name!r}; one would silently replace the other."
                 )
             entries.append(
-                _DesiredTask(
+                _DesiredJob(
                     name=name,
                     schedule=schedule,
                     skill=skill,
@@ -250,17 +250,17 @@ def _desired_by_persona(customer: dict[str, Any]) -> dict[str, list[_DesiredTask
                     deliver=deliver,
                 )
             )
-        entries.extend(_slot_tasks(pslug, slots, space_cfg))
+        entries.extend(_slot_jobs(pslug, slots, space_cfg))
         if entries:
             by_persona[pslug] = entries
     return by_persona
 
 
-def _slot_tasks(pslug: str, slots: list[tuple[str, str]], space_cfg: Any) -> list[_DesiredTask]:
+def _slot_jobs(pslug: str, slots: list[tuple[str, str]], space_cfg: Any) -> list[_DesiredJob]:
     """The couples slot jobs (``shared.couples_slots``) for one persona. Same
     managed name and delivery as an authored routine in that space, so the
     space resolver, attribution and email delivery read them unchanged."""
-    out: list[_DesiredTask] = []
+    out: list[_DesiredJob] = []
     for skill, raw_space in slots:
         if not pslug:
             raise CronMaterializeError("a couples slot has no resolvable persona slug")
@@ -271,7 +271,7 @@ def _slot_tasks(pslug: str, slots: list[tuple[str, str]], space_cfg: Any) -> lis
                 f"persona {pslug!r} slot {skill}@{raw_space}: {exc}"
             ) from exc
         out.append(
-            _DesiredTask(
+            _DesiredJob(
                 name=cron_space.name_with_space(managed_name(pslug, skill), space),
                 schedule=couples_slots.SLOT_SCHEDULE,
                 skill=skill,
@@ -442,7 +442,7 @@ def _report_routine_changes(
     persona_slug: str,
     *,
     before: set[str],
-    desired: list[_DesiredTask],
+    desired: list[_DesiredJob],
     on_routine_change: Callable[[RoutineChange], None] | None,
 ) -> None:
     """Report only routines that CROSSED the scheduled line for this persona.

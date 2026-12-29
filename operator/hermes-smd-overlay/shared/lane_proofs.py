@@ -104,10 +104,10 @@ def _parse(text: str) -> tuple[dict, dict, list]:
     doc = yaml.safe_load(text) or {}
     if not isinstance(doc, dict):
         raise ValueError("shape")
-    lanes, revoked = doc.get("lanes") or {}, doc.get("revoked") or []
-    if not isinstance(lanes, dict) or not isinstance(revoked, list):
+    work_kinds, revoked = doc.get("lanes") or {}, doc.get("revoked") or []
+    if not isinstance(work_kinds, dict) or not isinstance(revoked, list):
         raise ValueError("shape")
-    return doc, lanes, revoked
+    return doc, work_kinds, revoked
 
 
 def authored_problems(data: bytes) -> list[str]:
@@ -119,7 +119,7 @@ def authored_problems(data: bytes) -> list[str]:
     respect: a document with no ``lanes`` key or not ``schema: 1`` is refused,
     because reading it would un-prove every lane at once."""
     try:
-        doc, _lanes, _revoked = _parse(data.decode("utf-8"))
+        doc, _work_kinds, _revoked = _parse(data.decode("utf-8"))
     except Exception as exc:  # noqa: BLE001 - every unreadable shape is one refusal
         return [f"{AUTHORED_NAME} unreadable: {type(exc).__name__}"]
     problems = [] if doc.get("schema") == 1 else ["schema must be 1"]
@@ -131,7 +131,7 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         out.problems.append(f"{AUTHORED_NAME} absent")
         return {}
     try:
-        _doc, lanes, revoked = _parse(path.read_text(encoding="utf-8"))
+        _doc, work_kinds, revoked = _parse(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 - see the module note
         out.problems.append(f"{AUTHORED_NAME} unreadable: {type(exc).__name__}")
         return {}
@@ -140,7 +140,7 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         if KEY_RE.match(key):
             out.revoked.add(key)
             out.closed[key] = _closed(item)
-    return {str(k): dict(v or {}) for k, v in lanes.items() if KEY_RE.match(str(k))}
+    return {str(k): dict(v or {}) for k, v in work_kinds.items() if KEY_RE.match(str(k))}
 
 
 def proofs_dir(directory: str | Path | None = None) -> Path:
@@ -193,7 +193,7 @@ def hands_over_requests(directory: str | Path | None = None) -> bool:
     file's ``handover_reasons``, read as ss-console's broker reads it (``workspace_broker/handover.py``
     ``switched_on``). False when absent or unreadable: the seat then answers as it did before the switch."""
     try:
-        doc, _lanes, _revoked = _parse(
+        doc, _work_kinds, _revoked = _parse(
             (proofs_dir(directory) / AUTHORED_NAME).read_text(encoding="utf-8")
         )
     except Exception:  # noqa: BLE001 - an unreadable file switches nothing on

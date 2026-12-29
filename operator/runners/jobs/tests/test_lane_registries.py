@@ -58,31 +58,31 @@ def test_every_work_kind_module_names_its_work_kind() -> None:
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
 def test_every_work_kind_has_a_reply_kind(mod: ModuleType) -> None:
-    lane = _work_kind_name(mod)
-    assert lane in watch.REPLY_KIND, f"proof.watch.REPLY_KIND has no entry for lane {lane!r}"
-    assert re.fullmatch(r"[a-z_]+_job", watch.REPLY_KIND[lane])
+    work_kind = _work_kind_name(mod)
+    assert work_kind in watch.REPLY_KIND, f"proof.watch.REPLY_KIND has no entry for lane {work_kind!r}"
+    assert re.fullmatch(r"[a-z_]+_job", watch.REPLY_KIND[work_kind])
 
 
 @pytest.mark.parametrize("mod", QUEUED, ids=_short)
 def test_every_queued_work_kind_has_a_proof_skill_and_key(mod: ModuleType) -> None:
-    lane = _work_kind_name(mod)
-    assert lane in lane_proof.SKILLS, f"lane_proof.SKILLS has no skill for lane {lane!r}"
-    key = lane_proof.lane_key(lane, {})
-    assert key.split(".", 1)[0] == lane_proof.SKILLS[lane]
+    work_kind = _work_kind_name(mod)
+    assert work_kind in lane_proof.SKILLS, f"lane_proof.SKILLS has no skill for lane {work_kind!r}"
+    key = lane_proof.lane_key(work_kind, {})
+    assert key.split(".", 1)[0] == lane_proof.SKILLS[work_kind]
     assert lane_proof.KEY_RE.match(key), key
 
 
 @pytest.mark.parametrize("mod", QUEUED, ids=_short)
 def test_every_queued_work_kind_has_its_queue_and_tasks_dirs(mod: ModuleType) -> None:
-    lane = _work_kind_name(mod)
-    assert lane in lane_proof_cli.QUEUES, f"lane_proof_cli.QUEUES has no queue for lane {lane!r}"
-    assert lane in lane_proof_cli.JOBS, f"lane_proof_cli.JOBS has no jobs dir for lane {lane!r}"
-    assert lane in rewake.JOBS, f"rewake.JOBS has no jobs dir for lane {lane!r}"
+    work_kind = _work_kind_name(mod)
+    assert work_kind in lane_proof_cli.QUEUES, f"lane_proof_cli.QUEUES has no queue for lane {work_kind!r}"
+    assert work_kind in lane_proof_cli.JOBS, f"lane_proof_cli.JOBS has no jobs dir for lane {work_kind!r}"
+    assert work_kind in rewake.JOBS, f"rewake.JOBS has no jobs dir for lane {work_kind!r}"
     if mod is not medchron_lane:
         # The seat entrypoints export the lane's queue under the run dir by the
         # same names the CLI looks in (``<lane>-queue``, ``<lane>-jobs``).
-        assert lane_proof_cli.QUEUES[lane] == f"{lane}-queue"
-        assert lane_proof_cli.JOBS[lane] == f"{lane}-jobs"
+        assert lane_proof_cli.QUEUES[work_kind] == f"{work_kind}-queue"
+        assert lane_proof_cli.JOBS[work_kind] == f"{work_kind}-jobs"
 
 
 def test_queue_and_tasks_dirs_are_distinct() -> None:
@@ -105,11 +105,11 @@ def test_the_chronology_cap_is_its_own() -> None:
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
 def test_every_work_kind_is_classified_by_holds_or_named_as_using_the_default(mod: ModuleType) -> None:
-    lane = _work_kind_name(mod)
+    work_kind = _work_kind_name(mod)
     # A lane with its own table pages an unknown reason (an unrecognised hold
     # never goes unseen); a lane on the default branch never pages from here
     # and must be named where holds.py says so, so the choice is deliberate.
-    cls, page = holds.classify(lane, "zz_never_a_code: registry probe")
+    cls, page = holds.classify(work_kind, "zz_never_a_code: registry probe")
     assert cls in holds.CLASSES
     if page is not None:
         return
@@ -117,7 +117,7 @@ def test_every_work_kind_is_classified_by_holds_or_named_as_using_the_default(mo
     default = re.search(r"# ([A-Za-z ,]+) holds are not classified here yet", src)
     assert default, "holds.classify no longer names the lanes that use its default branch"
     named = {w.lower() for w in re.findall(r"[A-Za-z]+", default.group(1))} - {"and"}
-    assert lane in named, f"lane {lane!r} has no hold table and is not named as using the default in holds.py"
+    assert work_kind in named, f"lane {work_kind!r} has no hold table and is not named as using the default in holds.py"
 
 
 _OPERATOR = Path(__file__).resolve().parents[3]
@@ -133,8 +133,8 @@ def _frozenset_literal(path: Path, name: str) -> set[str]:
 
 
 def _heartbeat(mod: ModuleType) -> str:
-    lane = _work_kind_name(mod)
-    cls = next(c for _n, c in inspect.getmembers(mod, inspect.isclass) if c.__dict__.get("LANE") == lane)
+    work_kind = _work_kind_name(mod)
+    cls = next(c for _n, c in inspect.getmembers(mod, inspect.isclass) if c.__dict__.get("LANE") == work_kind)
     return str(cls.HEARTBEAT)
 
 
@@ -151,11 +151,11 @@ def test_every_work_kind_heartbeat_is_read_by_the_seat_fleet_facts(mod: ModuleTy
 def test_every_work_kind_can_record_a_delivery_proof_under_its_reply_kind(mod: ModuleType) -> None:
     # proof/watch.py alerts under the lane's name and binds under its reply
     # kind; the broker refuses a lane or kind it does not know.
-    lane = _work_kind_name(mod)
+    work_kind = _work_kind_name(mod)
     # The broker's delivery_proof.LANES and the overlay's heartbeat
     # DELIVERY_PROOF_LANES are job_lanes.JOB_LANES, generated from
     # operator/contracts/job-lanes.yaml into each tree (each tree's
     # test_job_lane_lists.py holds its constant to it), so the lane must be declared.
-    assert lane in job_lanes.JOB_LANES, f"operator/contracts/job-lanes.yaml lacks {lane!r}"
+    assert work_kind in job_lanes.JOB_LANES, f"operator/contracts/job-lanes.yaml lacks {work_kind!r}"
     broker = _OPERATOR / "workspace_broker" / "delivery_proof.py"
-    assert watch.REPLY_KIND[lane] in _frozenset_literal(broker, "REPLY_KINDS")
+    assert watch.REPLY_KIND[work_kind] in _frozenset_literal(broker, "REPLY_KINDS")

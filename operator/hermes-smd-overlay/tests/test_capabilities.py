@@ -62,7 +62,7 @@ def test_the_registry_agrees_with_the_runner_work_kind_skills() -> None:
         "litigation": "litigation_lane.py",
         "negotiation": "negotiation_lane.py",
     }
-    for lane, name in modules.items():
+    for work_kind, name in modules.items():
         tree = ast.parse((RUNNER / name).read_text(encoding="utf-8"))
         skill = next(
             node.value.value
@@ -71,7 +71,7 @@ def test_the_registry_agrees_with_the_runner_work_kind_skills() -> None:
             and any(isinstance(t, ast.Name) and t.id == "SKILL" for t in node.targets)
             and isinstance(node.value, ast.Constant)
         )
-        assert cap.JOB_LANES[lane] == skill, lane
+        assert cap.JOB_LANES[work_kind] == skill, work_kind
     # The note keeps its skill entry (who a new-message note may reach) and its job kind (note_send binds
     # note_job); its daemon lane is removed (2026-12-12), so no runner module carries its SKILL.
     # A records request is made in the firm's workspace, so it has a skill and no runner module either.
@@ -99,8 +99,8 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
     path.write_text(
         yaml.safe_dump(_doc("smd-note", connectors={"P": {"backend": "mcp:smokeball"}}))
     )
-    lanes = _cli("lanes", str(path))
-    assert lanes.returncode == 0 and lanes.stdout.split() == ["note"]
+    work_kinds = _cli("lanes", str(path))
+    assert work_kinds.returncode == 0 and work_kinds.stdout.split() == ["note"]
     assert _cli("connector", "smokeball", str(path)).returncode == 0
     (tmp_path / "bare.yaml").write_text("personas: []\n")
     assert _cli("connector", "smokeball", str(tmp_path / "bare.yaml")).returncode == 1

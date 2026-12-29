@@ -51,25 +51,25 @@ class _SeatOps:
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(op)
-        job, by = args.get("job", ""), "workrunner"
+        task, by = args.get("job", ""), "workrunner"
         try:
             if op == "litigation_take":
-                return {**wj.take(self.lane, job, by=by), "ok": True}
+                return {**wj.take(self.lane, task, by=by), "ok": True}
             if op == "litigation_inputs":
-                return wj.inputs(self.lane, job, by=by, with_state=bool(args.get("with_state")))
+                return wj.inputs(self.lane, task, by=by, with_state=bool(args.get("with_state")))
             if op == "litigation_allowance":
-                return wj.allowance(self.lane, job, by=by)
+                return wj.allowance(self.lane, task, by=by)
             if op == "litigation_progress":
-                return wj.progress(self.lane, job, by=by, marker=args["marker"])
+                return wj.progress(self.lane, task, by=by, marker=args["marker"])
             if op == "litigation_deliver":
-                path = Path(self.lane.run_dir) / f"verdict-{job}.json"
+                path = Path(self.lane.run_dir) / f"verdict-{task}.json"
                 path.write_text(json.dumps(args["verdict"]))
-                return wj.deliver(self.lane, job, str(path), by=by)
+                return wj.deliver(self.lane, task, str(path), by=by)
             if op == "litigation_state":
-                return wj.state(self.lane, job, by=by)
+                return wj.state(self.lane, task, by=by)
             if op == "litigation_textcache":
                 with open(args["dest"], "wb") as out:
-                    return {"ok": True, "files": wj.textcache(self.lane, job, by=by, out=out)}
+                    return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out)}
             if op == "measures":
                 return {"ok": True}
         except wj.Already as exc:
@@ -117,10 +117,10 @@ def _quick_readback(monkeypatch) -> None:
 
 
 def _sit(seat, tmp_path, monkeypatch, pricing_path, result_fn=good_result) -> tuple[str, Any, _SeatOps, str]:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
-    ops = _SeatOps(lane)
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
+    ops = _SeatOps(work_kind)
     tenant = _tenant()
     run = _in_process(tenant, ScriptedLit(result_fn=result_fn), pricing_path, monkeypatch)
     home = tmp_path / "workrunner" / jid
@@ -142,7 +142,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
         res["complaint_filed"] = {"date": "2099-01-05", "doc": n["f-c1"], "doc_date": "2099-01-05"}
         return res
 
-    broker, lane, db = seat
+    broker, work_kind, db = seat
     jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path, result_fn=future)
     assert end == "delivered", end
     data = home / ls.JOB / "data"
@@ -152,7 +152,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
     assert g["passed"] is True and any("future date" in r["rules"] for r in g["not_in_file"])
     row = broker.litigation._db.read(jid)
     assert row["state"] == "delivered" and not row["reason"]
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st["wake"]["pending"] is True and "Outcome: delivered." in st["wake"]["task"]  # the reply to the firm
     assert ops.calls[:4] == ["litigation_take", "litigation_inputs", "litigation_textcache", "litigation_progress"]
     assert (home / ls.DELIVERED).is_file()
@@ -164,12 +164,12 @@ def test_a_list_the_gates_still_hold_is_recorded_held_on_the_seat_and_ends_could
     seat, tmp_path, monkeypatch, pricing_path
 ) -> None:
     """What still holds the whole list holds it on this route too (a matter never read), as before."""
-    broker, lane, _db = seat
+    broker, work_kind, _db = seat
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
     run = _in_process(_tenant(), ScriptedLit(never_finish=True), pricing_path, monkeypatch)
     end = ls.run_litigation(
-        jid, home=tmp_path / "wr" / jid, seat=_SeatOps(lane), make_worker=lambda: None, cap_usd=30.0,
+        jid, home=tmp_path / "wr" / jid, seat=_SeatOps(work_kind), make_worker=lambda: None, cap_usd=30.0,
         envelope=env, run=run, deadline=__import__("time").monotonic() + 3600,
     )  # fmt: skip
     assert end == "could_not:gates"
@@ -179,7 +179,7 @@ def test_a_list_the_gates_still_hold_is_recorded_held_on_the_seat_and_ends_could
 def test_the_work_kinds_state_comes_from_the_seat_once_and_is_kept_here_after(
     seat, tmp_path, monkeypatch, pricing_path
 ):
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path)
     assert end == "delivered"
     sd = ls.state_dir(home)
@@ -188,7 +188,7 @@ def test_the_work_kinds_state_comes_from_the_seat_once_and_is_kept_here_after(
     assert (tc / ls.SEEDED).is_file() and (tc / "pages" / "ab" / "1.json").read_text() == '{"text": "invented page"}'
     # The next job on this workspace does not ask for it again.
     got = {}
-    ops2 = _SeatOps(lane)
+    ops2 = _SeatOps(work_kind)
     real = ops2.__call__
 
     def spy(op, args):
@@ -196,7 +196,7 @@ def test_the_work_kinds_state_comes_from_the_seat_once_and_is_kept_here_after(
         return real(op, args)
 
     jid2 = _waiting(seat, 2)
-    env2 = json.loads((lane.queue / f"{jid2}.json").read_text())
+    env2 = json.loads((work_kind.queue / f"{jid2}.json").read_text())
     run = _in_process(_tenant(), ScriptedLit(), pricing_path, monkeypatch)
     ls.run_litigation(jid2, home=tmp_path / "workrunner" / jid2, seat=spy, make_worker=lambda: None,
                       cap_usd=30.0, envelope=env2, run=run, deadline=__import__("time").monotonic() + 3600)  # fmt: skip
@@ -236,32 +236,32 @@ def test_a_store_member_that_leaves_its_folder_or_is_a_link_is_never_written(tmp
 
 
 def test_a_list_past_the_cycles_allowance_is_held_on_the_seat_before_anything_runs(seat, tmp_path, monkeypatch):
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
-    monkeypatch.setattr(type(lane), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists")
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
+    monkeypatch.setattr(type(work_kind), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists")
 
     def never(*_a, **_k):
         raise AssertionError("nothing runs past the allowance")
 
-    end = ls.run_litigation(jid, home=tmp_path / "wr" / jid, seat=_SeatOps(lane), make_worker=lambda: None,
+    end = ls.run_litigation(jid, home=tmp_path / "wr" / jid, seat=_SeatOps(work_kind), make_worker=lambda: None,
                             cap_usd=30.0, envelope=env, run=never)  # fmt: skip
     assert end == "could_not:list_allowance"
-    assert lane.broker.status(jid)["state"] == "held"
+    assert work_kind.broker.status(jid)["state"] == "held"
 
 
 def test_a_run_the_wall_stops_goes_on_at_the_next_sitting(seat, tmp_path) -> None:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
 
     def wall(*_a, **_k):
         raise __import__("subprocess").TimeoutExpired("jobs", 1)
 
-    end = ls.run_litigation(jid, home=tmp_path / "wr" / jid, seat=_SeatOps(lane), make_worker=lambda: None,
+    end = ls.run_litigation(jid, home=tmp_path / "wr" / jid, seat=_SeatOps(work_kind), make_worker=lambda: None,
                             cap_usd=30.0, envelope=env, run=wall, deadline=0.0)  # fmt: skip
     assert end == "continue:stages_0"
-    assert lane.broker.status(jid)["state"] == "running"  # still the workspace's: nothing recorded as an ending
+    assert work_kind.broker.status(jid)["state"] == "running"  # still the workspace's: nothing recorded as an ending
 
 
 def test_the_model_door_is_the_wrapper_and_an_unknown_one_is_refused(monkeypatch) -> None:
@@ -351,9 +351,9 @@ def test_the_workspace_seat_runs_the_connector_on_the_seat_and_places_a_files_by
 
 
 def test_a_key_held_on_the_seat_names_the_kind_the_workspace_claims(seat) -> None:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid = _waiting(seat)
-    row = lane.broker.status(jid)
+    row = work_kind.broker.status(jid)
     assert row["reason"] == f"{HOLD_PREFIX}{KEY}"
 
 
@@ -396,12 +396,12 @@ def _seat_with_state(lane: Any, n: int) -> None:
 def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_empty_state(
     seat, tmp_path, monkeypatch, how: str
 ) -> None:
-    broker, lane, _db = seat
-    _seat_with_state(lane, 3)
+    broker, work_kind, _db = seat
+    _seat_with_state(work_kind, 3)
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
     if how == "failed":
-        ops: _SeatOps = _SeatOps(lane)
+        ops: _SeatOps = _SeatOps(work_kind)
 
         real_lay = ls.lay_files
 
@@ -412,13 +412,13 @@ def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_e
 
         monkeypatch.setattr(ls, "lay_files", broken)
     else:
-        ops = _BrokenInputs(lane, how)
+        ops = _BrokenInputs(work_kind, how)
     home = tmp_path / "workrunner" / jid
     end = ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0, envelope=env, run=_never)
     assert end == "could_not:state"
     row = broker.litigation._db.read(jid)
     assert row["state"] == "held" and row["reason"].startswith(ls.STATE_NOT_SEEDED)
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st["wake"]["pending"] is True and "Outcome: held." in st["wake"]["task"]  # the reply wakes held
     assert "Hold class: smd_finishing." in st["wake"]["task"]  # SMD's to finish, and paged
     assert not (ls.state_dir(home) / ls.SEEDED).exists()  # never taken for the lane's state
@@ -428,16 +428,16 @@ def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_e
 def test_the_seed_lays_state_and_paid_text_with_no_task_and_the_first_list_then_asks_for_neither(
     seat, tmp_path, monkeypatch, pricing_path
 ) -> None:
-    _broker, lane, _db = seat
-    _seat_with_state(lane, 2)
+    _broker, work_kind, _db = seat
+    _seat_with_state(work_kind, 2)
     root = tmp_path / "workrunner"
-    code, counts = ls.seed(_SeatOps(lane), root)
+    code, counts = ls.seed(_SeatOps(work_kind), root)
     assert code == 0
     assert counts == {"state_files": 3, "cache": {"files": 1, "pages": 1}}  # m/prior.json, m0, m1; one page
-    assert ls.seed(_SeatOps(lane), root) == (0, {"state_files": 3, "cache": "already"})
+    assert ls.seed(_SeatOps(work_kind), root) == (0, {"state_files": 3, "cache": "already"})
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
-    ops = _SeatOps(lane)
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
+    ops = _SeatOps(work_kind)
     run = _in_process(_tenant(), ScriptedLit(), pricing_path, monkeypatch)
     end = ls.run_litigation(jid, home=root / jid, seat=ops, make_worker=lambda: None, cap_usd=30.0, envelope=env,
                             run=run, deadline=__import__("time").monotonic() + 3600)  # fmt: skip
@@ -446,22 +446,22 @@ def test_the_seed_lays_state_and_paid_text_with_no_task_and_the_first_list_then_
 
 
 def test_a_seed_whose_state_copy_fails_exits_nonzero_and_marks_nothing(seat, tmp_path) -> None:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
 
     class _NoState(_SeatOps):
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
             return {"ok": False, "error": "state_3"} if op == "litigation_state" else super().__call__(op, args)
 
-    code, counts = ls.seed(_NoState(lane), tmp_path / "workrunner")
+    code, counts = ls.seed(_NoState(work_kind), tmp_path / "workrunner")
     assert code == 1 and counts["state_files"] is None
     assert not (ls.state_dir(tmp_path / "workrunner" / "seed") / ls.SEEDED).exists()
 
 
 def test_the_seats_no_task_reads_are_the_workspaces_only(seat) -> None:
-    _broker, lane, _db = seat
-    assert wj.state(lane, wj.SEED, by="workrunner")["state_count"] == 1
+    _broker, work_kind, _db = seat
+    assert wj.state(work_kind, wj.SEED, by="workrunner")["state_count"] == 1
     with pytest.raises(wj.Refused):
-        wj.state(lane, wj.SEED, by="someone-else")
+        wj.state(work_kind, wj.SEED, by="someone-else")
 
 
 def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path, monkeypatch) -> None:
@@ -493,15 +493,15 @@ def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path
         return SimpleNamespace(returncode=0, stderr=b"")
 
     monkeypatch.setattr(sl.subprocess, "run", fly)
-    s, job = _Seat(), "01KTJ0BX0000000000000000AA"
+    s, task = _Seat(), "01KTJ0BX0000000000000000AA"
     results = [
-        s.op_litigation_take(job),
-        s.op_litigation_progress(job, "running_1"),
-        s.op_litigation_release(job),
-        s.op_litigation_end(job, "an_invented_code"),
-        s.op_litigation_inputs(job, with_state=True),
-        s.op_litigation_allowance(job),
-        s.op_litigation_deliver(job, {"verdict": "held"}),
+        s.op_litigation_take(task),
+        s.op_litigation_progress(task, "running_1"),
+        s.op_litigation_release(task),
+        s.op_litigation_end(task, "an_invented_code"),
+        s.op_litigation_inputs(task, with_state=True),
+        s.op_litigation_allowance(task),
+        s.op_litigation_deliver(task, {"verdict": "held"}),
         s.op_litigation_state(),
         s.op_litigation_textcache("seed", str(tmp_path / "store.tar.gz")),
     ]

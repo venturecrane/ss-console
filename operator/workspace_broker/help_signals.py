@@ -94,25 +94,25 @@ def read_rows(audit_db_path: str | None, *, days: int, now: datetime | None = No
     try:
         conn.execute("PRAGMA busy_timeout=2000")
         rows: list[dict[str, Any]] = []
-        lanes_read: list[str] = []
-        for lane, sql in _SQL.items():
+        work_kinds_read: list[str] = []
+        for work_kind, sql in _SQL.items():
             try:
                 found = conn.execute(sql, (horizon,)).fetchall()
             except sqlite3.OperationalError as exc:
                 if "no such table" in str(exc):
                     continue
                 raise
-            lanes_read.append(lane)
+            work_kinds_read.append(work_kind)
             for state, reason, ref in found:
                 rows.append(
                     {
-                        "lane": lane,
+                        "lane": work_kind,
                         "state": state if state in ("held", "failed") else "held",
-                        "hold_class": _class_of(lane, state, reason),
+                        "hold_class": _class_of(work_kind, state, reason),
                         "request_ref": ref if isinstance(ref, str) and ref else None,
                     }
                 )
-        return {"window_days": days, "lanes_read": lanes_read, "rows": rows}
+        return {"window_days": days, "lanes_read": work_kinds_read, "rows": rows}
     finally:
         conn.close()
 

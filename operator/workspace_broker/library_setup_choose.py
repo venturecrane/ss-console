@@ -144,7 +144,7 @@ def _insert_accept(
     db: SetupLedger, parent: dict[str, Any], kind: str, choice: dict[str, Any], env: dict[str, Any], live: bool
 ) -> str:
     report = _report(parent)
-    job_id, now = _ulid(), _iso_utc()
+    task_id, now = _ulid(), _iso_utc()
     digest = hashlib.sha256(json.dumps({**env, "choice": choice}, sort_keys=True).encode()).hexdigest()
     conn = db._connect()
     try:
@@ -152,7 +152,7 @@ def _insert_accept(
             "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number, "
             "requester, request_ref, envelope_digest, live, attorney_named, mode, parent_id, choice_json, "
             "attorney_name, attorney_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (job_id, now, now, "submitted", kind, parent["matter_number"], env["requested_by"],
+            (task_id, now, now, "submitted", kind, parent["matter_number"], env["requested_by"],
              env["request_ref"], digest, int(live), parent.get("attorney_named"), "accept", parent["id"],
              json.dumps(choice, sort_keys=True), report.get("attorney_name"), report.get("attorney_key")),
         )  # fmt: skip
@@ -162,7 +162,7 @@ def _insert_accept(
     record = {
         "kind": TASK_KIND,
         "mode": "accept",
-        "job_id": job_id,
+        "job_id": task_id,
         "parent_id": parent["id"],
         "setup_kind": kind,
         "document_class": kind,
@@ -176,11 +176,11 @@ def _insert_accept(
         "live": live,
     }
     db.queue_dir.mkdir(parents=True, exist_ok=True)
-    tmp = db.queue_dir / f".{job_id}.json.tmp"
+    tmp = db.queue_dir / f".{task_id}.json.tmp"
     tmp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
     tmp.chmod(0o640)
-    tmp.replace(db.queue_dir / f"{job_id}.json")
-    return job_id
+    tmp.replace(db.queue_dir / f"{task_id}.json")
+    return task_id
 
 
 # ---- the open lists, and the answers to them ----------------------------------------------
@@ -290,7 +290,7 @@ def _record(
     audit: Any,
 ) -> dict[str, Any]:
     """Each kind's answer, held to its list and recorded by itself."""
-    job_ids: list[str] = []
+    task_ids: list[str] = []
     parts: list[tuple[str, int | None]] = []
     point: list[dict[str, Any]] = []
     why: dict[str, Why] = {}
@@ -312,13 +312,13 @@ def _record(
         elif (choice := _choice(entry, int(str(answer)))) is None:
             why[kind] = ("refused_stale", None)
         else:
-            job_ids.append(_insert_accept(db, row, kind, choice, env, live))
+            task_ids.append(_insert_accept(db, row, kind, choice, env, live))
             parts.append((kind, choice["n"]))
             if live:
-                audit("LIBRARY_SETUP_CHOSEN", {"job_id": job_ids[-1], "parent_id": row["id"], "n": choice["n"]})
-    out: dict[str, Any] = {"ok": True, "accepted": bool(parts), "live": live, "job_ids": job_ids}
-    if job_ids:
-        out["job_id"] = job_ids[0]
+                audit("LIBRARY_SETUP_CHOSEN", {"job_id": task_ids[-1], "parent_id": row["id"], "n": choice["n"]})
+    out: dict[str, Any] = {"ok": True, "accepted": bool(parts), "live": live, "job_ids": task_ids}
+    if task_ids:
+        out["job_id"] = task_ids[0]
     if not live:
         return out
     if point:

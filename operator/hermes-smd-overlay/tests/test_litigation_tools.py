@@ -292,7 +292,7 @@ class _Status:
         self.state, self.nested = state, nested
 
     def litigation_status(self, job_id):
-        job = {
+        task = {
             "job_id": job_id,
             "state": self.state,
             "stage": "report",
@@ -303,7 +303,7 @@ class _Status:
             "file": {"name": "Litigation Status.xlsx", "size": 9000, "sha256": "ab" * 32},
             "requester": "admin@firm.example",
         }
-        return {"ok": True, "job": job} if self.nested else {"ok": True, **job}
+        return {"ok": True, "job": task} if self.nested else {"ok": True, **task}
 
 
 @pytest.mark.parametrize("nested", [True, False])

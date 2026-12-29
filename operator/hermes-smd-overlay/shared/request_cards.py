@@ -341,7 +341,7 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
             if "no such table" in str(exc):
                 continue
             raise
-        for ref, state, reason, matter, updated_at, attempt, job_class, job_id in rows:
+        for ref, state, reason, matter, updated_at, attempt, task_class, task_id in rows:
             if ref not in wanted:
                 continue
             out[str(ref)] = {
@@ -351,8 +351,8 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
                 "matter": matter,
                 "updated_at": updated_at,
                 "attempt": attempt if isinstance(attempt, int) and attempt > 0 else 1,
-                "id": job_id if isinstance(job_id, str) and _TASK_ID_RE.match(job_id) else None,
-                "kind": request_card_kind.kind_of(lane, job_class),
+                "id": task_id if isinstance(task_id, str) and _TASK_ID_RE.match(task_id) else None,
+                "kind": request_card_kind.kind_of(lane, task_class),
             }
     return out
 
@@ -404,13 +404,13 @@ def _held_rows(conn: sqlite3.Connection) -> list[dict]:
             if "no such table" in str(exc) or "no such column" in str(exc):
                 continue
             raise
-        for job_id, ref, reason, created, updated, matter in rows:
+        for task_id, ref, reason, created, updated, matter in rows:
             key = lane_proofs.held_key(reason)
-            if key and isinstance(job_id, str) and _TASK_ID_RE.match(job_id):
+            if key and isinstance(task_id, str) and _TASK_ID_RE.match(task_id):
                 out.append(
                     {
                         "lane": lane,
-                        "id": job_id,
+                        "id": task_id,
                         "ref": ref,
                         "key": key,
                         "created": created,
@@ -503,8 +503,8 @@ def _ended_before(skill: str, req: dict, sent: list, jobs: dict[str, dict], proo
     made every old request in the index whose session read the skill look like
     its first use (ashton-price 2026-12-07 and 2026-12-11: a delivered job's
     request paged "NEW KIND OF ASK, first use" days later)."""
-    job = _task_of(req, jobs)
-    if job is not None and job["state"] in TASK_TERMINAL:
+    task = _task_of(req, jobs)
+    if task is not None and task["state"] in TASK_TERMINAL:
         return True
     revoked_at = _parse_ts(proofs.closed.get(skill, {}).get("at"))
     replied_at = _parse_ts(sent[0]["ts"]) if sent else None
@@ -646,7 +646,7 @@ def decide(
         {r["internet_message_id"] for r in requests if r.get("internet_message_id")}
         | {r["vendor_message_id"] for r in requests}
     )
-    jobs = _task_rows(audit_conn, refs, horizon)
+    tasks = _task_rows(audit_conn, refs, horizon)
     # A request handed to the firm's workspace is carded from its hand-over row (shared.handed_cards):
     # it has no lane job and, with whole_email on, no reply of the seat's own.
     handed = handed_cards.rows(audit_conn, now)
@@ -657,7 +657,7 @@ def decide(
         vid = str(req["vendor_message_id"])
         received = datetime.fromtimestamp(float(req["received_at"]), tz=timezone.utc)
         base = _base(req)
-        job = jobs.get(str(req.get("internet_message_id") or "")) or jobs.get(vid)
+        task = tasks.get(str(req.get("internet_message_id") or "")) or tasks.get(vid)
         sent = sent_by_vid.get(vid, [])
 
         if sent and card_key(vid, "replied") not in done:
@@ -668,7 +668,7 @@ def decide(
         if (
             not sent
             and vid not in answered
-            and job is None
+            and task is None
             and handed_cards.holder_of(held_by, req) is None
             and not handed_cards.with_smd(audit_conn, req)
             and no_reply_handover.due(req, now, replies)
@@ -676,20 +676,20 @@ def decide(
         ):
             cards.append(no_reply_handover.card(vid, base, received, now, held=vid in held_vids))
 
-        if job is not None and job["state"] in TASK_TERMINAL:
-            ended = _parse_ts(job["updated_at"]) or now
-            key = job_done_key(vid, job["state"], job["attempt"])
+        if task is not None and task["state"] in TASK_TERMINAL:
+            ended = _parse_ts(task["updated_at"]) or now
+            key = job_done_key(vid, task["state"], task["attempt"])
             if key not in done and not _legacy_covers(vid, ended, done, done_at):
-                cards.append(_task_done_card(key, base, received, ended, job, len(sent)))
+                cards.append(_task_done_card(key, base, received, ended, task, len(sent)))
     cards.extend(
         handed_cards.cards(
             requests, handed, set(sent_by_vid) | answered, done, now, card_key, _base
         )
     )
-    cards.extend(_held_reply_cards(requests, jobs, done))
+    cards.extend(_held_reply_cards(requests, tasks, done))
     cards.extend(_followup_cards(requests, replies, done, done_at or {}, openings, texts, indexed))
     if proofs is not None:
-        in_turn = _in_turn_cards(requests, sent_by_vid, calls_by_session, proofs, done, now, jobs)
+        in_turn = _in_turn_cards(requests, sent_by_vid, calls_by_session, proofs, done, now, tasks)
         cards.extend(held + in_turn)
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
@@ -871,8 +871,8 @@ def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str
         origin = next((r for r in members if _task_of(r, jobs) is not None), None)
         if origin is None:
             continue
-        job = _task_of(origin, jobs)
-        if job is None or job["state"] != "held":
+        task = _task_of(origin, jobs)
+        if task is None or task["state"] != "held":
             continue
         asked = datetime.fromtimestamp(float(origin["received_at"]), tz=timezone.utc)
         for req in members:
@@ -892,16 +892,16 @@ def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str
                     "minutes": _minutes(asked, wrote),
                     "reply_opening": None,
                     "request_opening": _clip(req.get("request_opening"), 300),
-                    "matter": _clip(job["matter"], 60),
+                    "matter": _clip(task["matter"], 60),
                     "tools": [],
                     "replies": 0,
                     "refused": 0,
                     "failed": 0,
                     "job": {
-                        "lane": job["lane"],
+                        "lane": task["lane"],
                         "state": "held",
-                        "reason": _reason_token(job["reason"]),
-                        "id": job.get("id"),
+                        "reason": _reason_token(task["reason"]),
+                        "id": task.get("id"),
                     },
                 }
             )

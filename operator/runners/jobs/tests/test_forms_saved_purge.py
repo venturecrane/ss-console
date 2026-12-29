@@ -20,8 +20,8 @@ def _job(root: Path, job_id: str, matter: str) -> Path:
 
 def test_purge_by_matter_and_by_task(tmp_path: Path, capsys) -> None:
     run = tmp_path / "run"
-    for job_id, matter in (("J1", "M-100"), ("J2", "M-100"), ("J3", "M-200")):
-        assert saved.keep(run, job_id, _job(tmp_path, job_id, matter))
+    for task_id, matter in (("J1", "M-100"), ("J2", "M-100"), ("J3", "M-200")):
+        assert saved.keep(run, task_id, _job(tmp_path, task_id, matter))
     store = run / saved.STORE
     assert json.loads((store / "J1.json").read_text())["matter_id"] == "M-100"
 

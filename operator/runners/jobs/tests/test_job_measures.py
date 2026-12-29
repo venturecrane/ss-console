@@ -100,8 +100,8 @@ def _run(
     tmp_path: Path, monkeypatch, stamp: dict[str, Any], kept: dict[str, Any] | None
 ) -> tuple[_Broker, dict[str, str]]:
     broker = _Broker()
-    lane = _Lane(run_dir=tmp_path, broker=broker, runner_cmd=["runner"], customer_slug="example")
-    jd = lane.job_dir("J1")
+    work_kind = _Lane(run_dir=tmp_path, broker=broker, runner_cmd=["runner"], customer_slug="example")
+    jd = work_kind.job_dir("J1")
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps({"job_id": "J1", **stamp}))
     seen: dict[str, str] = {}
@@ -116,8 +116,8 @@ def _run(
     monkeypatch.setattr(daemon.resume_mod, "start_run", lambda _d, _j, base: base)
     monkeypatch.setattr(daemon.resume_mod, "cut_short_by_stop", lambda *a: False)
     monkeypatch.setattr(daemon.release_drain, "settle", lambda *a, **k: None)
-    monkeypatch.setattr(lane, "_cgroup_preexec", lambda: None)
-    assert lane.run_job("J1") == "delivered"
+    monkeypatch.setattr(work_kind, "_cgroup_preexec", lambda: None)
+    assert work_kind.run_job("J1") == "delivered"
     return broker, seen
 
 

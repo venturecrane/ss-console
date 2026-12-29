@@ -67,10 +67,10 @@ def seat_run_keys() -> tuple[str, ...]:
     pkg, verbs = runner / "jobs", lane_proof.seat_verbs()
     index = lane_fingerprints.module_index(pkg)
     commands = {
-        lane: lane_fingerprints._subcommand(index[lane_fingerprints.work_kind_root(lane, index)])
-        for lane in job_lanes.QUEUED_LANES
+        work_kind: lane_fingerprints._subcommand(index[lane_fingerprints.work_kind_root(work_kind, index)])
+        for work_kind in job_lanes.QUEUED_LANES
     }
-    keys = {job_lanes.LANE_SKILL[lane] for lane, command in commands.items() if command in verbs}
+    keys = {job_lanes.LANE_SKILL[work_kind] for work_kind, command in commands.items() if command in verbs}
     if _setup_command(pkg) in verbs:
         setup = {"kind": lane_proof.LIBRARY_SETUP_CLASS}
         keys |= {lane_proof.lane_key("drafting", e) for e in (setup, {**setup, "mode": "accept"})}

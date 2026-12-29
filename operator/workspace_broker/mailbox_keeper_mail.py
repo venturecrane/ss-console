@@ -257,7 +257,7 @@ def send_digest(broker: BrokerContext, recipient: str, subject: str, text: str) 
         attempted_for_send=collect_recipients,
         identity_key="inbox_id",
         channel="agentmail",
-        internal_work_kind=LANE,
+        internal_lane=LANE,
     )
 
 

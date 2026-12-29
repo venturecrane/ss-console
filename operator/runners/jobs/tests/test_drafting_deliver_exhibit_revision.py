@@ -52,15 +52,15 @@ def _seat_zone(monkeypatch, tmp_path):
 def _revision(seat) -> str:
     """A reply in the first job's thread, queued as its revision, claimed and stopped as the workspace's
     delivery stops it before recording."""
-    broker, _client, lane, _db, queue = seat
+    broker, _client, work_kind, _db, queue = seat
     first = _ended(seat, "stopped")
-    dbs.apply(lane, dbs.plan(lane, first, _rec(), quiet=True))
+    dbs.apply(work_kind, dbs.plan(work_kind, first, _rec(), quiet=True))
     out = broker.handle(
         {"action": "drafting_job_submit", "envelope": _envelope(REPLY, ASK)}, peer_pid=GATEWAY_PID, peer_uid=4242
     )
     assert out["accepted"] and out["mode"] == "revise", out
     jid = out["job_id"]
-    jd = lane.job_dir(jid)
+    jd = work_kind.job_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
     assert json.loads((jd / "envelope.json").read_text())["revise"]["prior_job_id"] == first
@@ -73,23 +73,23 @@ def _revision(seat) -> str:
 
 
 def test_an_exhibit_only_revision_is_delivered_once_with_one_reply(seat, tmp_path, monkeypatch) -> None:
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _revision(seat)
-    before = list(_wakes(lane))
+    before = list(_wakes(work_kind))
     record = {"folder_id": "folder-0101", "files": [EXHIBIT]}
     # As the workspace records it: --notify, so the Operator answers the request (seat_calls ``deliver``).
-    dbs.apply(lane, dbs.plan(lane, jid, record, **_notify(_filed(record=record))))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, record, **_notify(_filed(record=record))))
     row = _row(broker, jid)
     assert row["state"] == "delivered"
     assert [(f["name"], f["role"]) for f in json.loads(row["delivery_json"])["files"]] == [
         ("Exhibit 1 - Records.pdf", "exhibit")
     ]
     assert [p["file_id"] for p in broker.drafting.ledger.proven_files(jid)] == ["file-exhibit-one"]
-    assert [w for w in _wakes(lane) if w not in before] == [jid]  # the reply, queued once
+    assert [w for w in _wakes(work_kind) if w not in before] == [jid]  # the reply, queued once
     # Asked to record it again: refused, nothing more written, no second reply.
     with pytest.raises(dbs.Refused, match="is delivered"):
-        dbs.plan(lane, jid, record, **_notify(_filed(record=record)))
-    assert [w for w in _wakes(lane) if w not in before] == [jid]
+        dbs.plan(work_kind, jid, record, **_notify(_filed(record=record)))
+    assert [w for w in _wakes(work_kind) if w not in before] == [jid]
     # The thread's next change still finds the drafts: an exhibit-only delivery adds none and hides none.
     # A thread with exhibits is the workspace's (it revises exhibits; the old route held them for SMD).
     base = tmp_path / "lane-proofs"
@@ -106,10 +106,10 @@ def test_an_exhibit_only_revision_is_delivered_once_with_one_reply(seat, tmp_pat
 
 def test_a_first_draft_or_a_file_that_is_no_new_version_still_needs_a_draft(seat) -> None:
     first = _ended(seat, "stopped")
-    _broker, _client, lane, _db, _queue = seat
+    _broker, _client, work_kind, _db, _queue = seat
     with pytest.raises(dbs.Refused, match="at least one filed draft"):
-        dbs.plan(lane, first, {"folder_id": "folder-0101", "files": [EXHIBIT]}, quiet=True)
+        dbs.plan(work_kind, first, {"folder_id": "folder-0101", "files": [EXHIBIT]}, quiet=True)
     jid = _revision(seat)
     new_file = {k: v for k, v in EXHIBIT.items() if k != "revises"}
     with pytest.raises(dbs.Refused, match="each with revises"):
-        dbs.plan(lane, jid, {"folder_id": "folder-0101", "files": [new_file]}, quiet=True)
+        dbs.plan(work_kind, jid, {"folder_id": "folder-0101", "files": [new_file]}, quiet=True)

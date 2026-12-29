@@ -533,15 +533,15 @@ def test_an_unreadable_switch_is_logged(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
 # ---- a hand finish, in both modes -----------------------------------------------------------------
 def _hand_finish(tmp_path: Path, final: dict) -> dict:
-    state, job = tmp_path / "state", tmp_path / "hand"
-    (job / "data" / "files").mkdir(parents=True)
-    (job / "job.json").write_text(json.dumps({"job_id": "01NEWJOB"}))
-    (job / "data" / "state.json").write_text(json.dumps({"today": "2026-10-23"}))
+    state, task = tmp_path / "state", tmp_path / "hand"
+    (task / "data" / "files").mkdir(parents=True)
+    (task / "job.json").write_text(json.dumps({"job_id": "01NEWJOB"}))
+    (task / "data" / "state.json").write_text(json.dumps({"today": "2026-10-23"}))
     listing = [{"id": f, "modified": "2026-05-02T10:00:00"} for f in ("f-c1", "f-p1", "f-a1", "f-b1")]
-    (job / "data" / "files" / f"{M1}.json").write_text(json.dumps(listing))
-    fj = job / "data" / "final.json"
+    (task / "data" / "files" / f"{M1}.json").write_text(json.dumps(listing))
+    fj = task / "data" / "final.json"
     fj.write_text(json.dumps([final]))
-    out = finalload.load_final(state, fj, job / "data" / "files")
+    out = finalload.load_final(state, fj, task / "data" / "files")
     assert out["loaded"] == 1 and out["refused"] == {}
     return manifest.load_prior(state, M1)
 

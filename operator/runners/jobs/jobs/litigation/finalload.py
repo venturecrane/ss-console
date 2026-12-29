@@ -220,7 +220,7 @@ def load_final(
     src_at = read_at or _read_at(final_json)
     if not src_at or not gates.DATE.match(src_at):
         raise FinalShapeError("no read date: the job's data/state.json carries no 'today' (pass --read-at)")
-    job = job_id or _task_id(final_json) or "unknown"
+    task = job_id or _task_id(final_json) or "unknown"
     out: dict[str, Any] = {
         "loaded": 0,
         "unchanged": 0,
@@ -236,7 +236,7 @@ def load_final(
         "dry_run": dry_run,
     }
     for raw in _matters(final_json):
-        _one(state, raw, files_dir, job, src_at, dry_run, today or dt.date.today(), out)
+        _one(state, raw, files_dir, task, src_at, dry_run, today or dt.date.today(), out)
     return out
 
 

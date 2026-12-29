@@ -200,10 +200,10 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
 
 def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
     """The answer to one marker. Nothing here stops, resumes or restarts a job."""
-    job_id = str(req["job_id"])
-    jd = d.job_dir(job_id)
-    env, queued = jd / ENVELOPE, d.queue / f"{job_id}.json"
-    if _ended(d, job_id, jd):
+    task_id = str(req["job_id"])
+    jd = d.job_dir(task_id)
+    env, queued = jd / ENVELOPE, d.queue / f"{task_id}.json"
+    if _ended(d, task_id, jd):
         return {"result": TASK_ENDED}
     if env.is_file():
         with _door_lock(jd):
@@ -233,7 +233,7 @@ def take(d: Any) -> list[str]:
     for marker in markers:
         try:
             req = json.loads(marker.read_text(encoding="utf-8"))
-            job_id, key = str(req["job_id"]), str(req["key"])
+            task_id, key = str(req["job_id"]), str(req["key"])
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logger.error("unreadable request addition %s: %s", marker.name, type(exc).__name__)
             marker.unlink(missing_ok=True)
@@ -241,14 +241,14 @@ def take(d: Any) -> list[str]:
         try:
             out = answer(d, req)
         except Exception:  # whatever failed, the requester is told it was not confirmed, never that it landed
-            logger.exception("the request addition for job %s could not be applied", job_id)
+            logger.exception("the request addition for job %s could not be applied", task_id)
             out = {"result": NOT_CONFIRMED}
         try:
-            _write_answer(d, job_id, key, out)
+            _write_answer(d, task_id, key, out)
         except OSError:
-            logger.exception("the answer for job %s could not be written", job_id)
+            logger.exception("the answer for job %s could not be written", task_id)
         marker.unlink(missing_ok=True)
-        done.append(job_id)
+        done.append(task_id)
     return done
 
 

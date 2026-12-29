@@ -107,8 +107,10 @@ def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rule
     from shared import wording_rules_store
 
     assert _TASKS_RUNNER.is_dir(), f"the jobs runner is not at {_TASKS_RUNNER}"
-    lanes = Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-lanes" / "drafting.py"
-    found = re.search(r"DOCUMENT_CLASSES = \(([^)]*)\)", lanes.read_text("utf-8"))
+    work_kinds = (
+        Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-lanes" / "drafting.py"
+    )
+    found = re.search(r"DOCUMENT_CLASSES = \(([^)]*)\)", work_kinds.read_text("utf-8"))
     assert found is not None
     drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
     firm_wording = (_TASKS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")

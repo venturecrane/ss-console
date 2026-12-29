@@ -352,7 +352,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         if over_allowance_ref is not None and not CLOSE_REF.match(str(over_allowance_ref)):
             raise EnvelopeError("over_allowance_ref must be a crane_verify id (vfy_<ULID>) or an audit row id (ULID)")
         key = key_of(env)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
@@ -377,17 +377,17 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 )
                 raise SubmitRefused(f"{what} for the same scope is already underway as job {twin['id']}", twin["id"])
             self._insert(
-                conn, job_id, now, env, over_allowance_ref=over_allowance_ref, answers_ask=answers_ask, kept=kept
+                conn, task_id, now, env, over_allowance_ref=over_allowance_ref, answers_ask=answers_ask, kept=kept
             )
             conn.commit()
         finally:
             conn.close()
         try:
-            self._write_queue(job_id, queue_record(env, job_id))
+            self._write_queue(task_id, queue_record(env, task_id))
         except OSError as exc:
-            self._never_queued(job_id, exc)
+            self._never_queued(task_id, exc)
             raise
-        return job_id
+        return task_id
 
     def _never_queued(self, job_id: str, exc: OSError) -> None:
         """No job file was written, so nothing will ever run this row: it ends here, holding neither its scope nor the

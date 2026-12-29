@@ -304,10 +304,10 @@ def test_only_a_revocation_naming_the_work_runner_carries_its_taker(
     (d / "lane-proofs.yaml").write_text(
         yaml.safe_dump({"schema": 1, "lanes": {}, "revoked": [entry]})
     )
-    lane = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))[0][
-        "lane"
-    ]
-    assert lane.get("revoked_taken_by") == carried
+    work_kind = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))[
+        0
+    ]["lane"]
+    assert work_kind.get("revoked_taken_by") == carried
 
 
 def test_a_work_kind_proven_again_after_a_runtime_revocation_is_not_revoked(tmp_path):
@@ -342,9 +342,9 @@ def _revoked_proofs(tmp_path: Path, *, at: str | None = None) -> lane_proofs.Pro
         d = tmp_path / "proofs"
         d.mkdir(exist_ok=True)
         entry = {"key": SKILL, "why": CLOSED_WHY, "taken_by": "workrunner"}
-        lanes = {SKILL: {"evidence": "x"}}
+        work_kinds = {SKILL: {"evidence": "x"}}
         (d / "lane-proofs.yaml").write_text(
-            yaml.safe_dump({"schema": 1, "lanes": lanes, "revoked": [entry]})
+            yaml.safe_dump({"schema": 1, "lanes": work_kinds, "revoked": [entry]})
         )
         return lane_proofs.load(d)
     revoke = {"event": "revoked", "key": SKILL, "why": CLOSED_WHY, "at": at}

@@ -197,15 +197,15 @@ def test_reply_status_counts_the_holds_in_that_tasks_own_wake_since_the_watch(tm
 def test_reply_status_names_the_key_the_reply_is_owed_under(tmp_path):
     """The daemon's own attempt counter is not the reply key's: the broker
     names the one ``reply_binding`` claims, from the job's ledger row."""
-    job = rb._job(tmp_path, ["failed"])
+    task = rb._job(tmp_path, ["failed"])
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {})
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {})
     broker = _broker(tmp_path)
-    out = _root(broker, "delivery_reply_status", kind="demand_job", job_id=job)
-    assert out["expected_key"] == f"demand_job:{job}:2:delivered"
+    out = _root(broker, "delivery_reply_status", kind="demand_job", job_id=task)
+    assert out["expected_key"] == f"demand_job:{task}:2:delivered"
     with pytest.raises(ValueError):
-        _root(broker, "delivery_reply_status", kind="message", job_id=job)
+        _root(broker, "delivery_reply_status", kind="message", job_id=task)
 
 
 def test_reply_status_names_no_key_for_a_held_chronology(tmp_path):
@@ -215,20 +215,20 @@ def test_reply_status_names_no_key_for_a_held_chronology(tmp_path):
     for every kind in ``_expected_key``."""
     from workspace_broker.medchron_ledger import MedchronLedger
 
-    job = rb._chronology_task(tmp_path, ["running"])
+    task = rb._chronology_task(tmp_path, ["running"])
     ledger = MedchronLedger(str(tmp_path / "audit.db"), tmp_path / "mq")
-    ledger.record(job, "held", {"reason": "identity: x"})
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=job)
+    ledger.record(task, "held", {"reason": "identity: x"})
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=task)
     assert out["expected_key"] == ""
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {})
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=job)
-    assert out["expected_key"] == f"medchron_job:{job}:1:delivered"
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {})
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=task)
+    assert out["expected_key"] == f"medchron_job:{task}:1:delivered"
 
 
 def test_reply_status_names_no_key_for_a_task_owed_no_reply(tmp_path):
-    job = rb._job(tmp_path, ["running"])
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_job", job_id=job)
+    task = rb._job(tmp_path, ["running"])
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_job", job_id=task)
     assert out["expected_key"] == "" and out["replies"] == []
 
 
@@ -260,16 +260,16 @@ def test_an_existing_bound_replies_table_gains_the_located_column(tmp_path):
     ],
 )
 def test_a_task_reply_settles_located_and_an_unlocated_one_pages(tmp_path, monkeypatch, lookup, located, alerts):
-    job = rb._job(tmp_path, ["running", "delivered"])
+    task = rb._job(tmp_path, ["running", "delivered"])
     monkeypatch.setattr(MsGraphOps, "_locate_sent", lambda self, _audit_ref, conversation_id="": dict(lookup))
     broker = _broker(tmp_path)
-    rb._send(broker, {"kind": "demand_job", "job_id": job})
-    rows = delivery_proof.reply_rows(broker.audit_db_path, "demand_job", job)
+    rb._send(broker, {"kind": "demand_job", "job_id": task})
+    rows = delivery_proof.reply_rows(broker.audit_db_path, "demand_job", task)
     assert [(r["outcome"], r["located"]) for r in rows] == [("sent", located)]
     failed = rb._rows(broker, "DELIVERY_PROOF_FAILED")
     assert [f["code"] for f in failed] == alerts
     if alerts:
-        assert failed[0]["lane"] == "demand" and failed[0]["job_id"] == job and failed[0]["attempt"] == 1
+        assert failed[0]["lane"] == "demand" and failed[0]["job_id"] == task and failed[0]["attempt"] == 1
 
 
 def test_a_bare_message_reply_that_is_not_located_pages_nothing(tmp_path, monkeypatch):
@@ -387,13 +387,13 @@ def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
     broker.demand = DemandVerbs(
         DemandLedger(db, queue), customer_yaml=str(yaml_path), audit_append=broker.ledger.append
     )
-    job = rb._job(tmp_path, ["running"])
-    DemandLedger(db, queue).record(job, "failed", {"reason": "review_held: a false declaration"})
-    out = dt.call(broker, "demand_job_resume", uid=ROOT, job_id=job, reason="read; file it", release_review=True)
+    task = rb._job(tmp_path, ["running"])
+    DemandLedger(db, queue).record(task, "failed", {"reason": "review_held: a false declaration"})
+    out = dt.call(broker, "demand_job_resume", uid=ROOT, job_id=task, reason="read; file it", release_review=True)
     assert out["queued"] is True
-    assert json.loads((queue / f".resume-{job}.json").read_text())["release_review"] is True
+    assert json.loads((queue / f".resume-{task}.json").read_text())["release_review"] is True
     with pytest.raises(ValueError):
-        dt.call(broker, "demand_job_resume", uid=ROOT, job_id=job, reason="x", release_review=True, redo_review=True)
+        dt.call(broker, "demand_job_resume", uid=ROOT, job_id=task, reason="x", release_review=True, redo_review=True)
 
 
 # ---- AgentMail seats: dispatched sends are the reply evidence ---------------------

@@ -2839,20 +2839,20 @@ def test_an_unknown_proof_code_rides_as_other_not_as_written(tmp_path):
 
 def test_every_proof_code_and_work_kind_rides_as_itself(tmp_path):
     every = sorted(hb.DELIVERY_PROOF_CODES)
-    lanes = sorted(hb.DELIVERY_PROOF_WORK_KINDS)
+    work_kinds = sorted(hb.DELIVERY_PROOF_WORK_KINDS)
     cap = hb._SHORTFALL_EVENT_CAP  # one beat carries at most this many events
     for start in range(0, len(every), cap):
         codes = every[start : start + cap]
 
         def build(led, codes=codes):
             for n, code in enumerate(codes):
-                _proof_row(led, _ts(10 - n * 0.5), code=code, lane=lanes[n % len(lanes)])
+                _proof_row(led, _ts(10 - n * 0.5), code=code, lane=work_kinds[n % len(work_kinds)])
 
         facts = _shortfalls(tmp_path, build)
         assert facts.failed == len(codes)
         assert [e["code"] for e in facts.events] == [f"proof:{c}" for c in codes]
         assert [e["tool"] for e in facts.events] == [
-            f"{lanes[n % len(lanes)]}_job" for n in range(len(codes))
+            f"{work_kinds[n % len(work_kinds)]}_job" for n in range(len(codes))
         ]
         for event in facts.events:
             assert hb._CODE_TOKEN_RE.match(event["code"]), event["code"]

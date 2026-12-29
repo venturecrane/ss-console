@@ -44,13 +44,13 @@ def test_wake_words_and_scheduled_kinds() -> None:
 
 
 def test_the_firm_inputs_applier_work_kinds() -> None:
-    by_name = {lane.name: lane for lane in applier.LANES}
+    by_name = {work_kind.name: work_kind for work_kind in applier.LANES}
     assert set(by_name) == set(jl.FIRM_INPUT_LANES) | set(jl.FIRM_INPUT_EXTRAS)
     for name in jl.FIRM_INPUT_LANES:
-        lane = by_name[name]
-        assert lane.marker == f"{name}-firm.yaml"
-        assert lane.single_file is (name in jl.FIRM_INPUT_FILE_LANES)
-        assert lane.broker_copy == (
+        work_kind = by_name[name]
+        assert work_kind.marker == f"{name}-firm.yaml"
+        assert work_kind.single_file is (name in jl.FIRM_INPUT_FILE_LANES)
+        assert work_kind.broker_copy == (
             f"{name}-broker-firm.yaml" if name in jl.BROKER_FIRM_COPY_LANES else None
         )
 

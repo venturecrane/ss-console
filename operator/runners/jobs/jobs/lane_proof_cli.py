@@ -53,16 +53,16 @@ JOBS = dict(job_lanes.LANE_JOBS_DIR)
 def _work_kind_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str | None:
     """The lane holding the job: queued (waiting), or with ``finished`` a job
     dir that still keeps its envelope (a proactive proof of a real request)."""
-    for lane, q in QUEUES.items():
+    for work_kind, q in QUEUES.items():
         if (run_dir / q / f"{job_id}.json").is_file():
-            return lane
+            return work_kind
     if finished:
-        for lane, j in JOBS.items():
+        for work_kind, j in JOBS.items():
             if (run_dir / j / job_id / "envelope.json").is_file():
-                return lane
-        for lane in JOBS:
-            if (proof_run.kept_dir(run_dir, lane) / f"{job_id}.json").is_file():
-                return lane
+                return work_kind
+        for work_kind in JOBS:
+            if (proof_run.kept_dir(run_dir, work_kind) / f"{job_id}.json").is_file():
+                return work_kind
     return None
 
 
@@ -92,12 +92,12 @@ def _status(run_dir: Path) -> int:
 
 
 def _dry_run(run_dir: Path, job_id: str, wait: float) -> int:
-    lane = _work_kind_of(run_dir, job_id, finished=True)
-    if lane is None:
+    work_kind = _work_kind_of(run_dir, job_id, finished=True)
+    if work_kind is None:
         print(f"no envelope for {job_id}: not queued, not in a job dir (wiped at 72 h), not kept (lane-proof keep)")
         return 2
-    marker = proof_run.request(run_dir / QUEUES[lane], job_id)
-    print(f"proof run requested: {lane} job {job_id} ({marker.name}); the lane runs it when it is idle")
+    marker = proof_run.request(run_dir / QUEUES[work_kind], job_id)
+    print(f"proof run requested: {work_kind} job {job_id} ({marker.name}); the lane runs it when it is idle")
     deadline = time.time() + wait
     while wait and time.time() < deadline:
         if not marker.exists():
@@ -110,10 +110,10 @@ def _dry_run(run_dir: Path, job_id: str, wait: float) -> int:
 
 
 def _keep(run_dir: Path, job_id: str) -> int:
-    for lane, j in JOBS.items():
+    for work_kind, j in JOBS.items():
         if (run_dir / j / job_id / "envelope.json").is_file():
-            dest = proof_run.keep(run_dir, lane, run_dir / j, job_id)
-            print(f"{job_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({lane} lane)")
+            dest = proof_run.keep(run_dir, work_kind, run_dir / j, job_id)
+            print(f"{job_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({work_kind} lane)")
             return 0
     print(f"no job dir with an envelope for {job_id} (wiped at 72 h, or never finished on this seat)")
     return 2

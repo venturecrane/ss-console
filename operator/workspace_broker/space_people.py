@@ -23,7 +23,7 @@ from .recipient_policy import normalize_address
 from . import seat_config
 
 #: The space lane's name, as the overlay names it (``shared.send_anchor``).
-WORK_KIND_SPACE = "space"
+LANE_SPACE = "space"
 
 
 def people_emails(data: dict[str, Any]) -> tuple[str, ...]:

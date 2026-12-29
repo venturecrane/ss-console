@@ -61,13 +61,13 @@ if mode == 'delivered_dict':
 
 
 def _demand(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    lane, client = demand_t._lane(tmp_path)
-    return lane, client, lambda: demand_t._submit(lane, client), "demand-letter-drafter"
+    work_kind, client = demand_t._lane(tmp_path)
+    return work_kind, client, lambda: demand_t._submit(work_kind, client), "demand-letter-drafter"
 
 
 def _drafting(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    lane, client = drafting_t._lane(tmp_path)
-    return lane, client, lambda: drafting_t._submit(lane, client), "document-drafter"
+    work_kind, client = drafting_t._lane(tmp_path)
+    return work_kind, client, lambda: drafting_t._submit(work_kind, client), "document-drafter"
 
 
 def _chronology(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
@@ -83,15 +83,15 @@ def _chronology(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
 def _negotiation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     """A scheduled negotiation run (2026-10-15: one cut short by a deploy was
     recorded failed and paged SMD for a lost wake)."""
-    lane, client = negotiation_t._lane(tmp_path, [])
-    lane._stop_test_dict = {"caught": "caught_dict", "real_end": ("delivered_dict", "delivered")}
-    return lane, client, lambda: negotiation_t.JOB, "negotiation-watch"
+    work_kind, client = negotiation_t._lane(tmp_path, [])
+    work_kind._stop_test_dict = {"caught": "caught_dict", "real_end": ("delivered_dict", "delivered")}
+    return work_kind, client, lambda: negotiation_t.JOB, "negotiation-watch"
 
 
 def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    lane, client = litigation_t._lane(tmp_path)
-    lane._stop_test_dict = {"caught": "caught_dict", "real_end": ("held_dict", "held")}
-    return lane, client, lambda: litigation_t._submit(lane, client), "litigation-status"
+    work_kind, client = litigation_t._lane(tmp_path)
+    work_kind._stop_test_dict = {"caught": "caught_dict", "real_end": ("held_dict", "held")}
+    return work_kind, client, lambda: litigation_t._submit(work_kind, client), "litigation-status"
 
 
 LANES = pytest.mark.parametrize(
@@ -128,57 +128,57 @@ def _states(client: Any) -> list[str]:
 
 @LANES
 def test_a_child_killed_by_the_machine_stop_is_left_claimed_and_resumed_on_the_next_boot(tmp_path, make):
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    own = _with_child(lane, tmp_path, "term")
-    lane.stopping = lambda: True
-    assert lane.tick() == "interrupted"
+    own = _with_child(work_kind, tmp_path, "term")
+    work_kind.stopping = lambda: True
+    assert work_kind.tick() == "interrupted"
     assert _states(client) == ["running"]  # nothing terminal reached the ledger
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
     assert not st.get("wake") and not st.get("finished_at")  # no DELIVER turn, no wipe clock
     # The next boot: same job dir, the daemon running, the real runner.
-    lane.runner_cmd = own
-    lane.stopping = lambda: False
-    assert lane.tick() == "delivered"
+    work_kind.runner_cmd = own
+    work_kind.stopping = lambda: False
+    assert work_kind.tick() == "delivered"
     assert _states(client) == ["running", "running", "delivered"]
-    assert lane._daemon_state(jid)["attempts"] == 2
+    assert work_kind._daemon_state(jid)["attempts"] == 2
 
 
 @LANES
 def test_the_stop_flag_arriving_just_after_the_child_died_still_counts(tmp_path, make):
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     submit()
-    _with_child(lane, tmp_path, "term")
+    _with_child(work_kind, tmp_path, "term")
     calls = {"n": 0}
 
     def stopping() -> bool:  # the main thread's handler runs a beat after the child dies
         calls["n"] += 1
         return calls["n"] > 3
 
-    lane.stopping = stopping
-    assert lane.tick() == "interrupted"
+    work_kind.stopping = stopping
+    assert work_kind.tick() == "interrupted"
     assert _states(client) == ["running"]
 
 
 @LANES
 def test_a_child_that_reports_the_stop_as_its_own_failure_is_still_cut_short(tmp_path, make):
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     submit()
-    _with_child(lane, tmp_path, _mode(lane, "caught"))
-    lane.stopping = lambda: True
-    assert lane.tick() == "interrupted"
+    _with_child(work_kind, tmp_path, _mode(work_kind, "caught"))
+    work_kind.stopping = lambda: True
+    assert work_kind.tick() == "interrupted"
     assert _states(client) == ["running"]
 
 
 @LANES
 def test_a_real_ending_reached_before_the_stop_is_recorded(tmp_path, make):
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     submit()
-    mode, ending = _real_end(lane)
-    _with_child(lane, tmp_path, mode)
-    lane.stopping = lambda: True
-    assert lane.tick() == ending
+    mode, ending = _real_end(work_kind)
+    _with_child(work_kind, tmp_path, mode)
+    work_kind.stopping = lambda: True
+    assert work_kind.tick() == ending
     assert _states(client)[-1] == ending
 
 
@@ -187,53 +187,55 @@ def test_a_paged_failure_reached_before_the_stop_is_recorded_not_rerun(tmp_path,
     """FALSIFIER (review of #3256): a ``failed`` carrying review_held: is the
     work's own ending and pages SMD; re-running it on the next boot would spend
     again to reach the same hold, and page late."""
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     submit()
-    _with_child(lane, tmp_path, "paged_dict")
-    lane.stopping = lambda: True
-    assert lane.tick() == "failed"
+    _with_child(work_kind, tmp_path, "paged_dict")
+    work_kind.stopping = lambda: True
+    assert work_kind.tick() == "failed"
     assert _states(client)[-1] == "failed"
 
 
 @LANES
 def test_an_oom_kill_with_the_daemon_running_is_a_failure_recorded_at_once(tmp_path, make):
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    _with_child(lane, tmp_path, "kill")
+    _with_child(work_kind, tmp_path, "kill")
     asked = {"n": 0}
 
     def stopping() -> bool:
         asked["n"] += 1
         return False
 
-    lane.stopping = stopping
-    if lane.LANE in ("medchron", "drafting"):
+    work_kind.stopping = stopping
+    if work_kind.LANE in ("medchron", "drafting"):
         # Stop audit row 20 (2026-10-24): on the chronology lane a runner
         # killed by a signal is an infrastructure ending, retried after a
         # delay a bounded number of times (requeue.py), not terminal at once.
         # The drafting lane too since 2026-12-03 (two briefs ended no_verdict).
-        assert lane.tick() == "requeued"
+        assert work_kind.tick() == "requeued"
         assert asked["n"] == 1  # SIGKILL is not a stop signal: no grace wait
-        assert lane._daemon_state(jid)["state"] == "running" and lane._daemon_state(jid)["infra_requeues"] == 1
+        assert (
+            work_kind._daemon_state(jid)["state"] == "running" and work_kind._daemon_state(jid)["infra_requeues"] == 1
+        )
         assert "failed" not in _states(client)
         return
-    assert lane.tick() == "failed"
+    assert work_kind.tick() == "failed"
     assert _states(client)[-1] == "failed"
     assert asked["n"] == 1  # SIGKILL is not a stop signal: no grace wait
-    assert lane._daemon_state(jid)["state"] == "failed"
+    assert work_kind._daemon_state(jid)["state"] == "failed"
 
 
 @LANES
 def test_a_stop_signal_with_no_stop_after_the_grace_is_a_failure(tmp_path, make, monkeypatch):
     monkeypatch.setattr(resume_mod, "STOP_FLAG_GRACE_SECONDS", 0.3)
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     submit()
-    _with_child(lane, tmp_path, "term")
-    lane.stopping = lambda: False
-    if lane.LANE in ("medchron", "drafting"):  # retried, not failed (row 20; see above)
-        assert lane.tick() == "requeued" and "failed" not in _states(client)
+    _with_child(work_kind, tmp_path, "term")
+    work_kind.stopping = lambda: False
+    if work_kind.LANE in ("medchron", "drafting"):  # retried, not failed (row 20; see above)
+        assert work_kind.tick() == "requeued" and "failed" not in _states(client)
         return
-    assert lane.tick() == "failed"
+    assert work_kind.tick() == "failed"
     assert _states(client)[-1] == "failed"
 
 

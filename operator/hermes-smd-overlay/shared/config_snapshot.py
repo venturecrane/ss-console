@@ -216,7 +216,7 @@ def _extract_skill_names(raw: Any) -> list[str] | None:
     return sorted(names)
 
 
-def _read_cron_tasks(tasks_path: Path) -> list[dict[str, Any]] | None:
+def _read_cron_jobs(jobs_path: Path) -> list[dict[str, Any]] | None:
     """Read a profile's materialized cron jobs (name/schedule/status/next fire).
 
     This is the same ``cron/jobs.json`` the gateway ticks (ADR 0047 / the C1
@@ -228,14 +228,14 @@ def _read_cron_tasks(tasks_path: Path) -> list[dict[str, Any]] | None:
     double-fired against the seat-local gateway).
     Returns None on a parse failure (→ that profile's cron degrades)."""
     try:
-        data = json.loads(tasks_path.read_text(encoding="utf-8"))
+        data = json.loads(jobs_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    raw_tasks = data.get("jobs") if isinstance(data, dict) else data
-    if not isinstance(raw_tasks, list):
+    raw_jobs = data.get("jobs") if isinstance(data, dict) else data
+    if not isinstance(raw_jobs, list):
         return None
     out: list[dict[str, Any]] = []
-    for job in raw_tasks:
+    for job in raw_jobs:
         if not isinstance(job, dict):
             continue
         out.append(
@@ -293,9 +293,9 @@ def read_profiles(hermes_home: str) -> tuple[list[dict[str, Any]], list[dict[str
                 {"field": f"materialized.{slug}.config", "reason": "config.yaml absent"}
             )
 
-        tasks_path = entry / "cron" / "jobs.json"
-        if tasks_path.is_file():
-            jobs = _read_cron_tasks(tasks_path)
+        jobs_path = entry / "cron" / "jobs.json"
+        if jobs_path.is_file():
+            jobs = _read_cron_jobs(jobs_path)
             if jobs is None:
                 prof["cron"] = {"available": False, "jobs": []}
                 degraded.append(

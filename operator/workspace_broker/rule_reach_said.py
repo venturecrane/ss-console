@@ -45,8 +45,8 @@ def _of_row(row: Any, own_email: bool) -> set[str]:
     tasks, found = handover.tasks_of(job_intake._json(row["envelope_json"])), set()
     for task in tasks:
         klass = str(task.get("document_class") or (row["document_class"] if len(tasks) == 1 else "") or "")
-        lane = str(task.get("lane") or "")
-        found.add("demand_letter" if "demand" in (klass, lane) else klass.partition(".")[0] or lane)
+        work_kind = str(task.get("lane") or "")
+        found.add("demand_letter" if "demand" in (klass, work_kind) else klass.partition(".")[0] or work_kind)
     return found - {""} if own_email else found
 
 

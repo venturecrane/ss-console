@@ -251,15 +251,15 @@ def _reason(judged: dict[str, Any]) -> str:
 
 
 def measure_step(ctx: Ctx) -> Outcome:
-    job = _job(ctx)
+    task = _job(ctx)
     held, said = ctx.saved(), ctx.clearance()
     if isinstance(held, dict) and "judged" in held and said is not None:
-        return _done(job, held, 0, checked_by=said or "cleared")  # checked by SMD: filed as the hold left it
+        return _done(task, held, 0, checked_by=said or "cleared")  # checked by SMD: filed as the hold left it
     runs = Runs.of(ctx, ctx.result_of("pages"))
-    texts = EP.of_result(job["checked"], job["hd"], job["names"])
+    texts = EP.of_result(task["checked"], task["hd"], task["names"])
     bar: dict[str, Any] = {}
     try:
-        judged = _judge(ctx, runs, job, texts, bar)
+        judged = _judge(ctx, runs, task, texts, bar)
     except _Paused:
         return Retry()
     except Failed as exc:  # a repair run that failed outright (time, budget)
@@ -273,7 +273,7 @@ def measure_step(ctx: Ctx) -> Outcome:
                   "added": bar.get("added") or {}})  # fmt: skip
         return NeedHelp(VOID, tried=str(exc)[:900])
     if judged["met"]:
-        return _done(job, judged, runs.spent)
+        return _done(task, judged, runs.spent)
     ctx.save(judged)  # what a person's clearance files, never read again
     return NeedHelp(NOT_MET, tried=_reason(judged))
 

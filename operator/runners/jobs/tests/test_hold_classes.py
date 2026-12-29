@@ -157,8 +157,8 @@ def test_each_reason_maps_to_a_firm_safe_class_and_its_page(lane, reason, cls, c
 
 
 def test_every_class_and_page_code_is_in_its_closed_set():
-    for lane, reason, *_ in CASES:
-        cls, code = holds.classify(lane, reason)
+    for work_kind, reason, *_ in CASES:
+        cls, code = holds.classify(work_kind, reason)
         assert cls in holds.CLASSES
         assert code is None or code in gate.CODES
 
@@ -195,12 +195,12 @@ print(json.dumps({"verdict": "held", "stage": "gates", "cents": 900, "matters_to
 
 
 def _lit(tmp_path: Path, script: str) -> tuple[str, _PagingClient, str]:
-    lane, _ = lit_t._lane(tmp_path, script=script)
+    work_kind, _ = lit_t._lane(tmp_path, script=script)
     client = _PagingClient()
-    lane.broker.client = client
-    lit_t._submit(lane, client)
-    state = lane.tick()
-    return state, client, lane._daemon_state(lit_t.JOB)["wake"]["task"]
+    work_kind.broker.client = client
+    lit_t._submit(work_kind, client)
+    state = work_kind.tick()
+    return state, client, work_kind._daemon_state(lit_t.JOB)["wake"]["task"]
 
 
 def test_a_litigation_gate_hold_wakes_with_its_class_and_pages_smd(tmp_path):

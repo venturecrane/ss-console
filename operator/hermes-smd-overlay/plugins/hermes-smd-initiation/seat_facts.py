@@ -154,8 +154,8 @@ VOICE_UNREADABLE = "unreadable"
 STATE_SCHEDULED = "scheduled"
 STATE_PAUSED = "paused"
 STATE_SWITCHED_OFF = "switched_off"
-STATE_AUTHORED_NO_TASK = "authored_no_job"
-STATE_TASK_NOT_AUTHORED = "job_not_authored"
+STATE_AUTHORED_NO_JOB = "authored_no_job"
+STATE_JOB_NOT_AUTHORED = "job_not_authored"
 STATE_NOT_SCHEDULED = "not_scheduled"
 STATE_AUTHORED_LAYER_ONLY = "authored_layer_only"
 
@@ -239,7 +239,7 @@ def hermes_home() -> str:
     return os.environ.get("HERMES_HOME") or _DEFAULT_HERMES_HOME
 
 
-def _tasks_path(persona_slug: str, home: str | None = None) -> Path:
+def _jobs_path(persona_slug: str, home: str | None = None) -> Path:
     return Path(home or hermes_home()) / "profiles" / persona_slug / "cron" / "jobs.json"
 
 
@@ -260,7 +260,7 @@ def skill_roots(home: str | None = None) -> tuple[Path, ...]:
 # --------------------------------------------------------------------------- #
 
 
-def _read_tasks(path: Path) -> list[dict[str, Any]]:
+def _read_jobs(path: Path) -> list[dict[str, Any]]:
     """The live scheduler store, with run history dropped at the boundary.
 
     ``last_run_at`` / ``last_status`` / ``next_run_at`` are never copied into the
@@ -272,11 +272,11 @@ def _read_tasks(path: Path) -> list[dict[str, Any]]:
     string and ``schedule: {expr: ...}`` — because the store has carried both.
     """
     data = json.loads(path.read_text(encoding="utf-8"))
-    raw_tasks = data.get("jobs") if isinstance(data, dict) else data
-    if not isinstance(raw_tasks, list):
+    raw_jobs = data.get("jobs") if isinstance(data, dict) else data
+    if not isinstance(raw_jobs, list):
         raise ValueError("jobs.json carries no jobs list")
     out: list[dict[str, Any]] = []
-    for job in raw_tasks:
+    for job in raw_jobs:
         if not isinstance(job, dict):
             continue
         schedule = job.get("schedule")
@@ -631,12 +631,12 @@ def _routine_items(
     names_block = _raw_block(cfg, "routine_names")
     firm_names = names_block if isinstance(names_block, dict) else {}
 
-    tasks_by_skill: dict[str, dict[str, Any]] = {}
+    jobs_by_skill: dict[str, dict[str, Any]] = {}
     if jobs is not None:
         for job in jobs:
             skill = job.get("skill")
             if isinstance(skill, str):
-                tasks_by_skill.setdefault(skill, job)
+                jobs_by_skill.setdefault(skill, job)
 
     items: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -648,7 +648,7 @@ def _routine_items(
         seen.add(slug)
         initiation = entry.get("initiation")
         initiation = initiation if isinstance(initiation, dict) else {}
-        job = tasks_by_skill.get(slug)
+        job = jobs_by_skill.get(slug)
         authored_expr = authored_cron.get(slug)
         is_authored = slug in authored_cron
 
@@ -661,9 +661,9 @@ def _routine_items(
         elif is_authored and job is not None:
             state = STATE_SCHEDULED
         elif is_authored:
-            state = STATE_AUTHORED_NO_TASK
+            state = STATE_AUTHORED_NO_JOB
         elif job is not None:
-            state = STATE_TASK_NOT_AUTHORED
+            state = STATE_JOB_NOT_AUTHORED
         else:
             state = STATE_NOT_SCHEDULED
 
@@ -710,7 +710,7 @@ def _routine_items(
                 "group": GROUP_SCHEDULE,
                 "schedule_expr": expr,
                 "schedule_prose": schedule_prose(expr),
-                "state": STATE_TASK_NOT_AUTHORED,
+                "state": STATE_JOB_NOT_AUTHORED,
                 "paused_reason": job.get("paused_reason"),
                 "event": None,
                 "also_on_request": False,
@@ -980,10 +980,10 @@ def build_facts(
     jobs: list[dict[str, Any]] | None = None
     jobs_readable = False
     if persona_slug:
-        path = _tasks_path(persona_slug, home)
+        path = _jobs_path(persona_slug, home)
         if path.is_file():
             try:
-                jobs = _read_tasks(path)
+                jobs = _read_jobs(path)
                 jobs_readable = True
             except Exception as exc:  # noqa: BLE001
                 jobs = None
@@ -1087,8 +1087,8 @@ __all__ = [
     "SCHEMA",
     "SECTIONS",
     "STATE_AUTHORED_LAYER_ONLY",
-    "STATE_AUTHORED_NO_TASK",
-    "STATE_TASK_NOT_AUTHORED",
+    "STATE_AUTHORED_NO_JOB",
+    "STATE_JOB_NOT_AUTHORED",
     "STATE_NOT_SCHEDULED",
     "STATE_PAUSED",
     "STATE_SCHEDULED",

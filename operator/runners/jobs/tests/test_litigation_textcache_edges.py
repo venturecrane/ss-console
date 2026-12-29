@@ -160,9 +160,9 @@ def test_the_work_kind_hands_the_child_the_cache_dir(tmp_path):
 
     from jobs.litigation_lane import TEXTCACHE_ENV
 
-    lane, _client = _lane(tmp_path)
-    lane.textcache_dir = str(tmp_path / "cache")
-    assert lane._child_env("J1", tmp_path)[TEXTCACHE_ENV] == str(tmp_path / "cache")
+    work_kind, _client = _lane(tmp_path)
+    work_kind.textcache_dir = str(tmp_path / "cache")
+    assert work_kind._child_env("J1", tmp_path)[TEXTCACHE_ENV] == str(tmp_path / "cache")
 
 
 def test_a_document_read_by_vision_is_recorded_with_its_file_and_page(tmp_path):

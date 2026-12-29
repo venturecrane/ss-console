@@ -145,7 +145,7 @@ def seat(tmp_path):
     client = _Client(broker)
     run_dir = tmp_path / "run"
     (run_dir / "demand-queue").mkdir(parents=True)
-    lane = DemandLane(
+    work_kind = DemandLane(
         run_dir=run_dir,
         broker=DemandBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), "-c", "raise SystemExit(9)"],
@@ -157,19 +157,19 @@ def seat(tmp_path):
         queue_dir=run_dir / "demand-queue",
         inputs_dir=str(tmp_path / "no-inputs"),
     )
-    return broker, client, lane, db, queue
+    return broker, client, work_kind, db, queue
 
 
 def _ended(seat, how: str = "stopped") -> str:
     """A demand job submitted as the gateway submits one, claimed, and ended
     ``how``: failed, stopped by SMD (``jobs.stop``), or held."""
-    broker, _client, lane, _db, queue = seat
+    broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
         {"action": "demand_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert out["accepted"], out
     jid = out["job_id"]
-    jd = lane.job_dir(jid)
+    jd = work_kind.job_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
 
@@ -238,21 +238,21 @@ def _dry(monkeypatch, capsys, lane, jid) -> dict:
 
 
 def test_a_dry_run_writes_nothing(seat, monkeypatch, capsys):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
-    _cli(monkeypatch, lane)
-    before = (_row(broker, jid), _audits(db, "DELIVERY_PROVEN"), lane._daemon_state(jid))
-    p = _dry(monkeypatch, capsys, lane, jid)
+    _cli(monkeypatch, work_kind)
+    before = (_row(broker, jid), _audits(db, "DELIVERY_PROVEN"), work_kind._daemon_state(jid))
+    p = _dry(monkeypatch, capsys, work_kind, jid)
     assert p["dry_run"] is True and p["records"][-1][0] == "delivered"
-    assert (_row(broker, jid), _audits(db, "DELIVERY_PROVEN"), lane._daemon_state(jid)) == before
+    assert (_row(broker, jid), _audits(db, "DELIVERY_PROVEN"), work_kind._daemon_state(jid)) == before
     assert _row(broker, jid)["state"] == "failed"
 
 
 def test_the_confirm_records_the_filed_ids_read_back_from_the_matter(seat, monkeypatch, capsys):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
-    _cli(monkeypatch, lane)
-    p = _dry(monkeypatch, capsys, lane, jid)
+    _cli(monkeypatch, work_kind)
+    p = _dry(monkeypatch, capsys, work_kind, jid)
     assert dbs.main(_args(jid)) == 2  # a live run with no digest is refused
     assert dbs.main(_args(jid, "--confirm", "0" * 16)) == 2  # and with the wrong one
     assert _row(broker, jid)["state"] == "failed"
@@ -271,35 +271,35 @@ def test_the_confirm_records_the_filed_ids_read_back_from_the_matter(seat, monke
         ("file-demand", hashlib.sha256(DEMAND_BYTES).hexdigest()),
         ("file-audit", hashlib.sha256(AUDIT_BYTES).hexdigest()),
     ]
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st["state"] == "delivered" and st["delivered_by"] == "smd"
 
 
 def test_without_notify_nothing_is_sent(seat):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat)
-    p = _plan(lane, jid)
+    p = _plan(work_kind, jid)
     assert p["email"].startswith("no email will be sent")
-    dbs.apply(lane, p)
-    st = lane._daemon_state(jid)
-    assert st["wake"]["pending"] is False and lane._wakes_pending() == []
+    dbs.apply(work_kind, p)
+    st = work_kind._daemon_state(jid)
+    assert st["wake"]["pending"] is False and work_kind._wakes_pending() == []
     assert "Delivered by: SMD, by hand." in st["wake"]["task"]
 
 
 def test_a_file_id_not_on_the_matter_is_refused(seat):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
     with pytest.raises(dbs.Refused, match="file file-elsewhere is not on matter"):
-        dbs.plan(lane, jid, dbs.parse_filed(["file-demand", "file-elsewhere"]), by="pat", seat_factory=_MatterSeat)
+        dbs.plan(work_kind, jid, dbs.parse_filed(["file-demand", "file-elsewhere"]), by="pat", seat_factory=_MatterSeat)
     assert _row(broker, jid)["state"] == "failed" and _audits(db, "DELIVERY_PROVEN") == 0
 
 
 def test_a_second_record_is_refused(seat):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
-    dbs.apply(lane, _plan(lane, jid))
+    dbs.apply(work_kind, _plan(work_kind, jid))
     with pytest.raises(dbs.Refused, match="delivered"):
-        _plan(lane, jid)
+        _plan(work_kind, jid)
     assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_TASK_DELIVERED") == 1
 
 
@@ -307,13 +307,13 @@ def test_a_second_record_is_refused(seat):
 
 
 def test_with_notify_the_bound_reply_is_armed_once(seat):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat)
-    p = _plan(lane, jid, notify=True)
+    p = _plan(work_kind, jid, notify=True)
     assert p["email"].startswith("the Operator WILL email the requester")
-    dbs.apply(lane, p)
-    assert lane._wakes_pending() == [jid]
-    task = lane._daemon_state(jid)["wake"]["task"]
+    dbs.apply(work_kind, p)
+    assert work_kind._wakes_pending() == [jid]
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand job {jid}.")
     assert "Outcome: delivered." in task and f"Folder id: {FOLDER}." in task
     assert "Files: demand (25 bytes); gap_audit (32 bytes)." in task
@@ -321,47 +321,47 @@ def test_with_notify_the_bound_reply_is_armed_once(seat):
 
 
 def test_notify_refuses_a_file_filed_on_another_day(seat):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat)
     with pytest.raises(dbs.Refused, match="not today"):
-        _plan(lane, jid, _MatterSeat(when="2026-03-01T18:00:00Z"), notify=True)
+        _plan(work_kind, jid, _MatterSeat(when="2026-03-01T18:00:00Z"), notify=True)
     assert _row(broker, jid)["state"] == "failed"
 
 
 def test_a_held_task_is_refused_until_withdrawn(seat):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "held")
     with pytest.raises(dbs.Refused, match="is held. Withdraw it first"):
-        _plan(lane, jid)
+        _plan(work_kind, jid)
     assert _row(broker, jid)["state"] == "held"
 
 
 def test_files_in_two_folders_are_refused(seat):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat)
     files = {**FILES, "file-audit": {**FILES["file-audit"], "folder": "folder-other"}}
     with pytest.raises(dbs.Refused, match="not in one folder"):
-        _plan(lane, jid, _MatterSeat(files=files))
+        _plan(work_kind, jid, _MatterSeat(files=files))
 
 
 def test_a_write_cut_short_is_finished_by_a_re_run(seat):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat)
     client.fail_once.add("demand_job_record")
     with pytest.raises(BrokerError):
-        dbs.apply(lane, _plan(lane, jid))
-    dbs.apply(lane, _plan(lane, jid))
-    assert _row(broker, jid)["state"] == "delivered" and lane._daemon_state(jid)["state"] == "delivered"
+        dbs.apply(work_kind, _plan(work_kind, jid))
+    dbs.apply(work_kind, _plan(work_kind, jid))
+    assert _row(broker, jid)["state"] == "delivered" and work_kind._daemon_state(jid)["state"] == "delivered"
 
 
 def test_another_live_demand_on_the_matter_is_refused(seat):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
     env = {**_envelope(), "request_ref": "<demand-two@mail.firm.example>"}
     again = broker.handle({"action": "demand_job_submit", "envelope": env}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
     assert again["accepted"], again
     with pytest.raises(dbs.Refused, match=f"job {again['job_id']} is live"):
-        _plan(lane, jid)
+        _plan(work_kind, jid)
     assert _audits(db, "DELIVERY_PROVEN") == 0
 
 

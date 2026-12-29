@@ -80,26 +80,26 @@ def test_a_pause_between_two_offers_holds_the_second_and_enters_it_once_after_re
     """FALSIFIER: let the layout tool answer the pause as a refused write, and the second offer is kept as not entered,
     the client is emailed so, and resume never enters it."""
     seat.sb.add_file("f2", "Offer 10-06", carrier_email(OFFER.replace("15,000", "18,500")), "2026-10-06T17:00:00Z")
-    job = seat.taken(7)
+    task = seat.taken(7)
     reads = {
         "f1": three(read(0, OFFER, "offer", 15000)),
         "f2": three(read(0, OFFER.replace("15,000", "18,500"), "offer", 18500)),
     }
-    rec = seat.record(job, seat.plan(job, capsys), reads)
-    dry = seat.dry(job, rec, capsys)
+    rec = seat.record(task, seat.plan(task, capsys), reads)
+    dry = seat.dry(task, rec, capsys)
     seat.tab.pause_after = 2  # the first offer's row, then the summary above it
-    code, said = seat.enter(job, rec, capsys, dry=dry)
+    code, said = seat.enter(task, rec, capsys, dry=dry)
     assert (code, said["retry"]) == (PARTWAY, True)
     assert len(seat.tab.writes) == 2 and len(seat.tab.offers()) == 1
-    assert seat.notices(job) == [] and seat.wakes() == [] and seat.row(job)["state"] == "running"
-    kept = seat.lane._daemon_state(job)[enter_apply.WRITES]
+    assert seat.notices(task) == [] and seat.wakes() == [] and seat.row(task)["state"] == "running"
+    kept = seat.lane._daemon_state(task)[enter_apply.WRITES]
     assert [e["status"] for g in kept.values() for e in g["entries"]] == ["written"]
-    assert seat.enter(job, rec, capsys, dry=dry)[0] == PARTWAY and len(seat.tab.writes) == 2  # still paused
+    assert seat.enter(task, rec, capsys, dry=dry)[0] == PARTWAY and len(seat.tab.writes) == 2  # still paused
     level(seat.tab.db, "OK")
-    assert seat.enter(job, rec, capsys, dry=dry)[0] == DONE
+    assert seat.enter(task, rec, capsys, dry=dry)[0] == DONE
     assert seat.tab.offers() == [15000.0, 18500.0]
-    assert len(emails(seat, job)) == 2
-    assert not any(bad in n["text"] for n in seat.notices(job) for bad in ("Not entered", "could not be updated"))
+    assert len(emails(seat, task)) == 2
+    assert not any(bad in n["text"] for n in seat.notices(task) for bad in ("Not entered", "could not be updated"))
     writes = len(seat.tab.writes)
-    assert seat.enter(job, rec, capsys, dry=dry)[0] == DONE
-    assert len(seat.tab.writes) == writes and len(emails(seat, job)) == 2
+    assert seat.enter(task, rec, capsys, dry=dry)[0] == DONE
+    assert len(seat.tab.writes) == writes and len(emails(seat, task)) == 2

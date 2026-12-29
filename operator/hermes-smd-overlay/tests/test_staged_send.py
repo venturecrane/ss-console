@@ -215,9 +215,7 @@ def _routine(monkeypatch):
     monkeypatch.setattr(
         cron_attribution, "parse_cron_session_started_at", lambda sid: datetime.now(timezone.utc)
     )
-    monkeypatch.setattr(
-        send_anchor, "routine_work_kind", lambda skill: send_anchor.WORK_KIND_ESCALATION
-    )
+    monkeypatch.setattr(send_anchor, "routine_lane", lambda skill: send_anchor.LANE_ESCALATION)
     monkeypatch.setattr(send_anchor, "routine_turn_lane", lambda sid=None: f"skill:{SKILL}")
 
 
@@ -227,7 +225,7 @@ def _stage(tmp_path):
     return staged
 
 
-def test_both_files_go_in_one_send_on_the_roster_work_kind(monkeypatch, tmp_path):
+def test_both_files_go_in_one_send_on_the_roster_lane(monkeypatch, tmp_path):
     _routine(monkeypatch)
     staged = _stage(tmp_path)
     sender = _Sender([DispatchResult(sent=True, message_id="am-1")])
@@ -271,9 +269,9 @@ def test_a_stripped_file_sends_nothing_at_all(monkeypatch, tmp_path):
     assert "was not sent" in note
 
 
-def test_a_routine_work_kind_that_is_authored_is_not_replaced(monkeypatch, tmp_path):
+def test_a_routine_lane_that_is_authored_is_not_replaced(monkeypatch, tmp_path):
     _routine(monkeypatch)
-    monkeypatch.setattr(send_anchor, "routine_work_kind", lambda skill: "skill:statute-watch")
+    monkeypatch.setattr(send_anchor, "routine_lane", lambda skill: "skill:statute-watch")
     _stage(tmp_path)
     sender = _Sender([DispatchResult(sent=True, message_id="m")])
     send_dispatch.set_sender(sender)

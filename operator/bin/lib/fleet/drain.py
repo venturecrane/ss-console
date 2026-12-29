@@ -61,15 +61,15 @@ def load_work_kinds(path: Path = DRAIN_WORK_KINDS) -> frozenset[str]:
         return frozenset()
     except (OSError, yaml.YAMLError) as exc:
         raise ToolingError(f"cannot read {path}: {exc}") from exc
-    lanes = (doc or {}).get("lanes") if isinstance(doc, dict) else None
-    if lanes is None:
+    work_kinds = (doc or {}).get("lanes") if isinstance(doc, dict) else None
+    if work_kinds is None:
         return frozenset()
-    if not isinstance(lanes, list) or not all(isinstance(x, str) for x in lanes):
+    if not isinstance(work_kinds, list) or not all(isinstance(x, str) for x in work_kinds):
         raise ToolingError(f"{path}: `lanes` must be a list of lane names")
-    unknown = sorted(set(lanes) - set(QUEUED_LANES))
+    unknown = sorted(set(work_kinds) - set(QUEUED_LANES))
     if unknown:
         raise ToolingError(f"{path}: {unknown} are not queued lanes of operator/contracts/job-lanes.yaml")
-    return frozenset(lanes)
+    return frozenset(work_kinds)
 
 
 def lane_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]:
@@ -139,22 +139,22 @@ def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[s
             bad.append(f"cannot evaluate a paused-job record: {found!r}"[:200])
     seen: dict[str, dict[str, str]] = {}
     for entry in raw:
-        job = _paused_entry(entry)
-        if job is None:
+        task = _paused_entry(entry)
+        if task is None:
             bad.append(f"cannot evaluate a paused job entry: {entry!r}"[:200])
             continue
-        seen.setdefault(job["job_id"], job)
+        seen.setdefault(task["job_id"], task)
     return list(seen.values()), bad
 
 
 def paused_reasons(facts: Mapping[str, Any], target: Mapping[str, str] | None) -> list[str]:
     """Busy reasons for paused jobs: one whose lane code the target would change, or one unreadable."""
-    jobs, out = paused_tasks(facts)
-    for job in jobs:
-        want = (target or {}).get(job["lane"])
-        if want != job["fingerprint"]:
+    tasks, out = paused_tasks(facts)
+    for task in tasks:
+        want = (target or {}).get(task["lane"])
+        if want != task["fingerprint"]:
             why = "the release names no fingerprint for it" if not want else "its lane code changes"
-            out.append(f"{job['lane']}: paused job {job['job_id']} would resume on changed lane code ({why})")
+            out.append(f"{task['lane']}: paused job {task['job_id']} would resume on changed lane code ({why})")
     return out
 
 
@@ -191,10 +191,10 @@ def drain_for(
     ``allowed`` lane the ``target`` names a fingerprint for, and ``judge``
     (the gate's own judgement) finds the seat idle once those jobs are taken out.
     """
-    lanes = running_lanes(facts)
-    if not lanes or not all(lane in allowed and (target or {}).get(lane) for lane in lanes):
+    work_kinds = running_lanes(facts)
+    if not work_kinds or not all(lane in allowed and (target or {}).get(lane) for lane in work_kinds):
         return {}
-    named = {lane for lane in lanes if lane is not None}
+    named = {lane for lane in work_kinds if lane is not None}
     if judge(_without_tasks(facts, named)).busy:
         return {}
     return {lane: str((target or {})[lane]) for lane in sorted(named)}

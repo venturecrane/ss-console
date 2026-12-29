@@ -51,17 +51,17 @@ def _landed(box: FakeMailbox) -> int:
 
 
 def test_a_chronology_reply_is_marked_on_its_ledger_and_goes_out_once(tmp_path: Path) -> None:
-    job = _chronology_task(tmp_path, ["running", "delivered"])
+    task = _chronology_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
-    binding = {"kind": "medchron_job", "job_id": job}
+    binding = {"kind": "medchron_job", "job_id": task}
     assert _send(_broker(tmp_path, box), binding)["recipients"] == [ADMIN]
-    row = MedchronLedger(_db(tmp_path), tmp_path / "mq").read(job)
+    row = MedchronLedger(_db(tmp_path), tmp_path / "mq").read(task)
     assert row["reply_sent_at"] and row["reply_key"] == "1:delivered"
     # A restart: a fresh broker and a fresh ledger over the same file.
     with pytest.raises(BindingRefused):
         _send(_broker(tmp_path, box), binding)
-    assert MedchronLedger(_db(tmp_path), tmp_path / "mq").mark_replied(job, "1:delivered") is False
+    assert MedchronLedger(_db(tmp_path), tmp_path / "mq").mark_replied(task, "1:delivered") is False
     assert len(box.replies()) == 1
 
 
@@ -69,26 +69,26 @@ def test_a_chronology_the_ledger_shows_replied_sends_nothing(tmp_path: Path) -> 
     """The ledger's mark stands on its own: with no bound-reply claim at all,
     a chronology already recorded as replied is not replied again, and the
     claim the attempt took is given back."""
-    job = _chronology_task(tmp_path, ["running", "delivered"])
-    assert MedchronLedger(_db(tmp_path), tmp_path / "mq").mark_replied(job, "1:delivered") is True
+    task = _chronology_task(tmp_path, ["running", "delivered"])
+    assert MedchronLedger(_db(tmp_path), tmp_path / "mq").mark_replied(task, "1:delivered") is True
     box = FakeMailbox()
     _ack_in_thread(box)
     with pytest.raises(BindingRefused, match="already replied"):
-        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": job})
+        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
     assert box.replies() == []
-    assert not bound_replies.claimed(_db(tmp_path), f"medchron_job:{job}:1:delivered")
+    assert not bound_replies.claimed(_db(tmp_path), f"medchron_job:{task}:1:delivered")
 
 
 def test_a_chronology_reply_graph_refused_clears_its_mark(tmp_path: Path) -> None:
-    job = _chronology_task(tmp_path, ["running", "delivered"])
+    task = _chronology_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
     box.post_status = 403
     with pytest.raises(Exception):
-        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": job})
-    assert MedchronLedger(_db(tmp_path), tmp_path / "mq").read(job)["reply_key"] is None
+        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+    assert MedchronLedger(_db(tmp_path), tmp_path / "mq").read(task)["reply_key"] is None
     box.post_status = None
-    assert _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": job})["recipients"] == [ADMIN]
+    assert _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})["recipients"] == [ADMIN]
     assert _landed(box) == 1
 
 

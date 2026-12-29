@@ -28,9 +28,9 @@ from pathlib import Path
 
 from firm_inputs_applier.applier import (
     DEFAULT_CONFIG_DIR,
+    DEFAULT_LANE_STATE_DIR,
     DEFAULT_STATE_DIR,
     DEFAULT_VALIDATOR_PYTHON,
-    DEFAULT_WORK_KIND_STATE_DIR,
     FirmInputsApplier,
     authored_lanes,
 )
@@ -53,7 +53,7 @@ class FirmInputsPollLoop:
         logger.info(
             "firm_inputs_applier: poll loop started (slug=%s lanes=%s interval=%ss)",
             self.applier.slug,
-            ",".join(lane.name for lane in self.applier.lanes) or "none",
+            ",".join(work_kind.name for work_kind in self.applier.lanes) or "none",
             self.poll_seconds,
         )
         while not stop():
@@ -106,9 +106,7 @@ def build_loop(*, with_audit: bool = True) -> FirmInputsPollLoop:
         lanes=authored_lanes(os.environ.get("SMD_AUTHORED_LANES")),
         config_dir=Path(os.environ.get("SMD_FIRM_INPUTS_CONFIG_DIR") or DEFAULT_CONFIG_DIR),
         state_dir=Path(os.environ.get("SMD_FIRM_INPUTS_STATE_DIR") or DEFAULT_STATE_DIR),
-        work_kind_state_dir=Path(
-            os.environ.get("SMD_LANE_INPUTS_STATE_DIR") or DEFAULT_WORK_KIND_STATE_DIR
-        ),
+        lane_state_dir=Path(os.environ.get("SMD_LANE_INPUTS_STATE_DIR") or DEFAULT_LANE_STATE_DIR),
         validator_python=os.environ.get("SMD_FIRM_INPUTS_VALIDATOR_PYTHON")
         or DEFAULT_VALIDATOR_PYTHON,
         audit_client=audit,

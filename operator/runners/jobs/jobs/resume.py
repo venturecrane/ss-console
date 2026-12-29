@@ -85,31 +85,31 @@ def take_requests(d: Any) -> list[str]:
     for marker in sorted(d.queue.glob(f"{MARKER_PREFIX}*.json")):
         try:
             req = json.loads(marker.read_text(encoding="utf-8"))
-            job_id = str(req.get("job_id") or "")
+            task_id = str(req.get("job_id") or "")
         except (OSError, ValueError) as exc:
             logger.error("unreadable resume marker %s: %s", marker.name, exc)
             marker.unlink(missing_ok=True)
             continue
-        env = d.job_dir(job_id) / "envelope.json"
-        if not job_id or not env.is_file():
-            logger.error("resume %s refused: the job dir or its envelope is gone (wiped?)", job_id or marker.name)
+        env = d.job_dir(task_id) / "envelope.json"
+        if not task_id or not env.is_file():
+            logger.error("resume %s refused: the job dir or its envelope is gone (wiped?)", task_id or marker.name)
             marker.unlink(missing_ok=True)
-            if job_id and run_record.on(d):
-                _record_refused(d, job_id, req)
+            if task_id and run_record.on(d):
+                _record_refused(d, task_id, req)
             continue
-        st = d._daemon_state(job_id)
+        st = d._daemon_state(task_id)
         if st.get("state") == "delivered":
             # A marker written for a job that has since DELIVERED (a decide tool
             # run while the job ran on): resuming it would clear the delivery's
             # pending wake, so the firm would never hear, and re-queue an envelope
             # the claim then sets aside (the lifecycle matrix, 2026-11-17).
-            logger.error("resume %s refused: the job is delivered", job_id)
+            logger.error("resume %s refused: the job is delivered", task_id)
             marker.unlink(missing_ok=True)
             if run_record.on(d):
-                _record_refused(d, job_id, req)
+                _record_refused(d, task_id, req)
             continue
-        _requeue(d, job_id, env, st, req, marker)
-        resumed.append(job_id)
+        _requeue(d, task_id, env, st, req, marker)
+        resumed.append(task_id)
     return resumed
 
 

@@ -69,17 +69,17 @@ def test_an_entry_the_limit_holds_is_told_to_nobody_and_made_once_when_it_allows
 ) -> None:
     """FALSIFIER: raise a class that is no ``SeatPaused``, and the offer is kept as not entered and the client is
     emailed so."""
-    job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
+    task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     lower_after(tab, after, lambda: limit(how)) if after else limit(how)
-    code, said = tab.enter(job, rec, capsys, dry=dry)
+    code, said = tab.enter(task, rec, capsys, dry=dry)
     assert (code, said["retry"], said["code"]) == (PARTWAY, True, WORD[how])
-    assert len(tab.tab.writes) == after and tab.notices(job) == [] and tab.row(job)["state"] == "running"
+    assert len(tab.tab.writes) == after and tab.notices(task) == [] and tab.row(task)["state"] == "running"
     lower_after(tab, -1, lambda: None)
     limit("draft_for_review")
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == DONE
-    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, job)) == 2
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
+    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2
     assert "$18,500" in tab.tab.values[DETAILS_KEY]
-    assert not any(bad in n["text"] for n in tab.notices(job) for bad in ("Not entered", "could not be updated"))
+    assert not any(bad in n["text"] for n in tab.notices(task) for bad in ("Not entered", "could not be updated"))
 
 
 @pytest.mark.parametrize("how", HELD)
@@ -90,9 +90,9 @@ def test_the_seats_own_finish_is_asked_too_and_keeps_the_entry(
     monkeypatch: pytest.MonkeyPatch,
     how: str,
 ) -> None:
-    job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
+    task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     lower_after(tab, 2, lambda: limit(how))
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == PARTWAY
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == PARTWAY
     lower_after(tab, -1, lambda: None)
     rows: list[dict[str, Any]] = []
     monkeypatch.setattr(write_record, "_send", lambda _socket, row: rows.append(row))
@@ -101,33 +101,33 @@ def test_the_seats_own_finish_is_asked_too_and_keeps_the_entry(
     assert tab.fire(8)["accepted"] is False
     for _ in range(3):
         tab.lane._later_slot_came()
-    assert rows == [] and len(tab.tab.writes) == 2 and tab.notices(job) == [] and queued(tab) == []
-    assert tab.row(job)["reason"] == enter_apply.FINISH  # the slot's ask is kept, for the first tick it may be done
+    assert rows == [] and len(tab.tab.writes) == 2 and tab.notices(task) == [] and queued(tab) == []
+    assert tab.row(task)["reason"] == enter_apply.FINISH  # the slot's ask is kept, for the first tick it may be done
     limit("autonomous")
     tab.lane._later_slot_came()
     assert len(queued(tab)) == 1  # and that slot is submitted again
     assert {r["actor"] for r in rows} == {FINISHER}
-    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, job)) == 2
-    assert not any("Not entered" in n["text"] for n in tab.notices(job))
+    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2
+    assert not any("Not entered" in n["text"] for n in tab.notices(task))
 
 
 @pytest.mark.parametrize("how", HELD)
 def test_a_limit_lowered_inside_the_seats_own_finish_keeps_the_slots_ask(
     tab: Any, capsys: Any, limit: Any, monkeypatch: pytest.MonkeyPatch, how: str
 ) -> None:
-    job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
+    task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     lower_after(tab, 1, lambda: limit(how))
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == PARTWAY
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == PARTWAY
     limit("draft_for_review")
     monkeypatch.delenv(write_record.ACTOR_ENV)
     assert tab.fire(8)["accepted"] is False
     lower_after(tab, 3, lambda: limit(how))  # after the first offer's summary and the second's row
     tab.lane._later_slot_came()
-    assert tab.row(job)["reason"] == enter_apply.FINISH and tab.notices(job) == []
+    assert tab.row(task)["reason"] == enter_apply.FINISH and tab.notices(task) == []
     assert len(tab.tab.writes) == 3
     limit("draft_for_review")
     tab.lane._later_slot_came()
-    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, job)) == 2 and len(queued(tab)) == 1
+    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2 and len(queued(tab)) == 1
 
 
 @pytest.mark.parametrize("how", HELD)
@@ -138,12 +138,12 @@ def test_a_refused_scheduled_entry_reaches_the_workspace_as_not_finished(
     already delivered, and never as a job the seat turned down (exit 2)."""
     from workrunner_adapters import seat_negotiation
 
-    job, rec, dry = run_of(tab, capsys, "15,000")
+    task, rec, dry = run_of(tab, capsys, "15,000")
     limit(how)
-    code, said = tab.enter(job, rec, capsys, dry=dry)
+    code, said = tab.enter(task, rec, capsys, dry=dry)
     done = subprocess.CompletedProcess([], code, json.dumps(said).encode(), b"")
     assert seat_negotiation.entered_answer(done) == {"ok": False, "error": "deliver_exit_3"}
-    assert tab.tab.writes == [] and tab.notices(job) == [] and tab.row(job)["state"] == "running"
+    assert tab.tab.writes == [] and tab.notices(task) == [] and tab.row(task)["state"] == "running"
 
 
 @pytest.mark.parametrize("how", HELD)

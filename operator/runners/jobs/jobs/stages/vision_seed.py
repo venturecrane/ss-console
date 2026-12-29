@@ -76,8 +76,8 @@ def delivered_same_matter(job: Any, slug: str) -> list[Path]:
     root = getattr(job, "install_root", None)
     if not root:
         return []
-    jobs = Path(root) / "jobs"
-    return [sd for jid in getattr(job, "prior_delivered", None) or [] if (sd := jobs / jid / "data" / slug).is_dir()]
+    tasks = Path(root) / "jobs"
+    return [sd for jid in getattr(job, "prior_delivered", None) or [] if (sd := tasks / jid / "data" / slug).is_dir()]
 
 
 def seed(sr: StageRun, queue: list[dict[str, Any]]) -> int:

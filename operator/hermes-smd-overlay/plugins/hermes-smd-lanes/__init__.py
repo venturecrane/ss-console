@@ -171,13 +171,13 @@ def _medchron_job_status(args: dict[str, Any], **_: Any) -> str:
     to have to read a delta from, and the recent-list window is bounded, so a
     matter's delivery can fall out of it entirely.
     """
-    job_id = str(args.get("job_id") or "").strip() or None
+    task_id = str(args.get("job_id") or "").strip() or None
     matter_id = str(args.get("matter_id") or "").strip() or None
-    resp = JobsBrokerClient().status(job_id, matter_id)
-    if job_id:
-        job = resp.get("job")
-        out: dict[str, Any] = {"job": job}
-        if isinstance(job, dict) and job.get("state") == "failed":
+    resp = JobsBrokerClient().status(task_id, matter_id)
+    if task_id:
+        task = resp.get("job")
+        out: dict[str, Any] = {"job": task}
+        if isinstance(task, dict) and task.get("state") == "failed":
             # A failed chronology job is SMD's to resolve, never the firm's.
             # This shape is what the audit plugin records as a shortfall (code
             # medchron_job_failed), which raises SMD's shortfall alert, the
@@ -397,8 +397,8 @@ WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
 def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
     """The tools of every lane ``doc`` authors (ADR 0100), in lane order."""
     tools: dict[str, Any] = {}
-    for lane in capabilities.authored_lanes(doc):
-        tools.update(WORK_KIND_TOOLS[lane])
+    for work_kind in capabilities.authored_lanes(doc):
+        tools.update(WORK_KIND_TOOLS[work_kind])
     return tools
 
 
@@ -412,7 +412,7 @@ def register(ctx: Any) -> None:
     if doc is None:
         logger.info("hermes-smd-lanes: customer.yaml unreadable; no lane tools")
         return
-    lanes = capabilities.authored_lanes(doc)
+    work_kinds = capabilities.authored_lanes(doc)
     tools = demand.for_seat(drafting.for_seat(tools_for(doc)))
     for name, (description, schema, handler) in tools.items():
         register_wrapped_tool(
@@ -428,5 +428,5 @@ def register(ctx: Any) -> None:
     logger.info(
         "hermes-smd-lanes registered %d tools for authored lanes: %s",
         len(tools),
-        ", ".join(lanes) or "none",
+        ", ".join(work_kinds) or "none",
     )

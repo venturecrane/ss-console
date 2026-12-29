@@ -76,7 +76,7 @@ def _lane(
     p = tmp_path / "runner.py"
     p.write_text(script)
     root = make_inputs(tmp_path / "inputs") if inputs else tmp_path / "missing"
-    lane = DemandLane(
+    work_kind = DemandLane(
         run_dir=run_dir,
         broker=DemandBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(p)],
@@ -88,7 +88,7 @@ def _lane(
         queue_dir=q,
         inputs_dir=str(root),
     )
-    return lane, client
+    return work_kind, client
 
 
 def _submit(lane: DemandLane, client: FakeClient, job_id: str = "01DEMAND0000000000000000AA") -> str:
@@ -99,22 +99,22 @@ def _submit(lane: DemandLane, client: FakeClient, job_id: str = "01DEMAND0000000
 
 
 def test_the_work_kind_claims_from_the_demand_queue_and_records_through_demand_verbs(tmp_path):
-    lane, client = _lane(tmp_path)
-    jid = _submit(lane, client)
-    assert lane.tick() == "delivered"
+    work_kind, client = _lane(tmp_path)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
     fields = client.records[-1][2]
     assert fields["cents"] == 650 and fields["folder_id"] == "folder-7" and fields["delivery"]["cents"] == 650
     assert fields["delivery"]["files"][0] == {"name": "Demand.Alpha Example.docx", "size": 41000, "role": "demand"}
-    assert (lane.jobs / jid / "job.json").is_file()
+    assert (work_kind.jobs / jid / "job.json").is_file()
     assert {"action": "demand_allowance", "exclude_job_id": jid} in client.requests
 
 
 def test_the_wake_asks_for_deliver_mode_with_the_contract_fields(tmp_path):
-    lane, client = _lane(tmp_path)
-    jid = _submit(lane, client)
-    lane.tick()
-    task = lane._daemon_state(jid)["wake"]["task"]
+    work_kind, client = _lane(tmp_path)
+    jid = _submit(work_kind, client)
+    work_kind.tick()
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand job {jid}.")
     for line in (
         "Kind: demand.",
@@ -130,11 +130,11 @@ def test_the_wake_asks_for_deliver_mode_with_the_contract_fields(tmp_path):
 
 
 def test_a_failed_task_wakes_with_the_stage_never_the_free_text_reason(tmp_path):
-    lane, client = _lane(tmp_path, script=FAIL_RUNNER)
-    jid = _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=FAIL_RUNNER)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert "Secret Client" in client.records[-1][2]["reason"]  # the ledger keeps it for a person
-    task = lane._daemon_state(jid)["wake"]["task"]
+    task = work_kind._daemon_state(jid)["wake"]["task"]
     assert "Reason: stopped at per_job_cap_usd." in task and "Secret Client" not in task
 
 
@@ -148,77 +148,79 @@ print(json.dumps([{"unit": "demand", "outcome": "failed", "stage": "review", "do
 
 
 def test_a_review_holds_findings_ride_the_record_beside_its_one_line_reason(tmp_path):
-    lane, client = _lane(tmp_path, script=REVIEW_HELD_RUNNER)
-    jid = _submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, script=REVIEW_HELD_RUNNER)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     fields = client.records[-1][2]
     assert fields["reason"].startswith("review_held:") and "finding 1" not in fields["reason"]
     assert [f["finding"] for f in fields["findings"]] == [f"finding {n}" for n in range(1, 6)]
-    assert "finding 1" not in lane._daemon_state(jid)["wake"]["task"]  # the wake carries the stage only
+    assert "finding 1" not in work_kind._daemon_state(jid)["wake"]["task"]  # the wake carries the stage only
 
 
 def test_a_schema_miss_in_the_demand_inputs_defers_demand_tasks_only(tmp_path):
-    lane, client = _lane(tmp_path, inputs=False)
-    _submit(lane, client)
-    assert lane.tick() == "deferred"
+    work_kind, client = _lane(tmp_path, inputs=False)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "deferred"
     assert client.records == []
 
 
 def test_an_unknown_month_spend_defers_rather_than_running_unmetered(tmp_path):
-    lane, client = _lane(tmp_path, cents=None)
-    _submit(lane, client)
-    assert lane.tick() == "deferred" and client.records == []
+    work_kind, client = _lane(tmp_path, cents=None)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "deferred" and client.records == []
 
 
 def test_the_work_kind_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, monkeypatch):
-    lane, client = _lane(tmp_path)
+    work_kind, client = _lane(tmp_path)
     chron = MedchronLane(
-        run_dir=lane.run_dir,
+        run_dir=work_kind.run_dir,
         broker=object(),
         runner_cmd=["true"],
         customer_slug="example",
         cgroup_root=tmp_path / "cg",
         child_uid=None,
     )
-    assert lane.queue != chron.queue and lane.jobs != chron.jobs
-    assert lane.LANE == "demand" and chron.LANE == "medchron"
+    assert work_kind.queue != chron.queue and work_kind.jobs != chron.jobs
+    assert work_kind.LANE == "demand" and chron.LANE == "medchron"
     # a chronology job in progress does not stop the demand lane from running its own
     (chron.jobs / "01CHRON").mkdir(parents=True)
     (chron.jobs / "01CHRON" / "daemon.json").write_text(json.dumps({"claimed": True, "state": "running"}))
     assert chron._in_progress() == ["01CHRON"]
-    _submit(lane, client)
-    assert lane.tick() == "delivered"
-    assert (lane.run_dir / "demand-heartbeat.json").is_file() and not (lane.run_dir / "heartbeat.json").exists()
-    monkeypatch.setenv("SMD_DEMAND_QUEUE_DIR", str(lane.queue))
+    _submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
+    assert (work_kind.run_dir / "demand-heartbeat.json").is_file() and not (
+        work_kind.run_dir / "heartbeat.json"
+    ).exists()
+    monkeypatch.setenv("SMD_DEMAND_QUEUE_DIR", str(work_kind.queue))
     chron.broker = client  # build_lane wraps the chronology daemon's own socket client
     built = build_lane(chron)
-    assert built is not None and built.queue == lane.queue and built.memory_max == 1024 * 1024 * 1024
+    assert built is not None and built.queue == work_kind.queue and built.memory_max == 1024 * 1024 * 1024
     monkeypatch.delenv("SMD_DEMAND_QUEUE_DIR")
     assert build_lane(chron) is None
 
 
 def test_a_head_task_that_keeps_deferring_backs_off_and_the_next_task_runs(tmp_path):
-    lane, client = _lane(tmp_path)
+    work_kind, client = _lane(tmp_path)
     t = {"now": 1_000_000.0}
-    lane.clock = lambda: t["now"]
-    first = _submit(lane, client, "01DEMAND0000000000000000AA")
-    (lane.queue / f"{first}.json").write_text("{not json")  # an envelope the lane cannot read
-    second = _submit(lane, client, "01DEMAND0000000000000000BB")
-    assert lane.tick() == "deferred"  # the head job crashed on its envelope, and backed off
-    assert lane._daemon_state(first)["retry_after"] > t["now"]
-    assert lane.tick() == "delivered"  # the job behind it was not starved
+    work_kind.clock = lambda: t["now"]
+    first = _submit(work_kind, client, "01DEMAND0000000000000000AA")
+    (work_kind.queue / f"{first}.json").write_text("{not json")  # an envelope the lane cannot read
+    second = _submit(work_kind, client, "01DEMAND0000000000000000BB")
+    assert work_kind.tick() == "deferred"  # the head job crashed on its envelope, and backed off
+    assert work_kind._daemon_state(first)["retry_after"] > t["now"]
+    assert work_kind.tick() == "delivered"  # the job behind it was not starved
     assert client.rows[second]["state"] == "delivered"
     t["now"] += 120  # after the backoff the head job is tried again (and backs off longer)
-    assert lane.tick() == "deferred" and lane._daemon_state(first)["deferrals"] == 2
+    assert work_kind.tick() == "deferred" and work_kind._daemon_state(first)["deferrals"] == 2
 
 
 def test_a_resume_marker_for_a_held_demand_is_refused(tmp_path):
-    lane, client = _lane(tmp_path, script=HELD_RUNNER)
-    jid = _submit(lane, client)
-    assert lane.tick() == "held"
-    (lane.queue / f".resume-{jid}.json").write_text(json.dumps({"job_id": jid, "reason": "try again"}))
-    lane.tick()
-    assert not (lane.queue / f".resume-{jid}.json").exists()
+    work_kind, client = _lane(tmp_path, script=HELD_RUNNER)
+    jid = _submit(work_kind, client)
+    assert work_kind.tick() == "held"
+    (work_kind.queue / f".resume-{jid}.json").write_text(json.dumps({"job_id": jid, "reason": "try again"}))
+    work_kind.tick()
+    assert not (work_kind.queue / f".resume-{jid}.json").exists()
     assert [s for _j, s, _f in client.records] == ["running", "held"]  # never running again
 
 

@@ -54,13 +54,13 @@ def _job(job_dir: Path) -> NS:
 
 
 def _sr(job_dir: Path, firm_config_path: Path, data_root: Path, client, log: list[str] | None = None) -> StageRun:
-    job = _job(job_dir)
+    task = _job(job_dir)
     cfg = config_mod.load(str(firm_config_path))
     lines = log if log is not None else []
     return StageRun(
-        job=job,
+        job=task,
         cfg=cfg,
-        unit=job.units[0],
+        unit=task.units[0],
         slug_dir=data_root / "example-matter",
         decided={},
         log=lines.append,

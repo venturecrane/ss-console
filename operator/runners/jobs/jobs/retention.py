@@ -164,11 +164,11 @@ def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
     state: it holds document texts and contacts, and a job never ended or given back would otherwise keep them
     (review of #4645). Wall-clock seconds, as the stamp is written. Never raises; returns the job ids."""
     removed: list[str] = []
-    jobs = getattr(d, "jobs", None)
-    if jobs is None or not Path(jobs).is_dir():
+    tasks = getattr(d, "jobs", None)
+    if tasks is None or not Path(tasks).is_dir():
         return removed
     now = time.time() if now is None else now
-    for path in list(Path(jobs).iterdir()):
+    for path in list(Path(tasks).iterdir()):
         ck = path / PLAN_CHECKPOINT
         if not ck.is_dir():
             continue
@@ -311,12 +311,12 @@ def close_dead_holds(d: Any) -> list[str]:
     cutoff = now - float(getattr(d, "held_wipe_hours", DEFAULT_HELD_WIPE_HOURS)) * 3600
     closed: list[str] = []
     for row in rows:
-        job_id = str(row.get("id") or "")
+        task_id = str(row.get("id") or "")
         held_at = _iso_epoch(row.get("updated_at"))
-        if not job_id or row.get("state") != "held" or held_at is None or held_at >= cutoff:
+        if not task_id or row.get("state") != "held" or held_at is None or held_at >= cutoff:
             continue
-        if (d.jobs / job_id).exists() or (d.queue / f"{job_id}.json").exists():
+        if (d.jobs / task_id).exists() or (d.queue / f"{task_id}.json").exists():
             continue
-        if close_wiped_hold(d, job_id, row):
-            closed.append(job_id)
+        if close_wiped_hold(d, task_id, row):
+            closed.append(task_id)
     return closed

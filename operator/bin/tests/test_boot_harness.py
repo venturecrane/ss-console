@@ -124,7 +124,7 @@ PRE_GATE_WORKER_TRACEBACK = judge.AllowRule(
 )
 
 
-def test_a_task_worker_dying_at_interpreter_shutdown_now_fails_the_boot_log() -> None:
+def test_a_job_worker_dying_at_interpreter_shutdown_now_fails_the_boot_log() -> None:
     """The step-8 invariant run used to start a job worker that raised "can't
     register atexit after shutdown" on every boot, and the shipped allowlist
     tolerated it. The worker is gone, and so is the rule: the
@@ -375,14 +375,14 @@ def test_a_volume_boot_that_keeps_its_cron_store_passes() -> None:
     "after",
     [_store("op-managed:a"), _store("op-managed:a", "op-managed:b", "op-managed:b"), {}],
 )
-def test_a_volume_boot_that_loses_or_duplicates_a_task_fails(after: dict[str, Any]) -> None:
+def test_a_volume_boot_that_loses_or_duplicates_a_job_fails(after: dict[str, Any]) -> None:
     bundle = healthy_bundle()
     bundle["cron_before"] = _store("op-managed:a", "op-managed:b")
     bundle["cron_after"] = after
     assert not verdicts(bundle, HEALTHY_LOG)["cron-store-survives-boot"].ok
 
 
-def test_a_changed_schedule_or_no_managed_task_when_routines_are_authored_fails() -> None:
+def test_a_changed_schedule_or_no_managed_job_when_routines_are_authored_fails() -> None:
     bundle = healthy_bundle()
     path = "/opt/data/profiles/crane/cron/jobs.json"
     bundle["cron_before"] = {path: [{"id": "1", "name": "op-managed:a", "schedule": "x"}]}
@@ -391,7 +391,7 @@ def test_a_changed_schedule_or_no_managed_task_when_routines_are_authored_fails(
     bundle["cron_after"] = {path: [{"id": "2", "name": "op-managed:a", "schedule": "x"}]}
     assert verdicts(bundle, HEALTHY_LOG)["cron-store-survives-boot"].ok  # a new id is by design
     bundle["cron_before"] = bundle["cron_after"] = {path: []}
-    strict = judge.Expect(hermes_sha=PIN, subplugins=SUBS, brotlicffi="1.2.1.0", require_managed_tasks=True)
+    strict = judge.Expect(hermes_sha=PIN, subplugins=SUBS, brotlicffi="1.2.1.0", require_managed_jobs=True)
     got = {v.check: v for v in judge.judge(bundle, HEALTHY_LOG, strict, ALLOW, 120.0)}
     assert not got["cron-store-survives-boot"].ok
 

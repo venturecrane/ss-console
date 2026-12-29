@@ -285,8 +285,8 @@ def decide(
     """Busy for a forward release. ``target``: the release's lane fingerprints, which
     decide whether a job paused for a release may count as idle (drain.paused_reasons)."""
     reasons = _child_reasons(facts)
-    for lane in facts.get("lanes") or []:
-        reasons.extend(_work_kind_reasons(lane, stale_after))
+    for work_kind in facts.get("lanes") or []:
+        reasons.extend(_work_kind_reasons(work_kind, stale_after))
     for cron in facts.get("crons") or []:
         reasons.extend(_cron_reasons(cron, ahead, behind))
     reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts) + _mail_reasons(facts)
@@ -399,10 +399,10 @@ class BusyGate:
         if not asked or seat not in self._drain_at:
             return
         took = self.clock() - self._drain_at[seat]
-        jobs = [j for j in drain.paused_tasks(verdict.facts)[0] if j["lane"] in asked]
-        if not jobs:
+        tasks = [j for j in drain.paused_tasks(verdict.facts)[0] if j["lane"] in asked]
+        if not tasks:
             return  # the job ended on its own after the ask: nothing paused, nothing to say
-        named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in jobs)
+        named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in tasks)
         self._pause_note[seat] = f"paused for this release: {named}, idle {took:.0f}s after the pause was asked"
         log(f"{seat}: {self._pause_note[seat]}")
 
@@ -626,9 +626,9 @@ class BusyGate:
         # A seat declines (its lane code changes, its jobs bundle cannot pause yet)
         # exactly as it would look with no safe point reached.
         paused = {j["lane"] for j in drain.paused_tasks(verdict.facts)[0]}
-        for lane in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:
+        for work_kind in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:
             verdict.reasons.append(
-                f"{lane}: the seat did not pause it in {max_wait:.0f}s (no safe point reached, its code "
+                f"{work_kind}: the seat did not pause it in {max_wait:.0f}s (no safe point reached, its code "
                 "changes in this release, or the seat cannot pause yet); waited as before"
             )
         return verdict

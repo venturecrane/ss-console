@@ -55,8 +55,8 @@ def _zone_yaml(tmp_path, monkeypatch, zone: str | None) -> None:
 # ---- the set type, recorded ------------------------------------------------------------------
 def test_the_set_types_are_the_drafting_work_kinds_keys():
     """The closed list is the lane's: read the runner's own file, not a copy."""
-    lane = Path(__file__).resolve().parents[2] / "runners/jobs/jobs/drafting/set_types.py"
-    tree = ast.parse(lane.read_text("utf-8"))
+    work_kind = Path(__file__).resolve().parents[2] / "runners/jobs/jobs/drafting/set_types.py"
+    tree = ast.parse(work_kind.read_text("utf-8"))
     (keys,) = [
         [k.value for k in node.value.keys]
         for node in tree.body

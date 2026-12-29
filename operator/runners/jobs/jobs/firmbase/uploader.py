@@ -140,14 +140,14 @@ class Written:
         digests: dict[str, set[str]] = {}
         first: dict[str, str] = {}
         delivered: dict[str, str] = {}
-        by_job: dict[str, set[str]] = {}
+        by_task: dict[str, set[str]] = {}
         for row in rows:
             if not isinstance(row, Mapping) or row.get("error"):
                 continue
             if row.get("phase") == "delivered":
                 _delivered(row, first, delivered, digests)
                 if row.get("file_id") and row.get("body_sha256"):
-                    by_job.setdefault(str(row["file_id"]), set()).add(str(row["body_sha256"]))
+                    by_task.setdefault(str(row["file_id"]), set()).add(str(row["body_sha256"]))
                 continue
             if row.get("phase") != "result":
                 continue
@@ -174,8 +174,8 @@ class Written:
                     digests.setdefault(fid, set()).add(sha)
                     _first(first, sha, str(row.get("ts") or ""))
         kept = {f: frozenset(d) for f, d in digests.items()}
-        jobs = {f: frozenset(d) for f, d in by_job.items()}
-        return cls(frozenset(created), frozenset(content), matter_of, True, kept, since, first, delivered, jobs)
+        tasks = {f: frozenset(d) for f, d in by_task.items()}
+        return cls(frozenset(created), frozenset(content), matter_of, True, kept, since, first, delivered, tasks)
 
     @classmethod
     def unread(cls) -> Written:

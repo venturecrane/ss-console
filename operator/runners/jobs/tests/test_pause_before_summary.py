@@ -37,9 +37,9 @@ def run_of(seat: Any, capsys: Any, *amounts: str) -> tuple[str, dict[str, Any], 
         if n > 1:
             seat.sb.add_file(f"f{n}", f"Offer {n}", carrier_email(words), f"2026-10-0{n + 4}T17:00:00Z")
         reads[f"f{n}"] = three(read(0, words, "offer", int(amount.replace(",", ""))))
-    job = seat.taken(7)
-    rec = seat.record(job, seat.plan(job, capsys), reads)
-    return job, rec, seat.dry(job, rec, capsys)
+    task = seat.taken(7)
+    rec = seat.record(task, seat.plan(task, capsys), reads)
+    return task, rec, seat.dry(task, rec, capsys)
 
 
 def summaries(seat: Any) -> list[str]:
@@ -47,54 +47,54 @@ def summaries(seat: Any) -> list[str]:
 
 
 def test_not_paused_the_row_and_the_summary_go_in_together(tab, capsys) -> None:
-    job, rec, dry = run_of(tab, capsys, "15,000")
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == DONE
+    task, rec, dry = run_of(tab, capsys, "15,000")
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
     assert len(tab.tab.writes) == 2 and "$15,000" in tab.tab.values[DETAILS_KEY]
-    assert not any(COULD_NOT in n["text"] for n in tab.notices(job))
+    assert not any(COULD_NOT in n["text"] for n in tab.notices(task))
 
 
 @pytest.mark.parametrize("held", ["HARD_STOP", "unreadable"])
 def test_a_pause_after_the_row_leaves_the_summary_to_be_written_after_resume(tab, capsys, monkeypatch, held) -> None:
     """FALSIFIERS: keep the file as done with its summary stale, and the client is told to check it; raise, but look for
     a summary only beside a row still to write, and it stays wrong with nobody told."""
-    job, rec, dry = run_of(tab, capsys, "15,000")
+    task, rec, dry = run_of(tab, capsys, "15,000")
     tab.tab.pause_after = 1
     if held == "unreadable":
         monkeypatch.setattr("test_pause_between_offers.level", lambda db, _name: db.write_bytes(b"not a database" * 99))
-    code, said = tab.enter(job, rec, capsys, dry=dry)
+    code, said = tab.enter(task, rec, capsys, dry=dry)
     assert (code, said["retry"], said["code"]) == (PARTWAY, True, "seat_paused")
     assert tab.tab.offers() == [15000.0] and tab.tab.values[DETAILS_KEY] == BEFORE
-    assert tab.notices(job) == [] and not tab.lane._daemon_state(job).get(enter_apply.WRITES)
+    assert tab.notices(task) == [] and not tab.lane._daemon_state(task).get(enter_apply.WRITES)
     level(tab.tab.db, "OK")
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == DONE
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
     (said_now,) = summaries(tab)
     assert said_now.startswith(OPENING) and "$15,000" in said_now and "no response" not in said_now
-    assert tab.tab.offers() == [15000.0] and len(emails(tab, job)) == 1
-    (notice,) = tab.notices(job)
+    assert tab.tab.offers() == [15000.0] and len(emails(tab, task)) == 1
+    (notice,) = tab.notices(task)
     assert notice["text"].count("Entered in Negotiation Details") == 1 and COULD_NOT not in notice["text"]
 
 
 def test_a_pause_before_the_second_offers_summary_repeats_nothing_of_the_first(tab, capsys) -> None:
-    job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
+    task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     tab.tab.pause_after = 3  # the first offer's row and summary, then the second's row
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == PARTWAY
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == PARTWAY
     level(tab.tab.db, "OK")
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == DONE
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
     assert len(tab.tab.writes) == 4 and tab.tab.offers() == [15000.0, 18500.0]
     assert ["$15,000" in summaries(tab)[0], "$18,500" in summaries(tab)[1]] == [True, True]
-    assert len(emails(tab, job)) == 2 and not any(COULD_NOT in n["text"] for n in tab.notices(job))
+    assert len(emails(tab, task)) == 2 and not any(COULD_NOT in n["text"] for n in tab.notices(task))
 
 
 def test_a_summary_the_firm_wrote_is_left_alone_after_a_pause(tab, capsys) -> None:
     tab.tab.values[DETAILS_KEY] = "Waiting on the adjuster."
-    job, rec, dry = run_of(tab, capsys, "15,000")
+    task, rec, dry = run_of(tab, capsys, "15,000")
     tab.tab.pause_after = 1
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == DONE  # the one write is in, and no summary of ours is owed
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE  # the one write is in, and no summary of ours is owed
     assert summaries(tab) == [] and tab.tab.values[DETAILS_KEY] == "Waiting on the adjuster."
 
 
 def test_a_summary_the_client_system_refuses_is_still_told_to_the_firm(tab, capsys, monkeypatch) -> None:
-    job, rec, dry = run_of(tab, capsys, "15,000")
+    task, rec, dry = run_of(tab, capsys, "15,000")
     answer = tab.tab._answer
 
     def refuses(request: httpx.Request) -> httpx.Response:
@@ -103,16 +103,16 @@ def test_a_summary_the_client_system_refuses_is_still_told_to_the_firm(tab, caps
         return answer(request)
 
     tab.tab.client._http = httpx.Client(transport=httpx.MockTransport(refuses))
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == DONE
-    assert [COULD_NOT in n["text"] for n in tab.notices(job)] == [True]
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
+    assert [COULD_NOT in n["text"] for n in tab.notices(task)] == [True]
 
 
 def test_the_seats_own_finish_is_recorded_under_its_name_and_enters_the_offer(tab, capsys, monkeypatch) -> None:
     """The jobs daemon names no writer. FALSIFIER: finish without a name, and the connector's own record refuses the
     write, the offer is given up and the firm is emailed "Not entered"."""
-    job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
+    task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     tab.tab.pause_after = 2  # the first offer's row and summary
-    assert tab.enter(job, rec, capsys, dry=dry)[0] == PARTWAY
+    assert tab.enter(task, rec, capsys, dry=dry)[0] == PARTWAY
     level(tab.tab.db, "OK")
     rows: list[dict[str, Any]] = []
     monkeypatch.setattr(write_record, "_send", lambda _socket, row: rows.append(row))
@@ -121,5 +121,5 @@ def test_the_seats_own_finish_is_recorded_under_its_name_and_enters_the_offer(ta
     assert tab.fire(8)["accepted"] is False
     tab.lane._later_slot_came()
     assert {r["actor"] for r in rows} == {workspace_write.FINISHER}
-    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, job)) == 2
-    assert not any("Not entered" in n["text"] for n in tab.notices(job))
+    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2
+    assert not any("Not entered" in n["text"] for n in tab.notices(task))

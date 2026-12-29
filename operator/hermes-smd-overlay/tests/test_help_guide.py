@@ -28,7 +28,7 @@ from tests.test_seat_facts import (
     _help_raw,
     _help_roots,
     _skill_md,
-    _write_tasks,
+    _write_jobs,
 )
 
 #: A sentence that lives ONLY in the Notes block of the fixture guide. If it
@@ -96,7 +96,7 @@ def _bound_raw() -> dict:
 
 
 def _help(sf, tmp_path, *, raw=None, roots=None, sender=_STAFF):
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     if roots is None:
         roots = _help_roots(tmp_path)
         _write_help_skill(roots[1])
@@ -233,7 +233,7 @@ def test_a_seat_that_does_not_enable_operator_help_gets_no_guide_and_no_fault(sf
 
 
 def test_other_depths_are_unchanged(sf, tmp_path):
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     cfg = _FakeConfig(_bound_raw())
     for depth in ("introduction", "walkthrough"):
         facts = sf.build_facts(

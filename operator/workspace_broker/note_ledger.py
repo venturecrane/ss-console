@@ -142,7 +142,7 @@ class NoteLedger(ReplyOnce):
         sent to this person under this subject). A ``subject`` makes it a
         new-message note (``trigger='scheduled'``). ``origin`` and
         ``preview_digest`` are ``note_send``'s; the old record path passes neither."""
-        job_id = _ulid()
+        task_id = _ulid()
         digest = text_digest(text, subject)
         trigger = TRIGGER_REQUEST if subject is None else TRIGGER_NEW_MESSAGE
         conn = self._connect()
@@ -157,13 +157,13 @@ class NoteLedger(ReplyOnce):
             conn.execute(
                 "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
                 "recorded_by, trigger, subject, origin, preview_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (job_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
+                (task_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
                 + (origin, preview_digest),
             )
             conn.commit()
         finally:
             conn.close()
-        return job_id
+        return task_id
 
     def find_row(self, request_ref: str, text: str, subject: str | None = None) -> dict | None:
         """The whole row these words were recorded as on this request (or, a

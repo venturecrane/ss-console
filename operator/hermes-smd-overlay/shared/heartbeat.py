@@ -1226,8 +1226,8 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
         (horizon, cutoff, *(f"smd_owed/{kind}" for kind in sorted(SMD_TASK_KINDS))),
     ).fetchall()
     out: list[dict] = []
-    for row_id, ts, lane, code, job_id in rows:
-        kind_text = lane.strip() if isinstance(lane, str) else ""
+    for row_id, ts, work_kind, code, task_id in rows:
+        kind_text = work_kind.strip() if isinstance(work_kind, str) else ""
         out.append(
             _shortfall_event(
                 ts=ts,
@@ -1236,7 +1236,7 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
                 routine=None,
                 code=_proof_code(code),
                 key=_event_key("failed", row_id),
-                join=("job", job_id),
+                join=("job", task_id),
             )
         )
     return out
@@ -1340,17 +1340,17 @@ def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, s
     out: dict[str, str] = {}
     if not job_ids:
         return out
-    for lane in request_cards.JOB_LANES:
+    for work_kind in request_cards.JOB_LANES:
         try:
-            rows = request_cards._work_kind_rows(conn, lane, "0000-00-00T00:00:00")
+            rows = request_cards._work_kind_rows(conn, work_kind, "0000-00-00T00:00:00")
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc):
                 continue
             raise
         for row in rows:
-            ref, job_id = row[0], row[-1]
-            if job_id in job_ids and isinstance(ref, str) and ref:
-                out[str(job_id)] = ref
+            ref, task_id = row[0], row[-1]
+            if task_id in job_ids and isinstance(ref, str) and ref:
+                out[str(task_id)] = ref
     return out
 
 
@@ -1391,10 +1391,10 @@ def _attach_requests(
             if any(e[_JOIN][0] == "session" for e in hinted)
             else {}
         )
-        jobs = _request_by_task(conn, {e[_JOIN][1] for e in hinted if e[_JOIN][0] == "job"})
+        tasks = _request_by_task(conn, {e[_JOIN][1] for e in hinted if e[_JOIN][0] == "job"})
         for event in hinted:
             kind, ref = event[_JOIN]
-            vid = {"session": sessions, "job": jobs}.get(kind, {}).get(ref, ref)
+            vid = {"session": sessions, "job": tasks}.get(kind, {}).get(ref, ref)
             req = by_vid.get(vid)
             if req is None:
                 continue

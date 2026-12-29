@@ -43,11 +43,11 @@ def ledger(tmp_path):
 
 
 def test_a_resumed_demand_delivered_carries_no_reason_from_its_failure(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "stage_unfinished: compose"})
-    assert ledger.record(job, "running", {})["reason"] is None
-    assert ledger.record(job, "delivered", {"folder_id": "f"})["reason"] is None
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "stage_unfinished: compose"})
+    assert ledger.record(task, "running", {})["reason"] is None
+    assert ledger.record(task, "delivered", {"folder_id": "f"})["reason"] is None
 
 
 def test_the_envelope_is_exact_and_normalized() -> None:
@@ -67,11 +67,11 @@ def test_the_envelope_is_exact_and_normalized() -> None:
 
 
 def test_submit_writes_the_row_then_the_queue_file(ledger, tmp_path) -> None:
-    job = ledger.submit(_env(file_to={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
-    row = ledger.read(job)
+    task = ledger.submit(_env(file_to={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
+    row = ledger.read(task)
     assert row["state"] == "submitted" and row["file_to_matter_id"] == LIBRARY
-    queued = json.loads((tmp_path / "queue" / f"{job}.json").read_text())
-    assert queued["kind"] == "demand" and queued["job_id"] == job
+    queued = json.loads((tmp_path / "queue" / f"{task}.json").read_text())
+    assert queued["kind"] == "demand" and queued["job_id"] == task
     assert queued["request_text"].startswith("Gap audit")
     assert "request_text" not in json.dumps(ledger.project(row))  # the projection carries no brief
 
@@ -96,13 +96,13 @@ def test_in_flight_and_paid_tasks_use_the_allowance(ledger) -> None:
 
 
 def test_submit_rechecks_inside_its_transaction(ledger) -> None:
-    job = ledger.submit(_env())
+    task = ledger.submit(_env())
     with pytest.raises(SubmitRefused) as dup:
         ledger.submit(_env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
-    assert dup.value.job_id == job and "request email" in str(dup.value)
+    assert dup.value.job_id == task and "request email" in str(dup.value)
     with pytest.raises(SubmitRefused) as twin:
         ledger.submit(_env(request_ref="<other@x.example>"))
-    assert twin.value.job_id == job
+    assert twin.value.job_id == task
     with pytest.raises(SubmitRefused):
         ledger.submit(
             _env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}, request_ref="<third@x.example>"),
@@ -140,79 +140,79 @@ def test_concurrent_submits_take_one_slot(ledger) -> None:
 
 
 def test_spend_is_dated_when_written(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {"cents": 100})
-    ledger.record(job, "running", {"cents": 250})
-    ledger.record(job, "running", {"cents": 200})  # a decrease adds nothing
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {"cents": 100})
+    ledger.record(task, "running", {"cents": 250})
+    ledger.record(task, "running", {"cents": 200})  # a decrease adds nothing
     assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z") == 250
-    assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z", exclude=job) == 0
+    assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z", exclude=task) == 0
 
 
 def test_a_resume_starts_a_new_attempt_with_its_own_reply(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "failed", {"reason": "cap"})
-    assert ledger.mark_replied(job, "1:failed") is True
-    assert ledger.mark_replied(job, "1:failed") is False
-    row = ledger.record(job, "running", {})
+    task = ledger.submit(_env())
+    ledger.record(task, "failed", {"reason": "cap"})
+    assert ledger.mark_replied(task, "1:failed") is True
+    assert ledger.mark_replied(task, "1:failed") is False
+    row = ledger.record(task, "running", {})
     assert row["attempt"] == 2 and row["prev_state"] == "failed"
-    ledger.record(job, "failed", {"reason": "cap again"})
-    assert ledger.mark_replied(job, "2:failed") is True
+    ledger.record(task, "failed", {"reason": "cap again"})
+    assert ledger.mark_replied(task, "2:failed") is True
 
 
 def test_the_asking_task_never_counts_against_its_own_slot(ledger) -> None:
     """The runner asks before its first paid stage, excluding itself. The job
     holding the cycle's LAST slot must see 1 remaining, not 0. FALSIFIER: drop
     the exclude from the count and the last job fails before paying."""
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
     assert ledger.allowance(1)["remaining"] == 0
-    assert ledger.allowance(1, exclude=job)["remaining"] == 1
+    assert ledger.allowance(1, exclude=task)["remaining"] == 1
 
 
 def test_a_held_task_does_not_lock_its_matter(ledger) -> None:
     """Held is final in the runner. FALSIFIER: treat held as in flight and the
     matter refuses every later request forever."""
-    job = ledger.submit(_env())
-    ledger.record(job, "held", {"reason": "premise: carrier not identified"})
+    task = ledger.submit(_env())
+    ledger.record(task, "held", {"reason": "premise: carrier not identified"})
     assert ledger.active_on_matter(MATTER) is None
     again = ledger.submit(_env(request_ref="<followup@x.example>"), allowance=25)
-    assert again != job
+    assert again != task
     # The same email still cannot queue twice (request_ref stays UNIQUE).
     with pytest.raises(SubmitRefused):
         ledger.submit(_env())
 
 
 def test_an_unfinished_task_on_the_matter_is_a_duplicate(ledger) -> None:
-    job = ledger.submit(_env())
-    assert ledger.active_on_matter(MATTER) == job
-    ledger.record(job, "failed", {"reason": "cap"})
+    task = ledger.submit(_env())
+    assert ledger.active_on_matter(MATTER) == task
+    ledger.record(task, "failed", {"reason": "cap"})
     assert ledger.active_on_matter(MATTER) is None
 
 
 def test_transitions_are_monotonic_with_the_resume_edge(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "over the cap estimate", "cents": 0})
-    ledger.record(job, "running", {})  # a resume
-    ledger.record(job, "delivered", {"folder_id": "fold-1", "delivery": {"files": [{"name": "a.docx", "size": 9}]}})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "over the cap estimate", "cents": 0})
+    ledger.record(task, "running", {})  # a resume
+    ledger.record(task, "delivered", {"folder_id": "fold-1", "delivery": {"files": [{"name": "a.docx", "size": 9}]}})
     with pytest.raises(ValueError):
-        ledger.record(job, "running", {})
-    assert DemandLedger.project(ledger.read(job))["files"] == [{"name": "a.docx", "size": 9}]
+        ledger.record(task, "running", {})
+    assert DemandLedger.project(ledger.read(task))["files"] == [{"name": "a.docx", "size": 9}]
 
 
 def test_the_completion_reply_is_claimed_exactly_once(ledger) -> None:
-    job = ledger.submit(_env())
-    assert ledger.mark_replied(job) is True
-    assert ledger.mark_replied(job) is False
+    task = ledger.submit(_env())
+    assert ledger.mark_replied(task) is True
+    assert ledger.mark_replied(task) is False
     assert ledger.mark_replied("no-such-job") is False
 
 
 def test_the_agent_view_drops_the_reason_code_and_root_keeps_it(ledger) -> None:
     """r38 P3. FALSIFIER: project the reason as written and "wall_held" reaches the
     agent that writes the firm's held reply."""
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "held", {"reason": "wall_held: the drafting gate refused the draft"})
-    seen = DemandLedger.project(ledger.read(job))["reason"]
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "held", {"reason": "wall_held: the drafting gate refused the draft"})
+    seen = DemandLedger.project(ledger.read(task))["reason"]
     assert seen == "the drafting gate refused the draft" and "wall_held" not in seen
-    assert ledger.read(job)["reason"].startswith("wall_held: ")  # the full row, root's view
+    assert ledger.read(task)["reason"].startswith("wall_held: ")  # the full row, root's view

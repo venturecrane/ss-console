@@ -73,8 +73,8 @@ def test_only_a_stop_is_a_pause(level: Any, held: bool) -> None:
 def test_a_tasks_clock_starts_again_at_the_resume(state: str, minutes: int, listed: bool) -> None:
     """Its lane gives 15 minutes in the queue and an hour's run. FALSIFIER: count the held days, and every resume lists
     each waiting job as stuck."""
-    lane = CFG.lanes["negotiation"]
-    assert (lane.queue_minutes, lane.run_minutes) == (15, 60)
+    work_kind = CFG.lanes["negotiation"]
+    assert (work_kind.queue_minutes, work_kind.run_minutes) == (15, 60)
     found = wh.job_items(SEAT, [_job(state, 50)], CFG, NOW)
     row = {"sticky_stop_level": "OK", "resumed_at": (NOW - timedelta(minutes=minutes)).isoformat()}
     assert found and bool(paused_wh.jobs(found, row, CFG, NOW)) is listed

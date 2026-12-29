@@ -319,16 +319,16 @@ def test_the_deadlines_report_is_its_own_work_kind_key() -> None:
 def _deadlines_work_kind(tmp_path: Path, script: str) -> Any:
     from test_litigation_lane import _lane, _submit
 
-    lane, client = _lane(tmp_path, script=script)
-    _submit(lane, client, report="deadlines", workbooks=["deadlines", "statute"], folder_name="Deadlines")
-    return lane, client
+    work_kind, client = _lane(tmp_path, script=script)
+    _submit(work_kind, client, report="deadlines", workbooks=["deadlines", "statute"], folder_name="Deadlines")
+    return work_kind, client
 
 
 def test_the_deadlines_wake_carries_counts_and_the_composed_file_names_only(tmp_path: Path) -> None:
-    lane, client = _deadlines_work_kind(tmp_path, DEADLINES_RUNNER)
-    assert lane.tick() == "delivered"
+    work_kind, client = _deadlines_work_kind(tmp_path, DEADLINES_RUNNER)
+    assert work_kind.tick() == "delivered"
     assert client.records[-1][2]["counts"] == {"matters_read": 601, "litigation": 176, "dates_next_14": 42}
-    task = lane._daemon_state(JOB)["wake"]["task"]
+    task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert task.splitlines() == [
         f"Run the litigation-status skill's DELIVER mode for litigation job {JOB}.",
         load_line("litigation-status"),
@@ -343,9 +343,11 @@ def test_the_deadlines_wake_carries_counts_and_the_composed_file_names_only(tmp_
 
 
 def test_a_file_name_the_code_did_not_compose_never_reaches_the_wake(tmp_path: Path) -> None:
-    lane, _client = _deadlines_work_kind(tmp_path, DEADLINES_RUNNER.replace("Statute report 10-15-26", "Gamma v Delta"))
-    lane.tick()
-    task = lane._daemon_state(JOB)["wake"]["task"]
+    work_kind, _client = _deadlines_work_kind(
+        tmp_path, DEADLINES_RUNNER.replace("Statute report 10-15-26", "Gamma v Delta")
+    )
+    work_kind.tick()
+    task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert "Gamma" not in task
 
 

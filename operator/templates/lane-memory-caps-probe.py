@@ -71,7 +71,9 @@ def runners_words() -> Callable[[dict], dict]:
 def runnable_work_kinds(cfg: Path) -> dict[str, bool]:
     return {
         "medchron": (cfg / "medchron-firm.yaml").is_file(),
-        "demand": any((cfg / lane / f"{lane}-firm.yaml").is_file() for lane in WORK_KINDS_SHARING_DEMAND),
+        "demand": any(
+            (cfg / work_kind / f"{work_kind}-firm.yaml").is_file() for work_kind in WORK_KINDS_SHARING_DEMAND
+        ),
     }
 
 

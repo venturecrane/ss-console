@@ -16,7 +16,7 @@ from typing import Any
 
 from .broker_context import BrokerContext
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError, collect_recipients
-from .participant_fence import WORK_KIND_SEND_AS
+from .participant_fence import LANE_SEND_AS
 from .send_intent import CONFIRM_FLAG, record_confirm, record_intent
 from .transmit_verbs import append_send_row, dispatch_transmit
 
@@ -57,7 +57,7 @@ def audited_send(broker: BrokerContext, payload: dict[str, Any], session_id: str
         attempted_for_send=collect_recipients,
         identity_key="mailbox",
         channel="msgraph",
-        internal_work_kind=WORK_KIND_SEND_AS,
+        internal_lane=LANE_SEND_AS,
     )
 
 

@@ -67,12 +67,12 @@ def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Line
         child_uid=None,
         clock=lambda: now["t"],
     )
-    lane = KITS[init["lane"]].module().build_lane(d)
-    lane.clock = lambda: now["t"]
-    lane.child_uid = None
-    lane.drain_seconds = 0.0
-    lane.heartbeat_seconds = 3600.0
-    return lane, launches, handler
+    work_kind = KITS[init["lane"]].module().build_lane(d)
+    work_kind.clock = lambda: now["t"]
+    work_kind.child_uid = None
+    work_kind.drain_seconds = 0.0
+    work_kind.heartbeat_seconds = 3600.0
+    return work_kind, launches, handler
 
 
 def main() -> int:
@@ -80,16 +80,16 @@ def main() -> int:
     now = {"t": float(init["now"])}
     from host_matrix_kit import machine_stopping
 
-    lane, launches, handler = _build(init, now)
-    mark = machine_stopping(lane)  # the Machine-stop cell's own test: the child is under way
+    work_kind, launches, handler = _build(init, now)
+    mark = machine_stopping(work_kind)  # the Machine-stop cell's own test: the child is under way
 
     for line in sys.stdin:
         cmd = json.loads(line)
         now["t"] = float(cmd["now"])
         launches.ending = cmd["ending"]
-        lane.stopping = mark if cmd["stopping"] else (lambda: False)
+        work_kind.stopping = mark if cmd["stopping"] else (lambda: False)
         before_l, before_h = len(launches.rows), len(handler.lines)
-        result = lane.tick()
+        result = work_kind.tick()
         out = {"result": result, "launches": launches.rows[before_l:], "log": handler.lines[before_h:]}
         sys.stdout.write(REPLY + json.dumps(out) + "\n")
         sys.stdout.flush()

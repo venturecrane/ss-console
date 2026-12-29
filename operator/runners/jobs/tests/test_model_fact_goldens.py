@@ -168,10 +168,10 @@ def model_facts(tmp: Path) -> dict[str, Any]:
                 price[key] = None
         f["rate (input cents/M, output cents/M, own cache-read multiplier)"] = price
         verdicts: dict[str, Any] = {}
-        for lane, (validate, data, paths) in firms.items():
+        for work_kind, (validate, data, paths) in firms.items():
             for kp in paths:
                 problems = validate(_set(data, kp, mid))
-                verdicts[f"{lane}:{'.'.join(kp)}"] = problems
+                verdicts[f"{work_kind}:{'.'.join(kp)}"] = problems
         f["firm validators (every problem, when this id is set at the key of a clean fixture)"] = verdicts
         facts[mid] = f
     hard = {
@@ -244,18 +244,18 @@ def disagreements(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 }
             )
         verdicts = f["firm validators (every problem, when this id is set at the key of a clean fixture)"]
-        by_lane: dict[str, bool] = {}
+        by_work_kind: dict[str, bool] = {}
         for key, problems in verdicts.items():
-            lane = key.split(":")[0]
-            by_lane[lane] = by_lane.get(lane, True) and not problems
-        if len(set(by_lane.values())) > 1:
+            work_kind = key.split(":")[0]
+            by_work_kind[work_kind] = by_work_kind.get(work_kind, True) and not problems
+        if len(set(by_work_kind.values())) > 1:
             out.append(
                 {
                     "id": mid,
                     "kind": "firm validators disagree",
-                    "homes": sorted(by_lane),
+                    "homes": sorted(by_work_kind),
                     "detail": {
-                        "accepted_everywhere_in": sorted(k for k, v in by_lane.items() if v),
+                        "accepted_everywhere_in": sorted(k for k, v in by_work_kind.items() if v),
                         "refused_somewhere_in": {k: v for k, v in verdicts.items() if v},
                     },
                 }

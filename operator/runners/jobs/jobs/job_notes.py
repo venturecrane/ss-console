@@ -130,15 +130,15 @@ def _page_hand_finish(d: Any, job_id: str, kind: str, row: dict[str, Any], why: 
 def _page_stopped(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str, recorded: dict[str, Any]) -> None:
     from .proof import watch
 
-    lane = getattr(d, "LANE", "")
-    if recorded and _paged_already(lane, {**row, **{k: v for k, v in recorded.items() if v}}):
+    work_kind = getattr(d, "LANE", "")
+    if recorded and _paged_already(work_kind, {**row, **{k: v for k, v in recorded.items() if v}}):
         return
     state = str(row.get("state") or "?")
     attempt = row.get("attempt") or watch._attempt(d, job_id)
     key = f"{kind}:{job_id}:{attempt}:{state}"  # broker reply_binding.reply_key
     reason = str(row.get("reason") or why)[:REASON_MAX]
-    nxt = _drafting_next(d, job_id, row) if lane == "drafting" else ""
-    head, tail = f"{state} ({stop_class(row, lane)}): ", f"; {NOT_TOLD}"
+    nxt = _drafting_next(d, job_id, row) if work_kind == "drafting" else ""
+    head, tail = f"{state} ({stop_class(row, work_kind)}): ", f"; {NOT_TOLD}"
     if nxt:
         # The reason first, then what SMD does next, inside what the broker keeps
         # of an alert (ALERT_MAX); the full detail is in smd-needs.json.
@@ -262,10 +262,10 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
     from .proof import watch
 
     name = getattr(d, "LANE", "")
-    lane = LANES.get(name) or ((job_lanes.LANE_JOB_KIND.get(name, f"{name}_job"), "") if hand_finish else None)
-    if lane is None or watch.in_proof_run(d):
+    work_kind = LANES.get(name) or ((job_lanes.LANE_JOB_KIND.get(name, f"{name}_job"), "") if hand_finish else None)
+    if work_kind is None or watch.in_proof_run(d):
         return NOT_OWED
-    kind, status_verb = lane
+    kind, status_verb = work_kind
     try:
         if status_verb:
             row = watch._client(d)._request({"action": status_verb, "job_id": job_id}).get("job") or {}

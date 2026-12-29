@@ -186,8 +186,8 @@ def redo_row(wake: tuple[str, str]) -> bool:
     Raises when the broker cannot be read (:func:`owed` counts that owed)."""
     from shared.workspace_broker import request
 
-    job = request({"action": "medchron_job_status", "job_id": wake[1]}).get("job")
-    return isinstance(job, dict) and bool(job.get("redo_of") or job.get("reply_in_code") is True)
+    task = request({"action": "medchron_job_status", "job_id": wake[1]}).get("job")
+    return isinstance(task, dict) and bool(task.get("redo_of") or task.get("reply_in_code") is True)
 
 
 def plain_html(text: str) -> str:

@@ -67,7 +67,7 @@ def _lane(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[Li
     client = FakeClient()
     p = tmp_path / "runner.py"
     p.write_text(script)
-    lane = LitigationLane(
+    work_kind = LitigationLane(
         run_dir=run_dir,
         broker=LitigationBroker(client),
         runner_cmd=[sys.executable, str(p)],
@@ -80,7 +80,7 @@ def _lane(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[Li
         inputs_dir=str(make_inputs(tmp_path / "inputs") if inputs else tmp_path / "missing"),
         state_dir=str(tmp_path / "state"),
     )
-    return lane, client
+    return work_kind, client
 
 
 def _submit(lane: LitigationLane, client: FakeClient, **extra) -> str:
@@ -90,22 +90,24 @@ def _submit(lane: LitigationLane, client: FakeClient, **extra) -> str:
 
 
 def test_the_work_kind_runs_a_task_and_records_the_counts(tmp_path):
-    lane, client = _lane(tmp_path)
-    _submit(lane, client)
-    assert lane.tick() == "delivered"
+    work_kind, client = _lane(tmp_path)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
     f = client.records[-1][2]
     assert f["cents"] == 1234 and f["matters_total"] == 12 and f["matters_reread"] == 3 and f["flags_new"] == 2
     assert f["folder_id"] == "folder-7" and f["files"][0]["role"] == "workbook" and "reason" not in f
-    assert (lane.run_dir / "litigation-jobs" / JOB / "job.json").is_file()
-    assert not (lane.run_dir / "litigation-child.pid").exists() and (lane.run_dir / "litigation-tick").exists()
+    assert (work_kind.run_dir / "litigation-jobs" / JOB / "job.json").is_file()
+    assert (
+        not (work_kind.run_dir / "litigation-child.pid").exists() and (work_kind.run_dir / "litigation-tick").exists()
+    )
 
 
 def test_the_wake_is_the_interface_text_with_counts_only(tmp_path):
-    lane, client = _lane(tmp_path)
-    _submit(lane, client)
-    lane.tick()
-    task = lane._daemon_state(JOB)["wake"]["task"]
+    work_kind, client = _lane(tmp_path)
+    _submit(work_kind, client)
+    work_kind.tick()
+    task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert task.splitlines() == [
         f"Run the litigation-status skill's DELIVER mode for litigation job {JOB}.",
         load_line("litigation-status"),
@@ -121,37 +123,37 @@ def test_the_wake_is_the_interface_text_with_counts_only(tmp_path):
 
 
 def test_a_held_task_wakes_with_the_stage_never_the_reason(tmp_path):
-    lane, client = _lane(tmp_path, script=HELD)
-    _submit(lane, client)
-    assert lane.tick() == "held"
+    work_kind, client = _lane(tmp_path, script=HELD)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "held"
     assert client.records[-1][2]["reason"].startswith("parity_hold: ")
-    task = lane._daemon_state(JOB)["wake"]["task"]
+    task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert "Outcome: held." in task and "Reason: stopped at parity." in task and "Gamma" not in task
 
 
 def test_the_lane_waits_behind_a_live_demand_or_drafting_child(tmp_path):
-    lane, client = _lane(tmp_path)
-    _submit(lane, client)
+    work_kind, client = _lane(tmp_path)
+    _submit(work_kind, client)
     for name in ("demand-child.pid", "drafting-child.pid"):
-        (lane.run_dir / name).write_text(str(os.getpid()))  # a live process
-        assert lane.tick() == "waiting" and client.records == []
-        assert lane._daemon_state(JOB)["retry_after"] == 1_000_030.0
-        lane._write_state(JOB, retry_after=None)
-        (lane.run_dir / name).unlink()
-    (lane.run_dir / "demand-child.pid").write_text("999999999")  # stale: no such process
-    lane._write_state(JOB, retry_after=None)
-    assert lane.tick() == "delivered"
+        (work_kind.run_dir / name).write_text(str(os.getpid()))  # a live process
+        assert work_kind.tick() == "waiting" and client.records == []
+        assert work_kind._daemon_state(JOB)["retry_after"] == 1_000_030.0
+        work_kind._write_state(JOB, retry_after=None)
+        (work_kind.run_dir / name).unlink()
+    (work_kind.run_dir / "demand-child.pid").write_text("999999999")  # stale: no such process
+    work_kind._write_state(JOB, retry_after=None)
+    assert work_kind.tick() == "delivered"
 
 
 def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_task(tmp_path, monkeypatch):
-    lane, client = _lane(tmp_path)
+    work_kind, client = _lane(tmp_path)
     """The child runs until the beat thread has rewritten the heartbeat three
     times, however slowly the host schedules it: a fixed-length child made the
     count depend on the host's speed (failed once in CI with 3 of 4)."""
-    lane.heartbeat_seconds = 0.05
+    work_kind.heartbeat_seconds = 0.05
     go = tmp_path / "beats-seen"
     beats: list[str | None] = []
-    real = lane.heartbeat
+    real = work_kind.heartbeat
 
     def beat(running: str | None = None) -> None:
         beats.append(running)
@@ -159,18 +161,18 @@ def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_task(tmp_path, monkeyp
         if beats.count(JOB) >= 4:
             go.touch()
 
-    monkeypatch.setattr(lane, "heartbeat", beat)
-    _submit(lane, client, wait_for=str(go))
-    assert lane.tick() == "delivered"  # the child saw the beats; with none it exits 9 and the job fails
+    monkeypatch.setattr(work_kind, "heartbeat", beat)
+    _submit(work_kind, client, wait_for=str(go))
+    assert work_kind.tick() == "delivered"  # the child saw the beats; with none it exits 9 and the job fails
     assert beats.count(JOB) >= 4  # the tick's own beat plus the thread's during the child
 
 
 def test_unusable_inputs_defer_once_then_fail_config_missing(tmp_path):
-    lane, client = _lane(tmp_path, inputs=False)
-    _submit(lane, client)
-    assert lane.tick() == "deferred" and client.records == []
-    lane._write_state(JOB, retry_after=None)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, inputs=False)
+    _submit(work_kind, client)
+    assert work_kind.tick() == "deferred" and client.records == []
+    work_kind._write_state(JOB, retry_after=None)
+    assert work_kind.tick() == "failed"
     assert client.records[-1][1] == "failed" and client.records[-1][2]["reason"].startswith("config_missing: ")
 
 

@@ -86,12 +86,12 @@ def test_the_real_seats_are_present():
 @pytest.mark.parametrize("name", SEATS)
 def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     doc = seat(name)
-    lanes = capabilities.authored_lanes(doc)
+    work_kinds = capabilities.authored_lanes(doc)
     smokeball = capabilities.authors_connector(doc, "smokeball")
     work_kinds_plugin = load_plugin("hermes-smd-lanes")
     expected = set()
-    for lane in lanes:
-        expected |= set(work_kinds_plugin.WORK_KIND_TOOLS[lane])
+    for work_kind in work_kinds:
+        expected |= set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind])
     assert _registered("hermes-smd-lanes") == expected
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
@@ -153,10 +153,12 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     doc = capabilities.read(path)
     assert doc is not None
     work_kinds_plugin = load_plugin("hermes-smd-lanes")
-    lanes = capabilities.authored_lanes(doc)
-    assert lanes, "the derived seat authors at least one lane"
+    work_kinds = capabilities.authored_lanes(doc)
+    assert work_kinds, "the derived seat authors at least one lane"
     assert capabilities.authors_connector(doc, "smokeball") is False
-    expected = set().union(*(set(work_kinds_plugin.WORK_KIND_TOOLS[lane]) for lane in lanes))
+    expected = set().union(
+        *(set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind]) for work_kind in work_kinds)
+    )
     assert _registered("hermes-smd-lanes") == expected
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False

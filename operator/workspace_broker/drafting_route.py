@@ -117,12 +117,12 @@ def _smd_filed(db: Any, row: dict[str, Any]) -> bool:
     later email is a retry of an unfiled failure, and drafts afresh."""
     if str(row.get("reason") or "").startswith("stopped_by_smd"):
         return True
-    job_id = str(row["id"])
+    task_id = str(row["id"])
     conn = db._connect()
     try:
         for sql in _HAND_SQL:
             try:
-                if conn.execute(sql, (job_id,) if "json_extract" in sql else (f"%{job_id}%",)).fetchone():
+                if conn.execute(sql, (task_id,) if "json_extract" in sql else (f"%{task_id}%",)).fetchone():
                     return True
             except sqlite3.OperationalError:
                 continue  # a table not created on this seat yet records nothing
@@ -191,8 +191,8 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
     SMD's (``EXHIBITS_BY_SMD``); None otherwise."""
     if not isinstance(got, dict):
         return None
-    jobs = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
-    with_exhibits = [j for j in jobs if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
+    tasks = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
+    with_exhibits = [j for j in tasks if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
     if not with_exhibits:
         return None
     return RouteRefused(
@@ -211,8 +211,8 @@ def _workspace_takes(klass: str, taken: Callable[[str], bool]) -> bool:
 def _for_workspace(db: Any, delivered: list[dict[str, Any]], prior: dict[str, Any], got: dict[str, Any]) -> dict:
     """A set revision the workspace makes: the block as routed, with the filed exhibits beside the
     sets (``files``, by file id and role) when any delivery it names filed them."""
-    jobs = {str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""}
-    exhibits = revise_units.exhibit_files(db, delivered, jobs)
+    tasks = {str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""}
+    exhibits = revise_units.exhibit_files(db, delivered, tasks)
     return {**got, "files": exhibits} if exhibits else got
 
 
@@ -439,17 +439,19 @@ def _prior_holders(
     his change to it, silently, is not what was asked."""
     named = _named_priors(threaded)
     ids = {str(r["id"]) for r in delivered}
-    for job, names in named.items():
+    for task, names in named.items():
         mine = (
-            {_stem(f["name"]) for f in db.proven_files(job) or [] if f.get("role") == "draft"} if job in ids else set()
+            {_stem(f["name"]) for f in db.proven_files(task) or [] if f.get("role") == "draft"}
+            if task in ids
+            else set()
         )
         if not names <= mine:
             return RouteRefused(
                 f"a draft the delivery named as already on the matter ({sorted(names - mine)[0]}) is not a proven "
-                f"draft of job {job or '(none)'}, so it cannot be revised in place; nothing was queued",
+                f"draft of job {task or '(none)'}, so it cannot be revised in place; nothing was queued",
                 "prior_unidentified",
             )
-    return {job: names for job, names in named.items() if job not in {str(r["id"]) for r in threaded}}
+    return {task: names for task, names in named.items() if task not in {str(r["id"]) for r in threaded}}
 
 
 __all__ = ["EXHIBITS_BY_SMD", "FILED_BY_SMD", "SEVERAL_DRAFTS", "RouteRefused", "route"]

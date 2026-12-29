@@ -74,7 +74,7 @@ def _lane(tmp_path: Path, client: Any, script: str, child_env: dict | None = Non
     q.mkdir(parents=True, exist_ok=True)
     p = tmp_path / "runner.py"
     p.write_text(script)
-    lane = LitigationLane(
+    work_kind = LitigationLane(
         run_dir=run_dir,
         broker=LitigationBroker(client),
         runner_cmd=[sys.executable, str(p)],
@@ -88,8 +88,8 @@ def _lane(tmp_path: Path, client: Any, script: str, child_env: dict | None = Non
         state_dir=str(tmp_path / "state"),
     )
     if child_env:
-        lane.child_env = {**lane.child_env, **child_env}
-    return lane
+        work_kind.child_env = {**work_kind.child_env, **child_env}
+    return work_kind
 
 
 def _queue(lane: LitigationLane, job_id: str = JOB, **extra: Any) -> None:
@@ -105,9 +105,9 @@ def _claimed(lane: LitigationLane, **extra: Any) -> None:
 
 def test_a_list_under_the_allowance_runs(tmp_path):
     client = FakeClient(UNDER)
-    lane = _lane(tmp_path, client, DELIVERS)
-    _queue(lane)
-    assert lane.tick() == "delivered"
+    work_kind = _lane(tmp_path, client, DELIVERS)
+    _queue(work_kind)
+    assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
     # every list's row carries the count as it stood (workspace_broker/job_measures.py)
     assert client.measured[0]["limits"] == {"count_allowance": 40, "count_used": 39}
@@ -115,16 +115,16 @@ def test_a_list_under_the_allowance_runs(tmp_path):
 
 def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
     client = FakeClient(AT_CAP)
-    lane = _lane(tmp_path, client, NEVER)
-    _queue(lane)
-    assert lane.tick() == "held"
+    work_kind = _lane(tmp_path, client, NEVER)
+    _queue(work_kind)
+    assert work_kind.tick() == "held"
     assert [s for _j, s, _f in client.records] == ["running", "held"]
     held = client.records[-1][2]
     assert held["cents"] == 0 and held["stage"] == "allowance"
     assert held["reason"].startswith("list_allowance: 40 of the 40 status lists included in the cycle ending Nov 14")
     assert client.alerts == ["limit_held"]  # SMD is paged to quote it
-    assert not (lane.run_dir / "litigation-jobs" / JOB / "job.json").exists()  # the child was never staged
-    task = lane._daemon_state(JOB)["wake"]["task"]
+    assert not (work_kind.run_dir / "litigation-jobs" / JOB / "job.json").exists()  # the child was never staged
+    task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert "Outcome: held." in task and "Reason: stopped at allowance." in task
     assert "Hold class: smd_finishing." in task and "40" not in task.split("Outcome")[1]
 
@@ -134,9 +134,9 @@ def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_reco
     for them." A list queued under the seat's ``limits.mode: proceed`` runs past the cycle's included lists, and
     the count it ran past goes on its row (``job_measures.counted``), as every list's does; nobody is paged."""
     client = FakeClient(AT_CAP)
-    lane = _lane(tmp_path, client, DELIVERS)
-    _queue(lane, limits="proceed")
-    assert lane.tick() == "delivered"
+    work_kind = _lane(tmp_path, client, DELIVERS)
+    _queue(work_kind, limits="proceed")
+    assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
     counted = [(c["lane"], c["job_id"], c["limits"]) for c in client.measured if "count_allowance" in c["limits"]]
     assert counted == [("litigation", JOB, {"count_allowance": 40, "count_used": 40})]
@@ -145,50 +145,50 @@ def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_reco
 
 def test_an_unset_allowance_never_holds(tmp_path):
     client = FakeClient({"authored": False})
-    lane = _lane(tmp_path, client, DELIVERS)
-    _queue(lane)
-    assert lane.tick() == "delivered"
+    work_kind = _lane(tmp_path, client, DELIVERS)
+    _queue(work_kind)
+    assert work_kind.tick() == "delivered"
 
 
 def test_an_unreadable_allowance_holds(tmp_path):
     client = FakeClient({"authored": True, "readable": False, "problem": "litigation_list_allowance_per_cycle: x"})
-    lane = _lane(tmp_path, client, NEVER)
-    _queue(lane)
-    assert lane.tick() == "held"
+    work_kind = _lane(tmp_path, client, NEVER)
+    _queue(work_kind)
+    assert work_kind.tick() == "held"
     assert client.records[-1][2]["reason"].startswith("list_allowance: the authored list allowance")
 
 
 @pytest.mark.parametrize("report", ["deadlines", "reassign"])
 def test_a_deadlines_report_or_a_reassignment_is_not_a_status_list(tmp_path, report):
     client = FakeClient(AT_CAP)
-    lane = _lane(tmp_path, client, DELIVERS)
-    _claimed(lane)
-    assert lane._allowance_reason(JOB) is not None  # the same job as a status list holds
-    _claimed(lane, report=report)
-    assert lane._allowance_reason(JOB) is None
+    work_kind = _lane(tmp_path, client, DELIVERS)
+    _claimed(work_kind)
+    assert work_kind._allowance_reason(JOB) is not None  # the same job as a status list holds
+    _claimed(work_kind, report=report)
+    assert work_kind._allowance_reason(JOB) is None
 
 
 def test_a_list_smd_quoted_runs_past_the_allowance(tmp_path):
     client = FakeClient(AT_CAP, row={"over_allowance_ref": "vfy_01M5ABCDEFGHJKMNPQRSTVWXYZ"})
-    lane = _lane(tmp_path, client, DELIVERS)
-    _queue(lane)
-    assert lane.tick() == "delivered"
+    work_kind = _lane(tmp_path, client, DELIVERS)
+    _queue(work_kind)
+    assert work_kind.tick() == "delivered"
 
 
 def test_a_proof_runs_twin_is_never_held_by_the_allowance(tmp_path):
     client = FakeClient(AT_CAP)
-    lane = _lane(tmp_path, client, DELIVERS, child_env={"JOBS_PROOF_RUN": "1"})
-    _claimed(lane)
-    assert lane._allowance_reason(JOB) is None
-    lane.child_env = {k: v for k, v in lane.child_env.items() if k != "JOBS_PROOF_RUN"}
-    assert lane._allowance_reason(JOB) is not None  # the same job, not a proof run, holds
+    work_kind = _lane(tmp_path, client, DELIVERS, child_env={"JOBS_PROOF_RUN": "1"})
+    _claimed(work_kind)
+    assert work_kind._allowance_reason(JOB) is None
+    work_kind.child_env = {k: v for k, v in work_kind.child_env.items() if k != "JOBS_PROOF_RUN"}
+    assert work_kind._allowance_reason(JOB) is not None  # the same job, not a proof run, holds
 
 
 def test_a_broker_that_cannot_say_defers_and_records_nothing(tmp_path):
     client = FakeClient(None)
-    lane = _lane(tmp_path, client, NEVER)
-    _queue(lane)
-    assert lane.tick() == "deferred" and client.records == []
+    work_kind = _lane(tmp_path, client, NEVER)
+    _queue(work_kind)
+    assert work_kind.tick() == "deferred" and client.records == []
 
 
 # ---- end to end: the real broker ledger and verbs behind the lane ----------
@@ -285,13 +285,13 @@ def test_end_to_end_the_40th_list_runs_and_the_41st_holds(tmp_path, monkeypatch)
         ledger.record(jid, ending, {"reason": "gate_refused: x"})
         (ledger.queue_dir / f"{jid}.json").unlink()
     client = RootClient(verbs)
-    lane = _lane(tmp_path, client, DELIVERS)
+    work_kind = _lane(tmp_path, client, DELIVERS)
     fortieth = _submit(verbs, 40)
-    assert lane.tick() == "delivered"
+    assert work_kind.tick() == "delivered"
     assert ledger.read(fortieth)["state"] == "delivered"
     (tmp_path / "runner.py").write_text(NEVER)  # from here on, a child that runs fails the test
     forty_first = _submit(verbs, 41)
-    assert lane.tick() == "held"
+    assert work_kind.tick() == "held"
     row = ledger.read(forty_first)
     assert row["state"] == "held" and row["cents"] == 0 and row["reason"].startswith("list_allowance: 40 of the 40")
     assert client.alerts == ["limit_held"]
@@ -305,7 +305,7 @@ def test_end_to_end_a_quoted_list_runs_past_the_allowance(tmp_path, monkeypatch)
         ledger.record(jid, "running", {})
         ledger.record(jid, "delivered", {"cents": 100})
         (ledger.queue_dir / f"{jid}.json").unlink()
-    lane = _lane(tmp_path, RootClient(verbs), DELIVERS)
+    work_kind = _lane(tmp_path, RootClient(verbs), DELIVERS)
     env = {
         "trigger": "request",
         "requester": "admin@firm.example",
@@ -317,4 +317,4 @@ def test_end_to_end_a_quoted_list_runs_past_the_allowance(tmp_path, monkeypatch)
     out = verbs.handle(
         "litigation_job_submit", {"envelope": env, "over_allowance_ref": "vfy_01M5ABCDEFGHJKMNPQRSTVWXYZ"}, 0
     )
-    assert lane.tick() == "delivered" and ledger.read(out["job_id"])["state"] == "delivered"
+    assert work_kind.tick() == "delivered" and ledger.read(out["job_id"])["state"] == "delivered"

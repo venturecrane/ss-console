@@ -19,10 +19,10 @@ TODAY = dt.date(2026, 10, 7)
 @pytest.fixture(autouse=True)
 def _env(tmp_path: Path, pricing_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
-    lane_state = tmp_path / "volume" / "litigation" / "state"
+    work_kind_state = tmp_path / "volume" / "litigation" / "state"
     monkeypatch.setenv(manifest.DATA_ENV, str(tmp_path / "volume"))
     monkeypatch.delenv(manifest.STATE_ENV, raising=False)
-    assert manifest.state_dir() == lane_state
+    assert manifest.state_dir() == work_kind_state
 
 
 def _seat() -> LitSeat:

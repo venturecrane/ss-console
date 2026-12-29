@@ -125,7 +125,7 @@ def seat(tmp_path):
     client = _Client(broker)
     run_dir = tmp_path / "run"
     (run_dir / "drafting-queue").mkdir(parents=True)
-    lane = DraftingLane(
+    work_kind = DraftingLane(
         run_dir=run_dir,
         broker=DraftingBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), "-c", "raise SystemExit(9)"],
@@ -137,18 +137,18 @@ def seat(tmp_path):
         queue_dir=run_dir / "drafting-queue",
         inputs_dir=str(tmp_path / "no-inputs"),
     )
-    return broker, client, lane, db, queue
+    return broker, client, work_kind, db, queue
 
 
 def _ended(seat, how: str) -> str:
     """A drafting job submitted the way the gateway submits one, claimed, and
     ended ``how``: held, failed, or stopped by SMD (``jobs.stop``)."""
-    broker, _client, lane, _db, queue = seat
+    broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
         {"action": "drafting_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     jid = out["job_id"]
-    jd = lane.job_dir(jid)
+    jd = work_kind.job_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")  # the claim moves it into the job dir
 
@@ -225,9 +225,9 @@ def _notify(rows: list[dict] | None = None) -> dict:
 
 @pytest.mark.parametrize("how", ["failed", "stopped"])
 def test_an_ended_task_with_two_hand_filed_files_becomes_delivered(seat, how):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, how)
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), **_notify()))
     row = _row(broker, jid)
     assert row["state"] == "delivered" and row["folder_id"] == "folder-0101"
     assert row["reason"] is None  # the hold's or the stop's reason never reaches the DELIVER turn
@@ -238,9 +238,9 @@ def test_an_ended_task_with_two_hand_filed_files_becomes_delivered(seat, how):
     ]
     proven = broker.drafting.ledger.proven_files(jid)
     assert [p["file_id"] for p in proven] == ["file-set-one", "file-set-two"]
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st["state"] == "delivered" and st["delivered_by"] == "smd"
-    assert _wakes(lane) == [jid]  # the delivered reply is queued once
+    assert _wakes(work_kind) == [jid]  # the delivered reply is queued once
     task = st["wake"]["task"]
     assert task.startswith(f"Run the document-drafter skill's DELIVER mode for drafting job {jid}.")
     assert "Outcome: delivered." in task and "Folder id: folder-0101." in task
@@ -259,74 +259,74 @@ def _audits(db: str, kind: str) -> int:
 def test_a_held_task_is_refused_until_withdrawn_and_no_failed_row_is_written(seat):
     """FALSIFIER for item 2: walking held -> failed wrote DRAFTING_TASK_FAILED,
     which the firm's portal reads as "Could not finish drafting a document"."""
-    broker, _client, lane, db, _q = seat
+    broker, _client, work_kind, db, _q = seat
     jid = _ended(seat, "held")
     before = _audits(db, "DRAFTING_TASK_FAILED")
     with pytest.raises(dbs.Refused, match="is held. Withdraw it first"):
-        dbs.plan(lane, jid, _rec(), quiet=False)
+        dbs.plan(work_kind, jid, _rec(), quiet=False)
     assert _row(broker, jid)["state"] == "held" and _audits(db, "DRAFTING_TASK_FAILED") == before
 
 
 def test_the_proof_is_written_before_the_row_is_delivered(seat):
     """FALSIFIER for item 1: with the record first, a proof that times out left
     a delivered row the revise routing refuses (prior_unidentified)."""
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     client.fail_once.add("delivery_proof_record")
     with pytest.raises(BrokerError):
-        dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))
-    assert _row(broker, jid)["state"] == "failed" and _wakes(lane) == []
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))  # a re-run finishes it
+        dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), **_notify()))
+    assert _row(broker, jid)["state"] == "failed" and _wakes(work_kind) == []
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), **_notify()))  # a re-run finishes it
     assert _row(broker, jid)["state"] == "delivered" and broker.drafting.ledger.proven_files(jid)
-    assert _wakes(lane) == [jid]
+    assert _wakes(work_kind) == [jid]
 
 
 def test_a_run_cut_short_after_the_row_moved_is_finished_by_a_re_run(seat, monkeypatch):
     """FALSIFIER for item 1: a row delivered whose daemon state never landed
     was refused, leaving no wake and no terminal state."""
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
-    real = lane._write_state
+    real = work_kind._write_state
 
     def lost(job_id, **fields):
         raise OSError("disk full")
 
-    monkeypatch.setattr(lane, "_write_state", lost)
+    monkeypatch.setattr(work_kind, "_write_state", lost)
     with pytest.raises(OSError):
-        dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))
-    monkeypatch.setattr(lane, "_write_state", real)
-    assert _row(broker, jid)["state"] == "delivered" and lane._daemon_state(jid)["state"] == "stopped_by_smd"
-    p = dbs.plan(lane, jid, _rec(), **_notify())
+        dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), **_notify()))
+    monkeypatch.setattr(work_kind, "_write_state", real)
+    assert _row(broker, jid)["state"] == "delivered" and work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
+    p = dbs.plan(work_kind, jid, _rec(), **_notify())
     assert p["records"] == []  # the ledger is not moved again
-    dbs.apply(lane, p)
-    assert lane._daemon_state(jid)["state"] == "delivered" and _wakes(lane) == [jid]
+    dbs.apply(work_kind, p)
+    assert work_kind._daemon_state(jid)["state"] == "delivered" and _wakes(work_kind) == [jid]
     other = _rec()
     other["folder_id"] = "folder-elsewhere"
     with pytest.raises(dbs.Refused, match="only a failed or withdrawn job"):
-        dbs.plan(lane, jid, other, quiet=False)  # and never a delivered row with other files
+        dbs.plan(work_kind, jid, other, quiet=False)  # and never a delivered row with other files
 
 
 def test_another_live_task_for_the_same_request_is_refused_before_any_write(seat):
     """FALSIFIER for item 3: the ledger's unique (request_ref, class) index
     refused the failed -> running move after the proof had landed."""
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat, "stopped")
     again = broker.handle(
         {"action": "drafting_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert again["accepted"]
     with pytest.raises(dbs.Refused, match=f"job {again['job_id']} is live for the same request email"):
-        dbs.plan(lane, jid, _rec(), quiet=False)
+        dbs.plan(work_kind, jid, _rec(), quiet=False)
     assert _row(broker, jid)["state"] == "failed" and _audits(db, "DELIVERY_PROVEN") == 0
 
 
 def test_a_write_that_fails_part_way_exits_3_not_a_traceback(seat, monkeypatch, capsys, tmp_path):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
@@ -381,52 +381,52 @@ def test_the_chronology_keeps_its_own_order(seat):
 
 
 def test_quiet_queues_no_reply(seat):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), quiet=True))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), quiet=True))
     assert _row(broker, jid)["state"] == "delivered"
-    assert _wakes(lane) == []
-    st = lane._daemon_state(jid)
+    assert _wakes(work_kind) == []
+    st = work_kind._daemon_state(jid)
     assert st["state"] == "delivered" and st["wake"]["pending"] is False and st["wake"]["quiet"]
 
 
 def test_a_second_run_is_refused_and_writes_nothing_twice(seat):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat, "stopped")
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), **_notify()))
     before = len(client.requests)
     with pytest.raises(dbs.Refused, match="only a failed or withdrawn job"):
-        dbs.plan(lane, jid, _rec(), quiet=False)
+        dbs.plan(work_kind, jid, _rec(), quiet=False)
     assert all(r["action"] == "drafting_job_status" for r in client.requests[before:])
 
     conn = sqlite3.connect(db)
     proofs = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action_type='DELIVERY_PROVEN'").fetchone()[0]
     conn.close()
-    assert proofs == 1 and _wakes(lane) == [jid]
+    assert proofs == 1 and _wakes(work_kind) == [jid]
 
 
 def test_a_running_task_is_refused(seat):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "running")
     with pytest.raises(dbs.Refused, match="is running"):
-        dbs.plan(lane, jid, _rec(), quiet=False)
+        dbs.plan(work_kind, jid, _rec(), quiet=False)
     assert _row(broker, jid)["state"] == "running"
 
 
 def test_a_queued_task_is_refused(seat):
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
-    (lane.queue / f"{jid}.json").write_text("{}")
+    (work_kind.queue / f"{jid}.json").write_text("{}")
     with pytest.raises(dbs.Refused, match="still queued"):
-        dbs.plan(lane, jid, _rec(), quiet=False)
+        dbs.plan(work_kind, jid, _rec(), quiet=False)
 
 
 def test_a_delivered_reply_already_claimed_is_refused(seat):
-    _broker, client, lane, _db, _q = seat
+    _broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
     client.replies = [{"key": f"drafting_job:{jid}:2:delivered"}]
     with pytest.raises(dbs.Refused, match="second send"):
-        dbs.plan(lane, jid, _rec(), quiet=False)
+        dbs.plan(work_kind, jid, _rec(), quiet=False)
 
 
 @pytest.mark.parametrize(
@@ -445,12 +445,12 @@ def test_a_delivered_reply_already_claimed_is_refused(seat):
     ],
 )
 def test_an_incomplete_file_triple_is_refused(seat, change, match):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     rec = _rec()
     change(rec)
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(lane, jid, rec, quiet=False)
+        dbs.plan(work_kind, jid, rec, quiet=False)
     assert _row(broker, jid)["state"] == "failed"
 
 
@@ -462,7 +462,7 @@ def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_
     (30), so the reply was refused as too many sets, and the broker's own exhibit rule
     (``drafting_route._exhibits_by_smd``, role "exhibit") never saw them.
     FALSIFIER: drop "exhibit" from ``ROLES`` and this record is refused."""
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     rec = _rec()
     rec["files"] += [
@@ -470,7 +470,7 @@ def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_
          "role": "exhibit"}
         for i in range(1, 27)
     ]  # fmt: skip
-    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, rec, quiet=True))
     stored = json.loads(_row(broker, jid)["delivery_json"])["files"]
     assert [f["role"] for f in stored] == ["draft", "draft"] + ["exhibit"] * 26
     change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
@@ -479,7 +479,7 @@ def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_
 
 def test_an_exhibit_index_filed_as_its_own_document_is_accepted(seat):
     """The old lane's name for a filed exhibit index (``exhibit_change``): accepted, never a set."""
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     rec = _rec()
     rec["files"].append(
@@ -491,7 +491,7 @@ def test_an_exhibit_index_filed_as_its_own_document_is_accepted(seat):
             "role": "exhibit_index",
         }
     )
-    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, rec, quiet=True))
     change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
     rev = broker.drafting._route(change, "", GATEWAY_PID)
     assert [u["file_id"] for u in rev["units"]] == ["file-set-one", "file-set-two"]
@@ -502,13 +502,13 @@ def test_after_it_a_two_draft_hand_delivery_is_revised_in_every_document(seat):
     request in its thread revises BOTH filed documents by id (``revise.units``,
     revise/set_run.py), never the first only and never a fresh draft.
     FALSIFIER: keep the one-draft guard for responses and this queues a draft."""
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
     # Before it: held for SMD's hand, never a fresh draft of the whole file (2026-11-24).
     assert broker.drafting._route(change, "", GATEWAY_PID).code == "prior_filed_by_smd"
 
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), quiet=True))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), quiet=True))
 
     rev = broker.drafting._route(change, "", GATEWAY_PID)
     assert [u["file_id"] for u in rev["units"]] == ["file-set-one", "file-set-two"]
@@ -523,23 +523,23 @@ def test_after_it_a_two_draft_hand_delivery_is_revised_in_every_document(seat):
 
 
 def test_dry_run_prints_the_digest_and_the_live_run_must_repeat_it(seat, monkeypatch, capsys, tmp_path):
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: work_kind)
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     plan = json.loads(out[: out.rindex("}") + 1])
     assert plan["dry_run"] is True and plan["records"][-1][0] == "delivered"
-    assert _row(broker, jid)["state"] == "failed" and _wakes(lane) == []
+    assert _row(broker, jid)["state"] == "failed" and _wakes(work_kind) == []
     assert dbs.main([jid, str(rec), "--by", "pat"]) == 2  # no digest
     assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", "0" * 16]) == 2  # the wrong one
     assert _row(broker, jid)["state"] == "failed"
     assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", plan["digest"]]) == 0
     # Recorded, and by default nobody is emailed (2026-11-24).
-    assert _row(broker, jid)["state"] == "delivered" and _wakes(lane) == []
+    assert _row(broker, jid)["state"] == "delivered" and _wakes(work_kind) == []
     assert "REFUSED" in capsys.readouterr().err
 
 
@@ -553,61 +553,61 @@ def _task(lane, jid) -> str:
 def test_the_default_records_the_delivery_with_no_wake(seat):
     """FALSIFIER: the default armed the DELIVER wake, and at 6:02 PM the Operator
     told an attorney his responses were filed; they were filed at 8:40 PM."""
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
-    p = dbs.plan(lane, jid, _rec())
+    p = dbs.plan(work_kind, jid, _rec())
     assert p["email"].startswith("no email will be sent")
-    dbs.apply(lane, p)
-    assert _row(broker, jid)["state"] == "delivered" and _wakes(lane) == []
-    wake = lane._daemon_state(jid)["wake"]
+    dbs.apply(work_kind, p)
+    assert _row(broker, jid)["state"] == "delivered" and _wakes(work_kind) == []
+    wake = work_kind._daemon_state(jid)["wake"]
     assert wake["pending"] is False and wake["quiet"] == dbs.QUIET
 
 
 def test_a_planned_tasks_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):
     """The work runner's planned discovery set carries who its sets cover in the record (records_contract.order
     ``reply_lines``); the reply says them from the row. FALSIFIER: record any line, and free words reach the firm."""
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     lines = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
              "Not covered: BETA EXAMPLE LLC, because the court file shows a dismissal for them."]  # fmt: skip
     with pytest.raises(dbs.Refused, match="coverage"):
-        dbs.plan(lane, jid, {**_rec(), "coverage": [lines[0], "Call us about Beta."]})
-    p = dbs.plan(lane, jid, {**_rec(), "coverage": lines})
-    dbs.apply(lane, p)
+        dbs.plan(work_kind, jid, {**_rec(), "coverage": [lines[0], "Call us about Beta."]})
+    p = dbs.plan(work_kind, jid, {**_rec(), "coverage": lines})
+    dbs.apply(work_kind, p)
     assert json.loads(_row(broker, jid)["delivery_json"])["coverage"] == lines
 
 
 def test_a_record_with_no_reply_lines_records_none(seat):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
-    dbs.apply(lane, dbs.plan(lane, jid, _rec()))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec()))
     assert "coverage" not in json.loads(_row(broker, jid)["delivery_json"])
 
 
 def test_quiet_is_still_accepted_and_still_no_wake(seat, monkeypatch, capsys, tmp_path):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     assert dbs.main([jid, str(rec), "--by", "pat", "--quiet", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "EMAIL: no email will be sent" in out
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
     assert dbs.main([jid, str(rec), "--by", "pat", "--quiet", "--confirm", digest]) == 0
-    assert _row(broker, jid)["state"] == "delivered" and _wakes(lane) == []
+    assert _row(broker, jid)["state"] == "delivered" and _wakes(work_kind) == []
 
 
 def test_todays_case_no_notify_and_files_not_yet_filed_arms_no_wake(seat):
     """The replay: recorded before the hand draft reached the matter, without
     --notify. The matter is never read, and nothing wakes."""
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     empty = _MatterSeat([])
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), seat_factory=lambda: empty, now=NOW))
-    assert empty.read == [] and _wakes(lane) == []
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), seat_factory=lambda: empty, now=NOW))
+    assert empty.read == [] and _wakes(work_kind) == []
 
 
 @pytest.mark.parametrize(
@@ -621,30 +621,30 @@ def test_todays_case_no_notify_and_files_not_yet_filed_arms_no_wake(seat):
     ],
 )
 def test_notify_refuses_a_missing_or_old_file_and_writes_nothing(seat, rows, match):
-    broker, client, lane, db, _q = seat
+    broker, client, work_kind, db, _q = seat
     jid = _ended(seat, "stopped")
     before = len(client.requests)
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(lane, jid, _rec(), **_notify(rows()))
-    assert _row(broker, jid)["state"] == "failed" and _wakes(lane) == []
+        dbs.plan(work_kind, jid, _rec(), **_notify(rows()))
+    assert _row(broker, jid)["state"] == "failed" and _wakes(work_kind) == []
     assert _audits(db, "DELIVERY_PROVEN") == 0
     assert all(r["action"] in ("drafting_job_status", "delivery_reply_status") for r in client.requests[before:])
 
 
 def test_notify_takes_an_old_file_only_with_a_recent_filed_at(seat):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     old = {**_rec(), "filed_at": "2026-03-04T03:00:00Z"}  # 21 hours before NOW
-    dbs.apply(lane, dbs.plan(lane, jid, old, **_notify(_filed(YESTERDAY))))
-    assert _wakes(lane) == [jid]
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, old, **_notify(_filed(YESTERDAY))))
+    assert _wakes(work_kind) == [jid]
 
 
 def test_notify_refuses_an_old_file_whose_filed_at_is_older_than_a_day(seat):
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     with pytest.raises(dbs.Refused, match="no filed_at within the last 24 hours"):
-        dbs.plan(lane, jid, {**_rec(), "filed_at": "2026-03-03T23:00:00Z"}, **_notify(_filed(YESTERDAY)))
-    assert _wakes(lane) == []
+        dbs.plan(work_kind, jid, {**_rec(), "filed_at": "2026-03-03T23:00:00Z"}, **_notify(_filed(YESTERDAY)))
+    assert _wakes(work_kind) == []
 
 
 @pytest.mark.parametrize("hermes", [None, "Not/AZone"])
@@ -653,7 +653,7 @@ def test_with_no_timezone_in_the_env_the_authored_zone_dates_today(seat, monkeyp
     HERMES_TIMEZONE nor TZ (templates/entrypoint.sh), so "filed today" never
     passed on a seat. The live customer.yaml's business_hours.timezone answers;
     an invalid HERMES_TIMEZONE falls through to it."""
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     monkeypatch.delenv("TZ", raising=False)
     if hermes is None:
@@ -666,39 +666,39 @@ def test_with_no_timezone_in_the_env_the_authored_zone_dates_today(seat, monkeyp
     # 2026-03-05T05:30Z is 10:30 PM on the 4th in Phoenix: the file's day, though UTC has turned over.
     late = datetime(2026, 3, 5, 5, 30, tzinfo=timezone.utc)
     seat_rows = _MatterSeat(_filed())
-    p = dbs.plan(lane, jid, _rec(), notify=True, seat_factory=lambda: seat_rows, now=late)
+    p = dbs.plan(work_kind, jid, _rec(), notify=True, seat_factory=lambda: seat_rows, now=late)
     assert p["email"].startswith("the Operator WILL email the attorney")
     cfg.write_text("business_hours: {}\n")  # nothing authored: no zone, so no "today"
     with pytest.raises(dbs.Refused, match="not today in the seat's timezone"):
-        dbs.plan(lane, jid, _rec(), notify=True, seat_factory=lambda: seat_rows, now=late)
+        dbs.plan(work_kind, jid, _rec(), notify=True, seat_factory=lambda: seat_rows, now=late)
 
 
 def test_notify_with_no_smokeball_read_is_refused_never_faked(seat):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
 
     def unavailable():
         raise KeyError("SMOKEBALL_CLIENT_ID")
 
     with pytest.raises(dbs.Refused, match="none is available here"):
-        dbs.plan(lane, jid, _rec(), notify=True, seat_factory=unavailable, now=NOW)
-    assert _row(broker, jid)["state"] == "failed" and _wakes(lane) == []
+        dbs.plan(work_kind, jid, _rec(), notify=True, seat_factory=unavailable, now=NOW)
+    assert _row(broker, jid)["state"] == "failed" and _wakes(work_kind) == []
 
 
 def test_notify_with_a_valid_record_arms_the_wake_and_names_the_email(seat):
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     kw = _notify()
-    p = dbs.plan(lane, jid, _rec(), **kw)
+    p = dbs.plan(work_kind, jid, _rec(), **kw)
     assert p["email"].startswith("the Operator WILL email the attorney: ")
     assert [c["file_id"] for c in p["checked"]] == ["file-set-one", "file-set-two"]
     assert kw["seat_factory"]().read == [MATTER]  # read by id on the job's own matter
-    dbs.apply(lane, p)
-    assert _wakes(lane) == [jid] and lane._daemon_state(jid)["wake"]["pending"] is True
+    dbs.apply(work_kind, p)
+    assert _wakes(work_kind) == [jid] and work_kind._daemon_state(jid)["wake"]["pending"] is True
 
 
 def test_the_dry_run_names_the_subject_the_operator_will_send(seat, tmp_path, monkeypatch):
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     db = tmp_path / "requests.db"
     conn = sqlite3.connect(db)
@@ -710,34 +710,34 @@ def test_the_dry_run_names_the_subject_the_operator_will_send(seat, tmp_path, mo
     conn.commit()
     conn.close()
     monkeypatch.setenv("SMD_REQUEST_INDEX_DB_PATH", str(db))
-    p = dbs.plan(lane, jid, _rec(), **_notify())
+    p = dbs.plan(work_kind, jid, _rec(), **_notify())
     assert p["email"] == "the Operator WILL email the attorney: Re: Discovery responses"
 
 
 def test_a_hand_delivery_wake_never_licenses_a_firm_rules_claim(seat):
     """FALSIFIER: the delivery reply said the responses were "checked against
     all of your firm rules"; no check ran on a hand-filed draft."""
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), **_notify()))
-    task = _task(lane, jid)
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), **_notify()))
+    task = _task(work_kind, jid)
     assert "Delivered by: SMD, by hand." in task and "Firm rules check: not run." in task
     assert "checked against all of your firm rules" not in task.lower()
 
 
 def test_the_wake_says_a_rules_check_ran_only_when_the_record_says_so(seat):
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
     with pytest.raises(dbs.Refused, match="firm_rules_checked must be true or false"):
-        dbs.plan(lane, jid, {**_rec(), "firm_rules_checked": "yes"})
-    dbs.apply(lane, dbs.plan(lane, jid, {**_rec(), "firm_rules_checked": True}))
-    assert "Firm rules check: run." in _task(lane, jid)
+        dbs.plan(work_kind, jid, {**_rec(), "firm_rules_checked": "yes"})
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, {**_rec(), "firm_rules_checked": True}))
+    assert "Firm rules check: run." in _task(work_kind, jid)
 
 
 def test_a_work_kind_delivery_wake_carries_no_hand_lines(seat):
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
-    task = lane._compose_wake(jid, "delivered", {"cents": 1, "folder_id": "f", "files": []})
+    task = work_kind._compose_wake(jid, "delivered", {"cents": 1, "folder_id": "f", "files": []})
     assert "Delivered by" not in task and "Firm rules check" not in task
 
 
@@ -746,7 +746,7 @@ def test_a_court_form_alone_is_recorded_as_the_tasks_document_under_its_own_role
     note, and no Word draft. The record takes the form as the job's document, under its own role, so a change
     request never hands it to the Word lane as a set. FALSIFIER: drop "form" from ROLES or DOCUMENT_ROLES and
     this record is refused."""
-    broker, _client, lane, _db, _queue = seat
+    broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     rec = _rec()
     rec["files"] = [
@@ -757,7 +757,7 @@ def test_a_court_form_alone_is_recorded_as_the_tasks_document_under_its_own_role
     ]  # fmt: skip
     notes_only = {**rec, "files": [rec["files"][1]]}
     with pytest.raises(dbs.Refused, match="at least one filed draft"):
-        dbs.plan(lane, jid, notes_only, quiet=False)
-    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+        dbs.plan(work_kind, jid, notes_only, quiet=False)
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, rec, quiet=True))
     stored = json.loads(_row(broker, jid)["delivery_json"])["files"]
     assert [f["role"] for f in stored] == ["form", "attorney_notes"]

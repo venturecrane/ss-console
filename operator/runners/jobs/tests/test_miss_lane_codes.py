@@ -54,10 +54,11 @@ def _work_kind_codes() -> dict[str, set[str]]:
 def test_no_work_kinds_ordinary_ending_is_a_new_cause(reg):
     codes = _work_kind_codes()
     missing = {
-        lane: sorted(c for c in codes.get(lane, ()) if not reg.known(lane, c)) for lane in (*LANES, ms.ANY_WORK_KIND)
+        work_kind: sorted(c for c in codes.get(work_kind, ()) if not reg.known(work_kind, c))
+        for work_kind in (*LANES, ms.ANY_WORK_KIND)
     }
-    assert {lane: c for lane, c in missing.items() if c} == {}
-    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_WORK_KIND])
+    assert {work_kind: c for work_kind, c in missing.items() if c} == {}
+    assert all(reg.known(work_kind, c) for work_kind in LANES for c in codes[ms.ANY_WORK_KIND])
 
 
 def test_the_reason_code_rule_is_the_work_kinds_own():

@@ -36,7 +36,7 @@ def _file(cell: str) -> str:
 
 def test_every_cell_is_captured_or_declared_not_applicable():
     """MUTATION: drop a cell from the matrix without a reason and this fails."""
-    every = {f"{lane}/{ending}" for lane in LANES for ending in ENDINGS}
+    every = {f"{work_kind}/{ending}" for work_kind in LANES for ending in ENDINGS}
     assert set(CELLS) | set(NOT_APPLICABLE) == every
     assert not set(CELLS) & set(NOT_APPLICABLE)
     assert all(len(why) > 20 for why in NOT_APPLICABLE.values())

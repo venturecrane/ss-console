@@ -238,7 +238,7 @@ def test_a_network_failure_past_the_retries_is_terminal_and_says_it_was_retried(
         assert d.tick() == "requeued"
         d._now["t"] += requeue.REQUEUE_DELAY_S + 1  # type: ignore[attr-defined]
     assert d.tick() == "failed"
-    job, state, fields = broker.records[-1]
+    task, state, fields = broker.records[-1]
     assert state == "failed" and fields["reason"].startswith(
         f"retried after network error at update_review {requeue.MAX_REQUEUES} time(s), failed again"
     )
@@ -310,7 +310,7 @@ def test_a_read_back_still_short_after_the_retries_parks_the_hold(tmp_path) -> N
         assert d.tick() == "requeued"
         d._now["t"] += requeue.UPLOAD_DELAY_S + 1  # type: ignore[attr-defined]
     assert d.tick() == "held"
-    job, state, fields = broker.records[-1]
+    task, state, fields = broker.records[-1]
     assert (
         state == "held"
         and fields["reason"].startswith("upload: the folder read back short")

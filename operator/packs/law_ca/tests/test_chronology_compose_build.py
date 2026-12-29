@@ -36,9 +36,9 @@ def test_the_compose_run_is_never_given_a_row_and_its_reply_cannot_change_one(tm
     honest.mkdir()
     ctx = cs.Ctx(honest)
     assert cs.run(ctx)[0] == "file"
-    job = json.loads(ctx.given["compose"]["job.json"])
-    assert not {"content", "visits", "medical_summary", "exhibit_list"} & set(job), "no row is sent to be typed"
-    assert job["write"] == ["title", "records", "diagnostic_note"]
+    task = json.loads(ctx.given["compose"]["job.json"])
+    assert not {"content", "visits", "medical_summary", "exhibit_list"} & set(task), "no row is sent to be typed"
+    assert task["write"] == ["title", "records", "diagnostic_note"]
 
     real = cs.narrative_answer
 
@@ -71,8 +71,8 @@ def test_an_update_writes_only_what_its_new_records_change(tmp_path: Path) -> No
     (tmp_path / "delivered" / cs.CHRONOLOGY).write_bytes(delivered)
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), outcome
-    job = json.loads(ctx.given["compose"]["job.json"])
-    assert job["write"] == ["records"] and job["delivered"]["records"] == ["Earlier records."]
+    task = json.loads(ctx.given["compose"]["job.json"])
+    assert task["write"] == ["records"] and task["delivered"]["records"] == ["Earlier records."]
     assert "delivered.docx" not in ctx.given["compose"], "the delivered document is not sent to be retyped"
     filed = cs.filed(ctx, cs.CHRONOLOGY)
     assert _region(filed, "") == _region(delivered, ""), "the title, byte for byte"

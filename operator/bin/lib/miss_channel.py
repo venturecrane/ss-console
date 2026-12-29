@@ -211,16 +211,16 @@ class Run:
         """Replay the report's cases once its fix is in a seat's release."""
         if not rep.fixed_in or rep.replay == "none":
             return
-        lane = rep.sig["lane"]
+        work_kind = rep.sig["lane"]
         for seat in rep.seats:
             s = seats.get(seat)
             if s is None or ms.contains(self.git, rep.fixed_in, s.release) is not True:
                 continue
-            for job in rep.jobs:
-                key = f"{job}@{rep.fixed_in}"
+            for task in rep.jobs:
+                key = f"{task}@{rep.fixed_in}"
                 if key not in self.state.asked:
                     self.state.asked.add(key)
-                    self.queue.append({"op": "replay", "seat": seat, "lane": lane, "job": job})
+                    self.queue.append({"op": "replay", "seat": seat, "lane": work_kind, "job": task})
 
     def closable(self, rep: mf.Report, seats: dict[str, Seat]) -> bool:
         fix = rep.fixed_in
@@ -247,12 +247,12 @@ class Run:
 def fold_results(reports: dict[str, mf.Report], results: list[dict[str, Any]]) -> None:
     """Each replay the workspace ran, onto every report that carries its job."""
     for r in results:
-        job, code, rel = str(r.get("job") or ""), r.get("exit"), str(r.get("release") or "unknown")
-        if not job or not isinstance(code, int) or not mf.LINE["release"].match(rel):
+        task, code, rel = str(r.get("job") or ""), r.get("exit"), str(r.get("release") or "unknown")
+        if not task or not isinstance(code, int) or not mf.LINE["release"].match(rel):
             continue
         for rep in reports.values():
-            if job in rep.jobs:
-                rep.replayed[job] = f"{code}@{rel}"
+            if task in rep.jobs:
+                rep.replayed[task] = f"{code}@{rel}"
 
 
 def run_once(
