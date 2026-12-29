@@ -83,9 +83,10 @@ Rules:
   line, on a line of its own, write the place in the list, counted from 1, of each
   that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
   those are recorded, so write it afresh each time the work comes back.
-- A reply that says in any words that something will be done in later documents
-  is WRONG. The sentence about a rule that is kept is added when the reply is
-  sent, so its absence is no finding.
+- A reply that says a lasting instruction of theirs was set up or noted, or will
+  be followed in later documents, is WRONG. Answering a question about a future
+  draft, saying a supplement follows, confirming a scheduled task and saying
+  what this document does are not.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note

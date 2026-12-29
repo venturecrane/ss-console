@@ -104,7 +104,17 @@ def test_a_rule_kept_as_it_was_said_is_read_and_no_code_selects_it_for_a_kind(sp
 @pytest.mark.parametrize(
     ("said", "kept"),
     [("salvage  claims\n", "salvage claims"), ("some_kind", "some kind"), ("w" * 80, "w" * 80)]
-    + [(bad, "") for bad in ("w" * 81, " ", "_", None, 7, ["salvage claims"])],
+    + [(bad, "") for bad in ("w" * 81, " ", "_", None, 7, ["salvage claims"])]
+    + [(bad, "") for bad in ("?!", "\u200b", "a\x00b", "\u202eclaims", "claims \ud83d")],
 )
 def test_the_words_for_which_documents_are_kept_on_one_line(said, kept):
     assert wording_rules_store.scope_words(said) == kept
+
+
+@pytest.mark.parametrize("scope", ["", " ", 7, ["claims"], "a\x00b", "w" * 500])
+def test_a_bad_scope_never_stops_every_other_rule(spec_dir, scope):
+    """FALSIFIER: one malformed scope made the whole store unusable, and every job on the seat stopped."""
+    said = {**_rule("s1", [wording_rules_store.AS_SAID], "Said words."), "scope": scope}
+    _store(spec_dir, [said, *KNOWN_RULES])
+    store = wording_rules_store.read(spec_dir)
+    assert store.status == wording_rules_store.OK and len(store.rules) == 1 + len(KNOWN_RULES)

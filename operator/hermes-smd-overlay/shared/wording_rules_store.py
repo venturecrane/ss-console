@@ -218,8 +218,8 @@ def _rule_problems(rule: Any) -> list[str]:
 def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     """The keys recorded since the first schema, each optional: ``set_types``
     (known set types), ``replaces`` and ``aliases`` (rule ids), ``stated_on``
-    (the date the firm reads), ``scope`` (the words for which documents). A reader
-    older than these ignores them."""
+    (the date the firm reads). A reader older than these ignores them. A
+    ``scope`` is never looked at here: one bad one must not stop every job."""
     set_types = rule.get("set_types")
     if set_types is not None and (
         not _strings(set_types) or not set_types or any(t not in SET_TYPES for t in set_types)
@@ -228,10 +228,9 @@ def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     for key in ("replaces", "aliases"):
         if rule.get(key) is not None and not _strings(rule[key]):
             return [f"rule {rid} has a malformed {key} list"]
-    for key in ("stated_on", "scope"):
-        said = rule.get(key)
-        if said is not None and (not isinstance(said, str) or not said.strip()):
-            return [f"rule {rid} has a malformed {key}"]
+    stated_on = rule.get("stated_on")
+    if stated_on is not None and (not isinstance(stated_on, str) or not stated_on.strip()):
+        return [f"rule {rid} has a malformed stated_on"]
     return []
 
 
@@ -339,9 +338,11 @@ def kind_words(kind: str) -> tuple[str, str]:
 
 def scope_words(said: Any) -> str:
     """``said`` as a scope is kept: on one line, a name's underscores as spaces;
-    ``""`` when it is no text, says nothing or is longer than :data:`SCOPE_MAX`."""
+    ``""`` when it is no text, has no letter or digit, has a character that does not
+    print or is longer than :data:`SCOPE_MAX`."""
     words = " ".join(said.replace("_", " ").split()) if isinstance(said, str) else ""
-    return words if len(words) <= SCOPE_MAX else ""
+    says = words.isprintable() and any(c.isalnum() for c in words)
+    return words if says and len(words) <= SCOPE_MAX else ""
 
 
 def in_order(kinds: Any) -> list[str]:

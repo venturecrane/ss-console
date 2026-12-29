@@ -251,7 +251,7 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
 def _mark(entry: Any) -> str:
     """One mark for one sentence, however its pieces are cut; never its words, which outlive the request here."""
     words = " ".join(pieces(entry["quote"])) if _shaped(entry) else json.dumps(entry, sort_keys=True, default=str)
-    return hashlib.sha256(words.encode()).hexdigest()
+    return hashlib.sha256(words.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _drop(home: Path, now: dict[str, dict[str, Any] | None]) -> None:
