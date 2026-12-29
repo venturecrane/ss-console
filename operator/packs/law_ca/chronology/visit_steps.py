@@ -35,7 +35,7 @@ from packs.law_ca.chronology import common, pages
 from packs.law_ca.chronology import cut as CUT
 from packs.law_ca.chronology.cut import signals as CS
 from packs.law_ca.chronology.facts import packet as PK
-from packs.law_ca.chronology.visit_runs import Failed, Runs
+from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 #: Pictures per transcription run; record pages per label run (the old route's ``labels.BATCH``).
@@ -102,8 +102,11 @@ def _transcribe(ctx: Ctx, runs: Runs, folder: Path, images: list[pages.Page]) ->
         if r is None:
             out |= {p.key: FAILED_PAGE for p in group}
             continue
-        got = runs.run(f"transcribe:{n}", brief, r, "transcripts.json", common.TRANSCRIBE_CEILING_MICROS,
-                       valid=_valid_transcripts)  # fmt: skip
+        try:
+            got = runs.run(f"transcribe:{n}", brief, r, "transcripts.json", common.TRANSCRIBE_CEILING_MICROS,
+                           valid=_valid_transcripts)  # fmt: skip
+        except Unread:
+            got = {}  # its pages read as failed transcriptions, named in the notes
         out |= {p.key: got.get(p.key, FAILED_PAGE) for p in group}
     return out
 

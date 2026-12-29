@@ -126,24 +126,70 @@ def test_an_entry_the_page_check_still_holds_stops_the_task_naming_the_visit_and
     assert ctx.effects == [], "nothing is filed"
 
 
-def test_a_visit_whose_every_row_names_a_page_it_was_not_shown_goes_to_help_after_one_reread(tmp_path: Path) -> None:
+#: The ED visit's entry as the prose writer gives it with every fact its pages hold (the measuring readers find each).
+PROSE_WHOLE = vs.PROSE_ED.replace(
+    "p. 1)\n\n## INDEX",
+    "p. 1)\n\nFindings\n\nBP 142/90. Pulse 88. (FILE: Northgate_ED_Record.pdf, p. 1)\n\nDiagnoses\n\nCervical strain. "
+    "Ibuprofen 600 mg. Follow up in two weeks. (FILE: Northgate_ED_Record.pdf, p. 2)\n\n## INDEX",
+).encode()
+
+
+def test_a_visit_whose_every_row_names_a_page_it_was_not_shown_is_written_from_its_pages_after_one_reread(
+    tmp_path: Path,
+) -> None:
     ctx = vs.Ctx(tmp_path)
     stray = {"rows": [{"cat": "exam", "fact": "lungs clear", "neg": False, "file": vs.ED, "p": 9}]}
     ctx.over["facts:v001:0.0"] = {"rows.json": stray}
+    ctx.over["prose:"] = {"map.md": PROSE_WHOLE}
     step, outcome = cs.run(ctx)
-    assert step == "merge" and isinstance(outcome, NeedHelp) and outcome.stop_code == "work_failed"
-    assert "visit v001" in outcome.tried
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
     assert "facts:v001:0.0:reread" in [k for k, _ in ctx.calls]
+    assert "Neck pain after a rear-end collision." in ctx.results["check"]["entry_texts"]["v001"]
 
 
-def test_a_run_that_leaves_no_answer_runs_once_more_and_a_second_empty_one_goes_to_help(tmp_path: Path) -> None:
+@pytest.mark.parametrize("bad", [{}, {"rows.json": {"rows": "none"}}], ids=["no_file", "wrong_shape"])
+def test_a_reading_that_cannot_be_used_twice_ends_no_task_its_visit_is_written_from_its_pages(
+    tmp_path: Path, bad: dict[str, Any]
+) -> None:
+    """FALSIFIER: the step goes to help, and hundreds of good readings stop with one bad one (2026-12-29)."""
     ctx = vs.Ctx(tmp_path)
-    ctx.over["facts:v002:0.0:again"] = {}
-    ctx.over["facts:v002:0.0"] = {}
+    ctx.over["facts:v001:0.0:again"] = bad
+    ctx.over["facts:v001:0.0"] = bad
+    ctx.over["prose:"] = {"map.md": PROSE_WHOLE}
     step, outcome = cs.run(ctx)
-    assert step == "facts" and isinstance(outcome, NeedHelp) and "facts:v002:0.0" in outcome.tried
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
     keys = [k for k, _ in ctx.calls]
-    assert keys.count("facts:v002:0.0") == 1 and keys.count("facts:v002:0.0:again") == 1
+    assert keys.count("facts:v001:0.0") == 1 and keys.count("facts:v001:0.0:again") == 1
+    assert "gap:v001:0.0" not in keys, "nothing to add to"
+    assert [n["vid"] for n in ctx.results["merge"]["no_row"]] == ["v001"]
+    assert [r[0] for r in vs.rows_filed(ctx)] == ["03/04/2025", "04/02/2025", "04/09/2025"], "no visit is lost"
+    assert "Neck pain after a rear-end collision." in ctx.results["check"]["entry_texts"]["v001"]
+
+
+def test_an_entry_the_writer_cannot_give_twice_is_written_from_its_pages(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["write:v001"] = {}
+    ctx.over["prose:"] = {"map.md": PROSE_WHOLE}
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert "Ibuprofen 600 mg" in ctx.results["check"]["entry_texts"]["v001"]
+
+
+def test_an_entry_with_facts_neither_writer_can_give_is_never_left_out_in_silence(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["write:v001"] = {}
+    ctx.over["prose:"] = {"map.md": b"## ENTRIES\nnone in this chunk\n\n## INDEX\n"}
+    step, outcome = cs.run(ctx)
+    assert step == "write" and isinstance(outcome, NeedHelp) and "write:v001" in outcome.tried
+
+
+def test_a_picture_the_reader_cannot_give_twice_is_named_as_left_out_and_the_task_goes_on(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["transcribe:0"] = {}
+    vs.measure_passes(ctx)  # the stand-in fact reader still states that page's facts; no real one could
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert ctx.results["labels"]["failed_pages"] == [f"{vs.PT}#2"]
 
 
 def test_a_label_reply_not_in_the_label_shape_labels_nothing_and_the_pages_are_cut_by_their_own_lines(

@@ -8,15 +8,16 @@ pages (``facts.reading.chunks``). Per chunk, in the old route's order (``facts.v
 1. the facts run (key ``facts:<vid>:<packet>.<chunk>``, brief ``facts``), its pages as ``inputs/pages.txt``.
    A run that left no usable answer runs once more under ``:again`` (``visit_runs``); when every row it
    returned named a page the chunk does not show, it runs once more with the old route's note added
-   (``:reread``), and that answer stands;
+   (``:reread``), and that answer stands. A chunk whose answers cannot be read either time is ``unread``: it has
+   no gap run and its visit is written from its pages (``visit_prose``), so one bad answer never ends the job;
 2. the gap run on the chunk's pages and the rows found (key ``gap:<vid>:<packet>.<chunk>``, brief ``gap``).
    It only adds rows, so one that leaves no usable answer twice adds none and is listed in the result's
-   ``empty``; a facts run that does is not (no rows is a real ending, the no-row rules').
+   ``empty``. A facts run the model did not answer at all goes to help, to be asked anew.
 
 ``merge`` (code): each visit's rows, every fact once (``facts.visit.visit_rows``), numbered R1, R2, ... A
-visit with no row follows the old rule (``facts.visit.no_row``): rows were dropped, the job goes to help
-naming the visit; a page carries care, the visit goes to the old route's prose writer at ``write``
-(``visit_prose``); otherwise its pages hold no medical fact, and the review notes list it.
+visit with no row (``facts.visit.no_row``) whose rows were all dropped, or a page of which carries care, goes to
+the old route's prose writer at ``write`` (``visit_prose``), as does one with an ``unread`` chunk; otherwise its
+pages hold no medical fact, and the review notes list it.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from packs.law_ca.chronology import common, direct as DR
 from packs.law_ca.chronology.cut import kinds
 from packs.law_ca.chronology.facts import briefs as FB, packet as PK, reading as RD, visit as FV
 from packs.law_ca.chronology.facts.rows import Row
-from packs.law_ca.chronology.visit_runs import Failed, Runs
+from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 
@@ -66,7 +67,10 @@ def _gap(runs: Runs, key: str, k: int, chunk: PK.AnyChunk, version: str, facts: 
 
 def _chunk(runs: Runs, key: str, k: int, chunk: PK.AnyChunk, version: str) -> dict[str, Any]:
     """One chunk's facts run, its one ``:reread`` when every row was dropped, and its gap run."""
-    facts, read = _facts(runs, key, chunk, version)
+    try:
+        facts, read = _facts(runs, key, chunk, version)
+    except Unread:
+        return {"facts": RD.valid({"rows": []}), "gap": RD.valid({"rows": []}), "unread": True}
     gap = _gap(runs, key, k, chunk, version, facts, read)
     return {"facts": facts, "gap": gap if gap is not None else RD.valid({"rows": []})}
 
@@ -89,7 +93,10 @@ def _prefetch(runs: Runs, packets: dict[str, list[PK.AnyPacket]], visits: list[d
     asks = []
     counted = runs.spent  # the step's own loop reads each facts call again and counts it there, once
     for key, k, chunk in chunks:
-        facts, read = _facts(runs, key, chunk, version)
+        try:
+            facts, read = _facts(runs, key, chunk, version)
+        except Unread:
+            continue  # the step's own loop meets it again, free, and lists it
         if read in runs.said:
             task = FV.gap_turn(common.brief("gap", version), chunk, facts, k)
             asks.append((f"gap:{key}", DR.follow_up(runs.requests[read], runs.said[read], task)))
@@ -147,6 +154,8 @@ def _visit(packets: list[PK.AnyPacket], replies: list[list[dict[str, Any]]]) -> 
         made = [FV.Chunk(t, c["facts"], c["gap"]) for t, c in zip(packet.chunks(), chunks, strict=True)]
         got.append(FV.packet_rows(packet, made, f"p{p}"))
     rows, stats = FV.visit_rows(got)
+    if any(c.get("unread") for chunks in replies for c in chunks):
+        return rows, stats, FV.PROSE  # the whole visit from its pages: rows of its other chunks are only part of it
     ending = None if rows else FV.no_row(stats["unparsed"], any(care_on(t) for t in packets))
     return rows, stats, ending
 
@@ -159,9 +168,6 @@ def merge_step(ctx: Ctx) -> Outcome:
     stats: dict[str, dict[str, int]] = {}
     for v in cut["visits"]:
         rows, stats[v["vid"]], ending = _visit(packets[v["vid"]], replies[v["vid"]])
-        if ending == FV.HELD:
-            where = f"visit {v['vid']} ({v['date'] or 'no date'}, {v['facility'] or 'no facility'})"
-            return NeedHelp("work_failed", tried=f"{where}: every row its reading returned was unusable")
         if ending is not None:
             no_row.append({"vid": v["vid"], "why": ending, "pages": v["pages"]})
             continue

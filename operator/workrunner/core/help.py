@@ -263,10 +263,11 @@ def _close(conn: sqlite3.Connection, help_row: sqlite3.Row, state: str, *, now: 
 
 def clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], *, now: float) -> bool:
     """``help_cleared``: back to queued at the same step with the clearance. An act obstacle needs the
-    helper to say whether the act happened (``applied``); a clearance without it settles nothing.
+    helper to say whether the act happened (``applied``); a clearance without it settles nothing. A step-in is
+    cleared too: a helper who put the obstacle right need not hand back the step's result.
     """
     row = named_row(conn, job_id, payload)
-    if row is None or row["mode"] != "clear":
+    if row is None:
         return False
     saved: dict[str, Any] = {"clearance": str(payload.get("clearance", ""))}
     if row["stop_code"] in ACT_OBSTACLES:

@@ -16,7 +16,8 @@ import pytest
 
 from packs.law_ca.chronology import common, direct as DR
 from packs.law_ca.tests import chron_support as cs, direct_support as ds, visit_support as vs
-from workrunner.api import Done
+from packs.law_ca.tests.test_chronology_visit_method import PROSE_WHOLE
+from workrunner.api import Done, ModelReply, NeedHelp
 
 #: The agent sessions the direct route keeps: the firm's form and the composed chronology read folders and write
 #: Word files (the prose writer too, which this matter never needs).
@@ -83,6 +84,37 @@ def test_the_firms_batch_asks_a_round_at_once_and_each_answer_is_then_replayed(t
     unbatched = ds.DirectCtx(tmp_path / "none", batch=())
     _run(unbatched)
     assert not unbatched.batches and vs.rows_filed(unbatched) == vs.rows_filed(ctx)
+
+
+def _facts_reply(ctx: ds.DirectCtx, content: dict[str, Any]) -> None:
+    """The ED visit's facts call, and its second asking, both answered with ``content``."""
+    real = ctx._model
+
+    def model(call_key: str, request: dict[str, Any], batched: bool) -> ModelReply:
+        if call_key.startswith("facts:v001:"):
+            return ModelReply(content=content, cost_micros=ds.CALL_MICROS, usage={})
+        return real(call_key, request, batched)
+
+    ctx._model = model  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("batch", [(), ("facts",)], ids=["one_by_one", "batched"])
+def test_an_answer_that_cannot_be_read_twice_sends_its_visit_to_the_second_writer(
+    tmp_path: Path, batch: tuple[str, ...]
+) -> None:
+    ctx = ds.DirectCtx(tmp_path, batch=batch)
+    _facts_reply(ctx, {"text": "{", "json": None, "stop_reason": "max_tokens"})
+    ctx.over["prose:"] = {"map.md": PROSE_WHOLE}
+    _run(ctx)
+    assert [n["vid"] for n in ctx.results["merge"]["no_row"]] == ["v001"]
+
+
+def test_a_call_the_model_did_not_answer_stops_for_help_and_is_never_taken_for_a_bad_answer(tmp_path: Path) -> None:
+    """FALSIFIER: an outage at the facts step sends every visit to the second writer, one after another, paid."""
+    ctx = ds.DirectCtx(tmp_path)
+    _facts_reply(ctx, {"error": "invented_outage"})
+    step, outcome = cs.run(ctx)
+    assert step == "facts" and isinstance(outcome, NeedHelp) and "invented_outage" in outcome.tried
 
 
 def test_a_workspace_that_cannot_make_direct_calls_keeps_agent_sessions(tmp_path: Path) -> None:

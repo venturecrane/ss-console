@@ -38,7 +38,7 @@ from packs.law_ca.chronology.facts import visit as FV
 from packs.law_ca.chronology.pagecheck import check as PC
 from packs.law_ca.chronology.pagecheck.entry import Entry, VisitPages
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
-from packs.law_ca.chronology.visit_runs import Failed, Runs
+from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
 from packs.law_ca.chronology.visit_steps import texts_of
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -195,7 +195,11 @@ def write_visits(ctx: Ctx) -> Outcome:
             if ctx.should_pause():
                 return Retry()
             if rows_of.get(v["vid"]):
-                w.facts(v, rows_of[v["vid"]])
+                try:
+                    w.facts(v, rows_of[v["vid"]])
+                except Unread:  # the visit has facts, so a prose writer that finds none is no answer either
+                    if not w.prose(v, packets[v["vid"]]):
+                        raise
             elif v["vid"] in prose and not w.prose(v, packets[v["vid"]]):
                 no_fact.append(v["vid"])
     except Failed as exc:

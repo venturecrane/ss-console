@@ -30,6 +30,11 @@ class Failed(Exception):
         self.key, self.why = key, why
 
 
+class Unread(Failed):
+    """The run was answered both times, and neither answer could be read: asking again is no help, another way of
+    reading the same pages may be. Never raised for a run the model did not answer."""
+
+
 class Runs:
     """The runs one step makes: what they spent, how many ran again. On a job planned on direct calls
     (``direct.py``), a run whose inputs are kept texts and page pictures is one model call; any other stays an
@@ -91,12 +96,13 @@ class Runs:
         if proposes:
             self.empty.append(key)
             return None
-        raise Failed(key, f"no usable {answer}, twice")
+        raise Unread(key, f"no usable {answer}, twice")
 
     def call(self, key: str, asked: dict[str, Any], answer: str, valid: Valid | None, proposes: bool) -> Any:
         """One direct call's answer, as ``run`` reads a session's: asked once more (``:again``) when it left no
         usable answer, with the larger token cap when it was cut off."""
         self.requests[key] = asked
+        silent = ""
         for n, k in enumerate((key, f"{key}:again")):
             reply = self.ctx.model(k, asked)
             self.spent += max(int(reply.cost_micros), 0)
@@ -109,11 +115,14 @@ class Runs:
                 self.again.append(key)
             if cut:
                 asked = {**asked, "max_tokens": DR.RETRY_MAX_TOKENS}
+            silent = silent or str(reply.content.get("error") or "")
         if proposes:
             if key not in self.empty:
                 self.empty.append(key)
             return None
-        raise Failed(key, f"no usable {answer}, twice")
+        if silent:
+            raise Failed(key, f"no usable {answer}, twice (the model did not answer: {silent})")
+        raise Unread(key, f"no usable {answer}, twice")
 
     def follow(self, key: str, first: str, task: str, answer: str, valid: Valid | None = None,
                proposes: bool = False) -> Any:  # fmt: skip

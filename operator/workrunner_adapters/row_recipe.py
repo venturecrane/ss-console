@@ -25,14 +25,15 @@ A RUN THAT DID NOT FINISH KEEPS ITS WORK (2026-12-21: a run paid $1.49, failed i
 and its state was deleted, so starting again began from nothing). Its pulled matter and runner state stay under
 ``.matter/<row>/recipe/<run>/``, and ``recipe <row> chronology`` for the same client resumes it: the same job home and
 the same runner job, so every model call that was answered replays free. The resume clears one stop only, an open
-``work_failed`` help request in clear mode (a call that failed; signals ``help_clear``), so the step runs again from
+``work_failed`` help request (a call that failed; signals ``help_clear``; a step-in too, so paid reading is never thrown
+away for how many stops came before), so the step runs again from
 where it failed, each of its calls that came back an error asked anew. Any other stop (the bar not met, a measure
 void, an allowance wait) is never cleared here, since a clearance there files the chronology as it stood: the run reports its code again and stays kept. Its reservation
 must cover the job's first cap less what the job has paid (the cap was fixed at its first submit), else
 ``refused:over_cap`` with nothing started. A kept run whose matter now lists other files than it
 pulled is dropped and the chronology begun afresh, never built from a stale copy; it is settled at what the job paid since the resume, so the row is
 never charged twice for a sitting. The kept state is deleted when a run ends ``done``, when the job cannot be
-resumed (it reached step-in, ``failed:step_in:<code>``, or ended for good), and with the row (seat_home
+resumed (a step-in of any other stop, ``failed:step_in:<code>``, or ended for good), and with the row (seat_home
 ``keep_as_delivered``, hand_closed ``close``).
 
 ONE PAID RUN BESIDE THE LEAD. side_run.py: the row is held by one prepare or recipe at a time, and the run's

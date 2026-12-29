@@ -17,10 +17,9 @@ THE ORDER, per packet (one visit is one packet or several, each read in ``readin
 4. The visit's rows (``visit_rows``): every packet's rows in packet order, merged so each fact is kept
    once (``rows.merge``), then numbered R1, R2, ... in that order.
 
-A VISIT WITH NO ROW (``no_row``): rows were dropped, a fault, the visit is held; nothing was dropped and
-a page carries care (the caller's care test, the cut's), a real note may hold a fact the reading missed,
-so it goes to the prose path; nothing was dropped and no page carries care, its pages hold no medical
-fact and it is listed as such.
+A VISIT WITH NO ROW (``no_row``): rows were dropped, or a page carries care (the caller's care test, the
+cut's), a real note may hold a fact the reading missed, so it goes to the prose path; nothing was dropped
+and no page carries care, its pages hold no medical fact and it is listed as such.
 """
 
 from __future__ import annotations
@@ -36,7 +35,7 @@ AGAIN_NOTE = (
     "\n\n(Read again: every row of the last answer named a page this request does not show or did not parse. "
     "Name each row's file and page exactly as the FILE and PAGE headers print them.)"
 )
-HELD, PROSE, NO_FACT = "held", "prose", "no_fact"
+PROSE, NO_FACT = "prose", "no_fact"
 
 
 @dataclass(frozen=True)
@@ -117,11 +116,9 @@ def visit_rows(packets: list[PacketRows]) -> tuple[list[Row], dict[str, int]]:
 
 
 def no_row(unparsed: int, care: bool) -> str:
-    """What a visit with no row comes to: ``held`` when rows were dropped, ``prose`` when none was and a page
-    carries care, else ``no_fact`` (its pages hold no medical fact)."""
-    if unparsed > 0:
-        return HELD
-    return PROSE if care else NO_FACT
+    """What a visit with no row comes to: ``prose`` when rows were dropped or a page carries care, else ``no_fact``
+    (its pages hold no medical fact)."""
+    return PROSE if unparsed > 0 or care else NO_FACT
 
 
 __all__ = ["AGAIN_NOTE", "Chunk", "PacketRows", "again", "gap_input", "no_row", "packet_rows", "visit_rows"]
