@@ -988,14 +988,14 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain(
-      `[SMD Ops] ${SLUG}: Task waiting for the firm's workspace: medical-chronology-maintainer`
+      `[SMD Ops] ${SLUG}: Task waiting for the Document Deliverables System: medical-chronology-maintainer`
     )
     expect(sent.text).toContain(
       [
         `Task: ${HELD} (medical-chronology-maintainer), matter 24-118.`,
         `The seat's older route for this kind was closed on 2026-12-07 ("${why}").`,
-        "The firm's workspace takes it: the Document Deliverables System there picks it up from the seat and replies in the thread.",
-        'If it is still waiting after 30 minutes, check the workspace: docs/handbook/ops-machine.md, ' +
+        'The Document Deliverables System picks it up from the seat and replies in the thread.',
+        'If it is still waiting after 30 minutes, look on the ops workspace: docs/handbook/ops-machine.md, ' +
           '"Document requests the workspace finishes by itself".',
       ].join('\n')
     )
@@ -1104,14 +1104,14 @@ describe('POST /api/internal/operator-request-card', () => {
         'WHAT YOU NEED TO DO: Give this email to an agent to finish the task by hand. It will not start by itself.'
       )
       expect(sent.text).toContain('repairing the switch file does not release it')
-      expect(sent.text).toContain('was not handed to the workspace')
+      expect(sent.text).toContain('was not handed to the Document Deliverables System')
       expect(sent.text.includes("The seat's switch file could not be read")).toBe(
         why === 'unreadable'
       )
       expect(sent.text).toContain(`withdraw ${jobLane} ${HELD} --by`)
       for (const never of [
         'work runner',
-        'Document Deliverables System',
+        'picks it up',
         'dry-run',
         'Prove it',
         'NEW KIND OF ASK',
