@@ -1,7 +1,6 @@
 """The Document Library and the client's Standards as the agents read them: a client-wide layer, one person's own on top. In
 order: their own paper, the firm's, that of the one person the firm names as its standard, and last, apart, anybody's.
-Real papers are pointed at and real words quoted; nobody's style is ever summed up. A read that failed is said, never
-called empty, and nothing half laid is left."""
+Papers and words are given as they are, never summed up. A failed read is said, never called empty or left half laid."""
 
 from __future__ import annotations
 
@@ -14,6 +13,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
+from jobs.wording_rules_store import KINDS
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
@@ -182,7 +182,7 @@ def _clauses(rule: Any, reach: str) -> list[str]:
 
 def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[list[str], list[dict[str, Any]]]:
     """``dest``: the firm's rules for the kind, the person's own, then both's for other kinds, each clause on its own
-    line to be checked alone. Never another person's: a layout rule's owner is the wording rule of its id."""
+    line to be checked alone. Never another person's: a layout rule's owner and kinds are its wording rule's."""
     kept, unread, owner = [], {}, {}
     for reach, name, rel in (("doc_kinds", "wording", WORDING), ("doc_classes", "layout", LAYOUT)):
         try:
@@ -193,14 +193,14 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
             if not (said := _clauses(rule, reach)):
                 unread[name] = True
                 continue
-            rid = str(rule.get("rule_id") or "")
-            owner |= {rid: rule} if name == "wording" and rid else {}
+            owner |= {rid: rule} if (rid := str(rule.get("rule_id") or "")) and name == "wording" else {}
             if not (of := rule if name == "wording" else owner.get(rid, {})) and "wording" in unread:
                 continue  # whose it is cannot be known, so perhaps another person's: not shown, and the reading is said
             if of.get("attorney") is None or _fold(of["attorney"]) == (whose.key or None):
-                here = kind.partition(".")[0] in rule[reach] or (name == "layout" and not rule[reach])
+                kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
+                here = kind.partition(".")[0] in kinds or all(k in kinds for k in KINDS)
                 rank = 2 if not here else 1 if of.get("attorney") else 0
-                kept.append((rank, str(of.get("at") or ""), name, said, rule, of, rule[reach]))
+                kept.append((rank, str(of.get("at") or ""), name, said, rule, of, kinds))
     none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
     lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again"] if unread else none
     text = [*lines, "Follow each rule; cite by number. If two disagree, a person's own wins, else the later listed."]

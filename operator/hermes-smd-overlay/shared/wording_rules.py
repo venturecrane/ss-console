@@ -47,8 +47,8 @@ MAX_ATTORNEY_CHARS = 120
 def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
     """``({doc_kinds, attorney, reader, set_types, replaces}, errors)``, each only when present.
 
-    ``doc_kinds`` is a non-empty list of distinct kinds from
-    :data:`shared.wording_rules_store.KINDS`; ``attorney`` is a non-empty name;
+    ``doc_kinds`` is a non-empty list of distinct well-formed kinds
+    (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``attorney`` is a non-empty name;
     ``reader`` is one of :data:`shared.wording_rules_store.READERS`. An attorney
     or a reader with no kinds is refused: which documents, whose and for whom is
     one reach, and part of it is not a rule a job could select on. ``set_types``
@@ -60,18 +60,11 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     errors: list[str] = []
     kinds = item.get("doc_kinds")
     if kinds is not None:
-        if (
-            not isinstance(kinds, list)
-            or not kinds
-            or len(set(kinds)) != len(kinds)
-            or any(k not in wording_rules_store.KINDS for k in kinds)
-        ):
-            errors.append(
-                f"{where}.doc_kinds: must be a non-empty list of distinct kinds from "
-                f"{list(wording_rules_store.KINDS)}"
-            )
+        ordered = wording_rules_store.in_order(kinds) if isinstance(kinds, list) else []
+        if not ordered or len(ordered) != len(kinds):  # it leaves out a repeat and a malformed one
+            errors.append(f"{where}.doc_kinds: must be a non-empty list of distinct kind names")
         else:
-            out["doc_kinds"] = [k for k in wording_rules_store.KINDS if k in kinds]
+            out["doc_kinds"] = ordered
     attorney = item.get("attorney")
     if attorney is not None:
         if (
