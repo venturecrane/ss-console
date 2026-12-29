@@ -494,7 +494,7 @@ def test_a_read_of_the_case_alone_does_not_count_its_defendants(tmp_path: Path) 
     [
         (None, False),
         ("customer_id: x\n", False),
-        ("logic_in_code:\n  conflict_fence: enforce\n", False),
+        ("logic_in_code:\n  fixed_wording: enforce\n", False),
         ("logic_in_code:\n  status_from_events: observe\n", False),
         ("logic_in_code:\n  status_from_events: enforce\n", True),
         ("logic_in_code:\n  status_from_events: maybe\n", True),

@@ -221,12 +221,12 @@ describe('applyEditableChanges', () => {
   })
 
   it('keeps the logic_in_code switches across an edit, and never adds them', () => {
-    const switched = validate({ ...validFixture(), logic_in_code: { conflict_fence: 'enforce' } })
+    const switched = validate({ ...validFixture(), logic_in_code: { fixed_wording: 'enforce' } })
     if (!switched.ok) throw new Error('fixture must validate')
     const { editable } = projectEditableConfig(switched.value)
-    const tampered = { ...editable, logic_in_code: { conflict_fence: 'observe' } }
+    const tampered = { ...editable, logic_in_code: { fixed_wording: 'observe' } }
     const merged = applyEditableChanges(switched.value, tampered)
-    expect(merged.logic_in_code).toEqual({ conflict_fence: 'enforce' })
+    expect(merged.logic_in_code).toEqual({ fixed_wording: 'enforce' })
 
     const unswitched = validate(validFixture())
     if (!unswitched.ok) throw new Error('fixture must validate')

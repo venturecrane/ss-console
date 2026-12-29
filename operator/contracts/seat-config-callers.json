@@ -525,71 +525,6 @@
       ]
      }
     },
-    "operator/hermes-smd-overlay/shared/tasks_client.py::JobsBrokerClient._request": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JobsBrokerError connects=1",
-      "fault-after-send/ascii": "raise JobsBrokerError connects=1",
-      "no-socket/ascii": "raise JobsBrokerError connects=1",
-      "non-json/ascii": "raise JobsBrokerError connects=1",
-      "not-ok/ascii": "raise JobsBrokerError connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise JobsBrokerError connects=1"
-     },
-     "calls": [
-      "broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-JobsBrokerError-on-empty-reply",
-      "raises-JobsBrokerError-on-fault-after-send",
-      "raises-JobsBrokerError-on-no-socket",
-      "raises-JobsBrokerError-on-non-json",
-      "raises-JobsBrokerError-on-not-ok",
-      "raises-JobsBrokerError-on-refused",
-      "wire-utf8"
-     ],
-     "status": "executable",
-     "tree": "overlay",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"text\":\"café naïve 日本 ±\",\"verb\":\"note\"}\n",
-        "len": 48
-       }
-      ]
-     }
-    },
     "operator/hermes-smd-overlay/shared/msgraph_broker.py::_verdict": {
      "behaviour": {
       "empty-reply/ascii": "raise MsGraphBrokerUnavailable connects=1",
@@ -781,6 +716,71 @@
        {
         "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
         "len": 51
+       }
+      ]
+     }
+    },
+    "operator/hermes-smd-overlay/shared/tasks_client.py::JobsBrokerClient._request": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JobsBrokerError connects=1",
+      "fault-after-send/ascii": "raise JobsBrokerError connects=1",
+      "no-socket/ascii": "raise JobsBrokerError connects=1",
+      "non-json/ascii": "raise JobsBrokerError connects=1",
+      "not-ok/ascii": "raise JobsBrokerError connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise JobsBrokerError connects=1"
+     },
+     "calls": [
+      "broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-JobsBrokerError-on-empty-reply",
+      "raises-JobsBrokerError-on-fault-after-send",
+      "raises-JobsBrokerError-on-no-socket",
+      "raises-JobsBrokerError-on-non-json",
+      "raises-JobsBrokerError-on-not-ok",
+      "raises-JobsBrokerError-on-refused",
+      "wire-utf8"
+     ],
+     "status": "executable",
+     "tree": "overlay",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
+        "len": 22
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"text\":\"café naïve 日本 ±\",\"verb\":\"note\"}\n",
+        "len": 48
        }
       ]
      }
@@ -1902,7 +1902,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return none 74234e98afe7498f",
-      "good": "return value:dict 2f3d11e4d174aa76",
+      "good": "return value:dict 94579ef695f18774",
       "missing": "not-applicable: the site takes the file's bytes (this input has no file)",
       "not-mapping": "return value:list d7b87a02f9c40ba5",
       "real-0e29268fcb": "return value:dict",
@@ -2040,7 +2040,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return none 74234e98afe7498f reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return none 74234e98afe7498f reads=1",
       "not-mapping": "return none 74234e98afe7498f reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -2079,7 +2079,7 @@
       "block-malformed-deep": "raise ValueError",
       "block-missing": "raise ValueError",
       "empty": "raise ValueError",
-      "good": "return value:dict 106760503c1b54be",
+      "good": "return value:dict ed30c3931c106c1f",
       "missing": "not-applicable: the site takes source_text (this input has no text)",
       "not-mapping": "raise AttributeError",
       "real-0e29268fcb": "raise ValueError",
@@ -2142,7 +2142,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.lane_memory_mb",
@@ -2451,7 +2451,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return none 74234e98afe7498f reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return none 74234e98afe7498f",
       "not-mapping": "return none 74234e98afe7498f reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -2487,10 +2487,10 @@
     "operator/bin/lib/decommission_archiver.py::EvidencePacketArchiver.archive": {
      "behaviour": {
       "block-malformed": "return value:dict 41385fb06d83ca6b reads=1",
-      "block-malformed-deep": "return value:dict 0a41317ffcd71337 reads=1",
+      "block-malformed-deep": "return value:dict e156af7f3a0df1a4 reads=1",
       "block-missing": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "empty": "return none 74234e98afe7498f reads=1",
-      "good": "return value:dict 6d6405e54349719b reads=1",
+      "good": "return value:dict aada3afad75af3ae reads=1",
       "missing": "raise RuntimeError",
       "not-mapping": "return value:list d7b87a02f9c40ba5 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -2604,7 +2604,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.memory_mb",
@@ -2784,10 +2784,10 @@
     "operator/bin/lib/evidence.py::_run": {
      "behaviour": {
       "block-malformed": "return value:dict 41385fb06d83ca6b reads=1 stdout=7febb713a32a88ca",
-      "block-malformed-deep": "return value:dict 0a41317ffcd71337 reads=1 stdout=2857eb24f549e124",
+      "block-malformed-deep": "return value:dict e156af7f3a0df1a4 reads=1 stdout=a4dffb9b96268c81",
       "block-missing": "return empty:dict fd0eecc3dff2f4d8 reads=1 stdout=31b231b42a9071a0",
       "empty": "return none 74234e98afe7498f reads=1 stdout=34e32e0991bbbbd1",
-      "good": "return value:dict 6d6405e54349719b reads=1 stdout=a43b2f05cf48b58c",
+      "good": "return value:dict aada3afad75af3ae reads=1 stdout=572055bfb68fa3bd",
       "missing": "return value:int d4735e3a265e16ee",
       "not-mapping": "return value:list d7b87a02f9c40ba5 reads=1 stdout=439e01678209f949",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -2904,7 +2904,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.memory_mb",
@@ -3215,7 +3215,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return none 74234e98afe7498f reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return none 74234e98afe7498f reads=1",
       "not-mapping": "return none 74234e98afe7498f reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -3254,7 +3254,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return value:tuple ce8585e373164072 reads=1",
-      "good": "return value:tuple 31f687169a0880fc reads=1",
+      "good": "return value:tuple 5b90ae4b67f3fdb0 reads=1",
       "missing": "exit 2",
       "not-mapping": "return value:tuple c6aba5bc192f95af reads=1",
       "real-0e29268fcb": "return value:tuple reads=1",
@@ -3404,7 +3404,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.lane_memory_mb",
@@ -3643,7 +3643,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.lane_memory_mb",
@@ -3772,7 +3772,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "exit 2",
       "not-mapping": "return value:list d7b87a02f9c40ba5 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -3891,7 +3891,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -4085,7 +4085,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -4979,7 +4979,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.memory_mb",
@@ -5296,7 +5296,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.memory_mb",
@@ -5531,7 +5531,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return none 74234e98afe7498f reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return empty:dict fd0eecc3dff2f4d8",
       "not-mapping": "return none 74234e98afe7498f reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -5570,7 +5570,7 @@
       "block-malformed-deep": "raise TypeError reads=1",
       "block-missing": "return value:tuple 5c454ae969ad398e reads=1",
       "empty": "return value:tuple f6a472cc809882ad reads=1",
-      "good": "return value:tuple 9cb93f1359e3cd97 reads=1",
+      "good": "return value:tuple 1f848051fd92954a reads=1",
       "missing": "not-applicable: the site takes the file's bytes (this input has no file)",
       "not-mapping": "return value:tuple 0ae94174607d166c reads=1",
       "real-0e29268fcb": "return value:tuple reads=1",
@@ -5722,7 +5722,7 @@
       "limits",
       "limits.mode",
       "logic_in_code",
-      "logic_in_code.conflict_fence",
+      "logic_in_code.fixed_wording",
       "logic_in_code.printed_source_check",
       "machine",
       "machine.memory_mb",
@@ -5882,7 +5882,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -5975,7 +5975,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return none 74234e98afe7498f reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return none 74234e98afe7498f reads=1",
       "not-mapping": "return none 74234e98afe7498f reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -6014,7 +6014,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "raise CustomerConfigError reads=1",
-      "good": "return value:CustomerConfig 5e55f628f9be3b57 reads=1",
+      "good": "return value:CustomerConfig 3c33aef54a9464d0 reads=1",
       "missing": "raise CustomerConfigMissingError",
       "not-mapping": "raise CustomerConfigError reads=1",
       "real-0e29268fcb": "return value:CustomerConfig reads=1",
@@ -6049,13 +6049,13 @@
     },
     "operator/hermes-smd-overlay/shared/logic_in_code.py::load_switch": {
      "behaviour": {
-      "block-malformed": "return value:Switch 2c1f0f9706c87fbf reads=1",
-      "block-malformed-deep": "return value:Switch 9456fc98023f5253 reads=1",
-      "block-missing": "return value:Switch 96da0caefa5fd08a reads=1",
-      "empty": "return value:Switch 96da0caefa5fd08a reads=1",
-      "good": "return value:Switch dbbeeb79c0996228 reads=1",
-      "missing": "return value:Switch 96da0caefa5fd08a reads=1",
-      "not-mapping": "return value:Switch 553eead12217c2e0 reads=1",
+      "block-malformed": "return value:Switch 49c6d590bbe372d2 reads=1",
+      "block-malformed-deep": "return value:Switch f902c24e497fd02d reads=1",
+      "block-missing": "return value:Switch be7349a8de96c824 reads=1",
+      "empty": "return value:Switch be7349a8de96c824 reads=1",
+      "good": "return value:Switch 41c62112838e1cae reads=1",
+      "missing": "return value:Switch be7349a8de96c824 reads=1",
+      "not-mapping": "return value:Switch 9193abc8c15c24bc reads=1",
       "real-0e29268fcb": "return value:Switch reads=1",
       "real-5c81ccbc83": "return value:Switch reads=1",
       "real-7380b64d88": "return value:Switch reads=1",
@@ -6066,9 +6066,9 @@
       "real-c388304bc1": "return value:Switch reads=1",
       "real-c3de4c838e": "return value:Switch reads=1",
       "real-d91ae216e0": "return value:Switch reads=1",
-      "undecodable": "return value:Switch 65003dea4995290a reads=1",
-      "unreadable": "return value:Switch 312af3170ef5e11a reads=1",
-      "yaml-syntax-error": "return value:Switch c3a91a0ed2cdf020 reads=1"
+      "undecodable": "return value:Switch 4ef0f1795eb83ac2 reads=1",
+      "unreadable": "return value:Switch 194d01096e3341c4 reads=1",
+      "yaml-syntax-error": "return value:Switch 1f7dce2fea289248 reads=1"
      },
      "calls": [
       "seat_config.parse(raw)"
@@ -6094,7 +6094,7 @@
      ],
      "observed_keys": [
       "logic_in_code",
-      "logic_in_code.conflict_fence"
+      "logic_in_code.fixed_wording"
      ],
      "status": "executable",
      "tree": "overlay"
@@ -6261,7 +6261,7 @@
       "block-malformed-deep": "raise TypeError",
       "block-missing": "raise KeyError",
       "empty": "raise TypeError",
-      "good": "return value:str 1801132806fb851f",
+      "good": "return value:str 5d3d7f64c9794bb2",
       "missing": "not-applicable: the site takes text (this input has no text)",
       "not-mapping": "raise TypeError",
       "real-0e29268fcb": "return value:str",
@@ -6307,7 +6307,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError",
       "not-mapping": "return value:list d7b87a02f9c40ba5 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -6648,7 +6648,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "exit message reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -6687,7 +6687,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "exit message reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -6763,56 +6763,6 @@
      "observed_keys": [
       "seat",
       "seat.role"
-     ],
-     "status": "executable",
-     "tree": "templates"
-    },
-    "operator/templates/work-kind-memory-caps-probe.py::main": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "raise ValueError reads=1",
-      "block-missing": "return value:int 6b86b273ff34fce1 reads=1",
-      "empty": "return value:int 6b86b273ff34fce1 reads=1",
-      "good": "return value:int 5feceb66ffc86f38 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:int reads=1",
-      "real-5c81ccbc83": "return value:int reads=1",
-      "real-7380b64d88": "return value:int reads=1",
-      "real-87c9d88a05": "return value:int reads=1",
-      "real-9302036937": "return value:int reads=1",
-      "real-931453a391": "return value:int reads=1",
-      "real-b02aa60269": "return value:int reads=1",
-      "real-c388304bc1": "return value:int reads=1",
-      "real-c3de4c838e": "return value:int reads=1",
-      "real-d91ae216e0": "return value:int reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "in_its_words(yaml.safe_load(fh) or {})",
-      "yaml.safe_load(fh)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-empty",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "raises-ValueError-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty"
-     ],
-     "observed_keys": [
-      "machine",
-      "machine.lane_memory_mb",
-      "machine.lane_memory_mb.demand",
-      "machine.lane_memory_mb.medchron",
-      "machine.memory_mb"
      ],
      "status": "executable",
      "tree": "templates"
@@ -7156,7 +7106,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -7186,6 +7136,56 @@
       "returns-empty-on-yaml-syntax-error"
      ],
      "observed_keys": [],
+     "status": "executable",
+     "tree": "templates"
+    },
+    "operator/templates/work-kind-memory-caps-probe.py::main": {
+     "behaviour": {
+      "block-malformed": "raise AttributeError reads=1",
+      "block-malformed-deep": "raise ValueError reads=1",
+      "block-missing": "return value:int 6b86b273ff34fce1 reads=1",
+      "empty": "return value:int 6b86b273ff34fce1 reads=1",
+      "good": "return value:int 5feceb66ffc86f38 reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:int reads=1",
+      "real-5c81ccbc83": "return value:int reads=1",
+      "real-7380b64d88": "return value:int reads=1",
+      "real-87c9d88a05": "return value:int reads=1",
+      "real-9302036937": "return value:int reads=1",
+      "real-931453a391": "return value:int reads=1",
+      "real-b02aa60269": "return value:int reads=1",
+      "real-c388304bc1": "return value:int reads=1",
+      "real-c3de4c838e": "return value:int reads=1",
+      "real-d91ae216e0": "return value:int reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "in_its_words(yaml.safe_load(fh) or {})",
+      "yaml.safe_load(fh)"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-empty",
+      "raises-AttributeError-on-block-malformed",
+      "raises-AttributeError-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "raises-ValueError-on-block-malformed-deep",
+      "returns-value-on-block-missing",
+      "returns-value-on-empty"
+     ],
+     "observed_keys": [
+      "machine",
+      "machine.lane_memory_mb",
+      "machine.lane_memory_mb.demand",
+      "machine.lane_memory_mb.medchron",
+      "machine.memory_mb"
+     ],
      "status": "executable",
      "tree": "templates"
     },
@@ -7388,7 +7388,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise EstablishmentValidationError reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -7465,52 +7465,6 @@
      "status": "executable",
      "tree": "broker"
     },
-    "operator/workspace_broker/task_measures.py::lifted": {
-     "behaviour": {
-      "block-malformed": "return false fcbcf165908dd18a reads=1",
-      "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
-      "block-missing": "return false fcbcf165908dd18a reads=1",
-      "empty": "return false fcbcf165908dd18a reads=1",
-      "good": "return value:bool b5bea41b6c623f7c reads=1",
-      "missing": "return false fcbcf165908dd18a reads=1",
-      "not-mapping": "return false fcbcf165908dd18a reads=1",
-      "real-0e29268fcb": "return value:bool reads=1",
-      "real-5c81ccbc83": "return false reads=1",
-      "real-7380b64d88": "return value:bool reads=1",
-      "real-87c9d88a05": "return false reads=1",
-      "real-9302036937": "return false reads=1",
-      "real-931453a391": "return false reads=1",
-      "real-b02aa60269": "return false reads=1",
-      "real-c388304bc1": "return false reads=1",
-      "real-c3de4c838e": "return false reads=1",
-      "real-d91ae216e0": "return false reads=1",
-      "undecodable": "return false fcbcf165908dd18a reads=1",
-      "unreadable": "return false fcbcf165908dd18a reads=1",
-      "yaml-syntax-error": "return false fcbcf165908dd18a reads=1"
-     },
-     "calls": [
-      "seat_config.load(Path(path) if path is not None else customer_yaml(), encoding=\"utf-8\", on_missing=\"none\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "returns-false-on-block-malformed",
-      "returns-false-on-block-malformed-deep",
-      "returns-false-on-block-missing",
-      "returns-false-on-empty",
-      "returns-false-on-missing",
-      "returns-false-on-not-mapping",
-      "returns-false-on-undecodable",
-      "returns-false-on-unreadable",
-      "returns-false-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "limits",
-      "limits.mode"
-     ],
-     "status": "executable",
-     "tree": "broker"
-    },
     "operator/workspace_broker/library_setup_verbs.py::skill_enabled": {
      "behaviour": {
       "block-malformed": "raise AttributeError reads=1",
@@ -7566,7 +7520,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -7605,7 +7559,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "return none 74234e98afe7498f reads=1",
       "not-mapping": "return none 74234e98afe7498f reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -7838,7 +7792,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -7877,7 +7831,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -8049,9 +8003,9 @@
      "behaviour": {
       "block-malformed": "raise RuntimeError reads=1",
       "block-malformed-deep": "raise RuntimeError reads=1",
-      "block-missing": "return value:tuple eda54f76fa62ec80 reads=1",
+      "block-missing": "return value:tuple 178206a02fa375a0 reads=1",
       "empty": "return value:tuple 6a747c7ae10afb85 reads=1",
-      "good": "return value:tuple 523f71c907b63b7f reads=1",
+      "good": "return value:tuple 359a92e0969660c9 reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "return value:tuple 6a747c7ae10afb85 reads=1",
       "real-0e29268fcb": "return value:tuple reads=1",
@@ -8097,7 +8051,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -8136,7 +8090,7 @@
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict e0f9c2ea969755c9 reads=1",
+      "good": "return value:dict b803bbe35bebc49b reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -8367,6 +8321,52 @@
       "people",
       "people.[]",
       "people.[].email"
+     ],
+     "status": "executable",
+     "tree": "broker"
+    },
+    "operator/workspace_broker/task_measures.py::lifted": {
+     "behaviour": {
+      "block-malformed": "return false fcbcf165908dd18a reads=1",
+      "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
+      "block-missing": "return false fcbcf165908dd18a reads=1",
+      "empty": "return false fcbcf165908dd18a reads=1",
+      "good": "return value:bool b5bea41b6c623f7c reads=1",
+      "missing": "return false fcbcf165908dd18a reads=1",
+      "not-mapping": "return false fcbcf165908dd18a reads=1",
+      "real-0e29268fcb": "return value:bool reads=1",
+      "real-5c81ccbc83": "return false reads=1",
+      "real-7380b64d88": "return value:bool reads=1",
+      "real-87c9d88a05": "return false reads=1",
+      "real-9302036937": "return false reads=1",
+      "real-931453a391": "return false reads=1",
+      "real-b02aa60269": "return false reads=1",
+      "real-c388304bc1": "return false reads=1",
+      "real-c3de4c838e": "return false reads=1",
+      "real-d91ae216e0": "return false reads=1",
+      "undecodable": "return false fcbcf165908dd18a reads=1",
+      "unreadable": "return false fcbcf165908dd18a reads=1",
+      "yaml-syntax-error": "return false fcbcf165908dd18a reads=1"
+     },
+     "calls": [
+      "seat_config.load(Path(path) if path is not None else customer_yaml(), encoding=\"utf-8\", on_missing=\"none\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "returns-false-on-block-malformed",
+      "returns-false-on-block-malformed-deep",
+      "returns-false-on-block-missing",
+      "returns-false-on-empty",
+      "returns-false-on-missing",
+      "returns-false-on-not-mapping",
+      "returns-false-on-undecodable",
+      "returns-false-on-unreadable",
+      "returns-false-on-yaml-syntax-error",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "limits",
+      "limits.mode"
      ],
      "status": "executable",
      "tree": "broker"
