@@ -256,6 +256,12 @@ class BatchSummary:
 
 
 # ---- the doorway -------------------------------------------------------------
+def _api_said(result: Any) -> str:
+    """Why the API refused one item of a batch, in its own words, for the log."""
+    why = getattr(getattr(result, "error", None), "error", None)
+    return f": {why.type}: {str(why.message)[:300]}" if why is not None else ""
+
+
 @dataclass
 class Doorway:
     """Levers come from the firm config, the ledger is the unit's, the client is
@@ -532,9 +538,8 @@ class Doorway:
                 continue
             for cid in rec.get("custom_ids", []):
                 claimed[cid] = rec["id"]
-        ids: list[str] = []
-        for bid in sorted(set(claimed.values())):
-            ids.append(bid)
+        ids = sorted(set(claimed.values()))
+        for bid in ids:
             self.log(f"  batch: resuming {bid}")
         fresh: list[dict[str, Any]] = []
         e, markers = None, 0
@@ -604,9 +609,7 @@ class Doorway:
                         custom_id=cid,
                         error=rtype,
                     )
-                    why = getattr(getattr(res.result, "error", None), "error", None)  # the API's own words, once
-                    said = f": {why.type}: {str(why.message)[:300]}" if why is not None else ""
-                    self.log(f"  batch: {cid} {rtype}{said}")
+                    self.log(f"  batch: {cid} {rtype}{_api_said(res.result)}")
                     need[cid] = rtype
         for it in todo:
             if it.custom_id in seen or it.custom_id in need:
