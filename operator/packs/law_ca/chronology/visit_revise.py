@@ -52,7 +52,7 @@ from packs.law_ca.chronology.pagecheck import reading as PR
 from packs.law_ca.chronology.facts.rows import Row
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
 from packs.law_ca.chronology.visit_runs import Failed, Runs
-from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
+from workrunner.api import Ctx, Done, Outcome, Retry
 
 ANSWER = "additions.json"
 COUNTS: tuple[str, ...] = ("proposed", "dropped_number", "dropped_page", "dropped_heading", "kept", "inserted", "empty")
@@ -215,7 +215,7 @@ def revise_step(ctx: Ctx) -> Outcome:
             parts[vid], counts[vid], added[vid] = revise_entry(runs, vid, rows_of[vid], parts[vid], hd, packets[vid])
             final[vid] = EP.render(parts[vid])
     except Failed as exc:
-        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        return exc.help()
     total = {k: sum(c[k] for c in counts.values()) for k in COUNTS}
     return Done(
         {

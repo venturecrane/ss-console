@@ -141,7 +141,7 @@ def test_what_the_accept_adds_is_in_the_record_of_a_reply_with_no_file_too(own: 
     assert json.loads((own.row_home / save.SENT).read_text())["added"] == {"n": 1}
 
 
-@pytest.mark.parametrize(("ending", "told"), [("", ""), ("failed:step_in:help_work_failed", "not_accepted_by_recipe")])
+@pytest.mark.parametrize(("ending", "told"), [("", ""), ("failed:step_in:help_measure_void", "not_accepted_by_recipe")])
 def test_the_bars_own_program_holds_the_one_kind_it_measures(own: Stand, ending: str, told: str) -> None:
     """The real one, as the settings will name it: with its run measured the work is saved, without one nothing is."""
     made = bar.chronology(bar.MEASURED)

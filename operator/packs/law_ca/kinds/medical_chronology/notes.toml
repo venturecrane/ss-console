@@ -68,6 +68,7 @@ unshown_reason_unrenderable = "the page could not be rendered"
 unshown_reason_other = "the page could not be made into a picture"
 
 left_out_transcription_failed = "{where} has no text layer and could not be read from its image, so it is in no entry. Read it by hand."
+left_out_image_unread = "{where} was read from its text layer only: its image could not be read, so anything the text layer does not hold is in no entry. Check it by hand."
 left_out_nonrecord = "{where} is not a medical record page (one of the firm's non-record pages, such as a cover sheet), so it is in no entry."
 left_out_undated = "{where} names no date of service and no visit took it, so it is in no entry. Check whether it belongs."
 left_out_partial = "{where}: some of its lines belong to no visit, so they are in no entry. Check whether they belong."

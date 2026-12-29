@@ -195,7 +195,9 @@ def _coverage_results(ctx: Ctx) -> dict[str, Any]:
 
 def _unaccounted(ctx: Ctx) -> list[dict[str, Any]]:
     """The client's read pages the chronology, its exhibits, notes and worksheet do not hold (coverage.py)."""
-    return coverage.unaccounted(_coverage_results(ctx), visit_steps.left_out(ctx))
+    # A page read by its text layer alone is in an entry, or lost: its line in the notes does not account for it.
+    named = [n for n in visit_steps.left_out(ctx) if n["code"] != "image_unread"]
+    return coverage.unaccounted(_coverage_results(ctx), named)
 
 
 _TAG = re.compile(r"<[^>]+>")

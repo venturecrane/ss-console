@@ -38,7 +38,7 @@ from packs.law_ca.chronology.facts import visit as FV
 from packs.law_ca.chronology.pagecheck import check as PC
 from packs.law_ca.chronology.pagecheck.entry import Entry, VisitPages
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
-from packs.law_ca.chronology.visit_runs import Failed, Runs
+from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
 from packs.law_ca.chronology.visit_steps import texts_of
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -150,9 +150,12 @@ class _Writer:
                                 "shortened": w.shortened, "appended": len(w.appended), "absent": len(w.absent),
                                 "repeats_dropped": dropped}  # fmt: skip
 
-    def prose(self, v: dict[str, Any], packets: list[Any]) -> bool:
-        """The visit's entry from the prose writer (``visit_prose``); False when it found no medical fact."""
+    def prose(self, v: dict[str, Any], packets: list[Any], facts: bool) -> bool:
+        """The visit's entry from the prose writer (``visit_prose``); False when it found no medical fact. When the
+        visit's reading did give ``facts``, an answer that there are none is no answer: the visit is never left out."""
         text = VP.write(self.ctx, self.runs, v, packets, self.prose_brief, NO_DATE)
+        if text is None and facts:
+            raise Failed(f"prose:{v['vid']}", "no entry, though the visit's reading gave facts")
         if text is None:
             return False
         # The prose writer types each citation's file name: it is written as the records store it (958108: a
@@ -179,6 +182,12 @@ def delivered(ctx: Ctx, form: dict[str, Any]) -> str:
     return found[0]
 
 
+def _gave_facts(merged: dict[str, Any], vid: str) -> bool:
+    """Whether a visit written from its pages had a fact row all the same: of another chunk, or one dropped."""
+    stats = merged["stats"][vid]
+    return bool(stats["rows_out"] or stats["unparsed"])
+
+
 def write_visits(ctx: Ctx) -> Outcome:
     planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
     runs = Runs.of(ctx, planned)
@@ -195,13 +204,16 @@ def write_visits(ctx: Ctx) -> Outcome:
             if ctx.should_pause():
                 return Retry()
             if rows_of.get(v["vid"]):
-                w.facts(v, rows_of[v["vid"]])
-            elif v["vid"] in prose and not w.prose(v, packets[v["vid"]]):
+                try:
+                    w.facts(v, rows_of[v["vid"]])
+                except Unread:
+                    w.prose(v, packets[v["vid"]], True)
+            elif v["vid"] in prose and not w.prose(v, packets[v["vid"]], _gave_facts(merged, v["vid"])):
                 no_fact.append(v["vid"])
     except Failed as exc:
-        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        return exc.help()
     except VP.Held as exc:
-        return NeedHelp("work_failed", tried=f"visit {v['vid']}: {exc}")
+        return NeedHelp("work_failed", tried=f"visit {v['vid']}: {exc}", stopped_on=f"prose:{v['vid']}")
     if not w.entries:
         return NeedHelp("no_entries", tried=f"{len(cut['visits'])} visits, none with a fact row")
     # An update's rows go into the delivered chronology (``revises``), never into the form's new file.
@@ -282,7 +294,7 @@ def check_visits(ctx: Ctx) -> Outcome:
         try:
             got = _page_check(ctx, runs, cut, written, vids)
         except Failed as exc:
-            return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+            return exc.help()
         if not isinstance(got, tuple):
             return got
         final |= got[0]
