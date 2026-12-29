@@ -2,7 +2,7 @@
 
 WHY. The one lead's brief explained most codes up front, pages before the lead met one, and a lead that forgot the
 sentence acted on a bare code. So every refusal and note says what it means and what to do next at the moment it is
-given. The brief and the lead's route were deleted on 2026-12-24; "the lead" here is whoever runs the tools by hand.
+given. "The lead" here is whoever runs the tools by hand.
 
 BY CONSTRUCTION. result_check gives every finding and note in check.json its ``say`` through :func:`said`, and
 row_tools prints :func:`row_line` before a verb's last line when the verb did not end well. A ``say`` written beside
@@ -179,11 +179,9 @@ SAYS: dict[str, str] = {
     "own (from their papers, the firm's roster or this case) or seeing it belongs; a full name alone is most often a "
     "letterhead or a cc.",
     # -- the signer's preferences --------------------------------------------------------------------------------
-    "preference_dropped": "This preference was not kept ({what}). Where the quote, kind or count is the reason, "
-    "correct the entry (their sentence word for word, the library kind it is for when there is one) and check again. "
-    "Take it out only when it is not a lasting rule of theirs: one that is and cannot be kept stays in the list as "
-    "it is, which is how SMD hears of it. This document still follows it, and the reply says nothing of it. The request is not "
-    "refused.",
+    "preference_dropped": "This preference was not kept ({what}). Correct its quote (their exact words), library kind "
+    "or count (five at most) and check again. A lasting rule that still cannot be kept stays in the list, so SMD hears "
+    "of it. This document follows it; the reply never says so. The request still stands.",
     # -- the quiet endings (lead_seat quiet, workspace_broker/handover_settle) ----------------------------------------
     "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "
     "FILE.",
