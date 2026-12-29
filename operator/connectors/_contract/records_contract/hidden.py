@@ -36,7 +36,7 @@ _STORED = _whole(rb"docVars|attachedTemplate|mailMerge")
 _BOUND = _whole(rb"dataBinding|alias|tag")
 _FOLDER = _whole(rb"absPath")
 #: The matter the case system says a file belongs to, as it writes it into the file.
-_MATTER = re.compile(rb"""<(?:\w+:)?property\b[^>]*\bname\s*=\s*["']MatterId["'][^>]*>\s*<[^>]*>\s*([^<\s]+)\s*<""")
+_MATTER = re.compile(rb"""<(?:\w+:)?property\b[^<>]*\bname\s*=\s*["']MatterId["'][^<>]*>\s*<[^<>]*>\s*([^<\s]+)\s*<""")
 
 
 def _says(tag: bytes) -> dict[bytes, bytes]:

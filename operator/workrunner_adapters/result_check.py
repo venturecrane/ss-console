@@ -88,7 +88,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from records_contract import file_marks, filing_check, first_copy
+from records_contract import file_marks, filing_check, first_copy, hidden
 
 from packs.general.handover import flow
 from packs.law_ca.chronology import values
@@ -558,7 +558,12 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
     marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
     notes += marked + result_preferences.checked(home, result)  # the signer's own sentences only; never refuses
-    revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
+    where = str(row.get("matter_id") or "")  # the live copy as a save would leave it, so only the lead's changes differ
+    revised = [
+        (f.name, f.data, hidden.as_saved(f.base, where, False))
+        for f in files
+        if word(f.name) and f.file_id and f.base is not None
+    ]
     found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
     findings, notes = findings + found, notes + noted
     if prep is not None:
