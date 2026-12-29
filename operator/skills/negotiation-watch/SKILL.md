@@ -82,7 +82,7 @@ then enters each one and records each notice.
    date in its words, the side against an email's sender, the tab and the row)
    and enters an event only when both give the identical entry and a new document
    is among its papers: what only earlier files show was judged when
-   new; one held for SMD then gets one more look, and is entered with no email.
+   new; one held for SMD then gets one more look (no email if the firm heard).
    - The paying side's letter or email is an event as received. The client's own
      insurer is the paying side too.
    - The firm's own demand, counter or 998 offer is an event only when the file
