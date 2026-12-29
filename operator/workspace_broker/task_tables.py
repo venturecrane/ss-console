@@ -4,7 +4,7 @@ Every task table was named for a job (``medchron_jobs``). The Product Definition
 ``medchron_tasks``. Each release renames the tables to the names IT uses, in whichever direction that is: a release
 that carries this list can therefore undo the rename by booting. Today's code still uses the old names (``IN_USE``).
 
-One transaction: drop the list's views, rename, then make a read-only view under each other name, so a program
+One transaction: drop the list's views, rename the tables and the indexes named for them, then make a read-only view under each other name, so a program
 outside the image can read either. Views are never written through: an update on one reports no rows changed, which
 is how the broker checks a claim. A view has no ``rowid`` of its own, so each selects it by name.
 
@@ -26,6 +26,7 @@ TABLES = {
     "litigation_jobs": "litigation_tasks",
     "negotiation_jobs": "negotiation_tasks",
     "library_setup_jobs": "library_setup_tasks",
+    "note_jobs": "note_tasks",
 }
 #: On these tables only: anywhere else no view could cover the column's other name.
 COLUMN = ("job_id", "task_id")
@@ -62,6 +63,17 @@ def _settle_table(conn: sqlite3.Connection, want: str, other: str, in_use: int) 
     return renamed
 
 
+def _settle_indexes(conn: sqlite3.Connection, want: str, other: str) -> None:
+    """An index keeps its name when its table is renamed, and the ledger would then make a second one beside it."""
+    found = conn.execute(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", (want,)
+    ).fetchall()
+    for name, sql in found:
+        if other in name:
+            conn.execute(f'DROP INDEX "{name}"')
+            conn.execute(sql.replace(name, name.replace(other, want), 1))
+
+
 def _view(conn: sqlite3.Connection, want: str, other: str, in_use: int) -> None:
     columns = [f'"{c}" AS {COLUMN[1 - in_use]}' if c == COLUMN[in_use] else f'"{c}"' for c in _columns(conn, want)]
     conn.execute(f'CREATE VIEW "{other}" AS SELECT {", ".join(["rowid AS rowid", *columns])} FROM "{want}"')  # noqa: S608 - table names come only from TABLES above
@@ -81,6 +93,7 @@ def settle(conn: sqlite3.Connection, in_use: int = IN_USE) -> list[str]:
             want, other = pair[in_use], pair[1 - in_use]
             if _settle_table(conn, want, other, in_use):
                 renamed.append(want)
+            _settle_indexes(conn, want, other)
         for pair in TABLES.items():
             if _kind(conn, pair[in_use]) == "table":
                 _view(conn, pair[in_use], pair[1 - in_use], in_use)

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import importlib
 import importlib.util
+import pkgutil
 import re
 import sqlite3
 import sys
@@ -11,16 +13,23 @@ from pathlib import Path
 
 import pytest
 
+import workspace_broker
 from workspace_broker import medchron_identity, medchron_redo, task_tables
-from workspace_broker.demand_ledger import DemandLedger
-from workspace_broker.drafting_ledger import DraftingLedger
-from workspace_broker.library_setup_ledger import SetupLedger
-from workspace_broker.litigation_ledger import LitigationLedger
-from workspace_broker.medchron_ledger import MedchronLedger
-from workspace_broker.negotiation_ledger import NegotiationLedger
+from workspace_broker.work_kind_ledger import WorkKindLedger
 
 OLD, NEW = 0, 1
-LEDGERS = (DemandLedger, DraftingLedger, SetupLedger, LitigationLedger, MedchronLedger, NegotiationLedger)
+
+
+def _ledgers(of: type = WorkKindLedger) -> set[type]:
+    """Every ledger the broker has, found from the code so a new one is never left out of these tests."""
+    for module in pkgutil.iter_modules(workspace_broker.__path__):
+        if module.name.endswith("_ledger"):
+            importlib.import_module(f"workspace_broker.{module.name}")
+    below = {c for sub in of.__subclasses__() for c in _ledgers(sub)}
+    return below | ({of} if "JOBS" in vars(of) and of is not WorkKindLedger else set())
+
+
+LEDGERS = sorted(_ledgers(), key=lambda c: c.__name__)
 
 
 def open_ledgers(path: Path) -> None:
@@ -77,6 +86,15 @@ def test_forward_back_and_forward_keep_every_row_and_index(db) -> None:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     task_tables.settle(db, OLD)
     assert shape(db) == resting
+
+
+def test_an_index_says_the_name_its_table_has(db, tmp_path) -> None:
+    """MUTATION: leave the indexes alone, and a renamed table gets a second of each when its ledger opens."""
+    for side, word in ((NEW, "_job"), (OLD, "_task")):
+        task_tables.settle(db, side)
+        named = [pair[side] for pair in task_tables.TABLES.items()]
+        indexes = db.execute("SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
+        assert [i for i, table in indexes if table in named and word in i] == []
 
 
 def test_a_second_boot_on_the_same_names_renames_nothing(db) -> None:
