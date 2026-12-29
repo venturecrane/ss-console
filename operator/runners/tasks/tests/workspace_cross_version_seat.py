@@ -1,0 +1,182 @@
+"""The made-up seat ``test_workspace_cross_version.py`` boots, reached as the firm's workspace reaches the real one.
+
+    workspace_cross_version_seat.py ssh console -a <app> --pty=false -C <command>   (this file is ``fly`` on PATH)
+    workspace_cross_version_seat.py python <the arguments of the seat's jobs python>
+
+``ssh`` runs the command with every seat path under ``$XV_ROOT``; a path the booted version does not have is not
+there. ``python`` is the interpreter the image holds: the booted version's own runner and broker, with a made-up
+Smokeball and mailbox kept on disk between commands. No client text."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import pickle
+import re
+import shlex
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(os.environ["XV_ROOT"])
+SEAT_PATH = re.compile(r"(?<![\w./-])(?=/(?:opt|run|var/lib)/)")
+
+
+def ssh(command: str) -> int:
+    """The command after the workspace's own wrapper (its bound and its release guard), which other tests hold."""
+    words = shlex.split(command)
+    argv = words[next(i for i, w in enumerate(words) if w.startswith("SMD_DIRECT_WRITE_ACTOR=")) + 1 :]
+    argv = [SEAT_PATH.sub(str(ROOT), w) for w in argv]
+    if argv[0] == "python3":
+        argv[0] = sys.executable
+    return subprocess.run(argv, check=False).returncode  # noqa: S603 - the workspace's own command, on this made-up seat
+
+
+def _layout() -> dict[str, str]:
+    from tasks import seat_layout
+
+    return {k: str(ROOT) + v for k, v in vars(seat_layout).items() if isinstance(v, str) and v.startswith("/")}
+
+
+def _first(at: dict[str, str], *names: str) -> str:
+    return next(at[n] for n in names if n in at)
+
+
+class Kept:
+    """An object that outlives the command that used it."""
+
+    def __init__(self, name: str, make: Any) -> None:
+        self.path = ROOT / f"{name}.pickle"
+        self.value = pickle.loads(self.path.read_bytes()) if self.path.exists() else make()
+
+    def keep(self) -> None:
+        self.path.write_bytes(pickle.dumps(self.value))
+
+
+def _environment(at: dict[str, str]) -> None:
+    """What the entrypoint exports to the jobs daemon, which a root command takes from it."""
+    run = _first(at, "TASKS_RUN", "JOBS_RUN")
+    os.environ |= {
+        "CUSTOMER_SLUG": "example",
+        "SMD_WORKSPACE_BROKER_SOCKET": str(ROOT / "b.sock"),
+        "SMD_JOBS_RUN_DIR": run,
+        "JOBS_DATA_DIR": _first(at, "TASKS_DATA", "JOBS_DATA"),
+        "SMD_NEGOTIATION_QUEUE_DIR": at["NEGOTIATION_QUEUE"],
+        "JOBS_NEGOTIATION_STATE_DIR": f"{run}/negotiation/state",
+        "SMD_STICKY_STOP_DB_PATH": str(ROOT / "sticky.db"),
+    }
+
+
+def _broker(at: dict[str, str], mailbox: Any) -> Any:
+    from bin.lib.golden_broker import build_broker
+    from workspace_broker import handover
+    from workspace_broker.msgraph_ops import MsGraphOps
+    from workspace_broker.tests.test_reply_binding import YAML
+
+    broker = build_broker(ROOT, Path(at["AUDIT_VOLUME_DB"]), {"negotiation": Path(at["NEGOTIATION_QUEUE"])})
+    for name in ("send", "read"):
+        (ROOT / f"{name}.json").write_text(json.dumps({"tenant_id": "t", "client_id": name, "client_secret": "x"}))
+    (ROOT / "mail.yaml").write_text(YAML)
+    broker.customer_path = ROOT / "mail.yaml"
+    broker.msgraph = MsGraphOps(ROOT / "send.json", broker.customer_path, read_credential_path=ROOT / "read.json",
+                                opener=mailbox, sleep=lambda _s: None)  # fmt: skip
+    handover.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request"})
+    return broker
+
+
+def _wire(at: dict[str, str], broker: Any, smokeball: Any) -> None:
+    """The runner's calls to the broker answered by the broker itself, and its Smokeball by the made-up one."""
+    from negotiation_ws_kit import Seat
+    from operator_connector_sdk import seat_limit
+    from tasks import broker_client
+    from tasks.negotiation import doc_text, plan_by_workspace, scan, seat_view, view
+    from workspace_broker.canon import canonical
+    from workspace_broker.request_errors import error_response_for
+
+    def answer(_socket: str, frame: bytes, **_: Any) -> bytes:
+        try:
+            got = broker.handle(json.loads(frame), os.getpid(), 0)
+        except Exception as exc:  # noqa: BLE001 - the server's own mapping
+            got = error_response_for(exc)
+        return canonical(got)
+
+    broker_client.broker_socket.send_frame = answer
+    os.geteuid = lambda: 0
+    seat_limit.SETTINGS = str(ROOT / "limit.yaml")
+    Path(seat_limit.SETTINGS).write_text(
+        "personas: [{slug: operator, entitlements: {exposure: {internal_write: autonomous}}}]"
+    )
+    seat = Seat.__new__(Seat)
+    seat.sb = smokeball
+    plan_by_workspace.open_seat = lambda _lane: smokeball
+    seat_view.bind_layout = lambda _seat, _design: smokeball
+    scan.arrivals.open_matters = lambda _seat, _statuses: [dict(m) for m in smokeball.matters.values()]
+    doc_text.fetch = seat._fetch
+    view.now = lambda: datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc)
+
+
+def _seed(at: dict[str, str], broker: Any, smokeball: Any) -> dict[str, str]:
+    """One offer slot and one emailed request, as the seat has them the moment they arrive."""
+    from negotiation_ws_kit import ENV, M1, carrier_email
+    from tasks import arrivals
+    from workspace_broker.tests.test_handover_settle import GRAPH_ID, _open
+
+    smokeball.matter()
+    smokeball.add_file("f0", "Intake", b"intake", "2026-09-01T00:00:00Z", ext=".pdf")
+    arrivals.commit("negotiation", M1, smokeball.list_files(M1), data=Path(os.environ["JOBS_NEGOTIATION_STATE_DIR"]))
+    body = carrier_email("We are authorized to offer $15,000 to resolve all claims.")
+    smokeball.add_file("f1", "Offer 10-05", body, "2026-10-05T17:00:00Z")
+    slot = broker.negotiation._db.submit({**ENV, "message_ref": "scheduled:2026-12-07T08"})
+    came = {"vendor_message_id": GRAPH_ID}
+    broker.ledger.append({"action_type": "INBOUND_RECEIVED", "actor": "operator", "metadata": json.dumps(came)})
+    return {"slot": slot, "owed": _open(broker.audit_db_path)}
+
+
+def _seen(broker: Any, smokeball: Any, mailbox: Any, slot: str) -> dict[str, Any]:
+    """What the firm has: rows written on the matter, notices of the slot, and replies in the request's thread."""
+    return {
+        "writes": len(smokeball.writes),
+        "rows": len(smokeball.tabs[next(iter(smokeball.tabs))][0]["rows"]),
+        "notices": len(broker.negotiation._db.notices_of(slot)),
+        "replies": len(mailbox.sent),
+    }
+
+
+def python(argv: list[str]) -> int:
+    from negotiation_ws_kit import Smokeball
+    from workspace_broker.tests.test_reply_binding import FakeMailbox
+
+    at = _layout()
+    _environment(at)
+    smokeball, mailbox = Kept("smokeball", Smokeball), Kept("mailbox", FakeMailbox)
+    broker = _broker(at, mailbox.value)
+    _wire(at, broker, smokeball.value)
+    try:
+        if argv[0] == "-m":
+            return importlib.import_module(argv[1]).main(argv[2:])
+        if argv[0] == "-c":
+            sys.argv = ["-c", *argv[2:]]
+            exec(argv[1], {"__name__": "__main__"})  # noqa: S102 - the workspace's own script, as python -c runs it
+            return 0
+        if argv[0] == "seed":
+            print(json.dumps(_seed(at, broker, smokeball.value)))
+        elif argv[0] == "seen":
+            print(json.dumps(_seen(broker, smokeball.value, mailbox.value, argv[1])))
+        elif (
+            argv[0] == "break"
+        ):  # the next write to the matter lands and its answer is lost, and so is the next reply's
+            smokeball.value.crash_on = len(smokeball.value.writes) + 1
+            mailbox.value.post_status, mailbox.value.post_lands_anyway = 503, True
+        elif argv[0] == "mend":
+            mailbox.value.post_status = None
+        return 0
+    finally:
+        smokeball.keep()
+        mailbox.keep()
+
+
+if __name__ == "__main__":
+    sys.exit(ssh(sys.argv[-1]) if sys.argv[1] == "ssh" else python(sys.argv[2:]))

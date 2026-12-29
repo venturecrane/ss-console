@@ -37,6 +37,20 @@ Each image, once at boot and before the broker starts, renames the tables to the
 The folders follow the same rule in the same release: `/opt/data/jobs` is `/opt/data/tasks`, `/run/smd-jobs` is `/run/smd-tasks`, `/run/smd-lanes` is `/run/smd-kinds`, `/opt/jobs` is `/opt/tasks`. A saved path may name the old run folder, so each image links the other name to its own. Nothing is linked under `/opt/data`.
 
 - An image that can do this is never followed by one that cannot (`operator/bin/lib/fleet/stored_names.py` reads it from the image). The volume epoch is not raised: that would also refuse the way back to the release before.
+
+### Work under way while the two sides differ
+
+The workspace and the seat are released on their own, so each passes through a time when the other is a version away. Tested, not read: `operator/runners/tasks/tests/test_workspace_cross_version.py` runs each version's own start-up, runner, broker and workspace calls, and the release check runs it against the version before.
+
+| While the work is under way                     | The offer slot                                           | The emailed request                                 |
+| ----------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------- |
+| New workspace, old seat                         | Found, finished, entered once, one notice                | Found, answered once                                |
+| Old workspace, new seat                         | The same                                                 | The same                                            |
+| Either side released first, then the other      | A write cut off in the middle is finished, never doubled | A reply whose answer was lost is never sent again   |
+| Rolled back after the folders moved, either way | The start-up moves the folder and tables back; the same  | Its row is in a table that keeps its name; the same |
+
+"Old" is the release that knows both names (#4978). The one before it knows neither the links nor the other tables' names, so the release that moves them never merges until the firm's seat runs #4978.
+
 - The per-kind folders inside the tree (`jobs`, `demand-jobs`, `drafting-jobs`, `litigation-jobs`, `negotiation-jobs`) keep their names: see [code-names.md](code-names.md), "What is not renamed".
 
 Two tested facts shape this. An update through a view reports no rows changed, which is how the broker checks a claim, so views are never written through. A view has no `rowid`, which `workrunner_adapters/seat_kept.py` asks for, so each view selects it by name.

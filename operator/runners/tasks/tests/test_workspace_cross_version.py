@@ -1,0 +1,196 @@
+"""Work already under way when the firm's workspace and its seat are on different releases.
+
+The two are released on their own, so for a while each release one of them is a version ahead, and a roll back puts
+the seat behind again. An offer slot and an emailed request are begun on one pair of versions, cut off in the middle
+of their one write and their one reply (or before the reply), finished on the next pair and asked once more on a third. Whatever the
+pairs, the offer is entered once, the firm is told of it once, and the request is answered once.
+
+Each side is its version's own code: the seat's start-up (the folder move of ``entrypoint-work-kinds.sh``, the image's
+links, ``task_tables``), its runner and its broker; the workspace's seat calls. Only the network, Smokeball and the
+mailbox are made up (``workspace_cross_version_seat.py``).
+
+The old version is the tree ``$JOBS_CROSS_VERSION_AS_RELEASED`` names (``bin/goldens/cross-version-hosts.py``);
+unset, both are this tree and one case checks the instrument."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from negotiation_ws_kit import both, event
+
+OLD_ENV = "JOBS_CROSS_VERSION_AS_RELEASED"
+TESTS = Path(__file__).resolve().parent
+NEW = TESTS.parents[2]
+OLD = Path(os.environ.get(OLD_ENV) or NEW)
+ROOTS = ("runners/tasks", "runners/tasks/tests", "runners/jobs", "connectors/_sdk", "connectors/_contract",
+         "connectors/smokeball", "hermes-smd-overlay", "")  # fmt: skip
+SEAT = TESTS / "workspace_cross_version_seat.py"
+
+#: The volume block of a version's entrypoint, as written, under a test root; a bind mount is a link here.
+BOOT = r"""
+set -e
+log() { echo "$*"; }; install() { mkdir -p "${@: -1}"; }; mountpoint() { false; }
+mount() { rmdir "$3"; ln -s "$2" "$3"; }
+rm -rf "$1/run"; mkdir -p "$1/run"
+. "$2/_seat-layout.generated.sh"
+SMD_AUTHORED_LANES=negotiation SMD_JOBS_VOLUME_ROOT="$1" JOBS_DATA_DIR=unset
+eval "$(sed -n '/^# >>> jobs-volume/,/^# <<< jobs-volume/p' "$2/entrypoint-work-kinds.sh")"
+mkdir -p "$1${SMD_LAYOUT_NEGOTIATION_QUEUE}" "$1/opt/data/audit"; ln -s "$1/opt/data/audit" "$1${SMD_LAYOUT_AUDIT_RUN}"
+"""
+#: One seat call by the workspace's code. Its waits for a restarting seat are not what is checked.
+CALL = """
+import json, sys, time
+from pathlib import Path
+time.sleep = lambda s: None
+which, repo, op, args = sys.argv[1:]
+args = json.loads(args)
+say = lambda line: print(line, file=sys.stderr)
+if which == "adapter":
+    from workrunner_adapters import readiness_finder, seat_calls
+    if op == "ledger_jobs":
+        args = {"specs": [[s[0], *s[:4]] for s in readiness_finder.ledger_specs()]}
+    print(json.dumps(seat_calls.RealSeat("hermes-example", Path(repo), log=say)(op, args)))
+else:
+    from eight.plumbing.seat import RealSeat
+    print(json.dumps(RealSeat("hermes-example", Path(repo), log=say).call(op, **args)))
+"""
+
+
+def _path(tree: Path) -> str:
+    return os.pathsep.join(str(tree / r) for r in ROOTS)
+
+
+class Pair:
+    """A workspace and a seat, each on a version that can change between two calls."""
+
+    def __init__(self, root: Path) -> None:
+        self.root, self.workspace, self.seat = root, NEW, NEW
+        (root / "opt/data").mkdir(parents=True)
+        fly = root / "bin/fly"
+        fly.parent.mkdir()
+        fly.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -P {shlex.quote(str(SEAT))} "$@"\n')
+        fly.chmod(0o755)
+
+    def _env(self, tree: Path) -> dict[str, str]:
+        path = f"{self.root / 'bin'}:{os.environ['PATH']}"
+        return {"PATH": path, "PYTHONPATH": _path(tree), "XV_ROOT": str(self.root), "HOME": str(self.root)}
+
+    def _run(self, argv: list[str], tree: Path) -> str:
+        done = subprocess.run(argv, env=self._env(tree), cwd=self.root, capture_output=True, text=True, check=False)  # noqa: S603 - this test's own commands
+        assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-4000:]
+        return done.stdout
+
+    def now(self, workspace: Path, seat: Path) -> None:
+        """The workspace on one version and the seat started on another, over the same volume."""
+        self.workspace, self.seat = workspace, seat
+        templates = seat / "templates"
+        said = self._run(["bash", "-c", BOOT, "boot", str(self.root), str(templates)], seat)
+        assert "REFUSED" not in said, said
+        # The image's own folder for the runner and its link, from the version's Dockerfile.
+        found = re.search(
+            r"^RUN install .*/opt/(\w+) .*ln -s (\w+) (/opt/\w+)$", (templates / "Dockerfile").read_text(), re.M
+        )
+        assert found and found[1] == found[2]
+        for old in ("tasks", "jobs"):
+            self._run(["rm", "-rf", f"{self.root}/opt/{old}"], seat)
+        python = self.root / "opt" / found[1] / ".venv/bin/python"
+        python.parent.mkdir(parents=True)
+        python.write_text(f'#!/bin/sh\nexport PYTHONPATH={shlex.quote(_path(seat))}\n'
+                          f'exec {shlex.quote(sys.executable)} -P {shlex.quote(str(SEAT))} python "$@"\n')  # fmt: skip
+        python.chmod(0o755)
+        (self.root / found[3].lstrip("/")).symlink_to(found[2])
+        self._run([sys.executable, "-m", "workspace_broker.task_tables", f"{self.root}/opt/data/audit/audit.db"], seat)
+        self.python = python
+
+    def on_seat(self, *argv: str) -> Any:
+        out = self._run([str(self.python), *argv], self.seat)
+        return json.loads(out) if out.strip() else None
+
+    def _call(self, which: str, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        argv = [sys.executable, "-c", CALL, which, str(self.workspace.parent), op, json.dumps(args)]
+        got = json.loads(self._run(argv, self.workspace).splitlines()[-1])
+        print(op, got)
+        return got
+
+    def ask(self, op: str, **args: Any) -> dict[str, Any]:
+        return self._call("adapter", op, args)
+
+    def request(self, op: str, **args: Any) -> dict[str, Any]:
+        return self._call("eight", op, args)
+
+
+#: What happens to the pair (the workspace's version, the seat's) while the work is under way.
+CASES = {
+    "new_workspace_old_seat": [(NEW, OLD), (NEW, OLD), (NEW, OLD)],
+    "old_workspace_new_seat": [(OLD, NEW), (OLD, NEW), (OLD, NEW)],
+    "release_workspace_first": [(OLD, OLD), (NEW, OLD), (NEW, NEW)],
+    "release_seat_first": [(OLD, OLD), (OLD, NEW), (NEW, NEW)],
+    "roll_back_seat_first": [(NEW, NEW), (NEW, OLD), (OLD, OLD)],
+    "roll_back_workspace_first": [(NEW, NEW), (OLD, NEW), (OLD, OLD)],
+}
+
+
+def _record(slot: str, plan: dict[str, Any]) -> dict[str, Any]:
+    said = "We are authorized to offer $15,000 to resolve all claims."
+    [doc] = plan["documents"]
+    offer = event([(doc["file_id"], 0)], said, "offer", 15000, "2026-10-05")
+    return {
+        "job": slot,
+        "asks": plan["asks"],
+        "seen": plan["seen"],
+        "cents": 120,
+        "documents": [{"file_id": doc["file_id"], "sha256": doc["sha256"]}],
+        "matters": [{"matter": doc["matter_id"], "reads": both(offer)}],
+    }
+
+
+@pytest.mark.parametrize("reply_lost", [False, True], ids=["reply_waiting", "reply_lost"])
+@pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_workspace_first"])
+def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: bool) -> None:
+    """MUTATION: drop either link, either set of views or either name's move from one version and this fails."""
+    begun, finished, asked_again = CASES[case]
+    pair = Pair(tmp_path)
+
+    pair.now(*begun)
+    ids = pair.on_seat("seed")
+    slot, owed = ids["slot"], ids["owed"]
+    assert pair.ask("negotiation_envelope", job=slot)["ok"]
+    assert pair.ask("negotiation_take", job=slot)["ok"]
+    plan = pair.ask("negotiation_plan", job=slot)
+    assert [d["file_id"] for d in plan["documents"]] == ["f1"], plan
+    record = _record(slot, plan)
+    dry = pair.ask("negotiation_enter", job=slot, record=record, confirm=None)
+    assert dry["ok"], dry
+    entry = {"job": slot, "record": record, "confirm": dry["digest"], "plan": dry["plan"]}
+    assert pair.request("handover_row", owed_id=owed)["row"]["id"] == owed
+    reply = {"record": {"owed_id": owed, "form": "answer", "files": [], "message": "The opposition is due March 3."}}
+    pair.on_seat("break")
+    assert not pair.ask("negotiation_enter", **entry)["ok"]
+    if reply_lost:  # it went, and its answer never came: from here it is never sent again
+        assert pair.request("handover_deliver", **reply)["reply"] == "failed"
+    else:
+        assert pair.request("handover_stage", owed_id=owed)["staged"]
+
+    pair.now(*finished)
+    pair.on_seat("mend")
+    assert pair.ask("negotiation_state", job=slot)["state"] == "running"
+    assert pair.ask("negotiation_envelope", job=slot)["ok"]
+    rows = {(j["job"], j["state"]) for j in pair.ask("ledger_jobs")["jobs"]}
+    assert rows == {(slot, "running")}
+    assert pair.ask("negotiation_enter", **entry)["ok"]
+    assert (pair.request("handover_deliver", **reply)["reply"] == "sent") is not reply_lost
+
+    pair.now(*asked_again)
+    assert pair.ask("negotiation_state", job=slot)["state"] == "delivered"
+    assert pair.ask("negotiation_enter", **entry) == {"ok": True, "error": "already_delivered"}
+    assert pair.request("handover_deliver", **reply)["reply"] != "sent"
+    seen = pair.on_seat("seen", slot)
+    assert (seen["rows"], seen["notices"], seen["replies"]) == (1, 1, 1), seen
