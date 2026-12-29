@@ -38,8 +38,8 @@ from . import ids
 from .runner import Runner, ToolingError
 
 #: The one Python home of the laptop/CI R2 names (scripts/lib/r2-creds.sh is the
-#: shell twin). The seat reads the same names through its own contract,
-#: operator/hermes-smd-overlay/contracts/consumes.yaml.
+#: shell twin). The seat's root-side appliers read the same names
+#: from their own environment (operator/hermes-smd-overlay/*_applier/__main__.py).
 ACCESS_KEY_ENV = "R2_ACCESS_KEY_ID"
 SECRET_KEY_ENV = "R2_SECRET_ACCESS_KEY"
 ENDPOINT_ENV = "R2_ENDPOINT_URL"

@@ -106,7 +106,6 @@
     "hermes-smd-overlay/shared/format_check.py::check": 16,
     "hermes-smd-overlay/shared/heartbeat.py::build_payload": 45,
     "hermes-smd-overlay/shared/ical.py::parse_invitation": 24,
-    "hermes-smd-overlay/shared/job_worker.py::run_one": 18,
     "hermes-smd-overlay/shared/matter_binding.py::record_from_read": 20,
     "hermes-smd-overlay/shared/object_identity.py::extract": 20,
     "hermes-smd-overlay/shared/outbound_attachment.py::extract_pdf_text": 18,

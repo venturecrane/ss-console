@@ -19,13 +19,13 @@ How to see, investigate and clear a stop: [sticky-stop-clear.md](../../runbooks/
 
 ## What sets the stop
 
-| Arm                       | Fed from                                                                                                | Stops at                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Daily cost                | `shared/interactive_cost_meter.py` (`post_llm_call`) and the job segment loop (`shared/job_segment.py`) | 200% of the daily cap (default cap $50) |
-| Consecutive tool failures | `post_tool_call` in `hermes-smd-audit` (`_meter_loop_arms`)                                             | 8 failures within 10 minutes            |
-| Refusal cascade           | the same hook, on a trust-plugin block                                                                  | 20 refusals within 30 minutes           |
-| Time budget               | nothing calls `record_runtime_seconds()` on a seat                                                      | never; a run has no wall-clock brake    |
-| Operator pause            | the portal pause control, through the gate's `POST /sticky-stop/set`                                    | at once                                 |
+| Arm                       | Fed from                                                                                               | Stops at                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Daily cost                | `shared/interactive_cost_meter.py` (`post_llm_call`) and the sealed reader (`shared/sealed_reader.py`) | 200% of the daily cap (default cap $50) |
+| Consecutive tool failures | `post_tool_call` in `hermes-smd-audit` (`_meter_loop_arms`)                                            | 8 failures within 10 minutes            |
+| Refusal cascade           | the same hook, on a trust-plugin block                                                                 | 20 refusals within 30 minutes           |
+| Time budget               | nothing calls `record_runtime_seconds()` on a seat                                                     | never; a run has no wall-clock brake    |
+| Operator pause            | the portal pause control, through the gate's `POST /sticky-stop/set`                                   | at once                                 |
 
 The thresholds are `StickyStopThresholds` in `sticky_stop.py`. Only the daily cap is authored per seat, as `safety.sticky_stop.cost_cap_daily_cents` in `customer.yaml` (`thresholds_from_config` in `cost_breaker.py`; contract in `operator/contracts/customer-yaml-blocks.yaml`). The same block carries `inbound_daily_cap` and `web_search_daily_cap`, which are separate controls. A tool success resets the failure streak but never lowers the level.
 
@@ -37,7 +37,7 @@ Until 2026-09-02 the ladder had two more rungs, `WARN` and `SOFT_STOP`. Neither 
 
 - The trust plugin's `pre_tool_call` refuses every tool call (`_paused_hard()` in `plugins/hermes-smd-trust/__init__.py`, re-read every 2 seconds).
 - The webhook gate (`webhook_gate.py`) answers 503 "operator paused" and parks inbound wakes (`shared/gate_inbound_cap.py`).
-- Queued tasks stop: the job segment loop dead-letters to `needs_review`, and the jobs daemon holds its tasks until the clear (`operator/runners/jobs/jobs/daemon.py`).
+- Queued tasks stop: the jobs daemon holds its tasks until the clear (`operator/runners/jobs/jobs/daemon.py`).
 - The heartbeat reports `sticky_stop_level` and the cause, the fleet alert `hard_stop` fires, and the admin portal shows the level and the clear form.
 
 ## Clearing

@@ -114,8 +114,8 @@ def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
     """Feed the sticky-stop ladder's runaway-loop arms from one tool outcome.
 
     WHY THIS EXISTS. ADR 0062's ladder has four arms. Only the cost arm was
-    ever fed — ``record_cost_cents`` from the interactive meter and the job
-    segment loop. ``record_tool_failure`` and ``record_refusal`` were fully
+    ever fed — ``record_cost_cents`` from the interactive meter and the
+    background task loop since removed. ``record_tool_failure`` and ``record_refusal`` were fully
     implemented, thresholded, audited and tested, and appeared in no caller in
     either repo. An Operator that spent too much stopped; an Operator stuck in
     a loop failing the same call, or refusing every call, did not. The logic

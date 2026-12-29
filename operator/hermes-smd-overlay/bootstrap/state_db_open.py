@@ -13,9 +13,8 @@ with it the savepoint, so both ``RELEASE`` and the ``ROLLBACK TO`` in the
 handler raise. The COMMIT has already landed the realigned FTS schema, so the
 SECOND open finds nothing to align and completes at schema 32 with an intact
 database (reproduced offline on a v2026.9.14-created file:
-``tests/fixtures/hermes_state/``). On a seat the first open is the gateway's,
-inside the overlay's smd-job-worker thread (``shared/job_worker_runtime.py``),
-so the first v0.22 boot of such a seat ran with no durable-job worker.
+``tests/fixtures/hermes_state/``). On a seat the first open would be the
+gateway's, inside whichever thread reached it first, and that thread died.
 
 This module is that first open, done where a failure is visible. bootstrap.sh
 runs it once per ``state.db`` the gateway can open, before the gateway exec,

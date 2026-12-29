@@ -172,9 +172,6 @@ starts; run the same command again to read it back. On `0` the last line reads
 Read it back: `operator/bin/lane-proof.sh <slug> status` shows the task gone
 from "Waiting on a proof".
 
-The broker's `job_cancel` verb (`operator/workspace_broker/job_verbs.py`) acts
-on the agent-job ledger, not a lane's queue: it does not stop a held task there.
-
 ## What this does not cover
 
 - An in-turn ask is paged, not held.

@@ -10,8 +10,7 @@ nobody was writing.
 So the claim is checked against the record, not the model (Law 18): a sentence
 asserting present work in progress ships only when a live job exists in one of
 the lane ledgers, and, when the sentence names a matter, a live job on THAT
-matter. "Live" is a state the ledger wrote: submitted, running or held on a
-lane; queued, running, complete or delivering on the background ledger.
+matter. "Live" is a state the ledger wrote: submitted, running or held.
 
 FAIL CLOSED ON A READ THAT CANNOT ANSWER. "Could not look" must not read as
 "there is work" any more than as "there is none"; a refused claim costs one
@@ -27,8 +26,6 @@ from typing import Any
 
 #: Lane ledger states that mean somebody's work is still in hand.
 LIVE_LANE_STATES = frozenset({"submitted", "running", "held"})
-#: The background job ledger's non-terminal statuses (job_ledger.CLAIMABLE_STATUSES).
-LIVE_BACKGROUND_STATUSES = frozenset({"queued", "running", "complete", "delivering"})
 
 #: Present-tense, in-progress assertions. Each is a claim about the seat's
 #: state RIGHT NOW; a future promise ("we will send it") is another question.
@@ -93,7 +90,6 @@ def named_matters(sentences: Iterable[str]) -> set[str]:
 
 def live_work(
     lane_reads: Iterable[Callable[[], list[dict[str, Any]]]],
-    background_read: Callable[[], list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Every live job, as ``{"lane", "matter_number", "id"}``. Raises when any
     read cannot answer: the caller then refuses the claim."""
@@ -109,12 +105,6 @@ def live_work(
                         "matter_number": str(job.get("matter_number") or ""),
                         "id": str(job.get("id") or ""),
                     }
-                )
-    if background_read is not None:
-        for job in background_read() or []:
-            if isinstance(job, dict) and str(job.get("status") or "") in LIVE_BACKGROUND_STATUSES:
-                live.append(
-                    {"lane": "background", "matter_number": "", "id": str(job.get("id") or "")}
                 )
     return live
 
@@ -142,7 +132,6 @@ def unsupported_claim(text: Any, read_live: Callable[[], list[dict[str, Any]]]) 
 
 def default_live_reader() -> list[dict[str, Any]]:
     """The seat's own ledgers, through the capability broker."""
-    from shared.job_ledger_client import BrokerJobClient
     from shared.jobs_client import JobsBrokerClient
 
     lanes = JobsBrokerClient()
@@ -152,5 +141,4 @@ def default_live_reader() -> list[dict[str, Any]]:
             lambda: list(lanes.demand_status().get("jobs") or []),
             lambda: list(lanes.drafting_status().get("jobs") or []),
         ),
-        BrokerJobClient().list_all,
     )

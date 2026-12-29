@@ -1299,8 +1299,6 @@ def _retried_ok(call: _CallRow, calls: list[_CallRow], index: int) -> bool:
     """
     if not call.session_id:
         return False
-    if call.tool == "job_status" and _lane_status_answered(call, calls):
-        return True
     for later in calls[index + 1 :]:
         if (
             later.session_id == call.session_id
@@ -1311,29 +1309,6 @@ def _retried_ok(call: _CallRow, calls: list[_CallRow], index: int) -> bool:
         ):
             return True
     return False
-
-
-def _lane_status_answered(call: _CallRow, calls: list[_CallRow]) -> bool:
-    """The generic ``job_status`` (chronologies) failed, and a lane's own
-    ``<lane>_job_status`` returned ok in the same session.
-
-    A&P 2026-10-28 01:03Z: a case-file DELIVER turn read the job with
-    ``casefile_job_status`` (ok), then also asked ``job_status``, which knows
-    only chronology jobs and said "no such job". The reply went out 10 seconds
-    later and SMD was paged "could not give someone what they asked for" for a
-    request that was answered. The two calls name different tools, so the
-    same-tool retry rule could never see the recovery. Either order counts:
-    the lane tool answered the question the generic one could not.
-    """
-    return any(
-        other.session_id == call.session_id
-        and isinstance(other.tool, str)
-        and other.tool != "job_status"
-        and other.tool.endswith("_job_status")
-        and other.outcome == "ok"
-        and other.trust_decision != "refuse"
-        for other in calls
-    )
 
 
 def _request_by_session(conn: sqlite3.Connection, horizon: str) -> dict[str, str]:

@@ -43,10 +43,10 @@ from typing import Any
 from shared import (
     agentmail_broker,
     calendar_inbox,
+    gateway_threads,
     inbound,
     inbound_bodies,
     inbound_message,
-    lost_turns,
     msgraph_broker,
     read_volume,
     request_index,
@@ -1258,9 +1258,7 @@ def register(ctx) -> None:
             "schema; cards depend on the gate's reader tolerating the older file"
         )
 
-    # Emails whose turn the last process died in: nothing re-runs them, so their
-    # NO REPLY check is brought forward (shared.lost_turns).
-    lost_turns.start_thread()
+    gateway_threads.start_all()
 
     try:
         secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")

@@ -182,7 +182,7 @@ def test_an_unreadable_switch_is_not_switched(fence, monkeypatch, tmp_path) -> N
 
 
 def test_a_job_turn_is_unchanged(fence, monkeypatch, tmp_path) -> None:
-    """A job segment's session (``job_worker``: ``job_<id>``) opened by no email may write its document."""
+    """A session of our own (``job_<id>``) opened by no email may write its document."""
     _seat(monkeypatch, tmp_path, switched=True)
     provenance.note_session("job_01JINVENTED")
     assert _call(fence, *REFUSED[0], session="job_01JINVENTED") is None

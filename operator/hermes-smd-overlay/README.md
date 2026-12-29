@@ -18,7 +18,6 @@ One Hermes plugin (the root `__init__.py` is the fan-out register) that loads th
 | `hermes-smd-reply` | `post_tool_call`, `transform_tool_result` | The Operator replies to a rostered colleague without weakening any floor (ADR 0055): recipient-locked, roster-authorized replies, emitting `REPLY_SENT` / `REPLY_HELD` / `REPLY_FAILED`; a hold is appended to the draft tool's result so the agent learns in the same turn that nobody was told (ss-console#2367). |
 | `hermes-smd-peer-memory` | `pre_llm_call`, `post_tool_call`, `on_session_end` | Per-peer working-preference memory (ADR 0048 learned lane), mirrored to D1. |
 | `hermes-smd-mcp-result-sink` | `post_llm_call` | Captures a completed turn for synchronous MCP return (`ask_operator`, ADR 0057). |
-| `hermes-smd-jobs` | registered tools | Agent-facing tools for the durable task-execution substrate (ADR 0051). |
 | `hermes-smd-initiation` | `pre_llm_call` | Authored initiation authority (ss#2222 gate 3): resolves the turn's attributed sender against the live roster + `scope.admins` and states the person-initiation disposition to the model. |
 | `hermes-smd-space-gate` | `pre_tool_call` | Couples role (ADR 0091): a call that can write somewhere a person reads is refused when the turn's space cannot be resolved. Inert on seats without `people:`. |
 | `hermes-smd-group-audience` | `pre_llm_call` | Couples role (ADR 0091 R7): posts one fixed notice when anyone outside `people:` can read a shared Telegram group. |

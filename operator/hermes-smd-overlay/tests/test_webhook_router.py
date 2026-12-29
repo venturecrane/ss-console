@@ -772,3 +772,29 @@ def test_replay_cache_detects_duplicates():
 def test_webhook_routed_in_accepted_action_types():
     audit_mod = load_plugin("hermes-smd-audit")
     assert "WEBHOOK_ROUTED" in audit_mod.schemas.ACCEPTED_ACTION_TYPES
+
+
+def test_register_starts_both_gateway_threads_and_survives_a_failure(
+    fake_ctx, monkeypatch, with_customer_yaml
+):
+    """The sweep of empty scheduled-check sessions starts here since 2026-12-28.
+    It used to start from a plugin that was removed; unstarted, those sessions
+    pile up in state.db until the gateway trips Hermes' startup watchdog."""
+    with_customer_yaml(YAML_WITH_TWO_TRIGGERS)
+    monkeypatch.setenv("SMD_CUSTOMER_SLUG", "acme")
+    monkeypatch.setenv("SMD_D1_AUDIT_BINDING", "CUSTOMER_DB")
+    mod = load_plugin("hermes-smd-webhook-router")
+    started: list[str] = []
+
+    def failing(name: str):
+        def start() -> bool:
+            started.append(name)
+            raise RuntimeError("no thread")
+
+        return start
+
+    threads = mod.gateway_threads
+    monkeypatch.setattr(threads.lost_turns, "start_thread", failing("lost"))
+    monkeypatch.setattr(threads.cron_session_sweep, "start_sweeper_thread", failing("sweep"))
+    mod.register(fake_ctx)
+    assert started == ["lost", "sweep"]

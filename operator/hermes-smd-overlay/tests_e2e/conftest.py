@@ -291,8 +291,7 @@ def hermes_src() -> str:
 #: session-long harness it landed inside a drive's broker window and failed
 #: ``test_a_banned_send_is_refused_before_hermes_dispatches_it`` on a request
 #: no tool call made (CI 2026-12-11, #4512, #4546, #4552). Its passes are unit
-#: tested (``_sweep_lapses_once``, ``run_sweep_once``); the job worker's sweeps
-#: are kept off the same way, by never starting it (``_broker.py``).
+#: tested (``_sweep_lapses_once``, ``run_sweep_once``).
 _HELD_TIMER_THREADS = frozenset({"smd-rule-lapse-sweeper"})
 
 
@@ -400,29 +399,31 @@ def session_db(harness: Harness) -> Iterator[Any]:
 
 
 def _build_agent(api_mode: str, session_db: Any, session_id: str) -> Any:
-    """The agent a seat's job worker builds (``shared.job_worker_runtime``).
+    """An agent built as Hermes' own scheduler builds one (``cron/scheduler.py``).
 
-    ``anthropic_messages`` goes through ``build_hermes_agent`` unchanged, so the
-    runtime provider resolves from the seat's own translated ``model:`` block.
-    ``chat_completions`` mirrors its constructor arguments with the transport
-    swapped, because no seat config selects that path."""
-    from shared.job_worker_runtime import build_hermes_agent
-
-    if api_mode == "anthropic_messages":
-        agent = build_hermes_agent(
-            model=MODEL, session_id=session_id, max_iterations=6, session_db=session_db
-        )
-        assert agent.api_mode == "anthropic_messages", agent.api_mode
-        return agent
-
+    ``anthropic_messages`` resolves its runtime provider from the seat's own
+    translated ``model:`` block. ``chat_completions`` keeps the constructor
+    arguments with the transport swapped, because no seat config selects that
+    path."""
     from run_agent import AIAgent
 
-    return AIAgent(
+    if api_mode == "anthropic_messages":
+        from hermes_cli.runtime_provider import resolve_runtime_provider
+
+        resolved = resolve_runtime_provider(requested=None)
+        runtime = {
+            key: resolved.get(key) for key in ("api_key", "base_url", "provider", "api_mode")
+        }
+    else:
+        runtime = {
+            "api_key": "sk-e2e-harness-not-a-key",
+            "base_url": "http://127.0.0.1:9/v1",
+            "provider": "custom",
+            "api_mode": "chat_completions",
+        }
+    agent = AIAgent(
         model=MODEL,
-        api_key="sk-e2e-harness-not-a-key",
-        base_url="http://127.0.0.1:9/v1",
-        provider="custom",
-        api_mode="chat_completions",
+        **runtime,
         max_iterations=6,
         quiet_mode=True,
         load_soul_identity=True,
@@ -432,6 +433,8 @@ def _build_agent(api_mode: str, session_db: Any, session_id: str) -> Any:
         session_db=session_db,
         disabled_toolsets=["cronjob", "messaging", "clarify"],
     )
+    assert agent.api_mode == api_mode, agent.api_mode
+    return agent
 
 
 @pytest.fixture(scope="session", params=TRANSPORTS)
