@@ -242,7 +242,7 @@ class Inner:
         if argv[1:3] == ["-I", "-c"] and argv[3] == RECORD_SCRIPT:
             self.w.calls.append("record")
             return _done(run_script(RECORD_SCRIPT, argv[4:]))
-        if argv[1:] == ["-m", "jobs.library_stock_seat", "ledger"]:
+        if argv[1:] == ["-m", "tasks.library_stock_seat", "ledger"]:
             self.w.calls.append("ledger")
             return _done(
                 json.dumps(
@@ -259,12 +259,12 @@ class Inner:
         raise AssertionError(argv)
 
     def _submit(self, words: list[str]) -> subprocess.CompletedProcess[bytes]:
-        """The seat CLI's own submit (``jobs.library_stock_seat.submit``) speaking to the broker's REAL verb
+        """The seat CLI's own submit (``tasks.library_stock_seat.submit``) speaking to the broker's REAL verb
         (``workspace_broker.library_stock_verbs.submit``, its field rules, the writer's kind registry) with a
         spool in the test's folder; the intake's answer is the world's."""
         import shutil
 
-        from jobs import library_stock_seat as seat_cli
+        from tasks import library_stock_seat as seat_cli
 
         from workspace_broker import library_stock_verbs as verb
 

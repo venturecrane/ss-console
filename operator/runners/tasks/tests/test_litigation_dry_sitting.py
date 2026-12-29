@@ -126,7 +126,7 @@ def _child(tenant: LitSeat, pricing: Path, out: Path, monkeypatch, seen: dict[st
                   page_store.ENV):  # fmt: skip
             monkeypatch.setenv(k, env[k])
         monkeypatch.setattr(workspace_seat, "WorkspaceSeat", lambda _slug, probe=None: tenant)
-        assert argv[1:4] == ["-m", "jobs", "litigate"]
+        assert argv[1:4] == ["-m", "tasks", "litigate"]
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = tasks_main.main(argv[3:])
@@ -215,7 +215,7 @@ def test_with_saved_reads_the_dry_sitting_reaches_the_dry_filing(seat, tmp_path,
     assert sorted(p.name for p in (out / "filed").iterdir()) == sorted(f["kept"] for f in filings)
     log = (out / WRITES_LOG).read_text()
     assert "litigation_take" not in ops.calls and "litigation_deliver" not in ops.calls
-    assert "workspace_job take" in log and "workspace_job deliver" in log and "<workspace_seat._ADD_SCRIPT>" in log
+    assert "workspace_task take" in log and "workspace_task deliver" in log and "<workspace_seat._ADD_SCRIPT>" in log
     verdict = json.loads((out / dry_sitting.LITIGATION_VERDICT).read_text())
     assert verdict["verdict"] == "delivered" and [f["sha256"] for f in verdict["files"]] == [
         f["sha256"] for f in filings

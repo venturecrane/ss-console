@@ -291,8 +291,8 @@ waiting_mail() {
         echo "Pages already approved: ${approved%_approved}"
         echo
         echo "To let it go on, approve the pages on the seat, as root, with the allowance approve command:"
-        echo "  python -m jobs.medchron.allowance approve $job --by <your name>"
-        echo "(decline instead with: python -m jobs.medchron.allowance decline $job --by <your name>)."
+        echo "  python -m tasks.medchron.allowance approve $job --by <your name>"
+        echo "(decline instead with: python -m tasks.medchron.allowance decline $job --by <your name>)."
         echo "The workspace looks again within the hour; nothing else is needed." ;;
       waiting_usage:*)
         echo "A $what on the $ws workspace has been stopped by the Claude accounts' usage limit for 3 hours, at the same point (${reason#waiting_usage:})."

@@ -17,11 +17,11 @@ from records_contract import progress_lines as progress_vocab
 # runner's ``seat_bound``. It is imported inside each function, never when this module loads: no module of
 # this package imports ``jobs`` at load, because the walled worker loads this package with the operator tree
 # alone on its path (tests/test_walled_subscription.py; tests/test_seat_command_bound.py holds the rule). The
-# functions run only on a seat call, where the jobs runner is on the path (bin/ops-workrunner-run).
+# functions run only on a seat call, where the task runner is on the path (bin/ops-workrunner-run).
 
 
 def _rule() -> Any:
-    from jobs import seat_bound  # the jobs runner: on the path of every seat call, never at load
+    from tasks import seat_bound  # the task runner: on the path of every seat call, never at load
 
     return seat_bound
 
@@ -61,8 +61,8 @@ def extend_call_deadline(seconds: float) -> None:
 
 
 def case_turns() -> Any:
-    """The whole-case listings' turns (``jobs.case_turn``)."""
-    from jobs import case_turn  # as ``_rule``: never at load
+    """The whole-case listings' turns (``tasks.case_turn``)."""
+    from tasks import case_turn  # as ``_rule``: never at load
 
     return case_turn
 
@@ -107,7 +107,7 @@ def logged_run(log: Callable[[str], None]) -> Callable[..., subprocess.Completed
     return run
 
 
-#: The mark a seat command prints before its one JSON answer (jobs.handover_seat and the scripts seat_calls runs).
+#: The mark a seat command prints before its one JSON answer (tasks.handover_seat and the scripts seat_calls runs).
 SENTINEL = "@@SEAT@@"
 
 
@@ -135,17 +135,17 @@ def unanswered_call(done: subprocess.CompletedProcess[bytes], mark: bytes) -> bo
 
 
 def transient(exc: BaseException) -> bool:
-    """A failure of the connection, which a second read can clear: the jobs runner's ssh seat finding no
-    payload (``jobs.seat.SeatError``, matched by name: that module needs the jobs venv), an ssh or https
+    """A failure of the connection, which a second read can clear: the task runner's ssh seat finding no
+    payload (``tasks.seat.SeatError``, matched by name: that module needs the jobs venv), an ssh or https
     timeout, a dropped connection, or a read whose answer never came back. Not a ValueError, KeyError or
     a refusal: those are the data or the seat saying no, and say it again."""
     if isinstance(exc, SeatUnreachable | subprocess.TimeoutExpired | ConnectionError | TimeoutError):
         return True
-    return any(c.__name__ == "SeatError" and c.__module__ == "jobs.seat" for c in type(exc).__mro__)
+    return any(c.__name__ == "SeatError" and c.__module__ == "tasks.seat" for c in type(exc).__mro__)
 
 
 def reached_nothing(exc: BaseException) -> bool:
-    """A call that never reached the seat: no answer came back at all (``SeatUnreachable``; the jobs runner's
+    """A call that never reached the seat: no answer came back at all (``SeatUnreachable``; the task runner's
     ssh seat finding no payload, ``SeatError``) or the connection was refused or dropped (``ConnectionError``),
     as while a release restarts the Machine. Never a timeout (the command may be running there), a refusal or
     bad data."""
@@ -203,7 +203,7 @@ def transport_codes() -> frozenset[str]:
 
 def error_code(exc: BaseException) -> str:
     """The failure as a code with its cause: the exception's type and, for the seat's own failures whose
-    words this code or the jobs runner wrote (SeatError, SeatUnreachable), the message's leading words up
+    words this code or the task runner wrote (SeatError, SeatUnreachable), the message's leading words up
     to its first colon. What follows that colon (a probe's stderr, a path) is never kept, and no other
     message is: a timeout's or an OS error's text carries the command line or a path, which may name a
     client's file."""
@@ -221,7 +221,7 @@ def error_code(exc: BaseException) -> str:
 #: AFTER the connector ran ends with another cause and stays unproven.
 PUT_UNANSWERED = "nothing placed"
 NOTHING_PLACED = error_code(SeatUnreachable(PUT_UNANSWERED))
-#: A seat command's answer that its broker took nothing: nothing listened on its socket (jobs.handover_seat, as in
+#: A seat command's answer that its broker took nothing: nothing listened on its socket (tasks.handover_seat, as in
 #: the minute after a restart when ssh answers before the broker does). Out of reach, asked again later
 #: (seat_handover ``_handover``; stock_keeper ``NOT_NOW``).
 BROKER_NOT_UP = "broker_unreachable"
@@ -235,7 +235,7 @@ def shown_name(row: dict[str, Any]) -> str:
 
 
 def why_not_read(row: dict[str, Any]) -> str:
-    """A failed pull row's reason, as a code (jobs/matter/pull.py records the status and the error)."""
+    """A failed pull row's reason, as a code (tasks/matter/pull.py records the status and the error)."""
     error, status = str(row.get("error") or ""), row.get("http_status")
     if "No space left" in error or "Errno 28" in error:
         return "no_space"

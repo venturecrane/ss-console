@@ -1,5 +1,5 @@
 """The Doorway's ``form_sets`` read: a discovery-set job's form interrogatories, filled on the firm's own served
-copy of the court's form by the jobs runner's code (2026-12-13).
+copy of the court's form by the task runner's code (2026-12-13).
 
 THE STOCKED COPIES. The firm's served copies of DISC-001 kept in its Document Library are the library ledger's
 ``court_form`` entries; the seat lays each copy down by its digest (spec_applier/library.py). The library read
@@ -12,11 +12,11 @@ whether one is on the revision the filler fills (``forms_ready``).
 THE READ. ``serve`` takes the kind's query (each form line's party as printed and its
 kind, our client(s), the caption the planner quoted and code checked on the page, who also gets requests for
 admission) and the job's responsible attorney, which the Doorway knows (the lay-out's ``whose.json``), and calls
-``jobs.drafting.forms.propound.fill_sets``: the boxes, the caption, the set number counted from the matter's
+``tasks.drafting.forms.propound.fill_sets``: the boxes, the caption, the set number counted from the matter's
 own files, the fill and the gate. Each filled PDF is kept in ``out_dir``; each line answers its path, sha256,
 file name ("Form Interrogatories, Set <N> - <PARTY>.pdf"), set number, earlier sets found and the boxes, or a
 hold code and its words (codes, boxes and roles only, never a client's value). Nothing is filed here: the
-kind files what it keeps. A pack never imports the jobs runner: this module is the bridge.
+kind files what it keeps. A pack never imports the task runner: this module is the bridge.
 """
 
 from __future__ import annotations
@@ -35,8 +35,8 @@ INDEX = "forms.json"
 FORM = "DISC-001"
 CURRENT = "2024-01-01"
 TARGET = "form_sets"
-#: The key a filing record keeps a filed form's fill fingerprint under (jobs/drafting/forms/propound.py
-#: ``FINGERPRINT_KEY``, which a test holds this to; restated: the bare suite cannot import the jobs runner).
+#: The key a filing record keeps a filed form's fill fingerprint under (tasks/drafting/forms/propound.py
+#: ``FINGERPRINT_KEY``, which a test holds this to; restated: the bare suite cannot import the task runner).
 FINGERPRINT = "form_fingerprint"
 #: The answer's code when the query itself cannot be used (no line, a line with no party).
 BAD_QUERY = "form_sets_unusable"
@@ -84,10 +84,10 @@ def rows(folder: Path | None) -> list[dict[str, Any]]:
 
 def attorney_has_copy(folder: Path | None, attorney: str) -> bool:
     """Whether a stocked copy on the current form would give this attorney's block to a new set: the one test
-    the fill itself makes (``jobs.drafting.forms.caption.attorney_block``, by the attorney's printed name), so a
+    the fill itself makes (``tasks.drafting.forms.caption.attorney_block``, by the attorney's printed name), so a
     firm-level copy that prints the attorney's name counts as much as one kept under their name."""
-    from jobs.drafting.forms import caption  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.drafting.forms.stocked import Hold  # pyright: ignore[reportMissingImports]
+    from tasks.drafting.forms import caption  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.drafting.forms.stocked import Hold  # pyright: ignore[reportMissingImports]
 
     current = [s for s in stocked_of(folder) if s.revision == CURRENT]
     return bool(current) and not isinstance(caption.attorney_block(current, attorney), Hold)
@@ -139,7 +139,7 @@ class MatterPdfs(Sequence[bytes]):
 
 
 def _checked(case: dict[str, Any], key: str) -> Any:
-    from jobs.drafting.forms import caption  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting.forms import caption  # pyright: ignore[reportMissingImports] - the task runner
 
     got = case.get(key)
     if not isinstance(got, dict) or not isinstance(got.get("value"), str):
@@ -157,8 +157,8 @@ def _hold(n: Any, code: str, why: str) -> dict[str, Any]:
 
 
 def stocked_of(folder: Path | None) -> list[Any]:
-    """The laid-out copies as the forms package takes them (``jobs.drafting.forms.stocked.Stocked``)."""
-    from jobs.drafting.forms.stocked import Stocked  # pyright: ignore[reportMissingImports] - the jobs runner
+    """The laid-out copies as the forms package takes them (``tasks.drafting.forms.stocked.Stocked``)."""
+    from tasks.drafting.forms.stocked import Stocked  # pyright: ignore[reportMissingImports] - the task runner
 
     out = []
     for r in rows(folder):
@@ -177,7 +177,7 @@ def stocked_of(folder: Path | None) -> list[Any]:
 
 def serve(query: dict[str, Any], folders: dict[str, Path], out_dir: Path, attorney: str | None) -> dict[str, Any]:
     """The filled forms, one answer per line of the query, in its order (module doc)."""
-    from jobs.drafting.forms import caption, catalog, checked, propound  # pyright: ignore[reportMissingImports]
+    from tasks.drafting.forms import caption, catalog, checked, propound  # pyright: ignore[reportMissingImports]
 
     lines = [ln for ln in query.get("lines") or [] if isinstance(ln, dict)]
     if not lines or any(not str(ln.get("party") or "").strip() for ln in lines):

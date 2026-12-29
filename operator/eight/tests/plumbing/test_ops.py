@@ -17,7 +17,7 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from jobs import case_turn
+from tasks import case_turn
 
 from eight.plumbing import OPS, ops
 from eight.plumbing import reads
@@ -320,7 +320,7 @@ def test_the_newest_come_first_and_no_more_than_the_seat_itself_shows(ways: Ways
 def test_pages_kept_on_the_seat(
     here: list[list[str]], seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from jobs.matter.store import PageStore
+    from tasks.matter.store import PageStore
 
     monkeypatch.setattr(reads.seat_layout, "TASKS_TEXTCACHE", str(tmp_path))
     assert PageStore(tmp_path, lane="a").put(sha(b"a"), 1, "0a1b2c3d4e5f", "Invented.", MATTER, stop_reason="end_turn")
@@ -351,7 +351,7 @@ def test_an_attachment_is_whole_or_not_there(wire: Wire, seat: real.RealSeat, tm
 
 
 class Ssh:
-    """The jobs runner's own ssh seat, holding three files, one of them the same bytes as another."""
+    """The task runner's own ssh seat, holding three files, one of them the same bytes as another."""
 
     bytes = {"f1": b"one", "f2": b"one", "f3": b"three"}
 
@@ -375,7 +375,7 @@ class Ssh:
 
 def test_a_matters_files(wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(real, "SshSeat", Ssh)
-    monkeypatch.setattr("jobs.seat.SshSeat", Ssh)
+    monkeypatch.setattr("tasks.seat.SshSeat", Ssh)
     old = today().RealSeat(APP, REPO, log=lambda _line: None)
     got = ops.matter_listing(seat, matter_id=MATTER)
     assert got == old("matter_listing", {"matter_id": MATTER}) and len(got["files"]) == 1

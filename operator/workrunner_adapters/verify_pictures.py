@@ -111,7 +111,7 @@ def _quiet(_line: str) -> None:
 
 class Renderer:
     """The pictures of one read: each source file opened once from its path and kept open until :meth:`close`, every
-    open and render under the jobs runner's one render lock (jobs.stages.page_images ``RENDER_LOCK``: rendering under
+    open and render under the task runner's one render lock (tasks.stages.page_images ``RENDER_LOCK``: rendering under
     concurrency once returned no picture for 166 cited pages), so the read's four threads may render."""
 
     def __init__(self) -> None:
@@ -122,7 +122,7 @@ class Renderer:
         """The open document (None for one that cannot be opened), the lock held by the caller."""
         if path not in self.docs:
             try:
-                import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
+                import pymupdf  # pyright: ignore[reportMissingImports] - the task runner
 
                 pymupdf.TOOLS.mupdf_display_errors(False)
                 kind = filetype(path)
@@ -134,7 +134,7 @@ class Renderer:
     @staticmethod
     def _lock() -> Any:
         try:
-            from jobs.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the jobs runner
+            from tasks.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the task runner
         except ImportError:
             return None
         return RENDER_LOCK
@@ -167,13 +167,13 @@ class Renderer:
             return self.layers[(path, page)]
 
     def render(self, path: Path, page: int) -> str | None:
-        """The page's picture as base64 PNG (jobs.stages.vision ``render_page``), or None: it cannot be drawn, or its
+        """The page's picture as base64 PNG (tasks.stages.vision ``render_page``), or None: it cannot be drawn, or its
         render is over the API's limit."""
         lock = self._lock()
         if lock is None:
             return None
-        from jobs.stages.vision import IMAGE_B64_LIMIT  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages.vision import render_page as draw  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.stages.vision import IMAGE_B64_LIMIT  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages.vision import render_page as draw  # pyright: ignore[reportMissingImports] - the task runner
 
         with lock:
             doc = self._doc(path)

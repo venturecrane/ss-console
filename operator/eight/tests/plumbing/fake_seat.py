@@ -21,8 +21,8 @@ from typing import Any
 from unittest import mock
 
 from eight.plumbing import OPS
-from jobs import handover_attach
-from jobs.records import send_files
+from tasks import handover_attach
+from tasks.records import send_files
 from workspace_broker import handover, handover_settle, handover_tasks
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
