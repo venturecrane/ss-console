@@ -105,41 +105,49 @@ _SMD_JV="${SMD_JOBS_VOLUME_ROOT:-}"
 JOBS_RUN_DIR="${_SMD_JV}/run/smd-medchron"
 _jv_refused="" _jv_outcome="" _jv_before="" _jv_after=""
 if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ]; then
-  _jv_old="${_SMD_JV}/opt/data/medchron" _jv_new="${_SMD_JV}${SMD_LAYOUT_JOBS_DATA}"
+  _jv_new="${_SMD_JV}${SMD_LAYOUT_JOBS_DATA}"
   _jv_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
   _jv_held() { find "$1" ! -type d 2>/dev/null | wc -l | tr -d ' '; }
-  if [ -L "${_jv_old}" ] || [ -L "${_jv_new}" ]; then
-    _jv_refused="a symlink stands at ${_jv_old} or ${_jv_new}"
-  elif [ -e "${_jv_old}" ] && [ ! -d "${_jv_old}" ]; then
-    _jv_refused="${_jv_old} is not a directory"
-  elif [ -e "${_jv_new}" ] && [ ! -d "${_jv_new}" ]; then
-    _jv_refused="${_jv_new} is not a directory"
-  elif [ -d "${_jv_old}" ] && [ -e "${_jv_new}" ]; then
-    _jv_n="$(_jv_held "${_jv_old}")"
-    if [ "${_jv_n}" != 0 ]; then
-      _jv_refused="both ${_jv_old} and ${_jv_new} exist and ${_jv_old} holds ${_jv_n} file(s); the two trees are never merged"
-    else
-      find "${_jv_old}" -depth -type d -exec rmdir {} \; 2>/dev/null || true
-      if [ -e "${_jv_old}" ]; then
-        _jv_refused="both ${_jv_old} and ${_jv_new} exist and the empty ${_jv_old} could not be removed"
+  # Every other name the tree has had or will have: the epoch-1 one, and the one
+  # a later release gives it, so booting this image undoes that release's move.
+  # /opt/data is the agent's home and "tasks" a name it may use itself: that one
+  # is the seat's tree only when it holds root's own move record.
+  for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/tasks"; do
+    if [ -n "${_jv_refused}" ]; then break; fi
+    if [ "${_jv_old##*/}" = tasks ] && [ ! -O "${_jv_old}/volume-epoch.state" ]; then continue; fi
+    if [ -L "${_jv_old}" ] || [ -L "${_jv_new}" ]; then
+      _jv_refused="a symlink stands at ${_jv_old} or ${_jv_new}"
+    elif [ -e "${_jv_old}" ] && [ ! -d "${_jv_old}" ]; then
+      _jv_refused="${_jv_old} is not a directory"
+    elif [ -e "${_jv_new}" ] && [ ! -d "${_jv_new}" ]; then
+      _jv_refused="${_jv_new} is not a directory"
+    elif [ -d "${_jv_old}" ] && [ -e "${_jv_new}" ]; then
+      _jv_n="$(_jv_held "${_jv_old}")"
+      if [ "${_jv_n}" != 0 ]; then
+        _jv_refused="both ${_jv_old} and ${_jv_new} exist and ${_jv_old} holds ${_jv_n} file(s); the two trees are never merged"
       else
-        _jv_outcome="old-empty-removed"
-        log "jobs volume: removed ${_jv_old}, which held directories only and no file; ${_jv_new} is the seat's tree"
+        find "${_jv_old}" -depth -type d -exec rmdir {} \; 2>/dev/null || true
+        if [ -e "${_jv_old}" ]; then
+          _jv_refused="both ${_jv_old} and ${_jv_new} exist and the empty ${_jv_old} could not be removed"
+        else
+          _jv_outcome="old-empty-removed"
+          log "jobs volume: removed ${_jv_old}, which held directories only and no file; ${_jv_new} is the seat's tree"
+        fi
+      fi
+    elif [ -d "${_jv_old}" ]; then
+      _jv_before="$(_jv_files "${_jv_old}")"
+      if mv "${_jv_old}" "${_jv_new}"; then
+        _jv_after="$(_jv_files "${_jv_new}")"
+        _jv_outcome="moved"
+        log "jobs volume: moved ${_jv_old} to ${_jv_new} (${_jv_before} files before, ${_jv_after} after)"
+        if [ "${_jv_before}" != "${_jv_after}" ]; then
+          log "JOBS VOLUME COUNT MISMATCH: ${_jv_before} files before the move, ${_jv_after} after; the self-test fails on it"
+        fi
+      else
+        _jv_refused="mv ${_jv_old} ${_jv_new} failed"
       fi
     fi
-  elif [ -d "${_jv_old}" ]; then
-    _jv_before="$(_jv_files "${_jv_old}")"
-    if mv "${_jv_old}" "${_jv_new}"; then
-      _jv_after="$(_jv_files "${_jv_new}")"
-      _jv_outcome="moved"
-      log "jobs volume: moved ${_jv_old} to ${_jv_new} (${_jv_before} files before, ${_jv_after} after)"
-      if [ "${_jv_before}" != "${_jv_after}" ]; then
-        log "JOBS VOLUME COUNT MISMATCH: ${_jv_before} files before the move, ${_jv_after} after; the self-test fails on it"
-      fi
-    else
-      _jv_refused="mv ${_jv_old} ${_jv_new} failed"
-    fi
-  fi
+  done
   if [ -n "${_jv_refused}" ]; then
     log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_LANES:-none}); a root hand must leave exactly one of the two trees"
     SMD_AUTHORED_LANES=""
