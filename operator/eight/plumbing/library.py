@@ -193,13 +193,13 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
                 unread[name] = True
                 continue
             owner |= {rid: rule} if (rid := str(rule.get("rule_id") or "")) and name == "wording" else {}
-            if not (of := rule if name == "wording" else owner.get(rid, {})) and "wording" in unread:
-                continue  # whose it is cannot be known, so perhaps another person's: not shown, and the reading is said
-            if of.get("attorney") is None or _fold(of["attorney"]) == (whose.key or None):
+            of = rule if name == "wording" else owner.get(rid, {})
+            if rule is not of and (said == _clauses(of, "doc_kinds") or not of and "wording" in unread):
+                continue  # the same words in both files, once; or perhaps another person's: not shown, the reading said
+            if (who := of.get("attorney")) is None or _fold(who) == (whose.key or None):
                 kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
                 here = kind.partition(".")[0] in kinds or NAMED_IN_RULE in kinds or all(k in kinds for k in KINDS)
-                rank = 2 if not here else 1 if of.get("attorney") else 0
-                kept.append((rank, str(of.get("at") or ""), name, said, rule, of, kinds))
+                kept.append((int(bool(who)) if here else 2, str(of.get("at") or ""), name, said, rule, of, kinds))
     none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
     lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again"] if unread else none
     lines += [] if kind.partition(".")[0] in KINDS else ["A PREFERENCE for this kind must name it in its own words"]
