@@ -12,6 +12,7 @@ import io
 import posixpath
 import re
 import zipfile
+import zlib
 from urllib.parse import unquote, unquote_to_bytes
 
 _LINK = re.compile(rb"<(?:\w+:)?Relationship\b[^>]*?(?:/>|>\s*</(?:\w+:)?Relationship>)")
@@ -73,7 +74,7 @@ def emptied(data: bytes) -> bytes:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             held = [(i, z.read(i)) for i in z.infolist()]
-    except (zipfile.BadZipFile, OSError, RuntimeError):
+    except (zipfile.BadZipFile, zlib.error, OSError, RuntimeError):
         return data
     parts = {i.filename: was for i, was in held}
     now = {name: _part(name, was) for name, was in parts.items()}
