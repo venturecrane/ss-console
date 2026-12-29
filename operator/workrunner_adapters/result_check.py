@@ -446,6 +446,12 @@ def _cited(
     return findings, good, notes
 
 
+def _as_a_save_leaves_it(row: dict[str, Any]) -> Callable[[bytes], bytes]:
+    """What a save on this row's matter does to a live file, so a new version is told only of its own changes."""
+    matter = str(row.get("matter_id") or "")
+    return lambda live: file_marks.scrub(hidden.as_saved(live, matter, new=False))
+
+
 def _file_checks(
     files: list[File],
     row: dict[str, Any],
@@ -558,13 +564,8 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
     marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
     notes += marked + result_preferences.checked(home, result)  # the signer's own sentences only; never refuses
-    where = str(row.get("matter_id") or "")  # the live copy as a save would leave it, so only the lead's changes differ
-    revised = [
-        (f.name, f.data, hidden.as_saved(f.base, where, False))
-        for f in files
-        if word(f.name) and f.file_id and f.base is not None
-    ]
-    found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
+    revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
+    found, noted = look_only.findings(home / CHECK_JSON, revised, _as_a_save_leaves_it(row))
     findings, notes = findings + found, notes + noted
     if prep is not None:
         found, noted = _document_findings(home, files, prep, good, row, result, replay, bar_bases)
