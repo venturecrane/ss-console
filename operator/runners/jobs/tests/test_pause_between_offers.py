@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from negotiation_ws_kit import carrier_email, read, three
+from negotiation_ws_kit import both, carrier_email, event
 from smokeball_connector import layout_tools, write_record as wr
 from smokeball_connector.client import SmokeballClient
 from smokeball_connector.layout_config import LayoutConfig
@@ -81,10 +81,10 @@ def test_a_pause_between_two_offers_holds_the_second_and_enters_it_once_after_re
     the client is emailed so, and resume never enters it."""
     seat.sb.add_file("f2", "Offer 10-06", carrier_email(OFFER.replace("15,000", "18,500")), "2026-10-06T17:00:00Z")
     job = seat.taken(7)
-    reads = {
-        "f1": three(read(0, OFFER, "offer", 15000)),
-        "f2": three(read(0, OFFER.replace("15,000", "18,500"), "offer", 18500)),
-    }
+    reads = both(
+        event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05"),
+        event([("f2", 0)], OFFER.replace("15,000", "18,500"), "offer", 18500, "2026-10-05"),
+    )
     rec = seat.record(job, seat.plan(job, capsys), reads)
     dry = seat.dry(job, rec, capsys)
     seat.tab.pause_after = 2  # the first offer's row, then the summary above it

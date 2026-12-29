@@ -8,7 +8,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from jobs.negotiation import text as T
+from jobs.negotiation import messages as msgs, text as T
 from jobs_testkit import make_pdf
 
 
@@ -108,3 +108,93 @@ def test_the_wall_still_decides_on_addresses_alone(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "extract_msg", types.SimpleNamespace(Message=_FakeMsg))
     m = pull._open_msg(tmp_path / "x.msg")
     assert m["sender"] == "" and m["recipients"] == ["jadjuster@carrier.example"]
+
+
+def _letter_with_edges(first: str | None, running: str, footer: str) -> bytes:
+    """A made-up Word letter whose letterhead is only in its page header."""
+    import docx
+
+    d = docx.Document()
+    s = d.sections[0]
+    s.header.paragraphs[0].text = running
+    s.footer.paragraphs[0].text = footer
+    if first is not None:
+        s.different_first_page_header_footer = True
+        s.first_page_header.paragraphs[0].text = first
+    d.add_paragraph("October 8, 2026")
+    d.add_paragraph("Sample Mutual offers $18,000.")
+    d.add_section()  # its header and footer are the first section's: read once
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
+def test_a_word_letters_page_headers_and_footers_are_read_after_the_letter(tmp_path):
+    p = tmp_path / "letter.docx"
+    p.write_bytes(_letter_with_edges("Sample Mutual\n9 Carrier Way", "Pat Lawyer, March 3, 2025, page 2", "Claims"))
+    lines = [x for x in T.text_of(p, ".docx", None)[0].splitlines() if x]
+    assert lines == [
+        "October 8, 2026", "Sample Mutual offers $18,000.",
+        "Sample Mutual", "9 Carrier Way", "Pat Lawyer, March 3, 2025, page 2", "Claims",
+    ]  # fmt: skip
+
+
+def _mail(when: str, *parts: tuple[str, str, bytes, dict[str, str]]) -> bytes:
+    from email.message import EmailMessage
+
+    m = EmailMessage()
+    m["From"], m["To"], m["Date"], m["Subject"] = "ann@carrier.example", "pat@firm.example", when, "Claim"
+    m.set_content("Please see attached.")
+    for name, kind, blob, extra in parts:
+        main, sub = kind.split("/")
+        m.add_attachment(blob, maintype=main, subtype=sub, filename=name)
+        for k, v in extra.items():
+            list(m.iter_attachments())[-1][k] = v
+    return m.as_bytes()
+
+
+def test_an_attachment_with_no_text_is_named_and_a_signatures_logo_is_not(tmp_path):
+    p = tmp_path / "offer.eml"
+    big = b"\x89PNG" + b"0" * 30_000
+    p.write_bytes(_mail("Mon, 05 Oct 2026 09:00:00 -0700",
+                        ("Letter.png", "image/png", big, {}), ("logo.png", "image/png", b"\x89PNG", {}),
+                        ("banner.png", "image/png", big, {"Content-ID": "<x>"}),
+                        ("Letter.zip", "application/zip", b"PK", {})))  # fmt: skip
+    top, *atts = msgs.split(T.text_of(p, ".eml", None)[0], ".eml")
+    assert not top.unread and [a.unread for a in atts] == [True, True]
+
+
+@pytest.mark.parametrize(("zone", "day"), [("America/Los_Angeles", "2026-10-05"), ("", "2026-10-06")])
+def test_an_evening_email_is_dated_on_the_firms_own_day_in_either_format(tmp_path, monkeypatch, zone, day):
+    """The seat's clock is UTC: an email sent at 7 PM Pacific was dated the next day when saved from Outlook."""
+    import sys
+    import types
+    from datetime import datetime, timezone
+
+    monkeypatch.setenv("HERMES_TIMEZONE", zone)
+    monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.setenv("SMD_CUSTOMER_YAML", str(tmp_path / "none.yaml"))
+    p = tmp_path / "offer.eml"
+    p.write_bytes(_mail("Tue, 06 Oct 2026 02:00:00 +0000"))
+    assert msgs.split(T.text_of(p, ".eml", None)[0], ".eml")[0].sent == day
+
+    class Msg(_FakeMsg):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.date = datetime(2026, 10, 6, 2, tzinfo=timezone.utc)
+
+    monkeypatch.setitem(sys.modules, "extract_msg", types.SimpleNamespace(Message=Msg))
+    (tmp_path / "x.msg").write_bytes(b"msg")
+    assert msgs.split(T.text_of(tmp_path / "x.msg", ".msg", None)[0], ".msg")[0].sent == day
+
+
+def test_the_readers_are_shown_each_emails_subject_line():
+    """The subject is often all that says whose claim an email is about."""
+    text = (
+        "From: Ann <ann@carrier.example>\nTo: Pat <pat@firm.example>\nDate: Mon, 05 Oct 2026 15:12:00 -0700\n"
+        "Subject: Claim EX-0001\n\nWe accept.\n\nFrom: Pat <pat@firm.example>\nSent: Friday, October 2, 2026\n"
+        "To: Ann\nSubject: Dana Example\n\nOur demand.\n"
+    )
+    shown = msgs.render(msgs.split(text, ".eml")).splitlines()
+    assert shown[0].endswith("| dated: 2026-10-05 | subject: Claim EX-0001 ===")
+    assert any(ln.endswith("| dated: 2026-10-02 | subject: Dana Example ===") for ln in shown)

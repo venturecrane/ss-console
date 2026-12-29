@@ -14,6 +14,7 @@ A verdict saying ``delivered`` is the runner's claim. The block it must carry::
         "review_cents": 123,              # what the review cost (P7)
         "review_model": "model-id",       # "" for a code-only review
         "alerts": ["review_held", ...],   # optional: codes from CODES to page
+        "alert_details": {"review_held": "2 events left off; matter 1001"},  # optional: counts and references
     }
 
 EVERY delivered outcome is checked, not the worst-ranked one: a chronology job

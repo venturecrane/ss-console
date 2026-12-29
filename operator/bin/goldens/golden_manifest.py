@@ -69,7 +69,6 @@ READER_FROZEN = (
     "reader_kit.py",
     "reader_lanes.py",
     "reader_pulls.py",
-    "reader_names.py",
     "reader_connector.py",
     "test_reader_goldens.py",
     "test_reader_census.py",

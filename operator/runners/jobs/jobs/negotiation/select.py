@@ -16,9 +16,10 @@ from typing import Any
 from .. import filing
 
 #: "counter" only at the start of a word ("Hospital Encounters.pdf" matched it on
-#: the firm's data, 2026-10-10); "998" only as its own number, never inside one.
+#: the firm's data, 2026-10-10); "998" only as its own number, never inside one. An
+#: acceptance is an event like the rest (2026-12-28: a letter saved as "Acceptance" was never opened).
 NAME = re.compile(
-    r"offer|demand|(?<!\d)998(?!\d)|tender|(?<![a-z])counter|settle|evaluat|policy[\s_-]*limit", re.IGNORECASE
+    r"offer|demand|accept|(?<!\d)998(?!\d)|tender|(?<![a-z])counter|settle|evaluat|policy[\s_-]*limit", re.IGNORECASE
 )
 EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".msg", ".eml"})
 

@@ -3,11 +3,10 @@ addressee and date. Pure: no model, no clock, no firm.
 
 WHY (2026-12-07). Of the ten real offers, demands and acceptances the watch
 left off a firm's tabs, several sat inside a chain: a carrier's offer quoted
-under the firm's own reply, a firm counter forwarded inside the firm. The old
-reader judged a document's side and date ONCE, for the whole document, so a
-chain the firm wrote that carried the carrier's offer was "written by the
-firm" and its offer was held. Entry is now decided per message (``decide``),
-so code first has to know where each message starts and who sent it.
+under the firm's own reply, a firm counter forwarded inside the firm. A reader
+that judged a document's side and date ONCE, for the whole document, held such
+an offer as "written by the firm". So the readers name the MESSAGE an event is
+in, and code holds their words to that message (``votes``).
 
 What counts as a message (``split``):
 
@@ -18,9 +17,10 @@ What counts as a message (``split``):
   "Begin forwarded message:"), and the "On <date>, <name> wrote:" line, also
   when it wraps onto a second line. ``>`` quote marks are removed;
 * a letter: text with no head of its own (a PDF, a Word file, the text before
-  the first head in a printed chain, an attachment). Its sender is its
-  letterhead, its addressee the lines between its printed date and its
-  "Re:" or salutation, its date the first date printed above the salutation.
+  the first head in a printed chain, an attachment). Code reads no sender,
+  addressee or date from its layout (2026-12-28: the first date printed was
+  the loss's, or the day a chain was printed): the readers quote them;
+* an attachment with no text code can read, shown as a message that says so.
 
 Each message's ``body`` is its own text only: the lines down to the next
 message's head. A quoted sentence is looked for in that body and nowhere
@@ -55,11 +55,11 @@ _WROTE = re.compile(r"(?i)\bwrote:\s*$")
 _ATTACHMENT = re.compile(r"^\[ATTACHMENT\]\s*(.*)$")
 _PAGE = re.compile(r"^=+\s*page\s+\d+\s*=+\s*$", re.I)
 _QUOTE_MARKS = re.compile(r"^(\s*>)+\s?")
-_SALUTATION = re.compile(r"(?i)^\s*(dear\b|to whom\b|re\s*:|subject\s*:)")
 _ADDRESS = re.compile(r"[\w.+'-]+@([\w-]+(?:\.[\w-]+)+)")
-#: A letter's head is at most this many lines above its salutation.
-LETTER_HEAD = 40
-LETTERHEAD_LINES = 6
+#: What ``text.text_of`` writes for an attachment that would not open, and what the readers are shown for it
+#: and for one that gave no text at all.
+UNOPENED = "[attachment could not be read:"
+NO_TEXT = "[This attachment has no readable text. What it says is not known.]"
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,13 @@ class Message:
     to: str
     sent: str | None
     body: str
+    #: An email's subject line, which is often all that says whose claim it is about; "" for a letter.
+    subject: str = ""
+
+    @property
+    def unread(self) -> bool:
+        """An attachment no one can read: what it states is not known."""
+        return self.body == NO_TEXT
 
     @property
     def is_letter(self) -> bool:
@@ -85,7 +92,7 @@ def domains(raw: str) -> frozenset[str]:
 
 def parse_date(raw: str) -> str | None:
     """The calendar date a header or an "On ... wrote:" line carries, as ISO:
-    RFC 2822 and ISO first (the sender's own offset, as ``extract.sent_date``),
+    RFC 2822 and ISO first (the sender's own offset),
     else the first date written in it in any form ``checks.dates`` reads."""
     s = (raw or "").strip()
     if not s:
@@ -183,19 +190,8 @@ def _clean_body(lines: list[str]) -> str:
     return "\n".join(kept).strip()
 
 
-def letter(body_lines: list[str], index: int, form: str) -> Message:
-    """A letter's sender (its letterhead), addressee and printed date."""
-    lines = [x for x in body_lines if not _PAGE.match(x)]
-    stop = next((k for k, x in enumerate(lines[:LETTER_HEAD]) if _SALUTATION.match(x)), min(len(lines), LETTER_HEAD))
-    head = lines[:stop]
-    dated = next((k for k, x in enumerate(head) if checks.dates(x)), None)
-    sent = checks.dates(head[dated])[0].isoformat() if dated is not None else None
-    top = head[:dated] if dated is not None else head
-    letterhead = " | ".join(x.strip() for x in top if x.strip())
-    if dated is None:
-        letterhead = " | ".join(x.strip() for x in top[:LETTERHEAD_LINES] if x.strip())
-    to = " | ".join(x.strip() for x in head[dated + 1 :] if x.strip()) if dated is not None else ""
-    return Message(index, form, letterhead, to, sent, _clean_body(lines))
+def _letter(lines: list[str], index: int, form: str) -> Message:
+    return Message(index, form, "", "", None, _clean_body(lines))
 
 
 def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
@@ -212,12 +208,15 @@ def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
 
 
 def _split_section(lines: list[str], first_form: str, start: int, email_head: bool) -> list[Message]:
+    said = _clean_body(lines)
+    if first_form == ATTACHMENT and (not said or said.startswith(UNOPENED)):
+        return [Message(start, ATTACHMENT, "", "", None, NO_TEXT)]
     heads = _heads(lines)
     out: list[Message] = []
     lead_end = heads[0].start if heads else len(lines)
     lead = lines[:lead_end]
     if any(x.strip() and not _PAGE.match(x) for x in lead):
-        out.append(letter(lead, start, first_form))
+        out.append(_letter(lead, start, first_form))
     for k, h in enumerate(heads):
         end = heads[k + 1].start if k + 1 < len(heads) else len(lines)
         form = EMAIL if (email_head and k == 0 and h.start == 0) else h.form
@@ -235,6 +234,7 @@ def _split_section(lines: list[str], first_form: str, start: int, email_head: bo
                 to,
                 parse_date(f.get("sent") or f.get("date") or ""),
                 _clean_body(lines[h.end : end]),
+                f.get("subject", ""),
             )
         )
     return out
@@ -251,13 +251,16 @@ def split(text: str, ext: str = "") -> list[Message]:
     return out
 
 
+def header(m: Message) -> str:
+    """The line the readers are shown above a message."""
+    head = f"=== MESSAGE {m.index} | {m.form} | from: {m.sender or 'not shown'} | to: {m.to or 'not shown'} "
+    about = f"| subject: {m.subject} " if m.subject else ""
+    return head + f"| dated: {m.sent or 'not shown'} {about}==="
+
+
 def render(messages: list[Message]) -> str:
-    """The messages numbered for the reader, who names the making one by number."""
-    parts = []
-    for m in messages:
-        head = f"=== MESSAGE {m.index} | {m.form} | from: {m.sender or 'not shown'} | to: {m.to or 'not shown'} "
-        parts.append(head + f"| dated: {m.sent or 'not shown'} ===\n{m.body}")
-    return "\n\n".join(parts)
+    """The messages numbered for the reader, who names each event's messages by number."""
+    return "\n\n".join(f"{header(m)}\n{m.body}" for m in messages)
 
 
 __all__ = [
@@ -269,7 +272,7 @@ __all__ = [
     "REPLY",
     "Message",
     "domains",
-    "letter",
+    "header",
     "parse_date",
     "render",
     "split",

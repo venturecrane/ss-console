@@ -1,57 +1,119 @@
-"""The record the firm's workspace sends the seat for one negotiation watch run, checked: only what its three
-reads named in each document. Pure.
+"""The record the firm's workspace sends the seat for one negotiation watch run, checked: only what its readers
+listed for each matter. Pure.
 
-    {"job": <job id>, "seen": <the plan's "seen">, "cents"?: <the run's spend so far, whole cents>,
-     "documents": [{"file_id", "sha256", "reads": [read1, read2, read3]}       a document read
-                   | {"file_id", "failed": <code>}]}                            one the workspace could not read
+    {"job": <job id>, "asks": <the instructions the readers answered>, "seen": <the plan's "seen">,
+     "cents"?: <the run's spend so far, whole cents>,
+     "documents": [{"file_id", "sha256"} a new document read | {"file_id", "failed": <code>}
+                   | {"file_id", "later": <code>} one left for the next sitting (the spend limit)],
+     "matters": [{"matter": <matter id>, "reads": [<one list per reader>]}]}
 
-Each read is a list of ``{"message", "sentence", "kind", "amount", "by"}`` (``decide.named_from_json``):
-the number of the message that makes the event in the plan's text (``messages.render``), its sentence, the
-reader's kind, amount and party. A read may add ``"plaintiff_index"`` on a matter with more than one
-plaintiff's tab. The workspace decides nothing here: no row, no amount, no date. The seat fetches each file
-again, checks its bytes against ``sha256``, and decides every event in code (``enter_plan``).
+A reader's list is ``{"events": [...], "set_aside": [...]}`` in the shape its instructions ask for
+(packs/law_ca/negotiation/briefs), a document's number already its ``file`` id. A value of the wrong kind is
+kept as an empty one, which the seat's checks count against the entry and never as a vote (``votes``).
+``asks`` left out, or not the seat's own (``votes.ASKS``), is a record made under other instructions: it is
+taken, and decides nothing (``enter_plan``). The workspace decides nothing here: no row is written because it
+says so. The seat fetches each file again, checks its bytes, and holds every entry to it.
 """
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
 from .. import hand_delivery
 from ..hand_delivery import Refused
+from .votes import ASKS, READERS
 
-READS = 3
 _ID = re.compile(r"\A[A-Za-z0-9_-]{1,80}\Z")
 _SHA = re.compile(r"\A[0-9a-f]{64}\Z")
 _CODE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
-MAX_EVENTS = 40
-MAX_SENTENCE = 2_000
+#: The most entries of either kind one reader lists for one matter, and the longest words it quotes
+#: (packs/law_ca/negotiation/reads.py keeps to the same).
+MAX_ENTRIES = 60
+MAX_WORDS = 2_000
 
 
-def _read(raw: Any, fid: str) -> list[dict[str, Any]]:
-    if not isinstance(raw, list) or len(raw) > MAX_EVENTS or not all(isinstance(e, dict) for e in raw):
-        raise Refused(f"document {fid}: each read is a list of at most {MAX_EVENTS} events")
-    for e in raw:
-        if len(str(e.get("sentence") or "")) > MAX_SENTENCE:
-            raise Refused(f"document {fid}: a sentence is the making message's own, at most {MAX_SENTENCE} characters")
-    return [dict(e) for e in raw]
+def _text(raw: Any) -> str:
+    return raw[:MAX_WORDS] if isinstance(raw, str) else ""
+
+
+def _number(raw: Any) -> int | None:
+    return raw if type(raw) is int else None
+
+
+def _amount(raw: Any) -> float | None:
+    real = isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw)
+    return float(raw) if real else None
+
+
+def _at(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get("file"), str) or type(raw.get("message")) is not int:
+        return None
+    return {"file": raw["file"], "message": raw["message"]}
+
+
+def _sources(raw: Any) -> list[dict[str, Any]]:
+    return [s for s in map(_at, raw if isinstance(raw, list) else []) if s is not None]
+
+
+def _sent(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    where = _at(raw) or {"file": "", "message": -1}
+    return {"by": _text(raw.get("by")), "words": _text(raw.get("words")), **where}
+
+
+def _event(e: dict[str, Any]) -> dict[str, Any]:
+    words = {k: _text(e.get(k)) for k in ("sentence", "side", "kind", "amount_words", "date", "date_words", "payer",
+                                          "about_words")}  # fmt: skip
+    tab = "all" if e.get("tab") == "all" else _number(e.get("tab"))
+    rows = {k: _number(e.get(k)) for k in ("row", "answers_row")}
+    return {**words, **rows, "sources": _sources(e.get("sources")), "amount": _amount(e.get("amount")),
+            "limits": e.get("limits") is True, "sent": _sent(e.get("sent")), "tab": tab}  # fmt: skip
+
+
+def _aside(a: dict[str, Any]) -> dict[str, Any]:
+    return {"sources": _sources(a.get("sources")), "why": _text(a.get("why")), "from_firm": a.get("from_firm") is True,
+            "amount": _amount(a.get("amount")), "row": _number(a.get("row"))}  # fmt: skip
+
+
+def _read(raw: Any, mid: str) -> dict[str, Any]:
+    lists = [raw.get(k) if isinstance(raw, dict) else None for k in ("events", "set_aside")]
+    if not all(isinstance(x, list) and len(x) <= MAX_ENTRIES and all(isinstance(e, dict) for e in x) for x in lists):
+        raise Refused(f"matter {mid}: each reader gives its events and what it set aside, at most {MAX_ENTRIES} each")
+    events, asides = lists
+    return {"events": [_event(e) for e in events or []], "set_aside": [_aside(a) for a in asides or []]}
+
+
+def _matter(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict) or not _ID.match(str(raw.get("matter") or "")):
+        raise Refused("each matter names its id")
+    mid, reads = str(raw["matter"]), raw.get("reads")
+    if not isinstance(reads, list) or len(reads) != READERS:
+        raise Refused(f"matter {mid}: reads are the {READERS} readers' lists")
+    return {"matter": mid, "reads": [_read(r, mid) for r in reads]}
 
 
 def _doc(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or not _ID.match(str(raw.get("file_id") or "")):
         raise Refused("each document names its file id")
     fid = str(raw["file_id"])
-    if "failed" in raw:
-        if not _CODE.match(str(raw.get("failed") or "")):
-            raise Refused(f"document {fid}: a failed document names its code (a-z, 0-9, _)")
-        return {"file_id": fid, "failed": str(raw["failed"])}
+    for why in ("failed", "later"):
+        if why in raw:
+            if not _CODE.match(str(raw.get(why) or "")):
+                raise Refused(f"document {fid}: one not read names its code (a-z, 0-9, _)")
+            return {"file_id": fid, why: str(raw[why])}
     sha = str(raw.get("sha256") or "")
     if not _SHA.match(sha):
-        raise Refused(f"document {fid}: sha256 is the hash of the bytes the reads read")
-    reads = raw.get("reads")
-    if not isinstance(reads, list) or len(reads) != READS:
-        raise Refused(f"document {fid}: reads are the {READS} reads' lists of events")
-    return {"file_id": fid, "sha256": sha, "reads": [_read(r, fid) for r in reads]}
+        raise Refused(f"document {fid}: sha256 is the hash of the bytes the readers read")
+    return {"file_id": fid, "sha256": sha}
+
+
+def _each_once(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    if len({r[key] for r in rows}) != len(rows):
+        raise Refused(f"a {'document' if key == 'file_id' else 'matter'} is in the record twice")
+    return rows
 
 
 def parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
@@ -64,22 +126,18 @@ def parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
     cents = rec.get("cents", 0)
     if isinstance(cents, bool) or not isinstance(cents, int) or cents < 0:
         raise Refused("cents is the run's spend so far, in whole cents")
-    docs = rec.get("documents")
-    if not isinstance(docs, list):
-        raise Refused("documents is a list")
-    out = [_doc(d) for d in docs]
-    ids = [d["file_id"] for d in out]
-    if len(set(ids)) != len(ids):
-        raise Refused("a document is in the record twice")
-    return {"seen": seen, "cents": cents, "documents": out}
+    asks, docs = str(rec.get("asks") or "")[:40], rec.get("documents")
+    matters = rec.get("matters") if asks == ASKS else []
+    if not isinstance(docs, list) or not isinstance(matters, list):
+        raise Refused("documents and matters are lists")
+    return {"asks": asks, "seen": seen, "cents": cents, "documents": _each_once([_doc(d) for d in docs], "file_id"),
+            "matters": _each_once([_matter(m) for m in matters], "matter")}  # fmt: skip
 
 
 def digest(env: dict[str, Any], fields: dict[str, Any]) -> str:
-    """What the workspace decided, for which run: its reads of each document's bytes, and what it saw. Not
-    the spend: a confirm after more spend is the same record."""
-    return hand_delivery.digest(
-        {"slot": env.get("message_ref"), "seen": fields["seen"], "documents": fields["documents"]}
-    )
+    """What the workspace sent, for which run. Not the spend: a confirm after more spend is the same record."""
+    said = {k: fields[k] for k in ("seen", "documents", "asks", "matters")}
+    return hand_delivery.digest({"slot": env.get("message_ref"), **said})
 
 
-__all__ = ["READS", "digest", "parse"]
+__all__ = ["MAX_ENTRIES", "digest", "parse"]

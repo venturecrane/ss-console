@@ -28,8 +28,8 @@ works); this module binds them to the negotiation watch:
 
 WHY (2026-12-08). The weekday watch missed real offers, demands and a carrier's acceptances
 (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation"). It moves onto the rebuilt job runner
-in the firm's workspace, where three reads find the message that makes each event and code decides
-entry (``decide``); the seat keeps the writes, the cursor and what the firm is emailed.
+in the firm's workspace, where the readers each list every matter's events and code counts the entries
+they give alike (``votes``); the seat keeps the writes, the cursor and what the firm is emailed.
 """
 
 from __future__ import annotations

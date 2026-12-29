@@ -5,13 +5,13 @@ In this order, each refusal writing nothing:
 
 1. THE SAME RUN. The seat works the run out again (``view.job_view``: the files to read, their bytes, the
    tabs of their matters); what the workspace saw (``seen``) must be it, or ``Changed`` (it reads again).
-2. THE FLOOR. Every planned file is in the record, read or failed; a file the workspace added is one of its
-   matter's other new files, and a run reads at most ``scan.MAX_DOCS``. Otherwise ``Refused``.
+2. THE FLOOR. Every planned file is in the record, read, failed or left for later, and nothing else; every matter with one
+   that was read has its readers' lists, and no other matter has. Otherwise ``Refused``.
 3. THE BYTES. Each document read is the file the seat fetched again by id (its sha256), or ``Changed``.
    Its text is the seat's own (``doc_text``, no model); a scan's comes from its kept transcriptions.
-4. THE DECISION. Code decides every event on the seat (``decide``, ``place``): the four checks on a
-   message two of three reads name, the firm by its own mail domains, a figure of the firm's only when it
-   went to the matter's known other side, and the row. No read's word enters or vetoes anything.
+4. THE DECISION, on the seat (``votes``): an event enough readers gave identically, each entry held to the
+   papers. A record made under other instructions than this seat's (``votes.ASKS``) decides nothing: its
+   documents stay new.
 
 What each decision becomes (rows, notices, the lane's state, the cursor) is ``enter_outcomes``. A
 hold-and-check run of given documents (``dry_given``) decides the same way and writes nothing at all.
@@ -26,81 +26,64 @@ from .. import arrivals
 from ..hand_delivery import Refused
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Changed, Transient
-from . import decide, enter_outcomes, plan_budget, plan_by_workspace, scan as scan_mod, state as state_mod
-from . import view as view_mod
-
-#: Public mailbox domains: a message from one is a person's, never the paying side's (``decide.side_of``).
-CONSUMER_DOMAINS = frozenset(
-    {"gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "hotmail.com", "outlook.com", "live.com",
-     "msn.com", "aol.com", "icloud.com", "me.com", "mac.com", "comcast.net", "att.net", "sbcglobal.net",
-     "verizon.net", "cox.net", "protonmail.com", "proton.me"}
-)  # fmt: skip
+from . import enter_outcomes, messages, plan_budget, plan_by_workspace, quotes, scan as scan_mod, state as state_mod
+from . import view as view_mod, votes
 
 
 def staff_names(seat: Any) -> list[str]:
-    """Each of the firm's people by full name (first and last, two words or more) from the seat's staff list:
-    a carrier's letter is addressed to the firm by a person's name. One that cannot be read now is
-    ``Transient`` (the same command again goes on): a letter is never decided without it."""
+    """Each of the firm's people by first and last name from the seat's staff list, for the readers: a letter
+    to the firm is often addressed to a person. One that cannot be read now is ``Transient`` (the same command
+    again goes on)."""
     try:
         rows = arrivals.paged(arrivals.getter(seat), "/staff", pause=0)
     except Exception as exc:
         raise Transient(f"the firm's staff list could not be read now ({type(exc).__name__})") from exc
-    out: list[str] = []
-    for p in rows:
-        name = " ".join(str((p or {}).get(k) or "").strip() for k in ("firstName", "lastName")).strip()
-        if len(name.split()) >= 2 and name not in out:
-            out.append(name)
-    return out
+    names = (" ".join(str((p or {}).get(k) or "").strip() for k in ("firstName", "lastName")).strip() for p in rows)
+    return list(dict.fromkeys(n for n in names if n))
 
 
-def firm_of(env: dict[str, Any], seat: Any = None) -> decide.Firm:
+def firm_of(env: dict[str, Any], seat: Any = None) -> quotes.Firm:
     """Who the firm is. Its own mail domains, the whole-domain grants of its organization roster, which the
     broker reads from the seat's customer.yaml (the envelope's ``firm_domains``, or the broker's root view
-    for a run with no job); a run that names none refuses, the firm's side is never guessed. And, for a
-    letter (which shows no mail address), its names as whole phrases of two words or more: the names the
-    seat authors (``firm_names``) and, with ``seat``, each staff member's full name. Never a single word: a
-    firm word matched inside a sender ("smith") would make another side's person the firm."""
+    for a run with no job): code holds a read to them, so a run that names none refuses. And, with ``seat``
+    (the plan read), the names the readers are shown: the ones the seat authors (``firm_names``) and its
+    staff's."""
     domains = frozenset(str(d).strip().lower() for d in env.get("firm_domains") or [] if str(d).strip())
     if not domains:
         raise PlanRefused(
             "no_firm_domain",
             "the run names no firm mail domain (the seat's organization roster grants no @domain, or the run "
-            "was queued before the broker carried it), so whose a message is cannot be decided",
+            "was queued before the broker carried it), so no read of who sent a message can be checked",
         )
-    names = [str(n) for n in env.get("firm_names") or [] if len(str(n).split()) >= 2]
-    names += [n for n in (staff_names(seat) if seat is not None else []) if n not in names]
-    return decide.Firm(domains=domains, names=tuple(names), consumer_domains=CONSUMER_DOMAINS)
+    names = [str(n) for n in env.get("firm_names") or [] if str(n).strip()]
+    names += staff_names(seat) if seat is not None else []
+    return quotes.Firm(domains=domains, names=tuple(dict.fromkeys(names)))
 
 
-def _floor(v: view_mod.View, docs: list[dict[str, Any]]) -> dict[str, str]:
-    """Step 2: every planned file in the record; each added one a new file of its matter. ``{file: matter}``."""
-    planned = {fid: mid for mid, fid in v.planned}
-    given = {d["file_id"] for d in docs}
-    missing = sorted(set(planned) - given)
-    if missing:
-        raise Refused(f"the record leaves out {len(missing)} planned file(s) ({missing[0]} first): every one is read")
-    if len(docs) > scan_mod.MAX_DOCS:
-        raise Refused(f"a run reads at most {scan_mod.MAX_DOCS} documents; the record has {len(docs)}")
-    where = dict(planned)
-    for fid in sorted(given - set(planned)):
-        mid = next((m.id for m in v.matters.values() if fid in {str(f["id"]) for f in m.unnamed}), None)
-        if mid is None:
-            raise Refused(f"file {fid} is not one of a matter's new files in this run")
-        where[fid] = mid
+def _floor(v: view_mod.View, fields: dict[str, Any]) -> dict[str, str]:
+    """Step 2: ``{file: matter}`` of the planned files, when the record is of exactly this run."""
+    where = {fid: mid for mid, fid in v.planned}
+    given = {d["file_id"]: d for d in fields["documents"]}
+    if set(given) != set(where):
+        missing, more = sorted(set(where) - set(given)), sorted(set(given) - set(where))
+        raise Refused(
+            f"the record leaves out {len(missing)} planned file(s) and has {len(more)} not planned "
+            f"({(missing or more)[0]} first): every planned file is in it, and no other"
+        )
+    read = {where[fid] for fid, d in given.items() if "sha256" in d}
+    listed = {m["matter"] for m in fields["matters"]}
+    if fields["asks"] == votes.ASKS and listed != read:
+        raise Refused(f"the readers' lists are of {len(listed)} matter(s); {len(read)} have a document that was read")
     return where
 
 
-def _docs(
-    v: view_mod.View, recs: list[dict[str, Any]], where: dict[str, str], seat: Any, scratch: Path
-) -> dict[str, decide.Doc]:
+def _docs(v: view_mod.View, recs: list[dict[str, Any]]) -> dict[str, quotes.Doc]:
     """Step 3: each document read, as the seat reads it, its bytes the record's."""
     out = {}
     for d in recs:
         fid = d["file_id"]
-        if fid not in v.docs:
-            v.docs[fid] = view_mod.read_doc(seat, v.matters[where[fid]], fid, scratch)
         got = v.docs[fid]
-        if "failed" in d:
+        if "sha256" not in d:
             continue
         if "unreadable" in got:
             raise Refused(f"document {fid} gives the seat no text ({got['unreadable']}); send it as failed")
@@ -110,64 +93,81 @@ def _docs(
     return out
 
 
-def decided(
-    lane: Any,
-    v: view_mod.View,
-    recs: list[dict[str, Any]],
-    where: dict[str, str],
-    docs: dict[str, decide.Doc],
-    firm: decide.Firm,
-    seat: Any,
-) -> list[dict[str, Any]]:
-    """Step 4, per matter the run looked at: its writes, notices, state, cursor and outcomes."""
+def _papers(v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm) -> votes.Papers:
+    docs = {**{d["file_id"]: view_mod.doc_text.as_doc(d) for d in v.earlier.get(mid) or []}, **new}
+    split = {fid: messages.split(d.text, d.ext) for fid, d in docs.items()}
+    return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm)
+
+
+def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Firm) -> list[dict[str, Any]]:
+    """Steps 2 to 4, per matter the run looked at: its writes, notices, state, cursor and outcomes."""
+    recs, where = fields["documents"], _floor(v, fields)
+    docs = _docs(v, recs)
+    reads = {m["matter"]: m["reads"] for m in fields["matters"]}
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
-    ctx = enter_outcomes.Context(state=state, firm=firm, today=view_mod.today(), notified=scan_mod.retrying(state))
-    out = []
-    for m in v.matters.values():
-        rm = {"docs": [d for d in recs if where.get(d["file_id"]) == m.id]}
-        if rm["docs"] and m.id not in v.other:
-            v.other[m.id] = view_mod.seat_view.other_side(seat, m.id, firm, view_mod._log)
-        mine = {fid: doc for fid, doc in docs.items() if where.get(fid) == m.id}
-        other = v.other.get(m.id) or decide.Other()
-        out.append(enter_outcomes.matter_plan(ctx, m, v.tabs.get(m.id) or [], rm, mine, other))
+    ctx = enter_outcomes.Context(state=state, today=view_mod.today(), notified=scan_mod.retrying(state))
+    ctx.stale = fields["asks"] != votes.ASKS
+    papers = {
+        mid: _papers(v, mid, {fid: doc for fid, doc in docs.items() if where[fid] == mid}, firm) for mid in v.matters
+    }
+
+    def planned() -> list[dict[str, Any]]:
+        return [
+            enter_outcomes.matter_plan(
+                ctx, m, [d for d in recs if where[d["file_id"]] == mid], reads.get(mid) or [], papers[mid]
+            )
+            for mid, m in v.matters.items()
+        ]
+
+    out = planned()
+    while more := _twice(recs, where, out) - ctx.twice:  # another event may take a held one's place
+        ctx.twice |= more
+        out = planned()
     return out
+
+
+def _twice(recs: list[dict[str, Any]], where: dict[str, str], out: list[dict[str, Any]]) -> frozenset[str]:
+    """The files whose same bytes, saved to two matters, would enter an event on both: one event is one
+    matter's, so neither is entered and SMD says which. Only this run's files are compared: a copy that comes
+    to its second matter in a later run is not caught here."""
+    entered = {fid for mp in out for o in mp["outcomes"] if o["status"] == "enter" for fid in o["files"]}
+    matters: dict[str, set[str]] = {}
+    for d in recs:
+        if d["file_id"] in entered:
+            matters.setdefault(str(d["sha256"]), set()).add(where[d["file_id"]])
+    return frozenset(d["file_id"] for d in recs if len(matters.get(str(d.get("sha256")), ())) > 1)
 
 
 def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
     """Every check, then every write the seat would make (JSON, no bytes)."""
     seat = plan_by_workspace.open_seat(lane)
-    firm = firm_of(env, seat)
+    firm = firm_of(env)
     # The plan read's kept reads, read only: the listings come back from them, and what the check below rests
     # on (the planned documents, their matters' tabs) is read fresh (``view.job_view``, ``plan_budget``).
     ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id), write=False)
-    v = view_mod.job_view(lane, env, seat, scratch, firm, ck)
+    v = view_mod.job_view(lane, env, seat, scratch, ck)
     if v.seen != fields["seen"]:
         raise Changed(
             "what this run reads changed since the workspace read it (its files or tabs); read the plan again"
         )
-    where = _floor(v, fields["documents"])
-    if ck.root is not None:  # a matter of a document the workspace added is decided against its tabs as they are
-        view_mod.refresh_tabs(v, seat, env, set(where.values()) - {mid for mid, _ in v.planned})
-    docs = _docs(v, fields["documents"], where, seat, scratch)
     return {
-        "matters": decided(lane, v, fields["documents"], where, docs, firm, seat),
+        "matters": decided(lane, v, fields, firm),
         "cents": fields["cents"],
         "counts": {"matters_total": len(v.matters) + len(v.skipped), "left": v.left},
     }
 
 
-def dry_given(lane: Any, recs: list[dict[str, Any]], scratch: Path) -> dict[str, Any]:
+def dry_given(lane: Any, fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
     """A hold-and-check run of given documents, with no job: decided as a run would decide them, against
     the tabs as they are now. Writes nothing, anywhere."""
     env = view_mod.env_of_seat(lane)
     seat = plan_by_workspace.open_seat(lane)
-    firm = firm_of(env, seat)
-    v = view_mod.given_view(lane, env, seat, scratch, firm, [d["file_id"] for d in recs])
+    firm = firm_of(env)
+    ids = [d["file_id"] for d in fields["documents"]]
+    v = view_mod.given_view(lane, env, seat, scratch, ids, known=False)
     if v.not_found:
         raise Refused(f"{len(v.not_found)} file(s) are on no matter the seat looked at ({v.not_found[0]} first)")
-    where = {fid: mid for mid, fid in v.planned}
-    docs = _docs(v, recs, where, seat, scratch)
-    return {"matters": decided(lane, v, recs, where, docs, firm, seat)}
+    return {"matters": decided(lane, v, fields, firm)}
 
 
-__all__ = ["CONSUMER_DOMAINS", "decided", "dry_given", "firm_of", "plan"]
+__all__ = ["decided", "dry_given", "firm_of", "plan"]

@@ -1,97 +1,59 @@
-"""One read run's events.json, as code takes it: each event the run names, per document, in the shape the
-seat's deciding code reads (runners/jobs/jobs/negotiation/decide.py ``Named``). Pure: no ctx, no I/O.
+"""One reader's lists.json, as code takes it: its matter's finished list of events and what the reader set aside,
+in the shape the seat's record takes (runners/jobs/jobs/negotiation/enter_record.py). Pure: no ctx, no I/O.
 
-A read only NAMES: the message that makes the event and its sentence, with the reader's kind, amount and
-party. Nothing here judges an event; a naming that is not well formed is kept as one that names no message
-(``message`` -1), which the deciding code counts as that read's failed check, never as a vote.
+Nothing here judges an entry: every value goes on as the reader gave it, a document's number turned into its
+file id, and the seat holds each entry to the papers (jobs/negotiation/votes.py). A place that names no document
+of the entry's own matter names nothing, which the seat counts against the entry. An answer without its
+matter, or that is not the lists the brief asks for, is no answer: one reader's silence must never pass for
+"nothing here".
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-#: The kinds a read may name (decide.py ``OUR_KINDS``, ``THEIR_KINDS``, ``EITHER`` and ``ACCEPTANCE``).
-KINDS = frozenset(
-    {"demand", "998_offer_by_us", "offer", "998_offer_to_us", "policy_limits_tender", "counter_offer", "acceptance"}
-)
-#: A naming that names no message of its document.
-NO_MESSAGE = -1
-MAX_SENTENCE = 2000
-#: The most events one read may name in one document: the seat writer refuses a record past it
-#: (runners/jobs/jobs/negotiation/enter_record.py ``MAX_EVENTS``), so a read past it keeps its first ones.
-MAX_EVENTS = 40
-MAX_BY = 200
+#: The most entries of either kind one reader lists for one matter: the seat refuses a record past it
+#: (enter_record.py ``MAX_ENTRIES``).
+MAX_ENTRIES = 60
+LISTS = ("events", "set_aside")
 
 
 class ReadUnusable(ValueError):
-    """The run's file is not the events.json the brief asks for: no ``documents`` list."""
+    """The run's file is not the lists.json the brief asks for."""
 
 
-def _int(value: Any) -> int | None:
-    return value if type(value) is int else None
-
-
-def _amount(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+def _place(raw: Any, files: dict[int, str]) -> dict[str, Any] | None:
+    """``{"doc", "message"}`` as ``{"file", "message"}``, or None when it names no document of the matter."""
+    if not isinstance(raw, dict) or type(raw.get("doc")) is not int or type(raw.get("message")) is not int:
         return None
-    return float(value)
+    file = files.get(raw["doc"])
+    return {"file": file, "message": raw["message"]} if file else None
 
 
-def _range(doc: dict[str, Any]) -> tuple[int, int]:
-    """(one past the last message number an index entry holds, the first): the whole document, or its part's."""
-    count = int(doc["messages"])
-    first, last = doc.get("first_message"), doc.get("last_message")
-    if type(first) is not int or type(last) is not int:
-        return count, 0
-    return min(last + 1, count), first
-
-
-def naming(raw: Any, messages: int, joint: bool = False, first: int = 0) -> dict[str, Any] | None:
-    """One event as a read names it, or None when it is not an event at all (no kind the brief lists). On a
-    matter with more than one plaintiff (``joint``: the index lists its plaintiffs) it carries the read's
-    ``plaintiff``, the name it gives or None (joint or not stated): the seat enters the event on the tab two
-    of the three reads' names match, or marked joint on the first tab (runners/jobs/jobs/negotiation/joint.py).
-    A message number is the document's own, kept only when it is in ``first`` up to (not including)
-    ``messages``: a part of a long document holds only some of its messages (batches.py ``entries``)."""
-    if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
-        return None
-    n = _int(raw.get("message"))
-    sentence = raw.get("sentence")
-    out = {
-        "message": n if n is not None and max(first, 0) <= n < messages else NO_MESSAGE,
-        "sentence": sentence[:MAX_SENTENCE] if isinstance(sentence, str) else "",
-        "kind": str(raw["kind"]),
-        "amount": _amount(raw.get("amount")),
-        "by": str(raw.get("by") or "")[:MAX_BY],
-    }
-    if joint:
-        who = raw.get("plaintiff")
-        out["plaintiff"] = who.strip()[:MAX_BY] or None if isinstance(who, str) else None
+def _entry(raw: dict[str, Any], files: dict[int, str]) -> dict[str, Any]:
+    given = raw.get("sources")
+    places = [_place(s, files) for s in (given if isinstance(given, list) else [])]
+    out = {**raw, "sources": [p for p in places if p is not None]}
+    if isinstance(raw.get("sent"), dict):
+        sent = {k: v for k, v in raw["sent"].items() if k not in ("doc", "message")}
+        out["sent"] = {**sent, **(_place(raw["sent"], files) or {})}
     return out
 
 
 def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """file_id -> every event the run names in that document (an empty list for a document it names none
-    in). A document the run gives no entry for names nothing; an entry for a document not in the index is
-    dropped. A document read in parts has an entry per part, each with the same file id and the message numbers
-    it holds (``first_message``, ``last_message``): every part's namings go to the one file id."""
-    if not isinstance(raw, dict) or not isinstance(raw.get("documents"), list):
-        raise ReadUnusable("events.json holds no documents list")
-    by_doc = {int(d["doc"]): d for d in index}
-    out: dict[str, list[dict[str, Any]]] = {str(d["file_id"]): [] for d in index}
-    for entry in raw["documents"]:
-        if not isinstance(entry, dict):
-            continue
-        key = _int(entry.get("doc"))
-        doc = by_doc.get(key) if key is not None else None
-        if doc is None or not isinstance(entry.get("events"), list):
-            continue
-        end, first = _range(doc)
-        named = (naming(e, end, bool(doc.get("plaintiffs")), first) for e in entry["events"])
-        kept = out[str(doc["file_id"])]
-        kept.extend(n for n in named if n is not None)
-        del kept[MAX_EVENTS:]
+    """``{"events", "set_aside"}`` of the one matter ``index`` holds; ``ReadUnusable`` when ``raw`` is not that."""
+    given = raw.get("matters") if isinstance(raw, dict) else None
+    mid = str(index[0]["matter"])
+    if not isinstance(given, list) or [m.get("matter") if isinstance(m, dict) else None for m in given] != [mid]:
+        raise ReadUnusable("lists.json is not the lists of the matter the index holds")
+    files = {int(d["doc"]): str(d["file_id"]) for d in index}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for k in LISTS:
+        entries = given[0].get(k)
+        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+            raise ReadUnusable(f"lists.json: the matter's {k} is not a list of entries")
+        out[k] = [_entry(e, files) for e in entries]
     return out
 
 
-__all__ = ["KINDS", "MAX_EVENTS", "NO_MESSAGE", "ReadUnusable", "naming", "parse"]
+__all__ = ["LISTS", "MAX_ENTRIES", "ReadUnusable", "parse"]

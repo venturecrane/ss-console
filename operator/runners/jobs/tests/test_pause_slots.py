@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from negotiation_ws_kit import read, three
+from negotiation_ws_kit import both, event
 from test_litigation_workspace import seat as litigation_seat  # noqa: F401 - the litigation seat fixture, which pytest finds by name
 from test_negotiation_give_way import OFFER, Watch
 
@@ -103,7 +103,7 @@ def test_a_slot_due_while_paused_waits_and_is_taken_and_entered_once_after(seat,
     seat.take(job)
     with pytest.raises(workspace_take.Already):
         seat.take(job)
-    rec = seat.record(job, seat.plan(job, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(job, seat.plan(job, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     assert seat.enter(job, rec, capsys)[0] == workspace_take.DONE
     assert len(seat.sb.writes) == 1 and len(seat.notices(job)) == len(seat.wakes()) == 1
     assert seat.owed() == []
@@ -193,7 +193,7 @@ def test_a_taken_run_keeps_its_place_through_three_slots_of_a_pause_and_is_enter
     job = seat.fire(7)["job_id"]
     ticks(seat.lane)
     seat.take(job)
-    rec = seat.record(job, seat.plan(job, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(job, seat.plan(job, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(job, rec, capsys)
     stop(seat.lane, level)
     ticks(seat.lane)

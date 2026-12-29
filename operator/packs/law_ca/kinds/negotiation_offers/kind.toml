@@ -1,7 +1,8 @@
-# The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/job.py). Three
-# independent reads (one direct model call each where the workspace can make one) only name the message that
-# makes each offer, demand, counter or acceptance and its sentence; the kind stages them, and the seat's writer
-# decides on the seat what is entered (runners/jobs/jobs/negotiation/decide.py), enters it and emails the firm
+# The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/job.py). Readers,
+# each working alone (one direct model call each where the workspace can make one), return the finished list of
+# every offer, demand and acceptance of each matter with a new document, quoting the words; the kind stages the
+# lists, and the seat's writer holds each entry to the papers, counts the votes
+# (runners/jobs/jobs/negotiation/votes.py), enters what is agreed and emails the firm
 # (workrunner_adapters/negotiation_sitting.py). A scheduled job: a declared stop ends it failed and the next
 # slot runs (lane_sitting ``stops_end_failed``).
 kind = "negotiation_offers"
@@ -32,33 +33,34 @@ step_in_limit_s = 172800
 # what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
 # hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
-text = "A reading run did not finish: it ran out of time or budget, failed, or left no usable result twice. Nothing was entered; the next slot reads the same documents again."
+text = "The model or its session answered for not one matter, or the job was laid out for another release's instructions. Nothing was entered and no document's try was spent; the next slot reads the same documents again. (One matter's failed reads never stop the others: the seat counts a try of its documents.)"
 owner = "smd"
 
-# Checked before any read is paid (job.py ``documents_step``): the slot's reads are expected to cost more than the
-# job may spend. Raising the cap is a spend decision, so it is SMD's.
+# Checked before any read is paid (job.py ``documents_step``): with every earlier document left out, the reads of
+# not one matter fit what the job may spend (a matter that does not fit beside others waits for the next slot, and
+# SMD is told by the seat). Raising the cap is a spend decision, so it is SMD's.
 [stops.over_cap]
-text = "The slot's documents are longer than the job's cap can pay to read three times, by the estimate made before any read. Nothing was read, spent or entered; the next slot plans the same documents and stops the same way until the cap is raised."
+text = "No matter's new documents are short enough for the job's cap to pay every reader, by the estimate made before any read. Nothing was read, spent or entered; the next slot plans the same documents and stops the same way until the cap is raised."
 owner = "smd"
 
 [effects.stage_record]
-text = "stage the three reads of the slot's documents for the seat's writer, which decides and enters"
+text = "stage the readers' lists of the slot's matters for the seat's writer, which decides and enters"
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
 owner = "smd"
 
-# Code, unpaid: the slot's new documents as the seat planned them, each split into its numbered messages.
+# Code, unpaid: the slot's matters as the seat planned them: new and earlier documents, each split into its
+# numbered messages, and the tabs as they stand.
 [[step]]
 id = "documents"
 mode = "code"
 reads = ["job"]
 timeout_s = 600
 
-# Three independent runs that only name each event's making message. Each is ONE direct model call where the
-# workspace can make one (job.py ``read_batch``, chronology/direct.py ``work``): the brief the cached system
-# prompt, the documents a cached prefix the three reads share. A job planned before, or on a workspace that
-# cannot make direct calls, runs each as an agent session under its own ceiling.
+# The readers, each on its own. Each is ONE direct model call where the workspace can make one (job.py
+# ``read_batch``, chronology/direct.py ``work``): the brief the cached system prompt, the documents a cached prefix
+# the reads share. A workspace that cannot make direct calls runs each as an agent session under its own ceiling.
 [[step]]
 id = "read"
 mode = "agent"
@@ -70,8 +72,8 @@ after = ["documents"]
 check = true
 timeout_s = 14400
 
-# Code, unpaid: the reads staged for the seat's writer, which admits a row only when its four checks pass on
-# a message two of the three reads name.
+# Code, unpaid: the lists staged for the seat's writer, which enters an event only when enough readers give the
+# identical entry and its own checks pass on each.
 [[step]]
 id = "stage"
 mode = "code"

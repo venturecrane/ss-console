@@ -1,32 +1,34 @@
-"""The negotiation watch as a kind of work: three independent reads only NAME each event's making message
-and its sentence. The pack never decides what is entered: the seat's own code does, on bytes it fetches
-again (runners/jobs/jobs/negotiation/decide.py, run inside the seat writer ``enter_by_workspace``).
+"""The negotiation watch as a kind of work: readers, each working alone, return the finished list of every offer,
+demand and acceptance of each matter that has a new document. The pack never decides what is entered: the seat's
+own code holds each entry to the papers and counts the votes, on bytes it fetches again
+(runners/jobs/jobs/negotiation/votes.py, run inside the seat writer ``enter_by_workspace``).
 
 Steps (kind.toml declares them):
 
-1. ``documents`` (code, unpaid): the slot's new documents as the seat planned them (at most 20, oldest
-   first), each split into its numbered messages by the seat's code (the doorway's ``documents`` read,
-   laid out by workrunner_adapters/negotiation_sitting.py), kept for the readers in batches with an index,
-   and the job's route recorded (``calls``, chronology/direct.py ``planned``). A batch holds at most
-   ``BATCH`` documents and at most what one read call can carry (batches.py ``budget``); a document longer
-   than that is read in parts cut where its messages begin, each part its own index entry with the same file
-   id and the message numbers it holds. A slot whose reads are expected to cost more than the job may still
-   spend is the declared stop ``over_cap`` before anything is read.
-2. ``read`` (paid): three runs on the same documents and the same brief, keys ``read:<r>:<batch>``,
-   none seeing another's answer, a batch's three reads one after another so the second and third find its
-   inputs still cached. On a job planned on direct calls each run is ONE direct model call
-   (chronology/direct.py ``work``): the brief the cached system prompt, the index and the documents' text
-   in the message and cached too, so the second and third reads pay the cache rate for them; the answer is
-   the reply. A job planned before this, or on a workspace that cannot make direct calls, runs each read as
-   an agent session under its own ceiling, as before. A run that left no usable events.json is run once
-   more (``read:<r>:<batch>:again``); a second one, or a run that failed, is the declared stop
-   ``work_failed``: the job ends failed and the next slot reads the same documents again.
-3. ``stage`` (code, unpaid): the kind's one effect, the staged record: per document its file id, the
-   sha256 of the bytes that were read, and the three reads' namings. The lane's delivery sends it through
-   the seat writer (dry run, then the digest confirmed), where code admits a row only when its four checks
-   pass on a message at least two of the three reads name; anything else is surfaced, never entered.
+1. ``documents`` (code, unpaid): the slot's new documents as the seat planned them, each matter's earlier letters
+   about offers and its tabs as they stand (the doorway's ``documents`` read, laid out by
+   workrunner_adapters/negotiation_sitting.py), kept for the readers in batches of one matter each, with its
+   index and what the seat knows of it (batches.py says what goes in and what is cut), and the job's route
+   recorded (``calls``, chronology/direct.py ``planned``). Reads expected to cost more than the job may still spend
+   leave earlier documents out, then leave matters for the next sitting (``later``); when not one matter fits, the
+   declared stop ``over_cap``, before anything is read.
+2. ``read`` (paid): as many readers as the seat asks for (its plan's ``readers``) on the same documents and the
+   same brief, keys ``read:<r>:<batch>``, none seeing another's answer, a batch's reads one after another so the
+   later ones find its inputs still cached. On a job planned on direct calls each is ONE direct model call
+   (chronology/direct.py ``work``): the brief the cached system prompt, the inputs in the message and cached too; the
+   answer is the reply. On a workspace that cannot make direct calls each read is an agent session under its own
+   ceiling. A run that left no usable lists.json is run once more (``read:<r>:<batch>:again``). A second one, or a
+   run that failed, fails THAT MATTER alone: its other reads are not paid for, and the other matters go on. When not
+   one matter was read and every failure was a run that never answered (the model or the session is down, which
+   says nothing of the documents), the declared stop ``work_failed``: the next slot reads the same documents, no
+   try of theirs spent.
+3. ``stage`` (code, unpaid): the kind's one effect, the staged record: each new document's file id and the sha256
+   of the bytes read (or that its matter's reads failed, which the seat counts as one of its three tries, or that it is left for
+   later), and each matter's lists, reader by reader. The lane's delivery
+   sends it through the seat writer (dry run, then the digest confirmed).
 
-No read's verdict alone enters or vetoes a row.
+A job laid out for other instructions than this release's (a seat, or a job planned, on another release) is stopped
+``work_failed`` before it is read or staged: the next slot reads the same documents.
 """
 
 from __future__ import annotations
@@ -39,29 +41,32 @@ from packs.law_ca.chronology import common, direct
 from packs.law_ca.negotiation import batches, reads
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
-#: The brief version a job is planned with (recorded in the ``documents`` result).
-BRIEFS = "v2"
+#: The instructions the readers are given, which the seat names in its plan (jobs/negotiation/votes.py ``ASKS``).
+BRIEFS = "v4"
+#: What the seat knows of the firm and of each matter, its tabs among it, for the readers to read by.
+ABOUT = "about.json"
+#: What a reader sees of a document's index entry, as when the instructions were tried.
+SHOWN = ("doc", "file", "matter", "earlier", "part", "parts", "first_message", "last_message")
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
-#: How many independent reads every document gets; a row needs two of them (decide.py ``VOTES``).
-READS = 3
 #: The keys a read's runs go under, per read and batch: its first, and the one more run a run that left no
 #: result gets.
 READ_KEYS = ("read:{r}:{b}", "read:{r}:{b}:again")
-#: Documents (or parts of one) per read run at most. A slot plans at most twenty; a hold-and-check over a given
-#: file set (a dry sitting) has more, read in batches of this many, each batch by all three reads.
-BATCH = 20
-#: One read run's own ceiling. A slot's three reads of one full batch fit under the job's ten dollars.
+#: One read run's own ceiling.
 READ_CEILING_MICROS = 3_000_000
-#: The characters one batch may carry, its index included: what the read ceiling buys (batches.py ``budget``).
+#: The characters one batch may carry, its index and what is known of its matters included: what the read
+#: ceiling buys (batches.py ``budget``).
 BATCH_CHARS = batches.budget(READ_CEILING_MICROS)
 #: The job's own cap (kind.toml ``[cost]``), where the sitting passes no ``cap_left_micros``.
 JOB_CAP_MICROS = 10_000_000
 OVER_CAP = "over_cap"
 READ_TIMEOUT_S = 3600
 WORK_FAILED = "work_failed"
+#: Why a matter was not read, as the record names it: a run that never answered, or answers that are no lists.
+NOT_RUN, UNUSABLE = "read_failed", "read_unusable"
 #: The kind's one effect: the record the lane's delivery sends to the seat writer.
 STAGE = "stage_record"
-EVENTS = "events.json"
+ANSWER = "lists.json"
+OTHER_RELEASE = f"laid out for other instructions than {BRIEFS}: the seat or this job is on another release"
 
 
 def _job(ctx: Ctx) -> str:
@@ -73,93 +78,142 @@ def _cap_left(ctx: Ctx) -> int:
     return left if type(left) is int and left > 0 else JOB_CAP_MICROS
 
 
+def _about(about: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the seat knows, of the batch's own matter."""
+    mid = index[0]["matter"]
+    return {"firm": about["firm"], "matters": [m for m in about["matters"] if m["matter"] == mid]}
+
+
+def _shown(index: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The index as the reader sees it. Its file ids, names and hashes stay with the job: a name can mislead."""
+    return [{k: e[k] for k in SHOWN if k in e} for e in index]
+
+
 def documents_step(ctx: Ctx) -> Outcome:
-    """The planned documents kept for the readers, in batches of at most ``BATCH`` entries and ``BATCH_CHARS``
-    characters: each entry's numbered text (a whole document, or a part of a long one), and each batch's index
-    naming them. A slot whose reads would cost more than the job may spend stops here, before any is paid."""
+    """The matters with a new document kept for the readers, one matter a batch: each document's numbered text, the
+    batch's index naming them, and what the seat knows of the matter."""
     folder = Path(str(ctx.read("documents", {"job": _job(ctx)})["path"]))
-    planned = json.loads((folder / "documents.json").read_text(encoding="utf-8"))["documents"]
-    packed = batches.pack(batches.entries(planned, BATCH_CHARS), BATCH, BATCH_CHARS)
-    sizes = [sum(batches.weight(e, t) for e, t in batch) for batch in packed]
-    expected, left = batches.estimate_micros(sizes, READS), _cap_left(ctx)
-    if expected > left:
+    laid = json.loads((folder / "documents.json").read_text(encoding="utf-8"))
+    readers = laid.get("readers")
+    if laid.get("asks") != BRIEFS or type(readers) is not int or readers < 1:
+        return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
+    about, matters = laid["about"], batches.matters_of(laid["documents"])
+    room = BATCH_CHARS - len(json.dumps(about, ensure_ascii=False))
+    left = _cap_left(ctx)
+    read, later = batches.fit(matters, room, readers, left)
+    if matters and not read:
+        sizes = [batches.size_of(b) for b in batches.calls_of(matters[0], room)]
         return NeedHelp(
             OVER_CAP,
-            tried=f"{len(planned)} documents in {len(packed)} batches of {sum(sizes)} characters: their {READS} reads "
-            f"are expected to cost ${expected / 1e6:.2f}, over the ${left / 1e6:.2f} the job may spend",
+            tried=f"{len(matters)} matters, the first of {sum(sizes)} characters: its {readers} reads alone are "
+            f"expected to cost ${batches.estimate_micros(sizes, readers) / 1e6:.2f}, over the ${left / 1e6:.2f} the "
+            "job may spend, and no other fits",
         )
     kept: list[dict[str, Any]] = []
-    for batch in packed:
+    for b, batch in enumerate((c for m in read for c in batches.calls_of(m, room)), start=1):
         index = [e for e, _t in batch]
-        texts = [dict(ctx.keep(e["file"], t.encode("utf-8"))) for e, t in batch]
-        ref = common.keep_json(ctx, f"index-{len(kept) + 1}.json", index)
-        kept.append({"index": index, "index_ref": ref, "texts": texts})
-    return Done({"briefs": BRIEFS, "batches": kept, "documents": len(planned), "calls": direct.planned(ctx)})
+        kept.append(
+            {
+                "index": index,
+                "index_ref": common.keep_json(ctx, f"index-{b}.json", _shown(index)),
+                "about_ref": common.keep_json(ctx, f"about-{b}.json", _about(about, index)),
+                "texts": [dict(ctx.keep(e["file"], t.encode("utf-8"))) for e, t in batch],
+            }
+        )
+    new = [
+        {"file_id": str(d["file_id"]), **({"later": OVER_CAP} if m.id in later else {"sha256": str(d["sha256"])})}
+        for m in matters
+        for d in m.new
+    ]
+    return Done({"briefs": BRIEFS, "readers": readers, "batches": kept, "documents": new, "calls": direct.planned(ctx)})
 
 
-def _usable(ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]] | None:
+def _usable(ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, list[Any]] | None:
     try:
-        return reads.parse(common.json_out(ctx, reply, EVENTS), index)
+        return reads.parse(common.json_out(ctx, reply, ANSWER), index)
     except reads.ReadUnusable:
         return None
 
 
-def read_batch(ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any], calls: bool = False) -> tuple[Any, int]:
-    """Read ``r`` of batch ``b``: its events (file_id -> namings), or the stop's ``tried`` text; and what its
-    runs cost. ``calls``: each run is one direct model call (else an agent session). A run that left no usable
-    events.json is run once more under a key of its own."""
+def read_batch(
+    ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any], calls: bool = False
+) -> tuple[dict[str, Any], int]:
+    """Read ``r`` of batch ``b``: its lists, or ``{"code", "why"}`` when it gave none; and what its runs cost.
+    ``calls``: each run is one direct model call (else an agent session)."""
     spent = 0
-    work_reads = [common.ref(batch["index_ref"], "index.json"), *(common.ref(t) for t in batch["texts"])]
+    inputs = [
+        common.ref(batch["index_ref"], "index.json"),
+        common.ref(batch["about_ref"], ABOUT),
+        *(common.ref(t) for t in batch["texts"]),
+    ]
+    reply: dict[str, Any] = {}
     for key in READ_KEYS:
         reply = direct.work(
-            ctx, key.format(r=r, b=b), brief, reads=work_reads, answer=EVENTS, timeout_s=READ_TIMEOUT_S,
+            ctx, key.format(r=r, b=b), brief, reads=inputs, answer=ANSWER, timeout_s=READ_TIMEOUT_S,
             max_cost_micros=READ_CEILING_MICROS, direct=calls, cache_inputs=True,
         )  # fmt: skip
         spent += common.usage(reply)
         if not reply.get("ok") and reply.get("error_code") != "no_output":
-            return f"read {r} of batch {b}: {reply.get('error_code') or 'failed'}", spent
+            return {"code": NOT_RUN, "why": f"read {r} of batch {b}: {reply.get('error_code') or 'failed'}"}, spent
         got = _usable(ctx, reply, batch["index"])
         if got is not None:
             return got, spent
-    return f"read {r} of batch {b}: no usable {EVENTS} after one more run", spent
-
-
-def _file_ids(planned: dict[str, Any]) -> list[str]:
-    """Every planned document's file id once, in plan order (a document read in parts has an entry per part)."""
-    return list(dict.fromkeys(str(d["file_id"]) for batch in planned["batches"] for d in batch["index"]))
+    if reply.get("no_reply"):
+        return {"code": NOT_RUN, "why": f"read {r} of batch {b}: the model did not answer"}, spent
+    return {"code": UNUSABLE, "why": f"read {r} of batch {b}: no usable {ANSWER} after one more run"}, spent
 
 
 def read_step(ctx: Ctx) -> Outcome:
-    """Three independent reads of every batch, a batch's three in a row (its inputs stay cached between them);
-    each read's namings of one document gathered across its parts and batches into one list, so every document
-    has exactly one list per read. A pause between runs is not an attempt (settled runs replay)."""
+    """Each reader's list of each matter, every batch by every reader in a row (its inputs stay cached between
+    them); a matter read over several batches has each reader's lists of them joined. A matter one read of which
+    gave no list is ``failed`` and read no further; the others go on. A pause between runs is not an attempt
+    (settled runs replay)."""
     planned = ctx.result_of("documents")
-    brief = common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS)
-    ids = _file_ids(planned)
-    per_read: list[dict[str, list[dict[str, Any]]]] = [{f: [] for f in ids} for _r in range(READS)]
+    try:
+        brief = common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS)
+    except FileNotFoundError:  # an earlier release's instructions, which this one no longer carries
+        return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
+    lists: dict[str, list[dict[str, list[Any]]]] = {}
+    failed: dict[str, dict[str, Any]] = {}
     spent, calls = 0, direct.on(ctx, planned)
     for b, batch in enumerate(planned["batches"], start=1):
-        for r in range(1, READS + 1):
+        mid = str(batch["index"][0]["matter"])
+        for r in range(1, planned["readers"] + 1):
+            if mid in failed:
+                break
             if ctx.should_pause():
                 return Retry()
             got, cost = read_batch(ctx, r, b, brief, batch, calls)
             spent += cost
-            if isinstance(got, str):
-                return NeedHelp(WORK_FAILED, tried=got)
-            for file_id, named in got.items():
-                per_read[r - 1][file_id].extend(named)
-    by_doc = {f: [read[f][: reads.MAX_EVENTS] for read in per_read] for f in ids}
-    return Done({"reads": by_doc, "usage_micros": spent})
+            mine = lists.setdefault(mid, [{k: [] for k in reads.LISTS} for _ in range(planned["readers"])])[r - 1]
+            for k in reads.LISTS:
+                mine[k] += got.get(k) or []
+            if "code" in got:
+                failed[mid] = got
+            elif any(len(mine[k]) > reads.MAX_ENTRIES for k in reads.LISTS):
+                why = f"read {r} lists more than {reads.MAX_ENTRIES} entries for the matter"
+                failed[mid] = {"code": UNUSABLE, "why": why}
+    if failed and set(failed) == set(lists) and all(f["code"] == NOT_RUN for f in failed.values()):
+        return NeedHelp(WORK_FAILED, tried=f"no matter was read: {next(iter(failed.values()))['why']}")
+    read = {mid: each for mid, each in lists.items() if mid not in failed}
+    return Done({"lists": read, "failed": failed, "usage_micros": spent})
 
 
 def stage_step(ctx: Ctx) -> Outcome:
-    """The staged record, every planned document in order (one with no event too: the seat moves its cursor
-    past what the slot read): its file id, the sha256 read, and the three reads' namings."""
+    """The staged record: every new document, read, failed with its matter or left for later, and the lists of
+    each matter that was read."""
     planned = ctx.result_of("documents")
-    read = ctx.result_of("read")["reads"]
-    sha = {str(d["file_id"]): d["sha256"] for batch in planned["batches"] for d in batch["index"]}
-    documents = [{"file_id": f, "sha256": sha[f], "reads": read[f]} for f in _file_ids(planned)]
-    ctx.effect(STAGE, "seat", {"job": _job(ctx), "documents": documents})
+    if planned["briefs"] != BRIEFS:
+        return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
+    got = ctx.result_of("read")
+    of = {e["file_id"]: e["matter"] for batch in planned["batches"] for e in batch["index"]}
+    failed = {fid: got["failed"][mid]["code"] for fid, mid in of.items() if mid in got["failed"]}
+    documents = [
+        {"file_id": d["file_id"], "failed": failed[d["file_id"]]} if d["file_id"] in failed else d
+        for d in planned["documents"]
+    ]
+    matters = [{"matter": mid, "reads": each} for mid, each in got["lists"].items()]
+    ctx.effect(STAGE, "seat", {"job": _job(ctx), "asks": BRIEFS, "documents": documents, "matters": matters})
     return Done({"documents": len(documents)})
 
 
@@ -176,16 +230,15 @@ def run_step(step_id: str, ctx: Ctx) -> Outcome:
 
 
 def check_step(step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
-    """The runner checks nothing a read found: the seat's four checks on two of three reads are the check."""
+    """The runner checks nothing a reader listed: the seat's own checks and count are the check."""
     return CheckVerdict(ok=True)
 
 
 __all__ = [
-    "BATCH",
+    "ANSWER",
     "BATCH_CHARS",
     "BRIEFS",
     "OVER_CAP",
-    "READS",
     "READ_KEYS",
     "STAGE",
     "check_step",

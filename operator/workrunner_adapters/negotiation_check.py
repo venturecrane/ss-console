@@ -34,12 +34,43 @@ What is written to ``<out>``:
 - ``outcomes.json``: every slot's dry-run outcome list as the seat printed it, concatenated in slot order;
 - ``slots.json``: each slot's file ids and the ending it reached, so a stopped slot is visible;
 - ``negotiation/<job>.json``: the staged record each slot sent to the writer's dry run.
+
+SAVED ANSWERS THROUGH THE SEAT'S OWN CODE, for new instructions or new checks: no model call, no seat, no job,
+nothing written anywhere.
+
+    python -m workrunner_adapters.negotiation_check <folder> [--keys <keys.json>] [--text]
+
+A case is any folder under ``<folder>`` (or itself) that holds ``inputs/index.json``: what one call shows a reader,
+as the job lays it out (packs/law_ca/negotiation/job.py: ``index.json``, ``about.json`` and the texts the index
+names), so one matter, no document in parts. Beside ``inputs``, at any depth, is each reader's answer, a
+``lists*.json``. A case with more answers than an entry needs readers is checked once for every set of them; an
+answer the job would not take is a line of its own (``unusable``) and is left out. Each case goes through the
+job's own parser
+(packs/law_ca/negotiation/reads.py), the seat's record (``enter_record``) and what the seat makes of it
+(``enter_outcomes``), every tab taken as one the Operator keeps. Printed, one JSON line each: every matter's
+rows entered and already there, the questions SMD would get with their reasons and how many emails the firm would
+get (``--text``: the emails too), then the totals. What needs more than one matter's papers (one file on two
+matters) is not tried here.
+
+``keys.json`` is the right answers, one entry a matter, named by its id in ``index.json`` or its case folder's name:
+
+    {"<matter>": {"events": [{"side": "theirs", "amount": 15000, "date": "2026-10-05", "tab": 1, "row": null}],
+                  "question": false}}
+
+An event is held only to the fields given (``kind`` may be given too); ``amount`` null when none is stated; ``row``
+null for one that must be entered and the row's number for one already there. An event of earlier papers alone is
+never entered, so leave it out. ``question``, when given, is whether SMD must be told of the matter. A matter with
+no entry is printed and not scored.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import re
+from collections import Counter
 from collections.abc import Callable
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -121,4 +152,181 @@ def hold_and_check(
     return {"slots": slots, "outcomes": len(outcomes), "documents": sum(len(s["files"]) for s in slots)}
 
 
-__all__ = ["SLOT", "SYNTHETIC", "given_slots", "held_slots", "hold_and_check", "slots_of"]
+# -- saved answers through the seat's own code (the module's docstring) -----------------------------------------
+
+_HEAD = re.compile(
+    r"^=== MESSAGE (\d+) \| (\w+) \| from: (.*?) \| to: (.*) \| dated: (\d{4}-\d\d-\d\d|not shown)"
+    r"(?: \| subject: (.*))? ===$",
+    re.MULTILINE,
+)
+
+
+def _messages(text: str) -> list[Any]:
+    """A document's messages read back from its numbered text (the seat's ``messages.render``): its headers are
+    the ones numbered 0, 1, 2 ... in order."""
+    from jobs.negotiation import messages as msgs  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    heads: list[re.Match[str]] = []
+    for m in _HEAD.finditer(text):
+        if int(m.group(1)) == len(heads):
+            heads.append(m)
+    ends = [*(m.start() for m in heads[1:]), len(text)][: len(heads)]  # none: a scan with no text
+
+    def shown(raw: str) -> str:
+        return "" if raw == "not shown" else raw
+
+    return [
+        msgs.Message(
+            n, m.group(2), shown(m.group(3)), shown(m.group(4)), shown(m.group(5)) or None,
+            text[m.end() + 1 : end].rstrip("\n"), m.group(6) or "",
+        )
+        for n, (m, end) in enumerate(zip(heads, ends, strict=True))
+    ]  # fmt: skip
+
+
+def _case(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
+    """A case's index, what was known, and its texts by file id: a reader is shown no id or name, so each document
+    goes by its file's."""
+    inputs = folder / "inputs"
+    raw = json.loads((inputs / "index.json").read_text(encoding="utf-8"))
+    index = [{**d, "file_id": Path(d["file"]).stem} for d in raw]
+    about = json.loads((inputs / "about.json").read_text(encoding="utf-8"))
+    return index, about, {d["file_id"]: (inputs / d["file"]).read_text(encoding="utf-8") for d in index}
+
+
+def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tabs the readers were shown (jobs/negotiation/view.py ``shown``) as the seat holds them."""
+    from jobs.negotiation import rows  # pyright: ignore[reportMissingImports]
+
+    return [
+        {"plaintiff_index": int(t["tab"]) - 1, "name": str(t.get("name") or ""), "details": rows.OPERATOR_MARK,
+         "rows": [{**r, "row": int(r["row"]) - 1} for r in t["rows"]]}
+        for t in shown
+    ]  # fmt: skip
+
+
+def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, Any]], list[dict[str, Any]]]:
+    """(each answer saved in the case, by its path there, as the job takes it; a line for each it would not take)."""
+    from packs.law_ca.negotiation import reads
+
+    good, bad = [], []
+    for p in sorted(case.rglob("lists*.json")):
+        name = str(p.relative_to(case))
+        try:
+            good.append((name, reads.parse(json.loads(p.read_text(encoding="utf-8")), index)))
+        except ValueError as exc:
+            bad.append({"case": case.name, "unusable": name, "why": str(exc)[:200]})
+    return good, bad
+
+
+def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], given: list[Any]) -> dict:
+    """What the seat would do with these answers to one matter: its own plan (``enter_outcomes.matter_plan``)."""
+    from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, text as text_mod, votes  # pyright: ignore[reportMissingImports]
+
+    firm = quotes.Firm(frozenset(about["firm"]["domains"]), tuple(about["firm"]["names"]))
+    (known,) = about["matters"]
+    mid = known["matter"]
+    docs, messages = {}, {}
+    for d in index:
+        fid = d["file_id"]
+        ms = messages[fid] = _messages(texts[fid])
+        words = "\n\n".join(m.body for m in ms)
+        # As the seat does (doc_text.as_doc); a page without text beside one with it leaves no mark in this text.
+        unread = text_mod.unread(words) or not ms
+        docs[fid] = quotes.Doc(fid, d["file"], Path(d["file"]).suffix, words, unread=unread)
+    new = [d["file_id"] for d in index if not d.get("earlier")]
+    rec = {"job": "check", "asks": votes.ASKS, "seen": "0" * 16,
+           "documents": [{"file_id": f, "sha256": "0" * 64} for f in new],
+           "matters": [{"matter": mid, "reads": given}]}  # fmt: skip
+    fields = enter_record.parse(rec, "check", {})
+    files = [{"id": f, "name": f, "ext": d.ext} for f, d in docs.items()]
+    papers = votes.Papers(docs, messages, frozenset(new), _tabs(known["tabs"]), firm)
+    ctx = enter_outcomes.Context(state=Path("/nonexistent"), today="2000-01-01")
+    matter = scan.Matter({"id": mid, "number": known["number"], "title": known["title"]}, files, {})
+    return enter_outcomes.matter_plan(ctx, matter, fields["documents"], fields["matters"][0]["reads"], papers)
+
+
+def score(key: dict[str, Any], plan: dict[str, Any]) -> Counter[str]:
+    """One matter's right answers against what the seat would do."""
+
+    def is_it(event: dict[str, Any], o: dict[str, Any]) -> bool:
+        got = {**o, "amount": None if o["cents"] is None else o["cents"] / 100}
+        want = {k: v for k, v in event.items() if k in ("tab", "side", "kind", "amount", "date")}
+        row = event.get("row")
+        there = o["status"] == "enter" if row is None else (o["status"], o["row"]) == ("already_present", row)
+        return there and all(got.get(k) == v for k, v in want.items())
+
+    left = [o for o in plan["outcomes"] if o["status"] in ("enter", "already_present")]
+    n: Counter[str] = Counter()
+    for event in key.get("events") or []:
+        hit = next((o for o in left if is_it(event, o)), None)
+        n["right" if hit else "missed"] += 1
+        if hit:
+            left.remove(hit)
+    n["wrong"] += sum(o["status"] == "enter" for o in left)
+    if "question" in key:
+        n["question_right" if bool(plan["held"]) == bool(key["question"]) else "question_wrong"] += 1
+    return n
+
+
+def _line(plan: dict[str, Any], text: bool) -> dict[str, Any]:
+    from jobs.negotiation import enter_apply  # pyright: ignore[reportMissingImports]
+
+    done = {
+        g["key"]: {"entries": [{"status": "written", "row": e["row"]} for e in g["entries"]], "summary_stale": False}
+        for g in plan["groups"]
+    }
+    mails = [n["text"] for n in enter_apply.notices(plan, done)]
+    about = ("tab", "row", "side", "kind", "cents", "date", "files")
+    rows = {s: [{k: o[k] for k in about} for o in plan["outcomes"] if o["status"] == s]
+            for s in ("enter", "already_present")}  # fmt: skip
+    asks = [{k: h[k] for k in ("reason", "cents", "files")} for h in plan["held"]]
+    return {**rows, "questions": asks, "emails": mails if text else len(mails)}
+
+
+def check(folder: Path, keys: dict[str, Any], text: bool = False) -> list[dict[str, Any]]:
+    """Every case under ``folder``: a line per matter and set of answers, then the totals."""
+    from jobs.negotiation import votes  # pyright: ignore[reportMissingImports]
+
+    lines: list[dict[str, Any]] = []
+    total: Counter[str] = Counter()
+    for case in sorted(p.parent.parent for p in folder.rglob("inputs/index.json")):
+        index, about, texts = _case(case)
+        answers, unusable = _answers(case, index)
+        lines += unusable
+        total["unusable"] += len(unusable)
+        if len(answers) + len(unusable) < votes.READERS:
+            raise SystemExit(f"{case}: {len(answers)} answers saved; an entry needs {votes.READERS} readers")
+        for some in combinations(answers, votes.READERS):
+            plan = decided(index, about, texts, [said for _name, said in some])
+            mid = plan["matter"]["id"]
+            line = {"case": case.name, "matter": mid, "answers": [name for name, _said in some],
+                    **_line(plan, text)}  # fmt: skip
+            key = keys.get(mid) or keys.get(case.name)
+            if key is not None:
+                line["score"] = dict(got := score(key, plan))
+                total += got
+            total.update(matters=1, entered=len(line["enter"]), already_there=len(line["already_present"]),
+                         questions=len(line["questions"]), matters_asked=int(bool(line["questions"])))  # fmt: skip
+            lines.append(line)
+    return [*lines, {"total": dict(total)}]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.negotiation_check")
+    ap.add_argument("folder", type=Path)
+    ap.add_argument("--keys", type=Path)
+    ap.add_argument("--text", action="store_true", help="print the emails the firm would get")
+    a = ap.parse_args(argv)
+    keys = json.loads(a.keys.read_text(encoding="utf-8")) if a.keys else {}
+    for line in check(a.folder, keys, a.text):
+        print(json.dumps(line, ensure_ascii=False))
+    return 0
+
+
+__all__ = ["SLOT", "SYNTHETIC", "check", "decided", "given_slots", "held_slots", "hold_and_check", "main", "score",
+           "slots_of"]  # fmt: skip
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

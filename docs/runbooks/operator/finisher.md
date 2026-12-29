@@ -291,10 +291,36 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`NEGOTIATION_JOB_*`) the same way as the chronology's: a slot whose
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
-- **A slot.** Three independent reads only name the message that makes each
-  offer, demand, counter or acceptance; the kind stages them, and the seat's
-  writer (`enter_by_workspace`) decides on the seat what is entered
-  (`jobs/negotiation/decide.py`), enters it and emails the firm.
+- **A slot.** Two readers, each alone, get every matter that has a new
+  document, one matter a call: the new documents, its other offer-named files of the last 60 days
+  and its tabs as they stand. Each returns the finished list of the matter's
+  offers, demands and acceptances, quoting the words; the kind stages the lists,
+  and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
+  needs both readers to give the identical entry (`jobs/negotiation/votes.py`,
+  where the number of readers and votes is set) and at least one new document
+  among its papers, enters it and emails the firm.
+  The seat's plan names the instructions the readers must answer (`asks`) and how
+  many it wants (`readers`). A workspace on another release than the seat reads
+  nothing and ends the slot failed; a seat given lists that answered other
+  instructions enters and emails nothing, keeps the documents new, and SMD hears
+  once per document. Either order of updating is safe; update both within one
+  quiet stretch, the workspace first.
+- **The slot's spend limit.** Before anything is paid the reads are estimated
+  (`packs/law_ca/negotiation/batches.py`). Over the limit, earlier files are left
+  out first, then whole matters wait for the next slot (`later`, SMD told once a
+  document). Only when not one matter fits does the slot stop `over_cap`.
+- **A matter whose reads failed.** Its documents are sent back failed
+  (`read_failed`, or `read_unusable` when the answers were no lists), stay new
+  and are tried in the next slots, three tries in all; then the firm and SMD are
+  told. The other matters of the slot are entered. Only when the model answered
+  for not one matter does the slot end `work_failed`, with no try counted.
+- **An event it could not enter.** The run that finds one, or whose row the
+  client's system refuses, carries `review_held` with the count and the matter
+  numbers, and the hourly triage lists it ("with 1 event left off; matter ...",
+  `bin/lib/work_health_proof.py`), once per event however often its document is
+  read again. It stays listed until the job is closed in
+  `work-health-closed.yaml` or ages out. The hold itself is in the lane's
+  `held.json`. Documents about another matter count once per matter and run.
 - **Who runs it.** The slot is a Routine: the seat queues it, and the seat
   replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with
@@ -362,6 +388,13 @@ revoked for the work runner in `lane-proofs.yaml`.
   slot, on the stub worker by default (no paid call), the seat's writer
   deciding in its dry run. Use it to exercise the kind's own steps at $0 on
   documents you name.
+- **Saved answers through the seat's own code.** From `operator`, with the jobs
+  runner importable (`PYTHONPATH=.:runners/jobs:connectors/_sdk:connectors/smokeball:connectors/_contract`),
+  `python -m workrunner_adapters.negotiation_check <folder> --keys <keys.json> [--text]`
+  holds saved readers' answers to the papers and tabs they were given and prints
+  what the seat would enter, ask SMD and email, and the count right, missed and
+  wrong against the keys. It calls no model and no seat and writes nothing. The
+  file shapes, the keys file's with an example, are in the module's docstring.
 - **Seat commands are bounded on the seat.** Every root command the workspace
   sends under a wait runs under the Machine's own `timeout`, stopped a tenth
   of the wait (at most 30 seconds) before the wait ends

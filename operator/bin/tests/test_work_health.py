@@ -1281,6 +1281,17 @@ def test_a_delivered_job_with_a_lane_alert_is_not_called_undelivered():
         detail="job: delivered, and its lane raised review_held",
     )
     assert proof.delivery_proof_items(SEAT, [proven, alert], CFG, NOW) == []
+    # A run that says what it left off is a line of its own, whatever else lands on the job.
+    left = "job: delivered, and its lane raised review_held: 2 events left off; matters 1001, 1002"
+    said = _row("DELIVERY_PROOF_FAILED", at, job_id="N1", lane="negotiation", code="review_held", detail=left)
+    late = _row("DELIVERY_PROVEN", at + timedelta(minutes=5), job_id="N1", lane="negotiation")
+    (line,) = proof.delivery_proof_items(SEAT, [said, proven, alert, late], CFG, NOW)
+    assert line.kind == "job_hand_step" and line.what.endswith("with 2 events left off; matters 1001, 1002.")
+    odd = said | {"metadata": json.dumps(proof.meta(said) | {"detail": left.replace("1001", "26-#1 (Doe & Roe)")})}
+    (line,) = proof.delivery_proof_items(SEAT, [odd], CFG, NOW)  # a firm numbers its matters as it likes
+    assert line.what.endswith("with 2 events left off; matters 26-#1 (Doe & Roe), 1002.")
+    mismatch = _row("DELIVERY_PROOF_FAILED", at, job_id="N1", lane="negotiation", code="readback_mismatch", detail="x")
+    assert _kinds(proof.delivery_proof_items(SEAT, [said, mismatch], CFG, NOW)) == ["job_failed", "job_hand_step"]
     held = _row("DELIVERY_PROOF_FAILED", at, job_id="N2", lane="negotiation", code="review_held", detail="held")
     assert _kinds(proof.delivery_proof_items(SEAT, [held], CFG, NOW)) == ["job_failed"]
 
