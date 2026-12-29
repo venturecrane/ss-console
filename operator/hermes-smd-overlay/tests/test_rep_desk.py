@@ -32,6 +32,7 @@ from typing import Any
 import pytest
 
 from shared import (
+    cost_breaker,
     gap_report,
     identifier_filter,
     inbound,
@@ -624,6 +625,16 @@ def test_an_envelope_that_cannot_be_written_restores_every_mark(desk, monkeypatc
     assert verdict["status"] == "envelope_write_failed" and verdict["wakeAgent"] is True
     assert person_digest.read_mark(STORE, A, _cfg()) is None
     handoff.unlink()
+    assert person_digest.run(_cfg(), NOW)["chunk"] == 1
+
+
+def test_a_pause_moves_no_mark_and_the_digest_goes_after_the_resume(desk, monkeypatch) -> None:
+    _keep(A, TODAY, "Call Acme")
+    monkeypatch.setattr(cost_breaker, "sending_held", lambda: True)
+    verdict = person_digest.run(_cfg(), NOW)
+    assert (verdict["status"], verdict["wakeAgent"]) == ("seat_paused", False)
+    assert person_digest.read_mark(STORE, A, _cfg()) is None
+    monkeypatch.setattr(cost_breaker, "sending_held", lambda: False)
     assert person_digest.run(_cfg(), NOW)["chunk"] == 1
 
 

@@ -227,7 +227,7 @@ def write_failure_note_envelope(
             "failure_note_reason": reason,
         }
         if not _H.write_dispatch_envelope(SKILL_NAME, envelope):
-            return write_failure_note_envelope(reason="envelope_write_failed", customer_yaml_path=customer_yaml_path)
+            return {}
         note_sha = _H.canonical_body_sha256(body)
         return {
             "render_mode": "slot-templated",

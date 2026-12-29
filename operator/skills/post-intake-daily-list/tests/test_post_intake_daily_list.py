@@ -317,6 +317,7 @@ def test_a_day_that_falls_in_a_pause_is_on_the_next_list(pr, tmp_path, monkeypat
     assert _run(pr)["wakeAgent"] is False
     assert not (tmp_path / "home" / ".smd" / "pre_run" / "post-intake-daily-list.dispatch.json").exists()
     assert not (tmp_path / "journal" / "state.json").exists()
+    assert not (tmp_path / "journal" / "lists").exists()
     cost_breaker.clear_hard_stops(captain_id="admin", reason="resume")
     _run(pr)
     assert _envelope(tmp_path)["dispatches"]
