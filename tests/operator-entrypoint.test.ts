@@ -200,7 +200,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     // its name (ADR 0103 R2) and the old name beside it.
     expect(BOOT_CODE).toMatch(/^export JOBS_DATA_DIR="\/opt\/data\/jobs"$/m)
     expect(BOOT_CODE).toMatch(
-      /-o -path "\$\{JOBS_DATA_DIR\}" -o -path \/opt\/data\/medchron (-o -path [^ ]+ )?\\\) -prune/
+      /-o -path "\$\{JOBS_DATA_DIR\}" -o -path \/opt\/data\/medchron -o -path \/opt\/data\/tasks (-o -path [^ ]+ )?\\\) -prune/
     )
     // The broker and the daemon are told the run dir of the epoch.
     expect(BOOT_CODE.match(/SMD_JOBS_RUN_DIR="\$\{JOBS_RUN_DIR\}"/g)).toHaveLength(2)
@@ -990,6 +990,35 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(log).toMatch(/JOBS VOLUME REFUSED: a symlink stands at/)
     expect(log).not.toMatch(/^mount /m)
     expect(existsSync(join(root, 'opt/data/jobs'))).toBe(false)
+  })
+
+  it('undoes the rename a later release makes: the tree comes back under this name, whole', () => {
+    const root = volume(['opt/data/tasks/volume-epoch.state', 'opt/data/tasks/jobs/j1/job.yaml'])
+    const log = boot(root, 3)
+    expect(log).toContain(
+      `jobs volume: moved ${root}/opt/data/tasks to ${root}/opt/data/jobs (2 files before, 2 after)`
+    )
+    expect(existsSync(join(root, 'opt/data/tasks'))).toBe(false)
+    expect(readFileSync(join(root, 'opt/data/jobs/jobs/j1/job.yaml'), 'utf8')).toBe('x')
+    expect(log).toContain('LANES=medchron,records\n')
+    expect(state(root)).toMatchObject({ outcome: 'moved', files_before: '2', files_after: '2' })
+  })
+
+  it('refuses the later name beside this one when it holds a file, and merges nothing', () => {
+    const root = volume(['opt/data/tasks/volume-epoch.state', 'opt/data/jobs/queue/other.json'])
+    const log = boot(root, 3)
+    expect(log).toMatch(/JOBS VOLUME REFUSED: both \S+tasks and \S+jobs exist/)
+    expect(log).toContain('LANES=\n')
+    expect(existsSync(join(root, 'opt/data/tasks/volume-epoch.state'))).toBe(true)
+  })
+
+  it('leaves a tasks folder the agent made for itself alone, and boots', () => {
+    const root = volume([...HELD, 'opt/data/tasks/list.md'])
+    const log = boot(root, 3)
+    expect(log).toContain('LANES=medchron,records\n')
+    expect(log).not.toMatch(/REFUSED/)
+    expect(existsSync(join(root, 'opt/data/tasks/list.md'))).toBe(true)
+    expect(existsSync(join(root, 'opt/data/jobs/jobs/j1/job.yaml'))).toBe(true)
   })
 
   it('epoch 2 on a seat with neither tree binds the new name and records that nothing moved', () => {
