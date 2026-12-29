@@ -3,7 +3,7 @@
 The request is its hand-over row's (``smd_owed``, opened by ``task_intake``), which keeps each envelope the seat's checks
 accepted, under an id of its own (``task_intake.SUBMITTED``). What each costs, the billing cycle's allowance and the
 delivered count stay the litigation ledger's: the workspace's first record of a list's build opens one
-``litigation_jobs`` row under that id (``LitigationLedger._early``), and every such row ends in the same transaction as
+``litigation_tasks`` row under that id (``LitigationLedger._early``), and every such row ends in the same transaction as
 the hand-over row, ``delivered`` when a document of that list was saved and ``failed`` any other way. Nothing else moves its state
 (:func:`note`). A list no build was begun for has no such row.
 """
@@ -62,11 +62,11 @@ def _built(conn: sqlite3.Connection, owed_id: str) -> list[sqlite3.Row]:
     """The ledger's row of each of the request's lists a build was begun for, in the order asked."""
     from . import task_intake
 
-    if "handed" not in {r[1] for r in conn.execute("PRAGMA table_info(litigation_jobs)")}:
+    if "handed" not in {r[1] for r in conn.execute("PRAGMA table_info(litigation_tasks)")}:
         return []  # this seat runs no litigation lane
     kept = conn.execute("SELECT envelope_json FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
     ids = [b["id"] for b in task_intake.blocks(task_intake._json(kept["envelope_json"]))] if kept else []
-    rows = (conn.execute("SELECT * FROM litigation_jobs WHERE id = ? AND handed = 1", (i,)).fetchone() for i in ids)
+    rows = (conn.execute("SELECT * FROM litigation_tasks WHERE id = ? AND handed = 1", (i,)).fetchone() for i in ids)
     return [r for r in rows if r is not None]
 
 
@@ -78,7 +78,7 @@ def end(conn: sqlite3.Connection, owed_id: str, now: str, filed: Collection[str]
     for row in rows:
         state = "delivered" if row["id"] in filed else "failed"
         conn.execute(
-            "UPDATE litigation_jobs SET state = ?, updated_at = ?, reply_sent_at = ?, "
+            "UPDATE litigation_tasks SET state = ?, updated_at = ?, reply_sent_at = ?, "
             "reply_key = attempt || ':' || ? WHERE id = ?",
             (state, now, now, state, row["id"]),
         )
@@ -89,7 +89,7 @@ def reopen(conn: sqlite3.Connection, owed_id: str) -> None:
     """The request is the workspace's again (its page to SMD did not land), and so are its lists' rows."""
     for row in _built(conn, owed_id):
         conn.execute(
-            "UPDATE litigation_jobs SET state = 'running', reply_sent_at = NULL, reply_key = NULL WHERE id = ?",
+            "UPDATE litigation_tasks SET state = 'running', reply_sent_at = NULL, reply_key = NULL WHERE id = ?",
             (row["id"],),
         )
 

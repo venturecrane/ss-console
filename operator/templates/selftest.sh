@@ -321,7 +321,7 @@ lane_skill() {
 # write. Anything else (no file, a symlink, another owner, any other word) is
 # false, which keeps the lane authored.
 lane_inputs_absent() {
-  "${PY}" -I -B - "${SEAT_ROOT}/run/smd-lanes" "$1.inputs" "${ROOT_UID}" <<'PY' 2>/dev/null
+  "${PY}" -I -B - "${SEAT_ROOT}/run/smd-kinds" "$1.inputs" "${ROOT_UID}" <<'PY' 2>/dev/null
 import os, stat, sys
 d, name, uid = sys.argv[1], sys.argv[2], int(sys.argv[3])
 try:

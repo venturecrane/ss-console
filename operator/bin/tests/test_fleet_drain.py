@@ -384,7 +384,7 @@ def test_the_pause_line_follows_a_leading_status_prefix() -> None:
 # -- the seat-side scripts, run for real ----------------------------------------------------
 def _run_src(src: str, tmp: Path) -> str:
     """Run a shipped seat script with only its run dir (and the root chown) rewritten."""
-    src = src.replace('"/run/smd-jobs"', json.dumps(str(tmp))).replace("os.chown(tmp, 0, 0)", "pass")
+    src = src.replace('"/run/smd-tasks"', json.dumps(str(tmp))).replace("os.chown(tmp, 0, 0)", "pass")
     proc = subprocess.run(
         [sys.executable, "-I", "-"], input=src, capture_output=True, text=True, timeout=30, check=False
     )

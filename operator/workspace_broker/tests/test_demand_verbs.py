@@ -355,7 +355,7 @@ def test_a_review_holds_every_finding_reaches_the_audit_row_and_the_reason_stays
     assert out["job"]["reason"] == summary.removeprefix("review_held: ")  # the projection drops the code
     conn = sqlite3.connect(db)
     try:
-        row = conn.execute("SELECT reason FROM demand_jobs WHERE id=?", (task,)).fetchone()
+        row = conn.execute("SELECT reason FROM demand_tasks WHERE id=?", (task,)).fetchone()
         meta = json.loads(
             conn.execute(
                 "SELECT metadata FROM audit_log WHERE action_type='DEMAND_TASK_FAILED' ORDER BY rowid DESC"

@@ -256,7 +256,7 @@ a.commit()`)
     // the seat; this fails at merge instead, where the fix is one line.
     const out = execFileSync(
       'git',
-      ['grep', '-hoE', 'CREATE TABLE IF NOT EXISTS [a-z_]+_jobs', '--', 'operator'],
+      ['grep', '-hoE', 'CREATE TABLE IF NOT EXISTS [a-z_]+_tasks', '--', 'operator'],
       { encoding: 'utf8', env: stripGit(process.env) }
     )
     const created = [
@@ -269,7 +269,8 @@ a.commit()`)
     ]
     expect(created.length).toBeGreaterThan(5)
     const source = fs.readFileSync(digest, 'utf8')
-    for (const table of created) {
+    // The digest reads a seat on either version, so it asks by the name both have.
+    for (const table of created.map((name) => name!.replace(/_tasks$/, '_jobs'))) {
       expect(source, `${table} missing from JOB_QUERIES`).toContain(
         `"${table}": "select * from ${table}"`
       )

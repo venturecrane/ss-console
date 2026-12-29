@@ -75,7 +75,7 @@
           "nice",
           "-n",
           "10",
-          "/opt/jobs/.venv/bin/jobs",
+          "/opt/tasks/.venv/bin/tasks",
           "library-setup",
           "<TMP>/seat/run/drafting-jobs/<ULID1>"
         ],

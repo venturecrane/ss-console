@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from ledger_golden_kit import GOLDENS, LANES, Lane, Seat, module, normal
+from ledger_golden_kit import GOLDENS, LANES, Lane, Seat, as_recorded, module, normal, settle, stored
 
 #: Every lane with a ledger golden set: the job lanes and the note ledger.
 ALL = (*LANES, "note")
@@ -55,11 +55,12 @@ def dump(db: Path, tables: tuple[str, ...]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for t in tables:
         master = conn.execute(
-            "SELECT type, name, sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type, name", (t,)
+            "SELECT type, name, sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type, name",
+            (stored(t),),
         ).fetchall()
-        info = conn.execute("SELECT * FROM pragma_table_info(?)", (t,)).fetchall()
+        info = conn.execute("SELECT * FROM pragma_table_info(?)", (stored(t),)).fetchall()
         indexes = conn.execute(
-            'SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name', (t,)
+            'SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name', (stored(t),)
         ).fetchall()
         out[t] = {
             "sqlite_master": [list(r) for r in master],
@@ -70,7 +71,7 @@ def dump(db: Path, tables: tuple[str, ...]) -> dict[str, Any]:
             ],
         }
     conn.close()
-    return out
+    return as_recorded(out)
 
 
 def schema(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
@@ -89,6 +90,7 @@ def schema(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
             conn.execute(sql)
         conn.commit()
         conn.close()
+        settle(d / "audit.db")
         open_today(name, d / "audit.db", d / "queue")
         aged.append({"commit": step["commit"], "after_today_opened_it": dump(d / "audit.db", tables)})
     return {"fresh": dump(fresh / "audit.db", tables), "aged": aged}

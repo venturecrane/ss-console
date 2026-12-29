@@ -322,16 +322,17 @@ def _parents(name: str) -> list[str]:
 
 
 def _subcommand(lane_mod: Path) -> str:
-    """The subcommand a lane's child runs: the last word its ``*runner_cmd()`` returns; "" for a lane
+    """The subcommand a lane's child runs: the last word its ``*runner_cmd()`` returns or gives
+    the launch line (``child.as_the_child("demand")``); "" for a lane
     with no ``*runner_cmd()`` at all, which starts no child (the chronology since 2026-12-12)."""
     tree = _tree(lane_mod)
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name.endswith("runner_cmd"):
             for sub in ast.walk(node):
-                if isinstance(sub, ast.Return) and isinstance(sub.value, ast.List) and sub.value.elts:
-                    last = sub.value.elts[-1]
-                    if isinstance(last, ast.Constant) and isinstance(last.value, str):
-                        return last.value
+                if isinstance(sub, ast.Return) and isinstance(sub.value, (ast.List, ast.Call)):
+                    words = sub.value.elts if isinstance(sub.value, ast.List) else sub.value.args
+                    if words and isinstance(words[-1], ast.Constant) and isinstance(words[-1].value, str):
+                        return words[-1].value
             raise ValueError(f"{lane_mod}: no *runner_cmd() ending in a literal subcommand")
     return ""
 

@@ -50,9 +50,8 @@ APP="hermes-${SLUG}"
 # generated): the runner and run dir the commands below name on the seat.
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../templates/_seat-layout.generated.sh"
-JOBS="${SMD_LAYOUT_JOBS_BIN}"
-RUN_DIR="${SMD_LAYOUT_JOBS_RUN}"
-RUN_DIR_BEFORE_R2="/run/smd-medchron"
+JOBS="${SMD_LAYOUT_TASKS_BIN}"
+RUN_DIR="${SMD_LAYOUT_TASKS_RUN}"
 
 on_seat() {
   local quoted=""
@@ -66,7 +65,7 @@ case "${ACTION}" in
     ;;
   withdraw)
     # The old name: an Operator on an earlier release has no other, and every later one answers it.
-    on_seat "${SMD_LAYOUT_JOBS_PYTHON}" -m jobs.stop "$@"
+    on_seat "${SMD_LAYOUT_TASKS_PYTHON}" -m jobs.stop "$@"
     ;;
   pull)
     JOB="${1:-}"
@@ -78,10 +77,7 @@ case "${ACTION}" in
       exit 2
     fi
     # The newest twin of that job, whichever lane ran it.
-    # Both run dirs: a seat whose image predates the ADR 0103 volume move has the
-    # old one only, and one whose image predates 2026-12-27 binds the one tree at both
-    # (the same twin, listed twice).
-    TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/lane-proofs/*/*/${JOB} ${RUN_DIR_BEFORE_R2}/lane-proofs/*/*/${JOB} 2>/dev/null | sort | tail -1")"
+    TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/lane-proofs/*/*/${JOB} 2>/dev/null | sort | tail -1")"
     [ -n "${TWIN}" ] || { echo "no proof run of ${JOB} on ${SLUG}" >&2; exit 1; }
     on_seat tar -C "$(dirname "${TWIN}")" -czf - --exclude "${JOB}/data/raw" --exclude "${JOB}/data/*/raw" \
       "${JOB}" proof.json 2>/dev/null >"${DEST}/twin.tgz" || true

@@ -3,7 +3,7 @@ administrator asks the Operator for (docs/specs/operator/demand-drafting-routine
 
 THE CONTRACT the request edge (broker verbs, overlay tool, skill) and the runner
 (daemon dispatch, demand stages) both build on. It lives in its own table, not a
-``kind`` column on ``medchron_jobs``: every chronology query (the page allowance,
+``kind`` column on ``medchron_tasks``: every chronology query (the page allowance,
 the work-twin debit, the coverage union an UPDATE reads, the console projection)
 is written for chronology rows, and a demand row in them would charge demand
 work to the page allowance and record a demand's reads as chronology coverage
@@ -107,7 +107,7 @@ _MATTER_NUMBER = re.compile(r"^[A-Za-z0-9 ._-]{1,64}$")
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS demand_jobs ("
+    "CREATE TABLE IF NOT EXISTS demand_tasks ("
     "id TEXT PRIMARY KEY, "
     "created_at TEXT NOT NULL, "
     "updated_at TEXT NOT NULL, "
@@ -127,21 +127,21 @@ CREATE_SQL = (
     "reply_key TEXT"
     ")"
 )
-CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_demand_jobs_created ON demand_jobs(created_at)"
+CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_demand_tasks_created ON demand_tasks(created_at)"
 #: One job per request email (the idempotency key).
 #: One job per request email, except a person's re-run of a finished job,
 #: which carries the same email and names the job it supersedes. The first
 #: version of this index keyed on request_ref alone and is dropped on upgrade.
-DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_demand_jobs_request_ref"
+DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_demand_tasks_request_ref"
 CREATE_UNIQUE_REF_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_demand_jobs_request_ref_rerun "
-    "ON demand_jobs(request_ref, ifnull(supersedes, ''))"
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_demand_tasks_request_ref_rerun "
+    "ON demand_tasks(request_ref, ifnull(supersedes, ''))"
 )
 #: Columns added after the first version of the table; each tolerated when present.
 ALTERS = (
-    "ALTER TABLE demand_jobs ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1",
-    "ALTER TABLE demand_jobs ADD COLUMN reply_key TEXT",
-    "ALTER TABLE demand_jobs ADD COLUMN supersedes TEXT",
+    "ALTER TABLE demand_tasks ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE demand_tasks ADD COLUMN reply_key TEXT",
+    "ALTER TABLE demand_tasks ADD COLUMN supersedes TEXT",
 )
 CREATE_SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS demand_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
@@ -228,7 +228,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
     """The demand lane on the shared ledger (``work_kind_ledger``): its tables, its
     DDL, its cents check and its UPDATE."""
 
-    JOBS = "demand_jobs"
+    JOBS = "demand_tasks"
     SPEND = "demand_spend"
 
     def _create(self, conn: sqlite3.Connection) -> None:
@@ -270,7 +270,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
     @staticmethod
     def _used(conn: sqlite3.Connection, start: str, end: str, exclude: str = "") -> int:
         return conn.execute(
-            "SELECT COUNT(*) AS n FROM demand_jobs WHERE created_at >= ? AND created_at < ? AND id != ? "
+            "SELECT COUNT(*) AS n FROM demand_tasks WHERE created_at >= ? AND created_at < ? AND id != ? "
             "AND (state IN ('submitted','running') OR cents > 0)",
             (start, end, exclude),
         ).fetchone()["n"]
@@ -281,7 +281,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM demand_jobs WHERE matter_id=? AND state NOT IN ('delivered','failed','held') "
+                "SELECT id FROM demand_tasks WHERE matter_id=? AND state NOT IN ('delivered','failed','held') "
                 "ORDER BY created_at DESC LIMIT 1",
                 (matter_id,),
             ).fetchone()
@@ -314,14 +314,14 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         try:
             conn.execute("BEGIN IMMEDIATE")
             if supersedes is None:
-                dup = conn.execute("SELECT id FROM demand_jobs WHERE request_ref=?", (env["request_ref"],)).fetchone()
+                dup = conn.execute("SELECT id FROM demand_tasks WHERE request_ref=?", (env["request_ref"],)).fetchone()
             else:
-                dup = conn.execute("SELECT id FROM demand_jobs WHERE supersedes=?", (supersedes,)).fetchone()
+                dup = conn.execute("SELECT id FROM demand_tasks WHERE supersedes=?", (supersedes,)).fetchone()
             if dup is not None and not task_intake.handing():  # routing while handing: the workspace's agent judges
                 conn.rollback()
                 raise SubmitRefused(f"that request email already queued demand job {dup['id']}", dup["id"])
             twin = conn.execute(
-                "SELECT id FROM demand_jobs WHERE matter_id=? AND state NOT IN ('delivered','failed','held') "
+                "SELECT id FROM demand_tasks WHERE matter_id=? AND state NOT IN ('delivered','failed','held') "
                 "ORDER BY created_at DESC LIMIT 1",
                 (env["matter"]["id"],),
             ).fetchone()
@@ -343,7 +343,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
             # Every check passed: a firm's request goes to the workspace here, with the matter id its check took.
             task_intake.at_create(conn, {"matter_id": env["matter"]["id"]})
             conn.execute(
-                "INSERT INTO demand_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                "INSERT INTO demand_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, requester, request_ref, envelope_digest, supersedes) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -405,7 +405,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         # One fixed statement: each optional column is written only when
         # its flag is set, so nothing is composed into the SQL text.
         conn.execute(
-            "UPDATE demand_jobs SET state=?, updated_at=?, "
+            "UPDATE demand_tasks SET state=?, updated_at=?, "
             "attempt=attempt + CASE WHEN ? THEN 1 ELSE 0 END, "
             "cents=CASE WHEN ? THEN ? ELSE cents END, "
             "reason=CASE WHEN ? THEN ? ELSE reason END, "

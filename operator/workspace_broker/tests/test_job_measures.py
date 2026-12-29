@@ -80,7 +80,7 @@ def test_every_work_kind_table_gains_the_two_columns(tmp_path) -> None:
     DemandLedger(db, tmp_path / "q2")
     conn = sqlite3.connect(db)
     try:
-        for table in ("drafting_jobs", "demand_jobs"):
+        for table in ("drafting_tasks", "demand_tasks"):
             have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
             assert set(jm.COLUMNS) <= have, table
     finally:
@@ -104,7 +104,7 @@ def test_the_verb_is_root_only_and_merges_onto_the_tasks_row(tmp_path) -> None:
     task = DraftingLedger(db, tmp_path / "q").submit(dr._env(), allowance=25)
     assert _verb(db, lane="drafting", job_id=task, limits={"cap_cents": 1000}) == {"ok": True, "written": True}
     _verb(db, lane="drafting", job_id=task, measures={"pages": 40}, limits={"budget_cents": 5000})
-    row = _row(db, "drafting_jobs", task)
+    row = _row(db, "drafting_tasks", task)
     assert json.loads(row["measures_json"]) == {"pages": 40}
     # the queue's count, the daemon's cap and the later budget, merged
     assert json.loads(row["limits_json"]) == {
@@ -158,7 +158,7 @@ def test_the_month_reads_every_work_kinds_tasks_with_their_measures_and_what_the
         task, "delivered", {"cents": 1500, "folder_id": "f-1", "delivery": {"files": [{"name": "a"}, {"name": "b"}]}}
     )
     _verb(db, lane="drafting", job_id=task, measures={"pages": 12}, limits={"cap_cents": 1000})
-    month = _row(db, "drafting_jobs", task)["created_at"][:7]
+    month = _row(db, "drafting_tasks", task)["created_at"][:7]
     assert jm.main(["--month", month, "--db", db]) == 0
     got = json.loads(capsys.readouterr().out)
     (one,) = got["jobs"]
@@ -193,7 +193,7 @@ def test_a_draft_past_the_count_is_queued_with_the_count_it_passed(tmp_path, lif
     ledger = DraftingLedger(db, tmp_path / "queue")
     ledger.submit(dr._env(), allowance=1)
     task = ledger.submit(dr._env(matter=OTHER, request_ref=REF2), allowance=1)
-    assert json.loads(_row(db, "drafting_jobs", task)["limits_json"]) == {"count_allowance": 1, "count_used": 1}
+    assert json.loads(_row(db, "drafting_tasks", task)["limits_json"]) == {"count_allowance": 1, "count_used": 1}
 
 
 def test_without_the_setting_the_draft_past_the_count_is_refused(tmp_path) -> None:
@@ -208,7 +208,7 @@ def test_a_demand_past_the_count_is_queued_with_the_count_it_passed(tmp_path, li
     ledger = DemandLedger(db, tmp_path / "queue")
     ledger.submit(dl._env(), allowance=1)
     task = ledger.submit(dl._env(matter=OTHER, request_ref=REF2), allowance=1)
-    assert json.loads(_row(db, "demand_jobs", task)["limits_json"]) == {"count_allowance": 1, "count_used": 1}
+    assert json.loads(_row(db, "demand_tasks", task)["limits_json"]) == {"count_allowance": 1, "count_used": 1}
 
 
 def test_without_the_setting_the_demand_past_the_count_is_refused(tmp_path) -> None:
@@ -266,9 +266,9 @@ def test_a_work_kind_keyed_by_task_id_is_written_and_read_back() -> None:
     read lists it (the read crashed on the seat with KeyError 'id', 2026-12-09)."""
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
-    conn.execute("CREATE TABLE records_jobs (job_id TEXT PRIMARY KEY, state TEXT, cents INTEGER, created_at TEXT)")
+    conn.execute("CREATE TABLE records_tasks (task_id TEXT PRIMARY KEY, state TEXT, cents INTEGER, created_at TEXT)")
     conn.execute(
-        "INSERT INTO records_jobs VALUES ('01JOBRECORDS0000000000000A', 'delivered', 7, '2026-12-02T10:00:00Z')"
+        "INSERT INTO records_tasks VALUES ('01JOBRECORDS0000000000000A', 'delivered', 7, '2026-12-02T10:00:00Z')"
     )
     assert jm.write(conn, "records", "01JOBRECORDS0000000000000A", {"pages": 3}, None) is True
     tasks = jm._work_kind_tasks(conn, "records", "2026-12")

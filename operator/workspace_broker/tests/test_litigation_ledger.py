@@ -133,8 +133,8 @@ def test_an_upgraded_db_drops_the_old_full_index(tmp_path) -> None:
     db = str(tmp_path / "audit.db")
     conn = sqlite3.connect(db)
     LitigationLedger(db, tmp_path / "q")  # schema
-    conn.execute("DROP INDEX uq_litigation_jobs_request_ref_live")
-    conn.execute("CREATE UNIQUE INDEX uq_litigation_jobs_request_ref ON litigation_jobs(request_ref)")
+    conn.execute("DROP INDEX uq_litigation_tasks_request_ref_live")
+    conn.execute("CREATE UNIQUE INDEX uq_litigation_tasks_request_ref ON litigation_tasks(request_ref)")
     conn.commit()
     conn.close()
     led = LitigationLedger(db, tmp_path / "q")

@@ -26,7 +26,7 @@ from test_medchron_redo import _delivered, _submit_redo
 
 def _fail(v, job_id):
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET state='failed' WHERE id=?", (job_id,))
+    conn.execute("UPDATE medchron_tasks SET state='failed' WHERE id=?", (job_id,))
     conn.commit()
     conn.close()
 
@@ -34,7 +34,7 @@ def _fail(v, job_id):
 def _rows(v):
     conn = v._db._connect()
     try:
-        return conn.execute("SELECT id FROM medchron_jobs").fetchall()
+        return conn.execute("SELECT id FROM medchron_tasks").fetchall()
     finally:
         conn.close()
 
@@ -209,7 +209,7 @@ def test_two_earlier_redos_one_stopped_by_smd_and_one_failed_are_both_named_hand
     stopped = _submit_redo(v, old)["job_id"]
     _fail(v, stopped)
     conn = v._db._connect()  # SMD's stop is recorded as failed with its reason (``smd_stop.reason_of``)
-    conn.execute("UPDATE medchron_jobs SET reason='stopped_by_smd: by Sam SMD: held old form' WHERE id=?", (stopped,))
+    conn.execute("UPDATE medchron_tasks SET reason='stopped_by_smd: by Sam SMD: held old form' WHERE id=?", (stopped,))
     conn.commit()
     conn.close()
     failed = _submit_redo(v, old, staging=f"{old}-0002", handled=[stopped])["job_id"]

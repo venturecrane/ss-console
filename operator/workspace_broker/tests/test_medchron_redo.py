@@ -91,7 +91,7 @@ def test_a_redo_runs_for_a_requester_recorded_as_a_name_and_address(verbs):
     old = _delivered(v)
     conn = v._db._connect()
     with conn:
-        conn.execute("UPDATE medchron_jobs SET requester=? WHERE id=?", ("Ada Admin <admin@example.test>", old))
+        conn.execute("UPDATE medchron_tasks SET requester=? WHERE id=?", ("Ada Admin <admin@example.test>", old))
     conn.close()
     assert _submit_redo(v, old)["accepted"] is True
 
@@ -154,7 +154,7 @@ def test_a_redo_of_another_clients_row_is_refused(verbs):
     v, db, _queue = verbs
     old = _delivered(v)
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET client_keys=? WHERE id=?", (json.dumps(["someone else"]), old))
+    conn.execute("UPDATE medchron_tasks SET client_keys=? WHERE id=?", (json.dumps(["someone else"]), old))
     conn.commit()
     conn.close()
     got = _submit_redo(v, old)
@@ -191,7 +191,7 @@ def test_a_redo_that_holds_or_fails_never_debits_the_firms_pages(verbs):
         fields = {"reason": "stopped", "pages": 320, "documents": 3, "cents": 500}
         call(v, "medchron_job_record", peer_uid=ROOT, job_id=redo, state=ending, fields=fields)
         conn = v._db._connect()
-        conn.execute("UPDATE medchron_jobs SET state='failed' WHERE id=?", (redo,))
+        conn.execute("UPDATE medchron_tasks SET state='failed' WHERE id=?", (redo,))
         conn.commit()
         conn.close()
         handled = [redo]  # SMD marks the failed one handled, freeing the next attempt
@@ -216,7 +216,7 @@ def test_a_redo_is_written_with_redo_of_before_its_queue_file(verbs, monkeypatch
     except OSError:
         pass
     conn = v._db._connect()
-    rows = conn.execute("SELECT id, redo_of FROM medchron_jobs WHERE id != ?", (old,)).fetchall()
+    rows = conn.execute("SELECT id, redo_of FROM medchron_tasks WHERE id != ?", (old,)).fetchall()
     conn.close()
     assert [r["redo_of"] for r in rows] == [old]
 
@@ -234,14 +234,14 @@ def test_a_second_redo_of_a_task_is_refused_while_one_is_live(verbs):
     assert medchron_redo.in_flight(v._db, old) == first
     # A held redo whose hold no longer blocks a twin is still in flight.
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET state='held', updated_at='2020-01-01T00:00:00Z' WHERE id=?", (first,))
+    conn.execute("UPDATE medchron_tasks SET state='held', updated_at='2020-01-01T00:00:00Z' WHERE id=?", (first,))
     conn.commit()
     conn.close()
     got = _submit_redo(v, old, staging=f"{old}-0003")
     assert got["accepted"] is False and got["reason"].startswith("redo_refused:in_flight: "), got
     # A failed one still blocks (2026-12-03) until SMD marks it handled.
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET state='failed' WHERE id=?", (first,))
+    conn.execute("UPDATE medchron_tasks SET state='failed' WHERE id=?", (first,))
     conn.commit()
     conn.close()
     assert medchron_redo.in_flight(v._db, old) == first
@@ -263,7 +263,7 @@ def test_a_spent_allowance_does_not_refuse_a_redo(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET pages=5000 WHERE id=?", (old,))
+    conn.execute("UPDATE medchron_tasks SET pages=5000 WHERE id=?", (old,))
     conn.commit()
     conn.close()
     assert v._db.allowance(1000)["remaining"] == 0
@@ -289,7 +289,7 @@ def test_a_run_on_named_files_is_not_redone(verbs):
     old = _delivered(v)
     conn = v._db._connect()
     conn.execute(
-        "UPDATE medchron_job_work SET work_json=? WHERE job_id=?",
+        "UPDATE medchron_task_work SET work_json=? WHERE task_id=?",
         (
             json.dumps(
                 {
@@ -316,7 +316,7 @@ def test_the_redos_delivery_supersedes_every_live_row_for_those_clients(verbs):
     ]
     _deliver(v, other, sha="f" * 64)
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET matter_id='m-7', created_at='2026-01-01T00:00:00Z' WHERE id=?", (other,))
+    conn.execute("UPDATE medchron_tasks SET matter_id='m-7', created_at='2026-01-01T00:00:00Z' WHERE id=?", (other,))
     conn.commit()
     conn.close()
     redo = _submit_redo(v, old)["job_id"]
@@ -339,7 +339,7 @@ def test_a_chronology_delivered_after_the_redone_one_is_never_superseded(verbs):
     ]
     _deliver(v, newer, sha="f" * 64)
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET matter_id='m-7', created_at='2099-01-01T00:00:00Z' WHERE id=?", (newer,))
+    conn.execute("UPDATE medchron_tasks SET matter_id='m-7', created_at='2099-01-01T00:00:00Z' WHERE id=?", (newer,))
     conn.commit()
     conn.close()
     assert call(v, "medchron_job_status", job_id=redo)["job"]["redo_newer"] == newer
@@ -443,9 +443,9 @@ def test_an_update_reads_the_form_of_the_redo_not_the_row_it_superseded(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     conn = v._db._connect()
-    row = json.loads(conn.execute("SELECT delivery_json FROM medchron_jobs WHERE id=?", (old,)).fetchone()[0])
+    row = json.loads(conn.execute("SELECT delivery_json FROM medchron_tasks WHERE id=?", (old,)).fetchone()[0])
     row["admin_pages"] = {"sample": "omit"}
-    conn.execute("UPDATE medchron_jobs SET delivery_json=? WHERE id=?", (json.dumps(row), old))
+    conn.execute("UPDATE medchron_tasks SET delivery_json=? WHERE id=?", (json.dumps(row), old))
     conn.commit()
     conn.close()
     assert delivered_forms(v._db, "m-7") == {"sample": "omit"}
@@ -465,7 +465,7 @@ def test_an_update_reads_the_form_of_the_redo_not_the_row_it_superseded(verbs):
 
 def _state(v, job_id, state):
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_jobs SET state=? WHERE id=?", (state, job_id))
+    conn.execute("UPDATE medchron_tasks SET state=? WHERE id=?", (state, job_id))
     conn.commit()
     conn.close()
 

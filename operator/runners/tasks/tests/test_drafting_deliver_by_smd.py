@@ -343,7 +343,7 @@ def test_the_daemon_env_is_read_by_name_only(tmp_path, daemon):
     (proc / "7" / "cmdline").write_bytes(b"/usr/bin/python3\0-c\0pass\0")
     (proc / "7" / "environ").write_bytes(b"CUSTOMER_SLUG=wrong\0")
     (proc / "42").mkdir()
-    (proc / "42" / "cmdline").write_bytes(b"/opt/jobs/.venv/bin/python\0-m\0" + daemon + b"\0")
+    (proc / "42" / "cmdline").write_bytes(b"/opt/tasks/.venv/bin/python\0-m\0" + daemon + b"\0")
     (proc / "42" / "environ").write_bytes(b"CUSTOMER_SLUG=example\0SECRET_KEY=s3cr3t\0SMD_JOBS_RUN_DIR=/run/x\0")
     got = dbs.hand_delivery.daemon_env(["CUSTOMER_SLUG", "SMD_JOBS_RUN_DIR"], proc=proc)
     assert got == {"CUSTOMER_SLUG": "example", "SMD_JOBS_RUN_DIR": "/run/x"}

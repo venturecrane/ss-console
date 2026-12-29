@@ -66,8 +66,8 @@ def answer_file(seat: RealSeat, graph_message_id: str, attachment_id: str, dest:
 def page_readings(seat: RealSeat, sha256: str, pages: list[int]) -> Answer:
     if not re.fullmatch(r"[0-9a-f]{64}", sha256) or not 0 < len(pages) <= 400:
         return {"ok": False, "error": "bad_query"}
-    args = (seat_layout.JOBS_TEXTCACHE, sha256, ",".join(str(int(p)) for p in pages))
-    return seat.program("page_readings", *args, python=seat_layout.JOBS_PYTHON)
+    args = (seat_layout.TASKS_TEXTCACHE, sha256, ",".join(str(int(p)) for p in pages))
+    return seat.program("page_readings", *args, python=seat_layout.TASKS_PYTHON)
 
 
 def _look(seat: RealSeat, path: str) -> tuple[bool, bytes] | None:

@@ -65,7 +65,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     _shim(shims, "sleep", "#!/bin/sh\nexit 0\n")
     return {
         "PATH": f"{shims}:/usr/bin:/bin",
-        "SMD_LANE_INPUTS_STATE_DIR": str(tmp_path / "run/smd-lanes"),
+        "SMD_LANE_INPUTS_STATE_DIR": str(tmp_path / "run/smd-kinds"),
         "DEST": str(tmp_path / "config/demand"),
         "FAKE_CP": "fail",
         "FAKE_LS_MARKER": "fail",

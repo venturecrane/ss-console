@@ -46,7 +46,7 @@ class AnswerOps:
     layout: dict[str, str]
 
     def _answers(self, *args: str) -> dict[str, Any]:
-        argv = ["env", self.broker_env(), self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
+        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
         done = self._root(argv)  # type: ignore[attr-defined]
         try:
             return self._payload(done.stdout)  # type: ignore[attr-defined]

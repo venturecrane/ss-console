@@ -690,7 +690,7 @@ def test_the_cli_takes_the_daemons_environment_in_a_bare_root_shell(tmp_path, mo
 
     proc = tmp_path / "proc"
     (proc / "42").mkdir(parents=True)
-    (proc / "42" / "cmdline").write_bytes(b"/opt/jobs/.venv/bin/python\0-m\0tasks.daemon\0")
+    (proc / "42" / "cmdline").write_bytes(b"/opt/tasks/.venv/bin/python\0-m\0tasks.daemon\0")
     env = f"{served_cli.SOCKET_ENV}=/run/broker.sock\0{served_cli.RUN_DIR_ENV}=/run/x\0SECRET=s\0".encode()
     (proc / "42" / "environ").write_bytes(env)
     for name in (*served_cli.ENV, "SECRET"):

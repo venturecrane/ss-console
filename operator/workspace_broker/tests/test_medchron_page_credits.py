@@ -82,7 +82,7 @@ def _job(v, db, *, pages: int, cents: int, created_at: str, number: str = "2026-
         fields={"pages": pages, "cents": cents, "documents": 3, "folder_id": "f"},
     )
     with sqlite3.connect(db) as c:
-        c.execute("UPDATE medchron_jobs SET created_at = ? WHERE id = ?", (created_at, j))
+        c.execute("UPDATE medchron_tasks SET created_at = ? WHERE id = ?", (created_at, j))
     return j
 
 

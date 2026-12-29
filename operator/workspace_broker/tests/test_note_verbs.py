@@ -125,7 +125,7 @@ def _notes(broker) -> list[dict]:
     try:
         conn.row_factory = sqlite3.Row
         try:
-            return [dict(r) for r in conn.execute("SELECT * FROM note_jobs")]
+            return [dict(r) for r in conn.execute("SELECT * FROM note_tasks")]
         except sqlite3.OperationalError:
             return []
     finally:
@@ -334,16 +334,16 @@ HERE_TASK = "01JOBAAAAAAAAAAAAAAAAAAAAA"
 _TASK_SQL = {
     "drafting": (
         # A delivered job, with the columns the send's hand-filing gate reads (note_hand_filing).
-        "CREATE TABLE IF NOT EXISTS drafting_jobs (id TEXT PRIMARY KEY, request_ref TEXT, state TEXT, reason TEXT, created_at TEXT)",
-        "INSERT OR REPLACE INTO drafting_jobs VALUES (?, ?, 'delivered', '', '')",
+        "CREATE TABLE IF NOT EXISTS drafting_tasks (id TEXT PRIMARY KEY, request_ref TEXT, state TEXT, reason TEXT, created_at TEXT)",
+        "INSERT OR REPLACE INTO drafting_tasks VALUES (?, ?, 'delivered', '', '')",
     ),
     "medchron": (
-        "CREATE TABLE IF NOT EXISTS medchron_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
-        "INSERT OR REPLACE INTO medchron_jobs VALUES (?, ?)",
+        "CREATE TABLE IF NOT EXISTS medchron_tasks (id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO medchron_tasks VALUES (?, ?)",
     ),
     "records": (
-        "CREATE TABLE IF NOT EXISTS records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT)",
-        "INSERT OR REPLACE INTO records_jobs VALUES (?, ?)",
+        "CREATE TABLE IF NOT EXISTS records_tasks (task_id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO records_tasks VALUES (?, ?)",
     ),
 }
 
@@ -554,7 +554,7 @@ def test_a_proof_whose_thread_cannot_be_placed_vouches_for_nothing(tmp_path: Pat
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         if why == "no job row":
-            conn.execute("DELETE FROM drafting_jobs")
+            conn.execute("DELETE FROM drafting_tasks")
         elif why == "unknown lane":
             conn.execute("UPDATE audit_log SET metadata=replace(metadata,'\"drafting\"','\"elsewhere\"')")
         conn.commit()
@@ -879,13 +879,13 @@ def test_a_v1_table_gains_the_new_columns_and_keeps_its_rows(tmp_path: Path) -> 
     db = tmp_path / "old.db"
     conn = sqlite3.connect(db)
     conn.execute(
-        "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, "
+        "CREATE TABLE note_tasks (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, "
         "request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, "
         "recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, "
         "reply_sent_at TEXT, reply_key TEXT, UNIQUE(request_ref, text_digest))"
     )
     conn.execute(
-        "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, recorded_by)"
+        "INSERT INTO note_tasks (id, created_at, requester, request_ref, text, text_digest, approved_by, recorded_by)"
         " VALUES ('OLD', 't', 'a@b', 'ref', 'x', 'd', 's', 'root')"
     )
     conn.commit()

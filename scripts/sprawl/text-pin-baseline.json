@@ -132,7 +132,7 @@
   "tests/operator-connector-materializer.test.ts": 7,
   "tests/operator-dockerfile.test.ts": 125,
   "tests/operator-entrypoint-supervisor.test.ts": 22,
-  "tests/operator-entrypoint.test.ts": 120,
+  "tests/operator-entrypoint.test.ts": 119,
   "tests/operator-fixture-contract.test.ts": 7,
   "tests/operator-help.test.ts": 63,
   "tests/operator-lane-inputs-fetch.test.ts": 47,

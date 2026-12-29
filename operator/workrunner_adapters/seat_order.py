@@ -92,7 +92,7 @@ class OrderOps:
         if not _SHA.fullmatch(str(sha256)) or not pages or len(pages) > MAX_PAGES:
             return {"ok": False, "error": "bad_query"}
         wanted = ",".join(str(int(p)) for p in pages)
-        argv = [self.layout["JOBS_PYTHON"], "-I", "-c", PAGES_SCRIPT, self.layout["JOBS_TEXTCACHE"], sha256, wanted]
+        argv = [self.layout["TASKS_PYTHON"], "-I", "-c", PAGES_SCRIPT, self.layout["TASKS_TEXTCACHE"], sha256, wanted]
         got = self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no page readings from the seat")

@@ -6,7 +6,7 @@ WHY ITS OWN TABLE. A drafting row is a document on a client matter, metered by
 the cycle's allowance, one unfinished per class per matter. A setup job reads
 across the firm's matters, files nothing, costs nothing and names no client
 matter: its filing target is the firm's own library matter. Stretching
-``drafting_jobs`` would have to bend all three rules.
+``drafting_tasks`` would have to bend all three rules.
 
 SERVED THROUGH THE DRAFTING VERBS. The lane reads and records a setup job with
 ``drafting_job_status`` / ``drafting_job_record`` (``drafting_verbs.
@@ -66,7 +66,7 @@ _ATTORNEY = re.compile(r"^[^\W\d_][\w .'-]{0,79}$")
 _ULID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS library_setup_jobs ("
+    "CREATE TABLE IF NOT EXISTS library_setup_tasks ("
     "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, "
     "document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, "
     "request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, "
@@ -90,7 +90,7 @@ ADDED_COLUMNS = {
 #: drafting row (no matter, no files, no folder).
 _SELECT = (
     "SELECT *, 'library_setup' AS job_kind, '' AS matter_id, '' AS file_to_matter_id, "
-    "NULL AS delivery_json, NULL AS folder_id, NULL AS revise_of FROM library_setup_jobs WHERE id=?"
+    "NULL AS delivery_json, NULL AS folder_id, NULL AS revise_of FROM library_setup_tasks WHERE id=?"
 )
 PROJECTION = (
     "id",
@@ -207,14 +207,14 @@ class SetupLedger(StateRecord, ReplyOnce):
     drafting ledger's file: its table, its DDL, its row as the reply chain
     reads it, and its UPDATE."""
 
-    JOBS = "library_setup_jobs"
+    JOBS = "library_setup_tasks"
 
     def _create(self, conn: sqlite3.Connection) -> None:
         conn.execute(CREATE_SQL)
-        have = {r["name"] for r in conn.execute("PRAGMA table_info(library_setup_jobs)")}
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(library_setup_tasks)")}
         for name, decl in ADDED_COLUMNS.items():
             if name not in have:
-                conn.execute(f"ALTER TABLE library_setup_jobs ADD COLUMN {name} {decl}")
+                conn.execute(f"ALTER TABLE library_setup_tasks ADD COLUMN {name} {decl}")
 
     def _row_sql(self) -> str:
         return _SELECT
@@ -241,7 +241,7 @@ class SetupLedger(StateRecord, ReplyOnce):
         try:
             conn.execute("BEGIN IMMEDIATE")
             twin = conn.execute(
-                "SELECT id FROM library_setup_jobs WHERE mode='list' AND document_class=? "
+                "SELECT id FROM library_setup_tasks WHERE mode='list' AND document_class=? "
                 "AND COALESCE(lower(attorney_named),'')=? AND COALESCE(pointed,'')=? "
                 "AND state IN ('submitted','running') LIMIT 1",
                 (env["kind"], (env["attorney"] or "").lower(), pointed_of(env) or ""),
@@ -250,7 +250,7 @@ class SetupLedger(StateRecord, ReplyOnce):
                 conn.rollback()
                 raise Underway(twin["id"])
             conn.execute(
-                "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number, "
+                "INSERT INTO library_setup_tasks (id, created_at, updated_at, state, document_class, matter_number, "
                 "requester, request_ref, envelope_digest, live, attorney_named, pointed) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (task_id, now, now, "submitted", env["kind"], library_number, env["requested_by"],
@@ -276,7 +276,7 @@ class SetupLedger(StateRecord, ReplyOnce):
     ) -> None:
         report = fields.get("report")
         conn.execute(
-            "UPDATE library_setup_jobs SET state=?, updated_at=?, "
+            "UPDATE library_setup_tasks SET state=?, updated_at=?, "
             "reason=CASE WHEN ? THEN ? ELSE reason END, "
             "report_json=CASE WHEN ? THEN ? ELSE report_json END WHERE id=?",
             (state, now, "reason" in fields, str(fields.get("reason") or "")[:500] or None,

@@ -54,12 +54,12 @@ NOTE_IS_ANSWER = "recorded_by != 'stuck-word'"
 #: Literal reads, one per ledger (no SQL is composed from input): every job
 #: whose reply was marked sent, with the email it answers.
 _SENT_SQL = {
-    "demand_jobs": "SELECT request_ref, reply_sent_at FROM demand_jobs WHERE reply_sent_at IS NOT NULL",
-    "drafting_jobs": "SELECT request_ref, reply_sent_at FROM drafting_jobs WHERE reply_sent_at IS NOT NULL",
-    "litigation_jobs": "SELECT request_ref, reply_sent_at FROM litigation_jobs WHERE reply_sent_at IS NOT NULL",
-    "medchron_jobs": "SELECT request_ref, reply_sent_at FROM medchron_jobs WHERE reply_sent_at IS NOT NULL",
-    "negotiation_jobs": "SELECT request_ref, reply_sent_at FROM negotiation_jobs WHERE reply_sent_at IS NOT NULL",
-    "note_jobs": "SELECT request_ref, reply_sent_at FROM note_jobs WHERE reply_sent_at IS NOT NULL"
+    "demand_tasks": "SELECT request_ref, reply_sent_at FROM demand_tasks WHERE reply_sent_at IS NOT NULL",
+    "drafting_tasks": "SELECT request_ref, reply_sent_at FROM drafting_tasks WHERE reply_sent_at IS NOT NULL",
+    "litigation_tasks": "SELECT request_ref, reply_sent_at FROM litigation_tasks WHERE reply_sent_at IS NOT NULL",
+    "medchron_tasks": "SELECT request_ref, reply_sent_at FROM medchron_tasks WHERE reply_sent_at IS NOT NULL",
+    "negotiation_tasks": "SELECT request_ref, reply_sent_at FROM negotiation_tasks WHERE reply_sent_at IS NOT NULL",
+    "note_tasks": "SELECT request_ref, reply_sent_at FROM note_tasks WHERE reply_sent_at IS NOT NULL"
     f" AND {NOTE_IS_ANSWER}",
 }
 _REPLIES_SQL = (

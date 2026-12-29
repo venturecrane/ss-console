@@ -41,27 +41,27 @@ WORK_KIND_UNPROVEN = "lane_unproven"
 #: One fixed statement per lane, written out whole.
 _SQL: dict[str, str] = {
     "demand": (
-        "SELECT state, reason, request_ref FROM demand_jobs WHERE substr(updated_at,1,19) >= ?"
+        "SELECT state, reason, request_ref FROM demand_tasks WHERE substr(updated_at,1,19) >= ?"
         " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
     ),
     "drafting": (
-        "SELECT state, reason, request_ref FROM drafting_jobs WHERE substr(updated_at,1,19) >= ?"
+        "SELECT state, reason, request_ref FROM drafting_tasks WHERE substr(updated_at,1,19) >= ?"
         " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
     ),
     "litigation": (
-        "SELECT state, reason, request_ref FROM litigation_jobs WHERE substr(updated_at,1,19) >= ?"
+        "SELECT state, reason, request_ref FROM litigation_tasks WHERE substr(updated_at,1,19) >= ?"
         " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
     ),
     "medchron": (
-        "SELECT state, reason, request_ref FROM medchron_jobs WHERE substr(updated_at,1,19) >= ?"
+        "SELECT state, reason, request_ref FROM medchron_tasks WHERE substr(updated_at,1,19) >= ?"
         " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
     ),
     "negotiation": (
-        "SELECT state, reason, request_ref FROM negotiation_jobs WHERE substr(updated_at,1,19) >= ?"
+        "SELECT state, reason, request_ref FROM negotiation_tasks WHERE substr(updated_at,1,19) >= ?"
         " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
     ),
     "library_setup": (
-        "SELECT state, reason, request_ref FROM library_setup_jobs WHERE substr(updated_at,1,19) >= ?"
+        "SELECT state, reason, request_ref FROM library_setup_tasks WHERE substr(updated_at,1,19) >= ?"
         " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
     ),
 }

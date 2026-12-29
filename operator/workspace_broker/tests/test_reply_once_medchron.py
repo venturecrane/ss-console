@@ -29,7 +29,7 @@ from test_reply_binding import (
     _chronology_task,
     _send,
 )
-from workspace_broker import bound_replies
+from workspace_broker import bound_replies, task_tables
 from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.reply_binding import BindingRefused
 
@@ -97,7 +97,7 @@ def test_a_chronology_reply_graph_refused_clears_its_mark(tmp_path: Path) -> Non
 #: One row as an older ledger wrote it: its NOT NULL columns, nothing else (the
 #: reply-once columns do not exist yet).
 _OLD_ROW = (
-    "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest) "
+    "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest) "
     "VALUES (?, 'old', 'old', 'delivered', 'm', '1', 'd')"
 )
 
@@ -119,7 +119,8 @@ def test_every_aged_seat_file_migrates_and_an_old_row_marks_once(tmp_path: Path)
         parts = [s.split(": ", 1) for s in step["schema"]]
         for _kind, sql in sorted(parts, key=lambda r: (not r[0].startswith("table"), r[0])):
             conn.execute(sql)
-        before = _columns(conn, "medchron_jobs")
+        task_tables.settle(conn)
+        before = _columns(conn, "medchron_tasks")
         assert "reply_sent_at" not in before and "reply_key" not in before, step["commit"]
         conn.execute(_OLD_ROW, (OLD_TASK,))
         conn.commit()

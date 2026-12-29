@@ -62,19 +62,19 @@ _STOP = frozenset(
 )
 #: Where the earlier request's words are kept (``record``), so a new party is told
 #: from a known one. A row written before it has none: its files' names are read.
-COLUMN_SQL = "ALTER TABLE drafting_jobs ADD COLUMN request_words TEXT"
+COLUMN_SQL = "ALTER TABLE drafting_tasks ADD COLUMN request_words TEXT"
 MAX_WORDS = 4000
 
 
 def ensure(conn: sqlite3.Connection) -> None:
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_tasks)")}
     if "request_words" not in cols:
         conn.execute(COLUMN_SQL)
 
 
 def record(conn: sqlite3.Connection, job_id: str, text: str) -> None:
     """The request's words on its row, in the submit's own transaction."""
-    conn.execute("UPDATE drafting_jobs SET request_words=? WHERE id=?", (str(text)[:MAX_WORDS], job_id))
+    conn.execute("UPDATE drafting_tasks SET request_words=? WHERE id=?", (str(text)[:MAX_WORDS], job_id))
 
 
 def _words(text: str) -> set[str]:

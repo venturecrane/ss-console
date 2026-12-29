@@ -162,8 +162,8 @@ const PLATFORM_ENV = /^(GITHUB|RUNNER)_/
 
 /**
  * The seat layout's generated shell constants (operator/templates/_seat-layout.generated.sh,
- * from operator/contracts/seat-layout.yaml). `${SMD_LAYOUT_JOBS_RUN}` is a read of the one
- * declaration, as `seat_layout.JOBS_RUN` is in Python: the cure for a restated path, not
+ * from operator/contracts/seat-layout.yaml). `${SMD_LAYOUT_TASKS_RUN}` is a read of the one
+ * declaration, as `seat_layout.TASKS_RUN` is in Python: the cure for a restated path, not
  * an environment variable restated (the file assigns them and exports nothing).
  */
 const LAYOUT_CONSTANT = /^SMD_LAYOUT_/

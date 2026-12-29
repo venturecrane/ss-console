@@ -45,7 +45,7 @@ class HandoverOps:
     layout: dict[str, str]
 
     def _handover(self, *args: str, timeout_s: int | None = None) -> dict[str, Any]:
-        argv = ["env", self.broker_env(), self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
+        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
         bound = {"timeout_s": timeout_s} if timeout_s else {}
         done = self._root(argv, **bound)  # type: ignore[attr-defined]
         if unanswered_call(done, SENTINEL.encode()):  # jobs.handover_seat prints it on every answer, a refusal too
