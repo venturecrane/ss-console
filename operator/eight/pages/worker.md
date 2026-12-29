@@ -54,7 +54,9 @@ Do this:
     in the email's order, 300 characters in all at most. Someone who never sees
     the email must understand the pieces read as one text: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
-    that "this" or "it" points to. When work is sent back and the Checker's
+    that "this" or "it" points to. Where rules.txt says A PREFERENCE must name
+    its kind, put in the words that name it; if there are none, leave the
+    preference out. When work is sent back and the Checker's
     line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
     Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them

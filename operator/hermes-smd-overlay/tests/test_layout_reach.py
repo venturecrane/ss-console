@@ -96,6 +96,14 @@ def test_a_layout_rule_for_a_kind_in_no_list_reaches_no_other_kind_on_or_off(kin
     assert [c["text"] for c in rule["prose"]] == [TEXT]
 
 
+@pytest.mark.parametrize("on", [False, True])
+def test_a_rule_for_the_documents_its_words_name_lays_out_only_the_kinds_beside_it(on):
+    """FALSIFIER: beside a laid-out kind and with the switch off, it compiled for every kind."""
+    for kinds in (["named_in_the_rule"], ["memo", "named_in_the_rule"]):
+        (rule,) = layout_reach.compile_adjustments([_adj(TEXT, doc_kinds=kinds)], on)["rules"]
+        assert rule["doc_classes"] == kinds[:1] and bool(rule["compiled"]) == ("memo" in kinds)
+
+
 def test_on_an_old_rule_with_no_recorded_kinds_keeps_what_it_compiled_to():
     """Existing rules are not rewritten: no recorded kinds, main's compile."""
     adj = _adj(TEXT)

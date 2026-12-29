@@ -74,8 +74,9 @@ Rules:
 - Preferences are never part of the verdict: never write WRONG for one. Read each
   one under "preferences" in the hand-back as one text, its pieces joined in
   order, beside the person's email. It is right if by itself it says what they
-  asked to last, and cannot be read as the opposite ("Use em dashes." from a list
-  headed "Never:"). One asked for this one time only is not. Above the VERDICT
+  asked to last, names its kind of document where rules.txt says A PREFERENCE
+  must, and cannot be read as the opposite ("Use em dashes." from a list headed
+  "Never:"). One asked for this one time only is not. Above the VERDICT
   line, on a line of its own, write the place in the list, counted from 1, of each
   that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
   those are recorded, so write it afresh each time the work comes back. A reply

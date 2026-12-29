@@ -345,6 +345,8 @@ def test_every_seat_offers_the_rule_tool_and_the_undo(seat, mode):  # noqa: F811
     mod.register(Ctx())
     fields = set(tools["establish_propose"]["schema"]["parameters"]["properties"])
     assert fields == {"quote", "about", "doc_kinds", "whose", "reader"}
+    kinds = tools["establish_propose"]["schema"]["parameters"]["properties"]["doc_kinds"]
+    assert kinds["items"]["enum"][-1] == "named_in_the_rule" in kinds["description"]
     assert "establish_undo" in tools and "establish_pending" not in tools
 
 

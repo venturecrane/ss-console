@@ -13,7 +13,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
-from tasks.wording_rules_store import KINDS
+from tasks.wording_rules_store import KINDS, NAMED_IN_RULE
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
@@ -37,8 +37,7 @@ class _NotRead(OSError):
 
 def _need(got: dict[str, Any], what: str, always: bool = True) -> dict[str, Any]:
     """The answer, or :class:`_NotRead`; with ``always`` off, a plain refusal by the Operator is given back."""
-    code = "" if got["ok"] else str(got["error"])
-    again = later(code)
+    again = later(code := "" if got["ok"] else str(got["error"]))
     if code and (again or always):
         raise _NotRead(f"{what} COULD NOT BE READ ({code}): {'ask again' if again else 'it is not known to be empty'}")
     return got
@@ -198,11 +197,12 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
                 continue  # whose it is cannot be known, so perhaps another person's: not shown, and the reading is said
             if of.get("attorney") is None or _fold(of["attorney"]) == (whose.key or None):
                 kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
-                here = kind.partition(".")[0] in kinds or all(k in kinds for k in KINDS)
+                here = kind.partition(".")[0] in kinds or NAMED_IN_RULE in kinds or all(k in kinds for k in KINDS)
                 rank = 2 if not here else 1 if of.get("attorney") else 0
                 kept.append((rank, str(of.get("at") or ""), name, said, rule, of, kinds))
     none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
     lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again"] if unread else none
+    lines += [] if kind.partition(".")[0] in KINDS else ["A PREFERENCE for this kind must name it in its own words"]
     text = [*lines, "Follow each rule; cite by number. If two disagree, a person's own wins, else the later listed."]
     for n, (rank, _at, name, said, _, of, kinds) in enumerate(sorted(kept, key=lambda k: k[:2]), 1):  # as stated
         text += [OTHER_KINDS] if rank == 2 and OTHER_KINDS not in text else []
