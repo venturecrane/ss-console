@@ -24,11 +24,11 @@ signer's own, and keeps it:
   words verbatim in what they wrote (quoted history off; ``quote`` is one text or a list of pieces in the order
   they stand, joined), at most :data:`MAX_CHARS` characters; each
   message of theirs in the thread up to the claim is tried, the request first;
-* the kind is one the root's store can hold (``shared.wording_rules_store.KINDS``, the one list the
-  root intake and the applier check; the seat image copies that file into the broker), and ``about``
-  says whether it is about wording or layout (:data:`ABOUT`, the store's two properties): a kind it
-  cannot hold is refused before anything is written, so nothing is shown or committed for a rule the
-  root would reject;
+* the kind is any well-formed name (``shared.wording_rules_store.KIND_SLUG``, the one test the root
+  intake and the applier make too; the seat image copies that file into the broker), a library slot's
+  variant (``kind.variant``) kept under its kind, as rules are read; and ``about`` says whether it is
+  about wording or layout (:data:`ABOUT`, the store's two properties). Anything else is refused before
+  anything is written, so nothing is shown or committed for a rule the root would reject;
 * at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind, and none once the property
   holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
   rule whose install failed counts toward neither, and the purge removes it (``failed``);
@@ -54,8 +54,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-# The kinds the root's store holds (the one list, shared.wording_rules_store.KINDS): the seat image copies that one
-# stdlib file into the broker beside the roster's reader, under the overlay's own import name. A process with no
+# What a document kind's name may be (shared.wording_rules_store.KIND_SLUG): the seat image copies that one stdlib
+# file into the broker beside the roster's reader, under the overlay's own import name. A process with no
 # overlay (the jobs runner's wire census) reads the runner's copy, byte for byte the same file
 # (tests/test_wording_rules_store_parity.py).
 try:
@@ -90,7 +90,7 @@ OUTPUT_CLASS, PROPERTY = "work_product", "voice"
 #: voice and format; a test pins them). The lead names it; code never classifies a sentence.
 ABOUT = {"wording": PROPERTY, "layout": "format"}
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
-_KIND = re.compile(r"^[a-z0-9_]{1,40}$")
+_KIND = wording_rules_store.KIND_SLUG
 
 
 def fold(name: Any) -> str:
@@ -237,13 +237,12 @@ def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, ki
 
 
 def _checked(request: dict[str, Any]) -> tuple[str, str, str, str]:
-    """(owed id, the kind, the signer, the property). Raises ``NotTheirRule``: a kind the root's
-    store cannot hold, or an ``about`` that is neither wording nor layout, before anything is read or written."""
+    """(owed id, the kind, the signer, the property). Raises ``NotTheirRule``: a malformed
+    kind, or an ``about`` that is neither wording nor layout, before anything is read or written."""
     owed, kind, signer = (str(request.get(k) or "").strip() for k in ("owed_id", "kind", "signer"))
+    kind = kind.partition(".")[0]  # a library slot's variant: rules are recorded and read by its kind
     if not _ULID.match(owed) or not _KIND.match(kind) or not signer:
         raise NotTheirRule("owed_id, kind and signer must be given")
-    if kind not in wording_rules_store.KINDS:
-        raise NotTheirRule(f"{kind} is not a kind the firm's rules can be kept for")
     about = request.get("about") or "wording"
     if about not in ABOUT:
         raise NotTheirRule(f"about must be one of {sorted(ABOUT)}")

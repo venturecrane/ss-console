@@ -25,14 +25,11 @@ WHICH RULES A DOCUMENT GETS is decided here, in code, by the document's kind and
 the attorney whose name it goes out under (:func:`applicable`). A rule for
 another kind or another attorney is never selected.
 
-A KIND THIS RELEASE DOES NOT KNOW (2026-12-23). The image and the jobs bundle
-are released apart and either can be rolled back, so a reader can meet a file a
-newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
-:data:`KINDS` is kept and selected by no document this release makes for
-that kind, and it is said as its name (:func:`kind_words`). Only a malformed
-kind makes the file a problem, because one stored rule must never stop every
-job. What may be RECORDED is
-unchanged: the writers still accept only :data:`KINDS`.
+A DOCUMENT KIND IS ANY WELL-FORMED NAME (:data:`KIND_SLUG`, 2026-12-29). A firm
+may state a rule about any kind of document its library names, so writers and
+readers take every such name. :data:`KINDS` only orders the kinds it lists and
+says them in better words; any other is said as its name (:func:`kind_words`).
+A malformed kind is refused when recorded and makes a stored file a problem.
 
 STDLIB ONLY: both venvs and both test suites load it.
 """
@@ -56,7 +53,8 @@ MANIFEST = "manifest.json"
 #: The manifest's section naming this file and its digest.
 MANIFEST_KEY = "wordings"
 
-#: Every kind of document a wording rule may cover. The drafting lane's seven
+#: The kinds with words of their own, in the order they are said; never a limit on
+#: what a rule may cover. The drafting lane's seven
 #: (``plugins/hermes-smd-lanes/drafting.py`` ``DOCUMENT_CLASSES``), the demand
 #: lane's one, and the two a chat turn makes: the plain letter, and the client's
 #: settlement statement (the settlement-statement-feeder skill, 2026-11-25).
@@ -74,8 +72,7 @@ KINDS: tuple[str, ...] = (
 )
 
 #: The shape of a document kind's name: lowercase letters, digits and
-#: underscores, starting with a letter. A stored kind of this shape outside
-#: :data:`KINDS` is one a later release knows; any other shape is a broken file.
+#: underscores, starting with a letter. The one test of whether a rule may name it.
 KIND_SLUG = re.compile(r"\A[a-z][a-z0-9_]{0,39}\Z")
 
 #: The kinds only a chat turn makes. No queued job makes them, so none reads
@@ -313,8 +310,8 @@ def block(rules: list[dict[str, Any]]) -> str:
 
 
 def kind_words(kind: str) -> tuple[str, str]:
-    """How ``kind`` is said, singular and plural. A kind this release does not
-    know is said as its name, underscores as spaces, both ways: never raises."""
+    """How ``kind`` is said, singular and plural. A kind with no words of
+    its own is said as its name, underscores as spaces, both ways: never raises."""
     said = KIND_WORDS.get(kind)
     if said is not None:
         return said
@@ -324,7 +321,7 @@ def kind_words(kind: str) -> tuple[str, str]:
 
 def in_order(kinds: Any) -> list[str]:
     """``kinds`` as they are said: the known in the registry's order, then each
-    well-formed kind this release does not know, in its own order, once."""
+    other well-formed kind, in its own order, once."""
     given = [] if isinstance(kinds, str) else [k for k in (kinds or ()) if isinstance(k, str)]
     later = [k for k in given if k not in KINDS and KIND_SLUG.match(k)]
     return [k for k in KINDS if k in given] + list(dict.fromkeys(later))

@@ -313,22 +313,60 @@ def test_end_to_end_the_real_intake_withdraws_only_the_stated_rule_and_refuses_a
 # -- what the root's store can hold, failed installs, an unread log (rev-4, 2026-12-22) -----------------------
 
 
-@pytest.mark.parametrize("kind", ["medical_chronology", "discovery_responses"])
-def test_a_kind_the_roots_store_cannot_hold_is_refused_before_anything_is_written(tmp_path: Path, kind: str) -> None:
-    """FALSIFIER: a slug-shaped kind passed the broker, showed its feed line, and the root then refused the install."""
-    from shared import wording_rules_store
+@pytest.mark.parametrize("kind", ["Complaint!", "", "1fee", "x" * 60])
+def test_a_malformed_kind_is_refused_before_anything_is_written(tmp_path: Path, kind: str) -> None:
+    """FALSIFIER: a kind passed the broker, showed its feed line, and the root then refused the install."""
+    from shared import wording_rules
 
-    assert kind not in wording_rules_store.KINDS
+    assert wording_rules.reach_fields({"doc_kinds": [kind]}, "x")[1], "the root refuses it too"
     broker, _, owed = _seat(tmp_path)
-    _refused(_ask(broker, owed, kind=kind), "not a kind", broker)
+    _refused(_ask(broker, owed, kind=kind), "must be given", broker)
     assert smd._actors(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE) == [], "no feed line for it"
 
 
-def test_every_kind_the_broker_keeps_is_one_the_roots_reach_check_accepts() -> None:
-    from shared import wording_rules, wording_rules_store
+@pytest.mark.parametrize(
+    ("named", "kept_as"),
+    [("complaint", "complaint"), ("gadget_waiver", "gadget_waiver"), ("demand_letter.pre_suit", "demand_letter")],
+)
+@pytest.mark.parametrize("about", ["wording", "layout"])
+def test_a_rule_about_any_kind_is_kept_installed_and_laid_for_its_attorney_alone(
+    tmp_path: Path, seat, named: str, kept_as: str, about: str
+) -> None:
+    """From the sentence in the thread, through the real intake and applier, to the rules the Worker is laid. The
+    invented kind is in no list anywhere. FALSIFIER: only ten typed kinds were kept; any other was dropped."""
+    from eight.plumbing import library
 
-    for kind in wording_rules_store.KINDS:
-        assert wording_rules.reach_fields({"doc_kinds": [kind], "attorney": "Avery Quill"}, "x")[1] == []
+    says = "Put two blank lines before the court name." if about == "layout" else SAYS
+    _, intake, _ = seat
+    (tmp_path / "ask").mkdir()
+    broker, _, owed = _seat(tmp_path / "ask", unique=_html("Hi,", says, FIX))
+    out = _ask(broker, owed, quote=says, kind=named, about=about)
+    assert out["accepted"] is True, out
+    done = intake.process_run(broker.establishment.runs_dir / out["run_id"])
+    assert done["status"] == "installed", done
+
+    files = {
+        rel: path.read_text()
+        for rel in (library.WORDING, library.LAYOUT)
+        if (path := tmp_path / "specs" / rel.removeprefix(library.SPECS)).is_file()
+    }
+    dest = tmp_path / "rules.txt"
+
+    def laid(kind: str, name: str) -> tuple[str, str]:
+        library._rules(files, kind, library.Whose(name.casefold(), name), dest)
+        here, _, elsewhere = dest.read_text().partition(library.OTHER_KINDS)
+        return here, elsewhere
+
+    theirs, elsewhere = laid(named, "Avery Quill")
+    assert says in theirs and not elsewhere
+    assert says not in "".join(laid(named, OTHER)), "never on another attorney's document"
+    theirs, elsewhere = laid("memo", "Avery Quill")
+    assert says not in theirs and f"(recorded for {kept_as})" in elsewhere
+
+
+def test_what_a_sentence_is_about_is_a_property_the_root_takes() -> None:
+    from shared import wording_rules
+
     assert set(preference_record.ABOUT.values()) <= set(wording_rules.PROPERTIES)
 
 

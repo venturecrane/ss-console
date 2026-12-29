@@ -543,7 +543,7 @@ COPY operator/connectors/_sdk/operator_connector_sdk/library/roster.py /opt/work
 # And the one reader of the seat's pause (operator_connector_sdk.seat_stop, stdlib only): a letter approved while the
 # Operator is paused is not sent (workspace_broker/send_as_acts.py).
 COPY operator/connectors/_sdk/operator_connector_sdk/seat_stop.py /opt/workspace-broker/operator_connector_sdk/seat_stop.py
-# The same for the one list of document kinds the root's wording store holds (shared.wording_rules_store, stdlib
+# The same for the one rule of what a document kind's name may be (shared.wording_rules_store, stdlib
 # only): the broker refuses a kind the root would reject before it writes or shows anything for it.
 COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-broker/shared/wording_rules_store.py
 # And the closed classifier of a reply that promises a follow-up (shared.reply_could_not, stdlib only): the broker

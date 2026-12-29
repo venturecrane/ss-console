@@ -19,10 +19,10 @@ A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` 
   library for one, which would hand that kind's papers to this row's own checks;
 * its pieces stand in order, verbatim (punctuation aside), in one message THE REQUESTER sent in the request's thread, their own words only (result_departure ``own``: quoted history, a forwarded message and ``>`` lines off, so
   what they wrote above a forwarded message counts), never anybody else's;
-* it is at most :data:`MAX_CHARS` characters, joined, at most :data:`MAX_KEPT` of them, for any kind the root's
-  wording store holds, laid for this row or not, named as the store names it (:func:`canonical`: a library slot or the
-  pack's name for it maps to the store's kind, and a kind the store cannot hold, ``medical_chronology``, is
-  dropped here, so nothing is asked of the seat that the root would refuse);
+* it is at most :data:`MAX_CHARS` characters, joined, at most :data:`MAX_KEPT` of them, for any
+  well-formed kind, laid for this row or not, named as the store names it (:func:`canonical`: a library slot or the
+  pack's name for it maps to the store's kind, and a malformed name is dropped here, so nothing is asked of the seat
+  that the root would refuse);
 * ``about``, when given, is ``wording`` or ``layout``: the lead says which (the seat keeps it under the store's
   property for it); code never classifies a sentence.
 
@@ -35,7 +35,7 @@ a seat still on a release without the verb: ``usage``, or a store it could not r
 asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. Nothing here ever raises or changes
 the delivery.
 
-NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
+NOTHING DROPPED SILENTLY. A quote dropped for a malformed kind, past :data:`MAX_KEPT`, or by a check
 that could not run is kept in :data:`DROPPED` (its place and code), where the Document Deliverables System
 leaves each one it did not get kept (:data:`NOT_KEPT`), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
@@ -90,15 +90,15 @@ _FINAL_ERRORS = frozenset({"bad_id"})
 
 def canonical(name: Any) -> str:
     """The root wording store's kind for a library slot or a kind's name (``discovery_responses``,
-    ``demand_letter.pre_suit``), "" for one the store cannot hold. The kinds are the store's own list
-    (jobs.wording_rules_store ``KINDS``, byte for byte the root's); the name is read by firm_rules ``kind_of``,
+    ``demand_letter.pre_suit``), "" for a malformed one (jobs.wording_rules_store ``KIND_SLUG``, byte for byte the
+    root's); the name is read by firm_rules ``kind_of``,
     the one map every rule is read by, so a kind kept here is one a row of that slot is given."""
     if not isinstance(name, str):
         return ""
     from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
 
     kind = firm_rules.kind_of("_".join(name.replace("-", " ").lower().split()))[0]  # the map rules are read by
-    return kind if kind in wording_rules_store.KINDS else ""
+    return kind if wording_rules_store.KIND_SLUG.match(kind) else ""
 
 
 def requester(home: Path) -> str:
