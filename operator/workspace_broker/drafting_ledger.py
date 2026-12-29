@@ -4,7 +4,7 @@ administrator asks the Operator to draft, in the firm's authored house style.
 
 A parallel copy of ``demand_ledger`` (the demand lane is live and owned
 separately; this file imports nothing from it on purpose, so a change there
-cannot move this lane's contract). Its own tables (``drafting_jobs``,
+cannot move this lane's contract). Its own tables (``drafting_tasks``,
 ``drafting_spend``) on the same audit db file, the same broker writer, the
 same monotonic states:
 
@@ -142,10 +142,10 @@ _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 #: Revise mode (2026-11-04): a job that revises a delivered brief in place
 #: names that job here. Added to an existing table by ``ensure_schema``.
 REVISE_COLUMN = "revise_of"
-ADD_REVISE_SQL = "ALTER TABLE drafting_jobs ADD COLUMN revise_of TEXT"
+ADD_REVISE_SQL = "ALTER TABLE drafting_tasks ADD COLUMN revise_of TEXT"
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS drafting_jobs ("
+    "CREATE TABLE IF NOT EXISTS drafting_tasks ("
     "id TEXT PRIMARY KEY, "
     "created_at TEXT NOT NULL, "
     "updated_at TEXT NOT NULL, "
@@ -166,16 +166,16 @@ CREATE_SQL = (
     "reply_key TEXT"
     ")"
 )
-CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_jobs_created ON drafting_jobs(created_at)"
+CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_tasks_created ON drafting_tasks(created_at)"
 #: One live job per (request email, class): one email may ask for two
 #: documents. A FAILED job does not hold the email (2026-10-13, the litigation
 #: lane's twin rule): it filed nothing and the firm was told nothing, so the
 #: same email asked again is a legitimate fresh request. The pre-2026-10-13
 #: full index is dropped on upgrade.
-DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_drafting_jobs_request_ref_class"
+DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_drafting_tasks_request_ref_class"
 CREATE_UNIQUE_REF_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_drafting_jobs_request_ref_class_live "
-    "ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_drafting_tasks_request_ref_class_live "
+    "ON drafting_tasks(request_ref, document_class) WHERE state != 'failed'"
 )
 CREATE_SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
@@ -387,7 +387,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     """The drafting lane on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its cents check and its UPDATE."""
 
-    JOBS = "drafting_jobs"
+    JOBS = "drafting_tasks"
     SPEND = "drafting_spend"
 
     def _create(self, conn: sqlite3.Connection) -> None:
@@ -397,7 +397,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn.execute(CREATE_UNIQUE_REF_SQL)
         conn.execute(CREATE_SPEND_SQL)
         conn.execute(CREATE_SPEND_INDEX_SQL)
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(drafting_tasks)")}
         if REVISE_COLUMN not in cols:
             conn.execute(ADD_REVISE_SQL)
         drafting_progress.ensure(conn)  # the progress note's columns (2026-11-24)
@@ -432,7 +432,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         it is the delivered draft, finished as the attorney asked, and its spend
         stays inside the job cap and the month's budget (2026-11-04)."""
         return conn.execute(
-            "SELECT COUNT(*) AS n FROM drafting_jobs WHERE created_at >= ? AND created_at < ? AND id != ? "
+            "SELECT COUNT(*) AS n FROM drafting_tasks WHERE created_at >= ? AND created_at < ? AND id != ? "
             "AND revise_of IS NULL AND (state IN ('submitted','running') OR cents > 0)",
             (start, end, exclude),
         ).fetchone()["n"]
@@ -445,7 +445,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             return [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT * FROM drafting_jobs WHERE matter_id=? AND (? IS NULL OR document_class=?) "
+                    "SELECT * FROM drafting_tasks WHERE matter_id=? AND (? IS NULL OR document_class=?) "
                     "AND state='delivered' ORDER BY created_at DESC LIMIT ?",
                     (matter_id, document_class, document_class, int(limit)),
                 )
@@ -479,7 +479,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND id != ? "
+                "SELECT id FROM drafting_tasks WHERE request_ref=? AND document_class=? AND id != ? "
                 "AND state != 'failed' LIMIT 1",
                 (ref, document_class, exclude),
             ).fetchone()
@@ -492,7 +492,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM drafting_jobs WHERE matter_id=? AND document_class=? "
+                "SELECT id FROM drafting_tasks WHERE matter_id=? AND document_class=? "
                 "AND state NOT IN ('delivered','failed','held') ORDER BY created_at DESC LIMIT 1",
                 (matter_id, document_class),
             ).fetchone()
@@ -506,7 +506,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         again, its revision that failed after filing, or a revision of the same
         documents still in flight."""
         dup = conn.execute(
-            "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND state != 'failed' "
+            "SELECT id FROM drafting_tasks WHERE request_ref=? AND document_class=? AND state != 'failed' "
             "ORDER BY created_at DESC LIMIT 1",
             (env["request_ref"], klass),
         ).fetchone()
@@ -517,7 +517,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         # it is resumed (SMD's), never started again, or the same added
         # requests land twice and the same cut takes twice as many.
         for row in conn.execute(
-            "SELECT id, delivery_json FROM drafting_jobs WHERE request_ref=? AND document_class=? "
+            "SELECT id, delivery_json FROM drafting_tasks WHERE request_ref=? AND document_class=? "
             "AND state='failed' AND revise_of IS NOT NULL ORDER BY created_at DESC",
             (env["request_ref"], klass),
         ).fetchall():
@@ -536,7 +536,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         # and then the change is not refused: the broker keeps it waiting for
         # that revision and runs it when it ends (``drafting_waiting``).
         twin = conn.execute(
-            "SELECT id FROM drafting_jobs WHERE matter_id=? AND document_class=? "
+            "SELECT id FROM drafting_tasks WHERE matter_id=? AND document_class=? "
             "AND state NOT IN ('delivered','failed','held') AND (? = 0 OR revise_of IS NOT NULL) "
             "ORDER BY created_at DESC LIMIT 1",
             (env["matter"]["id"], klass, int(revise is not None)),
@@ -585,7 +585,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 conn, {"revise_of": (revise or {}).get("prior_job_id"), "matter_id": env["matter"]["id"]}
             )
             conn.execute(
-                "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -650,7 +650,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         resumed = cur["state"] == "failed" and state == "running"
         delivery = merged_delivery(cur["delivery_json"], fields)
         conn.execute(
-            "UPDATE drafting_jobs SET state=?, updated_at=?, "
+            "UPDATE drafting_tasks SET state=?, updated_at=?, "
             "attempt=attempt + CASE WHEN ? THEN 1 ELSE 0 END, "
             "cents=CASE WHEN ? THEN MAX(?, COALESCE(cents, 0)) ELSE cents END, "
             "reason=CASE WHEN ? THEN ? ELSE reason END, "

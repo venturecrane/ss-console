@@ -43,7 +43,7 @@ DEMAND = Lane(
     verbs=(*TAKE_VERBS, "inputs"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="DEMAND_QUEUE",
-    job_dir="{JOBS_RUN}/demand-jobs/{job}/envelope.json",
+    job_dir="{TASKS_RUN}/demand-jobs/{job}/envelope.json",
 )
 #: The demand ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
@@ -58,7 +58,7 @@ def demand_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list
 
 def deliver_argv(layout: dict[str, str], job: str, filed: list[list[str]], confirm: str | None) -> list[str]:
     """The recorder's dry run, or its confirm with the dry run's digest: each filed file by id and role."""
-    argv = [layout["JOBS_PYTHON"], "-m", "jobs.demand.deliver_by_smd", job]
+    argv = [layout["TASKS_PYTHON"], "-m", "jobs.demand.deliver_by_smd", job]
     for file_id, role in filed:
         argv += ["--filed", f"{file_id}:{role}"]
     argv += ["--by", "workrunner", "--notify"]

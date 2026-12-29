@@ -815,9 +815,9 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # seat that authors none carries 0 bytes of it. /app/runners/ stays: the
 # supervisor and the root ledger run from it.
 COPY operator/runners/ /app/runners/
-# /opt/tasks is the name the next release mounts it at: a link here, so the firm's
-# workspace and our tools, which are released on their own, may use either name.
-RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball && ln -s jobs /opt/tasks
+# /opt/jobs is the name the release before mounted it at: a link here, for the firm's
+# workspace and our tools, which are released on their own.
+RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball && ln -s tasks /opt/jobs
 
 # Safety-substrate tests — bootstrap.sh runs these on container start
 COPY operator/safety_substrate/ /app/safety_substrate/
@@ -838,7 +838,7 @@ COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.
 # chronology firm config and controls, the run dir and its bind mount.
 COPY operator/templates/entrypoint-work-kinds.sh /app/entrypoint-work-kinds.sh
 # Sourced at the end of entrypoint-work-kinds.sh (ADR 0100 W3): the jobs bundle's root
-# install and its bind mounts over /opt/jobs and /opt/connectors/smokeball.
+# install and its bind mounts over /opt/tasks and /opt/connectors/smokeball.
 COPY operator/templates/entrypoint-bundles.sh /app/entrypoint-bundles.sh
 # Sourced by entrypoint.sh (the demand lane's queue, job dirs and firm inputs);
 # its own file because entrypoint.sh sits at its shell size ratchet.

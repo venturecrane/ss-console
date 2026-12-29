@@ -214,7 +214,7 @@ describe('compileSpec: golden cases', () => {
       const paths = readTasksBundlePaths(REPO_ROOT)
       expect(paths).toContain(SB)
       expect(paths.every((p) => p.startsWith('/opt/'))).toBe(true)
-      expect(paths).toContain('/opt/jobs/.venv/bin/jobs')
+      expect(paths).toContain('/opt/tasks/.venv/bin/tasks')
     })
   })
 

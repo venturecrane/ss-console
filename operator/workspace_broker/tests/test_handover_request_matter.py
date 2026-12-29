@@ -306,7 +306,7 @@ def test_the_ledger_reads_every_class_delivered_on_a_matter_only_when_asked_for_
         ("J4", "memo", "M-1", "failed", "2026-12-04"),
     ]:
         conn.execute(
-            "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, file_to_matter_id,"
+            "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, file_to_matter_id,"
             " document_class, requester, request_ref, envelope_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (jid, at, at, state, matter, "900301", matter, klass, "a@firm.example", f"<{jid}@firm.example>", jid),
         )

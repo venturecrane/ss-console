@@ -410,7 +410,7 @@ def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_jobs_ven
     from workrunner_adapters.seat_matter_record import MatterRecordOps
 
     class Ops(MatterRecordOps):
-        layout = {"JOBS_PYTHON": "/invented/python"}
+        layout = {"TASKS_PYTHON": "/invented/python"}
         argv: list[str] = []
 
         def _root(self, argv: list[str]) -> Any:

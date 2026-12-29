@@ -16,7 +16,7 @@ R2 LAYOUT (written by ss-console CI ``publish-bundle`` and the release tick):
        "base_image_ref": "...", "python": "..."}
 
 * ``fleet/bundles/<name>/<v>.tar.zst`` — the tarball. Its root holds the spec's
-  members (for ``jobs``: ``jobs/`` and ``connectors/smokeball/``).
+  members (for ``jobs``: ``tasks/`` and ``connectors/smokeball/``).
 
 * ``fleet/bundles/<name>/layout-<n>/latest.json`` — the newest published bundle
   of layout ``n``, in the pointer's shape. CI rewrites it on every publish.
@@ -25,7 +25,8 @@ THE LAYOUT RULE (ADR 0103): a seat never runs an image with a bundle of another
 layout. A bundle's venvs carry absolute paths, so a bundle runs only at the
 mount paths it was built for, and the layout number names those paths: layout 1
 is the ``medchron/`` root at ``/opt/medchron`` (every manifest published before
-the key existed), layout 2 the ``jobs/`` root at ``/opt/jobs``. The image's
+the key existed), layout 2 the ``jobs/`` root at ``/opt/jobs``, layout 3 the
+``tasks/`` root at ``/opt/tasks``. The image's
 :class:`BundleSpec` says which layout it mounts; when the seat pointer names a
 bundle of another layout, the installer adopts ``layout-<n>/latest.json`` for
 the image's own layout instead (installer.decide). Without this an image and a
@@ -86,7 +87,7 @@ class BundleSpec:
     mounts: tuple[tuple[str, str], ...]
     required: tuple[str, ...]
     import_check: str
-    layout: int = 2
+    layout: int = 3
 
     @property
     def members(self) -> tuple[str, ...]:
@@ -96,17 +97,17 @@ class BundleSpec:
 JOBS = BundleSpec(
     name="jobs",
     mounts=(
-        ("jobs", seat_layout.JOBS_BUNDLE),
+        ("tasks", seat_layout.TASKS_BUNDLE),
         ("connectors/smokeball", "/opt/connectors/smokeball"),
     ),
     required=(
-        "jobs/.venv/bin/python",
-        "jobs/.venv/bin/jobs",
-        "jobs/anthropic_pricing.json",
+        "tasks/.venv/bin/python",
+        "tasks/.venv/bin/tasks",
+        "tasks/anthropic_pricing.json",
         "connectors/smokeball/.venv/bin/python",
         "connectors/smokeball/.venv/bin/smokeball-mcp",
     ),
-    import_check="jobs/.venv/bin/python",
+    import_check="tasks/.venv/bin/python",
 )
 
 SPECS: dict[str, BundleSpec] = {JOBS.name: JOBS}

@@ -170,7 +170,7 @@ class RealSeat:
 
     def broker(self, verb: str, *args: str) -> Answer:
         socket = f"{SOCKET_ENV}={seat_layout.BROKER_SOCKET}"
-        return _said(self.root(["env", socket, seat_layout.JOBS_PYTHON, "-m", "jobs.handover_seat", verb, *args]))
+        return _said(self.root(["env", socket, seat_layout.TASKS_PYTHON, "-m", "jobs.handover_seat", verb, *args]))
 
     @contextmanager
     def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:

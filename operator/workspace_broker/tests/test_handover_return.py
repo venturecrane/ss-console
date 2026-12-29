@@ -228,12 +228,12 @@ def test_row_g_never_opens_for_the_general_kind_or_any_stop_not_declared_the_wor
 
 #: Each lane's ledger table, built from the ledger's own CREATE_SQL (never a hand-written table).
 LEDGERS = {
-    "drafting_jobs": ("drafting_ledger", "CREATE_SQL", "id"),
-    "medchron_jobs": ("medchron_ledger", "CREATE_SQL", "id"),
-    "demand_jobs": ("demand_ledger", "CREATE_SQL", "id"),
-    "litigation_jobs": ("litigation_ledger", "CREATE_SQL", "id"),
-    "negotiation_jobs": ("negotiation_ledger", "CREATE_JOBS_SQL", "id"),
-    "note_jobs": ("note_ledger", "CREATE_SQL", "id"),
+    "drafting_tasks": ("drafting_ledger", "CREATE_SQL", "id"),
+    "medchron_tasks": ("medchron_ledger", "CREATE_SQL", "id"),
+    "demand_tasks": ("demand_ledger", "CREATE_SQL", "id"),
+    "litigation_tasks": ("litigation_ledger", "CREATE_SQL", "id"),
+    "negotiation_tasks": ("negotiation_ledger", "CREATE_JOBS_SQL", "id"),
+    "note_tasks": ("note_ledger", "CREATE_SQL", "id"),
 }
 
 
@@ -266,8 +266,8 @@ def _work_kind_task(path: str, table: str, job: str, ref: str, delivery: str | N
 
 @pytest.mark.parametrize(
     ("table", "matter"),
-    [("drafting_jobs", "M-ID-2"), ("medchron_jobs", "M-ID-2"), ("demand_jobs", "M-ID-2"),
-     ("litigation_jobs", "")],
+    [("drafting_tasks", "M-ID-2"), ("medchron_tasks", "M-ID-2"), ("demand_tasks", "M-ID-2"),
+     ("litigation_tasks", "")],
 )  # fmt: skip
 def test_row_g_finds_the_request_and_matter_by_the_tasks_own_id_in_any_work_kind(db, switched, table, matter) -> None:
     """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it,
@@ -282,7 +282,7 @@ def test_row_g_finds_the_request_and_matter_by_the_tasks_own_id_in_any_work_kind
     assert handover_return.read_row(path, row["id"])["matter_id"] == matter
 
 
-@pytest.mark.parametrize("table", ["negotiation_jobs", "note_jobs"])
+@pytest.mark.parametrize("table", ["negotiation_tasks", "note_tasks"])
 def test_a_negotiation_watch_or_a_note_is_never_handed_over(db, switched, table) -> None:
     """A negotiation watch enters offers and emails the firm per offer; a note sends SMD's own words. Neither keeps
     a record that nothing was sent, so both fail closed: SMD's."""
@@ -298,7 +298,7 @@ def test_row_g_never_opens_for_a_task_that_already_filed(db, switched) -> None:
     path, append, _ = db
     switched("job_stopped")
     task = "01JCCCCCCCCCCCCCCCCCCCCCCC"
-    _work_kind_task(path, "drafting_jobs", task, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
+    _work_kind_task(path, "drafting_tasks", task, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
     assert handover_return.open_stop(path, append, job_id=task, kind="memo", stop_code="rule_unmet") is False
     assert smd_owed.open_items(path)["owed"] == []
 

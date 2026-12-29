@@ -198,7 +198,7 @@ class DemandVerbs:
             return {"ok": True, "job": row if full else DemandLedger.project(row)}
         conn = self._db._connect()
         try:
-            rows = [dict(r) for r in conn.execute("SELECT * FROM demand_jobs ORDER BY created_at DESC LIMIT 20")]
+            rows = [dict(r) for r in conn.execute("SELECT * FROM demand_tasks ORDER BY created_at DESC LIMIT 20")]
         finally:
             conn.close()
         return {"ok": True, "jobs": [DemandLedger.project(r) for r in rows]}

@@ -46,7 +46,7 @@ def _seat(tmp_path, monkeypatch):
         "metadata TEXT)"
     )
     conn.execute(
-        "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, request_ref TEXT NOT NULL, state TEXT, "
+        "CREATE TABLE note_tasks (id TEXT PRIMARY KEY, request_ref TEXT NOT NULL, state TEXT, "
         "reply_sent_at TEXT, recorded_by TEXT NOT NULL)"
     )
     conn.commit()
@@ -71,7 +71,7 @@ def _sql(tmp_path, sql: str, args: tuple) -> None:
 
 
 _NOTE_SQL = (
-    "INSERT INTO note_jobs (id, request_ref, state, reply_sent_at, recorded_by) VALUES (?,?,?,?,?)"
+    "INSERT INTO note_tasks (id, request_ref, state, reply_sent_at, recorded_by) VALUES (?,?,?,?,?)"
 )
 
 

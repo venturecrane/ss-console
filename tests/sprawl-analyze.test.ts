@@ -33,17 +33,17 @@ const files = (n: number, dir: string, ext: string, text: string) =>
 
 describe('literalCensus', () => {
   it('counts a seat path restated across five non-test files', () => {
-    const rows = literalCensus(files(5, 'operator/a', 'py', 'P = "/run/smd-jobs/queue"'))
+    const rows = literalCensus(files(5, 'operator/a', 'py', 'P = "/run/smd-tasks/queue"'))
     expect(rows).toEqual([
-      expect.objectContaining({ literal: '/run/smd-jobs/queue', kind: 'path', files: 5 }),
+      expect.objectContaining({ literal: '/run/smd-tasks/queue', kind: 'path', files: 5 }),
     ])
   })
 
   it('does not count it in four files, or when the fifth is a test', () => {
-    expect(literalCensus(files(4, 'operator/a', 'py', 'P = "/run/smd-jobs"'))).toEqual([])
+    expect(literalCensus(files(4, 'operator/a', 'py', 'P = "/run/smd-tasks"'))).toEqual([])
     const withTest = [
-      ...files(4, 'operator/a', 'py', '"/run/smd-jobs"'),
-      { path: 'operator/tests/test_x.py', text: '"/run/smd-jobs"' },
+      ...files(4, 'operator/a', 'py', '"/run/smd-tasks"'),
+      { path: 'operator/tests/test_x.py', text: '"/run/smd-tasks"' },
     ]
     expect(literalCensus(withTest)).toEqual([])
   })
@@ -57,7 +57,7 @@ describe('literalCensus', () => {
   })
 
   it('never counts prose under docs', () => {
-    expect(literalCensus(files(9, 'docs/a', 'md', 'see /opt/data/jobs'))).toEqual([])
+    expect(literalCensus(files(9, 'docs/a', 'md', 'see /opt/data/tasks'))).toEqual([])
   })
 
   it('does not count a seat_layout constant that shares an env name, but does count the name', () => {
@@ -94,7 +94,7 @@ describe('envNames', () => {
   })
 
   it('does not count a read of the generated seat layout as an env var', () => {
-    const sh = 'test -d ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/queue; echo "${SMD_LAYOUT_DATA}"'
+    const sh = 'test -d ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/queue; echo "${SMD_LAYOUT_DATA}"'
     expect([...envNames([{ path: 'c.sh', text: sh }])]).toEqual(['SEAT_ROOT'])
   })
 })
@@ -518,9 +518,9 @@ describe('textPinCensus and textPinRatchet', () => {
 
 describe('comment lines', () => {
   it('a path named only in comments is not counted; the same path in code is', () => {
-    const comment = files(6, 'operator/a', 'py', '# reads /run/smd-jobs/queue\nx = 1\n')
+    const comment = files(6, 'operator/a', 'py', '# reads /run/smd-tasks/queue\nx = 1\n')
     expect(literalCensus(comment)).toEqual([])
-    const code = files(6, 'operator/a', 'py', 'Q = "/run/smd-jobs/queue"  # the queue\n')
-    expect(literalCensus(code).map((r) => r.literal)).toEqual(['/run/smd-jobs/queue'])
+    const code = files(6, 'operator/a', 'py', 'Q = "/run/smd-tasks/queue"  # the queue\n')
+    expect(literalCensus(code).map((r) => r.literal)).toEqual(['/run/smd-tasks/queue'])
   })
 })

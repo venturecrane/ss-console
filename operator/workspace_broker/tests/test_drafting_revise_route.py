@@ -387,7 +387,7 @@ def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:
     LedgerWriter(db)
     conn = sqlite3.connect(db)
     conn.execute(
-        "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+        "CREATE TABLE drafting_tasks (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
         "state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, "
         "document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, "
         "cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, "
@@ -397,7 +397,7 @@ def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:
     conn.close()
     DraftingLedger(db, tmp_path / "q")
     conn = sqlite3.connect(db)
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_tasks)")}
     conn.close()
     assert "revise_of" in cols
     assert ADMIN and MATTER  # the shared fixtures this file builds on

@@ -40,7 +40,7 @@ from ..filing import full_name
 
 STATE_ENV = "JOBS_LITIGATION_STATE_DIR"
 DATA_ENV = "JOBS_DATA_DIR"
-DEFAULT_DATA_DIR = seat_layout.JOBS_DATA
+DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
 EMAIL_EXTS = (".msg", ".eml")
 #: Per-matter fetch caps (``fetch_caps`` in the firm config overrides any).
 FETCH_CAPS = {"court": 120, "server": 15, "discovery": 30, "email": 25, "settlement": 10, "total": 180}

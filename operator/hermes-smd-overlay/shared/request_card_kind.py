@@ -49,13 +49,13 @@ KIND_SQL = {
     "drafting": (
         "SELECT request_ref, state, reason, matter_number, updated_at, attempt,"
         " CASE WHEN revise_of IS NOT NULL THEN 'revise_' || document_class ELSE document_class END"
-        " AS job_class, id FROM drafting_jobs"
+        " AS job_class, id FROM drafting_tasks"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
     "litigation": (
         "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt,"
         " report AS job_class, id"
-        " FROM litigation_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
+        " FROM litigation_tasks WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
 }
 

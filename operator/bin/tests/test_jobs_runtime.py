@@ -54,7 +54,7 @@ fi
 case "$*" in
   *--no-deps*) venv=$(dirname "$(dirname "$4")")
     case "$venv" in
-      */jobs/.venv) : > "$venv/bin/jobs"; chmod_real +x "$venv/bin/jobs" ;;
+      */tasks/.venv) : > "$venv/bin/tasks"; chmod_real +x "$venv/bin/tasks" ;;
       *) name=$(basename "$(dirname "$venv")"); : > "$venv/bin/${name}-mcp" ;;
     esac ;;
 esac
@@ -135,14 +135,14 @@ def test_connectors_runs_exactly_the_replaced_connector_loop(box: dict[str, Path
 def test_tasks_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> None:
     res = _run(box, "jobs")
     assert res.returncode == 0, res.stderr + res.stdout
-    py = "/opt/jobs/.venv/bin/python"
+    py = "/opt/tasks/.venv/bin/python"
     assert _log(box) == [
-        "uv venv /opt/jobs/.venv",
+        "uv venv /opt/tasks/.venv",
         f"uv pip install --python {py} --no-cache --no-config --require-hashes -r /app/requirements/jobs.txt",
         f"uv pip install --python {py} --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball /app/runners/tasks /app/runners/jobs",
         f"python -c {IMPORT_LIST}",
-        "chown -R root:root /opt/jobs",
-        "chmod -R a+rX /opt/jobs",
+        "chown -R root:root /opt/tasks",
+        "chmod -R a+rX /opt/tasks",
     ]
 
 
@@ -167,7 +167,7 @@ def test_the_pricing_table_is_copied_beside_the_venv_when_asked(box: dict[str, P
     pricing = box["tmp"] / "anthropic_pricing.json"
     pricing.write_text('{"x": 1}')
     assert _run(box, "jobs", extra={"PRICING_JSON": str(pricing)}).returncode == 0
-    assert (box["opt"] / "jobs/anthropic_pricing.json").read_text() == '{"x": 1}'
+    assert (box["opt"] / "tasks/anthropic_pricing.json").read_text() == '{"x": 1}'
 
 
 def test_the_build_fails_without_its_assertions_met(box: dict[str, Path]) -> None:
@@ -205,7 +205,7 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
     at = {ln: i for i, ln in enumerate(lines)}
     copy_script = at["COPY operator/templates/jobs-runtime.sh /app/jobs-runtime.sh"]
     run_conn = at["RUN sh /app/jobs-runtime.sh image-connectors"]
-    mounts = at["RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball && ln -s jobs /opt/tasks"]
+    mounts = at["RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball && ln -s tasks /opt/jobs"]
     assert at["COPY operator/requirements/ /app/requirements/"] < run_conn
     assert at["COPY operator/connectors/ /app/connectors/"] < copy_script < run_conn < mounts
     assert at["COPY operator/runners/ /app/runners/"] < mounts
@@ -215,6 +215,6 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
         i for ln, i in at.items() if "gen-image-capabilities.py /app/image-capabilities.json" in ln
     )
     code = "\n".join(lines)
-    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "tasks.records.emails", "command -v antiword"):
+    for gone in ("uv venv /opt/tasks", "/opt/connectors/${name}", "tasks.records.emails", "command -v antiword"):
         assert gone not in code, f"the Dockerfile builds the job runtime itself again ({gone}); use jobs-runtime.sh"
     assert os.access(SCRIPT, os.R_OK)

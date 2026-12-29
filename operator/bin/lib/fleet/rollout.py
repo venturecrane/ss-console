@@ -231,8 +231,12 @@ class ImageRollout:
         return ""
 
     def _names_refusal(self, seat: str, image: str, al: Alignment | None) -> str:
-        """Why ``image``, with the bundle the seat will mount, cannot read the seat's customer.yaml ("" when it can)."""
-        return self.names.image_refusal(seat, image, al.target if al else None) if self.names else ""
+        """Why ``image``, with the bundle the seat will mount, cannot read the seat's customer.yaml, or its stored
+        names ("" when it can)."""
+        if self.names is None:
+            return ""
+        why = self.names.stored_refusal(self.fly.machine_image(ids.app_name(seat)), image)
+        return why or self.names.image_refusal(seat, image, al.target if al else None)
 
     def _names_retry_refusal(self, seat: str, image: str, al: Alignment | None) -> str:
         """:meth:`_names_refusal` once the bundle pointer has moved: a failed read is words, so it is put back."""
@@ -241,10 +245,16 @@ class ImageRollout:
         except ToolingError as exc:
             return str(exc)
 
-    def _names_rollback_refusal(self, seat: str, from_image: str, al: Alignment | None) -> str:
-        """The same for the from-image and the bundle it ran."""
+    def _names_rollback_refusal(self, seat: str, release: dict[str, Any], from_image: str, al: Alignment | None) -> str:
+        """The same for the from-image and the bundle it ran, once ``release`` has booted."""
         if self.names is None:
             return ""
+        try:
+            why = self.names.stored_refusal(release["image_ref"], from_image)
+        except ToolingError as exc:
+            why = f"it could not be told whether the from-image settles the seat's stored names ({exc})"
+        if why:
+            return why
         moved = al is not None and al.target is not None
         return self.names.rollback_refusal(seat, from_image, moved, al.previous if al else None)
 
@@ -256,7 +266,9 @@ class ImageRollout:
         """
 
         def refused() -> str:
-            why = self._rollback_refusal(plan.release, from_image) or self._names_rollback_refusal(seat, from_image, al)
+            why = self._rollback_refusal(plan.release, from_image) or self._names_rollback_refusal(
+                seat, plan.release, from_image, al
+            )
             return f"NOT rolled back: {why}" if why else ""
 
         held = refused()
@@ -672,7 +684,7 @@ class ImageRollout:
         since = ids.utc_now()
         back, said = self._deploy_saying(
             seat, from_image, from_toml, self._gate_wait(plan),
-            lambda: self._names_rollback_refusal(seat, from_image, al), rollback=True,
+            lambda: self._names_rollback_refusal(seat, plan.release, from_image, al), rollback=True,
         )  # fmt: skip
         if back == "refused":
             return left(f"NOT rolled back: {said}; {self._repoint(seat, al)}")

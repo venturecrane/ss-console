@@ -55,12 +55,12 @@ LAYOUT = Path(f"{ROOT}/app/seat-layout.generated.json")
 # alone, so it cannot import a tree's generated module. The generation test pins
 # these to the yaml.
 HERMES_PYTHON3 = "/opt/hermes/.venv/bin/python3"
-JOBS_PYTHON = "/opt/jobs/.venv/bin/python"
+TASKS_PYTHON = "/opt/tasks/.venv/bin/python"
 BROKER_PYTHON = "/opt/workspace-broker/.venv/bin/python"
 BROKER_ROOT = "/opt/workspace-broker"
 TREES = (
     ("overlay", HERMES_PYTHON3, "shared.seat_layout", ""),
-    ("jobs", JOBS_PYTHON, "tasks.seat_layout", ""),
+    ("jobs", TASKS_PYTHON, "tasks.seat_layout", ""),
     ("broker", BROKER_PYTHON, "workspace_broker.seat_layout", BROKER_ROOT),
 )
 IMPORT = (

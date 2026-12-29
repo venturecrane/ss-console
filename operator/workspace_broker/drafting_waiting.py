@@ -89,7 +89,7 @@ def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]
             "SELECT id FROM drafting_waiting WHERE request_ref=? AND document_class=?",
             (envelope["request_ref"], envelope["document_class"]),
         ).fetchone()
-        task = conn.execute("SELECT state FROM drafting_jobs WHERE id=?", (after_job_id,)).fetchone()
+        task = conn.execute("SELECT state FROM drafting_tasks WHERE id=?", (after_job_id,)).fetchone()
         conn.commit()
         return str(row["id"]), (str(task["state"]) if task and task["state"] in ENDED else "")
     finally:
@@ -248,7 +248,7 @@ def keep(verbs: Any, envelope: dict[str, Any], after_job_id: str) -> str:
 
 _STRANDED_SQL = (
     "SELECT w.id, w.created_at, w.request_ref, w.document_class, w.envelope_json, w.after_job_id, j.state "
-    "FROM drafting_waiting w LEFT JOIN drafting_jobs j ON j.id = w.after_job_id WHERE w.owed = 0 "
+    "FROM drafting_waiting w LEFT JOIN drafting_tasks j ON j.id = w.after_job_id WHERE w.owed = 0 "
     "AND (j.state IS NULL OR j.state IN ('delivered', 'failed', 'held') OR w.created_at < ?) "
     "ORDER BY w.created_at"
 )
@@ -258,7 +258,7 @@ def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict
     """Waiting changes nothing will run, as open owed items (``KIND``): not
     owed, and their job ended, is gone, or they have waited past ``STALE``."""
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if not {"drafting_waiting", "drafting_jobs"} <= tables:
+    if not {"drafting_waiting", "drafting_tasks"} <= tables:
         return []
     cutoff = ((now or datetime.now(timezone.utc)) - STALE).strftime("%Y-%m-%dT%H:%M:%S")
     out = []
@@ -287,7 +287,7 @@ def queued_facts(db: Any, job_id: str) -> dict[str, str]:
     queued = db.read(job_id) or {}
     conn = db._connect()
     try:
-        row = conn.execute("SELECT revise_of FROM drafting_jobs WHERE id = ?", (job_id,)).fetchone()
+        row = conn.execute("SELECT revise_of FROM drafting_tasks WHERE id = ?", (job_id,)).fetchone()
     finally:
         conn.close()
     return {

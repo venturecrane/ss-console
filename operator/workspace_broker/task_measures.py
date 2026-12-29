@@ -104,10 +104,10 @@ def ensure(conn: sqlite3.Connection, table: str) -> None:
 
 
 def key_column(conn: sqlite3.Connection, table: str) -> str:
-    """The column a lane's jobs table keys its rows by: ``id`` on most lanes, ``job_id`` on records
+    """The column a lane's jobs table keys its rows by: ``id`` on most lanes, ``task_id`` on records
     (history: no records job is written since 2026-12-25)."""
     have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
-    return "id" if "id" in have else "job_id"
+    return "id" if "id" in have else "task_id"
 
 
 def _whole(name: str, value: Any) -> int:
@@ -129,7 +129,7 @@ def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[st
           limits: Mapping[str, int] | None) -> bool:  # fmt: skip
     """Merge the figures into the job's row (a later figure replaces an earlier one of the same name).
     False when the lane has no such job."""
-    table = f"{lane}_jobs"
+    table = f"{lane}_tasks"
     ensure(conn, table)
     key = key_column(conn, table)
     read = f"SELECT measures_json, limits_json FROM {table} WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
@@ -200,7 +200,7 @@ def over(job: Mapping[str, Any]) -> dict[str, int]:
 
 
 def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str, Any]]:
-    table = f"{lane}_jobs"
+    table = f"{lane}_tasks"
     cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
     if not cols or not set(COLUMNS) <= cols:
         return []

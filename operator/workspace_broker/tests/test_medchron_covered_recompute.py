@@ -84,7 +84,7 @@ def _call(v, job_id: str, covered=FIXED, *, dry_run: bool = False, uid=ROOT) -> 
 
 def _row(v, job_id: str) -> dict:
     conn = sqlite3.connect(v.db_path)
-    raw = conn.execute("SELECT covered_json FROM medchron_jobs WHERE id=?", (job_id,)).fetchone()[0]
+    raw = conn.execute("SELECT covered_json FROM medchron_tasks WHERE id=?", (job_id,)).fetchone()[0]
     n = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action_type='MEDCHRON_COVERAGE_RECOMPUTED'").fetchone()[0]
     conn.close()
     return {"covered": json.loads(raw) if raw else None, "audits": n}

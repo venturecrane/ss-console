@@ -116,7 +116,7 @@ def test_three_asks_in_any_order_are_one_row_and_one_reply_each_on_its_matter(on
     (kept,) = _rows(db, "handover_deliveries")
     assert out["delivered"] is True and _told(db) == []
     assert json.loads(kept["attach_json"])["words"] == f"Here it is.\n\n{WORKBOOK}"
-    assert _rows(db, "litigation_jobs")[0]["state"] == "delivered"
+    assert _rows(db, "litigation_tasks")[0]["state"] == "delivered"
 
 
 @pytest.mark.parametrize("order", list(itertools.permutations(ASK)))
@@ -142,7 +142,7 @@ def test_what_was_not_made_is_told_to_smd_once_and_said_in_the_reply(on, mailed,
     (item,) = _told(db)
     assert item["closed_at"] is None and (line in item["detail"]) is (made != "list")
     assert "the memo or the papers, whose pages could not be read" in item["detail"]
-    assert _rows(db, "litigation_jobs")[0]["state"] == ("delivered" if made == "list" else "failed")
+    assert _rows(db, "litigation_tasks")[0]["state"] == ("delivered" if made == "list" else "failed")
     assert _deliver(db, row, [_file(by["drafting"])])["code"] == "already_delivered" and len(_told(db)) == 1
 
 
@@ -277,7 +277,7 @@ def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option,
     files, papers = ([_file(None)], None) if rest else ([], [_paper(one)])
     _deliver(db, row, files, attach=papers, left="the first list")
     assert _told(db) == []
-    assert {j["state"] for j in _rows(db, "litigation_jobs")} == {"delivered" if rest else "failed"}
+    assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"delivered" if rest else "failed"}
     if rest:
         assert _reply(db, row["id"]).split("\n\n")[0] == "Here it is." and "Not made" not in _reply(db, row["id"])
     else:
@@ -317,7 +317,7 @@ def test_a_chronologys_pages_are_charged_to_its_own_matter_whatever_was_asked_fi
     with pytest.raises(Refused):
         _deliver(db, row, files)  # no record of its pages
     _deliver(db, row, files, CHRON)
-    (task,) = _rows(db, "medchron_jobs")
+    (task,) = _rows(db, "medchron_tasks")
     assert (task["matter_id"], task["matter_number"]) == (ORTEGA, NUMBER[ORTEGA])
     assert MedchronLedger(db).debits(ALL_TIME)["pages"] == 5
 
@@ -419,7 +419,7 @@ def test_a_row_written_before_tasks_ends_as_it_always_did(on) -> None:
         _record(broker, t["id"], stage="built", matters_total=12)
     assert handover_settle.stage(db, row["id"])["staged"] is True
     _deliver(db, row, [_file(row["tasks"][0]["id"]), _file("another", 2)])
-    assert {j["state"] for j in _rows(db, "litigation_jobs")} == {"delivered"} and _told(db) == []
+    assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"delivered"} and _told(db) == []
     assert "Not made" not in _reply(db, row["id"])
 
 
@@ -539,7 +539,7 @@ def test_two_lists_are_two_tasks_and_only_the_one_filed_is_counted(on) -> None:
         _record(broker, t, stage="built", matters_total=12)
     _deliver(db, row, [_file(one)])
     assert _reply(db, row["id"]) == f"Here it is.\n\n{WORKBOOK}\n\nNot made: the deadlines report."
-    assert [(j["id"], j["state"]) for j in _rows(db, "litigation_jobs")] == [(one, "delivered"), (two, "failed")]
+    assert [(j["id"], j["state"]) for j in _rows(db, "litigation_tasks")] == [(one, "delivered"), (two, "failed")]
 
 
 def test_a_list_first_then_a_draft_is_the_row_a_draft_first_then_a_list_is(on) -> None:

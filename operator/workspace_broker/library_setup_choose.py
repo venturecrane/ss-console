@@ -105,7 +105,7 @@ def _lists_in_thread(verbs: Any, db: SetupLedger, choice_ref: str) -> list[dict[
     try:
         conversation = thread_of(choice_ref)
         lists = _rows(
-            db, "SELECT * FROM library_setup_jobs WHERE mode='list' AND state='delivered' ORDER BY created_at, id", ()
+            db, "SELECT * FROM library_setup_tasks WHERE mode='list' AND state='delivered' ORDER BY created_at, id", ()
         )
         found = [r for r in lists if conversation and thread_of(str(r["request_ref"])) == conversation]
     except Exception:  # noqa: BLE001 - a thread the mailbox cannot read is "could not tell", never "no list"
@@ -126,7 +126,7 @@ def _kind_entry(row: dict[str, Any], kind: str) -> dict[str, Any] | None:
 def _replaced(db: SetupLedger, row: dict[str, Any]) -> bool:
     """Whether a later request asked for the same list."""
     sql = (
-        "SELECT id FROM library_setup_jobs WHERE mode='list' AND document_class=? "
+        "SELECT id FROM library_setup_tasks WHERE mode='list' AND document_class=? "
         "AND COALESCE(lower(attorney_named),'')=? AND created_at > ? AND id != ?"
     )
     attorney = str(row.get("attorney_named") or "").lower()
@@ -135,7 +135,7 @@ def _replaced(db: SetupLedger, row: dict[str, Any]) -> bool:
 
 def _chosen(db: SetupLedger, row: dict[str, Any], kind: str) -> int | None:
     """The number already chosen for ``kind`` from this list, unless its document could not be used."""
-    sql = "SELECT * FROM library_setup_jobs WHERE parent_id=? AND document_class=? AND state != 'failed'"
+    sql = "SELECT * FROM library_setup_tasks WHERE parent_id=? AND document_class=? AND state != 'failed'"
     found = [r for r in _rows(db, sql, (row["id"], kind)) if _report(r).get("setup_outcome") not in NOT_MADE]
     return int(json.loads(found[0]["choice_json"])["n"]) if found else None
 
@@ -149,7 +149,7 @@ def _insert_accept(
     conn = db._connect()
     try:
         conn.execute(
-            "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number, "
+            "INSERT INTO library_setup_tasks (id, created_at, updated_at, state, document_class, matter_number, "
             "requester, request_ref, envelope_digest, live, attorney_named, mode, parent_id, choice_json, "
             "attorney_name, attorney_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (task_id, now, now, "submitted", kind, parent["matter_number"], env["requested_by"],
@@ -415,7 +415,7 @@ def accept_submit(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[
 def _set_run(db: SetupLedger, job_id: str, run_id: str) -> None:
     conn = db._connect()
     try:
-        conn.execute("UPDATE library_setup_jobs SET run_id=? WHERE id=?", (run_id, job_id))
+        conn.execute("UPDATE library_setup_tasks SET run_id=? WHERE id=?", (run_id, job_id))
         conn.commit()
     finally:
         conn.close()

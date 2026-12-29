@@ -1,7 +1,7 @@
 """A replayed job's envelope rebuilt from the seat's own record, when the seat no longer keeps it (readiness_replay).
 
 The seat wipes a job's queue file and its job dir's copy once the job is delivered. What lasts is its lane's
-ledger row in the seat's audit db (the broker's ``<lane>_jobs``). A replay of such a job answers the lane's own
+ledger row in the seat's audit db (the broker's ``<lane>_tasks``). A replay of such a job answers the lane's own
 envelope read with the envelope rebuilt in the broker's own queue shape, from:
 
 * the job's ledger row (seat_kept ``ledger_row``, ``drafting_record``: read only), for the matter, the

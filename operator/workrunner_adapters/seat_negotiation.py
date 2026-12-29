@@ -67,7 +67,7 @@ NEGOTIATION = Lane(
     verbs=TAKE_VERBS,
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="NEGOTIATION_QUEUE",
-    job_dir="{JOBS_RUN}/negotiation-jobs/{job}/envelope.json",
+    job_dir="{TASKS_RUN}/negotiation-jobs/{job}/envelope.json",
 )
 #: What the seat writer says on a refusal when the record is already the job's.
 ALREADY = ("already entered", "already recorded")
@@ -109,7 +109,7 @@ def plan_argv(
     budget = ["env", f"{BUDGET_ENV}={int(budget_s)}"] if budget_s else []
     return [
         *budget,
-        layout["JOBS_PYTHON"],
+        layout["TASKS_PYTHON"],
         "-m",
         "jobs.negotiation.plan_by_workspace",
         *which,
@@ -129,7 +129,7 @@ def plan_budget_s(wait_s: float) -> int:
 def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None, plan: str | None = None) -> list[str]:
     """The writer's dry run; or its confirm, which names both digests the dry run printed (the record's and
     its plan's: workspace_write.py)."""
-    argv = [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.enter_by_workspace", job, path, "--by", "workrunner"]
+    argv = [layout["TASKS_PYTHON"], "-m", "jobs.negotiation.enter_by_workspace", job, path, "--by", "workrunner"]
     return argv + (["--confirm", confirm, "--plan", str(plan)] if confirm else ["--dry-run"])
 
 
@@ -167,7 +167,7 @@ class NegotiationOps(TakeOps):
     def op_negotiation_state(self, job: str) -> dict[str, Any]:
         """The row's state, or ``no_such_row``; no answer from the seat is asked again (seat_calls ``READS``)."""
         env = ["env", self.broker_env()]  # type: ignore[attr-defined]
-        done = self._root([*env, self.layout["JOBS_PYTHON"], "-c", STATE_SCRIPT, job])  # type: ignore[attr-defined]
+        done = self._root([*env, self.layout["TASKS_PYTHON"], "-c", STATE_SCRIPT, job])  # type: ignore[attr-defined]
         got = self._payload(done.stdout)  # type: ignore[attr-defined]
         if not got.get("ok"):
             raise SeatUnreachable("no state from the seat")
