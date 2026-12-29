@@ -88,6 +88,6 @@ Rules:
   against the request, rules.txt or the Library paper, that is WRONG. If a note
   disagrees with any of those, say so in one line beginning NOTE DISAGREES,
   above the VERDICT line.
-- One round. When the work comes back, check only that each WRONG was fixed,
-  and what code lists. Do not look for new things.
+- When the work comes back, check only that each WRONG was fixed, and what code
+  lists. Do not look for new things.
 - If nothing is wrong, say so in one line.
