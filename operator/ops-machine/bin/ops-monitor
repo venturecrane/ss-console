@@ -16,9 +16,6 @@
 # someone to run it by hand. Under the lock bin/ops-workrunner-run refreshes it under, never waited for, and never
 # while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
 # logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
-# The word to a person whose request is stuck (workrunner_adapters/stuck_word.py), where monitor.stuck_word is true: on
-# every tick, a request waiting or not, on its own so the tick never waits on it or fails by it. Started only while an
-# ending with SMD is newer than its two hours and not settled, or it would keep the idle stop from ever stopping here.
 # Test seams: OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_CHECKOUT_LIB, OPS_JOBS_VENV_TOOL, OPS_PS,
 # OPS_WORKRUNNER_REFRESH_SECONDS.
 set -uo pipefail
@@ -101,14 +98,6 @@ except subprocess.TimeoutExpired:
   fi
   exec 8>&-
 }
-stuck() {  # a request that ended with SMD in the last two hours, and the person not yet told: that file decides the rest
-  local out row
-  while read -r out; do
-    row="${out##*-}"
-    [ -e "$ST/eight/${row%.md}/stuck-word" ] || return 0
-  done < <(find "$HOME/outbox" -name 'task-monitor-*.md' -mmin -120 -exec grep -l ' person:' {} + 2>/dev/null)
-  return 1
-}
 requests_running || { refresh; pins_current; }
 if [ "$(conf eight)" != standalone ]; then
   echo "$(now) this checkout's workspaces.json does not say monitor.eight is standalone for ${OPS_SEAT_APP:-no seat}: no request is worked on" >> "$HOME/logs/monitor.log"
@@ -118,9 +107,6 @@ if [ "$(conf eight)" != standalone ]; then
   exit 1
 fi
 rm -f "$ST/switched-off"
-if [ "$(conf stuck_word)" = true ] && stuck; then
-  py workrunner_adapters.stuck_word >> "$HOME/logs/monitor.log" 2>&1 9>&- &
-fi
 
 for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
   [ -e "$t" ] || continue
