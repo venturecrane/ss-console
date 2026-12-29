@@ -330,6 +330,18 @@ def test_a_call_that_found_no_answer_says_why_in_the_runs_log(tmp_path: Path, wh
     assert len(said[0]) < 400
 
 
+def test_the_apis_own_reason_reaches_the_runs_log(tmp_path: Path) -> None:
+    def refuse(**_params: Any) -> Any:
+        raise WA.api_error("HTTP 400 invalid_request_error: a side is over the limit")
+
+    api, said = Api(), []
+    api.messages.create = refuse
+    port = _port(tmp_path, api)
+    port.log = said.append
+    port.call(IDEM, _request())
+    assert "HTTP 400 invalid_request_error: a side is over the limit" in said[0]
+
+
 class Wrapper:
     """``sudo -n workrunner-agent`` as the client runs it: what it answers each argv."""
 

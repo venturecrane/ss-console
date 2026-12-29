@@ -634,6 +634,16 @@ def _carries_tools(body: object) -> bool:
     return False
 
 
+def _why(exc: urllib.error.HTTPError, key: str) -> str:
+    """The API's own type and message for a refusal, on one line; nothing where it gave none, or it holds the key."""
+    try:
+        error = json.loads(exc.read(65536).decode("utf-8"))["error"]
+        said = " ".join(f" {error['type']}: {error['message']}".split())[:400]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+    return "" if key in said else f" {said}"
+
+
 def api(argv: list[str], key: str, body: bytes) -> int:
     """One op: its answer printed, 0; else its failure's first line and ``API_HTTP_EXIT`` or ``API_NET_EXIT``."""
     op, ident = argv[0], argv[1] if len(argv) > 1 else ""
@@ -662,7 +672,7 @@ def api(argv: list[str], key: str, body: bytes) -> int:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=API_TIMEOUT_S) as response:
             said = response.read()
     except urllib.error.HTTPError as exc:
-        print(f"HTTP {exc.code}")
+        print(f"HTTP {exc.code}{_why(exc, key)}")
         return API_HTTP_EXIT
     except OSError as exc:
         print(f"NET {type(exc).__name__}")

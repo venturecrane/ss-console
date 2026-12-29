@@ -117,6 +117,23 @@ def test_a_failure_says_only_its_status_and_an_answer_holding_the_key_is_never_p
     assert rc == 4 and KEY not in out
 
 
+@pytest.mark.parametrize(
+    ("said", "line"),
+    [
+        (b'{"error": {"type": "invalid_request_error", "message": "a side is\\nover the limit"}}',
+         "HTTP 400 invalid_request_error: a side is over the limit"),
+        (b"<html>a gateway</html>", "HTTP 400"), (b'{"error": "a word"}', "HTTP 400"), (b"[]", "HTTP 400"),
+        (b'{"error": {"type": "t", "message": "it held %s"}}' % KEY.encode(), "HTTP 400"),
+    ],
+)  # fmt: skip
+def test_a_refusal_carries_the_apis_own_reason_on_one_line_and_never_the_key(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any, said: bytes, line: str
+) -> None:
+    wall["opener"].fail = urllib.error.HTTPError("u", 400, "bad", None, io.BytesIO(said))  # type: ignore[arg-type]
+    rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", "messages")
+    assert (rc, out.strip()) == (wall["agent"].API_HTTP_EXIT, line)
+
+
 def test_a_machine_with_no_client_key_makes_no_direct_call(wall: dict[str, Any], monkeypatch: Any, capsys: Any) -> None:
     (wall["home"] / ".ops-secrets").write_text("export OPS_SEAT_APP=seat-x\n")
     rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", "messages")

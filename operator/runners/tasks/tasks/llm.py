@@ -604,6 +604,9 @@ class Doorway:
                         custom_id=cid,
                         error=rtype,
                     )
+                    why = getattr(getattr(res.result, "error", None), "error", None)  # the API's own words, once
+                    said = f": {why.type}: {str(why.message)[:300]}" if why is not None else ""
+                    self.log(f"  batch: {cid} {rtype}{said}")
                     need[cid] = rtype
         for it in todo:
             if it.custom_id in seen or it.custom_id in need:
