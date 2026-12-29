@@ -45,15 +45,15 @@ DEFAULT_AUDIT_DB = seat_layout.AUDIT_VOLUME_DB
 #: job has no request thread of the kind a hand reply answers. None of the three
 #: is looked for here; ``--job`` still names them.
 _TABLES = {
-    "demand_job": "demand_jobs",
-    "drafting_job": "drafting_jobs",
-    "litigation_job": "litigation_jobs",
+    "demand_job": "demand_tasks",
+    "drafting_job": "drafting_tasks",
+    "litigation_job": "litigation_tasks",
 }
 _ID_TABLES = {
     **_TABLES,
-    "medchron_job": "medchron_jobs",
-    "negotiation_job": "negotiation_jobs",
-    "note_job": "note_jobs",
+    "medchron_job": "medchron_tasks",
+    "negotiation_job": "negotiation_tasks",
+    "note_job": "note_tasks",
 }
 #: Literal queries, one per ledger (no SQL is composed from input): a job that
 #: ended (delivered or held, the broker's REPLYABLE_DEMAND_STATES) with no reply

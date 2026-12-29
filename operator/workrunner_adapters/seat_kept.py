@@ -423,7 +423,7 @@ class KeptOps:
         q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "ref": ref,
              "submitted": _names(AUDIT_TYPE["submitted"]), "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
              "states": {state: _names(name) for state, name in AUDIT_TYPE.items()},
-             "lane_dir": layout["JOBS_RUN"], "lane_names": [work_kind_takers.AUTHORED_NAME, work_kind_takers.RUNTIME_NAME]}  # fmt: skip
+             "lane_dir": layout["TASKS_RUN"], "lane_names": [work_kind_takers.AUTHORED_NAME, work_kind_takers.RUNTIME_NAME]}  # fmt: skip
         return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
 
     def op_request_jobs(self, hashes: list[str], specs: list[list[str]]) -> dict[str, Any]:

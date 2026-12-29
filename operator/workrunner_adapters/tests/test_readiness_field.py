@@ -110,7 +110,7 @@ def test_a_real_envelope_read_is_the_queues_alone_and_the_job_dir_copy_is_a_dry_
     from workrunner_adapters.seat_calls import RealSeat
 
     seat = RealSeat.__new__(RealSeat)
-    seat.layout = {"DRAFTING_QUEUE": "/q", "JOBS_RUN": "/run"}
+    seat.layout = {"DRAFTING_QUEUE": "/q", "TASKS_RUN": "/run"}
     seat.log = lambda _line: None  # type: ignore[method-assign]
     files = {"/run/drafting-jobs/01JKEPT/envelope.json": b'{"job_id": "01JKEPT", "document_class": "memo"}'}
     seat._read_file = lambda path: files.get(path)  # type: ignore[method-assign]
@@ -193,7 +193,7 @@ def test_a_demand_inputs_refusal_is_its_fixed_code() -> None:
     out = '{"ok": false, "error": "refused", "why": "job 01JX is failed", "code": "not_waiting"}\n'
 
     class Seat(DemandOps):
-        layout = {"JOBS_PYTHON": "/py"}
+        layout = {"TASKS_PYTHON": "/py"}
 
         def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
             return subprocess.CompletedProcess(argv, 2, out.encode(), b"")
@@ -215,13 +215,13 @@ def test_the_seats_request_record_read_names_the_envelope_fields_and_the_brokers
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
     conn.execute(
-        "CREATE TABLE drafting_jobs (id TEXT, created_at TEXT, matter_id TEXT, matter_number TEXT, "
+        "CREATE TABLE drafting_tasks (id TEXT, created_at TEXT, matter_id TEXT, matter_number TEXT, "
         "file_to_matter_id TEXT, document_class TEXT, requester TEXT, request_ref TEXT, state TEXT, "
         "request_text TEXT, request_words TEXT)"
     )
     conn.execute("CREATE TABLE audit_log (rowid_ INTEGER, action_type TEXT, metadata TEXT)")
     for jid, at in (("01JOLD", "2026-12-01"), ("01JNEW", "2026-12-05")):
-        conn.execute("INSERT INTO drafting_jobs VALUES (?, ?, 'm-7', 'M-9', '', 'memo', 'a@firm.example', ?, "
+        conn.execute("INSERT INTO drafting_tasks VALUES (?, ?, 'm-7', 'M-9', '', 'memo', 'a@firm.example', ?, "
                      "'delivered', ?, 'shorten the memo')", (jid, at, f"<{jid}@mail>", PLANTED))  # fmt: skip
     conn.execute("INSERT INTO audit_log VALUES (1, 'SUBMITTED_X', ?)",
                  (json.dumps({"job_id": "01JNEW", "mode": "revise", "revise_of": "01JOLD"}),))  # fmt: skip
@@ -229,7 +229,7 @@ def test_the_seats_request_record_read_names_the_envelope_fields_and_the_brokers
     conn.close()
 
     def read(**q: str) -> dict[str, Any]:
-        query = {"paths": [str(db)], "table": "drafting_jobs", "id": "id", "cols": list(DRAFTING_COLS),
+        query = {"paths": [str(db)], "table": "drafting_tasks", "id": "id", "cols": list(DRAFTING_COLS),
                  "submitted": ["SUBMITTED_OLD", "SUBMITTED_X"], **q}  # fmt: skip
         argv = [sys.executable, "-I", "-c", ROW_SCRIPT, json.dumps(query)]
         done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
@@ -259,19 +259,19 @@ def test_the_seats_ledger_listing_is_ids_and_codes_of_every_lane(tmp_path: Path)
     db, other = tmp_path / "audit.db", tmp_path / "volume.db"
     for path in (db, other):
         conn = sqlite3.connect(path)
-        conn.execute("CREATE TABLE drafting_jobs (id TEXT, state TEXT, document_class TEXT, request_words TEXT)")
-        conn.execute("CREATE TABLE records_jobs (job_id TEXT, state TEXT, request_text TEXT)")
+        conn.execute("CREATE TABLE drafting_tasks (id TEXT, state TEXT, document_class TEXT, request_words TEXT)")
+        conn.execute("CREATE TABLE records_tasks (task_id TEXT, state TEXT, request_text TEXT)")
         conn.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
-        conn.execute("INSERT INTO drafting_jobs VALUES ('01JB', 'failed', 'mediation_brief', ?)", (PLANTED,))
-        conn.execute("INSERT INTO drafting_jobs VALUES ('01JR', 'delivered', 'memo', ?)", (PLANTED,))
-        conn.execute("INSERT INTO records_jobs VALUES ('01JD', 'delivered', ?)", (PLANTED,))
+        conn.execute("INSERT INTO drafting_tasks VALUES ('01JB', 'failed', 'mediation_brief', ?)", (PLANTED,))
+        conn.execute("INSERT INTO drafting_tasks VALUES ('01JR', 'delivered', 'memo', ?)", (PLANTED,))
+        conn.execute("INSERT INTO records_tasks VALUES ('01JD', 'delivered', ?)", (PLANTED,))
         conn.execute(
             "INSERT INTO audit_log VALUES ('SUBMITTED_X', ?)", (json.dumps({"job_id": "01JR", "mode": "revise"}),)
         )
         conn.commit()
         conn.close()
-    specs = [["drafting", "drafting_jobs", "id", "document_class", ["SUBMITTED_OLD", "SUBMITTED_X"]],
-             ["records", "records_jobs", "job_id", "", []], ["litigation", "litigation_jobs", "id", "", []]]  # fmt: skip
+    specs = [["drafting", "drafting_tasks", "id", "document_class", ["SUBMITTED_OLD", "SUBMITTED_X"]],
+             ["records", "records_tasks", "task_id", "", []], ["litigation", "litigation_tasks", "id", "", []]]  # fmt: skip
 
     def listing(*paths: Path) -> dict[str, Any]:
         argv = [sys.executable, "-I", "-c", LEDGER_SCRIPT, json.dumps([str(p) for p in paths]), json.dumps(specs)]
@@ -306,18 +306,18 @@ def test_the_seats_revise_parts_read_pairs_as_the_brokers_route_does(tmp_path: P
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
     conn.execute(
-        "CREATE TABLE drafting_jobs (id TEXT, state TEXT, document_class TEXT, folder_id TEXT, delivery_json TEXT)"
+        "CREATE TABLE drafting_tasks (id TEXT, state TEXT, document_class TEXT, folder_id TEXT, delivery_json TEXT)"
     )
     conn.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
     files = [{"role": "draft", "name": "Memo.docx", "size": 10}, {"role": "attorney_notes", "name": "n.md", "size": 3}]
     proven = [{"file_id": "f1", "size": 10, "sha256": "a" * 64}, {"file_id": "f2", "size": 3, "sha256": "b" * 64}]
-    conn.execute("INSERT INTO drafting_jobs VALUES ('01JP', 'delivered', 'memo', 'fold-1', ?)",
+    conn.execute("INSERT INTO drafting_tasks VALUES ('01JP', 'delivered', 'memo', 'fold-1', ?)",
                  (json.dumps({"files": files}),))  # fmt: skip
     conn.execute("INSERT INTO audit_log VALUES ('DELIVERY_PROVEN', ?)",
                  (json.dumps({"lane": "drafting", "job_id": "01JP", "files": proven}),))  # fmt: skip
     conn.commit()
     conn.close()
-    q = {"paths": [str(db)], "table": "drafting_jobs", "job": "01JP", "proven_sql": PROVEN_SQL}
+    q = {"paths": [str(db)], "table": "drafting_tasks", "job": "01JP", "proven_sql": PROVEN_SQL}
     argv = [sys.executable, "-I", "-c", REVISE_SCRIPT, json.dumps(q)]
     done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
     got = RealSeat._payload(done.stdout)

@@ -69,7 +69,7 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
                     ts,
                     f"The {label} job that ended {hhmm(ts)} read pages with the page store off, so every page "
                     "it read was paid for again.",
-                    "Check that the seat's boot exported the page store's dir (seat-layout jobs_textcache) and that the lane's child got it "
+                    "Check that the seat's boot exported the page store's dir (seat-layout tasks_textcache) and that the lane's child got it "
                     "(seat-checks <lane>-page-store-dir-child-only; python -m jobs.textcache stats on the seat).",
                 )
             )

@@ -308,7 +308,7 @@ def test_an_answer_for_a_list_another_administrator_asked_for_is_told_so(live):
     broker, db, _y, queue = live
     _memo_and_brief_lists(broker)
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE library_setup_jobs SET requester='other@firm.example' WHERE document_class='memo'")
+        conn.execute("UPDATE library_setup_tasks SET requester='other@firm.example' WHERE document_class='memo'")
     out = _reply(broker, memo="2", mediation_brief="1")
     assert out["say"] == f"{W.chosen('mediation_brief', 1)} {W.say('refused_not_requester', many='memos')}"
     assert set(_accepts(queue)) == {"mediation_brief"}

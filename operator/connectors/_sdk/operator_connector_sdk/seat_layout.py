@@ -22,9 +22,9 @@ CONNECTORS_ROOT = "/opt/connectors"
 CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
 DATA = "/opt/data"
 DEMAND_INPUTS = "/var/lib/smd-config/demand"
-DEMAND_QUEUE = "/run/smd-jobs/demand-queue"
+DEMAND_QUEUE = "/run/smd-tasks/demand-queue"
 DRAFTING_INPUTS = "/var/lib/smd-config/drafting"
-DRAFTING_QUEUE = "/run/smd-jobs/drafting-queue"
+DRAFTING_QUEUE = "/run/smd-tasks/drafting-queue"
 ESCALATION_LEDGER = "/opt/data/audit/escalation-ledger.jsonl"
 HERMES_PLAYWRIGHT = "/opt/hermes/.playwright"
 HERMES_PYTHON = "/opt/hermes/.venv/bin/python"
@@ -33,23 +33,13 @@ HERMES_ROOT = "/opt/hermes"
 HERMES_SHA = "/opt/hermes/HERMES_SHA"
 HERMES_VENV = "/opt/hermes/.venv"
 INSTALLS = "/opt/data/installs"
-JOBS_BIN = "/opt/jobs/.venv/bin/jobs"
-JOBS_BUNDLE = "/opt/jobs"
-JOBS_DATA = "/opt/data/jobs"
-JOBS_PAGE_INDEX = "/opt/data/jobs/page-index"
-JOBS_PRICING = "/opt/jobs/anthropic_pricing.json"
-JOBS_PYTHON = "/opt/jobs/.venv/bin/python"
-JOBS_QUEUE = "/run/smd-jobs/queue"
-JOBS_RUN = "/run/smd-jobs"
-JOBS_SPEND_WATCH = "/run/smd-jobs/spend-watch.json"
-JOBS_TEXTCACHE = "/run/smd-jobs/litigation/textcache"
-LANES_RUN = "/run/smd-lanes"
+KINDS_RUN = "/run/smd-kinds"
 LITIGATION_BROKER_FIRM_YAML = "/var/lib/smd-config/litigation-broker-firm.yaml"
 LITIGATION_INPUTS = "/var/lib/smd-config/litigation"
-LITIGATION_QUEUE = "/run/smd-jobs/litigation-queue"
+LITIGATION_QUEUE = "/run/smd-tasks/litigation-queue"
 MARKETING_REGISTERS = "/var/lib/smd-config/marketing/marketing-firm.yaml"
 MEDCHRON_FIRM_YAML = "/var/lib/smd-config/medchron-firm.yaml"
-NEGOTIATION_QUEUE = "/run/smd-jobs/negotiation-queue"
+NEGOTIATION_QUEUE = "/run/smd-tasks/negotiation-queue"
 PROFILES = "/opt/data/profiles"
 REQUESTS_DB = "/opt/data/requests.db"
 SELFTEST_RESULTS = "/run/smd-selftest/results.json"
@@ -61,6 +51,16 @@ SMOKEBALL_EXTRACT_CACHE = "/opt/data/smokeball-extract-cache"
 SMOKEBALL_PYTHON = "/opt/connectors/smokeball/.venv/bin/python"
 SMOKEBALL_REFRESH_TOKEN = "/opt/data/.smokeball-mcp/refresh_token"
 SPECS = "/var/lib/smd-config/specs"
+TASKS_BIN = "/opt/tasks/.venv/bin/tasks"
+TASKS_BUNDLE = "/opt/tasks"
+TASKS_DATA = "/opt/data/tasks"
+TASKS_PAGE_INDEX = "/opt/data/tasks/page-index"
+TASKS_PRICING = "/opt/tasks/anthropic_pricing.json"
+TASKS_PYTHON = "/opt/tasks/.venv/bin/python"
+TASKS_QUEUE = "/run/smd-tasks/queue"
+TASKS_RUN = "/run/smd-tasks"
+TASKS_SPEND_WATCH = "/run/smd-tasks/spend-watch.json"
+TASKS_TEXTCACHE = "/run/smd-tasks/litigation/textcache"
 VOLUME_CUSTOMER_YAML = "/opt/data/customer.yaml"
 
 PATHS: dict[str, str] = {
@@ -87,17 +87,7 @@ PATHS: dict[str, str] = {
     "hermes_sha": HERMES_SHA,
     "hermes_venv": HERMES_VENV,
     "installs": INSTALLS,
-    "jobs_bin": JOBS_BIN,
-    "jobs_bundle": JOBS_BUNDLE,
-    "jobs_data": JOBS_DATA,
-    "jobs_page_index": JOBS_PAGE_INDEX,
-    "jobs_pricing": JOBS_PRICING,
-    "jobs_python": JOBS_PYTHON,
-    "jobs_queue": JOBS_QUEUE,
-    "jobs_run": JOBS_RUN,
-    "jobs_spend_watch": JOBS_SPEND_WATCH,
-    "jobs_textcache": JOBS_TEXTCACHE,
-    "lanes_run": LANES_RUN,
+    "kinds_run": KINDS_RUN,
     "litigation_broker_firm_yaml": LITIGATION_BROKER_FIRM_YAML,
     "litigation_inputs": LITIGATION_INPUTS,
     "litigation_queue": LITIGATION_QUEUE,
@@ -115,5 +105,15 @@ PATHS: dict[str, str] = {
     "smokeball_python": SMOKEBALL_PYTHON,
     "smokeball_refresh_token": SMOKEBALL_REFRESH_TOKEN,
     "specs": SPECS,
+    "tasks_bin": TASKS_BIN,
+    "tasks_bundle": TASKS_BUNDLE,
+    "tasks_data": TASKS_DATA,
+    "tasks_page_index": TASKS_PAGE_INDEX,
+    "tasks_pricing": TASKS_PRICING,
+    "tasks_python": TASKS_PYTHON,
+    "tasks_queue": TASKS_QUEUE,
+    "tasks_run": TASKS_RUN,
+    "tasks_spend_watch": TASKS_SPEND_WATCH,
+    "tasks_textcache": TASKS_TEXTCACHE,
     "volume_customer_yaml": VOLUME_CUSTOMER_YAML,
 }

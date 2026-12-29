@@ -447,3 +447,11 @@ def test_a_save_stopped_for_good_with_part_saved_is_answered_once(back: Stand) -
     assert staged(back, given) == handover_from_worker.SEVERAL
     assert answered(back) == [ANSWER] and back.sent() == before and on(back) == there
     assert save(back, None) != "delivered" and back.replies() == [ANSWER]
+
+
+def test_a_new_document_started_from_another_matters_paper_is_checked_as_it_is_saved(back: Stand) -> None:
+    """FALSIFIER: empty what a new document hides at the save alone, and the check has passed other bytes than those."""
+    first = paper(back, MEMO, _marked(doc("The words of the memo.")))
+    assert save(back, result(first, paper(back, LIST))) == "delivered"
+    (kept,) = back.seat.files(MATTER)
+    assert kept["sha256"] in json.loads((back.row_home / result_check.CHECK_JSON).read_text())["sha256"]

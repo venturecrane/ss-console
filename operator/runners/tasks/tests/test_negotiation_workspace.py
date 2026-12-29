@@ -491,7 +491,7 @@ def _workspace_argv(**kw):
     after ``<python> -m jobs.negotiation.plan_by_workspace``."""
     from workrunner_adapters.seat_negotiation import plan_argv
 
-    argv = plan_argv({"JOBS_PYTHON": "/py"}, **kw)
+    argv = plan_argv({"TASKS_PYTHON": "/py"}, **kw)
     assert argv[:3] == ["/py", "-m", "jobs.negotiation.plan_by_workspace"]
     return argv[3:]
 
@@ -531,7 +531,7 @@ def _refusal(seat, capsys, job, by="workrunner", lane="seat"):
     out = json.loads(line)
 
     class Ops(seat_negotiation.NegotiationOps):
-        layout = {"JOBS_PYTHON": "/py"}
+        layout = {"TASKS_PYTHON": "/py"}
 
         def _root(self, argv, stdin=b""):
             return subprocess.CompletedProcess(argv, code, (line + "\n").encode(), b"")

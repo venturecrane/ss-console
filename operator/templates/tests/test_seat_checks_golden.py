@@ -89,11 +89,11 @@ def test_the_list_reads_the_generated_layout_beside_it(tmp_path: Path) -> None:
     # dir and every path derived from it, as the generator would write them)
     # composes the moved commands, so the golden above measures the layout's values.
     generated = (TEMPLATES / "_seat-layout.generated.sh").read_text(encoding="utf-8")
-    moved = generated.replace("='/run/smd-jobs", "='/run/smd-jobz")
+    moved = generated.replace("='/run/smd-tasks", "='/run/smd-jobz")
     golden = FIXTURE.read_text(encoding="utf-8")
     assert compose(_copy_with_layout(tmp_path, generated)) == golden
-    assert compose(_copy_with_layout(tmp_path, moved)) == golden.replace("/run/smd-jobs", "/run/smd-jobz")
-    assert "/run/smd-jobz/tick" in golden.replace("/run/smd-jobs", "/run/smd-jobz")
+    assert compose(_copy_with_layout(tmp_path, moved)) == golden.replace("/run/smd-tasks", "/run/smd-jobz")
+    assert "/run/smd-jobz/tick" in golden.replace("/run/smd-tasks", "/run/smd-jobz")
 
 
 def test_a_list_without_its_layout_does_not_load(tmp_path: Path) -> None:

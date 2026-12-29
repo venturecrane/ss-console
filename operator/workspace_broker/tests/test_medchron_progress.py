@@ -102,7 +102,7 @@ def test_a_row_written_before_kind_was_kept_is_left_to_the_work_digest_rule(verb
     v, _, _ = verbs
     first = _submit(v)["job_id"]
     conn = sqlite3.connect(v.ledger._db_path)
-    conn.execute("UPDATE medchron_jobs SET kind = NULL WHERE id = ?", (first,))
+    conn.execute("UPDATE medchron_tasks SET kind = NULL WHERE id = ?", (first,))
     conn.commit()
     conn.close()
     assert _submit(v, injuries="other words")["accepted"]
@@ -122,7 +122,7 @@ def test_a_running_rows_status_names_its_client_kind_and_stage_and_never_its_fin
     listed = call(v, "medchron_job_status")["jobs"][0]
     assert listed["clients"] == ["Alpha Example"] and listed["stage"] == "compose"
     conn = sqlite3.connect(v.ledger._db_path)
-    stored = conn.execute("SELECT expected_finish FROM medchron_jobs WHERE id = ?", (task,)).fetchone()[0]
+    stored = conn.execute("SELECT expected_finish FROM medchron_tasks WHERE id = ?", (task,)).fetchone()[0]
     conn.close()
     assert stored == "2026-11-20T03:00:00Z"
 
@@ -183,7 +183,7 @@ def _delivered(v, covered, uncovered):
 def _named(v, client_key):
     """The backfilled delivery's row records which client it was for."""
     conn = sqlite3.connect(v.ledger._db_path)
-    conn.execute("UPDATE medchron_jobs SET client_keys = ? WHERE state = 'delivered'", (json.dumps([client_key]),))
+    conn.execute("UPDATE medchron_tasks SET client_keys = ? WHERE state = 'delivered'", (json.dumps([client_key]),))
     conn.commit()
     conn.close()
 

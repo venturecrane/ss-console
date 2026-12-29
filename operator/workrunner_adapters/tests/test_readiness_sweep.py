@@ -65,7 +65,7 @@ class WorkspaceSeat(ChronSeat):
             jobs.append({"tag": "1", "job": KEPT, "from": "queue"})
             return {"ok": True, "jobs": [*jobs, {"tag": "99", "job": "01JSTRANGER"}]}
         if op == "ledger_jobs":  # the seat's ledgers: the same jobs, each found once (nearer its saved answers)
-            rows = [{"tag": "medchron_jobs", "job": j, "state": "delivered", "document_class": "", "revise": False}
+            rows = [{"tag": "medchron_tasks", "job": j, "state": "delivered", "document_class": "", "revise": False}
                     for j in (*JOBS, KEPT)]  # fmt: skip
             return {"ok": True, "jobs": rows}
         if op.endswith("envelope") and not (op == "chron_envelope" and args["job"] in (*JOBS, KEPT)):

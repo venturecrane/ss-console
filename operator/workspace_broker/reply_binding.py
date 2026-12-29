@@ -265,7 +265,7 @@ def _negotiation_ledger(broker: BrokerContext) -> NegotiationLedger:
 
 def _medchron_ledger(broker: BrokerContext) -> MedchronLedger:
     # Read, and its reply marked; the queue dir is never written on this path.
-    queue = os.environ.get("SMD_MEDCHRON_QUEUE_DIR") or seat_layout.JOBS_QUEUE
+    queue = os.environ.get("SMD_MEDCHRON_QUEUE_DIR") or seat_layout.TASKS_QUEUE
     return MedchronLedger(str(broker.audit_db_path), queue)
 
 

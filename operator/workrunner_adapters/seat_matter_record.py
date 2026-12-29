@@ -59,7 +59,7 @@ class MatterRecordOps:
     layout: dict[str, str]
 
     def op_matter_record(self, matter_id: str) -> dict[str, Any]:
-        argv = [self.layout["JOBS_PYTHON"], "-I", "-c", RECORD_SCRIPT, str(matter_id), ",".join(FIELDS)]
+        argv = [self.layout["TASKS_PYTHON"], "-I", "-c", RECORD_SCRIPT, str(matter_id), ",".join(FIELDS)]
         got = self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no matter record from the seat")

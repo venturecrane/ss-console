@@ -36,29 +36,29 @@ def _ledger_queue(monkeypatch: pytest.MonkeyPatch, module: Any, cls: str, call: 
 
 # (env override, module, ledger class the function constructs, the call, the literal it replaced)
 QUEUES: dict[str, tuple[str, Any, str, str, str]] = {
-    "demand": ("SMD_DEMAND_QUEUE_DIR", reply_binding, "DemandLedger", "_demand_ledger", "/run/smd-jobs/demand-queue"),
+    "demand": ("SMD_DEMAND_QUEUE_DIR", reply_binding, "DemandLedger", "_demand_ledger", "/run/smd-tasks/demand-queue"),
     "drafting": (
         "SMD_DRAFTING_QUEUE_DIR",
         reply_binding,
         "DraftingLedger",
         "_drafting_ledger",
-        "/run/smd-jobs/drafting-queue",
+        "/run/smd-tasks/drafting-queue",
     ),
     "litigation": (
         "SMD_LITIGATION_QUEUE_DIR",
         reply_binding,
         "LitigationLedger",
         "_litigation_ledger",
-        "/run/smd-jobs/litigation-queue",
+        "/run/smd-tasks/litigation-queue",
     ),
     "negotiation": (
         "SMD_NEGOTIATION_QUEUE_DIR",
         reply_binding,
         "NegotiationLedger",
         "_negotiation_ledger",
-        "/run/smd-jobs/negotiation-queue",
+        "/run/smd-tasks/negotiation-queue",
     ),
-    "medchron": ("SMD_MEDCHRON_QUEUE_DIR", reply_binding, "MedchronLedger", "_medchron_ledger", "/run/smd-jobs/queue"),
+    "medchron": ("SMD_MEDCHRON_QUEUE_DIR", reply_binding, "MedchronLedger", "_medchron_ledger", "/run/smd-tasks/queue"),
 }
 
 

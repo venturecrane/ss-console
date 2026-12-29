@@ -69,14 +69,14 @@ _IN_WINDOW_SQL = (
 _GROUP_IN_WINDOW_SQL = (
     "SELECT COALESCE(SUM(c.pages), 0) AS pages FROM medchron_page_credits c "
     "WHERE c.applies_at >= ? AND c.applies_at < ? AND c.job_id IS NOT NULL AND c.job_id IN ("
-    "SELECT g.id FROM medchron_jobs g WHERE COALESCE(g.work_digest, g.id) IN "
-    "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_jobs j WHERE j.id = ?))"
+    "SELECT g.id FROM medchron_tasks g WHERE COALESCE(g.work_digest, g.id) IN "
+    "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_tasks j WHERE j.id = ?))"
 )
 _GROUP_TOTAL_SQL = (
     "SELECT COALESCE(SUM(c.pages), 0) AS pages FROM medchron_page_credits c "
     "WHERE c.job_id IS NOT NULL AND c.job_id IN ("
-    "SELECT g.id FROM medchron_jobs g WHERE COALESCE(g.work_digest, g.id) IN "
-    "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_jobs j WHERE j.id = ?))"
+    "SELECT g.id FROM medchron_tasks g WHERE COALESCE(g.work_digest, g.id) IN "
+    "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_tasks j WHERE j.id = ?))"
 )
 _LIST_SQL = (
     "SELECT id, created_at, applies_at, pages, job_id FROM medchron_page_credits ORDER BY created_at DESC LIMIT ?"

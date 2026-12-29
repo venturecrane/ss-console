@@ -199,7 +199,7 @@ def test_a_move_the_broker_refuses_leaves_the_act_open_and_smd_hears(yes: Seat) 
     spec = {**json.loads(yes.job(running)["reassign_json"]), "approved": {"cases": []}}
     conn = sqlite3.connect(yes.db)
     conn.execute(
-        "UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(spec), running)
+        "UPDATE litigation_tasks SET reassign_json=? WHERE id=?", (json.dumps(spec), running)
     )
     conn.commit()
     conn.close()

@@ -210,7 +210,7 @@ class Inner:
 
     def __init__(self, world: World) -> None:
         self.w = world
-        self.layout = {"JOBS_PYTHON": "jobs-python", "AUDIT_VOLUME_DB": str(world.db)}
+        self.layout = {"TASKS_PYTHON": "jobs-python", "AUDIT_VOLUME_DB": str(world.db)}
         self.probe, self.slug, self.mark = "seat-probe.sh", "example-firm", "mark"
 
     def broker_env(self) -> str:

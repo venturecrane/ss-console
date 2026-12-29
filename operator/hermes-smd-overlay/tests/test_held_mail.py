@@ -292,12 +292,12 @@ def test_a_held_email_somebody_answered_since_is_never_run_and_alarms_nobody(sea
     elif how == "job":
         conn = sqlite3.connect(seat.ledger)
         conn.execute(
-            "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, "
+            "CREATE TABLE drafting_tasks (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, "
             "state TEXT, matter_number TEXT, request_ref TEXT, reason TEXT)"
         )
         ts = NOW.isoformat()
         conn.execute(
-            "INSERT INTO drafting_jobs VALUES ('j', ?, ?, 'running', 'x', '<m1@firm.example>', '')",
+            "INSERT INTO drafting_tasks VALUES ('j', ?, ?, 'running', 'x', '<m1@firm.example>', '')",
             (ts, ts),
         )
         conn.commit()

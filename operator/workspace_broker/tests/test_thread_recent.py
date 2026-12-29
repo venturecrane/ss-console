@@ -163,7 +163,7 @@ def _drafting_rows(broker, refs: list[tuple[str, str, str]]) -> str:
     try:
         for ref, state, klass in refs:
             conn.execute(
-                "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, delivery_json) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -250,7 +250,7 @@ def test_a_delivery_before_the_window_is_not_listed(tmp_path: Path) -> None:
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
     conn = sqlite3.connect(broker.audit_db_path)
     try:
-        conn.execute("UPDATE drafting_jobs SET updated_at = '2020-01-01T00:00:00.000Z'")
+        conn.execute("UPDATE drafting_tasks SET updated_at = '2020-01-01T00:00:00.000Z'")
         conn.commit()
     finally:
         conn.close()
@@ -273,7 +273,7 @@ def _litigation_row(broker, ref: str, state: str, scope: dict, report: str | Non
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     try:
         conn.execute(
-            "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
+            "INSERT INTO litigation_tasks (id, created_at, updated_at, state, trigger, requester, request_ref, "
             "scope_key, scope_json, file_to_matter_id, envelope_digest, delivery_json, report) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -357,12 +357,12 @@ def _records_row(db: str, ref: str, matter: str, delivery: dict) -> None:
     conn = sqlite3.connect(db)
     try:
         conn.execute(
-            "CREATE TABLE IF NOT EXISTS records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT, message_ref TEXT, "
+            "CREATE TABLE IF NOT EXISTS records_tasks (task_id TEXT PRIMARY KEY, request_ref TEXT, message_ref TEXT, "
             "matter_id TEXT, requester TEXT, state TEXT, created_at TEXT, updated_at TEXT, delivery_json TEXT)"
         )
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         conn.execute(
-            "INSERT INTO records_jobs (job_id, request_ref, message_ref, matter_id, requester, state, created_at, "
+            "INSERT INTO records_tasks (task_id, request_ref, message_ref, matter_id, requester, state, created_at, "
             "updated_at, delivery_json) VALUES (?,?,?,?,?,?,?,?,?)",
             ("R1", ref, "g", matter, rb.ADMIN, "delivered", now, now, json.dumps(delivery)),
         )
@@ -387,10 +387,10 @@ def test_the_newest_deliveries_of_a_busy_work_kind_are_kept(tmp_path: Path) -> N
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
     conn = sqlite3.connect(broker.audit_db_path)
     try:
-        conn.execute("UPDATE drafting_jobs SET updated_at = '2026-01-01T00:00:00.000Z'")
+        conn.execute("UPDATE drafting_tasks SET updated_at = '2026-01-01T00:00:00.000Z'")
         for n in range(25):
             conn.execute(
-                "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, delivery_json) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -417,13 +417,13 @@ def test_the_newest_deliveries_of_a_busy_work_kind_are_kept(tmp_path: Path) -> N
 
 def test_one_work_kinds_failed_read_never_costs_the_others(tmp_path: Path) -> None:
     """FALSIFIER: one lane's table lacking a column the read names (an older
-    seat's litigation_jobs) raised, and every lane's deliveries were lost."""
+    seat's litigation_tasks) raised, and every lane's deliveries were lost."""
     broker, _box = _seat(tmp_path, drafting=True)
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         conn.execute(
-            "CREATE TABLE litigation_jobs (id TEXT, updated_at TEXT, state TEXT, request_ref TEXT, "
+            "CREATE TABLE litigation_tasks (id TEXT, updated_at TEXT, state TEXT, request_ref TEXT, "
             "delivery_json TEXT, scope_json TEXT)"
         )
         conn.commit()
@@ -441,7 +441,7 @@ def test_every_delivering_work_kind_is_read_and_a_missing_table_is_skipped(tmp_p
     assert [f["document"] for f in out["filed"]] == ["special_interrogatories", "deadlines report"]
     assert "scope" not in out["filed"][0] and out["filed"][1]["scope"] == "every open litigated matter"
     # Each lane's own table: one the seat never made reads as no jobs.
-    assert {t for t, _l, _s in thread_recent._DELIVERING} >= {"demand_jobs", "medchron_jobs", "records_jobs"}
+    assert {t for t, _l, _s in thread_recent._DELIVERING} >= {"demand_tasks", "medchron_tasks", "records_tasks"}
 
 
 def test_a_failed_filed_read_keeps_the_sent_section(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

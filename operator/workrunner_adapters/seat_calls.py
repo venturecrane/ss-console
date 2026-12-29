@@ -377,7 +377,7 @@ class RealSeat(
 
         if envelope_op in LANE_QUEUES:
             return self.lane_kept_envelope(LANE_QUEUES[envelope_op], job)
-        data = self._read_file(f"{self.layout['JOBS_RUN']}/drafting-jobs/{job}/envelope.json")
+        data = self._read_file(f"{self.layout['TASKS_RUN']}/drafting-jobs/{job}/envelope.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}
@@ -593,7 +593,7 @@ class RealSeat(
 
     def op_stop(self, job: str) -> dict[str, Any]:
         argv = [
-            self.layout["JOBS_PYTHON"],
+            self.layout["TASKS_PYTHON"],
             "-m",
             "jobs.stop",
             "drafting",
@@ -647,7 +647,7 @@ class RealSeat(
         self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """A job's limits as they stood (and measurements), on its seat row (job_measures.py)."""
-        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.job_measures", lane, job]
+        argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.job_measures", lane, job]
         argv += ["--limits", json.dumps(limits, sort_keys=True)]
         done = self._root(argv + (["--measures", json.dumps(measures, sort_keys=True)] if measures else []))
         try:
@@ -668,7 +668,7 @@ class RealSeat(
             return self._deliver(job, path, confirm, notify)
 
     def _deliver(self, job: str, path: str, confirm: str | None, notify: bool = True) -> dict[str, Any]:
-        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY]
+        argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY]
         argv += ["--notify"] if notify else []
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
         if done.returncode != 0:  # a call cut off before it answered is the seat out of reach (seat_take)

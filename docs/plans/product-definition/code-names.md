@@ -54,9 +54,13 @@ What: operator/hermes-smd-overlay, workspace_broker, runners (runners/jobs is no
 State (2026-12-28): built and tested on one branch, not merged. It is released after the offer check of 2026-12-29 has been read.
 Size: about 2,400 files, mostly moved whole. Undo: put the previous release back; nothing stored has changed.
 
+### What is not renamed (2026-12-29)
+
+The Captain: "stay focused on only building things that provide value to the product or the client and building them the right way." A name nobody at SMD or a client reads, whose change needs a release and code that knows both, is left: the Linux account `jobs`, the environment variables, the wire keys between the broker and the runner, the bundle's name `jobs`, and the folders per kind inside the task tree. Each is renamed only when a change that has its own reason opens it. Piece 4 keeps what merges duplicate code and drops what only renames folders. Piece 5 stands: it removes what the move needed.
+
 ### Piece 3. Release S2: the stored names move. Restart 2
 
-What: at boot, once, before the broker starts: tables renamed (medchron_jobs, demand_jobs, drafting_jobs, litigation_jobs, negotiation_jobs, library_setup_jobs, medchron_job_units, medchron_job_work; job_id on those tables only), folders moved with the volume epoch and bundle layout raised, the seat writes the new wire names, the release tool writes tasks-pointer.json, new Record entries carry task_id and work_kind.
+What: at boot, once, before the broker starts: tables renamed (medchron_jobs, demand_jobs, drafting_jobs, litigation_jobs, negotiation_jobs, library_setup_jobs, note_jobs, records_jobs, medchron_job_units, medchron_job_work; job_id on those tables only), folders moved with the bundle layout raised to 3. The volume epoch stays at 3: raising it would refuse the way back to S1, so the release tool reads from each image whether it can undo the names (`bin/lib/fleet/stored_names.py`).
 Size: about 120 files: the ledgers and verbs seat-stores.md lists, seat-layout.yaml and its 9 generated outputs, the entrypoints, bundles.py.
 Order: ap-staging first, then ashton-price with no task open (the release already waits on a running task). Undo: back to S1, which renames the tables and folders back at its own boot. An image older than S1 is refused by the release tool.
 
@@ -98,7 +102,7 @@ Piece 2:
 - An update through a view reports no rows changed, which is how the broker checks a claim; views are read-only and for programs outside the image.
 - bundles.py reads back `bundles.jobs` to judge a release; a seat reporting the new key would be rolled back. The tool learns both in piece 1.
 - An image older than S1 on a moved volume boots as if empty (volume_epoch.py). S1 carries the epoch; the release tool refuses anything older.
-- Saved records of finished tasks may hold absolute paths under /opt/data/jobs. The old path stays as a link for as long as those records are retained. A search of the code found no table column named for a path, but two places write links with full paths (`jobs/drafting/exhibits.py` `raw`, `workrunner_adapters/case_folder.py`). First test of piece 3: search a copy of ap-staging's volume for such paths, link targets included.
+- Saved records of finished tasks may hold absolute paths under /opt/data/jobs. The old run folder stays as a link for as long as those records are retained; nothing is linked under /opt/data. A search of the code found no table column named for a path, but two places write links with full paths (`jobs/drafting/exhibits.py` `raw`, `workrunner_adapters/case_folder.py`). First test of piece 3: search a copy of ap-staging's volume for such paths, link targets included.
 - ops-workrunner-run:122 pulls main before a routine starts, while ops-monitor pulls only with no request running. Confirmed from the code on 2026-12-28, and not only for a routine: any request or routine that starts brings the checkout to main first, and requests on different matters may run at once (`ops-finisher-claim` `one_at_a_time`), so one that starts can change the code under one already running. ops-monitor avoids exactly this (`eight_running`). The runner takes the same condition in W1, before any folder moves; without it W2 would take the folders away from a running request.
 - The workspace crontab lives on the volume and is patched by script name (entrypoint.sh:139, 156); a renamed script would leave the old line firing. W1's whole install removes that.
 - Every kind's fingerprint changes (jobs/lane_fingerprint.py), so no running task pauses for S1 or S2; the release waits for it to end. That is the safe direction, and it means each release needs a quiet seat.

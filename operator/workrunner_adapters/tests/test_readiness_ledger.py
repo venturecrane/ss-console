@@ -49,8 +49,8 @@ class LedgerSeat(WorkspaceSeat):
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "ledger_jobs":
             return {"ok": True, "jobs": [
-                {"tag": "litigation_jobs", "job": LIST, "state": "failed", "document_class": "", "revise": False},
-                {"tag": "demand_jobs", "job": DEMAND, "state": "delivered", "document_class": "", "revise": False},
+                {"tag": "litigation_tasks", "job": LIST, "state": "failed", "document_class": "", "revise": False},
+                {"tag": "demand_tasks", "job": DEMAND, "state": "delivered", "document_class": "", "revise": False},
             ]}  # fmt: skip
         if op == "ledger_row" and args.get("job") == LIST:
             return {"ok": True, "job_id": LIST, "trigger": "request", "requester": "a@firm.example",
@@ -100,9 +100,9 @@ def test_the_ledger_listing_reads_every_lane_named_by_its_broker_ledger() -> Non
 
     def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
         asked.append(args["specs"])
-        return {"ok": True, "jobs": [{"tag": "litigation_jobs", "job": "01JL", "state": "delivered", "document_class": "",
+        return {"ok": True, "jobs": [{"tag": "litigation_tasks", "job": "01JL", "state": "delivered", "document_class": "",
                                       "revise": False},
-                                     {"tag": "drafting_jobs", "job": "01JV", "state": "held", "document_class": "memo",
+                                     {"tag": "drafting_tasks", "job": "01JV", "state": "held", "document_class": "memo",
                                       "revise": True}]}  # fmt: skip
 
     got, how = readiness_finder.seat_ledger_requests(seat)
@@ -110,7 +110,7 @@ def test_the_ledger_listing_reads_every_lane_named_by_its_broker_ledger() -> Non
     assert {(s.job_id, s.kind, s.hand_work) for s in got} == {("01JL", seat_job.LITIGATION, False),
                                                               ("01JV", "revise_memo", True)}  # fmt: skip
     tables = {spec[0] for spec in asked[0]}
-    assert len(tables) == 5 and all(t.endswith("_jobs") for t in tables)  # each as its broker ledger names it
+    assert len(tables) == 5 and all(t.endswith("_tasks") for t in tables)  # each as its broker ledger names it
     assert {s.lane for s in got} == {"litigation", "drafting"}  # the rebuild lane, else the table's stem
 
 

@@ -53,7 +53,7 @@ The three reads, all read-only:
 * ``audit_log``: ``REPLY_SENT`` / ``REPLY_HELD`` / ``REPLY_FAILED`` rows joined
   on the inbound's vendor message id, and the per-call rows of the replying
   session, classified with the SAME ``_classify_call`` the shortfall alert uses.
-* ``demand_jobs`` / ``drafting_jobs`` / ``litigation_jobs`` / ``medchron_jobs`` in the same audit db file, joined on
+* ``demand_tasks`` / ``drafting_tasks`` / ``litigation_tasks`` / ``medchron_tasks`` in the same audit db file, joined on
   ``request_ref`` (the request's internetMessageId). A seat without one of those
   tables simply has no jobs in that lane.
 
@@ -296,29 +296,29 @@ def _session_calls(conn: sqlite3.Connection, sessions: list[str], horizon: str) 
 #: One fixed statement per lane (no table name is ever composed into SQL).
 _TASK_SQL = {
     "demand": (
-        "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM demand_jobs"
+        "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM demand_tasks"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
     "drafting": (
-        "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM drafting_jobs"
+        "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM drafting_tasks"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
     "medchron": (
-        "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM medchron_jobs"
+        "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM medchron_tasks"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
     # A litigation status job spans the firm's matters and files to the firm's
     # library matter, so it names no matter on its card.
     "litigation": (
         "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt, id"
-        " FROM litigation_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
+        " FROM litigation_tasks WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
     # The records jobs a seat ran before the firm's workspace took these requests (2026-12-25): the
     # ledger is history, read so an email one of them answered is never alarmed as unanswered.
     "records": (
         "SELECT request_ref, CASE state WHEN 'review' THEN 'held' ELSE state END AS state,"
-        " reason, matter_id AS matter_number, updated_at, attempt, job_id AS id"
-        " FROM records_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
+        " reason, matter_id AS matter_number, updated_at, attempt, task_id AS id"
+        " FROM records_tasks WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
 }
 #: The same reads for a ledger older than the ``attempt`` column: attempt 1.
@@ -370,23 +370,23 @@ def _work_kind_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
 #: held was the resume of a failed job).
 _HOLD_SQL = {
     "demand": (
-        "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM demand_jobs"
+        "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM demand_tasks"
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('submitted', 'failed')"
     ),
     "drafting": (
-        "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM drafting_jobs"
+        "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM drafting_tasks"
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('submitted', 'failed')"
     ),
     "medchron": (
-        "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM medchron_jobs"
+        "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM medchron_tasks"
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('submitted', 'failed')"
     ),
     "litigation": (
-        "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM litigation_jobs"
+        "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM litigation_tasks"
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
     ),
     "negotiation": (
-        "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM negotiation_jobs"
+        "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM negotiation_tasks"
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
     ),
 }

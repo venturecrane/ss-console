@@ -10,7 +10,9 @@ the same behaviour within one process; this runs
 the old version, so every checked cell is restarted after each of its ticks
 onto the other version and must record exactly what the old version's own
 restart records. ``test_negotiation_cross_version.py`` does the same for the
-offer watch's record of the documents it has seen.
+offer watch's record of the documents it has seen, and
+``test_workspace_cross_version.py`` for an offer slot and an emailed request
+under way while the firm's workspace and its seat are on different versions.
 
 Run from ``operator/`` (``uv`` on PATH):
 
@@ -31,7 +33,11 @@ from pathlib import Path
 from typing import Any
 
 OPERATOR = Path(__file__).resolve().parents[2]
-TESTS = ("runners/tasks/tests/test_host_cross_version.py", "runners/tasks/tests/test_negotiation_cross_version.py")
+TESTS = (
+    "runners/tasks/tests/test_host_cross_version.py",
+    "runners/tasks/tests/test_negotiation_cross_version.py",
+    "runners/tasks/tests/test_workspace_cross_version.py",
+)
 
 
 def _integrity() -> Any:

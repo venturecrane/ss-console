@@ -127,7 +127,7 @@ def build(root: Path, seed: int = 11, shape: str = "plain") -> Path:
             body += " " + _ledger(rng)  # one file in twenty is a billing ledger read across
         p.write_text(body, encoding="utf-8")
         # The seat's path: a copy resolves it by file name.
-        rows.append(json.dumps({"name": f"doc {i}", "text_path": f"/opt/data/jobs/J/data/text/{p.name}"}))
+        rows.append(json.dumps({"name": f"doc {i}", "text_path": f"/opt/data/tasks/J/data/text/{p.name}"}))
     rows += [json.dumps({"name": "scan a", "text_path": ""}), json.dumps({"name": "scan b"})]
     data.mkdir(parents=True)
     (data / "extracted.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")

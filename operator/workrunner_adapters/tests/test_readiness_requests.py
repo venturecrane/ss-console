@@ -36,13 +36,13 @@ def _seat(tmp: Path) -> LocalSeat:
     conn.close()
     audit = tmp / "audit.db"
     conn = sqlite3.connect(audit)
-    conn.execute("CREATE TABLE drafting_jobs (id TEXT, state TEXT, created_at TEXT, request_ref TEXT)")
-    conn.execute("CREATE TABLE records_jobs (job_id TEXT, state TEXT, created_at TEXT, request_ref TEXT)")
+    conn.execute("CREATE TABLE drafting_tasks (id TEXT, state TEXT, created_at TEXT, request_ref TEXT)")
+    conn.execute("CREATE TABLE records_tasks (task_id TEXT, state TEXT, created_at TEXT, request_ref TEXT)")
     for row in (("01JAFAILED", "failed", "2026-12-01", "<a@mail.example>"),
                 ("01JADELIV1", "delivered", "2026-12-02", "<a@mail.example>"),
                 ("01JADELIV2", "delivered", "2026-12-03", "<a@mail.example>"),  # the latest delivered attempt
                 ("01JDHELD", "held", "2026-12-04", "<d@mail.example>")):  # fmt: skip
-        conn.execute("INSERT INTO drafting_jobs VALUES (?, ?, ?, ?)", row)
+        conn.execute("INSERT INTO drafting_tasks VALUES (?, ?, ?, ?)", row)
     conn.commit()
     conn.close()
     return LocalSeat(str(audit), index, tmp / "lane")

@@ -154,7 +154,7 @@ def test_a_plan_read_that_kept_nothing_more_is_not_asked_again_in_the_loop(monke
 
 
 def test_a_hold_and_check_or_dry_read_carries_no_budget() -> None:
-    layout = {"JOBS_PYTHON": "/py"}
+    layout = {"TASKS_PYTHON": "/py"}
     for argv in (
         seat_negotiation.plan_argv(layout, "j", held=True),
         seat_negotiation.plan_argv(layout, "j", files=["a"]),

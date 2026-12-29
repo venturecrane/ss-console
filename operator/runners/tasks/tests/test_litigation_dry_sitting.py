@@ -58,7 +58,7 @@ class _ReadOnlySeat:
     def __init__(self, lane: Any) -> None:
         self.lane, self.calls = lane, []
         self.probe = "/nonexistent/seat-probe.sh"
-        self.layout = {"JOBS_PYTHON": "/opt/jobs/bin/python"}
+        self.layout = {"TASKS_PYTHON": "/opt/tasks/bin/python"}
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(op)

@@ -108,7 +108,7 @@ try:
     # The seat's jobs run dir, from the generated seat layout (operator/contracts/seat-layout.yaml).
     from . import seat_layout as _layout
 
-    _TASKS_RUN: str | None = _layout.JOBS_RUN
+    _TASKS_RUN: str | None = _layout.TASKS_RUN
 except ImportError:
     # Loaded by its path outside its package (bin/lib/seat_bound.py): those tools only bound commands and never
     # mark a call, so they have no guard (``guard_words`` refuses there).

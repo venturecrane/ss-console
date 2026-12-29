@@ -244,6 +244,28 @@ def test_the_rules_are_one_numbered_list_the_firms_then_the_persons(seat: FakeSe
     )
 
 
+@pytest.mark.parametrize("classes", [["memo"], ["memo", "depo_outline"], []])
+def test_a_layout_rule_is_for_the_kinds_it_was_recorded_for(seat: FakeSeat, tmp_path: Path, classes: list[str]) -> None:
+    """The layout file names only the kinds the drafting job lays out, and none at all reads as every kind."""
+    of = {"rule_id": "a", "text": "Number the pages.", "doc_kinds": ["memo", KIND]}
+    rules(seat, of, layout=({"rule_id": "a", "doc_classes": classes, "prose": [{"text": "Number the pages."}]},))
+    lay(seat, tmp_path)
+    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
+    assert here.count("Number the pages.") == 2 and not elsewhere
+    lay(seat, tmp_path, kind="gadget list")
+    here, _, elsewhere = held(tmp_path, ".", "gadget_list")["rules.txt"].partition(library.OTHER_KINDS)
+    assert "NO RULES recorded for gadget list" in here and elsewhere.count("Number the pages.") == 2
+
+
+def test_a_rule_for_every_document_is_for_a_kind_no_list_names(seat: FakeSeat, tmp_path: Path) -> None:
+    """FALSIFIER: "all our documents" is stored as the store's kinds, so a kind beyond them was not told to follow it."""
+    every, most = list(library.KINDS), list(library.KINDS[1:])
+    rules(seat, {"text": "Every rule.", "doc_kinds": every}, {"text": "Most rule.", "doc_kinds": most})
+    lay(seat, tmp_path)
+    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
+    assert "Every rule." in here and "Most rule." not in here and "Most rule." in elsewhere
+
+
 def test_the_rules_are_listed_in_the_order_they_were_stated(seat: FakeSeat, tmp_path: Path) -> None:
     """FALSIFIER: in the stores' own order the newer wording rule came before the older layout one, and "the later"
     was the older."""

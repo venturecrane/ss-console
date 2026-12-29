@@ -18,36 +18,36 @@ from typing import Any
 UPDATE_INTO = "delivered_chronology"
 _FILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
-#: The ``medchron_jobs`` columns added after the table first shipped, each with
+#: The ``medchron_tasks`` columns added after the table first shipped, each with
 #: its own literal statement (no SQL is composed), run by
 #: ``MedchronLedger.ensure_schema`` when the column is missing. Here rather than
 #: in ``medchron_ledger`` so that module stays under the size ceiling.
 ADDED_COLUMNS = (
-    ("work_digest", "ALTER TABLE medchron_jobs ADD COLUMN work_digest TEXT"),
-    ("covered_json", "ALTER TABLE medchron_jobs ADD COLUMN covered_json TEXT"),
-    ("client_keys", "ALTER TABLE medchron_jobs ADD COLUMN client_keys TEXT"),
+    ("work_digest", "ALTER TABLE medchron_tasks ADD COLUMN work_digest TEXT"),
+    ("covered_json", "ALTER TABLE medchron_tasks ADD COLUMN covered_json TEXT"),
+    ("client_keys", "ALTER TABLE medchron_tasks ADD COLUMN client_keys TEXT"),
     # 2026-11-13: the reply-once mark (``work_kind_ledger.ReplyOnce``). Without it a
     # chronology's reply rested on the bound-reply claim alone, and a reply
     # could go out twice. NULL on an older row reads "not yet replied".
-    ("reply_sent_at", "ALTER TABLE medchron_jobs ADD COLUMN reply_sent_at TEXT"),
-    ("reply_key", "ALTER TABLE medchron_jobs ADD COLUMN reply_key TEXT"),
+    ("reply_sent_at", "ALTER TABLE medchron_tasks ADD COLUMN reply_sent_at TEXT"),
+    ("reply_key", "ALTER TABLE medchron_tasks ADD COLUMN reply_key TEXT"),
     # 2026-11-19 (``medchron_progress``): the job's kind (run or update), kept
     # at submit, and the stage the runner last reported with the finish time
     # it expects. NULL on an older row: no kind (the person duplicate rule
     # then leaves it to the work-digest rule), no stage reported yet.
-    ("kind", "ALTER TABLE medchron_jobs ADD COLUMN kind TEXT"),
-    ("stage", "ALTER TABLE medchron_jobs ADD COLUMN stage TEXT"),
-    ("expected_finish", "ALTER TABLE medchron_jobs ADD COLUMN expected_finish TEXT"),
+    ("kind", "ALTER TABLE medchron_tasks ADD COLUMN kind TEXT"),
+    ("stage", "ALTER TABLE medchron_tasks ADD COLUMN stage TEXT"),
+    ("expected_finish", "ALTER TABLE medchron_tasks ADD COLUMN expected_finish TEXT"),
     # 2026-12-02 (``medchron_redo``): the delivered job a redo rebuilds in the
     # current form, kept at submit from root's request only; and, on that
     # delivered row, the redo that replaced it. A superseded row is skipped by
     # every reader of what the firm holds (``_live_deliveries``).
-    ("redo_of", "ALTER TABLE medchron_jobs ADD COLUMN redo_of TEXT"),
-    ("superseded_by", "ALTER TABLE medchron_jobs ADD COLUMN superseded_by TEXT"),
+    ("redo_of", "ALTER TABLE medchron_tasks ADD COLUMN redo_of TEXT"),
+    ("superseded_by", "ALTER TABLE medchron_tasks ADD COLUMN superseded_by TEXT"),
     # 2026-12-07: a delivery whose pages debit the cycle at any cents, set by the delivery recorder on
     # each delivery from then on (``medchron_ledger.PAGES_DEBIT``). 0 on every row recorded before: those
     # count exactly as they did.
-    ("pages_debit", "ALTER TABLE medchron_jobs ADD COLUMN pages_debit INTEGER NOT NULL DEFAULT 0"),
+    ("pages_debit", "ALTER TABLE medchron_tasks ADD COLUMN pages_debit INTEGER NOT NULL DEFAULT 0"),
 )
 
 
@@ -178,7 +178,7 @@ def delivered_count(ledger: Any, matter_id: str, clients: list[str]) -> int:
     conn = ledger._connect()
     try:
         rows = conn.execute(
-            "SELECT client_keys FROM medchron_jobs WHERE matter_id=? AND state='delivered'", (str(matter_id),)
+            "SELECT client_keys FROM medchron_tasks WHERE matter_id=? AND state='delivered'", (str(matter_id),)
         ).fetchall()
     finally:
         conn.close()
@@ -198,7 +198,7 @@ def _live_deliveries(ledger: Any, matter_id: str) -> list[dict[str, Any]]:
     conn = ledger._connect()
     try:
         rows = conn.execute(
-            "SELECT delivery_json FROM medchron_jobs WHERE matter_id=? AND state='delivered' "
+            "SELECT delivery_json FROM medchron_tasks WHERE matter_id=? AND state='delivered' "
             "AND superseded_by IS NULL ORDER BY created_at ASC",
             (str(matter_id),),
         ).fetchall()

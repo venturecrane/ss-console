@@ -46,7 +46,7 @@ def _proofs(
 @pytest.fixture
 def ledger(tmp_path) -> _Ledger:
     led = _Ledger(tmp_path / "audit.db")
-    for table in ("litigation_jobs", "negotiation_jobs"):
+    for table in ("litigation_tasks", "negotiation_tasks"):
         led.conn.execute(
             f"CREATE TABLE {table} (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, state TEXT, "
             "request_ref TEXT, reason TEXT)"
@@ -67,7 +67,7 @@ def _hold(led: _Ledger, table: str, key: str, *, ref=IMID, state="submitted", jo
             f"lane_unproven: {key}",
         ),
     )
-    if table in ("demand_jobs", "drafting_jobs", "medchron_jobs"):
+    if table in ("demand_tasks", "drafting_tasks", "medchron_tasks"):
         led.conn.execute(f"UPDATE {table} SET matter_number = '2024-0042' WHERE id = ?", (job_id,))
     led.conn.commit()
 
@@ -85,7 +85,7 @@ def _work_kind_cards(cards):
 
 
 def test_a_held_task_is_carded_under_its_request_at_once(ledger, tmp_path):
-    _hold(ledger, "drafting_jobs", "document-drafter.discovery_set")
+    _hold(ledger, "drafting_tasks", "document-drafter.discovery_set")
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path)))
     assert len(cards) == 1
     c = cards[0]
@@ -112,7 +112,7 @@ def test_a_held_task_is_carded_under_its_request_at_once(ledger, tmp_path):
 
 
 def test_a_scheduled_hold_with_no_request_is_carded_on_its_own(ledger, tmp_path):
-    _hold(ledger, "negotiation_jobs", "negotiation-watch", ref=None, state="queued")
+    _hold(ledger, "negotiation_tasks", "negotiation-watch", ref=None, state="queued")
     cards = _work_kind_cards(_decide(ledger, [], _proofs(tmp_path)))
     assert len(cards) == 1
     assert (
@@ -125,7 +125,7 @@ def test_a_scheduled_hold_with_no_request_is_carded_on_its_own(ledger, tmp_path)
 
 
 def test_an_unreadable_record_still_pages_a_hold_and_says_so(ledger, tmp_path):
-    _hold(ledger, "demand_jobs", "demand-letter-drafter")
+    _hold(ledger, "demand_tasks", "demand-letter-drafter")
     broken = tmp_path / "broken"
     broken.mkdir()
     (broken / "lane-proofs.yaml").write_text("lanes: [x]")
@@ -134,7 +134,7 @@ def test_an_unreadable_record_still_pages_a_hold_and_says_so(ledger, tmp_path):
 
 
 def test_a_note_that_is_not_a_hold_is_not_a_card(ledger, tmp_path):
-    ledger.job("demand_jobs", "submitted", 1, reason="refused: something else")
+    ledger.job("demand_tasks", "submitted", 1, reason="refused: something else")
     assert _work_kind_cards(_decide(ledger, [_request()], _proofs(tmp_path))) == []
 
 
@@ -179,7 +179,7 @@ def test_in_turn_cards_wait_for_a_readable_record(ledger, tmp_path):
 
 
 def test_without_proofs_the_decider_cards_no_work_kinds(ledger, tmp_path):
-    _hold(ledger, "drafting_jobs", "document-drafter.discovery_set")
+    _hold(ledger, "drafting_tasks", "document-drafter.discovery_set")
     conn = ledger.ro()
     try:
         assert _work_kind_cards(rc.decide([_request()], conn, set(), NOW)) == []
@@ -190,7 +190,7 @@ def test_without_proofs_the_decider_cards_no_work_kinds(ledger, tmp_path):
 def test_the_leg_pages_a_scheduled_hold_with_an_empty_index(ledger, tmp_path, monkeypatch):
     """The leg used to return before reading anything when no request was
     indexed; a held scheduled run would never have paged."""
-    _hold(ledger, "negotiation_jobs", "negotiation-watch", ref=None, state="queued")
+    _hold(ledger, "negotiation_tasks", "negotiation-watch", ref=None, state="queued")
     _proofs(tmp_path)
     monkeypatch.setattr(rc.request_index, "read_requests", lambda *a, **k: [])
     posted = []
@@ -240,7 +240,7 @@ def test_a_runtime_revocation_reads_revoked_with_its_why_and_when(ledger, tmp_pa
     """The firm's seat, 12:23 MST: a chronology waited on a lane revoked at runtime,
     and the card said it had never been proven. FALSIFIER: read only the authored
     file's revoked list and this card says never_proven, with no why."""
-    _hold(ledger, "medchron_jobs", "medical-chronology-maintainer")
+    _hold(ledger, "medchron_tasks", "medical-chronology-maintainer")
     events = [
         {"event": "proven", "key": "medical-chronology-maintainer", "at": "2026-09-24T17:00:00Z"},
         {
@@ -267,7 +267,7 @@ def test_a_runtime_revocation_reads_revoked_with_its_why_and_when(ledger, tmp_pa
 
 
 def test_an_authored_revocation_carries_its_why(ledger, tmp_path):
-    _hold(ledger, "drafting_jobs", "document-drafter.memo")
+    _hold(ledger, "drafting_tasks", "document-drafter.memo")
     d = tmp_path / "proofs"
     d.mkdir(exist_ok=True)
     (d / "lane-proofs.yaml").write_text(
@@ -293,7 +293,7 @@ def test_only_a_revocation_naming_the_work_runner_carries_its_taker(
     ledger, tmp_path, taken, carried
 ):
     """Who takes a closed kind is explicit data on the revocation, never read from its why."""
-    _hold(ledger, "drafting_jobs", "document-drafter.memo")
+    _hold(ledger, "drafting_tasks", "document-drafter.memo")
     d = tmp_path / "proofs"
     d.mkdir(exist_ok=True)
     entry = {
@@ -358,7 +358,7 @@ def test_a_revocation_never_pages_a_first_use_for_a_request_whose_task_ended(
     """FALSIFIER: drop the ended-job check in ``_ended_before`` and each of these
     old requests pages a first use of the revoked skill."""
     _in_turn(ledger, SKILL)
-    ledger.job("demand_jobs", state, 1)
+    ledger.job("demand_tasks", state, 1)
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
     assert cards == []
 
@@ -367,7 +367,7 @@ def test_a_new_request_of_a_revoked_skill_still_pages(ledger, tmp_path):
     """A request whose job waits on the closed lane (the gate's hold note) is
     still news; so is one with no job at all."""
     _in_turn(ledger, SKILL)
-    ledger.job("demand_jobs", "submitted", 1, reason=f"lane_unproven: {SKILL}")
+    ledger.job("demand_tasks", "submitted", 1, reason=f"lane_unproven: {SKILL}")
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
     in_turn = [c for c in cards if c["lane"]["held_job"] is None]
     assert [c["lane"]["key"] for c in in_turn] == [SKILL]

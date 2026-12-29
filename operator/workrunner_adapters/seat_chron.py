@@ -1,7 +1,7 @@
 """The calls a medical chronology's seat driver makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
 - ``chron_envelope``: the chronology's queued envelope, root (``cat`` of
-  ``<JOBS_QUEUE>/<job>.json``, written by the broker, workspace_broker/
+  ``<TASKS_QUEUE>/<job>.json``, written by the broker, workspace_broker/
   medchron_ledger.py: the matter, the units with each client's name and birth
   date, the requester and the request's message id, an update's block).
 - ``chron_facts``: one read-only program on the seat, root, in the jobs venv,
@@ -49,7 +49,7 @@ from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, confi
 from workrunner_adapters.seat_take import answer_of as answer_of
 from workrunner_adapters.seat_take import cents_args as cents_args
 
-#: Run on the seat in the jobs venv (``JOBS_PYTHON``), root, read only. Prints one JSON document after
+#: Run on the seat in the jobs venv (``TASKS_PYTHON``), root, read only. Prints one JSON document after
 #: the sentinel. The broker refuses nothing read here to root.
 FACTS_SCRIPT = """
 import json, sqlite3, sys
@@ -142,8 +142,8 @@ CHRON = Lane(
     module="jobs.medchron.workspace_job",
     verbs=CHRON_VERBS,
     marker=MARKER,
-    queue="JOBS_QUEUE",
-    job_dir="{JOBS_RUN}/jobs/{job}/envelope.json",
+    queue="TASKS_QUEUE",
+    job_dir="{TASKS_RUN}/jobs/{job}/envelope.json",
 )
 
 
@@ -170,9 +170,9 @@ class ChronOps(TakeOps):
         from jobs.seat_env import RUN_DIR_ENV, SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner
 
         argv = [
-            "env", f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{RUN_DIR_ENV}={self.layout['JOBS_RUN']}",
-            self.layout["JOBS_PYTHON"], "-I", "-c", FACTS_SCRIPT, job, matter_id, request_ref,
-            self.layout["JOBS_RUN"], self.layout["BROKER_SOCKET"], self.layout["REQUESTS_DB"],
+            "env", f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{RUN_DIR_ENV}={self.layout['TASKS_RUN']}",
+            self.layout["TASKS_PYTHON"], "-I", "-c", FACTS_SCRIPT, job, matter_id, request_ref,
+            self.layout["TASKS_RUN"], self.layout["BROKER_SOCKET"], self.layout["REQUESTS_DB"],
             "" if cap_usd is None else str(float(cap_usd)),
         ]  # fmt: skip
         got = self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
@@ -211,7 +211,7 @@ class ChronOps(TakeOps):
         """The pages SMD approved for the job, from the approval file itself (``allowance-approval.json`` in
         its job dir, jobs/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
         A dry sitting's fallback when the seat has no ``workspace_job approved`` yet."""
-        data = self._read_file(f"{self.layout['JOBS_RUN']}/jobs/{job}/allowance-approval.json")  # type: ignore[attr-defined]
+        data = self._read_file(f"{self.layout['TASKS_RUN']}/jobs/{job}/allowance-approval.json")  # type: ignore[attr-defined]
         try:
             rows = (json.loads(data) or {}).get("approvals") if data else []
         except ValueError:
@@ -235,7 +235,7 @@ class ChronOps(TakeOps):
         with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
-            argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.medchron.deliver_by_smd", job, path]
+            argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.medchron.deliver_by_smd", job, path]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if update else [])]
             done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))  # type: ignore[attr-defined]
         return delivered_answer(done)

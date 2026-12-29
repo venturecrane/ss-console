@@ -21,7 +21,7 @@ ENTERING_DETAIL = (
 #: Every run SMD is to be told of and was not: one that gave way, and one of an earlier slot cut short while
 #: entering. Read from the rows at each slot, so an item that could not be written then is written at the next.
 _UNTOLD_SQL = (
-    "SELECT id, request_ref, state, reason FROM negotiation_jobs WHERE request_ref != ? "
+    "SELECT id, request_ref, state, reason FROM negotiation_tasks WHERE request_ref != ? "
     "AND ((state='failed' AND substr(reason, 1, ?) = ?) OR (state='running' AND substr(reason, 1, ?) = ?)) "
     "AND request_ref NOT IN (SELECT request_ref FROM smd_owed WHERE kind = ?) ORDER BY created_at"
 )

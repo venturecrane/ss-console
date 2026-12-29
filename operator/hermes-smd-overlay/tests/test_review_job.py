@@ -37,7 +37,7 @@ def _seat(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_REQUEST_INDEX_DB_PATH", str(tmp_path / "requests.db"))
     conn = sqlite3.connect(tmp_path / "audit.db")
     conn.execute(
-        "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, state TEXT, request_ref TEXT, "
+        "CREATE TABLE drafting_tasks (id TEXT PRIMARY KEY, state TEXT, request_ref TEXT, "
         "reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT)"
     )
     conn.execute(
@@ -50,7 +50,7 @@ def _seat(tmp_path, monkeypatch):
 def _job(tmp_path, job_id=JOB, state="delivered", ref=GRAPH, reply_key=None) -> None:
     conn = sqlite3.connect(tmp_path / "audit.db")
     conn.execute(
-        "INSERT INTO drafting_jobs (id, state, request_ref, reply_key, reply_sent_at) VALUES (?,?,?,?,?)",
+        "INSERT INTO drafting_tasks (id, state, request_ref, reply_key, reply_sent_at) VALUES (?,?,?,?,?)",
         (job_id, state, ref, reply_key, "2026-11-06T00:00:00Z" if reply_key else None),
     )
     conn.commit()

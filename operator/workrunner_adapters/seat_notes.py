@@ -127,7 +127,7 @@ class NoteOps:
             if not placed:
                 return {"ok": False, "error": "request_not_placed"}
             sock = self._broker_socket()
-            argv = [self.layout["JOBS_PYTHON"], "-I", "-c", BROKER_SCRIPT, sock, path, str(SOCKET_S)]
+            argv = [self.layout["TASKS_PYTHON"], "-I", "-c", BROKER_SCRIPT, sock, path, str(SOCKET_S)]
             return self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
 
     @staticmethod
