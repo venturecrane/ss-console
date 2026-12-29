@@ -23,7 +23,7 @@ import logging
 import time
 from typing import Any
 
-from shared import answered_messages, inbound, request_index
+from shared import answered_messages, inbound, request_index, whole_email
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ def acted(session_id: Any) -> None:
         if email and now - _ACTED.get(email, -ACTED_EVERY) >= ACTED_EVERY:
             _ACTED[email] = now
             request_index.mark_turn_acted(email)
+            whole_email.still_at_work(email)
     except Exception:  # noqa: BLE001 - a hook never raises; the half hour then counts from the listing
         logger.warning("hermes-smd-reply: a turn at work was not recorded", exc_info=True)
 

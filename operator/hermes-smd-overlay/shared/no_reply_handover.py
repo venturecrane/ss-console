@@ -32,8 +32,8 @@ def due(req: dict, now: datetime, replies: list[dict] | None = None) -> bool:
     once when its turn died with the gateway (``turn_lost_at``,
     ``shared.lost_turns``: nothing will answer it), :data:`TURN_SETTLES` after
     its turn ended, else :data:`shared.request_cards.NO_REPLY_AFTER` after it was
-    listed or its turn last did something, whichever is later: a turn still at
-    work is never handed over (2026-12-29: one that was filing 80 papers was, at
+    listed or its turn last did something, whichever is later: a turn that
+    keeps finishing calls is never handed over (2026-12-29: one that was filing 80 papers was, at
     half an hour, and the workspace began the same filing beside it).
     ``replies`` are the ledger's reply rows
     (``shared.request_answers.reply_rows``): when the turn's reply is queued for

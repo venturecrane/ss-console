@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import answered_messages, inbound, smd_owed
+from shared import answered_messages, inbound, smd_owed, whole_email
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.audit_contract import CREATE_TABLE_SQL
@@ -228,3 +228,23 @@ def test_text_is_counted_only_when_it_was_the_whole_answer(seat, caplog, case) -
             answered_messages.note("m1")
         seat.mod.on_turn_end(session_id=sid, completed=True, failed=False)
     assert "turn text dropped" not in caplog.text
+
+
+@pytest.mark.parametrize("ended", [False, True], ids=["at_work", "its_note_is_in"])
+def test_a_turn_at_work_beside_the_workspace_keeps_its_open_mark_fresh(
+    seat, monkeypatch, ended
+) -> None:
+    """The workspace's one reply waits on the turn's note for half an hour from that mark. FALSIFIER: it is made
+    once, at the hand-over, and the reply goes out while the turn is still filing."""
+    told: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        whole_email._WORKER, "submit", lambda _f, verb, ref: told.append((verb, ref))
+    )
+    for mid in ("m1", "m2"):  # m2 is the seat's own: nobody is told of it
+        seat.mail(mid)
+    held = whole_email._Email(with_workspace=True, ref="<m1@firm.example>", noted=ended)
+    monkeypatch.setitem(whole_email._EMAILS, "m1", held)
+    for minute in (20, 45):
+        seat.acts("m1", minute, monkeypatch)
+        seat.acts("m2", minute, monkeypatch)
+    assert told == [("seat_turn_open", "<m1@firm.example>")] * (0 if ended else 2)
