@@ -81,15 +81,21 @@ def _places(own: str, text: str) -> list[tuple[int, int]]:
 def same_rule(own: str, quote: str, recorded: str) -> bool:
     """Whether ``quote`` and ``recorded``, each the joined pieces of a rule in the email ``own``, are one rule: every
     piece of the one stands within the other's, where it stands in the email."""
-    quote, recorded = (text.strip().rstrip(".!") for text in (quote, recorded))
-    if stands_in(recorded, [quote]):
-        return True
-    one, other = _places(own, quote), _places(own, recorded)
+    return within(own, quote, recorded) or _inside(own, recorded, quote)
 
-    def within(inner: list[tuple[int, int]], outer: list[tuple[int, int]]) -> bool:
-        return bool(inner) and all(any(a <= start and end <= b for a, b in outer) for start, end in inner)
 
-    return within(one, other) or within(other, one)
+def within(own: str, quote: str, recorded: str) -> bool:
+    """Whether ``recorded`` says all that ``quote`` does: never when ``quote`` is the longer."""
+    return stands_in(_bare(recorded), [_bare(quote)]) or _inside(own, quote, recorded)
+
+
+def _bare(text: str) -> str:
+    return text.strip().rstrip(".!")
+
+
+def _inside(own: str, inner: str, outer: str) -> bool:
+    ours, theirs = _places(own, _bare(inner)), _places(own, _bare(outer))
+    return bool(ours) and all(any(a <= start and end <= b for a, b in theirs) for start, end in ours)
 
 
 def stated_at(received: str) -> str:
@@ -116,4 +122,5 @@ __all__ = [
     "same_rule",
     "stands_in",
     "stated_at",
+    "within",
 ]

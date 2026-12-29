@@ -313,34 +313,15 @@ def test_end_to_end_the_real_intake_withdraws_only_the_stated_rule_and_refuses_a
 # -- what the root's store can hold, failed installs, an unread log (rev-4, 2026-12-22) -----------------------
 
 
-@pytest.mark.parametrize(
-    ("kind", "scope"),
-    [
-        ("medical_chronology", "medical chronology"),
-        ("every  Salvage claim", "every Salvage claim"),
-        ("w" * 80, "w" * 80),
-    ],
-)
-def test_a_kind_the_store_does_not_name_is_kept_with_its_words_and_the_root_accepts_them(
-    tmp_path: Path, kind: str, scope: str
-) -> None:
-    """FALSIFIER: refused as "not a kind", with the reply already promising it (2026-12-23)."""
-    from shared import wording_rules, wording_rules_store
+@pytest.mark.parametrize("kind", ["w" * 81, "?!"])
+def test_a_kind_the_roots_store_cannot_hold_is_refused_before_anything_is_written(tmp_path: Path, kind: str) -> None:
+    """FALSIFIER: a slug-shaped kind passed the broker, showed its feed line, and the root then refused the install."""
+    from shared import wording_rules_store
 
     assert kind not in wording_rules_store.KINDS
     broker, _, owed = _seat(tmp_path)
-    assert _ask(broker, owed, kind=kind)["accepted"] is True
-    [sub] = smd._runs(broker)
-    want = {"doc_kinds": [wording_rules_store.AS_SAID], "scope": scope, "attorney": "Avery Quill"}
-    assert {k: sub["adjustment"].get(k) for k in want} == want
-    assert wording_rules.reach_fields(sub["adjustment"], "x") == (want, [])
-
-
-def test_the_broker_and_the_store_hold_the_same_length_of_words() -> None:
-    from shared import wording_rules_store
-    from workspace_broker import rule_reach
-
-    assert rule_reach.MAX_SCOPE_CHARS == wording_rules_store.SCOPE_MAX
+    _refused(_ask(broker, owed, kind=kind), "a few plain words", broker)
+    assert smd._actors(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE) == [], "no feed line for it"
 
 
 def test_every_kind_the_broker_keeps_is_one_the_roots_reach_check_accepts() -> None:

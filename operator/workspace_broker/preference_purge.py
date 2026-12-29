@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import secrets
+import sqlite3
 import sys
 import time
 from typing import Any
@@ -108,6 +109,26 @@ def runs_of(broker: BrokerContext, rule_id: str) -> list[dict[str, Any]]:
 def leaving(broker: BrokerContext, rule_id: str) -> bool:
     """Whether a removal of the rule is on its way and not settled."""
     return any(r["done_at"] is None for r in runs_of(broker, rule_id))
+
+
+def taken_back(broker: BrokerContext) -> set[str] | None:
+    """Every rule a person took back, however long ago, and each one on its way out; None when the log cannot be
+    read."""
+    conn = _connect(rule_record_verbs._store(broker).pending)
+    try:
+        runs = conn.execute("SELECT ids FROM preference_purge_watch WHERE done_at IS NULL").fetchall()
+    finally:
+        conn.close()
+    try:
+        log = sqlite3.connect(f"file:{broker.audit_db_path}?mode=ro", uri=True, timeout=5.0)
+        try:
+            rows = log.execute("SELECT metadata FROM audit_log WHERE action_type = ?", (ACTION_TYPE,)).fetchall()
+        finally:
+            log.close()
+    except sqlite3.Error:
+        return None
+    asked = [meta["ids"] for meta in (json.loads(r[0]) for r in rows) if meta.get("asked_by")]
+    return {str(i) for ids in [*asked, *(json.loads(r[0]) for r in runs)] for i in ids}
 
 
 def _spool(store: Any, prop: str, ids: list[str], kind: str, asked_by: str = "") -> str:

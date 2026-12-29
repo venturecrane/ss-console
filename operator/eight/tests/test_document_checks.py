@@ -562,8 +562,8 @@ def dropped(stand: Stand) -> list[int]:
     """Which ones SMD is told of."""
     at = stand.row_home / "preferences-dropped.json"
     said = json.loads(at.read_text()) if at.exists() else []
-    assert {p["code"] for p in said} <= {"not_kept", "seat_unanswered", "kept"}
-    return [p["answer"] for p in said if p["code"] != "kept"]
+    assert {p["code"] for p in said} <= {"not_kept"}
+    return [p["answer"] for p in said]
 
 
 GOOD, BAD = "Date first.", ["Use em dashes."]

@@ -19,10 +19,11 @@ A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` 
   library for one, which would hand that kind's papers to this row's own checks;
 * its pieces stand in order, verbatim (punctuation aside), in one message THE REQUESTER sent in the request's thread, their own words only (result_departure ``own``: quoted history, a forwarded message and ``>`` lines off, so
   what they wrote above a forwarded message counts), never anybody else's;
-* it is at most :data:`MAX_CHARS` characters, joined, at most :data:`MAX_KEPT` of them, and says which documents it is
-  for, laid for this row or not (:func:`canonical`): a kind the root's wording store holds, named as the store names it,
-  or, for any others, plain words of at most the store's ``SCOPE_MAX`` characters. Code never judges those words;
-* it is not for one matter alone (``"one_matter": true``): the seat keeps no rule for that;
+* it is at most :data:`MAX_CHARS` characters, joined, at most :data:`MAX_KEPT` of them, for any kind the root's
+  wording store holds, laid for this row or not, named as the store names it (:func:`canonical`: a library slot or the
+  pack's name for it maps to the store's kind);
+* one for any other documents says which in plain words, at most the store's ``SCOPE_MAX`` characters, and is not for
+  one matter alone (``"one_matter": true``): the seat keeps no rule for that. Code never judges those words;
 * ``about``, when given, is ``wording`` or ``layout``: the lead says which (the seat keeps it under the store's
   property for it); code never classifies a sentence.
 
@@ -35,11 +36,9 @@ a seat still on a release without the verb: ``usage``, or a store it could not r
 asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. Nothing here ever raises or changes
 the delivery.
 
-NOTHING DROPPED SILENTLY (2026-12-29). Every quote of the signer's that is dropped, whatever for, and a check that
-could not run, is added to :data:`DROPPED` as it is dropped (its place, its code and a mark of its words, never the
-words), where the Document Deliverables System leaves each one it did not get kept too (:data:`NOT_KEPT`). A later
-check never empties it: a sentence taken out of the result was still said, and not kept. One leaves it only by being
-kept. :func:`listed` prints
+NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
+that could not run is kept in :data:`DROPPED` (its place and code), where the Document Deliverables System
+leaves each one it did not get kept (:data:`NOT_KEPT`), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
 read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
 only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). Run as
@@ -48,7 +47,6 @@ only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). 
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -62,7 +60,7 @@ from workrunner_adapters import attorney_marks, firm_rules, result_departure as 
 
 KEPT = "preferences.json"
 RECORDED = "finish/preferences.json"
-#: Each quote of the signer's not kept ({answer, code, quote: its mark}), for :func:`listed`.
+#: Each quote this row's check dropped for a reason the lead cannot fix here ({answer, code}), for :func:`listed`.
 DROPPED = "preferences-dropped.json"
 #: MAX_KEPT pairs with the seat's PER_ATTORNEY_KIND (workspace_broker/preference_record.py), which this side cannot
 #: import; test_result_preferences pins the two equal.
@@ -73,7 +71,7 @@ MAX_TRIES = 4
 BUDGET_S = 300.0
 ABOUT = ("wording", "layout")
 NOT_SIGNER = "the requester is not the attorney who signs this document"
-NOT_KIND = "a preference says in a few plain words which documents it is for"
+NOT_STORE_KIND = "not a kind the firm's rules can be kept for"
 ONE_MATTER = "a preference for one matter alone is not kept"
 NOT_SHAPE = 'a preference is {"quote": text or a list of texts, "kind": name, "about": "wording" or "layout"}'
 NOT_CHECKED = "the preferences could not be checked"
@@ -81,8 +79,13 @@ SIZE = f"a preference is at most {MAX_CHARS} characters"
 NOT_THEIR_WORDS = "not the words of a message the requester sent in this thread, in order"
 TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
 #: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
-NOT_KEPT = "not_kept"  # any other drop's; the Document Deliverables System's one code (eight/finish.py), in DROPPED too
-LISTED_CODES = {TOO_MANY: "too_many", NOT_CHECKED: "not_checked"}
+NOT_KEPT = "not_kept"  # the Document Deliverables System's one code (eight/finish.py ``preferences``), in DROPPED too
+LISTED_CODES = {
+    NOT_STORE_KIND: "not_store_kind",
+    ONE_MATTER: NOT_KEPT,
+    TOO_MANY: "too_many",
+    NOT_CHECKED: "not_checked",
+}
 SEAT_REFUSED, SEAT_UNANSWERED, UNREADABLE = "seat_refused", "seat_unanswered", "unreadable"
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
 KEPT_STATE, REFUSED_STATE, RETRY_STATE, NOT_THEIRS_STATE = "kept", "refused", "retry", "not_theirs"
@@ -94,10 +97,9 @@ _FINAL_ERRORS = frozenset({"bad_id"})
 
 def canonical(name: Any) -> str:
     """The root wording store's kind for a library slot or a kind's name (``discovery_responses``,
-    ``demand_letter.pre_suit``); for any other documents the words as they were given, on one line; "" for none, or
-    more than a rule can hold. The kinds are the store's own list (jobs.wording_rules_store ``KINDS``, byte for byte
-    the root's); the name is read by firm_rules ``kind_of``, the one map every rule is read by, so a kind kept here is
-    one a row of that slot is given."""
+    ``demand_letter.pre_suit``); for any other documents the words as given, "" for none or too many. The kinds are
+    the store's own list (jobs.wording_rules_store ``KINDS``, byte for byte the root's); the name is read by firm_rules
+    ``kind_of``, the one map every rule is read by, so a kind kept here is one a row of that slot is given."""
     if not isinstance(name, str):
         return ""
     from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
@@ -194,10 +196,12 @@ def _why(entry: Any, texts: list[str]) -> str:
     quote = pieces(entry["quote"])
     if len(" ".join(quote)) > MAX_CHARS:
         return SIZE
-    if entry.get("one_matter"):
+    from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+
+    if not (kind := canonical(entry["kind"])):
+        return NOT_STORE_KIND
+    if kind not in wording_rules_store.KINDS and entry.get("one_matter"):
         return ONE_MATTER
-    if not canonical(entry["kind"]):
-        return NOT_KIND
     return "" if any(said(quote, text) for text in texts) else NOT_THEIR_WORDS
 
 
@@ -209,7 +213,7 @@ def checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     except Exception:  # noqa: BLE001 - a preference is never a reason the request is refused
         try:
             _whole(home / KEPT, [])
-            _drop(home, {"": {"answer": 0, "code": LISTED_CODES[NOT_CHECKED], "quote": ""}})
+            _whole(home / DROPPED, [{"answer": 0, "code": LISTED_CODES[NOT_CHECKED]}])
         except OSError:
             pass
         return [{"code": "preference_dropped", "answer": 0, "what": NOT_CHECKED}]
@@ -223,16 +227,11 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     who = requester(home)
     signer, whole_why = _signer_of(home, who)
     texts = _their_texts(home, who) if asked else []
-    dropped: dict[str, dict[str, Any] | None] = {"": None} if asked else {}  # they are being checked now
     for i, entry in enumerate(asked):
         why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, texts))
-        mark = _mark(entry)
         if why:
             notes.append({"code": "preference_dropped", "answer": i + 1, "what": why})
-            if why != NOT_SIGNER:
-                dropped[mark] = {"answer": i + 1, "code": LISTED_CODES.get(why, NOT_KEPT), "quote": mark}
         else:
-            dropped[mark] = None
             quote, about = pieces(entry["quote"]), entry.get("about", "wording")
             kept.append(
                 {
@@ -244,28 +243,9 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
             )
             kept[-1].update({"requester": who} if signer == ASK_SEAT else {})
     _whole(home / KEPT, kept)
-    _drop(home, dropped)
+    _whole(home / DROPPED, [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes
+                            if n["what"] in LISTED_CODES])  # fmt: skip
     return notes
-
-
-def _mark(entry: Any) -> str:
-    """One mark for one sentence, however its pieces are cut; never its words, which outlive the request here."""
-    words = " ".join(pieces(entry["quote"])) if _shaped(entry) else json.dumps(entry, sort_keys=True, default=str)
-    return hashlib.sha256(words.encode("utf-8", "surrogatepass")).hexdigest()
-
-
-def _drop(home: Path, now: dict[str, dict[str, Any] | None]) -> None:
-    """:data:`DROPPED` with each mark of ``now`` in it once, a None taken out: that sentence is kept after all. Every
-    other stays, and an older release's rows with no mark; not written when nothing changes, since its time says when
-    it was last added to (:func:`listed`). One that cannot be read is left as it is, and listed so."""
-    path = home / DROPPED
-    try:
-        was = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-        told = [r for r in was if r.get("quote", "none") not in now] + [r for r in now.values() if r is not None]
-    except (OSError, ValueError, AttributeError, TypeError):
-        return
-    if told != was:
-        _whole(path, told)
 
 
 def _whole(path: Path, data: Any) -> None:

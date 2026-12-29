@@ -52,9 +52,9 @@ def mark_of(db_path: str | None, *, run_id: str = "", proposal_id: str = "") -> 
     return found is not None
 
 
-def recorded_from(db_path: str | None, sender: str, graph_id: str) -> list[str] | None:
-    """The marked rules recorded from ``sender``'s email, by id, taken back since or not; None when the log cannot be
-    read."""
+def recorded_from(db_path: str | None, sender: str, email_id: str) -> list[str] | None:
+    """The marked rules recorded from ``sender``'s email (its internet message id), by id, taken back since or not;
+    None when the log cannot be read."""
     if not db_path:
         return []
     try:
@@ -64,8 +64,8 @@ def recorded_from(db_path: str | None, sender: str, graph_id: str) -> list[str] 
     try:
         rows = conn.execute(
             "SELECT json_extract(metadata, '$.proposal_id') FROM audit_log WHERE action_type=? AND actor=? "
-            "AND json_extract(metadata, '$.source_message_id')=? AND json_extract(metadata, '$.instructed_by')=?",
-            (RECORDED, MARK, graph_id, sender),
+            "AND json_extract(metadata, '$.source_internet_message_id')=? AND json_extract(metadata, '$.instructed_by')=?",
+            (RECORDED, MARK, email_id, sender),
         ).fetchall()
     except sqlite3.Error:
         return None

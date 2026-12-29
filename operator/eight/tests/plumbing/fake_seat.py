@@ -126,7 +126,6 @@ class FakeSeat:
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
         self.preferences: list[dict[str, Any]] = []
-        self.old_kinds: tuple[str, ...] | None = None
         self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
         self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
         self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
@@ -637,14 +636,7 @@ class FakeSeat:
     def _op_handover_prefer(
         self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
     ) -> dict[str, Any]:
-        """Kept once however often it is asked (preference_record ``_already``); ``old_kinds``: a seat of a release that
-        keeps rules for those alone."""
-        if self.old_kinds is not None and kind not in self.old_kinds:
-            return {"ok": True, "accepted": False, "reason": "not a kind", "technical": False}
-        asked = {"quote": quote, "kind": kind, "signer": signer, "about": about}
-        if asked in self.preferences:
-            return {"ok": True, "accepted": True, "already_recorded": True}
-        self.preferences.append(asked)
+        self.preferences.append({"quote": quote, "kind": kind, "signer": signer, "about": about})
         self._did(kept=quote)
         return {"ok": True, "accepted": True}
 

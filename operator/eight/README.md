@@ -139,10 +139,10 @@ A lasting preference the signer stated is handed back with the work, with which
 documents they meant: one of the client's Standards' own kinds, or plain words for
 any others. Once the reply has gone it is given to the seat, which keeps it only if the
 words are their own, and only those the last check names as right are given. The reply
-says nothing of it. No code judges which documents plain words cover: the Lead, the
-Worker and the Checker read them. A preference is no part of the verdict, and one not
-kept holds nothing back: SMD hears of it from the hourly triage. One for this matter
-alone is never kept.
+says nothing of it. No code judges which documents plain words cover: the Worker
+and the Checker read them, and a finish stopped before the seat was asked asks at its next start. A preference is no part of the verdict, and one not
+kept holds nothing back: SMD hears of it from the hourly triage. One in plain
+words for this matter alone is never kept.
 
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,

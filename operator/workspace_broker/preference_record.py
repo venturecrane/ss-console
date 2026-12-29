@@ -7,7 +7,12 @@ WHY. Every revision an attorney asks for is a correction the next draft of the k
 somebody keeps it. When the attorney says, in the revision request, how they want EVERY document of
 the kind written ("Put the verification on its own page in every response."), the workspace lead
 names that sentence in its result (``preferences``), and this verb keeps it as a rule scoped to that
-attorney and the documents they meant, so their next one is written that way the first time.
+attorney and kind, so their next document of the kind is written that way the first time.
+
+DOCUMENTS THE STORE HAS NO KIND FOR (2026-12-29). ``kind`` is then plain words of at most ``SCOPE_MAX`` characters for
+which documents they meant, kept as given (``AS_SAID`` and ``scope``). No code judges what they cover: whoever makes or
+checks a document does. Whether such a sentence is already kept is ``preference_as_said.recorded``, not the two
+functions below; the cap is counted for each attorney and scope.
 
 WHO DECIDES WHAT. The lead decides whether a sentence states a general preference or only fixes this
 document; code never judges that (no word lists). Code decides only that the sentence is really the
@@ -24,25 +29,21 @@ signer's own, and keeps it:
   words verbatim in what they wrote (quoted history off; ``quote`` is one text or a list of pieces in the order
   they stand, joined), at most :data:`MAX_CHARS` characters; each
   message of theirs in the thread up to the claim is tried, the request first;
-* ``kind`` says which documents they meant: one of the store's own kinds
-  (``shared.wording_rules_store.KINDS``, whatever its case, spaces, hyphens or variant after a dot; the seat image
-  copies that file into the broker), or, for any others (2026-12-29), plain words of at most ``SCOPE_MAX``
-  characters, kept as they were given (``AS_SAID`` and ``scope``).
-  No code judges what those words cover, or whether they are the ones the attorney would use: the workspace's Checker
-  read them against the email. ``about`` says whether it is about wording or layout
-  (:data:`ABOUT`, the store's two properties);
-* at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind (or words for which), and none once the property
+* the kind is one the root's store can hold (``shared.wording_rules_store.KINDS``, the one list the
+  root intake and the applier check; the seat image copies that file into the broker), and ``about``
+  says whether it is about wording or layout (:data:`ABOUT`, the store's two properties): any other
+  words are a scope, above, and none, or too many, are refused before anything is written;
+* at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind, and none once the property
   holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
   rule whose install failed counts toward neither, and the purge removes it (``failed``);
 * the same sentence for the same attorney and kind is recorded once: asked again (a lost answer
   retried) it answers ``already_recorded``.
 
 ONE SENTENCE, ONE RULE. The Operator's own turn on the email owns a standing rule stated there
-(``rule_record_stated``): it runs first, and the reply names the rule. So a sentence of an email a rule was
-recorded from, there or here, answers ``already_recorded`` for the documents that rule covers and is refused for any
-others, and one the sender has taken back since is not kept again from that email (:func:`_the_seats`). Whole
-sentences of the same email are compared, never a part of one. The same words in a later email are said anew: a
-second rule where they are for other documents, and a new one where the first was taken back.
+(``rule_record_stated``): it runs first, and the reply names the rule. So a sentence of an email it recorded a rule
+from, for the attorney or for everyone, answers ``already_recorded`` here, and one the sender has taken back since is
+not kept again (:func:`_the_seats`). Whole sentences of the same email are compared, never a part of one. This path
+keeps the sentences that turn did not record.
 
 THEN the install path every rule takes (``rule_record_verbs._record``), the audit row and the
 installed rule marked (``preference_marker``). Nothing is sent to anyone and nothing is shown to the
@@ -52,6 +53,7 @@ records it and the delivery it follows is unchanged.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -76,6 +78,7 @@ from . import (
 )
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError
+from .rule_reach import canon_subject
 from .rule_record_words import NotTheirRule, RecordRefused
 
 VERB = "preference_record"
@@ -156,17 +159,14 @@ def _theirs(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, list[str]]
     return who, [request["graph_message_id"], *later]
 
 
-def _covers(rule: dict[str, Any], kind: str, scope: str | None = None) -> bool:
-    """``scope`` None: whatever documents a rule kept as said is for."""
-    return kind in (rule.get("doc_kinds") or []) and (scope is None or fold(rule.get("scope")) == fold(scope))
+def _matches(rule: dict[str, Any], attorney: str, kind: str, scope: str = "") -> bool:
+    if scope and fold(rule.get("scope")) != fold(scope):
+        return False
+    return fold(rule.get("attorney")) == fold(attorney) and kind in (rule.get("doc_kinds") or [])
 
 
-def _matches(rule: dict[str, Any], attorney: str, kind: str, scope: str | None = None) -> bool:
-    return fold(rule.get("attorney")) == fold(attorney) and _covers(rule, kind, scope)
-
-
-def held(broker: BrokerContext, attorney: str, kind: str, scope: str | None = None) -> set[str]:
-    """The ids of the rules recorded this way for ``attorney`` and ``kind`` (and ``scope``) that count toward the cap:
+def held(broker: BrokerContext, attorney: str, kind: str, scope: str = "") -> set[str]:
+    """The ids of the rules recorded this way for ``attorney`` and ``kind`` that count toward the cap:
     installed, and committed and on their way (never one whose install failed, :func:`failed`). Raises
     when the installed store or the audit log cannot be read."""
     rules, why = rule_store_read.wording_rules(rule_store_read.spec_dir())
@@ -188,7 +188,7 @@ def failed(broker: BrokerContext, attorney: str, kind: str) -> set[str]:
     return {i for i, state in waiting(broker, attorney, kind).items() if state == "failed"}
 
 
-def waiting(broker: BrokerContext, attorney: str, kind: str, scope: str | None = None) -> dict[str, str]:
+def waiting(broker: BrokerContext, attorney: str, kind: str, scope: str = "") -> dict[str, str]:
     """Each rule recorded this way, committed and not installed, and whether it is ``pending`` or ``failed``."""
     pending = rule_record_verbs._store(broker).pending
     conn = pending._connect()
@@ -216,65 +216,45 @@ def waiting(broker: BrokerContext, attorney: str, kind: str, scope: str | None =
 def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, Any]) -> dict[str, Any] | None:
     """The same sentence already committed for this attorney and kind, installed or on its way; None if not."""
     pending = rule_record_verbs._store(broker).pending
-    done = pending.find_committed_duplicate(
-        instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text, subject=subject
-    )
-    if done is None:
+    done = pending.find_committed_duplicate(instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text)
+    if done is None or canon_subject(done["subject"]) != canon_subject(subject):
         return None
-    if done["proposal_id"] in {r["rule_id"] for r in rule_said.undone(str(broker.audit_db_path or ""))}:
-        raise NotTheirRule("the sender took these words back, and the rule is being removed now")
     if rule_record_verbs._install_state(broker, done, settle=False) == "failed":
         raise RecordRefused(f"rule {done['proposal_id']} with these words failed to install; owed to SMD")
     return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": done["proposal_id"]}
 
 
-def _the_seats(broker: BrokerContext, sender: str, p: dict[str, Any], which: dict[str, Any]) -> dict[str, Any] | None:
-    """The rule already recorded from the same sentence of the one email these words were found in, by the Operator's
-    own turn on it (``rule_record_stated``) or here, whoever's documents it covers. Raises ``NotTheirRule`` when it is
-    for other documents than ``which`` (nothing changes, and SMD hears of it), or when they have since taken it back.
-    None when nothing was recorded from it: said again in a later email, words taken back are a new rule."""
-    db, email = str(broker.audit_db_path or ""), p["email"]["graph_message_id"]
-    here = preference_marker.recorded_from(db, sender, email)
-    if here is None:
-        raise RecordRefused("the audit log cannot be read now")
-    _email, own = rule_record_verbs._evidence(broker, sender, email)
-    pending = rule_record_verbs._store(broker).pending
-    undone = {r["rule_id"]: r["words"] for r in rule_said.undone(db)}
-    rules, _why = rule_store_read.wording_rules(rule_store_read.spec_dir())
-    installed = {r.get("rule_id"): r for r in rules or [] if isinstance(r, dict)}
-    why = ""
-    for rule_id in dict.fromkeys([*(r["rule_id"] for r in rule_said.stated_in(db, sender, [email])), *here]):
-        row, rule = pending.get(rule_id), installed.get(rule_id)
-        if rule is None and row and rule_record_verbs._install_state(broker, row, settle=False) == "pending":
-            rule = {**row["subject"], "text": row["text"]}
-        words = undone.get(rule_id) or (rule or {}).get("text")
-        if not words or not rule_record_words.same_rule(own, p["text"], words):
+def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, kind: str) -> dict[str, Any] | None:
+    """The Operator's own turn on the email owns a sentence stated there (``rule_record_stated``): the rule it recorded
+    for this kind from the same sentence of one of these emails (``ids``), whoever's documents it covers, so one
+    sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None when the turn
+    recorded nothing."""
+    store, gone = rule_store_read.read_store(), False
+    for r in rule_said.stated_in(str(broker.audit_db_path or ""), sender, ids):
+        if kind not in json.loads(r["reach_json"])["doc_kinds"]:
             continue
-        if rule_id in undone:
-            why = why or "the sender took these words back"
-        elif rule and _covers(rule, which["doc_kinds"][0], which.get("scope")):
-            return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": rule_id}
-        else:
-            why = f"rule {rule_id} is already recorded from this sentence, for other documents"
-    if why:
-        raise NotTheirRule(why)
+        _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
+        if not rule_record_words.same_rule(own, text, r["words"]):
+            continue
+        if store.presence(r["rule_id"]) == rule_store_read.PRESENT:
+            return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": r["rule_id"]}
+        gone = gone or bool(r["gone"])
+    if gone:
+        raise NotTheirRule("the sender took these words back")
     return None
 
 
 def _checked(request: dict[str, Any]) -> tuple[str, dict[str, Any], str, str]:
-    """(owed id, which documents, the signer, the property). Raises ``NotTheirRule``: no words for which documents,
-    more than a rule holds, or an ``about`` that is neither wording nor layout, before anything is read or written."""
+    """(owed id, which documents, the signer, the property). Raises ``NotTheirRule``: no words for which documents, or
+    an ``about`` that is neither wording nor layout, before anything is read or written."""
     owed, kind, signer = (str(request.get(k) or "").strip() for k in ("owed_id", "kind", "signer"))
-    named = re.sub(r"[\s-]+", "_", re.sub(r"\.\w+$", "", kind.lower()))  # spelling only: a plural stays as said
-    kind = named if named in wording_rules_store.KINDS else kind
-    scope = "" if kind in wording_rules_store.KINDS else wording_rules_store.scope_words(kind)
-    which = {"doc_kinds": [wording_rules_store.AS_SAID], "scope": scope} if scope else {"doc_kinds": [kind]}
-    if not _ULID.match(owed) or not signer or not (scope or kind in wording_rules_store.KINDS):
-        most = wording_rules_store.SCOPE_MAX
-        raise NotTheirRule(f"owed_id, kind (which documents, in at most {most} characters) and signer must be given")
+    named, scope = wording_rules_store.kind_named(kind), wording_rules_store.scope_words(kind)
+    if not _ULID.match(owed) or not signer or not (named or scope):
+        raise NotTheirRule("owed_id, kind (or a few plain words for which documents) and signer must be given")
     about = request.get("about") or "wording"
     if about not in ABOUT:
         raise NotTheirRule(f"about must be one of {sorted(ABOUT)}")
+    which = {"doc_kinds": [named]} if named else {"doc_kinds": [wording_rules_store.AS_SAID], "scope": scope}
     return owed, which, signer, ABOUT[str(about)]
 
 
@@ -293,6 +273,7 @@ def _preview(broker: BrokerContext, sender: str, ids: list[str], quote: Any, sub
 def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     """Keep the sentence, or say why not. Raises ``RecordRefused`` (``NotTheirRule``: not theirs to keep)."""
     owed, which, signer, prop = _checked(request)
+    [kind], scope = which["doc_kinds"], str(which.get("scope") or "")
     sender, ids = _theirs(broker, _row(str(broker.audit_db_path or ""), owed))
     attorney = attorney_by_email(sender)
     if attorney is None:
@@ -303,11 +284,17 @@ def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     p = _preview(broker, sender, ids, request.get("quote"), subject)
     if len(p["text"]) > MAX_CHARS:
         raise NotTheirRule(f"the rule is longer than {MAX_CHARS} characters")
-    again = _already(broker, sender, p["text"], subject) or _the_seats(broker, sender, p, which)
+    if scope:
+        from . import preference_as_said  # it reads the purge, which reads this module
+
+        kept = preference_as_said.recorded(broker, sender, p)
+        again = {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": kept} if kept else None
+    else:
+        again = _already(broker, sender, p["text"], subject) or _the_seats(broker, sender, ids, p["text"], kind)
     if again is not None:
         return again
-    if len(held(broker, attorney, which["doc_kinds"][0], which.get("scope"))) >= PER_ATTORNEY_KIND:
-        raise NotTheirRule(f"{PER_ATTORNEY_KIND} rules are already kept this way for this attorney and these documents")
+    if len(held(broker, attorney, kind, scope)) >= PER_ATTORNEY_KIND:
+        raise NotTheirRule(f"{PER_ATTORNEY_KIND} rules are already kept this way for this attorney and kind")
     if p["replacing"]:
         raise NotTheirRule("the sentence would replace a rule")
     if rule_record_verbs._ceiling(broker, p, folds=False)["after"] > PROPERTY_CAP:

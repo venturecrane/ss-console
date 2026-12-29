@@ -195,6 +195,7 @@ class Coordinator:
             elif name := take.routine(rec.home):  # before the look below: its program leaves that file too
                 how = self.routine(name)
             elif (rec.home / "delivered.json").exists():
+                self.route.preferences()
                 how = "filed"
             else:
                 how = self.work()

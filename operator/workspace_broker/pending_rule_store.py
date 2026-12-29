@@ -523,7 +523,8 @@ class PendingRuleStore:
         caller's own record is about to replace). Given ``subject``, only a row
         of that same reach (``rule_reach.canon_subject``) is a duplicate: the
         same sentence for every set is not the rule narrowed to form
-        interrogatories (review 2026-12-02)."""
+        interrogatories (review 2026-12-02). Without one, a rule kept as it was
+        said (``scope``, 2026-12-29) is never returned: it says nothing of a kind."""
         conn = self._connect()
         try:
             rows = conn.execute(
@@ -534,7 +535,8 @@ class PendingRuleStore:
             ).fetchall()
         finally:
             conn.close()
-        return _same_reach([self._hydrate(r) for r in rows if r["proposal_id"] not in exclude], subject)
+        found = [self._hydrate(r) for r in rows if r["proposal_id"] not in exclude]
+        return _same_reach([r for r in found if subject or not r["subject"].get("scope")], subject)
 
     def mark_outcome_reported(self, proposal_id: str) -> bool:
         """Record that the person who asked has been told how their rule ended.
