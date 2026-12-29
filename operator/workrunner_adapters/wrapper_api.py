@@ -38,7 +38,8 @@ def namespace(value: Any) -> Any:
 
 
 def api_error(said: str) -> Exception:
-    """The SDK's error for the wrapper's failure line: ``HTTP <status>`` or anything else (the network)."""
+    """The SDK's error for the wrapper's failure line: ``HTTP <status> <the API's type: message>`` (the status alone
+    from an older wrapper), or anything else (the network)."""
     import anthropic  # pyright: ignore[reportMissingImports] - the task runner's venv
     import httpx  # pyright: ignore[reportMissingImports] - the task runner's venv
 
@@ -46,7 +47,8 @@ def api_error(said: str) -> Exception:
     parts = said.split()
     if len(parts) >= 2 and parts[0] == "HTTP" and parts[1].isdigit():
         response = httpx.Response(int(parts[1]), request=request)
-        return anthropic.APIStatusError(f"model call failed: HTTP {parts[1]}", response=response, body=None)
+        why = f"model call failed: {' '.join(parts)[:420]}"
+        return anthropic.APIStatusError(why, response=response, body=None)
     return anthropic.APIConnectionError(message=f"model call failed: {said[:80] or 'no answer'}", request=request)
 
 

@@ -50,6 +50,7 @@ import re
 import threading
 from typing import Any, Callable
 
+from . import picture_size
 from .ledger import UNSENT
 from .stop_request import before_paid_call as _before_paid_call
 
@@ -217,8 +218,10 @@ def _unsent(door: Any, exc: RequestTooLarge, *, batch: bool, pages: int) -> Requ
 def fit(
     door: Any, stage: str, params: dict[str, Any], *, custom_id: str | None, pages: int, batch: bool = False
 ) -> dict[str, Any]:
-    """``params`` unchanged when they fit; with ``max_tokens`` lowered when only
-    the answer would overflow; else ``RequestTooLarge`` (after its zero row)."""
+    """``params`` unchanged when they fit; with a picture over the API's own limit
+    drawn smaller (picture_size.py); with ``max_tokens`` lowered when only the
+    answer would overflow; else ``RequestTooLarge`` (after its zero row)."""
+    params = picture_size.fit(params, door.log)
     model, max_tokens = str(params["model"]), int(params["max_tokens"])
     limit = window_for(model)
     if not known(model) or upper_bound(params) + max_tokens <= limit:
