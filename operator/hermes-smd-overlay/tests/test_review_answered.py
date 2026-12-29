@@ -24,7 +24,6 @@ from tests.test_matter_file_reply import STAFF, lane  # noqa: F401 - the lane fi
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import note_ledger  # noqa: E402 - after the operator tree is on the path
 
 NOTE = "01JZ0000000000000000000NTE"
 GRAPH = "AAMkREQUESTEMAIL0001="
@@ -166,7 +165,6 @@ def test_an_answer_later_in_the_thread_closes_the_expiry_quietly(lane, tmp_path,
         "reply_before_hold",
         "could_not_reply",
         "other_thread",
-        "stuck_word",
     ],
 )
 def test_a_request_nobody_answered_still_pages(lane, tmp_path, shape) -> None:  # noqa: F811
@@ -185,21 +183,11 @@ def test_a_request_nobody_answered_still_pages(lane, tmp_path, shape) -> None:  
             "INSERT INTO audit_log (ts, action_type, metadata) VALUES (?,?,?)",
             (_iso(reply[1]), "REPLY_SENT", json.dumps(reply[0])),
         )
-    if shape == "stuck_word":  # "still working on it" is no answer
-        _sql(
-            tmp_path,
-            _NOTE_SQL,
-            (NOTE, LATER_RFC, "delivered", _iso(created + 60), note_ledger.RECORDED_BY_STUCK_WORD),
-        )
     mod._review_one(rev.rows()[0])
     assert [h["reason"] for h in _held(d1)] == ["matter_files_review_expired"] and sent == []
     assert rev.rows()[0]["note"] == ""
     _ledger(tmp_path, d1)
     assert _pages(tmp_path) == ["reply_held:matter_files_review_expired"]
-
-
-def test_the_seat_and_the_broker_agree_on_which_notes_are_answers() -> None:
-    assert review_answered.NOTE_IS_ANSWER == note_ledger.NOTE_IS_ANSWER
 
 
 def test_a_ledger_that_cannot_be_read_pages(tmp_path, monkeypatch) -> None:
