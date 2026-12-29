@@ -208,7 +208,12 @@ def denied(command: str) -> bool:
         f"{CALL} -m eight.coordinator {ROW}",
         *(f"{CALL} -m eight.{m} {ROW}" for m in ("supervisor", "finish", "save", "reply", "record")),
         *(f"{CALL} operator/eight/{m}.py" for m in ("coordinator", "supervisor", "finish", "save", "reply", "record")),
-        f"{CALL} -c 'from jobs.seat import x'",
+        *(
+            f"{CALL} -m {p}.{m} x"
+            for p in ("jobs", "tasks")
+            for m in ("handover_seat", "seat", "workspace_seat", "filing")
+        ),
+        *(f"{CALL} -c 'from {p}.seat import x'" for p in ("jobs", "tasks")),
         f"{CALL} eight/plumbing/take.py",
         "fly ssh console -a app",
         "/usr/local/bin/fly ssh sftp",
