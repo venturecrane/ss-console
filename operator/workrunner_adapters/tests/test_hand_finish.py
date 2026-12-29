@@ -36,8 +36,8 @@ def doc(*lines: str) -> bytes:
 
 
 def given_back(stand: Stand) -> Stand:
-    """The Checker found it wrong twice, so the system told SMD and stopped."""
-    for step in ("checker", "confirm"):
+    """The Checker found it wrong, and still wrong after both fixes, so the system told SMD and stopped."""
+    for step in ("checker", "confirm", "confirm 2"):
         stand.does[step] = lambda: "Not right.\nVERDICT: WRONG"
     assert stand.go() == "person:still_wrong" and stand.told()
     return stand

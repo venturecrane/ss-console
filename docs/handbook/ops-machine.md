@@ -114,14 +114,14 @@ When a client emails for a chronology, a demand, a drafted document, papers from
 
 1. Every 2 minutes `smd-ops` looks for a waiting request (`operator/ops-machine/crontab`, `ops-finisher-tick`) and wakes the workspace. No model runs in that look.
 2. Every 5 minutes the workspace runs the Supervisor (`bin/ops-monitor`, on while `monitor.eight` is `standalone`), which starts one Coordinator for each new request. Two requests of one email conversation are done one after the other.
-3. The Coordinator carries the request from role to role. The Lead reads the conversation and writes the plan. The Worker makes the deliverable, reading the matter as it needs to, and writes the reply. The Checker reads the work against the file; what is wrong goes back to the Worker once.
+3. The Coordinator carries the request from role to role. The Lead reads the conversation and writes the plan. The Worker makes the deliverable, reading the matter as it needs to, and writes the reply. The Checker reads the work against the file; what is wrong goes back to the Worker, twice at most.
 4. Code then looks once more for a new email from the client (one sends the Lead back, once), saves each document once on the matter and reads it back, and sends the one reply as the Operator in the same conversation. Papers from the file that were asked for go with it: at most three, 25 MB in all, to the person who asked alone. A request a message already answered, or an email that asks for nothing, closes with no reply.
 
 The Lead, the Worker and the Checker run on the client's own Anthropic key, never on SMD's Claude subscription, and what they spend counts against one cost limit for the request: $200, or $450 for a chronology. The full rules are in `docs/runbooks/operator/finisher.md`. Where neither the person who signs nor the client has a paper of a kind, `workrunner.firm_standard_attorney` names the one person whose papers stand as the client's standard (the same runbook, "Whose papers stand as the firm's own"); absent, nobody's do.
 
 ### When it cannot finish
 
-A request comes to SMD, paged once with a note in the workspace's `~/inbox`, when the Document Deliverables System cannot finish it: the matter cannot be told, the work is still wrong after its one fix, a save or reply did not go through, a step stopped twice, or its cost limit was reached. The client hears nothing about it, so that page is the signal to finish the request by hand in the workspace; it stays open on the seat so SMD can still save and answer through the Operator. One that someone at SMD has taken is left alone.
+A request comes to SMD, paged once with a note in the workspace's `~/inbox`, when the Document Deliverables System cannot finish it: the matter cannot be told, the work is still wrong after its two fixes, a save or reply did not go through, a step stopped twice, or its cost limit was reached. The client hears nothing about it, so that page is the signal to finish the request by hand in the workspace; it stays open on the seat so SMD can still save and answer through the Operator. One that someone at SMD has taken is left alone.
 
 The hourly triage lists a request not started within an hour, and one waiting on SMD that nobody has taken for two hours, as a miss.
 
