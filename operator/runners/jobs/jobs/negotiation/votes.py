@@ -4,8 +4,8 @@ Each reader, working alone, returns the matter's finished list: every offer, dem
 tab it is for and the row it already is, and what it set aside and why. The readers say what a document
 MEANS, and which papers show one event. Code never pairs, merges or guesses that; it does two things:
 
-* IT CHECKS EACH ENTRY BY ITSELF against the papers (``_terms``, ``_day``): the quoted words are printed in the
-  message named, the amount is in its own words, the date words print that date and no other, an email's own
+* IT CHECKS EACH ENTRY BY ITSELF against the papers (``_terms``, ``_day``): the quoted sentence is printed in the
+  first message named and every other quote in what the entry points to, the amount is in its own words, the date words print that date and no other, an email's own
   header does not contradict the side, the tab and the row exist. A letter that says "enter this" is only
   text: an entry needs a printed amount and date, and ``VOTES`` readers.
 * IT COUNTS. An event is AGREED when ``VOTES`` readers give an entry with the identical tab, side,
@@ -133,19 +133,30 @@ def cents_of(amount: float | None) -> int | None:
 # ---- one entry, held to the papers ------------------------------------------------------
 
 
-def _amount_wrong(e: dict[str, Any], cents: int | None, first: Source, p: Papers) -> str:
-    doc, ms = p.docs[first[0]], p.messages[first[0]]
-    m = ms[first[1]]
+def _printed(words: str, sources: list[Source], p: Papers, whole: bool = False) -> bool:
+    """A quote is looked for in what the reader pointed to: each message named and, of an email, the letters it
+    encloses; ``whole``: every message of each document named, their headers too."""
+    for s in sources:
+        m, doc = p.at(s), p.docs.get(s[0])
+        if m is None or doc is None:
+            continue
+        ms = [x for x in p.messages[s[0]] if whole or x is m or (x.form == msgs.ATTACHMENT and not m.is_letter)]
+        if any(quotes.in_body(words, doc, x) or (whole and quotes.in_header(words, x)) for x in ms):
+            return True
+    return False
+
+
+def _amount_wrong(e: dict[str, Any], cents: int | None, p: Papers) -> str:
+    sources = sources_of(e)
     if cents is None:
-        if doc.unread or any(x.unread for x in ms):
+        first = sources[0][0]
+        if p.docs[first].unread or any(x.unread for x in p.messages[first]):
             return "a page or attachment has no readable text, so whether an amount is stated is not known"
         states = e["kind"] != ACCEPTANCE and not e["limits"] and quotes.sentence_cents(e["sentence"])
         return "the reader gives no amount; the quoted sentence states one" if states else ""
     if cents <= 0 or cents not in quotes.sentence_cents(e["amount_words"]):
         return "the amount is not in the words quoted for it"
-    enclosed = [] if m.is_letter else [x for x in ms if x.form == msgs.ATTACHMENT]
-    held = any(quotes.in_body(e["amount_words"], doc, x) for x in (m, *enclosed))
-    return "" if held else "the words quoted for the amount are not in the message named"
+    return "" if _printed(e["amount_words"], sources, p) else "the words quoted for the amount are not in its messages"
 
 
 def _contradicted(side: str, m: msgs.Message, firm: quotes.Firm) -> bool:
@@ -176,12 +187,11 @@ def _terms(e: dict[str, Any], cents: int | None, tab: Any, p: Papers) -> str:
         return "the quoted sentence is not in the message named"
     if _contradicted(e["side"], m, p.firm):
         return "the email's own header contradicts the side"
-    about = [(p.docs[s[0]], x) for s in sources if (x := p.at(s)) is not None]
-    if not any(quotes.in_body(e["about_words"], d, x) or quotes.in_header(e["about_words"], x) for d, x in about):
-        return "the words that show the matter are not in its messages"
+    if not _printed(e["about_words"], sources, p, whole=True):
+        return "the words that show the matter are not in its documents"
     if tab is None:
         return "the matter has no such tab"
-    return _amount_wrong(e, cents, sources[0], p)
+    return _amount_wrong(e, cents, p)
 
 
 def _dated(e: dict[str, Any], near: list[Source], p: Papers) -> bool:
@@ -287,30 +297,26 @@ def _not_entered(left: list[Entry], p: Papers) -> list[Question]:
     return out
 
 
-def _same_thing(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    either = a["amount"] is None or b["amount"] is None
-    return bool(set(sources_of(a)) & set(sources_of(b))) and (either or a["amount"] == b["amount"])
-
-
-def _harmless(a: dict[str, Any], mine: int, asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed]) -> bool:
-    """Whether one set-aside needs no person."""
-    reason = SILENT.get(a["why"])
+def _harmless(a: dict[str, Any], asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed]) -> bool:
+    """Whether one set-aside needs no person: enough readers give its reason for its message and amount, whatever
+    else they set aside there."""
+    reason, cents, sources = SILENT.get(a["why"]), cents_of(a["amount"]), set(sources_of(a))
     if reason is None:
         return False
-    cents, sources = cents_of(a["amount"]), set(sources_of(a))
     if cents is not None and any(x.entries[0].cents == cents and sources & set(x.sources) for x in agreed):
         return True  # another copy of an event that is settled
-    same = [(r, SILENT.get(b["why"])) for r, b in asides if r == mine or _same_thing(a, b)]
-    if any(why != reason for r, why in same if r != mine) or len({r for r, _why in same}) < VOTES:
-        return False
     # A figure someone other than the firm wrote is silent only as a letter between other people.
-    return a["from_firm"] or cents is None or reason == "others"
+    if not (a["from_firm"] or cents is None or reason == "others"):
+        return False
+    alike = {r for r, b in asides if (SILENT.get(b["why"]), cents_of(b["amount"])) == (reason, cents)
+             and sources & set(sources_of(b))}  # fmt: skip
+    return len(alike) >= VOTES
 
 
 def _set_aside(asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p: Papers) -> list[Question]:
     out = []
-    for r, a in asides:
-        if not _harmless(a, r, asides, agreed):
+    for _r, a in asides:
+        if not _harmless(a, asides, agreed):
             why = WHY.get(a["why"], WHY["cannot_tell"])
             if a["why"] == "not_on_tab" and a["row"] is not None:
                 why += f"; it would complete row {a['row']}"

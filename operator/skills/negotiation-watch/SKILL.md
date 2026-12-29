@@ -91,8 +91,8 @@ then enters each one and records each notice.
    - An email and the letter it encloses are one event.
    - The firm's own unsent letter or draft, a letter between other people and a
      mere mention are left without a word, when both readers say so.
-   - A new document with a page or attachment that has no readable text, and that
-     neither reader names, is SMD's to look at.
+   - A new document with a page or attachment that has no readable text is SMD's to
+     look at, unless a row was entered from it or SMD is already told of it.
    - Everything else is SMD's to look at: an entry the readers do not give alike
      or code does not find in the papers, a figure of the other side's set aside,
      a letter that changes an earlier one, an acceptance with a condition, two

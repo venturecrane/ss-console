@@ -18,8 +18,8 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
   paper was new. SMD is told, an agreed event once (``_Matter.heard``); what is not agreed may be a new thing about
   the same papers, so it is told each time.
-* A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, which no reader names: held for SMD, the firm told
-  nothing.
+* A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, neither held here nor a source of a row
+  entered: held for SMD, the firm told nothing.
 * ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
   LIMIT: one email saved to two matters in different runs, or as files whose bytes differ, is entered on both.
 * A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
@@ -55,8 +55,8 @@ NO_TAB = "this file has no Negotiation Details tab"
 FIRM_KEEPS = "the firm keeps this tab itself"
 FULL = f"all {ROWS} rows of the tab are filled"
 TWICE = "the same file is saved to two matters and would be entered on both"
-#: What the firm is told of a figure the readers agree on but not on its day or its row.
 NO_TEXT = "a page or attachment has no readable text"
+#: What the firm is told of a figure the readers agree on but not on its day or its row.
 UNSETTLED = "its date, or the row it belongs on, could not be settled"
 #: The keys a kept document carries once SMD was told that it was read under other instructions, or not read
 #: for the job's spend limit.
@@ -299,11 +299,13 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
     _say(pm, p, q.sources, about, why, event, UNSETTLED)
 
 
-def _unread(pm: _Matter, read: list[str], reads: list[dict[str, Any]], p: Papers) -> None:
-    """Each document read in this run that has a page or attachment without text, and that no reader names."""
-    named = {f for one in reads for e in [*one["events"], *one["set_aside"]] for f, _n in votes.sources_of(e)}
+def _unread(pm: _Matter, read: list[str], p: Papers) -> None:
+    """Each document read in this run that has a page or attachment without text, unless this run held it for SMD
+    or entered a row from it."""
+    seen = {f for h in pm.held for f in h["files"]}
+    seen |= {f for o in pm.outcomes if o["status"] == "enter" for f in o["files"]}
     for fid in read:
-        if fid not in named and (p.docs[fid].unread or any(x.unread for x in p.messages[fid])):
+        if fid not in seen and (p.docs[fid].unread or any(x.unread for x in p.messages[fid])):
             pm.hold(fid, {"side": "", "kind": "unread", "cents": None, "date": "", "row": None}, NO_TEXT, [fid])
 
 
@@ -356,7 +358,7 @@ def matter_plan(
         _settled(pm, a, tabs, p)
     for q in questions:
         _asked(pm, q, p)
-    _unread(pm, [d["file_id"] for d in docs if "failed" not in d and "later" not in d], reads, p)
+    _unread(pm, [d["file_id"] for d in docs if "failed" not in d and "later" not in d], p)
     return _finish(pm, set(fids))
 
 

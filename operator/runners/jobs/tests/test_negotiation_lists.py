@@ -320,6 +320,44 @@ def test_an_entry_the_paper_does_not_print_is_never_entered(tmp_path, monkeypatc
     assert seat.sb.writes == [] and _alerts(seat) == 1
 
 
+# -- where a quote is looked for: in what the reader pointed to ------------------------------------------------
+
+BARE = "We are authorized to resolve all claims on the terms attached."
+FIGURE = "The amount of this offer is $15,000."
+
+
+def test_words_that_show_the_matter_in_the_older_mail_quoted_below_are_enough(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    below = f"From: {FIRM}\r\nSent: October 1, 2026\r\nTo: {CARRIER}\r\nSubject: Claim EX-0001\r\n\r\nAny news?"
+    _save(seat, "o1", "Offer", eml(CARRIER, FIRM, datetime(2026, 10, 5, 17, tzinfo=timezone.utc),
+                                   f"{OFFER}\r\n\r\n{below}"))  # fmt: skip
+    seat.run(both(_offer(about_words="Claim EX-0001")), capsys)
+    assert len(seat.sb.writes) == 1 and _alerts(seat) == 0
+
+
+@pytest.mark.parametrize("first", ["e1", "l1"])
+@pytest.mark.parametrize("named", [True, False])
+def test_an_amount_is_looked_for_in_every_message_named_and_in_no_other(tmp_path, monkeypatch, capsys, first, named):
+    """The sentence in one paper and the figure in the other, whichever comes first."""
+    seat = _seat(tmp_path, monkeypatch)
+    says = {first: BARE, "l1" if first == "e1" else "e1": FIGURE}
+    _save(seat, "e1", "Offer email", carrier_email(f"{says['e1']} Dana Example.", 5))
+    _save(seat, "l1", "Offer letter", docx(f"October 5, 2026\nDana Example\n{says['l1']}"), ext=".docx")
+    at = [(first, 0), *([(f, 0) for f in says if f != first] if named else [])]
+    words = "2026-10-05" if first == "e1" else "October 5, 2026"
+    seat.run(both(event(at, BARE, "offer", 15000, "2026-10-05", amount_words=FIGURE, date_words=words)), capsys)
+    assert (len(seat.sb.writes), _alerts(seat)) == ((1, 0) if named else (0, 1))
+
+
+def test_two_set_asides_on_one_message_that_both_readers_give_are_silent(tmp_path, monkeypatch, capsys):
+    twice = [aside([("o1", 0)], "not_sent", firm=True), aside([("o1", 0)], "second_hand")]
+    for n, (other, told) in enumerate([(twice, 0), (twice[:1], 1), ([aside([("o1", 0)], "not_between_sides")], 1)]):
+        seat = _seat(tmp_path / str(n), monkeypatch)
+        _save(seat, "o1", "Offer", carrier_email("Please call me.", 5))
+        seat.run([listed(asides=twice), listed(asides=other)], capsys)
+        assert _alerts(seat) == told
+
+
 # -- stopping part way, and a tab that moves ----------------------------------------------------------------------
 
 

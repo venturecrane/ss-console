@@ -768,3 +768,12 @@ def test_a_saved_answer_the_job_would_not_take_is_said_and_left_out(tmp_path: Pa
     bad, one, total = negotiation_check.check(tmp_path, {})
     assert bad["unusable"] == "reader-3/lists.json" and total["total"]["unusable"] == 1
     assert [(o["row"], o["files"]) for o in one["enter"]] == [(2, ["doc-1"])]
+
+
+def test_a_saved_scan_with_no_text_is_held_by_the_check_as_the_seat_holds_it(tmp_path: Path) -> None:
+    from workrunner_adapters import negotiation_check
+
+    case = _saved_case(tmp_path, lists(), lists()) / "case-1"
+    (case / "inputs" / "doc-1.txt").write_text("")
+    one, _total = negotiation_check.check(tmp_path, {})
+    assert ["a page or attachment has no readable text"] == [q["reason"] for q in one["questions"]]

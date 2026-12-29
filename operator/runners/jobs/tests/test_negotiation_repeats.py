@@ -115,11 +115,11 @@ def _scan() -> bytes:
     return make_pdf([""])
 
 
-def _email_with_scan() -> bytes:
+def _email_with_scan(body: str = "Please see attached.") -> bytes:
     m = EmailMessage(policy=SMTP)
     m["From"], m["To"] = "Casey Adjuster <casey@carrier.example>", "Pat Lawyer <pat@firmlaw.example>"
     m["Date"], m["Subject"] = datetime(2026, 10, 5, 17, tzinfo=timezone.utc), "Dana Example"
-    m.set_content("Please see attached.")
+    m.set_content(body)
     m.add_attachment(_scan(), maintype="application", subtype="pdf", filename="Letter.pdf")
     return m.as_bytes()
 
@@ -131,6 +131,29 @@ def test_a_scan_no_reader_names_reaches_smd_once_and_the_firm_never(tmp_path, mo
     got.append(_slot(seat, capsys, "r9", carrier_email("Please call me.", 9), both(), 9))
     assert got == [(0, 1), (0, 0)]
     assert [(h["file_id"], h["reason"]) for h in _held(seat)] == [("s1", NO_TEXT)]
+
+
+@pytest.mark.parametrize("form", ["on the tab", "told before", "set aside"])
+def test_a_new_scan_on_a_reply_that_quotes_an_old_offer_reaches_smd(tmp_path, monkeypatch, capsys, form):
+    """Both readers name the reply, and nothing they say of it is held or entered."""
+    kept = {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}
+    seat = _seat(tmp_path, monkeypatch, *([kept] if form == "told before" else []), details="Ours.")
+    _slot(seat, capsys, "o1", carrier_email(OFFER, 5), both(_offer("o1")), 5)
+    said = {
+        "on the tab": both(_offer("o1", "r9", row=1)),
+        "told before": both(_offer("o1", "r9")),
+        "set aside": both(asides=[aside([("r9", 0)], "second_hand")]),
+    }[form]
+    assert _slot(seat, capsys, "r9", _email_with_scan(), said, 9) == (0, 1)
+    assert (_held(seat)[-1]["file_id"], _held(seat)[-1]["reason"]) == ("r9", NO_TEXT)
+
+
+def test_a_scan_beside_an_offer_that_is_entered_is_not_told(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    assert _slot(seat, capsys, "o1", _email_with_scan(OFFER), both(_offer("o1", about_words="Dana Example")), 5) == (
+        1,
+        0,
+    )
 
 
 def test_a_scan_a_reader_sets_aside_is_told_once(tmp_path, monkeypatch, capsys):

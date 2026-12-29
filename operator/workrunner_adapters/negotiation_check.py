@@ -170,7 +170,7 @@ def _messages(text: str) -> list[Any]:
     for m in _HEAD.finditer(text):
         if int(m.group(1)) == len(heads):
             heads.append(m)
-    ends = [m.start() for m in heads[1:]] + [len(text)]
+    ends = [*(m.start() for m in heads[1:]), len(text)][: len(heads)]  # none: a scan with no text
 
     def shown(raw: str) -> str:
         return "" if raw == "not shown" else raw
@@ -221,7 +221,7 @@ def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, A
 
 def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], given: list[Any]) -> dict:
     """What the seat would do with these answers to one matter: its own plan (``enter_outcomes.matter_plan``)."""
-    from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, votes  # pyright: ignore[reportMissingImports]
+    from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, text as text_mod, votes  # pyright: ignore[reportMissingImports]
 
     firm = quotes.Firm(frozenset(about["firm"]["domains"]), tuple(about["firm"]["names"]))
     (known,) = about["matters"]
@@ -230,7 +230,10 @@ def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str,
     for d in index:
         fid = d["file_id"]
         ms = messages[fid] = _messages(texts[fid])
-        docs[fid] = quotes.Doc(fid, d["file"], Path(d["file"]).suffix, "\n\n".join(m.body for m in ms))
+        words = "\n\n".join(m.body for m in ms)
+        # As the seat does (doc_text.as_doc); a page without text beside one with it leaves no mark in this text.
+        unread = text_mod.unread(words) or not ms
+        docs[fid] = quotes.Doc(fid, d["file"], Path(d["file"]).suffix, words, unread=unread)
     new = [d["file_id"] for d in index if not d.get("earlier")]
     rec = {"job": "check", "asks": votes.ASKS, "seen": "0" * 16,
            "documents": [{"file_id": f, "sha256": "0" * 64} for f in new],
