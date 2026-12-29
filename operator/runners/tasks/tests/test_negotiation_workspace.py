@@ -488,11 +488,11 @@ def test_a_slot_reads_at_most_twenty_documents_whatever_its_backlog_and_its_retr
 
 def _workspace_argv(**kw):
     """The argv each workspace path sends the seat (workrunner_adapters/seat_negotiation.py ``plan_argv``),
-    after ``<python> -m jobs.negotiation.plan_by_workspace``."""
+    after ``<python> -m tasks.negotiation.plan_by_workspace``."""
     from workrunner_adapters.seat_negotiation import plan_argv
 
     argv = plan_argv({"TASKS_PYTHON": "/py"}, **kw)
-    assert argv[:3] == ["/py", "-m", "jobs.negotiation.plan_by_workspace"]
+    assert argv[:3] == ["/py", "-m", "tasks.negotiation.plan_by_workspace"]
     return argv[3:]
 
 

@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 
-from jobs import seat_bound
-from jobs.seat_bound import timeout_words
+from tasks import seat_bound
+from tasks.seat_bound import timeout_words
 
 from workrunner_adapters import seat_calls, seat_errors, seat_litigation
 
@@ -47,7 +47,7 @@ def test_a_root_command_runs_under_the_seats_timeout_shorter_than_the_workspaces
 
     monkeypatch.setattr(seat_calls.subprocess, "run", run)
     seat = _seat()
-    seat._root(["/py", "-m", "jobs.negotiation.plan_by_workspace", "--held", "--ids-only", "--by", "workrunner"])
+    seat._root(["/py", "-m", "tasks.negotiation.plan_by_workspace", "--held", "--ids-only", "--by", "workrunner"])
     with seat._placed("/tmp/example-record.json", b"{}") as placed:  # two more root commands: the put and the rm
         assert placed
     assert len(seen) == 3
@@ -141,7 +141,7 @@ def _sources() -> list[Path]:
 
 def test_every_fly_ssh_command_under_a_local_wait_is_bounded_on_the_machine() -> None:
     """A class guard over every Python and shell file under operator/ that opens ``fly ssh console -C``: one
-    that waits for it locally reaches the one rule (jobs/seat_bound.py, or its shell mirror), so no caller,
+    that waits for it locally reaches the one rule (tasks/seat_bound.py, or its shell mirror), so no caller,
     today's or a new one, leaves a command running on a Machine after it stops waiting. A call with no local
     wait cannot leave one behind and is not held."""
     unbounded, seen = [], 0
@@ -179,12 +179,12 @@ def test_every_python_call_of_seat_probe_under_a_wait_names_the_seats_bound() ->
             fn = _function_around(text, m.start())
             if ("timeout=" in fn or "run_call(" in fn) and "probe_env" not in fn:
                 missing.append(str(path.relative_to(OPERATOR)))
-    assert seen >= 4  # seat_calls, jobs.seat, jobs.workspace_seat, control-probes
+    assert seen >= 4  # seat_calls, tasks.seat, tasks.workspace_seat, control-probes
     assert missing == []
 
 
 def test_the_shell_mirror_of_the_rule_answers_as_the_rule_does_for_every_wait() -> None:
-    """lib/fly-transport.sh ``seat_bound_words`` mirrors jobs/seat_bound.py ``timeout_words`` for the shell
+    """lib/fly-transport.sh ``seat_bound_words`` mirrors tasks/seat_bound.py ``timeout_words`` for the shell
     callers; the two give the same words for every wait from 0 to 4000 s, refusals included."""
     lib = OPERATOR / "bin" / "lib" / "fly-transport.sh"
     waits = list(range(0, 4001))
@@ -203,7 +203,7 @@ def test_the_shell_mirror_of_the_rule_answers_as_the_rule_does_for_every_wait() 
 
 
 def test_no_module_of_the_adapters_imports_the_jobs_runner_when_it_loads() -> None:
-    """The walled worker loads this package with the operator tree alone on its path (no jobs runner): a
+    """The walled worker loads this package with the operator tree alone on its path (no task runner): a
     module that imports ``jobs`` at load breaks every walled and subscription run on the workspace, as
     seat_errors' import of the seat bound did (2026-12-13, test_walled_subscription.py). Imports of ``jobs``
     belong inside the functions that run on a seat call. Every module here, by its syntax tree: an import at
@@ -235,7 +235,7 @@ def test_no_module_of_the_adapters_imports_the_jobs_runner_when_it_loads() -> No
         f"{path.name}:{node.lineno}"
         for path in sorted((OPERATOR / "workrunner_adapters").glob("*.py"))
         for node in top_level(ast.parse(path.read_text(encoding="utf-8")).body)
-        if any(n == "jobs" or n.startswith("jobs.") for n in names(node))
+        if any(n.split(".")[0] in ("tasks", "jobs") for n in names(node))
     ]
     assert len(list((OPERATOR / "workrunner_adapters").glob("*.py"))) > 50  # the scan reaches the package
     assert found == []

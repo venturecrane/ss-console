@@ -25,7 +25,7 @@ with the id, size and sha256 a read-back would give; the delivery record is writ
 ``<out>/record-refused.txt``. ``<out>/score.json`` is rehearse_job's score (case_folder.py ``score``).
 
 ``--approved-pages N`` gives the job's approved overage pages in place of the seat's read of them (a seat
-released before ``workspace_job approved`` cannot answer it): passed to the kind as the seat's would be, and
+released before ``workspace_task approved`` cannot answer it): passed to the kind as the seat's would be, and
 recorded as ``approved_pages_supplied`` in ``dry-sitting.json`` and ``dry-manifest.json``. Without it, a
 seat that cannot answer is read through the approval file itself. Each such fallback is a line of
 ``<out>/dry-fallbacks.log``. The finish (finish_from.py) always reads the seat's own approval again.
@@ -44,7 +44,7 @@ the dry seat backend (``JOBS_SEAT=dry``: reads to the real seat, every write log
 (``JOBS_MODEL_CLIENT=stub``: nothing called), and it runs in this sitting's scratch only: the lane's data copied
 from ``--litigation-data-from`` (default ``~/workrunner/litigation-data``, read, never written) and the saved reads
 of ``--answers-from`` laid in its job dir (litigation_dry.py). The seat's reads of a job never taken are ``--dry``
-reads (jobs/litigation/workspace_job.py). Its verdict is kept as ``<out>/litigation-verdict.json``; the take, the
+reads (tasks/litigation/workspace_task.py). Its verdict is kept as ``<out>/litigation-verdict.json``; the take, the
 progress notes and the delivery are logged, never sent.
 
 ``--worker stub`` (the default) makes no paid call of any kind (stub_worker.py): every agent session, direct
@@ -215,7 +215,7 @@ class DrySeat:
 
     def _approved_read(self, args: dict[str, Any]) -> dict[str, Any]:
         """The job's approved pages: as supplied (``--approved-pages``, no seat call); else the seat's
-        ``workspace_job approved``; else, on a seat released before that command, the approval file itself."""
+        ``workspace_task approved``; else, on a seat released before that command, the approval file itself."""
         if self.approved_supplied is not None:
             self.fallback(
                 f"approved pages {self.approved_supplied}: supplied (--approved-pages), not read from the seat"
@@ -224,7 +224,7 @@ class DrySeat:
         got = self.inner("chron_approved", args)
         if got.get("ok"):
             return got
-        self.fallback(f"approved pages: workspace_job approved failed ({got.get('error')}); read the approval file")
+        self.fallback(f"approved pages: workspace_task approved failed ({got.get('error')}); read the approval file")
         return self.inner("chron_approval_file", {"job": args["job"]})
 
     def fallback(self, line: str) -> None:
@@ -262,14 +262,14 @@ class DrySeat:
             argv = [
                 self.layout["TASKS_PYTHON"],
                 "-m",
-                "jobs.medchron.deliver_by_smd",
+                "tasks.medchron.deliver_by_smd",
                 job,
                 str(self.out / "record.json"),
             ]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if args.get("update") else [])]
             return shlex.join(argv + (["--confirm", str(args["confirm"])] if args.get("confirm") else ["--dry-run"]))
         if op == "measures":  # a job's limits and measurements on its seat row (seat_calls ``op_measures``)
-            argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.job_measures", str(args["lane"]), job]
+            argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", str(args["lane"]), job]
             argv += ["--limits", json.dumps(args["limits"], sort_keys=True)]
             if args.get("measures"):
                 argv += ["--measures", json.dumps(args["measures"], sort_keys=True)]
@@ -309,7 +309,7 @@ class DrySeat:
                 "bytes": size, "sha256": sha}  # fmt: skip
 
     def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
-        """A document job's delivery (jobs.drafting.deliver_by_smd): its record kept, answered as recorded. Whether
+        """A document job's delivery (tasks.drafting.deliver_by_smd): its record kept, answered as recorded. Whether
         it would arm the delivery email (``notify``) is in the logged write (``would_send``)."""
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
@@ -319,7 +319,7 @@ class DrySeat:
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True, "asked": "sent", "dry": True}
 
     def dry_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
-        """A demand's delivery (jobs.demand.deliver_by_smd --by workrunner): each filing by id and role kept as
+        """A demand's delivery (tasks.demand.deliver_by_smd --by workrunner): each filing by id and role kept as
         its record, answered as recorded; the score is taken at the confirm."""
         record = {"job": job, "filed": [list(f) for f in filed]}
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
@@ -345,7 +345,7 @@ class DrySeat:
 
     def dry_litigation_deliver(self, job: str, verdict: dict[str, Any]) -> dict[str, Any]:
         """The child's verdict handed to the lane's own report on the seat: kept as ``<out>/litigation-verdict.json``
-        and answered as the report records it (jobs/litigation/workspace_job.py ``deliver``), never sent."""
+        and answered as the report records it (tasks/litigation/workspace_task.py ``deliver``), never sent."""
         (self.out / LITIGATION_VERDICT).write_text(json.dumps(verdict, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "job_id": job, "state": str(verdict.get("verdict") or ""), "dry": True}
 
@@ -381,11 +381,11 @@ def recorder_check(job: str, record: dict[str, Any], update: bool) -> tuple[str,
     """(why the seat's recorder would refuse the record, or "", its digest) by the recorder's own code.
 
     The workspace runs the driver in the jobs venv, which holds it. Where it cannot be loaded (a test run
-    without the jobs runner's dependencies) the record is not checked, a digest of it stands in, and
+    without the task runner's dependencies) the record is not checked, a digest of it stands in, and
     ``record-check.txt`` in the out folder says so: never a refusal made up here."""
     try:
-        from jobs.hand_delivery import Refused  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.medchron import deliver_by_smd as r  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.hand_delivery import Refused  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.medchron import deliver_by_smd as r  # pyright: ignore[reportMissingImports] - the task runner
     except ImportError as exc:
         NOT_CHECKED.append(f"the recorder's code could not be loaded here ({type(exc).__name__}): not checked")
         return "", hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()[:16]
@@ -589,7 +589,7 @@ def litigation_doors(a: argparse.Namespace, dry: DrySeat) -> None:
 
 def litigation_line(out: Path, dry: DrySeat) -> dict[str, Any]:
     """A litigation job's sitting in counts: its scratch, the child's writes and filings, its verdict."""
-    from jobs.dry_seat import FILINGS  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.dry_seat import FILINGS  # pyright: ignore[reportMissingImports] - the task runner
 
     filings = json.loads((out / FILINGS).read_text(encoding="utf-8")) if (out / FILINGS).is_file() else []
     verdict = out / LITIGATION_VERDICT

@@ -51,7 +51,7 @@ def _word(value: object, default: str) -> str:
 def _rules(wording_json: bytes, kind: str, name: str | None, variant: str | None = None) -> list[dict[str, Any]]:
     """The wording rules in scope for a document of ``kind`` (and ``variant``) for ``name``: the seat's own selection
     (jobs/wording_rules_store.applicable), as the seat lane's voice reads them (attorney_voice.in_scope)."""
-    from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+    from tasks import wording_rules_store  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
 
     try:
         doc = json.loads(wording_json.decode("utf-8")) if wording_json.strip() else {}

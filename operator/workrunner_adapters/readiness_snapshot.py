@@ -326,7 +326,7 @@ Replay = Callable[..., dict[str, Any]]
 
 
 def pull_facts(work: Path) -> dict[str, int]:
-    """How far a matter pull under ``work`` got, from its own resumable log (jobs/matter/pull.py ``fetch_all``:
+    """How far a matter pull under ``work`` got, from its own resumable log (tasks/matter/pull.py ``fetch_all``:
     ``pulled.jsonl`` and ``raw/``): files tried, files fetched, bytes fetched. Counts only; {} when none began."""
     rows = ok = size = 0
     for log in work.rglob("pulled.jsonl") if work.is_dir() else []:

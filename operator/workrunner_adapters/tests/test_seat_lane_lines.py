@@ -1,7 +1,7 @@
 """Every command line the workspace writes for a lane's job, read by the seat's own command for that lane.
 
 The lanes are the ones the code binds (each ``Lane`` beside a mixin of ``RealSeat``), held against the seat's
-``jobs/<lane>/workspace_job.py`` files. Each of a lane's ops is called with what it must have, with each choice it offers,
+``tasks/<kind>/workspace_task.py`` files. Each of a lane's ops is called with what it must have, with each choice it offers,
 and with all of them; the line it would send goes to the real ``main`` of the module it names, as far as its parser. A
 verb, a count of words, an option or an order of words the two sides do not share is red. Every value is made up.
 """
@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-from jobs import workspace_take
+from tasks import workspace_take
 from workrunner_adapters.seat_calls import RealSeat
 from workrunner_adapters.seat_take import Lane
 
@@ -103,7 +103,7 @@ def _lines(cls: type) -> list[Line]:
             except Sent as sent:
                 argv = sent.args[0]
             except Exception as exc:
-                # An op that runs the jobs runner's own code here first (a pull) stops in that code, on made-up input.
+                # An op that runs the task runner's own code here first (a pull) stops in that code, on made-up input.
                 # One that breaks anywhere else is an op this test cannot call, never one that sends nothing.
                 if not Path(traceback.extract_tb(exc.__traceback__)[-1].filename).is_relative_to(JOBS):
                     raise
@@ -168,7 +168,7 @@ def _taken(line: Line, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_workspace_binds_every_lane_the_seat_gives_it() -> None:
-    assert LANES and set(LANES) == {f"jobs.{p.parent.name}.workspace_job" for p in JOBS.glob("*/workspace_task.py")}
+    assert LANES and set(LANES) == {f"tasks.{p.parent.name}.workspace_task" for p in JOBS.glob("*/workspace_task.py")}
 
 
 @pytest.mark.parametrize("module", LANES)

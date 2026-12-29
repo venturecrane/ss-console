@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 #: The packages a job's step imports whose code a branch changes.
-PACKAGES = ("jobs", "records_contract", "operator_connector_sdk", "packs", "workrunner", "workrunner_adapters")
+PACKAGES = ("tasks", "records_contract", "operator_connector_sdk", "packs", "workrunner", "workrunner_adapters")
 _PROBE = (
     "import importlib.util, json\n"
     "out = {}\n"
@@ -64,7 +64,7 @@ def toplevel(path: Path, run: Callable[..., Any] = subprocess.run) -> str:
 def code_roots(repo: Path, python: str = sys.executable, run: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     """Where the job children's interpreter imports each of ``PACKAGES`` from, three ways: as the runner's child
     (``-P`` and its environment), as an isolated child (``-I``), and as the litigation lane's child (plain
-    ``sys.executable -m jobs``, litigation_sitting ``run_child``: the caller's own environment and folder). Each
+    ``sys.executable -m tasks``, litigation_sitting ``run_child``: the caller's own environment and folder). Each
     location is judged by its own git top-level against the sweep's: the same one is this checkout; another (a
     worktree nested in it included) is ``outside_repo``; one git cannot place is ``unknown_root``."""
     from workrunner.core.executor import CHILD_ARGV, CHILD_ENV

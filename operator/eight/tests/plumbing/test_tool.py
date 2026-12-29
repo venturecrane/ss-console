@@ -20,7 +20,7 @@ from eight.plumbing import cost, library, ready_made, thread
 from eight.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
 SETTINGS = json.loads((Path(tool.__file__).parent / "settings.json").read_text())
-CALL = "cd /home/ops/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python"
+CALL = "cd /home/ops/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/task runners/jobs/.venv/bin/python"
 #: Each verb with words that fit it.
 FITTING = {
     "cases": ["invented"],

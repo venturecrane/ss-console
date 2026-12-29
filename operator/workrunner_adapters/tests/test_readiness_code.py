@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 def _git(folder: Path) -> Path:
     """A git checkout at ``folder`` holding a package ``jobs`` (and ``records_contract``)."""
-    for pkg in ("jobs", "records_contract"):
+    for pkg in ("tasks", "records_contract"):
         (folder / "operator" / pkg).mkdir(parents=True, exist_ok=True)
         (folder / "operator" / pkg / "__init__.py").write_text("")
     subprocess.run(["git", "init", "-q", str(folder)], check=True)  # noqa: S603 - git init on a folder this test made
@@ -42,16 +42,18 @@ def _fake_python(tmp: Path, where: dict[str, str | None]) -> str:
 def test_a_worktree_nested_in_the_checkout_is_another_checkout(tmp_path: Path) -> None:
     main = _git(tmp_path / "main")
     nested = _git(main / ".claude" / "worktrees" / "x")
-    python = _fake_python(tmp_path / "bin", {"jobs": str(nested / "operator" / "jobs" / "__init__.py"),
+    python = _fake_python(tmp_path / "bin", {"tasks": str(nested / "operator" / "tasks" / "__init__.py"),
                                              "records_contract": str(main / "operator" / "records_contract" / "__init__.py")})  # fmt: skip
     roots = code_roots(main, python)
-    assert roots["outside_repo"] == ["isolated_child:jobs", "litigation_child:jobs", "runner_child:jobs"]
+    assert roots["outside_repo"] == ["isolated_child:tasks", "litigation_child:tasks", "runner_child:tasks"]
     assert roots["unknown_root"] == []  # the main checkout's own records_contract: this checkout
 
 
 def test_every_way_a_job_child_runs_is_reported(tmp_path: Path) -> None:
     main = _git(tmp_path / "main")
-    roots = code_roots(main, _fake_python(tmp_path / "bin", {"jobs": str(main / "operator" / "jobs" / "__init__.py")}))
+    roots = code_roots(
+        main, _fake_python(tmp_path / "bin", {"tasks": str(main / "operator" / "tasks" / "__init__.py")})
+    )
     assert {"runner_child", "isolated_child", "litigation_child"} <= set(roots)  # the litigation lane's plain child too
     assert roots["outside_repo"] == [] and roots["unknown_root"] == []
 
@@ -61,7 +63,7 @@ def test_a_sweep_on_another_checkouts_code_is_marked_loudly_and_never_passes(
 ) -> None:
     other = _git(tmp_path / "other")
     got = readiness_sweep.code_from(
-        _fake_python(tmp_path / "bin", {"jobs": str(other / "operator" / "jobs" / "__init__.py")})
+        _fake_python(tmp_path / "bin", {"tasks": str(other / "operator" / "tasks" / "__init__.py")})
     )
     assert got["code_from"] == "other_checkout"
     assert "CODE_FROM=OTHER_CHECKOUT" in capsys.readouterr().out
@@ -70,12 +72,12 @@ def test_a_sweep_on_another_checkouts_code_is_marked_loudly_and_never_passes(
 
 def test_this_checkouts_code_passes_and_a_place_git_cannot_say_or_a_failed_probe_never_does(tmp_path: Path) -> None:
     mine = _fake_python(
-        tmp_path / "a", {"jobs": str(REPO / "operator" / "runners" / "tasks" / "tasks" / "__init__.py")}
+        tmp_path / "a", {"tasks": str(REPO / "operator" / "runners" / "tasks" / "tasks" / "__init__.py")}
     )
     assert readiness_sweep.code_from(mine)["code_from"] == "this_checkout"
-    loose = tmp_path / "not-a-checkout" / "jobs"
+    loose = tmp_path / "not-a-checkout" / "tasks"
     loose.mkdir(parents=True)
-    unplaced = readiness_sweep.code_from(_fake_python(tmp_path / "b", {"jobs": str(loose / "__init__.py")}))
+    unplaced = readiness_sweep.code_from(_fake_python(tmp_path / "b", {"tasks": str(loose / "__init__.py")}))
     assert unplaced["code_from"] == "unknown"
     failed = readiness_sweep.code_from(str(tmp_path / "absent-python"))
     assert failed["code_from"] == "unknown"

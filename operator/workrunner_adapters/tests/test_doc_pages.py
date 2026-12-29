@@ -183,7 +183,7 @@ LAYER = (
 
 def test_a_scanned_page_is_served_as_the_page_store_already_read_it(tmp_path: Path) -> None:
     """FALSIFIER: serve the text layer alone and a scanned complaint reads blank, so no defendant is quoted."""
-    from jobs.matter import store as page_store  # the jobs runner, as the seat's driver runs it
+    from tasks.matter import store as page_store  # the task runner, as the seat's driver runs it
 
     caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."
     data = fake_pdf("", LAYER, "")
@@ -204,7 +204,7 @@ def test_a_value_cited_to_a_scanned_page_is_found_in_its_stored_transcription(tm
     """A pleadings chart or OSC response cites a scanned order: the value is in the page store's reading of that
     page (packs/law_ca/documents/cited.py ``holds``); with nothing stored the page is blank and it is not.
     FALSIFIER: serve the layer alone and the hearing date is never found."""
-    from jobs.matter import store as page_store  # the jobs runner, as the seat's driver runs it
+    from tasks.matter import store as page_store  # the task runner, as the seat's driver runs it
     from packs.law_ca.documents import cited
 
     data = fake_pdf("", LAYER)
@@ -244,7 +244,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     from records_contract import file_marks
     from workrunner_adapters import seat_order
 
-    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
 
     monkeypatch.delenv(page_store.ENV, raising=False)  # the workspace has none
     caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."

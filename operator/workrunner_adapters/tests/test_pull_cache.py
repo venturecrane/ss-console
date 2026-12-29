@@ -1,7 +1,7 @@
 """A matter pull resumes across readiness snapshot builds in its own cache, each cached file checked (pull_cache.py).
 
-Run in the jobs venv (CI's runner half 1 extras), where the jobs runner's own resumable pull is importable. Invented
-ids, names and bytes; the seat is stood in at the jobs runner's seat calls (list, mint, fetch).
+Run in the jobs venv (CI's runner half 1 extras), where the task runner's own resumable pull is importable. Invented
+ids, names and bytes; the seat is stood in at the task runner's seat calls (list, mint, fetch).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("jobs.matter.pull")
+pytest.importorskip("tasks.matter.pull")
 
 from workrunner_adapters import pull_cache, readiness_disk, seat_calls
 
@@ -26,7 +26,7 @@ class Cut(BaseException):
 
 
 class JobsSeat:
-    """The seat as the jobs runner's pull reads it: a listing, minted links, and each file's bytes."""
+    """The seat as the task runner's pull reads it: a listing, minted links, and each file's bytes."""
 
     def __init__(self, files: dict[str, bytes], cut_after: int | None = None) -> None:
         self.files = dict(files)
@@ -105,9 +105,9 @@ def test_a_pull_cache_is_evicted_with_snapshots_under_the_cap(tmp_path: Path, mo
 
 
 def test_the_matter_listing_gives_each_files_last_change_from_the_vendors_own_rows(tmp_path: Path, monkeypatch) -> None:
-    """The real op over vendor-shaped rows, through the jobs runner's own listing (jobs/seat.py ``normalize_file``).
+    """The real op over vendor-shaped rows, through the task runner's own listing (tasks/seat.py ``normalize_file``).
     FALSIFIER: keep a key the rows do not have and every file's date is empty, as on a real matter of 46,011 files."""
-    from jobs.seat import ClientSeat  # pyright: ignore[reportMissingImports] - the jobs runner, this venv's
+    from tasks.seat import ClientSeat  # pyright: ignore[reportMissingImports] - the task runner, this venv's
 
     rows = [
         {"id": "d-1", "fileName": "Intake.pdf", "sizeBytes": 10, "fileExtension": ".pdf", "folder": {"id": "fo-1"},

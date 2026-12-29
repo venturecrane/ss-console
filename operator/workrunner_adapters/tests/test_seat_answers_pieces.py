@@ -1,6 +1,6 @@
 """An email attachment larger than one seat console answer still reaches the lead's folder, read in pieces by
 byte offset and checked against the file's own sha256 (seat_answers ``_pieces``, workspace_broker/firm_answer.py
-``file``). The seat is the broker's own verb over a fake mailbox, its argv mapped as jobs.handover_seat maps it;
+``file``). The seat is the broker's own verb over a fake mailbox, its argv mapped as tasks.handover_seat maps it;
 no seat, workspace or mailbox is reached. Every name, id and byte is invented."""
 
 from __future__ import annotations

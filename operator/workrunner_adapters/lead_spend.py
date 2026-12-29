@@ -68,7 +68,7 @@ def spent(projects: Path, sid: str, since: str, pricing_path: Path = PRICING) ->
     files = transcripts(projects, sid)
     if not files:
         return None
-    from jobs.budget import BudgetError, Pricing
+    from tasks.budget import BudgetError, Pricing
 
     pricing = Pricing.load(pricing_path)
     try:

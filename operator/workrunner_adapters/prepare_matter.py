@@ -22,15 +22,15 @@ are under the row's home when the worker starts:
 
 ALL EXISTING READERS. The layout is ``chron_records.lay_out`` ($0). A page with no text is read first from
 every store that holds it, the seat's and then the workspace's (``order_pages.chained`` with
-``seat_order.SeatPageStore``, $0), then by the seat chronology's own page read (``jobs.stages.vision``
-``page_item`` and ``SYSTEM`` through ``jobs.llm.Doorway.batch_call``, method ``matter.paid.method(CHRONOLOGY)``),
+``seat_order.SeatPageStore``, $0), then by the seat chronology's own page read (``tasks.stages.vision``
+``page_item`` and ``SYSTEM`` through ``tasks.llm.Doorway.batch_call``, method ``matter.paid.method(CHRONOLOGY)``),
 each answer kept in the workspace's page store under the matter, so no page of the same bytes is paid twice. A
 long file's summary is one batched call under finisher/prepare-summary-brief.md, kept at
 ``~/workrunner/prepared-cache/<matter>/summary/<sha256>-<key>.md``; each line's numbers and dates are checked
 on the page it cites, at $0, and a line that fails is dropped.
 
 THE PRIVILEGE WALL, every kind. A saved email between the firm and its client, or inside the firm, is held out
-by records_contract.wall ``wall_reason`` on its addresses (the demand lane's rule, jobs/demand/pull.py), and a
+by records_contract.wall ``wall_reason`` on its addresses (the demand lane's rule, tasks/demand/pull.py), and a
 printed one by ``printed_email_wall``: no text, no summary, no page read, no Word copy, ``"walled": true``. A seat
 that answers without the firm's privilege settings, or without the client's contacts, walls every saved email
 and every page shaped like a printed email (fail closed). A seat that cannot be reached is no answer at all:
@@ -39,7 +39,7 @@ prepare ends ``continue:prepare.unreachable.<what>`` and writes no READY.
 SPEND, IN CODE. Started by a lead (row_tools ``prepare``), prepare may spend what its starter reserved before it
 began (side_run.py: half of what the conversation has left); called with no reservation, half the row's cap
 (``prepare_ceiling``), less what earlier prepares spent.
-A page is priced as the chronology route projects one (jobs.budget ``page_usd``). As many unread pages as fit
+A page is priced as the chronology route projects one (tasks.budget ``page_usd``). As many unread pages as fit
 are read, most useful first (the files the request names, then the newest, then the rest); the remainder is
 listed ``no_text`` for the worker's ``read``. A chronology never reads part of its records: pages past the
 ceiling, or past the seat's page allowance (chron_facts ``pages_left``), end ``failed`` before anything is paid
@@ -219,7 +219,7 @@ def _request_text(matter_dir: Path) -> str:
 
 def _store_pages(entries: list[dict[str, Any]], stores: Any, skip: set[str]) -> list[tuple[dict[str, Any], int]]:
     """Each record page with no text filled from the stores that hold it; the (entry, page)s still unread."""
-    from jobs.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
 
     wanted = []
     for e in entries:

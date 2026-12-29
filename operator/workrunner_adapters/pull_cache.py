@@ -4,7 +4,7 @@ WHY (2026-12-14): the seat's matter pull clears its own resumable cache before i
 ``op_pull_matter``), and a snapshot build that fails removes its scratch, so every build pulled the matter from
 zero: a matter whose pull outran one build's limit failed ``snapshot_timeout:pull_matter`` on every run, whatever
 the limit. Under a snapshot build the pull is now handed a cache of its own under the snapshots root
-(``<snapshots>/pulls/<matter key>``), and the jobs runner's resumable pull (jobs/matter/pull.py ``fetch_all``)
+(``<snapshots>/pulls/<matter key>``), and the task runner's resumable pull (tasks/matter/pull.py ``fetch_all``)
 fetches only what it does not hold, so the next build goes on where the last one stopped.
 
 A cached file is kept only while it is the file the seat holds: before each pull every cached row is checked
