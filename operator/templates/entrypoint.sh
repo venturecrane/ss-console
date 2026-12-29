@@ -237,14 +237,6 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
   || mount --bind "${AUDIT_DIR}" "${AUDIT_BIND_DIR}" \
   || { log "FATAL: could not bind-mount ${AUDIT_DIR} -> ${AUDIT_BIND_DIR}"; exit 1; }
 
-# The task tables take the names this release's code uses, once, before the
-# broker starts (workspace_broker/task_tables.py): a release that renamed them
-# is undone by booting the one before it. A failure stops the boot.
-setpriv --reuid=workspace-broker --regid=workspace-broker --init-groups --no-new-privs \
-  /usr/bin/env -i PATH="/usr/bin:/bin" PYTHONPATH="${SMD_LAYOUT_BROKER_ROOT}" \
-  ${SMD_LAYOUT_BROKER_PYTHON} -m workspace_broker.task_tables "${AUDIT_BIND_DB}" \
-  || { log "FATAL: the task tables could not be settled"; exit 1; }
-
 . /app/entrypoint-lanes.sh  # ADR 0100: authored lanes, firm config, controls, lane tree
 # The demand lane's (2026-10-06), the drafting lane's and the litigation status
 # lane's (2026-10-07) and the negotiation watch's (2026-10-09) queues, job dirs
