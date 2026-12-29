@@ -59,7 +59,7 @@ same helper the provisioner stages a new seat with), before the signed seat
 spec that names its sha256. A file the validator refuses publishes nothing for
 that seat and turns the deploy red. On the seat, the root config applier's
 poll loop (`config_applier/work_kind_proofs.py`, every 15 seconds) adopts a changed
-object into `/opt/data/jobs/lane-proofs.yaml`, root-owned 0644, and the gate
+object into `/opt/data/tasks/lane-proofs.yaml`, root-owned 0644, and the gate
 reads it on its next claim. A missing object, an R2 fault or a body the gate
 could not read keeps the copy the seat has, and `lane-proofs.runtime.json` is
 never touched. The boot fetch is the same adopter. Before this, only the
@@ -113,7 +113,7 @@ straight through.
 dir goes 72 h after it ends. While that kind of task is still being fixed, keep its
 envelope: `operator/bin/work-kind-proof.sh <slug> keep <job_id>` copies the request
 (never the records: a proof run pulls the matter afresh) to
-`/run/smd-jobs/proof-envelopes/<lane>/`, root-only, for 14 days, and
+`/run/smd-tasks/proof-envelopes/<lane>/`, root-only, for 14 days, and
 `dry-run` finds it there after the job dir is gone.
 
 ## Undoing a proof
@@ -154,7 +154,7 @@ and the firm gets a second document for an ask already answered.
 
 It runs the runner's own stop as root on the seat
 (`operator/runners/tasks/tasks/stop.py`); the same thing by hand is
-`fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
+`fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
 `<lane>` is the queue, not the lane key: `medchron`, `demand`, `drafting`
 (every `document-drafter.<class>`), `litigation` or `negotiation`.
 

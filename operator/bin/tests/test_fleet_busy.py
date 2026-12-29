@@ -1,7 +1,7 @@
 """The busy gate: the judgement (busy.decide) and the seat-side scripts, run for real.
 
 The two remote scripts are executed here against a temporary directory laid
-out like a seat (/run/smd-jobs, /opt/data/profiles/*/cron/jobs.json), with
+out like a seat (/run/smd-tasks, /opt/data/profiles/*/cron/jobs.json), with
 only their path constants rewritten, so what is tested is the program that
 ships, not a description of it.
 """
@@ -129,7 +129,7 @@ def test_quarter_hour_slot_crons_leave_an_idle_window() -> None:
 
 
 def test_unreadable_store_is_busy() -> None:
-    assert busy.decide(_facts(errors=["/run/smd-jobs/heartbeat.json unreadable"])).busy
+    assert busy.decide(_facts(errors=["/run/smd-tasks/heartbeat.json unreadable"])).busy
 
 
 def _seat(tmp: Path) -> tuple[Path, Path]:
@@ -186,7 +186,7 @@ def test_a_seat_before_the_volume_move_is_read_and_quiesced_at_its_old_run_dir(t
     # ADR 0103 R2: the gate runs from the newest tooling against a seat whose
     # image still binds the tree at /run/smd-medchron only (the seat a rollout
     # is about to move, and every held seat until its turn).
-    # FALSIFIER: read /run/smd-jobs alone and this seat has no lane, no child,
+    # FALSIFIER: read /run/smd-tasks alone and this seat has no lane, no child,
     # and the verdict is idle with a job running; the marker lands nowhere.
     _, data = _seat(tmp_path)
     (tmp_path / "run" / "smd-jobs").rmdir()
@@ -733,7 +733,7 @@ def test_every_seat_program_fits_one_exec_request_and_runs_as_shipped(tmp_path: 
 
 def _run_remote_source(name: str, tmp: Path) -> str:
     src = (HERE / name).read_text(encoding="utf-8")
-    src = src.replace('"/run/smd-jobs"', json.dumps(str(tmp / "run" / "smd-jobs")))
+    src = src.replace('"/run/smd-tasks"', json.dumps(str(tmp / "run" / "smd-jobs")))
     src = src.replace('"/run/smd-medchron"', json.dumps(str(tmp / "run" / "smd-medchron")))
     return src.replace('"/opt/data/', '"' + str(tmp / "opt" / "data") + "/")
 

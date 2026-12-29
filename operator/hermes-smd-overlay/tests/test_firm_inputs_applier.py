@@ -116,7 +116,7 @@ def world(tmp_path: Path):
         lanes=authored_lanes("litigation,medchron,note"),
         config_dir=tmp_path / "smd-config",
         state_dir=tmp_path / "run/smd-firm-inputs",
-        lane_state_dir=tmp_path / "run/smd-lanes",
+        lane_state_dir=tmp_path / "run/smd-kinds",
         validator=validator,
         chown=lambda p, uid, gid: owned.append((p, gid)),
         group_id=lambda g: {"jobs": 1001, "workspace-broker": 1002}[g],

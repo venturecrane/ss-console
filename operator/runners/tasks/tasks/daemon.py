@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, ClassVar
 
+from .child import CHILD_UID_NAME, RUNNER_BIN
 from .broker_client import BrokerClient, BrokerError
 from .matter.store import ENV as PAGE_STORE_ENV
 from .seat_probes import CGROUP_ROOT, memory_cap_mode, sticky_level
@@ -58,14 +59,13 @@ from .seat_env import RUN_DIR_ENV as RUN_DIR_ENV, SOCKET_ENV
 
 logger = logging.getLogger("tasks.daemon")
 
-DEFAULT_RUN_DIR = seat_layout.JOBS_RUN
+DEFAULT_RUN_DIR = seat_layout.TASKS_RUN
 STICKY_DB_ENV = "SMD_STICKY_STOP_DB_PATH"
 DEFAULT_STICKY_DB = "/opt/data/smd/sticky_stop.db"
 POLL_ENV = "SMD_JOBS_POLL_SECONDS"
 DEFAULT_MEMORY_MAX = 2560 * 1024 * 1024
 WIPE_HOURS_ENV = "SMD_JOBS_WIPE_HOURS"
 DEFAULT_WIPE_HOURS = 72
-RUNNER_BIN = seat_layout.JOBS_BIN
 GATE_URL_ENV = "SMD_JOBS_GATE_URL"
 DEFAULT_GATE_URL = "http://127.0.0.1:8643"
 WAKE_SECRET_ENV = "WEBHOOK_SECRET_MCP"
@@ -78,7 +78,6 @@ THREAD_CHECKED_WORK_KINDS = frozenset({"drafting"})
 #: the shell's own convention). ``operator/templates/entrypoint.sh`` does not
 #: respawn on it; every other exit is a crash and is respawned.
 STOPPED_EXIT = 130
-CHILD_UID_NAME = "jobs"
 CHILD_ENV_PASS = (
     "JOBS_DATA_DIR",
     "ANTHROPIC_API_KEY",
@@ -98,6 +97,8 @@ CHILD_ENV_PASS = (
     # switch that turns the page store on.
     PAGE_STORE_ENV,
 )
+
+
 #: ``stopped_by_smd`` is SMD's job stop (``smd_stop.py``): final, so a stopped
 #: job is never resumed, requeued or claimed again by any lane.
 #: ``observed``: a library setup job run with its seat switch off (``library_setup_work_kind``).

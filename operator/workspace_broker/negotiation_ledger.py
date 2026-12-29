@@ -4,7 +4,7 @@ NOTICE per new offer, which is what the firm is emailed about.
 
 A sibling of ``drafting_ledger`` (it imports nothing from that lane, so a
 change there cannot move this one's contract). Its own tables on the same audit
-db file (``negotiation_jobs``, ``negotiation_notices``, ``negotiation_spend``),
+db file (``negotiation_tasks``, ``negotiation_notices``, ``negotiation_spend``),
 monotonic job states:
 
     queued    -> running | failed
@@ -86,7 +86,7 @@ _SEED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _MATTER_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 CREATE_JOBS_SQL = (
-    "CREATE TABLE IF NOT EXISTS negotiation_jobs ("
+    "CREATE TABLE IF NOT EXISTS negotiation_tasks ("
     "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, "
     "trigger TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, "
     "stage TEXT, cents INTEGER NOT NULL DEFAULT 0, matters_total INTEGER, matters_seeded INTEGER, "
@@ -101,8 +101,8 @@ CREATE_NOTICES_SQL = (
 )
 CREATE_SQLS = (
     CREATE_JOBS_SQL,
-    "CREATE INDEX IF NOT EXISTS idx_negotiation_jobs_created ON negotiation_jobs(created_at)",
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_negotiation_jobs_request_ref ON negotiation_jobs(request_ref)",
+    "CREATE INDEX IF NOT EXISTS idx_negotiation_tasks_created ON negotiation_tasks(created_at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_negotiation_tasks_request_ref ON negotiation_tasks(request_ref)",
     CREATE_NOTICES_SQL,
     "CREATE INDEX IF NOT EXISTS idx_negotiation_notices_job ON negotiation_notices(job_id)",
     "CREATE TABLE IF NOT EXISTS negotiation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)",
@@ -292,7 +292,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     its DDL, its notices and its UPDATE. Its reply mark is its own (a job's or
     a notice's, by id)."""
 
-    JOBS = "negotiation_jobs"
+    JOBS = "negotiation_tasks"
     SPEND = "negotiation_spend"
 
     def _next(self) -> dict[str, Any]:
@@ -326,7 +326,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM negotiation_jobs WHERE state IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
+                "SELECT id FROM negotiation_tasks WHERE state IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
             ).fetchone()
             return row["id"] if row else None
         finally:
@@ -337,7 +337,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             rows = conn.execute(
-                "SELECT id, state FROM negotiation_jobs WHERE state IN ('queued', 'running') AND request_ref != ?",
+                "SELECT id, state FROM negotiation_tasks WHERE state IN ('queued', 'running') AND request_ref != ?",
                 (slot,),
             )
             return [(r["id"], r["state"]) for r in rows]
@@ -353,18 +353,18 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            dup = conn.execute("SELECT id FROM negotiation_jobs WHERE request_ref=?", (env["message_ref"],)).fetchone()
+            dup = conn.execute("SELECT id FROM negotiation_tasks WHERE request_ref=?", (env["message_ref"],)).fetchone()
             if dup is not None:
                 conn.rollback()
                 raise SubmitRefused(f"this slot's scheduled run already queued negotiation job {dup['id']}", dup["id"])
             twin = conn.execute(
-                "SELECT id FROM negotiation_jobs WHERE state IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
+                "SELECT id FROM negotiation_tasks WHERE state IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
             ).fetchone()
             if twin is not None:
                 conn.rollback()
                 raise SubmitRefused(f"negotiation job {twin['id']} is already underway", twin["id"])
             conn.execute(
-                "INSERT INTO negotiation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
+                "INSERT INTO negotiation_tasks (id, created_at, updated_at, state, trigger, requester, request_ref, "
                 "envelope_digest) VALUES (?,?,?,?,?,?,?,?)",
                 (task_id, now, now, "queued", env["trigger"], env["requester"], env["message_ref"], digest(env)),
             )
@@ -461,7 +461,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         notices = fields.get("notices") or []
         ids = _insert_notices(conn, job_id, now, cur["requester"], notices) if first_delivery else []
         conn.execute(
-            "UPDATE negotiation_jobs SET state=?, updated_at=?, "
+            "UPDATE negotiation_tasks SET state=?, updated_at=?, "
             "attempt=attempt + CASE WHEN ? THEN 1 ELSE 0 END, "
             "cents=CASE WHEN ? THEN ? ELSE cents END, "
             "matters_total=CASE WHEN ? THEN ? ELSE matters_total END, "
@@ -509,7 +509,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         try:
             if self.read_job(ident) is not None:
                 cur = conn.execute(
-                    "UPDATE negotiation_jobs SET reply_sent_at=?, reply_key=? WHERE id=? AND (reply_key IS NULL "
+                    "UPDATE negotiation_tasks SET reply_sent_at=?, reply_key=? WHERE id=? AND (reply_key IS NULL "
                     "OR reply_key != ?) AND NOT (reply_key IS NULL AND reply_sent_at IS NOT NULL)",
                     args,
                 )
@@ -528,7 +528,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             for sql in (
-                "UPDATE negotiation_jobs SET reply_sent_at=NULL, reply_key=NULL WHERE id=? AND reply_key=?",
+                "UPDATE negotiation_tasks SET reply_sent_at=NULL, reply_key=NULL WHERE id=? AND reply_key=?",
                 "UPDATE negotiation_notices SET reply_sent_at=NULL, reply_key=NULL WHERE id=? AND reply_key=?",
             ):
                 conn.execute(sql, (ident, key))

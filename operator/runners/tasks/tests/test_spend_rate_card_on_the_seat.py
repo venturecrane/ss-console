@@ -2,8 +2,8 @@
 
 On ashton-price, ``python -m tasks.stop`` could not price the job it stopped:
 "[Errno 2] No such file or directory: '/opt/smd/cost_telemetry/anthropic_pricing.json'".
-The jobs bundle ships the card at ``/opt/jobs/anthropic_pricing.json``
-(``templates/jobs-runtime.sh``, ``seat_layout.JOBS_PRICING``); only the daemon,
+The jobs bundle ships the card at ``/opt/tasks/anthropic_pricing.json``
+(``templates/jobs-runtime.sh``, ``seat_layout.TASKS_PRICING``); only the daemon,
 launched with ``JOBS_PRICING_JSON``, found it. A root command run from a shell
 has no such env and fell back to a default no seat has ever had. And the stop
 then dropped the figure silently: the ledger row carried no cents and no word
@@ -31,11 +31,11 @@ ROW = {"model": "claude-opus-5", "in": 1_000_000, "out": 0, "stage": "read"}
 
 
 def test_the_default_rate_card_is_the_one_the_tasks_bundle_ships():
-    assert budget.PRICING_DEFAULT == seat_layout.JOBS_PRICING
+    assert budget.PRICING_DEFAULT == seat_layout.TASKS_PRICING
 
 
 def test_the_seat_probe_checks_the_rate_card_is_on_every_work_kind_seat():
-    entry = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["paths"]["jobs_pricing"]
+    entry = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["paths"]["tasks_pricing"]
     assert entry["expect"] == "present" and entry["kind"] == "file" and entry["when"] == "lanes"
     assert entry["env"] == [budget.PRICING_ENV]  # the daemon's env must name the same file
 

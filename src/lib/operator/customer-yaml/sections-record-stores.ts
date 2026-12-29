@@ -61,7 +61,8 @@ const RESERVED_PREFIXES = [
   SEAT_LAYOUT.smokeball_extract_cache,
   '/opt/data/.smd',
   '/opt/data/medchron',
-  SEAT_LAYOUT.jobs_data,
+  '/opt/data/jobs',
+  SEAT_LAYOUT.tasks_data,
 ] as const
 
 /**

@@ -333,7 +333,7 @@ def test_the_hunts_chart_donors_ride_the_choice_and_the_chart_source_rides_the_a
     jid = choose(broker)["job_id"]
     conn = sqlite3.connect(db)
     try:
-        (raw,) = conn.execute("SELECT choice_json FROM library_setup_jobs WHERE id=?", (jid,)).fetchone()
+        (raw,) = conn.execute("SELECT choice_json FROM library_setup_tasks WHERE id=?", (jid,)).fetchone()
     finally:
         conn.close()
     assert json.loads(raw)["chart_donors"] == [{"file_id": "d-1", "matter_id": "m-3", "sha256": "d" * 64}]

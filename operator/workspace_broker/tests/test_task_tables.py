@@ -15,6 +15,7 @@ import pytest
 
 import workspace_broker
 from workspace_broker import medchron_identity, medchron_redo, task_tables
+from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.work_kind_ledger import WorkKindLedger
 
 OLD, NEW = 0, 1
@@ -39,9 +40,9 @@ def open_ledgers(path: Path) -> None:
     with sqlite3.connect(path) as conn:
         conn.execute(medchron_identity.CREATE_SQL)
         conn.execute(medchron_redo.CREATE_SQL)
-        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'records_jobs'").fetchone():
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'records_tasks'").fetchone():
             conn.execute(
-                "CREATE TABLE records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT, created_at TEXT)"
+                "CREATE TABLE records_tasks (task_id TEXT PRIMARY KEY, request_ref TEXT, created_at TEXT)"
             )  # history
 
 
@@ -49,12 +50,13 @@ def open_ledgers(path: Path) -> None:
 def db(tmp_path: Path) -> sqlite3.Connection:
     open_ledgers(tmp_path / "audit.db")
     conn = sqlite3.connect(tmp_path / "audit.db")
-    for count, name in enumerate(task_tables.TABLES, start=1):
+    for count, name in enumerate(task_tables.TABLES.values(), start=1):
         columns = conn.execute(f"PRAGMA table_info({name})").fetchall()
         for n in range(count):
             values = [n if "INT" in kind else f"{column}-{n}" for _, column, kind, *_ in columns]
             conn.execute(f"INSERT INTO {name} VALUES ({', '.join('?' * len(columns))})", values)  # noqa: S608 - table names come only from TABLES
     conn.commit()
+    task_tables.settle(conn, OLD)
     return conn
 
 
@@ -67,17 +69,20 @@ def shape(conn: sqlite3.Connection) -> list:
 
 
 def test_the_list_holds_every_table_named_for_a_task(db) -> None:
+    task_tables.settle(db, NEW)
     made = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert {name for name in made if re.search(r"_jobs?(_|$)", name)} == set(task_tables.TABLES)
+    assert {name for name in made if re.search(r"_tasks?(_|$)", name)} == set(task_tables.TABLES.values())
+    assert [name for name in made if re.search(r"_jobs?(_|$)", name)] == []
 
 
 def test_the_broker_opens_its_tables_after_a_rename_and_back(db, tmp_path) -> None:
-    task_tables.settle(db, OLD)
-    resting, before = shape(db), rows(db, OLD)
-    task_tables.settle(db, NEW)
-    task_tables.settle(db, OLD)
+    """The boot settles the names, then the broker opens its ledgers: it finds its tables and makes nothing more."""
+    task_tables.settle(db)
+    resting, before = shape(db), rows(db, task_tables.IN_USE)
+    task_tables.settle(db, 1 - task_tables.IN_USE)
+    task_tables.settle(db)
     open_ledgers(tmp_path / "audit.db")
-    assert (shape(db), rows(db, OLD)) == (resting, before)
+    assert (shape(db), rows(db, task_tables.IN_USE)) == (resting, before)
 
 
 def test_forward_back_and_forward_keep_every_row_and_index(db) -> None:
@@ -124,6 +129,7 @@ def test_a_claim_on_a_renamed_table_reports_its_row(db) -> None:
 
 
 def test_an_empty_twin_is_dropped_and_two_with_rows_stop_the_boot(db) -> None:
+    db.execute("DROP VIEW demand_tasks")
     db.execute("CREATE TABLE demand_tasks (id TEXT PRIMARY KEY, state TEXT NOT NULL)")
     kept = db.execute("SELECT * FROM demand_jobs").fetchall()
     task_tables.settle(db, OLD)
@@ -164,3 +170,25 @@ def test_the_daily_list_of_requests_reads_the_same_rows_after_a_rename(db, capsy
     assert said[0] == said[1]
     assert "JOBS CREATED OR UPDATED THAT DAY: 0" not in said[0]
     assert "NOT READ" not in said[0]
+
+
+def test_a_task_opened_before_the_rename_is_claimed_and_finished_after_it(tmp_path) -> None:
+    """A real chronology row, queued under the old names, runs to its end under this release's names and is whole
+    again for the release before. MUTATION: leave one table off the list, and its rows are not found."""
+    path = tmp_path / "audit.db"
+    ledger = MedchronLedger(str(path), tmp_path / "queue")
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            f"INSERT INTO {ledger.JOBS} (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest) "  # noqa: S608 - the ledger's own table
+            "VALUES ('01OPEN', 'then', 'then', 'submitted', 'm', '1', 'd')"
+        )
+    conn = sqlite3.connect(path)
+    task_tables.settle(conn, OLD)
+    assert conn.execute("SELECT state FROM medchron_jobs").fetchall() == [("submitted",)]
+    task_tables.settle(conn)
+    ledger = MedchronLedger(str(path), tmp_path / "queue")
+    ledger.record("01OPEN", "running", {})
+    ledger.record("01OPEN", "failed", {"reason": "stopped"})
+    assert ledger.read("01OPEN")["state"] == "failed"
+    task_tables.settle(conn, OLD)
+    assert conn.execute("SELECT id, state FROM medchron_jobs").fetchall() == [("01OPEN", "failed")]

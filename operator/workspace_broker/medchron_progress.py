@@ -59,8 +59,8 @@ def check_note(col: str, value: Any) -> str:
     return value
 
 
-_NOTE_SQL = "UPDATE medchron_jobs SET stage=?, updated_at=? WHERE id=? AND state='running'"
-_NOTE_FINISH_SQL = "UPDATE medchron_jobs SET stage=?, expected_finish=?, updated_at=? WHERE id=? AND state='running'"
+_NOTE_SQL = "UPDATE medchron_tasks SET stage=?, updated_at=? WHERE id=? AND state='running'"
+_NOTE_FINISH_SQL = "UPDATE medchron_tasks SET stage=?, expected_finish=?, updated_at=? WHERE id=? AND state='running'"
 
 
 def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -77,7 +77,7 @@ def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, An
             cur = conn.execute(_NOTE_SQL, (stage, now, job_id))
         conn.commit()
         landed = cur.rowcount == 1
-        row = conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (job_id,)).fetchone()
     finally:
         conn.close()
     if row is None:
@@ -128,11 +128,11 @@ def _units(raw: Any) -> list[dict[str, Any]]:
 # hold (``medchron_ledger._ACTIVE_TWIN_SQL``): superseded by a later delivery,
 # or past the held-job retention window. Written out, never composed.
 _ACTIVE_ON_MATTER_SQL = (
-    "SELECT j.id, j.state, j.kind, u.units_json FROM medchron_jobs j "
-    "JOIN medchron_job_units u ON u.job_id = j.id "
+    "SELECT j.id, j.state, j.kind, u.units_json FROM medchron_tasks j "
+    "JOIN medchron_task_units u ON u.task_id = j.id "
     "WHERE j.matter_id = ? AND j.state IN ('submitted', 'running', 'held') "
     "AND NOT (j.state = 'held' AND (j.updated_at < ? OR EXISTS ("
-    "SELECT 1 FROM medchron_jobs d WHERE d.matter_id = j.matter_id "
+    "SELECT 1 FROM medchron_tasks d WHERE d.matter_id = j.matter_id "
     "AND d.state = 'delivered' AND d.created_at > j.created_at))) "
     "ORDER BY j.created_at DESC"
 )
@@ -241,8 +241,8 @@ def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]])
 
 
 _CLIENTS_SQL = (
-    "SELECT j.id, j.client_keys, u.units_json FROM medchron_jobs j "
-    "LEFT JOIN medchron_job_units u ON u.job_id = j.id WHERE j.id = ?"
+    "SELECT j.id, j.client_keys, u.units_json FROM medchron_tasks j "
+    "LEFT JOIN medchron_task_units u ON u.task_id = j.id WHERE j.id = ?"
 )
 
 
@@ -335,6 +335,6 @@ def update_files(ledger: Any, request: dict[str, Any]) -> dict[str, Any]:
 
 #: The matter's delivered rows, oldest first, with the units each kept.
 _DELIVERED_WITH_UNITS_SQL = (
-    "SELECT j.*, u.units_json FROM medchron_jobs j LEFT JOIN medchron_job_units u ON u.job_id = j.id "
+    "SELECT j.*, u.units_json FROM medchron_tasks j LEFT JOIN medchron_task_units u ON u.task_id = j.id "
     "WHERE j.matter_id=? AND j.state='delivered' ORDER BY j.created_at ASC"
 )

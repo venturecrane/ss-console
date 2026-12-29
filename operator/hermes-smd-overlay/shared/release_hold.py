@@ -64,7 +64,7 @@ def _live(path: str, now: float) -> dict[str, Any]:
         return {}
 
 
-def active(*, run_dir: str = seat_layout.JOBS_RUN, now: float | None = None) -> bool:
+def active(*, run_dir: str = seat_layout.TASKS_RUN, now: float | None = None) -> bool:
     """True while new mail should wait in the mailbox."""
     at = time.time() if now is None else now
     if _live(os.path.join(run_dir, STOPPING), at):

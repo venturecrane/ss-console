@@ -17,8 +17,8 @@ THE RULES, each held here or at the call sites named:
   matter and the same clients (``target_refusal``).
 * The envelope is the delivered job's, rebuilt from the ledger, never from a
   job dir the runner wipes 72 hours after delivery: the matter, requester and
-  request thread from the row, the units from ``medchron_job_units``, the rest
-  of the work from ``medchron_job_work`` (kept at every submit from this
+  request thread from the row, the units from ``medchron_task_units``, the rest
+  of the work from ``medchron_task_work`` (kept at every submit from this
   release on). For a job submitted before that, root hands the rest from the
   old job's own envelope (or a saved copy) and the matter and clients must
   agree with the row. The request thread is the same, so the delivery reply
@@ -72,8 +72,8 @@ _TOKEN_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z_-]{7,79}$")
 _WORK = ("incident", "injuries", "selection")
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS medchron_job_work ("
-    "job_id TEXT PRIMARY KEY, "
+    "CREATE TABLE IF NOT EXISTS medchron_task_work ("
+    "task_id TEXT PRIMARY KEY, "
     "matter_id TEXT NOT NULL, "
     "work_json TEXT NOT NULL"
     ")"
@@ -108,7 +108,7 @@ def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict
     try:
         _ensure(conn)
         conn.execute(
-            "INSERT OR REPLACE INTO medchron_job_work (job_id, matter_id, work_json) VALUES (?,?,?)",
+            "INSERT OR REPLACE INTO medchron_task_work (task_id, matter_id, work_json) VALUES (?,?,?)",
             (str(job_id), str(envelope["matter"]["id"]), json.dumps(work, sort_keys=True)),
         )
         conn.commit()
@@ -121,8 +121,8 @@ def _kept(ledger: Any, table: str, job_id: str) -> Any:
     from .medchron_identity import ensure as ensure_units
 
     sql = {
-        "work": "SELECT work_json FROM medchron_job_work WHERE job_id=?",
-        "units": "SELECT units_json FROM medchron_job_units WHERE job_id=?",
+        "work": "SELECT work_json FROM medchron_task_work WHERE task_id=?",
+        "units": "SELECT units_json FROM medchron_task_units WHERE task_id=?",
     }[table]
     conn = ledger._connect()
     try:
@@ -302,7 +302,7 @@ def _live_rows(ledger: Any, matter_id: str, keys_json: str) -> list[str]:
     conn = ledger._connect()
     try:
         rows = conn.execute(
-            "SELECT id FROM medchron_jobs WHERE matter_id=? AND state='delivered' AND superseded_by IS NULL "
+            "SELECT id FROM medchron_tasks WHERE matter_id=? AND state='delivered' AND superseded_by IS NULL "
             "AND client_keys=? ORDER BY created_at DESC, id DESC",
             (str(matter_id), keys_json),
         ).fetchall()
@@ -313,9 +313,9 @@ def _live_rows(ledger: Any, matter_id: str, keys_json: str) -> list[str]:
 
 #: The newest unfinished (submitted, running or held) update, or redo, on a matter.
 _ACTIVE_SQL = {
-    "update": "SELECT id FROM medchron_jobs WHERE matter_id=? AND state IN ('submitted', 'running', 'held') "
+    "update": "SELECT id FROM medchron_tasks WHERE matter_id=? AND state IN ('submitted', 'running', 'held') "
     "AND kind='update' ORDER BY created_at DESC LIMIT 1",
-    "redo": "SELECT id FROM medchron_jobs WHERE matter_id=? AND state IN ('submitted', 'running', 'held') "
+    "redo": "SELECT id FROM medchron_tasks WHERE matter_id=? AND state IN ('submitted', 'running', 'held') "
     "AND redo_of IS NOT NULL ORDER BY created_at DESC LIMIT 1",
 }
 
@@ -375,7 +375,7 @@ def in_flight(ledger: Any, old: str, excused: list[str] | None = None) -> str | 
         done = medchron_redo_handled.handled_ids(conn) | set(excused or [])
         conn.commit()
         rows = conn.execute(
-            "SELECT id, state FROM medchron_jobs WHERE redo_of=? ORDER BY created_at DESC, id DESC", (str(old),)
+            "SELECT id, state FROM medchron_tasks WHERE redo_of=? ORDER BY created_at DESC, id DESC", (str(old),)
         ).fetchall()
     finally:
         conn.close()
@@ -395,7 +395,7 @@ def newer_delivery(ledger: Any, job_id: str) -> str | None:
     conn = ledger._connect()
     try:
         got = conn.execute(
-            "SELECT id FROM medchron_jobs WHERE matter_id=? AND client_keys=? AND state='delivered' "
+            "SELECT id FROM medchron_tasks WHERE matter_id=? AND client_keys=? AND state='delivered' "
             "AND superseded_by IS NULL AND id NOT IN (?, ?) AND (created_at > ? OR (created_at = ? AND id > ?)) "
             "ORDER BY created_at DESC, id DESC LIMIT 1",
             (old["matter_id"], old["client_keys"], old["id"], job_id, old["created_at"], old["created_at"], old["id"]),
@@ -551,7 +551,7 @@ def on_delivered(ledger: Any, row: dict[str, Any]) -> dict[str, Any] | None:
     conn = ledger._connect()
     try:
         cur = conn.execute(
-            "UPDATE medchron_jobs SET superseded_by=? WHERE matter_id=? AND client_keys=? AND state='delivered' "
+            "UPDATE medchron_tasks SET superseded_by=? WHERE matter_id=? AND client_keys=? AND state='delivered' "
             "AND superseded_by IS NULL AND id != ? AND (created_at < ? OR (created_at = ? AND id <= ?))",
             (row["id"], row["matter_id"], row["client_keys"], row["id"], at, at, str(old_id)),
         )

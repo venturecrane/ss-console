@@ -43,7 +43,7 @@ BUSY means any of:
 IDLE without a probe: the app has no Machine yet (a successful listing with zero
 Machines). A FAILED listing is a tooling error, never idle.
 
-QUEUED work is not busy: the queues live on the volume (/run/smd-jobs is a
+QUEUED work is not busy: the queues live on the volume (/run/smd-tasks is a
 bind mount of it) and survive the restart.
 
 The quiesce marker (no new claims; expires on its own) is written BEFORE the

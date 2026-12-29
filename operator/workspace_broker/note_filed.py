@@ -32,7 +32,7 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 #: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
 #: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
 #: ``work_kinds.JOB_LANES``, their one home (``work-kinds.yaml``).
-_TASKS_TABLE = {lane: f"{lane}_jobs" for lane in work_kinds.JOB_LANES}
+_TASKS_TABLE = {lane: f"{lane}_tasks" for lane in work_kinds.JOB_LANES}
 _IDENT = re.compile(r"^[a-z_]+$")
 #: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
 _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"

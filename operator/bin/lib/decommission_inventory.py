@@ -202,7 +202,7 @@ def remaining_by_design(slug: str) -> list[dict]:
 #: page text, wave 5) still names the matter.
 VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
     {
-        "path": f"{seat_layout.JOBS_DATA}/litigation/textcache/",
+        "path": f"{seat_layout.TASKS_DATA}/litigation/textcache/",
         "what": "the job lanes' store of paid text: whole-file entries and pages/<sha256>/<method>/<page>.json",
         "purge": "python -m jobs.textcache purge --matter <id>",
         "probe": "python -m jobs.textcache probe --matter <id>",
@@ -214,16 +214,16 @@ VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
         "probe": f"test ! -d {seat_layout.SMOKEBALL_EXTRACT_CACHE}",
     },
     {
-        "path": f"{seat_layout.JOBS_PAGE_INDEX}/",
+        "path": f"{seat_layout.TASKS_PAGE_INDEX}/",
         "what": "the page finder's index (what each page of a matter PDF says, per file sha256)",
         "purge": "python -m smokeball_connector.page_finder purge --matter <id>",
         "probe": "python -m smokeball_connector.page_finder probe --matter <id>",
     },
     {
-        "path": f"{seat_layout.JOBS_DATA}/negotiation/state/",
+        "path": f"{seat_layout.TASKS_DATA}/negotiation/state/",
         "what": "the negotiation watch's state (file cursors, held rows, offers already handled: amounts, dates)",
         "purge": "python -m jobs.negotiation.state purge --matter <id>",
-        "probe": f"test ! -d {seat_layout.JOBS_DATA}/negotiation/state",
+        "probe": f"test ! -d {seat_layout.TASKS_DATA}/negotiation/state",
     },
 )
 

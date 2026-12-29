@@ -1984,11 +1984,11 @@ def test_a_held_reply_carries_the_time_of_the_request_it_held(tmp_path):
 def test_an_unproven_delivery_finds_its_request_through_its_task(tmp_path):
     def build(led):
         led.conn.execute(
-            "CREATE TABLE litigation_jobs (id TEXT, request_ref TEXT, state TEXT,"
+            "CREATE TABLE litigation_tasks (id TEXT, request_ref TEXT, state TEXT,"
             " reason TEXT, updated_at TEXT)"
         )
         led.conn.execute(
-            "INSERT INTO litigation_jobs VALUES (?, ?, 'held', NULL, ?)",
+            "INSERT INTO litigation_tasks VALUES (?, ?, 'held', NULL, ?)",
             ("01JPROOFJOBIDXXXXXXXXXXXXX", "<req-1@firm.example>", _ts(2)),
         )
         led.add(

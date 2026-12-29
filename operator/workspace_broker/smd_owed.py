@@ -210,7 +210,7 @@ _OPEN_SQL_NO_TASKS = (
 _OPEN_SQL = (
     f"SELECT {', '.join(OWED_COLUMNS)} "  # noqa: S608 - a fixed tuple of column names
     "FROM smd_owed WHERE closed_at IS NULL "
-    "AND id NOT IN (SELECT id FROM drafting_jobs WHERE state='delivered') ORDER BY created_at"
+    "AND id NOT IN (SELECT id FROM drafting_tasks WHERE state='delivered') ORDER BY created_at"
 )
 
 VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")
@@ -493,7 +493,7 @@ def open_items(db_path: str) -> dict[str, Any]:
     conn = _connect(db_path)
     try:
         tasks = {
-            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_jobs'")
+            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_tasks'")
         }
         owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if tasks else _OPEN_SQL_NO_TASKS).fetchall())
         from .drafting_waiting import stranded  # imports this module: read at call time
@@ -501,7 +501,7 @@ def open_items(db_path: str) -> dict[str, Any]:
         waiting = stranded(conn)
         delivered = (
             conn.execute(
-                "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_jobs "
+                "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_tasks "
                 "WHERE state='delivered' AND delivery_json LIKE '%served_sets%'"
             ).fetchall()
             if tasks
@@ -707,13 +707,13 @@ def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
         row = conn.execute("SELECT * FROM smd_owed WHERE id = ? AND kind = ?", (owed_id, KIND_DRAFTING)).fetchone()
         if row is None or not row["envelope_json"]:
             raise ValueError(f"no refused drafting request {owed_id} is recorded")
-        have = conn.execute("SELECT state FROM drafting_jobs WHERE id = ?", (owed_id,)).fetchone()
+        have = conn.execute("SELECT state FROM drafting_tasks WHERE id = ?", (owed_id,)).fetchone()
         if have is not None and have[0] != "failed":
             raise ValueError(f"job {owed_id} is already {have[0]}; nothing was written")
         env = validate_envelope({k: v for k, v in json.loads(row["envelope_json"]).items() if k != "revise_of"})
         now = _iso_utc()
         conn.execute(
-            "INSERT OR IGNORE INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+            "INSERT OR IGNORE INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
             "file_to_matter_id, document_class, requester, request_ref, envelope_digest, reason) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (

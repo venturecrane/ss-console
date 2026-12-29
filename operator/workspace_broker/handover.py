@@ -110,9 +110,9 @@ TASK_KINDS: dict[str, str] = {
 }
 #: Each lane's delivered jobs, one literal statement per stopped kind (a delivered job answers its row).
 DELIVERED_SQL: dict[str, str] = {
-    KIND_TASK_STOPPED: "SELECT id FROM drafting_jobs WHERE state='delivered'",
-    KIND_MEDCHRON_STOPPED: "SELECT id FROM medchron_jobs WHERE state='delivered'",
-    KIND_DEMAND_STOPPED: "SELECT id FROM demand_jobs WHERE state='delivered'",
+    KIND_TASK_STOPPED: "SELECT id FROM drafting_tasks WHERE state='delivered'",
+    KIND_MEDCHRON_STOPPED: "SELECT id FROM medchron_tasks WHERE state='delivered'",
+    KIND_DEMAND_STOPPED: "SELECT id FROM demand_tasks WHERE state='delivered'",
 }
 
 #: THE ALLOW-LIST: ``(source, stop code) -> (reason, why it is the workspace's to finish)``, for the stops

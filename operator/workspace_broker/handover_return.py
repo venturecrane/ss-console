@@ -119,7 +119,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
     none or unread. A stopped job's row: that job's files. A firm job request (its envelope names its lane,
     task_intake): every document delivered on its matter, of its class when it names one (a drafting request that
     names none, an ask outside the listed documents: of every class, since the email may be about any of them),
-    whichever route filed it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over
+    whichever route filed it: a seat job (``drafting_tasks``, by its read-back), or an earlier hand-over
     (``handover_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
     it (a revision files a new version under the same id)."""
     task = str(env.get("revise_of") or env.get("job_id") or "")
@@ -223,9 +223,9 @@ def _delivered(db_path: str, row: sqlite3.Row, env: dict[str, Any], tasks: list[
 #: The stopped job's matter, per lane ledger as its CREATE_SQL names the columns (a litigation
 #: list, a negotiation watch and a note name no matter).
 MATTER_LOOKUP: dict[str, str] = {
-    "drafting_jobs": "SELECT matter_id FROM drafting_jobs WHERE id = ?",
-    "medchron_jobs": "SELECT matter_id FROM medchron_jobs WHERE id = ?",
-    "demand_jobs": "SELECT matter_id FROM demand_jobs WHERE id = ?",
+    "drafting_tasks": "SELECT matter_id FROM drafting_tasks WHERE id = ?",
+    "medchron_tasks": "SELECT matter_id FROM medchron_tasks WHERE id = ?",
+    "demand_tasks": "SELECT matter_id FROM demand_tasks WHERE id = ?",
 }
 
 
@@ -437,14 +437,14 @@ def _rule_reply_unsent(conn: sqlite3.Connection, owed_id: str) -> dict[str, bool
 #: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
 #: request email, the matter's number ("" where the lane keeps none) and its delivery record (NULL where none).
 TASK_LOOKUP: dict[str, str] = {
-    "drafting_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_jobs WHERE id = ?",
-    "medchron_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_jobs WHERE id = ?",
-    "demand_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_jobs WHERE id = ?",
-    "litigation_jobs": "SELECT request_ref, '', delivery_json, 0 FROM litigation_jobs WHERE id = ?",
+    "drafting_tasks": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_tasks WHERE id = ?",
+    "medchron_tasks": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_tasks WHERE id = ?",
+    "demand_tasks": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_tasks WHERE id = ?",
+    "litigation_tasks": "SELECT request_ref, '', delivery_json, 0 FROM litigation_tasks WHERE id = ?",
     # SMD's always: a negotiation watch enters offers and emails the firm per offer, and a note sends SMD's own
     # words; neither keeps a record that tells nothing was sent, so neither is ever handed over (fails closed).
-    "negotiation_jobs": "SELECT request_ref, '', NULL, 1 FROM negotiation_jobs WHERE id = ?",
-    "note_jobs": "SELECT request_ref, '', NULL, 1 FROM note_jobs WHERE id = ?",
+    "negotiation_tasks": "SELECT request_ref, '', NULL, 1 FROM negotiation_tasks WHERE id = ?",
+    "note_tasks": "SELECT request_ref, '', NULL, 1 FROM note_tasks WHERE id = ?",
 }
 
 

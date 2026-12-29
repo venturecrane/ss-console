@@ -59,7 +59,7 @@ ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 #: The store's dir on every lane seat; set, it also switches the page store on.
 STORE_ENV = page_store.ENV
 DATA_ENV = "JOBS_DATA_DIR"
-DEFAULT_DATA_DIR = seat_layout.JOBS_DATA
+DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
 #: The rehearsal's counting OCR stub marks every page it did not transcribe
 #: with this; such text is never cached or seeded.
 REHEARSAL_MARK = "[rehearsal OCR stub:"

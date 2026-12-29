@@ -389,7 +389,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   turn starts or ends, and a stale one held ap-staging for 45 minutes on 2026-11-11. The program
   ships zlib-compressed, because exec refuses a command over its size cap
   (`operator/bin/lib/fleet/busy.py`; the cron window is that narrow so a seat
-  with 15-minute slot crons still has an idle gap). The gate writes the quiesce marker (`/run/smd-jobs/quiesce`, root-owned,
+  with 15-minute slot crons still has an idle gap). The gate writes the quiesce marker (`/run/smd-tasks/quiesce`, root-owned,
   expires on its own) BEFORE its first probe, so no new task is claimed or
   resumed, and answers idle only from a probe taken after it (2026-11-19 and
   11-22: a first probe that read idle wrote no marker, and a task claimed in
@@ -863,7 +863,7 @@ heartbeat already reports a newer skills version is never moved back.
 
 ### A jobs bundle release
 
-The code that runs a seat's own tasks (`/opt/jobs`, with its pricing table) and the Smokeball
+The code that runs a seat's own tasks (`/opt/tasks`, with its pricing table) and the Smokeball
 connector venv (`/opt/connectors/smokeball`) also ship as a versioned artifact,
 the jobs bundle (ADR 0100 W3), so a change to them reaches only the seats that
 do document work. A merge touching a path in `.github/operator-bundle-paths.txt` makes
@@ -886,7 +886,8 @@ keeps it, N-1), and only with none on disk the image's seed.
 
 **A seat never runs an image with a bundle of another layout (ADR 0103).**
 The bundle's tarball layout is numbered (`layout` in its manifest; 1 was the
-`medchron/` root at `/opt/medchron`, 2 is `jobs/` at `/opt/jobs`), and every
+`medchron/` root at `/opt/medchron`, 2 was `jobs/` at `/opt/jobs`, 3 is
+`tasks/` at `/opt/tasks`), and every
 publish also writes `fleet/bundles/jobs/layout-<n>/latest.json`. At boot the
 installer compares the seat pointer's layout with the image's own: on a
 mismatch it installs the latest bundle of the image's layout instead of the
@@ -913,26 +914,23 @@ git: built at or after the floor, and needing no newer image than this one.
 **The runner rename and its hand rollback (ADR 0103).** R1, the code rename,
 is forward-compatible and rolls back on its own: a failing seat returns to
 the previous image, whose installer runs the old-layout bundle it still holds
-on disk. R2, the one-time move of `/opt/data/medchron` to `/opt/data/jobs`, is
-volume epoch 2 and built `--not-volume-forward-compatible`, so a failing seat
-halts on the new image with the volume snapshot the halt recorded. Every later
-release records epoch 2 too, so a moved seat that fails a later release halts
-the same way instead of rolling back onto an epoch-1 image, and R2 can roll in
-rings like any release, without holds or a hand `--only` per seat. The recovery is by hand:
-`fleet hold` the seat; start a Machine on the previous image with the
-entrypoint overridden and run `mv /opt/data/jobs /opt/data/medchron` before
-the old image boots (the R1 image leaves the moved tree alone, but it makes a
-fresh, empty `/opt/data/medchron` and runs every task on that, with no queue,
-state or cache; an image older than R1 would also chown the moved tree to the
-agent uid); restore the bundle pointer; or restore the volume snapshot. There
-is no separate rehearsal: the release twin (then smd-staging) took R2 first, and a halt there stops
-the release before any client seat, which is where this recovery would first
-be used.
+on disk. R2, the one-time move of `/opt/data/medchron` to `/opt/data/jobs`, was
+volume epoch 2, so no seat rolls back onto an epoch-1 image: it halts on the
+new image with the volume snapshot the halt recorded.
 
-What the R2 image does at boot, and what holds it afterwards
+**The task tables and folders under their new names, and the way back.** The
+tables became `*_tasks` and the task folder `/opt/data/tasks`. Each image, once
+at boot, renames what it finds to the names it uses, so a rollback renames them
+back. The release before it already could, which is why the volume epoch stayed
+at 3. The release tool reads that from the image itself
+(`operator/bin/lib/fleet/stored_names.py`): a seat on an image that can do this
+is never put on one that cannot, forward or back. The recovery from there is
+the volume snapshot.
+
+What the image does at boot, and what holds it afterwards
 (`operator/templates/entrypoint-work-kinds.sh`, the `jobs-volume` block): it renames
-the tree once, binds it at `/run/smd-jobs`, and writes the regular-file count
-before and after the move to `/opt/data/jobs/volume-epoch.state`. When both
+the tree once, binds it at `/run/smd-tasks`, and writes the regular-file count
+before and after the move to `/opt/data/tasks/volume-epoch.state`. When both
 names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
 when its task workers never started) is removed with `rmdir` and the boot goes on; an
 old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
@@ -943,7 +941,7 @@ tree. The self-test asserts the result at every boot and every hour
 `jobs-volume-move-counts-equal`. `tests/jobs-volume-old-path-allowlist.test.ts`
 fails the build when a file outside its short list names the old tree again.
 Until every seat is moved, the busy probe, the quiesce writer and
-`work-kind-proof.sh pull` read `/run/smd-jobs` and, where a seat does not have it
+`work-kind-proof.sh pull` read `/run/smd-tasks` and, where a seat does not have it
 yet, `/run/smd-medchron` (`operator/bin/lib/fleet/remote_busy_probe.py`).
 
 The release controller steps bundle releases after skills, ring by ring with
@@ -1378,7 +1376,7 @@ seam over HTTPS, and test a change by deploying it - never by hand-poking the li
 box. The `fleet` busy probe and quiesce writer are the sanctioned exceptions:
 each is a stdlib-only program fed to the image's system `python3 -I -` on
 stdin (no overlay import, no `__pycache__` written), the probe only reads, and
-the writer touches only the root-owned `/run/smd-jobs/quiesce` marker. A handler also cannot prove its own non-execution by inspection; verify
+the writer touches only the root-owned `/run/smd-tasks/quiesce` marker. A handler also cannot prove its own non-execution by inspection; verify
 against the running Machine.
 
 ## What the verify step checks

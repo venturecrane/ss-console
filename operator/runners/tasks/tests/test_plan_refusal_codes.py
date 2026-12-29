@@ -47,7 +47,7 @@ def _ending(job: str, rc: int, line: str) -> tuple[dict, str]:
     ending."""
 
     class Ops(seat_negotiation.NegotiationOps):
-        layout = {"JOBS_PYTHON": "/py"}
+        layout = {"TASKS_PYTHON": "/py"}
 
         def _root(self, argv, stdin=b""):
             return subprocess.CompletedProcess(argv, rc, (line + "\n").encode(), b"")

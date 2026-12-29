@@ -181,43 +181,43 @@ def _request_refs(ops: Any, conversation_id: str) -> list[str]:
 #: and the scope of a list lane, each NULL where the lane has none.
 _DELIVERING: tuple[tuple[str, str, str], ...] = (
     (
-        "drafting_jobs",
+        "drafting_tasks",
         "",
         "SELECT updated_at, delivery_json, document_class AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope, NULL AS requester FROM drafting_jobs "
+        "NULL AS scope, NULL AS requester FROM drafting_tasks "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
-        "demand_jobs",
+        "demand_tasks",
         "demand",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope, NULL AS requester FROM demand_jobs "
+        "NULL AS scope, NULL AS requester FROM demand_tasks "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
-        "medchron_jobs",
+        "medchron_tasks",
         "medical chronology",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope, NULL AS requester FROM medchron_jobs "
+        "NULL AS scope, NULL AS requester FROM medchron_tasks "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
-        "litigation_jobs",
+        "litigation_tasks",
         "litigation status list",
         "SELECT updated_at, delivery_json, NULL AS klass, report, NULL AS matter, scope_json AS scope, requester "
-        "FROM litigation_jobs "
+        "FROM litigation_tasks "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
     # History: no records job is written since 2026-12-25; what one sent in a thread stays readable there.
     (
-        "records_jobs",
+        "records_tasks",
         "documents from the matter's file",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_id AS matter, "
-        "NULL AS scope, NULL AS requester FROM records_jobs "
+        "NULL AS scope, NULL AS requester FROM records_tasks "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),

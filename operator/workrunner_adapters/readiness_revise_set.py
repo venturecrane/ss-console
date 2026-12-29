@@ -7,7 +7,7 @@ document the thread's deliveries filed, by file id: the broker builds that block
 wipes. It reads, and only reads:
 
 * the class's drafting rows on the matter and each delivered job's filed files paired with their read-back by id
-  (``delivered_on_matter``, ``proven_files``: the ``drafting_jobs`` rows and the ``DELIVERY_PROVEN`` audit rows);
+  (``delivered_on_matter``, ``proven_files``: the ``drafting_tasks`` rows and the ``DELIVERY_PROVEN`` audit rows);
 * the email thread each request is in (``thread_of``: the mailbox's conversation id);
 * whether the firm's workspace takes the class's revisions (``work_kind_takers.taken_by_workspace``: the seat's
   ``lane-proofs.yaml`` and its runtime record).
@@ -60,7 +60,7 @@ def _lane_files(folder: Path, files: dict[str, str]) -> Iterator[None]:
 #: broker's own schema, drafting_ledger.CREATE_SQL and its added columns, audit_ledger.CREATE_TABLE_SQL), each
 #: written only where the table this module created in memory has it (PRAGMA). Values are ``?`` parameters.
 _COLUMNS: dict[str, tuple[str, ...]] = {
-    "drafting_jobs": (
+    "drafting_tasks": (
         "id", "created_at", "updated_at", "state", "matter_id", "matter_number", "file_to_matter_id",
         "document_class", "requester", "request_ref", "envelope_digest", "cents", "reason", "folder_id",
         "delivery_json", "reply_sent_at", "attempt", "reply_key", "revise_of", "request_words",
@@ -113,7 +113,7 @@ def ledger_of(snap: dict[str, Any]) -> Any:
     db._db_path = MEMORY  # type: ignore[attr-defined]
     db._create(conn)
     conn.execute(CREATE_TABLE_SQL)
-    _insert(conn, "drafting_jobs", list(snap.get("rows") or []))
+    _insert(conn, "drafting_tasks", list(snap.get("rows") or []))
     _insert(conn, "audit_log", list(snap.get("proofs") or []))
     conn.commit()
     kept = _Kept(conn)

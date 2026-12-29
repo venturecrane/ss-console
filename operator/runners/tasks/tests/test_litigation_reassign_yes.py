@@ -336,7 +336,7 @@ def test_a_row_changed_between_the_list_and_the_yes_changes_nothing_that_moves(f
     plan = json.loads(row["plan_json"])
     plan["cases"].append({"id": mid(2), "number": "2305"})
     spec = {**json.loads(row["reassign_json"]), "leave": []}
-    conn.execute("UPDATE litigation_jobs SET plan_json=?, reassign_json=? WHERE id=?",
+    conn.execute("UPDATE litigation_tasks SET plan_json=?, reassign_json=? WHERE id=?",
                  (json.dumps(plan), json.dumps(spec), firm.first))  # fmt: skip
     conn.commit()
     conn.close()

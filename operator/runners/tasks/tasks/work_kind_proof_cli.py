@@ -41,7 +41,7 @@ from typing import Any
 
 from . import work_kinds, work_kind_proof, proof_run, seat_layout
 
-DEFAULT_RUN_DIR = seat_layout.JOBS_RUN
+DEFAULT_RUN_DIR = seat_layout.TASKS_RUN
 #: Each daemon lane's queue under the run dir (the entrypoints' exports).
 QUEUES = dict(work_kinds.LANE_QUEUE_DIR)
 

@@ -17,7 +17,7 @@ counted every copy as the job's spend, debited to the firm's month.
 
 THE SWEEP (:func:`sweep`). The money is watched by code, not by a session: at
 most once an hour each lane compares every job that ENDED since the sweep was
-first installed on the seat (the watermark file, ``seat_layout.JOBS_SPEND_WATCH``)
+first installed on the seat (the watermark file, ``seat_layout.TASKS_SPEND_WATCH``)
 with its row: usage that prices above $0 under a row that records $0 raises ONE
 ``spend_unrecorded`` proof alert (an audit row the hourly work-health triage
 lists), carrying the lane, the job id and the two amounts only. Each ending is
@@ -113,7 +113,7 @@ def recorded_cents(job_dir: Path | str, lane: str, reported: int | None) -> int:
 
 
 #: The watermark's file name, under the lane's run dir (the generated seat path's).
-WATERMARK = Path(seat_layout.JOBS_SPEND_WATCH).name
+WATERMARK = Path(seat_layout.TASKS_SPEND_WATCH).name
 #: How often each lane sweeps.
 SWEEP_SECONDS = 3600.0
 #: The proof code a job whose usage shows spend while its row shows $0 raises.

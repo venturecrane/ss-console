@@ -74,7 +74,7 @@ def proven(run_dir: Path | None = None) -> bool:
 
     if proof_mode.active():
         return True
-    return work_kind_proof.load(Path(run_dir or seat_layout.JOBS_RUN)).is_proven(KEY)
+    return work_kind_proof.load(Path(run_dir or seat_layout.TASKS_RUN)).is_proven(KEY)
 
 
 def on(firm_data: dict[str, Any] | None) -> bool:

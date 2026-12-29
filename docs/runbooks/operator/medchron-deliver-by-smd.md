@@ -37,8 +37,8 @@ page allowance exactly as a seat run would.
 **Run it as root on the seat, dry run first:**
 
 ```bash
-/opt/jobs/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify --dry-run
-/opt/jobs/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify
+/opt/tasks/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify --dry-run
+/opt/tasks/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify
 ```
 
 `--update` adds the wake's `Request: update into the delivered chronology.`

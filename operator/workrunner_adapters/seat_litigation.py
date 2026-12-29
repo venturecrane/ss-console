@@ -41,7 +41,7 @@ LITIGATION = Lane(
     verbs=(*TAKE_VERBS, "inputs", "allowance", "deliver", "textcache", "state"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="LITIGATION_QUEUE",
-    job_dir="{JOBS_RUN}/litigation-jobs/{job}/envelope.json",
+    job_dir="{TASKS_RUN}/litigation-jobs/{job}/envelope.json",
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 LITIGATION_READS = frozenset(
@@ -134,7 +134,7 @@ class LitigationOps(TakeOps):
 
     def op_litigation_row_state(self, job: str) -> dict[str, Any]:
         env = ["env", self.broker_env()]  # type: ignore[attr-defined]
-        done = self._root([*env, self.layout["JOBS_PYTHON"], "-c", ROW_SCRIPT, job])  # type: ignore[attr-defined]
+        done = self._root([*env, self.layout["TASKS_PYTHON"], "-c", ROW_SCRIPT, job])  # type: ignore[attr-defined]
         got = self._payload(done.stdout)  # type: ignore[attr-defined]
         if not got.get("ok"):
             raise SeatUnreachable("no litigation row from the seat")

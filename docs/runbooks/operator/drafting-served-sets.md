@@ -339,7 +339,7 @@ environment, by name only. Copy the file and the request text files onto the
 seat first (`/tmp/served/`).
 
 ```bash
-J='env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.served'
+J='env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.served'
 # 1. A file in the right shape, to fill in.
 fly ssh console -a hermes-<slug> --pty=false -C "$J template <job_id>"
 # 2. Fill it in; put each set's requests in a file beside it (request_text_path).

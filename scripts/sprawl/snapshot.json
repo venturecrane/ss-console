@@ -1864,7 +1864,7 @@
       ]
     },
     {
-      "literal": "/opt/jobs",
+      "literal": "/opt/tasks",
       "kind": "path",
       "files": 5,
       "testFiles": 7,
@@ -1900,7 +1900,7 @@
       ]
     },
     {
-      "literal": "/run/smd-lanes",
+      "literal": "/run/smd-kinds",
       "kind": "path",
       "files": 5,
       "testFiles": 0,

@@ -609,7 +609,7 @@ class MedchronVerbs:
         conn = self._db._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM medchron_jobs WHERE work_digest = ? ORDER BY created_at DESC LIMIT 1",
+                "SELECT id FROM medchron_tasks WHERE work_digest = ? ORDER BY created_at DESC LIMIT 1",
                 (work_digest(envelope),),
             ).fetchone()
         finally:

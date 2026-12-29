@@ -79,8 +79,8 @@ def _queue(path: str, ref: str) -> None:
     conn = sqlite3.connect(path)
     try:
         with conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS demand_jobs (id TEXT, request_ref TEXT)")
-            conn.execute("INSERT INTO demand_jobs VALUES ('J-1', ?)", (ref,))
+            conn.execute("CREATE TABLE IF NOT EXISTS demand_tasks (id TEXT, request_ref TEXT)")
+            conn.execute("INSERT INTO demand_tasks VALUES ('J-1', ?)", (ref,))
     finally:
         conn.close()
 
@@ -123,13 +123,13 @@ def test_only_the_closed_list_of_work_kind_ledgers_is_ever_queried(tmp_path) -> 
     path = str(tmp_path / "audit.db")
     conn = sqlite3.connect(path)
     with conn:
-        conn.execute('CREATE TABLE "x_jobs; DROP TABLE drafting_jobs" (request_ref TEXT)')
-        conn.execute("INSERT INTO \"x_jobs; DROP TABLE drafting_jobs\" VALUES ('stray@firm.example')")
+        conn.execute('CREATE TABLE "x_jobs; DROP TABLE drafting_tasks" (request_ref TEXT)')
+        conn.execute("INSERT INTO \"x_jobs; DROP TABLE drafting_tasks\" VALUES ('stray@firm.example')")
         conn.execute("CREATE TABLE stray_jobs (request_ref TEXT)")
         conn.execute("INSERT INTO stray_jobs VALUES ('stray2@firm.example')")
-        conn.execute("CREATE TABLE drafting_jobs (id TEXT, request_ref TEXT)")
-        conn.execute("INSERT INTO drafting_jobs VALUES ('J-1', '<lane@firm.example>')")
-        conn.execute("CREATE TABLE records_jobs (id TEXT)")  # a ledger with no request_ref column: skipped
+        conn.execute("CREATE TABLE drafting_tasks (id TEXT, request_ref TEXT)")
+        conn.execute("INSERT INTO drafting_tasks VALUES ('J-1', '<lane@firm.example>')")
+        conn.execute("CREATE TABLE records_tasks (id TEXT)")  # a ledger with no request_ref column: skipped
     conn.close()
     seen: list[str] = []
     real = sqlite3.connect
@@ -146,7 +146,7 @@ def test_only_the_closed_list_of_work_kind_ledgers_is_ever_queried(tmp_path) -> 
         sqlite3.connect = real  # type: ignore[assignment]
     assert seen and not any("stray" in s or "x_jobs" in s for s in seen)
     reads = [s for s in seen if s.startswith("SELECT request_ref")]
-    assert reads == ["SELECT request_ref FROM drafting_jobs"]
+    assert reads == ["SELECT request_ref FROM drafting_tasks"]
 
 
 def test_with_request_the_thread_read_also_gives_the_request_emails_own_words(tmp_path) -> None:

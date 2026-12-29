@@ -1,4 +1,4 @@
-"""The chronology ledger's ONE debit rule: which rows of ``medchron_jobs`` use the firm's cycle allowance
+"""The chronology ledger's ONE debit rule: which rows of ``medchron_tasks`` use the firm's cycle allowance
 (pages, documents) and its month budget (cents). ``medchron_ledger`` runs these; they live here so the rule
 and its history read as one piece. Read by ``medchron_ledger.debits`` as ``_DEBITS_SQL`` and
 ``_DEBITS_SQL_EXCLUDING`` (both names kept there for every reference that names them)."""
@@ -36,7 +36,7 @@ from __future__ import annotations
 # Since 2026-09-11 the period is the firm's BILLING CYCLE when one is authored
 # (`cycle_window.py`), and the calendar month when none is. The predicate is a
 # half-open range rather than a `substr(...)` prefix, which also lets it use
-# `idx_medchron_jobs_created` -- the prefix form could not.
+# `idx_medchron_tasks_created` -- the prefix form could not.
 #
 # Since 2026-09-16 a piece of WORK is debited once per window, however many
 # launches it took (ADR 0087 amendment 2026-09-16). One chronology on the first
@@ -68,7 +68,7 @@ _DEBITS_SQL = (
     "COALESCE(SUM(c), 0) AS cents FROM ("
     "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
     "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
-    "SUM(cents) AS c FROM medchron_jobs "
+    "SUM(cents) AS c FROM medchron_tasks "
     "WHERE (cents > 0 OR pages_debit = 1) AND created_at >= ? AND created_at < ? "
     "GROUP BY COALESCE(work_digest, id))"
 )
@@ -77,9 +77,9 @@ _DEBITS_SQL_EXCLUDING = (
     "COALESCE(SUM(c), 0) AS cents FROM ("
     "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
     "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
-    "SUM(cents) AS c FROM medchron_jobs "
+    "SUM(cents) AS c FROM medchron_tasks "
     "WHERE (cents > 0 OR pages_debit = 1) AND created_at >= ? AND created_at < ? "
     "AND COALESCE(work_digest, id) NOT IN "
-    "(SELECT COALESCE(work_digest, id) FROM medchron_jobs WHERE id = ?) "
+    "(SELECT COALESCE(work_digest, id) FROM medchron_tasks WHERE id = ?) "
     "GROUP BY COALESCE(work_digest, id))"
 )

@@ -36,7 +36,7 @@ class LocalSeat(KeptOps):
     _payload = staticmethod(RealSeat._payload)
 
     def __init__(self, audit: str, requests: Path, lane_dir: Path) -> None:
-        self.layout = {"AUDIT_DB": audit, "REQUESTS_DB": str(requests), "JOBS_RUN": str(lane_dir)}
+        self.layout = {"AUDIT_DB": audit, "REQUESTS_DB": str(requests), "TASKS_RUN": str(lane_dir)}
 
     def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
         argv = [sys.executable if a == "python3" else a for a in argv]

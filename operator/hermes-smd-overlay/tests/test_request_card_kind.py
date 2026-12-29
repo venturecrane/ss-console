@@ -110,32 +110,32 @@ _COMMON = "id, created_at, updated_at, state, request_ref, envelope_digest"
 _COMMON_V = ":id, :created_at, :updated_at, :state, :request_ref, :x"
 _INSERT = {
     "drafting": (
-        "INSERT INTO drafting_jobs (" + _COMMON + ", matter_id, matter_number, file_to_matter_id,"
+        "INSERT INTO drafting_tasks (" + _COMMON + ", matter_id, matter_number, file_to_matter_id,"
         " document_class, requester, revise_of) VALUES (" + _COMMON_V + ", :x, :matter, :x,"
         " :document_class, :x, :revise_of)"
     ),
     # The drafting table before the revise_of column (drafting_ledger.CREATE_SQL alone).
     "drafting_old": (
-        "INSERT INTO drafting_jobs (" + _COMMON + ", matter_id, matter_number, file_to_matter_id,"
+        "INSERT INTO drafting_tasks (" + _COMMON + ", matter_id, matter_number, file_to_matter_id,"
         " document_class, requester) VALUES ("
         + _COMMON_V
         + ", :x, :matter, :x, :document_class, :x)"
     ),
     "litigation": (
-        "INSERT INTO litigation_jobs (" + _COMMON + ", trigger, requester, scope_key, scope_json,"
+        "INSERT INTO litigation_tasks (" + _COMMON + ", trigger, requester, scope_key, scope_json,"
         " file_to_matter_id, report) VALUES (" + _COMMON_V + ", :x, :x, :x, :x, :x, :report)"
     ),
     # A litigation table older than both the attempt and the report columns.
     "litigation_old": (
-        "INSERT INTO litigation_jobs (id, created_at, updated_at, state, request_ref)"
+        "INSERT INTO litigation_tasks (id, created_at, updated_at, state, request_ref)"
         " VALUES (:id, :created_at, :updated_at, :state, :request_ref)"
     ),
     "medchron": (
-        "INSERT INTO medchron_jobs (" + _COMMON + ", matter_id, matter_number)"
+        "INSERT INTO medchron_tasks (" + _COMMON + ", matter_id, matter_number)"
         " VALUES (" + _COMMON_V + ", :x, :matter)"
     ),
     "demand": (
-        "INSERT INTO demand_jobs ("
+        "INSERT INTO demand_tasks ("
         + _COMMON
         + ", matter_id, matter_number, file_to_matter_id, requester)"
         " VALUES (" + _COMMON_V + ", :x, :matter, :x, :x)"
@@ -285,7 +285,7 @@ def test_a_ledger_older_than_attempt_still_reads(tmp_path):
     conn = sqlite3.connect(db)
     conn.execute(CREATE_TABLE_SQL)
     conn.execute(
-        "CREATE TABLE litigation_jobs (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT,"
+        "CREATE TABLE litigation_tasks (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT,"
         " state TEXT, request_ref TEXT, reason TEXT)"
     )
     conn.commit()
