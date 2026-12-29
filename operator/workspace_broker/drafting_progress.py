@@ -36,16 +36,16 @@ _FINISH_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
 MAX_STAGES = 80
 
 COLUMNS = (
-    ("stage", "ALTER TABLE drafting_jobs ADD COLUMN stage TEXT"),
-    ("progress", "ALTER TABLE drafting_jobs ADD COLUMN progress TEXT"),
-    ("expected_finish", "ALTER TABLE drafting_jobs ADD COLUMN expected_finish TEXT"),
-    ("stage_seconds_json", "ALTER TABLE drafting_jobs ADD COLUMN stage_seconds_json TEXT"),
+    ("stage", "ALTER TABLE drafting_tasks ADD COLUMN stage TEXT"),
+    ("progress", "ALTER TABLE drafting_tasks ADD COLUMN progress TEXT"),
+    ("expected_finish", "ALTER TABLE drafting_tasks ADD COLUMN expected_finish TEXT"),
+    ("stage_seconds_json", "ALTER TABLE drafting_tasks ADD COLUMN stage_seconds_json TEXT"),
 )
 
 
 def ensure(conn: sqlite3.Connection) -> None:
     """The note's columns on a ledger created before them."""
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_tasks)")}
     for col, sql in COLUMNS:
         if col not in cols:
             conn.execute(sql)
@@ -85,8 +85,8 @@ def kept(fields: dict[str, Any]) -> list[tuple[str, Any]]:
 
 
 _KEEP_SQL = {
-    "expected_finish": "UPDATE drafting_jobs SET expected_finish=? WHERE id=?",
-    "stage_seconds_json": "UPDATE drafting_jobs SET stage_seconds_json=? WHERE id=?",
+    "expected_finish": "UPDATE drafting_tasks SET expected_finish=? WHERE id=?",
+    "stage_seconds_json": "UPDATE drafting_tasks SET stage_seconds_json=? WHERE id=?",
 }
 
 
@@ -98,7 +98,7 @@ def keep(conn: sqlite3.Connection, job_id: str, fields: dict[str, Any]) -> None:
 
 
 _NOTE_SQL = (
-    "UPDATE drafting_jobs SET stage=?, progress=?, updated_at=?, "
+    "UPDATE drafting_tasks SET stage=?, progress=?, updated_at=?, "
     "expected_finish=COALESCE(?, expected_finish), stage_seconds_json=COALESCE(?, stage_seconds_json) "
     "WHERE id=? AND state='running'"
 )
@@ -112,14 +112,14 @@ def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, An
     extra = dict(kept(fields))
     conn = ledger._connect()
     try:
-        before = conn.execute("SELECT stage, progress FROM drafting_jobs WHERE id=?", (job_id,)).fetchone()
+        before = conn.execute("SELECT stage, progress FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
         cur = conn.execute(
             _NOTE_SQL,
             (stage, progress, ledger._now(), extra.get("expected_finish"), extra.get("stage_seconds_json"), job_id),
         )
         conn.commit()
         landed = cur.rowcount == 1
-        row = conn.execute("SELECT * FROM drafting_jobs WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute("SELECT * FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
     finally:
         conn.close()
     if row is None:

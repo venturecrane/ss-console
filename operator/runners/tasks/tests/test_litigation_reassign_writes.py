@@ -60,7 +60,7 @@ def go(firm: Firm, email: str) -> dict[str, Any]:
 def moves(firm: Firm) -> list[dict[str, Any]]:
     conn = sqlite3.connect(firm.db)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute("SELECT * FROM litigation_jobs WHERE json_extract(reassign_json, '$.approved') IS NOT NULL")
+    rows = conn.execute("SELECT * FROM litigation_tasks WHERE json_extract(reassign_json, '$.approved') IS NOT NULL")
     return [dict(r) for r in rows]
 
 
@@ -106,7 +106,7 @@ def test_the_database_holds_one_task_for_a_yes(firm: Firm) -> None:
     ask = firm.job(out["job_id"])["answers_ask"]
     conn = sqlite3.connect(firm.db)
     with pytest.raises(sqlite3.IntegrityError):
-        conn.execute("UPDATE litigation_jobs SET answers_ask=? WHERE id=?", (ask, firm.first))
+        conn.execute("UPDATE litigation_tasks SET answers_ask=? WHERE id=?", (ask, firm.first))
 
 
 def test_a_list_whose_move_is_queued_never_ends_as_unanswered(firm: Firm, monkeypatch) -> None:
@@ -195,7 +195,7 @@ def test_a_move_queued_before_moves_waited_for_a_yes_never_starts(firm: Firm) ->
     conn = sqlite3.connect(firm.db)
     spec = json.loads(firm.job(task)["reassign_json"])
     old = {k: v for k, v in spec.items() if k not in ("approved", "leave", "keep_to")}
-    conn.execute("UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(old), task))
+    conn.execute("UPDATE litigation_tasks SET reassign_json=? WHERE id=?", (json.dumps(old), task))
     conn.commit()
     for _ in range(2):
         with pytest.raises(ValueError, match="nobody was shown its list"):
@@ -222,7 +222,7 @@ def test_the_seat_ends_such_a_move_and_tries_it_again_only_if_the_broker_was_awa
     (work_kind.job_dir(task) / "envelope.json").write_text(json.dumps({"report": "reassign", "reassign": spec}))
     if answers:
         conn = sqlite3.connect(firm.db)
-        conn.execute("UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(spec), task))
+        conn.execute("UPDATE litigation_tasks SET reassign_json=? WHERE id=?", (json.dumps(spec), task))
         conn.commit()
 
     def refused(*_a: Any, **_k: Any) -> Any:

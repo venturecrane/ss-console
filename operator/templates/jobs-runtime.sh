@@ -1,7 +1,7 @@
 #!/bin/sh
 # The job runtime's install steps, written once (ADR 0100 W3).
 #
-# Two builds install the job runner (/opt/jobs) and the author-built
+# Two builds install the job runner (/opt/tasks) and the author-built
 # connector venvs (/opt/connectors/<name>): the seat image (operator/templates/
 # Dockerfile) and the `jobs` bundle CI publishes on merge (scripts/
 # ci-publish-bundle.sh, which runs this script INSIDE the published core image so
@@ -19,7 +19,7 @@
 #
 # SRC (default /app) is where connectors/, runners/ and requirements/ are read
 # from; the bundle build points it at the merge's checkout. PRICING_JSON, when
-# set, is copied to /opt/jobs/anthropic_pricing.json (the image COPYs it
+# set, is copied to /opt/tasks/anthropic_pricing.json (the image COPYs it
 # there itself). JOBS_RUNTIME_OPT (default /opt) exists only so the equivalence
 # test (operator/bin/tests/test_jobs_runtime.py) can run this off a real /opt.
 # POSIX sh: the image runs it with /bin/sh, as the RUN lines it replaced did.
@@ -91,18 +91,18 @@ import_check() {
 # root:root a+rX: the jobs uid executes it and can write nothing in it.
 jobs() {
   if [ -n "${PRICING_JSON:-}" ]; then
-    mkdir -p "${OPT}/jobs"
-    cp "$PRICING_JSON" "${OPT}/jobs/anthropic_pricing.json"
+    mkdir -p "${OPT}/tasks"
+    cp "$PRICING_JSON" "${OPT}/tasks/anthropic_pricing.json"
   fi
-  uv venv "${OPT}/jobs/.venv"
-  uv pip install --python "${OPT}/jobs/.venv/bin/python" --no-cache --no-config \
+  uv venv "${OPT}/tasks/.venv"
+  uv pip install --python "${OPT}/tasks/.venv/bin/python" --no-cache --no-config \
     --require-hashes -r "${SRC}/requirements/jobs.txt"
-  uv pip install --python "${OPT}/jobs/.venv/bin/python" --no-cache --no-deps \
+  uv pip install --python "${OPT}/tasks/.venv/bin/python" --no-cache --no-deps \
     "${SRC}/connectors/_sdk" "${SRC}/connectors/_contract" "${SRC}/connectors/smokeball" "${SRC}/runners/tasks" "${SRC}/runners/jobs"
-  [ -x "${OPT}/jobs/.venv/bin/jobs" ] || { echo "FATAL: the jobs runner produced no console-script"; exit 1; }
-  import_check "${OPT}/jobs/.venv/bin/python"
-  chown -R root:root "${OPT}/jobs"
-  chmod -R a+rX "${OPT}/jobs"
+  [ -x "${OPT}/tasks/.venv/bin/tasks" ] || { echo "FATAL: the jobs runner produced no console-script"; exit 1; }
+  import_check "${OPT}/tasks/.venv/bin/python"
+  chown -R root:root "${OPT}/tasks"
+  chmod -R a+rX "${OPT}/tasks"
 }
 
 case "${1:-}" in

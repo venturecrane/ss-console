@@ -82,7 +82,7 @@ def _hand(broker, job: str, message_id: str = GRAPH_ID) -> dict:
 def _ledger_reply(tmp_path: Path, job: str) -> tuple[str | None, str | None]:
     conn = sqlite3.connect(tmp_path / "audit.db")
     try:
-        row = conn.execute("SELECT reply_sent_at, reply_key FROM drafting_jobs WHERE id=?", (job,)).fetchone()
+        row = conn.execute("SELECT reply_sent_at, reply_key FROM drafting_tasks WHERE id=?", (job,)).fetchone()
     finally:
         conn.close()
     return row[0], row[1]

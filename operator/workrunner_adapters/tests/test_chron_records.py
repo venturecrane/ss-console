@@ -289,8 +289,8 @@ def _pdf(pages: list[str | None]) -> bytes:
 
 
 def test_the_seat_commands_have_one_home_and_name_the_work_runner_on_every_line() -> None:
-    layout = {"JOBS_PYTHON": "/opt/jobs/.venv/bin/python"}
-    head = ["/opt/jobs/.venv/bin/python", "-m", "jobs.medchron.workspace_job"]
+    layout = {"TASKS_PYTHON": "/opt/tasks/.venv/bin/python"}
+    head = ["/opt/tasks/.venv/bin/python", "-m", "jobs.medchron.workspace_job"]
     by = ["--by", "workrunner"]
     argv = seat_chron.chron_argv(layout, "progress", "J1", "batches_3_of_35_pages_420")
     assert argv == [*head, "progress", "J1", "batches_3_of_35_pages_420", *by]
@@ -303,7 +303,7 @@ def test_the_seat_commands_have_one_home_and_name_the_work_runner_on_every_line(
 
 
 class _Seat(seat_chron.ChronOps):
-    layout = {"JOBS_PYTHON": "py"}
+    layout = {"TASKS_PYTHON": "py"}
     slug = "firm"
 
     def __init__(self, codes: list[int], out: bytes = b'{"ok": true}\n') -> None:

@@ -6,19 +6,19 @@ work on images built before any fleet tooling existed (the first fleet release
 is a bootstrap: old seats emit no jobs_running in their heartbeat). Everything
 it reads has existed on every seat since the runner lanes shipped:
 
-  /run/smd-jobs/*heartbeat.json   each lane daemon's liveness + counts
-  /run/smd-jobs/*child.pid        a lane's running job child
-  /run/smd-jobs/*jobs/*/daemon.json  a finished job's DELIVER wake + reply watch
+  /run/smd-tasks/*heartbeat.json   each lane daemon's liveness + counts
+  /run/smd-tasks/*child.pid        a lane's running job child
+  /run/smd-tasks/*jobs/*/daemon.json  a finished job's DELIVER wake + reply watch
   /opt/data/profiles/*/gateway_state.json  the gateway's own in-flight turn count
   /opt/data/profiles/*/cron/jobs.json Hermes' per-profile cron store
   /opt/data/cron/jobs.json            the root cron store
-  /run/smd-jobs/quiesce           the fleet's no-new-work marker
+  /run/smd-tasks/quiesce           the fleet's no-new-work marker
   /opt/data/msgraph/forwarding.json  the mail poller handing an email to the gateway
   /proc/*/cmdline                 each `hermes ... gateway run` process and its age,
                                   and each client workspace's seat call in flight
 
-On a seat whose image predates the ADR 0103 volume move the run dir is
-/run/smd-medchron, and that is the one read when /run/smd-jobs is absent.
+On a seat of an earlier release the run dir has an earlier name, and that is
+the one read when /run/smd-tasks is absent.
 
 It DECIDES NOTHING: it prints one JSON line of facts and the operator side
 (busy.decide) judges them, so the judgement is unit-tested on the laptop.
@@ -31,14 +31,12 @@ import os
 import time
 from datetime import datetime, timezone
 
-RUN = "/run/smd-jobs"
-# ADR 0103 R2: this probe ships from the newest tooling to EVERY seat, the one a
-# rollout is about to move included. A seat still on the image before the move
-# binds the same tree at the old run dir only; reading the new name alone there
-# finds no lane, no child and no turn, and calls a seat with a job running idle.
-RUN_BEFORE_R2 = "/run/smd-medchron"
-if not os.path.isdir(RUN) and os.path.isdir(RUN_BEFORE_R2):
-    RUN = RUN_BEFORE_R2
+RUN = "/run/smd-tasks"
+# This ships from the newest tooling to EVERY seat, one on an earlier release included. That seat has the
+# same tree under an earlier name only, and reading this name alone there would find no lane at work.
+for EARLIER in ("/run/smd-jobs", "/run/smd-medchron"):
+    if not os.path.isdir(RUN) and os.path.isdir(EARLIER):
+        RUN = EARLIER
 CRON_STORES = ("/opt/data/profiles/*/cron/jobs.json", "/opt/data/cron/jobs.json")
 MANAGED_PREFIX = "op-managed:"
 TURN_SCAN_S = 1800

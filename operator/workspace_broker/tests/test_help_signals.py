@@ -40,18 +40,18 @@ _COLS = "(id TEXT, state TEXT, reason TEXT, request_ref TEXT, updated_at TEXT, m
 _INS = "(id, state, reason, request_ref, updated_at, matter_number) VALUES (?,?,?,?,?,?)"
 #: Fixed statements per table (no table name is composed into SQL).
 _CREATE = {
-    "demand_jobs": "CREATE TABLE demand_jobs " + _COLS,
-    "medchron_jobs": "CREATE TABLE medchron_jobs " + _COLS,
-    "litigation_jobs": "CREATE TABLE litigation_jobs " + _COLS,
+    "demand_tasks": "CREATE TABLE demand_tasks " + _COLS,
+    "medchron_tasks": "CREATE TABLE medchron_tasks " + _COLS,
+    "litigation_tasks": "CREATE TABLE litigation_tasks " + _COLS,
 }
 _INSERT = {
-    "demand_jobs": "INSERT INTO demand_jobs " + _INS,
-    "medchron_jobs": "INSERT INTO medchron_jobs " + _INS,
-    "litigation_jobs": "INSERT INTO litigation_jobs " + _INS,
+    "demand_tasks": "INSERT INTO demand_tasks " + _INS,
+    "medchron_tasks": "INSERT INTO medchron_tasks " + _INS,
+    "litigation_tasks": "INSERT INTO litigation_tasks " + _INS,
 }
 
 
-def _ledger(tmp_path: Path, *, tables=("demand_jobs", "medchron_jobs", "litigation_jobs")) -> Path:
+def _ledger(tmp_path: Path, *, tables=("demand_tasks", "medchron_tasks", "litigation_tasks")) -> Path:
     path = tmp_path / "audit.db"
     conn = sqlite3.connect(path)
     for table in tables:
@@ -73,12 +73,12 @@ def _job(
 def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returned(tmp_path):
     """FALSIFIER: drop the state filter and a delivered job reads as a struggle."""
     path = _ledger(tmp_path)
-    _job(path, "demand_jobs", "delivered", None, "<a@x>", 1)
-    _job(path, "demand_jobs", "failed", "runner exited 1", "<b@x>", 1)
-    _job(path, "demand_jobs", "submitted", "lane_unproven:demand", "<c@x>", 2)
-    _job(path, "medchron_jobs", "held", "identity: a record names someone else", "<d@x>", 3)
-    _job(path, "medchron_jobs", "held", "identity: old", "<e@x>", 9)  # outside the window
-    _job(path, "litigation_jobs", "held", "scope_empty: nothing open", "<f@x>", 1)
+    _job(path, "demand_tasks", "delivered", None, "<a@x>", 1)
+    _job(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 1)
+    _job(path, "demand_tasks", "submitted", "lane_unproven:demand", "<c@x>", 2)
+    _job(path, "medchron_tasks", "held", "identity: a record names someone else", "<d@x>", 3)
+    _job(path, "medchron_tasks", "held", "identity: old", "<e@x>", 9)  # outside the window
+    _job(path, "litigation_tasks", "held", "scope_empty: nothing open", "<f@x>", 1)
 
     out = help_signals.read_rows(str(path), days=7, now=NOW)
     rows = sorted(out["rows"], key=lambda r: r["request_ref"])
@@ -93,7 +93,7 @@ def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returne
 
 def test_no_reason_text_or_matter_leaves_the_verb(tmp_path):
     path = _ledger(tmp_path)
-    _job(path, "medchron_jobs", "held", "identity: a record names Dana Example", "<d@x>", 1)
+    _job(path, "medchron_tasks", "held", "identity: a record names Dana Example", "<d@x>", 1)
     blob = json.dumps(help_signals.read_rows(str(path), days=7, now=NOW))
     assert "Dana" not in blob
     assert "123456" not in blob
@@ -101,7 +101,7 @@ def test_no_reason_text_or_matter_leaves_the_verb(tmp_path):
 
 
 def test_an_absent_work_kind_is_skipped_and_an_unreadable_ledger_raises(tmp_path):
-    path = _ledger(tmp_path, tables=("demand_jobs",))
+    path = _ledger(tmp_path, tables=("demand_tasks",))
     assert help_signals.read_rows(str(path), days=7, now=NOW)["lanes_read"] == ["demand"]
     with pytest.raises(Exception):
         help_signals.read_rows(str(tmp_path / "missing.db"), days=7, now=NOW)
@@ -110,7 +110,7 @@ def test_an_absent_work_kind_is_skipped_and_an_unreadable_ledger_raises(tmp_path
 
 
 def _holdable_task_work_kinds() -> set[str]:
-    """Every lane whose broker ledger creates a ``<lane>_jobs`` table and whose
+    """Every lane whose broker ledger creates a ``<lane>_tasks`` table and whose
     STATES include held or failed, found by importing the ledgers, so a lane
     added later is found too."""
     import importlib
@@ -126,7 +126,7 @@ def _holdable_task_work_kinds() -> set[str]:
         if not {"held", "failed"} & set(getattr(module, "STATES", ()) or ()):
             continue
         for value in vars(module).values():
-            match = re.match(r"\s*CREATE TABLE IF NOT EXISTS (\w+)_jobs \(", value) if isinstance(value, str) else None
+            match = re.match(r"\s*CREATE TABLE IF NOT EXISTS (\w+)_tasks \(", value) if isinstance(value, str) else None
             if match:
                 lanes.add(match.group(1))
     return lanes
@@ -148,7 +148,7 @@ def test_a_failed_library_setup_task_is_counted(tmp_path):
     conn = sqlite3.connect(path)
     conn.execute(library_setup_ledger.CREATE_SQL)
     conn.execute(
-        "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number,"
+        "INSERT INTO library_setup_tasks (id, created_at, updated_at, state, document_class, matter_number,"
         " requester, request_ref, envelope_digest, live, reason) VALUES ('l1', ?, ?, 'failed', 'brief',"
         " '1', 'a@firm.example', '<l@x>', 'd', 1, 'runner exited 1')",
         (_iso(1), _iso(1)),
@@ -181,7 +181,7 @@ def test_help_task_signals_dispatches_for_the_agent_uid(tmp_path):
     path = _ledger(tmp_path)
     # The verb reads the real clock (no `now` seam), so the job is dated from it:
     # dated from the fixed NOW, it left the 7-day window on 2026-10-31.
-    _job(path, "demand_jobs", "failed", "runner exited 1", "<b@x>", 0.5, now=datetime.now(timezone.utc))
+    _job(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 0.5, now=datetime.now(timezone.utc))
     broker = Broker.__new__(Broker)
     broker.gateway_pid = 4242
     broker.agent_uid = 1001

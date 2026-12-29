@@ -68,8 +68,8 @@ RESERVED_PREFIXES: tuple[str, ...] = (
     "/opt/data/attachment-spool",
     "/opt/data/smokeball-extract-cache",
     "/opt/data/.smd",
-    "/opt/data/medchron",
-    seat_layout.JOBS_DATA,
+    *("/opt/data/medchron", "/opt/data/jobs"),  # the task tree's earlier names
+    seat_layout.TASKS_DATA,
 )
 
 #: A record is prose the size of an email. Anything larger is not a record.

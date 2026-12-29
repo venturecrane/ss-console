@@ -26,6 +26,7 @@ in the broker reads it, and each verb's ``_now``.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import sys
 from dataclasses import dataclass
@@ -39,6 +40,7 @@ if str(OPERATOR) not in sys.path:
 
 from bin.lib.golden_broker import build_broker  # noqa: E402 - needs the tree root on sys.path, set just above
 from bin.lib.golden_diff import diffs, load_allowed, reviewed, unexplained  # noqa: E402 - needs the tree root on sys.path, set just above
+from workspace_broker import task_tables  # noqa: E402 - needs the tree root on sys.path, set just above
 
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "ledgers"
 QUEUED = ("medchron", "demand", "drafting", "litigation", "negotiation")
@@ -293,15 +295,33 @@ class Seat:
                 raise ValueError(f"not a ledger table: {t}")
             try:
                 # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query, python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query - t is checked against OWNED, the fixed set of ledger table names above; no input reaches it
-                out[t] = [dict(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY rowid")]  # noqa: S608 - t is one of OWNED, the fixed ledger table names
+                out[t] = [dict(r) for r in conn.execute(f"SELECT * FROM {stored(t)} ORDER BY rowid")]  # noqa: S608 - t is one of OWNED, the fixed ledger table names
             except sqlite3.Error as exc:
                 out[t] = [{"error": str(exc)}]
         conn.close()
         return out
 
 
-def normal(doc: Any, root: Path) -> Any:
+def stored(table: str) -> str:
+    """The name the tree under test stores ``table`` under. The goldens keep the name each table was recorded with."""
+    return task_tables.TABLES.get(table, table) if task_tables.IN_USE else table
+
+
+def settle(db: Path) -> None:
+    """What every boot does before the broker opens its ledgers."""
+    task_tables.main([str(db)])
+
+
+def as_recorded(doc: Any) -> Any:
+    """``doc`` with every task table under the name the goldens record, unquoted (a renamed table's SQL quotes it)."""
     text = json.dumps(doc, sort_keys=True, default=str)
+    for table in task_tables.TABLES:
+        text = re.sub(rf"(?<![A-Za-z]){stored(table)}(?![A-Za-z])", table, text).replace(f'\\"{table}\\"', table)
+    return json.loads(text)
+
+
+def normal(doc: Any, root: Path) -> Any:
+    text = json.dumps(as_recorded(doc), sort_keys=True, default=str)
     return json.loads(text.replace(str(root), "<TMP>"))
 
 

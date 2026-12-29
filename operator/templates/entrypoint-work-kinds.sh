@@ -57,7 +57,7 @@ SMD_LITIGATION_FIRM_CONFIG="" SMD_NEGOTIATION_QUEUE_DIR=""
 # uid has no group membership and no need to read the firm's tables).
 MEDCHRON_FIRM_CONFIG="${CONFIG_DIR}/medchron-firm.yaml"
 # The fetch verdict is recorded like every other lane's inputs (fetched | kept |
-# absent | unreachable in /run/smd-lanes/medchron.inputs; entrypoint-fetch-inputs.sh
+# absent | unreachable in /run/smd-kinds/medchron.inputs; entrypoint-fetch-inputs.sh
 # defines the recorder and why): a seat that enables the chronology skill with no
 # firm config in its vault (a cleanly empty listing) passes the self-test with a
 # note, as demand does, while an unreachable vault still fails it (2026-10-31,
@@ -78,11 +78,10 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # it alongside the connector; the connector preserves that mode on rotation.
 #
 # >>> jobs-volume (tests/operator-entrypoint.test.ts runs this block as written)
-# ADR 0103: the volume tree's NAME, behind one constant. Epoch 1 was R1:
-# /opt/data/medchron bound at /run/smd-medchron, nothing moved. Epoch 2 (R2,
-# this image): once, /opt/data/medchron is RENAMED to /opt/data/jobs (same
-# filesystem: one rename, no copy), then bound at /run/smd-jobs. Idempotent: a
-# later boot finds only the new name.
+# The volume tree's NAME (ADR 0103). A tree under any other name it has had is
+# RENAMED to this one (same filesystem: one rename, no copy), then bound at the
+# run dir. A later boot finds only this name, and the release before this one
+# renames it back the same way.
 # Never merged: when both names exist and the old one holds anything but
 # directories, the lanes do not boot at all (one loud line, and the self-test's
 # jobs-volume checks fail; a root hand decides which tree is the seat's). An old
@@ -90,72 +89,71 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # rollback (its install -d lines): it is removed with rmdir alone, which cannot
 # delete a file, and the boot goes on. Never a symlink under /opt/data, which
 # the agent uid owns: it could re-point one at anything. The chown sweep in
-# entrypoint.sh runs BEFORE this file and prunes BOTH names, so neither tree is
-# ever handed to the agent, whatever the epoch.
+# entrypoint.sh runs BEFORE this file and prunes EVERY name, so no tree is
+# ever handed to the agent, whichever name it has.
 # THE RECORD: the boot that moves the tree writes the regular-file count before
 # and after to <tree>/volume-epoch.state (root-owned, on the volume), and seat-checks.sh
 # fails the self-test when the two differ. A seat that had no old tree to move
 # records outcome=none with the count it booted with.
 # SMD_JOBS_VOLUME_ROOT is a test seam only (like entrypoint-bundles.sh's
 # SMD_BUNDLE_TARGET_ROOT): empty on a seat.
-# Epoch 3 (Hermes v1.0): the tree does not move again; state.db migrates one way
-# (v1.0 refuses a downgrade), so no seat may be put back on an epoch-2 image.
-JOBS_VOLUME_EPOCH=3
 _SMD_JV="${SMD_JOBS_VOLUME_ROOT:-}"
-JOBS_RUN_DIR="${_SMD_JV}/run/smd-medchron"
+JOBS_RUN_DIR="${_SMD_JV}${SMD_LAYOUT_TASKS_RUN}"
 _jv_refused="" _jv_outcome="" _jv_before="" _jv_after=""
-if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ]; then
-  _jv_new="${_SMD_JV}${SMD_LAYOUT_JOBS_DATA}"
-  _jv_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
-  _jv_held() { find "$1" ! -type d 2>/dev/null | wc -l | tr -d ' '; }
-  # Every other name the tree has had or will have: the epoch-1 one, and the one
-  # a later release gives it, so booting this image undoes that release's move.
-  # /opt/data is the agent's home and "tasks" a name it may use itself: that one
-  # is the seat's tree only when it holds root's own move record.
-  for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/tasks"; do
-    if [ -n "${_jv_refused}" ]; then break; fi
-    if [ "${_jv_old##*/}" = tasks ] && [ ! -O "${_jv_old}/volume-epoch.state" ]; then continue; fi
-    if [ -L "${_jv_old}" ] || [ -L "${_jv_new}" ]; then
-      _jv_refused="a symlink stands at ${_jv_old} or ${_jv_new}"
-    elif [ -e "${_jv_old}" ] && [ ! -d "${_jv_old}" ]; then
-      _jv_refused="${_jv_old} is not a directory"
-    elif [ -e "${_jv_new}" ] && [ ! -d "${_jv_new}" ]; then
-      _jv_refused="${_jv_new} is not a directory"
-    elif [ -d "${_jv_old}" ] && [ -e "${_jv_new}" ]; then
-      _jv_n="$(_jv_held "${_jv_old}")"
-      if [ "${_jv_n}" != 0 ]; then
-        _jv_refused="both ${_jv_old} and ${_jv_new} exist and ${_jv_old} holds ${_jv_n} file(s); the two trees are never merged"
+_jv_new="${_SMD_JV}${SMD_LAYOUT_TASKS_DATA}"
+_jv_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
+_jv_held() { find "$1" ! -type d 2>/dev/null | wc -l | tr -d ' '; }
+for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/jobs"; do
+  if [ -n "${_jv_refused}" ]; then break; fi
+  # /opt/data is the agent's home and "jobs" a word it may use itself: beside the
+  # seat's own tree, that name is an older one of it only with root's move record.
+  if [ "${_jv_old##*/}" = jobs ] && [ -O "${_jv_new}/volume-epoch.state" ] && [ ! -O "${_jv_old}/volume-epoch.state" ]; then
+    continue
+  fi
+  # And "tasks" is another such word: a folder of the agent's own at the new name
+  # steps aside, whole, for the tree root's record is in.
+  if [ "${_jv_old##*/}" = jobs ] && [ -O "${_jv_old}/volume-epoch.state" ] && [ ! -L "${_jv_new}" ] && [ -d "${_jv_new}" ] \
+     && [ ! -O "${_jv_new}/volume-epoch.state" ] && [ ! -e "${_jv_new}-of-the-agent" ] && mv "${_jv_new}" "${_jv_new}-of-the-agent"; then
+    log "jobs volume: the agent's own folder ${_jv_new} is now ${_jv_new}-of-the-agent"
+  fi
+  if [ -L "${_jv_old}" ] || [ -L "${_jv_new}" ]; then
+    _jv_refused="a symlink stands at ${_jv_old} or ${_jv_new}"
+  elif [ -e "${_jv_old}" ] && [ ! -d "${_jv_old}" ]; then
+    _jv_refused="${_jv_old} is not a directory"
+  elif [ -e "${_jv_new}" ] && [ ! -d "${_jv_new}" ]; then
+    _jv_refused="${_jv_new} is not a directory"
+  elif [ -d "${_jv_old}" ] && [ -e "${_jv_new}" ]; then
+    _jv_n="$(_jv_held "${_jv_old}")"
+    if [ "${_jv_n}" != 0 ]; then
+      _jv_refused="both ${_jv_old} and ${_jv_new} exist and ${_jv_old} holds ${_jv_n} file(s); the two trees are never merged"
+    else
+      find "${_jv_old}" -depth -type d -exec rmdir {} \; 2>/dev/null || true
+      if [ -e "${_jv_old}" ]; then
+        _jv_refused="both ${_jv_old} and ${_jv_new} exist and the empty ${_jv_old} could not be removed"
       else
-        find "${_jv_old}" -depth -type d -exec rmdir {} \; 2>/dev/null || true
-        if [ -e "${_jv_old}" ]; then
-          _jv_refused="both ${_jv_old} and ${_jv_new} exist and the empty ${_jv_old} could not be removed"
-        else
-          _jv_outcome="old-empty-removed"
-          log "jobs volume: removed ${_jv_old}, which held directories only and no file; ${_jv_new} is the seat's tree"
-        fi
-      fi
-    elif [ -d "${_jv_old}" ]; then
-      _jv_before="$(_jv_files "${_jv_old}")"
-      if mv "${_jv_old}" "${_jv_new}"; then
-        _jv_after="$(_jv_files "${_jv_new}")"
-        _jv_outcome="moved"
-        log "jobs volume: moved ${_jv_old} to ${_jv_new} (${_jv_before} files before, ${_jv_after} after)"
-        if [ "${_jv_before}" != "${_jv_after}" ]; then
-          log "JOBS VOLUME COUNT MISMATCH: ${_jv_before} files before the move, ${_jv_after} after; the self-test fails on it"
-        fi
-      else
-        _jv_refused="mv ${_jv_old} ${_jv_new} failed"
+        _jv_outcome="old-empty-removed"
+        log "jobs volume: removed ${_jv_old}, which held directories only and no file; ${_jv_new} is the seat's tree"
       fi
     fi
-  done
-  if [ -n "${_jv_refused}" ]; then
-    log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_LANES:-none}); a root hand must leave exactly one of the two trees"
-    SMD_AUTHORED_LANES=""
-    export SMD_AUTHORED_LANES
-  else
-    export JOBS_DATA_DIR="${_jv_new}"
-    JOBS_RUN_DIR="${_SMD_JV}${SMD_LAYOUT_JOBS_RUN}"
+  elif [ -d "${_jv_old}" ]; then
+    _jv_before="$(_jv_files "${_jv_old}")"
+    if mv "${_jv_old}" "${_jv_new}"; then
+      _jv_after="$(_jv_files "${_jv_new}")"
+      _jv_outcome="moved"
+      log "jobs volume: moved ${_jv_old} to ${_jv_new} (${_jv_before} files before, ${_jv_after} after)"
+      if [ "${_jv_before}" != "${_jv_after}" ]; then
+        log "JOBS VOLUME COUNT MISMATCH: ${_jv_before} files before the move, ${_jv_after} after; the self-test fails on it"
+      fi
+    else
+      _jv_refused="mv ${_jv_old} ${_jv_new} failed"
+    fi
   fi
+done
+export JOBS_DATA_DIR="${_jv_new}"
+if [ -n "${_jv_refused}" ]; then
+  log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_LANES:-none}); a root hand must leave exactly one of the two trees"
+  SMD_AUTHORED_LANES=""
+  export SMD_AUTHORED_LANES
 fi
 # ADR 0100: the lane tree exists only on a seat that authors a lane.
 if [ -n "${SMD_AUTHORED_LANES//,/}" ]; then
@@ -164,17 +162,18 @@ mkdir -p "${JOBS_RUN_DIR}"
 mountpoint -q "${JOBS_RUN_DIR}" \
   || mount --bind "${JOBS_DATA_DIR}" "${JOBS_RUN_DIR}" \
   || { log "FATAL: could not bind-mount ${JOBS_DATA_DIR} -> ${JOBS_RUN_DIR}"; exit 1; }
-# The name the next release gives the run dir, for callers released on their own
-# (the firm's workspace, our tools); /opt/tasks is its twin in the image.
-ln -sfn "${JOBS_RUN_DIR##*/}" "${JOBS_RUN_DIR%/*}/smd-tasks"
+# The run dir's name before this release: paths the seat saved under it, and the
+# firm's workspace and our tools, which are released on their own. /opt/jobs is
+# its twin in the image.
+ln -sfn "${JOBS_RUN_DIR##*/}" "${JOBS_RUN_DIR%/*}/smd-jobs"
 fi
-# The move's record: written by the boot that moved the tree (again, if a hand
+# The move's record: written by the boot that moved the tree (again, if a
 # rollback put it back and a later boot moved it once more), or once on a seat
 # that had nothing to move. Every other boot finds it and leaves it alone.
 _jv_state="${JOBS_DATA_DIR}/volume-epoch.state"
 # A record that outlived a second move would vouch for a move it never saw.
 if [ "${_jv_outcome}" = moved ]; then rm -f "${_jv_state}"; fi
-if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ] && [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
+if [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
   if [ -z "${_jv_before}" ]; then
     _jv_before="$(_jv_files "${JOBS_DATA_DIR}")"
     _jv_after="${_jv_before}"
@@ -256,7 +255,7 @@ if [ -d "${MEDCHRON_CONTROLS_DIR}" ]; then
   find "${MEDCHRON_CONTROLS_DIR}" -type f -exec chmod 0640 {} +
 fi
 
-# ADR 0100 W3: the jobs bundle, installed and bind-mounted over /opt/jobs and
+# ADR 0100 W3: the jobs bundle, installed and bind-mounted over /opt/tasks and
 # /opt/connectors/smokeball on a seat that authors a lane. Last in this file so it
 # runs before the lane fragments, the jobs daemon and the gateway use either.
 # shellcheck source=/dev/null
@@ -264,7 +263,7 @@ fi
 
 # The chronology's firm config (declared above), fetched here so the bundle's
 # validator judges it before the swap. Every name it uses is defined above.
-rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-lanes}/medchron.inputs"
+rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/medchron.inputs"
 if lane_on medchron; then
   _lane_inputs_legacy "${MEDCHRON_FIRM_CONFIG}" || log "WARN: could not convert ${MEDCHRON_FIRM_CONFIG} to a versioned copy"
   _lane_inputs_label "vaults/${CUSTOMER_SLUG}/medchron-firm.yaml"

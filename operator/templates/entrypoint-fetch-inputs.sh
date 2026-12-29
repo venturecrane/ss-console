@@ -22,7 +22,7 @@
 #   listed, so the caller's log line says which.
 #
 # THE STATE FILE (2026-10-23). The same verdict is written, root-owned 0644,
-# to ${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-lanes}/<prefix>.inputs as one word:
+# to ${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/<prefix>.inputs as one word:
 # fetched | kept (fetch failed, the seat's earlier copy stays) | absent (a clean
 # vault listing holds none) | unreachable (the vault holds them or could not be
 # listed, and this seat has no copy). The in-image self-test (selftest.sh
@@ -42,7 +42,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
 
 _record_lane_inputs_state() { # <prefix> <fetched|kept|absent|unreachable>
-  local dir="${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-lanes}" tmp
+  local dir="${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}" tmp
   install -d -o root -g root -m 0755 "${dir}" || return 1
   tmp="$(mktemp "${dir}/.$1.inputs.XXXXXX")" || return 1
   if printf '%s\n' "$2" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${dir}/$1.inputs"; then
@@ -56,7 +56,7 @@ _fetch_lane_inputs() {
   local prefix="$1" dest="$2" marker="$3" attempt err src state
   src="s3://${R2_BUCKET_CONFIG}/vaults/${CUSTOMER_SLUG}/${prefix}/"
   _FETCH_INPUTS_STATE=""
-  rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-lanes}/${prefix}.inputs"
+  rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/${prefix}.inputs"
   for attempt in 1 2 3; do
     rm -rf "${dest}.r2.tmp"
     if err=$(AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" \
@@ -103,7 +103,7 @@ _fetch_lane_inputs() {
 # does the same live, every 15 s, so a published change reaches a running seat
 # with no restart; a running job resolved the symlink once and keeps its version.
 # Before this the swap was `rm -rf; mv` and validation ran after it, only logging.
-_FIRM_VALIDATOR_PY="${SMD_FIRM_VALIDATOR_PYTHON:-${SMD_LAYOUT_JOBS_PYTHON}}"
+_FIRM_VALIDATOR_PY="${SMD_FIRM_VALIDATOR_PYTHON:-${SMD_LAYOUT_TASKS_PYTHON}}"
 _FIRM_LINK_PY="${SMD_FIRM_LINK_PYTHON:-${SMD_LAYOUT_HERMES_PYTHON}}"
 
 # _lane_version_path <live> <label>

@@ -97,7 +97,7 @@ def _note(
     conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
     try:
         conn.execute(
-            "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
+            "INSERT INTO note_tasks (id, created_at, requester, request_ref, text, text_digest, approved_by, "
             "recorded_by, state, reply_sent_at) VALUES (?,?,?,?,?,?,?,?, 'delivered', ?)",
             (note_id, _iso(at), REQUESTER, request_ref, "t", note_id, SMD, by, _iso(at)),
         )
@@ -110,7 +110,7 @@ def _job(broker: Broker, request_ref: str, at: float) -> None:
     conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
     try:
         conn.execute(
-            "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, request_ref, "
+            "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, request_ref, "
             "envelope_digest) VALUES ('01JOB00000000000000000001', ?, ?, 'delivered', 'm-1', '0000-TEST', ?, 'e')",
             (_iso(at - 86400), _iso(at), request_ref),
         )

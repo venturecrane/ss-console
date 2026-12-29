@@ -210,7 +210,7 @@ def test_the_open_read_has_no_lookback_and_lists_owed_served_sets(owed_seat) -> 
         with conn:
             conn.execute("UPDATE smd_owed SET created_at='2026-01-02T00:00:00.000Z'")
             conn.execute(
-                "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, delivery_json) "
                 "VALUES ('01JSERVEDAAAAAAAAAAAAAAAAA','t','t','delivered','m','900201','m','discovery_response',"
                 "'admin@firm.example','<CAsrv@mail.firm.example>','d',?)",
@@ -243,7 +243,7 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     conn = sqlite3.connect(db)
     try:
         with conn:
-            conn.execute("UPDATE drafting_jobs SET state='delivered' WHERE id=?", (owed_id,))
+            conn.execute("UPDATE drafting_tasks SET state='delivered' WHERE id=?", (owed_id,))
     finally:
         conn.close()
     with pytest.raises(ValueError):

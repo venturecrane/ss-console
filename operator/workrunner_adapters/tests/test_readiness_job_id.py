@@ -1,6 +1,6 @@
 """A workspace home's seat job id is read from its own saved records, never from its folder's name.
 
-The broker writes a drafting job's id as a ULID (drafting_ledger ``_ulid``: the ledger's ``drafting_jobs.id``,
+The broker writes a drafting job's id as a ULID (drafting_ledger ``_ulid``: the ledger's ``drafting_tasks.id``,
 the queue file's ``job_id``, the claim's argument to ops-workrunner-run), and seat_job ``run_runner`` submits
 the runner job with that id as its submit key. A home kept under another folder name (a hand-driven run, a
 redo) was looked up on the seat by the folder's name, so the rebuild's ledger read found no row

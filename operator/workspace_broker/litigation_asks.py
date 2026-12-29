@@ -340,7 +340,7 @@ def answered(db_path: str, act_id: str) -> bool:
     """A job was queued on this act's yes."""
     conn = sqlite3.connect(db_path)
     try:
-        return conn.execute("SELECT 1 FROM litigation_jobs WHERE answers_ask=?", (act_id,)).fetchone() is not None
+        return conn.execute("SELECT 1 FROM litigation_tasks WHERE answers_ask=?", (act_id,)).fetchone() is not None
     except sqlite3.OperationalError:  # no lane on this seat, so no table and no job
         return False
     finally:

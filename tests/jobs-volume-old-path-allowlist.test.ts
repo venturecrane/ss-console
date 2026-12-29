@@ -1,6 +1,6 @@
 /**
- * ADR 0103 R2: the seat volume's job tree is /opt/data/jobs, bound at
- * /run/smd-jobs. The old names (/opt/data/medchron, /run/smd-medchron) may be
+ * ADR 0103 R2: the seat volume's job tree is /opt/data/tasks, bound at
+ * /run/smd-tasks. The old names (/opt/data/medchron, /run/smd-medchron) may be
  * written only where the move itself, the fleet tools that may meet a seat not
  * yet moved, the record-store fence or dated history needs them. Any other tracked file that
  * names one fails here, so a later lane cannot quietly read or write the old
@@ -38,7 +38,6 @@ const ALLOWED: Record<string, string> = {
     'the busy gate runs from the newest tooling on a seat not yet moved: old run dir when the new one is absent',
   'operator/bin/lib/fleet/remote_quiesce.py':
     'the quiesce marker is written where that seat reads it, by the same rule',
-  'operator/bin/work-kind-proof.sh': 'pull finds a proof run on a seat not yet moved',
   'operator/bin/lib/fleet/volume_epoch.py':
     'names the epoch-1 layout a rollback must never land on',
   'operator/bin/tests/test_fleet_release.py': 'drives the rollback refusal across the epoch change',
@@ -109,7 +108,7 @@ describe('the old jobs tree path is named only where the move needs it (ADR 0103
     const offenders = files.filter((f) => allowedBy(f) === undefined)
     expect(
       offenders,
-      'These files name the old jobs tree. Use /opt/data/jobs and /run/smd-jobs ' +
+      'These files name the old jobs tree. Use /opt/data/tasks and /run/smd-tasks ' +
         '(or JOBS_DATA_DIR / SMD_JOBS_RUN_DIR); add a file to ALLOWED only with the reason it must keep the old name.'
     ).toEqual([])
   })

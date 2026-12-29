@@ -42,7 +42,7 @@ def _row(db: str, job: str) -> dict:
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     try:
-        return dict(conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (job,)).fetchone())
+        return dict(conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (job,)).fetchone())
     finally:
         conn.close()
 

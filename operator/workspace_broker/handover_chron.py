@@ -20,7 +20,7 @@ class Bad(ValueError):
 
 #: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``LANES``).
 LANE = "medchron"
-#: Who wrote the debit row in ``medchron_jobs``: a chronology delivered through a hand-over.
+#: Who wrote the debit row in ``medchron_tasks``: a chronology delivered through a hand-over.
 HANDOVER_REQUESTER = "workspace-handover"
 
 
@@ -62,7 +62,7 @@ def debit(
     conn: sqlite3.Connection, db_path: str, row: dict[str, Any], owed_id: str, now: str, chron: Any, matter: str
 ) -> None:
     """The chronology's page debit and covered set, as the recipe's delivery records them: one ``delivered`` row
-    in ``medchron_jobs`` with ``pages_debit`` (``medchron_debits._DEBITS_SQL``: its pages use the cycle it is
+    in ``medchron_tasks`` with ``pages_debit`` (``medchron_debits._DEBITS_SQL``: its pages use the cycle it is
     delivered in) and this delivery's covered set (``covered_json``, which the next update reads its delta
     from). What an earlier delivery on the matter already covered is dropped, so it is never paid twice. Once
     per hand-over row: its digest names the row."""
@@ -86,10 +86,10 @@ def debit(
     if unread:
         delivery["covered_unread"] = sorted(unread)
     conn.execute(
-        "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, requester, "
+        "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, requester, "
         "request_ref, envelope_digest, work_digest, documents, pages, cents, reason, delivery_json, covered_json, "
         "pages_debit) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1 "
-        "WHERE NOT EXISTS (SELECT 1 FROM medchron_jobs WHERE envelope_digest = ?)",
+        "WHERE NOT EXISTS (SELECT 1 FROM medchron_tasks WHERE envelope_digest = ?)",
         (
             _ulid_new(),
             now,

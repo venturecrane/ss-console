@@ -6,7 +6,7 @@ chronology had no way to be laid out again: the relay rebuilds a lane's envelope
 chronology's ledger keeps neither its clients' names nor their dates of birth. But laying the records out needs
 neither. The real sitting's lay-out (chron_layout ``lay_out``: the matter's pull, the firm's library and rules,
 then chron_records ``lay_out`` of the records) needs only the matter's id, which the chronology's own ledger row
-holds (``medchron_jobs.matter_id``, read only by the row's matter number). So that same code is run here, into
+holds (``medchron_tasks.matter_id``, read only by the row's matter number). So that same code is run here, into
 the replay's own scratch on the workspace, through the seat's reads (a snapshot's, under the sweep): the
 records stay on the workspace, as a real sitting's do, and nothing new leaves it. The clients the runner job
 reads are its own saved inputs, as before.

@@ -47,7 +47,7 @@ def _debit_rows(db: str) -> list[dict]:
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM medchron_jobs")]
+        return [dict(r) for r in conn.execute("SELECT * FROM medchron_tasks")]
     finally:
         conn.close()
 

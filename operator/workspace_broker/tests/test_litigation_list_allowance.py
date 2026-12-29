@@ -97,7 +97,7 @@ def _row(db: str, created_at: str, state: str, report: str = "status") -> str:
     conn = sqlite3.connect(db)
     try:
         conn.execute(
-            "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
+            "INSERT INTO litigation_tasks (id, created_at, updated_at, state, trigger, requester, request_ref, "
             "scope_key, scope_json, file_to_matter_id, envelope_digest, report) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (task_id, created_at, created_at, state, "request", ADMIN, f"<r{_N[0]}@firm.example>", "all", "{}",
              LIBRARY, "d", report),

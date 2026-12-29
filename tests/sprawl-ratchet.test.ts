@@ -2,7 +2,7 @@
  * The restated-literal ratchet: a fitness function in CI (Ford, Parsons and
  * Kua, "Building Evolutionary Architectures").
  *
- * A boundary-crossing value (a seat path such as /run/smd-jobs, or an
+ * A boundary-crossing value (a seat path such as /run/smd-tasks, or an
  * environment-variable name) written out by hand in many files is what made
  * the ADR 0103 rename touch 795 files. This test reads the tree the same way
  * the weekly audit does (scripts/sprawl/sources.ts) and fails when:

@@ -442,7 +442,7 @@ def test_a_hold_and_check_reads_the_held_set_by_whole_matters_and_writes_nothing
 
     seat = HeldSeat(held_plan())
     out = tmp_path / "out"
-    dry = dry_sitting.DrySeat(seat, out, layout={"JOBS_PYTHON": "/py"})
+    dry = dry_sitting.DrySeat(seat, out, layout={"TASKS_PYTHON": "/py"})
     readers = Readers(GOOD)
     check = negotiation_check.hold_and_check(dry, out, lambda: readers, cap_usd=50.0)
     # 21 documents: the first matter's two, then the other matter's 19 in a slot of their own (never split).

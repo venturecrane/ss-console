@@ -322,7 +322,7 @@ def test_pages_kept_on_the_seat(
 ) -> None:
     from jobs.matter.store import PageStore
 
-    monkeypatch.setattr(reads.seat_layout, "JOBS_TEXTCACHE", str(tmp_path))
+    monkeypatch.setattr(reads.seat_layout, "TASKS_TEXTCACHE", str(tmp_path))
     assert PageStore(tmp_path, lane="a").put(sha(b"a"), 1, "0a1b2c3d4e5f", "Invented.", MATTER, stop_reason="end_turn")
     assert ops.page_readings(seat, sha256=sha(b"a"), pages=[1, 2])["pages"] == {"1": "Invented.", "2": None}
 

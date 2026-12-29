@@ -2,17 +2,17 @@
 # entrypoint-bundles.sh: capability bundles (ADR 0100 W3), SOURCED by
 # entrypoint-work-kinds.sh (same shell, as root) once the authored lanes are known and
 # BEFORE anything runs the job code: the lane fragments (each checks its firm
-# inputs with /opt/jobs's python), the jobs daemon launch, and the
+# inputs with /opt/tasks's python), the jobs daemon launch, and the
 # gateway, which spawns the Smokeball MCP from /opt/connectors/smokeball.
 #
-# The jobs bundle is the job runner's venv (/opt/jobs) and the Smokeball
+# The jobs bundle is the job runner's venv (/opt/tasks) and the Smokeball
 # connector's (/opt/connectors/smokeball), published on its own so a change to
 # the runner ships only to the seats that run jobs. A seat that authors no lane
 # installs nothing and mounts nothing. A seat that does runs the root installer
 # (overlay bundle_installer: pointer, sha-verified manifest and tarball, root-owned
 # extract under /opt/data/.smd-root/bundles/jobs/, the image's own import check,
 # the tree check) and bind-mounts what it prints over the image's two paths.
-# Bind mounts, not a path change: every caller names /opt/jobs and
+# Bind mounts, not a path change: every caller names /opt/tasks and
 # /opt/connectors/smokeball, and the mount presents the tree there without its
 # ancestors, so the jobs and hermes uids reach it whatever /opt/data's mode
 # (the gateway chmods it 0700 mid-boot).
@@ -37,7 +37,7 @@ _SMD_BT="${SMD_BUNDLE_TARGET_ROOT:-}"
 # Undo whatever of a bundle got mounted (targets in mount order).
 _smd_bundle_unmount() {
   local _t
-  for _t in "${_SMD_BT}/opt/connectors/smokeball" "${_SMD_BT}${SMD_LAYOUT_JOBS_BUNDLE}"; do
+  for _t in "${_SMD_BT}/opt/connectors/smokeball" "${_SMD_BT}${SMD_LAYOUT_TASKS_BUNDLE}"; do
     if mountpoint -q "${_t}"; then umount "${_t}" || log "WARN: could not unmount ${_t}"; fi
   done
 }
@@ -46,7 +46,7 @@ _smd_bundle_unmount() {
 _smd_bundle_reachable() {
   setpriv --reuid=jobs --regid=jobs --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-    ${SMD_LAYOUT_JOBS_PYTHON} -I -c 'import tasks.daemon, smokeball_connector' \
+    ${SMD_LAYOUT_TASKS_PYTHON} -I -c 'import tasks.daemon, smokeball_connector' \
   && setpriv --reuid=hermes --regid=hermes --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     /opt/connectors/smokeball/.venv/bin/python -I -c 'import smokeball_connector'
@@ -56,7 +56,7 @@ _smd_bundle_reachable() {
 # mounted and reachable. Any failure unmounts both: never half a bundle.
 _smd_bundle_mount_jobs() {
   local _dir="$1" _src _dst _pair
-  for _pair in "jobs:${SMD_LAYOUT_JOBS_BUNDLE}" "connectors/smokeball:/opt/connectors/smokeball"; do
+  for _pair in "tasks:${SMD_LAYOUT_TASKS_BUNDLE}" "connectors/smokeball:/opt/connectors/smokeball"; do
     _src="${_dir}/${_pair%%:*}" _dst="${_SMD_BT}${_pair#*:}"
     if [ ! -d "${_dst}" ] || [ ! -d "${_src}" ] || ! mount --bind "${_src}" "${_dst}"; then
       log "bundle: could not bind-mount ${_src} -> ${_dst}"; _smd_bundle_unmount; return 1
@@ -84,7 +84,7 @@ else
     [ "${_smd_bundle_rest}" = "${_smd_bundle_dir}" ] || _smd_bundle_how=" (${_smd_bundle_rest#*$'\t'})"
     if _smd_bundle_mount_jobs "${_smd_bundle_dir}"; then
       _smd_bundle_jobs="${_smd_bundle_version}"
-      log "jobs bundle ${_smd_bundle_version}${_smd_bundle_how} mounted over ${SMD_LAYOUT_JOBS_BUNDLE} and /opt/connectors/smokeball"
+      log "jobs bundle ${_smd_bundle_version}${_smd_bundle_how} mounted over ${SMD_LAYOUT_TASKS_BUNDLE} and /opt/connectors/smokeball"
     fi
   fi
   if [ "${_smd_bundle_jobs}" = "image" ]; then

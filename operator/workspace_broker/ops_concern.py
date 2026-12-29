@@ -66,7 +66,7 @@ def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
     """Every job lane whose jobs table records a matter number and a state."""
     work_kinds = []
     for work_kind in JOB_LANES:
-        cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{work_kind}_jobs",))}
+        cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{work_kind}_tasks",))}
         if {"matter_number", "state", "updated_at"} <= cols:
             work_kinds.append(work_kind)
     return work_kinds
@@ -77,9 +77,9 @@ def delivered_tasks(conn: sqlite3.Connection, lane: str, matter_number: str, sin
     at or after ``since`` (an ISO time as the ledgers write it) when given."""
     if lane not in document_work_kinds(conn):
         return []
-    key = task_measures.key_column(conn, f"{lane}_jobs")
+    key = task_measures.key_column(conn, f"{lane}_tasks")
     sql = (
-        f"SELECT {key}, updated_at FROM {lane}_jobs "  # noqa: S608 - the table and key are a job lane's own (JOB_LANES); every value is bound
+        f"SELECT {key}, updated_at FROM {lane}_tasks "  # noqa: S608 - the table and key are a job lane's own (JOB_LANES); every value is bound
         "WHERE state = ? AND matter_number = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 5"
     )
     rows = conn.execute(sql, (DELIVERED, matter_number, since)).fetchall()

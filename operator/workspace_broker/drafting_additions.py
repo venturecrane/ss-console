@@ -124,7 +124,7 @@ def note_addition(
     conn = db._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        cur = conn.execute("SELECT delivery_json FROM drafting_jobs WHERE id=?", (job_id,)).fetchone()
+        cur = conn.execute("SELECT delivery_json FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
         if cur is None:
             conn.rollback()
             return
@@ -133,7 +133,7 @@ def note_addition(
         if words and all(a.get("key") != key for a in kept):
             delivery["additions_not_covered"] = [*kept, {"key": key, "at": at, "by": by, "words": words}]
         conn.execute(
-            "UPDATE drafting_jobs SET envelope_digest=COALESCE(NULLIF(?, ''), envelope_digest), "
+            "UPDATE drafting_tasks SET envelope_digest=COALESCE(NULLIF(?, ''), envelope_digest), "
             "delivery_json=CASE WHEN ? THEN ? ELSE delivery_json END WHERE id=?",
             (digest, bool(delivery), json.dumps(delivery, sort_keys=True), job_id),
         )
@@ -144,7 +144,7 @@ def note_addition(
 
 #: A filed job of a class on a matter: delivered, or failed and filed by SMD's hand.
 _FILED_SQL = (
-    "SELECT id, request_ref, requester FROM drafting_jobs WHERE matter_id=? AND document_class=? AND id != ? "
+    "SELECT id, request_ref, requester FROM drafting_tasks WHERE matter_id=? AND document_class=? AND id != ? "
     "AND state IN ('delivered','failed') ORDER BY created_at DESC LIMIT 50"
 )
 

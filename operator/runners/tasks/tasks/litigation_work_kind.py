@@ -47,7 +47,8 @@ from . import work_kinds, task_measures, task_notes, spend, verdict as verdict_m
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
-from .daemon import RUNNER_BIN, Daemon
+from .child import as_the_child
+from .daemon import Daemon
 from .proof import holds as proof_holds, watch as proof_watch
 from .skill_load import load_line
 from .drafting_work_kind import DraftingLane
@@ -111,8 +112,7 @@ class LitigationBroker:
 
 
 def litigation_runner_cmd() -> list[str]:
-    privs = ["setpriv", "--reuid=jobs", "--regid=jobs", "--init-groups", "--no-new-privs"]
-    return [*privs, "nice", "-n", "10", RUNNER_BIN, "litigate"]
+    return as_the_child("litigate")
 
 
 @dataclass

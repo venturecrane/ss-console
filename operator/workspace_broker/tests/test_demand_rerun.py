@@ -39,7 +39,7 @@ def test_a_delivered_task_reruns_as_a_new_task(seat) -> None:
     assert out["accepted"] is True and out["job_id"] != old
     conn = sqlite3.connect(db)
     supersedes, ref = conn.execute(
-        "SELECT supersedes, request_ref FROM demand_jobs WHERE id=?", (out["job_id"],)
+        "SELECT supersedes, request_ref FROM demand_tasks WHERE id=?", (out["job_id"],)
     ).fetchone()
     conn.close()
     assert supersedes == old and ref == REF
@@ -83,15 +83,15 @@ def test_an_unfinished_task_does_not_rerun(seat) -> None:
 
 
 def test_a_seat_db_with_the_old_unique_index_upgrades(tmp_path) -> None:
-    """Live seats hold uq_demand_jobs_request_ref on request_ref alone, which
+    """Live seats hold uq_demand_tasks_request_ref on request_ref alone, which
     would refuse every re-run. FALSIFIER: drop the DROP INDEX on upgrade."""
     from workspace_broker.demand_ledger import DemandLedger
 
     db = str(tmp_path / "audit.db")
     DemandLedger(db, tmp_path / "q")
     conn = sqlite3.connect(db)
-    conn.execute("DROP INDEX IF EXISTS uq_demand_jobs_request_ref_rerun")
-    conn.execute("CREATE UNIQUE INDEX uq_demand_jobs_request_ref ON demand_jobs(request_ref)")
+    conn.execute("DROP INDEX IF EXISTS uq_demand_tasks_request_ref_rerun")
+    conn.execute("CREATE UNIQUE INDEX uq_demand_tasks_request_ref ON demand_tasks(request_ref)")
     conn.commit()
     conn.close()
     ledger = DemandLedger(db, tmp_path / "q")

@@ -2,7 +2,7 @@
 
 Every task table was named for a job (``medchron_jobs``). The Product Definition says task, so a later release uses
 ``medchron_tasks``. Each release renames the tables to the names IT uses, in whichever direction that is: a release
-that carries this list can therefore undo the rename by booting. Today's code still uses the old names (``IN_USE``).
+that carries this list can therefore undo the rename by booting. ``IN_USE`` says which.
 
 One transaction: drop the list's views, rename the tables and the indexes named for them, then make a read-only view under each other name, so a program
 outside the image can read either. Views are never written through: an update on one reports no rows changed, which
@@ -32,7 +32,7 @@ TABLES = {
 #: On these tables only: anywhere else no view could cover the column's other name.
 COLUMN = ("job_id", "task_id")
 #: Which of the two names this release's code uses: 0 the old, 1 the new.
-IN_USE = 0
+IN_USE = 1
 
 
 def _kind(conn: sqlite3.Connection, name: str) -> str | None:

@@ -269,10 +269,12 @@ def test_a_seat_runs_the_runtime_checks_of_exactly_the_work_kinds_it_authors(sea
 def test_a_note_the_removed_work_kind_never_sent_fails_until_it_is_gone(seat: dict[str, Path]) -> None:
     assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is True  # no note-jobs/ at all
     sent = {"state": "delivered", "wake": {"pending": False, "attempts": 1, "task": "x"}}
-    _write(seat["root"] / "run/smd-jobs/note-jobs/01KTJ0BX0000000000000000N1/daemon.json", json.dumps(sent, indent=1))
+    _write(seat["root"] / "run/smd-tasks/note-jobs/01KTJ0BX0000000000000000N1/daemon.json", json.dumps(sent, indent=1))
     assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is True  # a sent note passes
     unsent = {"state": "delivered", "wake": {"pending": True, "attempts": 0, "task": "x"}}
-    _write(seat["root"] / "run/smd-jobs/note-jobs/01KTJ0BX0000000000000000N2/daemon.json", json.dumps(unsent, indent=1))
+    _write(
+        seat["root"] / "run/smd-tasks/note-jobs/01KTJ0BX0000000000000000N2/daemon.json", json.dumps(unsent, indent=1)
+    )
     assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is False
 
 
@@ -280,7 +282,7 @@ def test_a_note_the_removed_work_kind_never_sent_fails_until_it_is_gone(seat: di
 # no jobs python. The memory-cap sum ran with it on every seat and failed the
 # scott seat's boot smoke on rel-ab97b966; with no lane there is no cap to sum.
 def test_a_seat_with_no_work_kind_and_no_runner_passes_the_memory_cap_check_with_a_note(seat: dict[str, Path]) -> None:
-    assert not (seat["root"] / "opt/jobs").exists()
+    assert not (seat["root"] / "opt/tasks").exists()
     found = _check(_once(seat, "hourly"), "lane-memory-caps-leave-gateway-reserve")
     assert found["ok"] is True, found
 
@@ -299,7 +301,7 @@ def test_an_unreadable_config_runs_every_work_kind_runtime_check(seat: dict[str,
 
 def _work_kind_state(seat: dict[str, Path], lane: str, word: str) -> None:
     """What entrypoint-fetch-inputs.sh records for a lane at boot."""
-    _write(seat["root"] / f"run/smd-lanes/{lane}.inputs", f"{word}\n")
+    _write(seat["root"] / f"run/smd-kinds/{lane}.inputs", f"{word}\n")
 
 
 # pilot-smokeball (2026-10-23): demand-letter-drafter enabled, the vault's
@@ -389,7 +391,7 @@ def test_unreadable_customer_yaml_reads_as_authored_never_as_absent(seat: dict[s
 
 def _release_marker(seat: dict[str, Path], by: str = "fleet:ops@laptop", ttl: float = 1800.0) -> None:
     body = {"until": time.time() + ttl, "by": by, "reason": "fleet release", "set_at": time.time()}
-    _write(seat["root"] / "run/smd-jobs/quiesce", json.dumps(body))
+    _write(seat["root"] / "run/smd-tasks/quiesce", json.dumps(body))
 
 
 def test_a_task_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(seat: dict[str, Path]) -> None:
@@ -398,7 +400,7 @@ def test_a_task_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(se
     # claimed when it must not have.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
     assert _check(_once(seat, "boot"), "jobs-daemon-idle")["ok"] is True
-    _write(seat["root"] / "run/smd-jobs/child.pid", f"{os.getpid()}\n")  # a live pid
+    _write(seat["root"] / "run/smd-tasks/child.pid", f"{os.getpid()}\n")  # a live pid
     _release_marker(seat)
     boot = _check(_once(seat, "boot"), "jobs-daemon-idle")
     assert boot["ok"] is False and boot["warn"] is False
@@ -412,7 +414,7 @@ def test_a_task_resumed_at_boot_with_no_release_marker_passes_with_a_note(seat: 
     # read as a broken image, and the rollback killed it. FALSIFIER: go back to
     # "! test -f child.pid" and both boots below fail.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
-    _write(seat["root"] / "run/smd-jobs/child.pid", f"{os.getpid()}\n")  # a live pid
+    _write(seat["root"] / "run/smd-tasks/child.pid", f"{os.getpid()}\n")  # a live pid
     for marker in (None, "expired", "machine-stop"):
         if marker == "expired":
             _release_marker(seat, ttl=-60.0)
@@ -434,7 +436,7 @@ def test_a_stale_pidfile_warns_at_boot_and_hourly_under_a_marker_or_not(seat: di
     # rolled back); with none it passed silently (a dead job child unseen).
     # FALSIFIER (fails on ff4e5898c): the check tested only that the file exists.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
-    _write(seat["root"] / "run/smd-jobs/child.pid", f"{_dead_pid()}\n")
+    _write(seat["root"] / "run/smd-tasks/child.pid", f"{_dead_pid()}\n")
     for marked in (False, True):
         if marked:
             _release_marker(seat)
@@ -447,7 +449,7 @@ def test_a_stale_pidfile_warns_at_boot_and_hourly_under_a_marker_or_not(seat: di
 def test_a_pidfile_older_than_this_boot_is_stale(seat: dict[str, Path]) -> None:
     # A live pid in a file written before the boot is a reused pid, not our job child.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
-    pidfile = _write(seat["root"] / "run/smd-jobs/child.pid", f"{os.getpid()}\n")
+    pidfile = _write(seat["root"] / "run/smd-tasks/child.pid", f"{os.getpid()}\n")
     os.utime(pidfile, (1_000_000_000, 1_000_000_000))
     _write(seat["root"] / "proc/stat", f"cpu 1 2 3\nbtime {int(time.time()) - 60}\n")
     got = _check(_once(seat, "boot"), "jobs-daemon-idle")
@@ -473,14 +475,14 @@ def _volume_state(tree: Path, before: int, after: int) -> None:
 
 
 def _moved_seat(seat: dict[str, Path]) -> Path:
-    """A seat after the ADR 0103 R2 boot: the tree at /opt/data/jobs, the run dir bound to it."""
+    """A seat after the ADR 0103 R2 boot: the tree at /opt/data/tasks, the run dir bound to it."""
     root = seat["root"]
     _write(seat["shims"] / "mountpoint", MOUNTPOINT_SHIM, 0o755)
     _write(root / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
-    tree = root / "opt/data/jobs"
+    tree = root / "opt/data/tasks"
     _volume_state(tree, 3, 3)
     (root / "run").mkdir(parents=True, exist_ok=True)
-    (root / "run/smd-jobs").symlink_to(tree)
+    (root / "run/smd-tasks").symlink_to(tree)
     return tree
 
 
@@ -494,9 +496,9 @@ def test_a_moved_tasks_tree_passes_the_volume_checks_and_each_one_can_fail(seat:
 
     _write(root / "opt/data/medchron/queue/late.json", "{}")
     _volume_state(tree, 3, 2)
-    (root / "run/smd-jobs").unlink()
+    (root / "run/smd-tasks").unlink()
     (root / "opt/data/elsewhere").mkdir()
-    (root / "run/smd-jobs").symlink_to(root / "opt/data/elsewhere")
+    (root / "run/smd-tasks").symlink_to(root / "opt/data/elsewhere")
     planted = _once(seat, "hourly")
     assert _check(planted, "jobs-volume-old-tree-holds-no-files")["ok"] is False
     assert _check(planted, "jobs-volume-run-dirs-bound")["ok"] is False
@@ -522,7 +524,7 @@ def test_a_seat_with_no_work_kind_runs_only_the_volume_checks_that_need_no_tree(
     assert ran == {"jobs-volume-old-tree-holds-no-files", "jobs-volume-move-counts-equal"}
     assert all(_check(doc, c)["ok"] for c in ran)
     # A tree an earlier boot moved keeps its record, and the record is still judged.
-    _volume_state(seat["root"] / "opt/data/jobs", 5, 4)
+    _volume_state(seat["root"] / "opt/data/tasks", 5, 4)
     assert _check(_once(seat, "hourly"), "jobs-volume-move-counts-equal")["ok"] is False
 
 
@@ -832,15 +834,15 @@ def test_a_work_kind_seat_missing_its_tasks_tree_fails_the_layout(seat: dict[str
     found = _layout(seat)
     # The check's detail is the probe's last lines, in id order: the run dir,
     # and (2026-11-24) the rate card every lane prices spend with.
-    assert found["ok"] is False and "/run/smd-jobs is missing" in found["detail"], found
-    assert "jobs_pricing: /opt/jobs/anthropic_pricing.json is missing" in found["detail"], found
+    assert found["ok"] is False and "/run/smd-tasks is missing" in found["detail"], found
+    assert "tasks_pricing: /opt/tasks/anthropic_pricing.json is missing" in found["detail"], found
 
 
 def test_a_tree_that_disagrees_with_the_image_fails_the_layout(seat: dict[str, Path]) -> None:
     root = _plant_layout(seat)
-    _write(root / "opt/jobs/.venv/bin/python", '#!/bin/sh\necho \'{"jobs_run": "/run/elsewhere"}\'\n', 0o755)
+    _write(root / "opt/tasks/.venv/bin/python", '#!/bin/sh\necho \'{"tasks_run": "/run/elsewhere"}\'\n', 0o755)
     found = _layout(seat)
-    assert found["ok"] is False and "jobs: jobs_run is /run/elsewhere" in found["detail"], found
+    assert found["ok"] is False and "jobs: tasks_run is /run/elsewhere" in found["detail"], found
 
 
 def test_a_process_carrying_another_path_fails_the_layout(seat: dict[str, Path]) -> None:
@@ -854,7 +856,7 @@ def test_a_work_kind_var_set_empty_because_the_work_kind_is_off_passes_the_layou
     # entrypoint-work-kinds.sh passes SMD_MEDCHRON_QUEUE_DIR="" to the broker on every
     # seat that authors no chronology lane, so its verbs fail closed. Empty is off.
     root = _plant_layout(seat)
-    _write(root / "proc/4243/environ", "SMD_MEDCHRON_QUEUE_DIR=\0JOBS_DATA_DIR=/opt/data/jobs\0")
+    _write(root / "proc/4243/environ", "SMD_MEDCHRON_QUEUE_DIR=\0JOBS_DATA_DIR=/opt/data/tasks\0")
     found = _layout(seat)
     assert found["ok"] is True, found
 
@@ -879,9 +881,9 @@ def test_a_clean_seat_compares_the_overlay_tree_not_skips_it(seat: dict[str, Pat
 
 def test_capture_names_declared_variables_only(seat: dict[str, Path]) -> None:
     root = _plant_layout(seat)
-    _write(root / "proc/4242/environ", "JOBS_DATA_DIR=/opt/data/jobs\0ANTHROPIC_API_KEY=sk-not-a-real-key\0")
+    _write(root / "proc/4242/environ", "JOBS_DATA_DIR=/opt/data/tasks\0ANTHROPIC_API_KEY=sk-not-a-real-key\0")
     done = _probe(root, "--capture")
     assert done.returncode == 0, done.stderr
     doc = json.loads(done.stdout)
-    assert doc["env"] == {"JOBS_DATA_DIR": {"/opt/data/jobs": 1}}
+    assert doc["env"] == {"JOBS_DATA_DIR": {"/opt/data/tasks": 1}}
     assert "ANTHROPIC_API_KEY" not in done.stdout and "sk-not" not in done.stdout

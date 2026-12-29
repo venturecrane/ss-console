@@ -1,32 +1,36 @@
 {
-  "_why": "Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on); each path is one of those columns in a row the broker answers with, always null for a status list.",
+  "_why": "Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on); each path is one of those columns in a row the broker answers with, always null for a status list. This change (2026-12-28, the task folders under their new names): the program a child is started with is /opt/tasks/.venv/bin/tasks, where it was /opt/jobs/.venv/bin/jobs.",
   "litigation__broker_down_mid_run": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
+    "1.wire.0.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__broker_unreachable": [
     "2.wire.0.reply.job.row.answers_ask",
     "2.wire.0.reply.job.row.ask_id",
     "2.wire.0.reply.job.row.ask_until",
     "2.wire.0.reply.job.row.asked_json",
-    "2.wire.0.reply.job.row.plan_json"
+    "2.wire.0.reply.job.row.plan_json",
+    "2.children.0.argv.8"
   ],
   "litigation__busy": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
+    "1.wire.0.reply.job.row.plan_json",
+    "2.children.0.argv.8"
   ],
   "litigation__delivered": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
+    "1.wire.0.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__failed": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -38,7 +42,8 @@
     "1.wire.5.reply.job.row.ask_id",
     "1.wire.5.reply.job.row.ask_until",
     "1.wire.5.reply.job.row.asked_json",
-    "1.wire.5.reply.job.row.plan_json"
+    "1.wire.5.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__held": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -50,7 +55,8 @@
     "1.wire.6.reply.job.row.ask_id",
     "1.wire.6.reply.job.row.ask_until",
     "1.wire.6.reply.job.row.asked_json",
-    "1.wire.6.reply.job.row.plan_json"
+    "1.wire.6.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__lane_unproven": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -67,14 +73,17 @@
     "3.wire.0.reply.job.row.ask_id",
     "3.wire.0.reply.job.row.ask_until",
     "3.wire.0.reply.job.row.asked_json",
-    "3.wire.0.reply.job.row.plan_json"
+    "3.wire.0.reply.job.row.plan_json",
+    "3.children.0.argv.8"
   ],
   "litigation__machine_stop": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
+    "1.wire.0.reply.job.row.plan_json",
+    "1.children.0.argv.8",
+    "2.children.0.argv.8"
   ],
   "litigation__no_verdict_usage": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -86,7 +95,8 @@
     "1.wire.5.reply.job.row.ask_id",
     "1.wire.5.reply.job.row.ask_until",
     "1.wire.5.reply.job.row.asked_json",
-    "1.wire.5.reply.job.row.plan_json"
+    "1.wire.5.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__queued_behind_same_lane": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -98,7 +108,9 @@
     "3.wire.1.reply.job.row.ask_id",
     "3.wire.1.reply.job.row.ask_until",
     "3.wire.1.reply.job.row.asked_json",
-    "3.wire.1.reply.job.row.plan_json"
+    "3.wire.1.reply.job.row.plan_json",
+    "2.children.0.argv.8",
+    "3.children.0.argv.8"
   ],
   "litigation__resume_failed": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -115,14 +127,17 @@
     "3.wire.0.reply.job.row.ask_id",
     "3.wire.0.reply.job.row.ask_until",
     "3.wire.0.reply.job.row.asked_json",
-    "3.wire.0.reply.job.row.plan_json"
+    "3.wire.0.reply.job.row.plan_json",
+    "1.children.0.argv.8",
+    "3.children.0.argv.8"
   ],
   "litigation__seat_paused": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
+    "1.wire.0.reply.job.row.plan_json",
+    "3.children.0.argv.8"
   ],
   "litigation__settings_missing": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -141,7 +156,8 @@
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
+    "1.wire.0.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__wake_lost": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -153,13 +169,27 @@
     "6.wire.1.reply.job.row.ask_id",
     "6.wire.1.reply.job.row.ask_until",
     "6.wire.1.reply.job.row.asked_json",
-    "6.wire.1.reply.job.row.plan_json"
+    "6.wire.1.reply.job.row.plan_json",
+    "1.children.0.argv.8"
   ],
   "litigation__wake_paused": [
     "1.wire.0.reply.job.row.answers_ask",
     "1.wire.0.reply.job.row.ask_id",
     "1.wire.0.reply.job.row.ask_until",
     "1.wire.0.reply.job.row.asked_json",
-    "1.wire.0.reply.job.row.plan_json"
-  ]
+    "1.wire.0.reply.job.row.plan_json",
+    "1.children.0.argv.8"
+  ],
+  "library_setup__broker_down_mid_run": ["1.children.0.argv.8"],
+  "library_setup__broker_unreachable": ["2.children.0.argv.8"],
+  "library_setup__delivered": ["1.children.0.argv.8"],
+  "library_setup__failed": ["1.children.0.argv.8"],
+  "library_setup__held": ["1.children.0.argv.8"],
+  "library_setup__lane_unproven": ["3.children.0.argv.8"],
+  "library_setup__machine_stop": ["1.children.0.argv.8"],
+  "library_setup__no_verdict_usage": ["1.children.0.argv.8"],
+  "library_setup__seat_paused": ["3.children.0.argv.8"],
+  "library_setup__stopped_by_smd_running": ["1.children.0.argv.8"],
+  "library_setup__wake_lost": ["1.children.0.argv.8"],
+  "library_setup__wake_paused": ["1.children.0.argv.8"]
 }

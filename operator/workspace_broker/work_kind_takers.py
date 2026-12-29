@@ -40,7 +40,7 @@ WORKRUNNER = "workrunner"
 
 
 def _dir() -> Path:
-    return Path(os.environ.get(DIR_ENV, "").strip() or seat_layout.JOBS_RUN)
+    return Path(os.environ.get(DIR_ENV, "").strip() or seat_layout.TASKS_RUN)
 
 
 def _authored(base: Path, key: str) -> str | None:

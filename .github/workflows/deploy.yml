@@ -438,8 +438,7 @@ jobs:
           # ADR 0103: an image that moves the seat volume's tree is built
           # not-volume-forward-compatible, so a failing seat halts for a hand
           # instead of rolling back onto the moved tree. The move is
-          # operator/fleet/volume-epoch (mirrored by JOBS_VOLUME_EPOCH in
-          # entrypoint-work-kinds.sh; tests/operator-entrypoint.test.ts pins the pair),
+          # operator/fleet/volume-epoch,
           # compared with the LAST BUILT commit's, not this merge's parent: a merge
           # whose own build was skipped (main moved, exit 4 below) is built by a
           # later merge, whose parent already carries the new epoch. No file at

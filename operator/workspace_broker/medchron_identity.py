@@ -33,8 +33,8 @@ import json
 from typing import Any
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS medchron_job_units ("
-    "job_id TEXT PRIMARY KEY, "
+    "CREATE TABLE IF NOT EXISTS medchron_task_units ("
+    "task_id TEXT PRIMARY KEY, "
     "matter_id TEXT NOT NULL, "
     "units_json TEXT NOT NULL"
     ")"
@@ -65,7 +65,7 @@ def remember(ledger: Any, job_id: str, envelope: dict[str, Any]) -> None:
     try:
         _ensure(conn)
         conn.execute(
-            "INSERT OR REPLACE INTO medchron_job_units (job_id, matter_id, units_json) VALUES (?,?,?)",
+            "INSERT OR REPLACE INTO medchron_task_units (task_id, matter_id, units_json) VALUES (?,?,?)",
             (str(job_id), str(envelope["matter"]["id"]), json.dumps(units, sort_keys=True)),
         )
         conn.commit()
@@ -80,8 +80,8 @@ def _delivered_rows(ledger: Any, matter_id: str) -> list[tuple[Any, ...]]:
         _ensure(conn)
         conn.commit()
         return conn.execute(
-            "SELECT j.client_keys, u.units_json FROM medchron_jobs j "
-            "LEFT JOIN medchron_job_units u ON u.job_id = j.id "
+            "SELECT j.client_keys, u.units_json FROM medchron_tasks j "
+            "LEFT JOIN medchron_task_units u ON u.task_id = j.id "
             "WHERE j.matter_id=? AND j.state='delivered' "
             "ORDER BY j.created_at DESC, j.updated_at DESC",
             (str(matter_id),),
@@ -164,7 +164,7 @@ def recorded(ledger: Any, job_id: str) -> bool:
     try:
         _ensure(conn)
         conn.commit()
-        return conn.execute("SELECT 1 FROM medchron_job_units WHERE job_id=?", (str(job_id),)).fetchone() is not None
+        return conn.execute("SELECT 1 FROM medchron_task_units WHERE task_id=?", (str(job_id),)).fetchone() is not None
     finally:
         conn.close()
 

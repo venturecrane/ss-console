@@ -284,7 +284,7 @@ def _drafting_columns(broker) -> None:
     try:
         for col in ("state TEXT", "reason TEXT", "created_at TEXT"):
             try:
-                conn.execute(f"ALTER TABLE drafting_jobs ADD COLUMN {col}")
+                conn.execute(f"ALTER TABLE drafting_tasks ADD COLUMN {col}")
             except sqlite3.OperationalError:
                 pass
         conn.commit()
@@ -298,7 +298,7 @@ def _stopped_task(broker, *, settled: bool = False, thread: str = "CONV-1") -> N
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         conn.execute(
-            "UPDATE drafting_jobs SET state='failed', reason='stopped_by_smd: by smd', created_at='2026-12-01' "
+            "UPDATE drafting_tasks SET state='failed', reason='stopped_by_smd: by smd', created_at='2026-12-01' "
             "WHERE id=?",
             (HAND_TASK,),
         )
@@ -359,7 +359,7 @@ def _odd_stopped_task(broker, box, thread: str, kind: str) -> None:
         box.requests.append({**box.requests[-1], "id": "AAMkCOPY=", "from": {"emailAddress": {"address": rb.ADMIN}}})
         conn = sqlite3.connect(broker.audit_db_path)
         try:
-            conn.execute("UPDATE drafting_jobs SET request_ref='<req-odd@firm.example>' WHERE id=?", (HAND_TASK,))
+            conn.execute("UPDATE drafting_tasks SET request_ref='<req-odd@firm.example>' WHERE id=?", (HAND_TASK,))
             conn.commit()
         finally:
             conn.close()

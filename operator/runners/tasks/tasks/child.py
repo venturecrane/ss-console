@@ -33,11 +33,20 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import release_drain, smd_stop, stop_request
+from . import release_drain, seat_layout, smd_stop, stop_request
 
 logger = logging.getLogger("tasks.daemon")
 
 DRAIN_ENV = "SMD_DRAIN_SECONDS"
+RUNNER_BIN = seat_layout.TASKS_BIN
+CHILD_UID_NAME = "jobs"
+
+
+def as_the_child(verb: str) -> list[str]:
+    """The runner's ``verb``, run as the task account and never as root."""
+    uid = CHILD_UID_NAME
+    privs = ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--init-groups", "--no-new-privs"]
+    return [*privs, "nice", "-n", "10", RUNNER_BIN, verb]
 
 
 def live(pidfile: Path) -> bool:

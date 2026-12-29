@@ -5,7 +5,7 @@
 # WHY THIS EXISTS (2026-11-10). The sprawl audit (scripts/sprawl-audit.ts, PR
 # #3944) found seat paths written out by hand across Python, shell and
 # TypeScript with no central definition in any install tree: 35 paths in five or
-# more files, /run/smd-jobs alone in 13. The ADR 0103 path move had to edit 49
+# more files, /run/smd-tasks alone in 13. The ADR 0103 path move had to edit 49
 # files. A path declared here is generated into each tree by
 # operator/bin/gen-seat-layout.py, and code references the generated constant.
 #
@@ -84,38 +84,38 @@ paths:
     volume: true
 
   # ---- the jobs family (ADR 0100, ADR 0103) ----
-  jobs_data:
-    path: '{data}/jobs'
+  tasks_data:
+    path: '{data}/tasks'
     env: [JOBS_DATA_DIR]
     expect: present
     kind: dir
     when: lanes
     volume: true
-  jobs_run:
-    path: /run/smd-jobs
+  tasks_run:
+    path: /run/smd-tasks
     env: [SMD_JOBS_RUN_DIR]
     expect: present
     kind: dir
     when: lanes
-  jobs_queue:
-    path: '{jobs_run}/queue'
+  tasks_queue:
+    path: '{tasks_run}/queue'
     env: [SMD_MEDCHRON_QUEUE_DIR]
-  jobs_bundle:
-    path: /opt/jobs
+  tasks_bundle:
+    path: /opt/tasks
     expect: present
     kind: dir
     when: lanes
     bundle_mount: true
-  jobs_python:
-    path: '{jobs_bundle}/.venv/bin/python'
-  lanes_run:
-    path: /run/smd-lanes
+  tasks_python:
+    path: '{tasks_bundle}/.venv/bin/python'
+  kinds_run:
+    path: /run/smd-kinds
   # The unrecorded-spend sweep's watermark (tasks/spend.py): the instant the
   # sweep first ran on this seat, written once; jobs that ended before it are
   # never flagged. A timestamp only, no client data. On the volume through the
-  # run dir's bind mount of jobs_data.
-  jobs_spend_watch:
-    path: '{jobs_run}/spend-watch.json'
+  # run dir's bind mount of tasks_data.
+  tasks_spend_watch:
+    path: '{tasks_run}/spend-watch.json'
     expect: lazy
     kind: file
     when: lanes
@@ -124,26 +124,26 @@ paths:
   # tasks/textcache.py + tasks/matter/store.py): the litigation text cache's dir,
   # made on every lane seat by entrypoint-work-kinds.sh. Client data (transcribed
   # matter text), child-only 0700; on the volume through the run dir's bind
-  # mount of jobs_data. JOBS_TEXTCACHE_DIR switches the page store on;
+  # mount of tasks_data. JOBS_TEXTCACHE_DIR switches the page store on;
   # JOBS_LITIGATION_TEXTCACHE_DIR is its older name, kept for one release.
-  jobs_textcache:
-    path: '{jobs_run}/litigation/textcache'
+  tasks_textcache:
+    path: '{tasks_run}/litigation/textcache'
     env: [JOBS_TEXTCACHE_DIR, JOBS_LITIGATION_TEXTCACHE_DIR]
     expect: present
     kind: dir
     when: lanes
 
   # ---- PR B: jobs family additions (W1) ----
-  jobs_bin:
-    path: '{jobs_bundle}/.venv/bin/jobs'
+  tasks_bin:
+    path: '{tasks_bundle}/.venv/bin/tasks'
   # The rate card every lane prices spend with (tasks/budget.py). The bundle
   # ships it (templates/jobs-runtime.sh); `tasks.budget.PRICING_DEFAULT` reads
   # this path, so a root command with no JOBS_PRICING_JSON (python -m
   # tasks.stop) prices from the same file the daemon does. 2026-11-24: the
   # default named /opt/smd/cost_telemetry/, which no seat has ever had, and a
   # stop on ashton-price could not price the job's spend. Probed at boot.
-  jobs_pricing:
-    path: '{jobs_bundle}/anthropic_pricing.json'
+  tasks_pricing:
+    path: '{tasks_bundle}/anthropic_pricing.json'
     env: [JOBS_PRICING_JSON]
     expect: present
     kind: file
@@ -152,19 +152,19 @@ paths:
   # (entrypoint-work-kinds.sh sets it, empty when the lane is off); no `env` here,
   # because the probe asserts env equality and these were not measured as such.
   demand_queue:
-    path: '{jobs_run}/demand-queue'
+    path: '{tasks_run}/demand-queue'
   drafting_queue:
-    path: '{jobs_run}/drafting-queue'
+    path: '{tasks_run}/drafting-queue'
   litigation_queue:
-    path: '{jobs_run}/litigation-queue'
+    path: '{tasks_run}/litigation-queue'
   negotiation_queue:
-    path: '{jobs_run}/negotiation-queue'
+    path: '{tasks_run}/negotiation-queue'
   # The page finder's index (what each page of a matter PDF says, per file
   # sha256; smokeball_connector/page_finder.py). Client data. No job writes it
   # since the records job was deleted (2026-12-25); it stays declared because the
   # purge and probe commands clear what a seat still holds from the days it ran.
-  jobs_page_index:
-    path: '{jobs_data}/page-index'
+  tasks_page_index:
+    path: '{tasks_data}/page-index'
     volume: true
 
   # ---- root-owned config (the 2026-06-15 keystone) ----
@@ -264,16 +264,16 @@ paths:
 # generation test pins each named path in each file to the value above.
 restated:
   - file: operator/bin/lib/fleet/remote_busy_probe.py
-    ids: [jobs_run]
+    ids: [tasks_run]
     why: piped to python over fly ssh with no import path (operator/bin/lib/fleet/busy.py)
   - file: operator/bin/lib/fleet/remote_quiesce.py
-    ids: [jobs_run]
+    ids: [tasks_run]
     why: piped to python over fly ssh with no import path (operator/bin/lib/fleet/busy.py)
   - file: operator/templates/seat-layout-probe.py
-    ids: [hermes_python3, jobs_python, broker_python, broker_root]
+    ids: [hermes_python3, tasks_python, broker_python, broker_root]
     why: the boot smoke sends this file over ssh, so it cannot import a tree's module
   - file: operator/templates/Dockerfile
-    ids: [jobs_bundle]
+    ids: [tasks_bundle]
     why: an image RUN line that makes the bundle's mount target, in a layer built before the one that COPYs the generated file
 
 # Seat paths the sprawl census finds in five or more files that are deliberately

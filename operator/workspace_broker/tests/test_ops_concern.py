@@ -93,15 +93,15 @@ def _ask(broker: Broker, text: str = "Please look at the document on this matter
 
 _INSERT = {
     "medchron": (
-        "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, request_ref, envelope_digest) "
+        "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, request_ref, envelope_digest) "
         "VALUES (?,?,?,?,?,?,?,?)"
     ),
     "demand": (
-        "INSERT INTO demand_jobs (id, created_at, updated_at, state, matter_id, matter_number, request_ref, envelope_digest, "
+        "INSERT INTO demand_tasks (id, created_at, updated_at, state, matter_id, matter_number, request_ref, envelope_digest, "
         "file_to_matter_id, requester) VALUES (?,?,?,?,?,?,?,?,'x','x')"
     ),
     "drafting": (
-        "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, request_ref, envelope_digest, "
+        "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, request_ref, envelope_digest, "
         "file_to_matter_id, document_class, requester) VALUES (?,?,?,?,?,?,?,?,'x','x','x')"
     ),
 }

@@ -477,7 +477,7 @@ def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path
     argvs: list[list[str]] = []
 
     class _Seat(sl.LitigationOps):
-        layout = {"JOBS_PYTHON": "/py", "LITIGATION_QUEUE": "/q", "JOBS_RUN": "/run"}
+        layout = {"TASKS_PYTHON": "/py", "LITIGATION_QUEUE": "/q", "TASKS_RUN": "/run"}
         app = "hermes-example"
 
         def _root(self, argv: list[str], stdin: bytes = b"") -> Any:

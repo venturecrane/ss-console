@@ -74,7 +74,7 @@ JOB = "job"
 INPUTS = "litigation-settings"
 DELIVERED = "delivered.json"
 #: Beside the job homes: the lane's data on this workspace (its state and its store of paid text), kept
-#: across jobs as the seat's ``/opt/data/jobs`` kept them.
+#: across jobs as the seat's ``/opt/data/tasks`` kept them.
 DATA = "litigation-data"
 #: Written in the state dir once the seat's state is laid there: never fetched again.
 SEEDED = ".seeded-from-seat"
