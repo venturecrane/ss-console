@@ -115,6 +115,22 @@ def test_any_other_failure_keeps_its_words(wire: Wire, seat: WorkspaceSeat) -> N
     assert type(caught.value) is SeatError
 
 
+@pytest.mark.parametrize(
+    ("last", "kind"),
+    [("httpx.ReadTimeout: The read timed out", "ReadTimeout"), ("smokeball_connector.client.WriteError: a: b", "WriteError"),
+     ("KeyboardInterrupt", "KeyboardInterrupt"), ("RuntimeError: one\ntwo: three", "RuntimeError"),
+     ("client.ApiError: HTTP 400: Invalid:\n  name\nInvented: bad\n  more\nWord", "ApiError")],
+)  # fmt: skip
+def test_a_program_that_broke_there_is_known_by_its_type(wire: Wire, seat: WorkspaceSeat, last: str, kind: str) -> None:
+    trace = (
+        'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n    send(path)\n    ~~~~^^^^^^\n'
+    )
+    wire.says = ("", f"Connecting to a machine...\n{trace}{last}\n", 1)
+    with pytest.raises(SeatError) as caught:
+        seat.connector("print('invented')")
+    assert str(caught.value).split(":")[0] == f"seat call returned no payload {kind}"
+
+
 def test_the_client_systems_own_refusal_keeps_its_status(wire: Wire, seat: WorkspaceSeat) -> None:
     answer = {"ok": False, "status": 409, "error": "SmokeballApiError", "why": "a conflict"}
     wire.says = ("@@SEAT@@" + json.dumps(answer) + "\n", "", 0)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -188,6 +189,104 @@ def test_a_version_not_shown_for_longer_than_that_is_found_later_and_still_never
     at.seat.late_versions = 12
     assert code(at.go) == save.NOT_SHOWN and at.go()[0]["file_id"] == fid  # shown at last, it is the one saved
     assert sent(at.seat) == ["send_version"]
+
+
+def _after(at: Home, seconds: float) -> None:
+    """That long since the last send."""
+    (path,) = (at.home / save.SAVES).glob("receipt-*.json")
+    then = path.stat().st_mtime - seconds
+    os.utime(path, (then, then))
+
+
+@pytest.mark.parametrize("lost", [LOST, "timeout_expired", "seat_error:seat_call_returned_no_payload"])
+def test_a_version_that_never_landed_is_sent_again_once_it_could_no_longer_land(at: Home, lost: str) -> None:
+    fid = at.version()
+    at.seat.fail(BEFORE, lost, "send_version")
+    assert code(at.go) == save.NOT_SHOWN
+    _after(at, save.LANDS_BY - 60)
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]  # it may land yet
+    _after(at, 120)
+    assert at.go()[0]["file_id"] == fid and sent(at.seat) == ["send_version"] * 2
+    assert at.go()[0]["sha256"] == sha(b"their words and ours") and sent(at.seat) == ["send_version"] * 2
+
+
+def test_a_second_send_that_breaks_too_waits_as_long_again(at: Home) -> None:
+    at.version()
+    at.seat.fail(BEFORE, LOST, "send_version", times=2)
+    assert code(at.go) == save.NOT_SHOWN
+    _after(at, save.LANDS_BY + 1)
+    assert [code(at.go), code(at.go)] == [save.NOT_SHOWN] * 2 and sent(at.seat) == ["send_version"] * 2
+
+
+@pytest.mark.parametrize("error", ["version_refused", *sorted(NOTHING_SENT)])
+def test_a_second_send_that_is_refused_keeps_the_first_ones_receipt(at: Home, error: str) -> None:
+    at.version()
+    at.seat.fail(BEFORE, LOST, "send_version")
+    assert code(at.go) == save.NOT_SHOWN
+    _after(at, save.LANDS_BY + 1)
+    at.seat.fail(BEFORE, error, "send_version")
+    assert code(at.go) == save.NOT_SHOWN and save.began(at.home)
+
+
+def test_a_file_the_client_changed_after_a_lost_send_is_never_written_over(at: Home) -> None:
+    fid = at.version()
+    at.seat.fail(BEFORE, LOST, "send_version")
+    assert code(at.go) == save.NOT_SHOWN
+    at.seat.matters[MATTER]["files"][fid] |= {"data": b"their newer words", "version": 2}
+    _after(at, save.LANDS_BY + 1)
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+
+
+def test_our_version_the_client_undid_is_never_put_back(at: Home) -> None:
+    fid = at.version()
+    at.go()
+    at.seat.matters[MATTER]["files"][fid] |= {"data": b"their words", "version": 3}  # their own bytes, a newer version
+    _after(at, save.LANDS_BY + 1)
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+
+
+def test_a_send_cut_off_with_this_program_or_before_this_rule_names_no_version_and_is_not_made_again(at: Home) -> None:
+    fid = at.version()
+    at.seat.fail(BEFORE, LOST, "send_version")
+    assert code(at.go) == save.NOT_SHOWN
+    save.keep(save.receipt(at.home, "file-0"), {"file_id": fid})
+    _after(at, save.LANDS_BY * 9)
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+
+
+def test_the_wait_is_counted_from_the_end_of_a_send_however_long_it_took(
+    at: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at.version()
+    call = at.seat.call
+
+    def slow(op: str, **args: Any) -> Any:
+        got = call(op, **args)
+        if op == "send_version":
+            _after(at, save.LANDS_BY + 60)
+        return got
+
+    monkeypatch.setattr(at.seat, "call", slow)
+    at.seat.fail(BEFORE, "timeout_expired", "send_version")
+    assert [code(at.go), code(at.go)] == [save.NOT_SHOWN] * 2 and sent(at.seat) == ["send_version"]
+
+
+def test_a_version_seen_once_is_never_sent_again_even_over_the_very_version_it_replaced(at: Home) -> None:
+    fid = at.version()
+    at.seat.fail(AFTER, LOST, "send_version")
+    at.go()
+    at.seat.matters[MATTER]["files"][fid] |= {"data": b"their words", "version": 1}  # the client put it back
+    _after(at, save.LANDS_BY + 1)
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+
+
+def test_a_new_file_with_no_answer_is_never_sent_again_however_long_ago(at: Home) -> None:
+    at.new()
+    at.seat.fail(BEFORE, LOST, "send_file")
+    assert code(at.go) == save.NOT_SHOWN
+    for path in (at.home / save.SAVES).glob("receipt-*.json"):
+        os.utime(path, (1.0, 1.0))
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat).count("send_file") == 1
 
 
 def test_a_file_that_is_gone_is_smds(at: Home) -> None:

@@ -33,7 +33,7 @@ So, in code, never a model:
   (the page's position, the file's folder and name, the providers): the
   count left untranscribed is in ``scope.json``.
 * **Packs** (``pack``): each unit's text in the digest's own framing
-  (``=== FILE: name (folder f) ===`` and ``[p.N]``, ``demand/summarize.py``), so
+  (``=== FILE: name (folder f) ===`` and ``[p.N]``), so
   a cite reads exactly as it does from a digest, capped per unit. Over the cap
   the pages are chosen in a fixed order (``_choose``): every billing page, the
   first two pages of every file, then the rest ranked by hits on the unit's
@@ -281,7 +281,7 @@ def _blank(page: str) -> bool:
 
 
 def header(name: Any, folder: Any) -> str:
-    """The digest's file header (``demand/summarize._pieces``)."""
+    """The digest's file header."""
     return f"=== FILE: {name} (folder {folder or '/'}) ==="
 
 
