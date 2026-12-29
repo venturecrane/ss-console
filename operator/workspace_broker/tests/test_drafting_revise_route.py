@@ -284,7 +284,7 @@ def test_the_threads_attorney_notes_ride_with_the_revision_and_another_threads_n
     assert rev["notes"]["file_id"] == "n-0" and [u["file_id"] for u in rev["units"]] == ["d-0"]
 
 
-def test_a_file_refiled_by_a_later_job_is_one_unit_from_the_newest_proof(tmp_path) -> None:
+def test_a_file_refiled_by_a_later_task_is_one_unit_from_the_newest_proof(tmp_path) -> None:
     """On the seat 7 jobs map to 8 file ids: a later job re-filed into the same
     ids. FALSIFIER: keep the oldest proof (or both) and the stale bytes win, or
     one file is revised twice."""
@@ -299,7 +299,7 @@ def test_a_file_refiled_by_a_later_job_is_one_unit_from_the_newest_proof(tmp_pat
     assert rev["prior_job_id"] == again
 
 
-def test_a_job_in_another_thread_is_not_part_of_the_set(tmp_path) -> None:
+def test_a_task_in_another_thread_is_not_part_of_the_set(tmp_path) -> None:
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver_set(broker, writer, FIRST, [0])
     _deliver_set(broker, writer, ELSEWHERE, [2])
@@ -307,7 +307,7 @@ def test_a_job_in_another_thread_is_not_part_of_the_set(tmp_path) -> None:
     assert [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]] == ["d-0"]
 
 
-def test_one_unidentifiable_job_in_the_thread_refuses_the_whole_set(tmp_path) -> None:
+def test_one_unidentifiable_task_in_the_thread_refuses_the_whole_set(tmp_path) -> None:
     """FALSIFIER: skip the job with no proof and its document goes unrevised, silently."""
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     broker.drafting.thread_of = {**THREADS, FIRST.replace("first", "second"): "conv-1"}.__getitem__

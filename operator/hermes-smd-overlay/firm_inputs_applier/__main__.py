@@ -53,7 +53,7 @@ class FirmInputsPollLoop:
         logger.info(
             "firm_inputs_applier: poll loop started (slug=%s lanes=%s interval=%ss)",
             self.applier.slug,
-            ",".join(lane.name for lane in self.applier.lanes) or "none",
+            ",".join(work_kind.name for work_kind in self.applier.lanes) or "none",
             self.poll_seconds,
         )
         while not stop():

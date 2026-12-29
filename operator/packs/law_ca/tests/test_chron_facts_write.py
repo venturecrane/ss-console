@@ -1,6 +1,6 @@
 """The fact list's write: its two-level check, its in-paragraph append and its citations, at $0.
 
-Ported from the old route's ``runners/jobs/tests/test_visit_fact_write.py``; the old route's readers of the
+Ported from the old route's ``runners/tasks/tests/test_visit_fact_write.py``; the old route's readers of the
 citation form (``assemble``, ``merge_falsify``) are not the kind's, so their checks stay with the old copy,
 and a row still wrong after the repair is now replaced in place (``finish``), not appended beside it.
 

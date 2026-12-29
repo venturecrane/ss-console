@@ -47,7 +47,7 @@ def spoken(iso: str) -> str:
 def gap_lines(dates: list[str], threshold: int | None, incident: str | None) -> list[str]:
     """Every treatment gap the Treatment Timeline states: consecutive visit dates STRICTLY more than the seat's
     ``threshold`` days apart, the later visit after the ``incident`` date (care before it is ordinary care, not
-    a break in the injury's treatment; jobs/medchron/timeline.py ``gaps``). None when the seat sets no threshold
+    a break in the injury's treatment; tasks/medchron/timeline.py ``gaps``). None when the seat sets no threshold
     or the matter has no incident date: no gap is stated that the firm's own rule did not decide."""
     if threshold is None or not incident:
         return []
@@ -164,7 +164,7 @@ def history(rows: list[dict[str, Any]]) -> list[list[str]]:
 
 def exhibit_rows(exhibits: list[dict[str, Any]]) -> list[list[str]]:
     """One Exhibit List row per exhibit: its number and its title after the number (the old route's row,
-    ``jobs/medchron/update/collect.py``), off the same exhibit records the files are named and cited from."""
+    ``tasks/medchron/update/collect.py``), off the same exhibit records the files are named and cited from."""
     return [[str(n), EX.list_description(t)] for n, t in sorted(X.titles(exhibits).items())]
 
 

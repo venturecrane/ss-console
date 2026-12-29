@@ -22,7 +22,7 @@ import re
 import sqlite3
 from typing import Any, Callable
 
-from . import job_lanes
+from . import work_kinds
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
@@ -31,8 +31,8 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 #: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
 #: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
-#: ``job_lanes.JOB_LANES``, their one home (``job-lanes.yaml``).
-_JOBS_TABLE = {lane: f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
+#: ``work_kinds.JOB_LANES``, their one home (``work-kinds.yaml``).
+_TASKS_TABLE = {lane: f"{lane}_jobs" for lane in work_kinds.JOB_LANES}
 _IDENT = re.compile(r"^[a-z_]+$")
 #: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
 _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"
@@ -105,10 +105,10 @@ def _proofs(audit_db: str, shas: set[str]) -> dict[str, set[tuple[str, str]]]:
     out: dict[str, set[tuple[str, str]]] = {}
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        for lane, job_id, sha in conn.execute(_PROVEN_SQL):
+        for lane, task_id, sha in conn.execute(_PROVEN_SQL):
             key = str(sha or "").lower()
-            if key in shas and lane and job_id:
-                out.setdefault(key, set()).add((str(lane), str(job_id)))
+            if key in shas and lane and task_id:
+                out.setdefault(key, set()).add((str(lane), str(task_id)))
     finally:
         conn.close()
     return out
@@ -121,7 +121,7 @@ def _select_ref(table: str, key: str) -> str:
 
 
 def _request_ref(conn: sqlite3.Connection, lane: str, job_id: str) -> str:
-    table = _JOBS_TABLE.get(lane)
+    table = _TASKS_TABLE.get(lane)
     if table is None:
         return ""
     try:
@@ -141,10 +141,10 @@ def _in_thread(
     ``ThreadUnreadable`` when the mailbox cannot be read."""
     audit = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        refs = {job: _request_ref(audit, *job) for job in jobs}
+        refs = {task: _request_ref(audit, *task) for task in jobs}
     finally:
         audit.close()
-    return {job for job, ref in refs.items() if ref and thread_of(ref) == thread}
+    return {task for task, ref in refs.items() if ref and thread_of(ref) == thread}
 
 
 def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:
@@ -157,8 +157,8 @@ def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Call
         return list(shas)
     try:
         proofs = _proofs(audit_db, set(shas))
-        jobs = {job for pairs in proofs.values() for job in pairs}
-        here = _in_thread(audit_db, jobs, thread, thread_of) if jobs else set()
+        tasks = {task for pairs in proofs.values() for task in pairs}
+        here = _in_thread(audit_db, tasks, thread, thread_of) if tasks else set()
     except sqlite3.Error:
         return list(shas)
     return [s for s in shas if not (proofs.get(s, set()) & here)]

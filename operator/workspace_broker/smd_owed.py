@@ -106,7 +106,7 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 KIND_NO_REPLY = handover.KIND_NO_REPLY
 #: A staff member's request for papers from a matter's file that was not handed to the firm's workspace
 #: (``records_verbs.py``): the seat has no other route for it and the turn says nothing, so SMD owes it.
-#: Work its email's hand-over row does not hold is the same item (``job_intake._smds``). Once per email and
+#: Work its email's hand-over row does not hold is the same item (``task_intake._smds``). Once per email and
 #: ask (``records_owed.owe``). The gateway's no-reply alarm leaves these emails alone, since this
 #: item already paged SMD (overlay ``shared/handed_cards.with_smd``, the same name).
 KIND_RECORDS = "records_not_handed"
@@ -152,13 +152,13 @@ _LANE = {
     **dict.fromkeys((handover.KIND_JOB_REQUEST, KIND_OPS, KIND_RECORDS), "operator"),
     KIND_NEGOTIATION: "negotiation",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
-    **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
+    **{kind: lane for lane, kind in handover.TASK_KINDS.items()},
     # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).
     handover.KIND_WORKSPACE_STOPPED: "drafting",
 }
 #: A drafting job that ended held or failed on a stop the hand-over admits (``handover.on_job_ended``):
 #: written only as a hand-over row, naming the job as ``{"job_id": ...}``; delivering the job answers it.
-KIND_JOB_STOPPED = handover.KIND_JOB_STOPPED
+KIND_TASK_STOPPED = handover.KIND_TASK_STOPPED
 #: A could-not code as the reply plugin stamps it (``shared/reply_could_not.CODES``).
 _CODE = re.compile(r"^[a-z_]{1,40}$")
 DETAIL_MAX = 300
@@ -203,7 +203,7 @@ OWED_COLUMNS = (
     "staged_at",
 )
 
-_OPEN_SQL_NO_JOBS = (
+_OPEN_SQL_NO_TASKS = (
     f"SELECT {', '.join(OWED_COLUMNS)} "  # noqa: S608 - a fixed tuple of column names
     "FROM smd_owed WHERE closed_at IS NULL ORDER BY created_at"
 )
@@ -274,7 +274,7 @@ def record(
     the row alone, and only as a hand-over row.
 
     ``close_first``: ``(lane, document_class, matter_number)`` of a request whose lane passed every check and
-    is handed on (job_intake.hand): the items its accepted job would answer (:func:`_close_answered`) are closed
+    is handed on (task_intake.hand): the items its accepted job would answer (:func:`_close_answered`) are closed
     in the same transaction, before the email is read as SMD's, and stay open unless the row is written.
 
     ``refuse_if``: called first, it takes the write lock (``BEGIN IMMEDIATE``) and reads under it; truthy writes
@@ -410,7 +410,7 @@ def _open_addition(db_path: str, ref: str, job_id: str) -> bool:
     except sqlite3.Error:
         logger.exception("smd_owed: the open addition items could not be read")
         return False  # recorded again rather than lost
-    return any(_ended_job(r[0]) == job_id for r in rows)
+    return any(_ended_task(r[0]) == job_id for r in rows)
 
 
 def first_invalid(db_path: str | None, request_ref: str) -> bool:
@@ -443,7 +443,7 @@ def first_invalid(db_path: str | None, request_ref: str) -> bool:
 
 #: The owed kinds a job accepted for the same email, class and matter answers (:func:`close_for_job`), each
 #: closed only for a request of its own lane (``_LANE``).
-ANSWERED_BY_JOB = (KIND_DRAFTING, KIND_ADDITION)
+ANSWERED_BY_TASK = (KIND_DRAFTING, KIND_ADDITION)
 
 
 def _close_answered(
@@ -452,7 +452,7 @@ def _close_answered(
     """Close the open :data:`ANSWERED_BY_JOB` items of ``lane`` (None: every one) for this email, class and matter, both read as
     :func:`_text` reads them when written. Nothing when either is empty: an item no job could answer."""
     klass, number = _text(klass), _text(number)
-    kinds = [k for k in ANSWERED_BY_JOB if lane is None or _LANE.get(k) == lane]
+    kinds = [k for k in ANSWERED_BY_TASK if lane is None or _LANE.get(k) == lane]
     if not (klass and number and kinds):
         return 0
     return sum(
@@ -465,7 +465,7 @@ def _close_answered(
     )
 
 
-def close_for_job(db_path: str | None, request_ref: str, document_class: str, matter_number: str, job_id: str) -> int:
+def close_for_task(db_path: str | None, request_ref: str, document_class: str, matter_number: str, job_id: str) -> int:
     """A job was accepted for the same email, class AND matter: its open owed
     item is answered by that job, closed in the same step. One email asking for
     the same kind of document on two matters still owes the other one (review
@@ -492,10 +492,10 @@ def open_items(db_path: str) -> dict[str, Any]:
     :func:`open_job` and delivered by hand) is closed."""
     conn = _connect(db_path)
     try:
-        jobs = {
+        tasks = {
             r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_jobs'")
         }
-        owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if jobs else _OPEN_SQL_NO_JOBS).fetchall())
+        owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if tasks else _OPEN_SQL_NO_TASKS).fetchall())
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
@@ -504,7 +504,7 @@ def open_items(db_path: str) -> dict[str, Any]:
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_jobs "
                 "WHERE state='delivered' AND delivery_json LIKE '%served_sets%'"
             ).fetchall()
-            if jobs
+            if tasks
             else []
         )
     finally:
@@ -515,9 +515,9 @@ def open_items(db_path: str) -> dict[str, Any]:
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:
     """An addition item, or a stopped job's hand-over row (any lane), whose job has since been
     delivered (by hand, ``deliver_by_smd``, or resumed) is answered: dropped from the open read."""
-    tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_JOB_STOPPED], **handover.DELIVERED_SQL}
+    tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_TASK_STOPPED], **handover.DELIVERED_SQL}
     ended = {
-        r[0]: (r[1], _ended_job(r[2]))
+        r[0]: (r[1], _ended_task(r[2]))
         for r in conn.execute("SELECT id, kind, envelope_json FROM smd_owed WHERE closed_at IS NULL")
         if r[1] in tables
     }
@@ -530,7 +530,7 @@ def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Ro
     return [r for r in owed if not (r["id"] in ended and ended[r["id"]][1] in delivered[ended[r["id"]][0]])]
 
 
-def _ended_job(envelope_json: Any) -> str:
+def _ended_task(envelope_json: Any) -> str:
     try:
         found = json.loads(envelope_json or "{}")
     except ValueError:
@@ -694,16 +694,16 @@ def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
     """Create the drafting job a refused request never became: its ledger row in
     ``failed``, and its job dir (the envelope the runner would have claimed, and
     a daemon state of ``failed``), under the owed item's own id. Then
-    ``python -m jobs.drafting.deliver_by_smd <owed_id> <record.json> --by <you>`` records
+    ``python -m tasks.drafting.deliver_by_smd <owed_id> <record.json> --by <you>`` records
     the hand delivery, and a change request in the same thread revises it.
     A rerun after a part-way failure finishes it; a job that has moved past
     ``failed`` is refused. Raises ValueError on anything it cannot do."""
-    from .drafting_ledger import CREATE_SQL as JOBS_SQL
+    from .drafting_ledger import CREATE_SQL as TASKS_SQL
     from .drafting_ledger import digest, queue_record, validate_envelope
 
     conn = _connect(db_path)
     try:
-        conn.execute(JOBS_SQL)
+        conn.execute(TASKS_SQL)
         row = conn.execute("SELECT * FROM smd_owed WHERE id = ? AND kind = ?", (owed_id, KIND_DRAFTING)).fetchone()
         if row is None or not row["envelope_json"]:
             raise ValueError(f"no refused drafting request {owed_id} is recorded")

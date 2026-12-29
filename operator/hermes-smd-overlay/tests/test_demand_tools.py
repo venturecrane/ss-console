@@ -208,7 +208,7 @@ class _Status:
         return {"ok": True, "job": {"id": job_id, "state": self.state}}
 
 
-def test_a_failed_job_status_is_a_shortfall_for_smd(demand, monkeypatch) -> None:
+def test_a_failed_task_status_is_a_shortfall_for_smd(demand, monkeypatch) -> None:
     """A failed demand job raises SMD's shortfall alert through the audit
     plugin's shortfall shape. FALSIFIER: return the bare job and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
@@ -221,7 +221,7 @@ def test_a_failed_job_status_is_a_shortfall_for_smd(demand, monkeypatch) -> None
     assert emit._outcome_from_result(result) == ("shortfall", "demand_job_failed")
 
 
-def test_a_delivered_job_status_is_an_ordinary_read(demand, monkeypatch) -> None:
+def test_a_delivered_task_status_is_an_ordinary_read(demand, monkeypatch) -> None:
     from tests.conftest import load_plugin
 
     mod, _client = demand

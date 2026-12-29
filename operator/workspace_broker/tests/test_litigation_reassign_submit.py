@@ -3,7 +3,7 @@
 The agent passes what the email asks for as values with the person's words; code checks the words are theirs, who the
 sender is, that the seat has the work switched on and holds such an act for a yes, and refuses what it cannot apply.
 What is queued is a first run, which carries no approved cases. The whole path, list and yes, is in
-``runners/jobs/tests/test_litigation_reassign_yes.py``. Every value is invented."""
+``runners/tasks/tests/test_litigation_reassign_yes.py``. Every value is invented."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import job_intake
+from workspace_broker import task_intake
 from workspace_broker.establishment_store import EstablishmentStore
 from workspace_broker.litigation_reassign import read, validate
 from workspace_broker.tests.test_litigation_verbs import (  # noqa: F401 - the fixture is used by name
@@ -165,10 +165,10 @@ def test_a_move_is_never_handed_to_the_workspace(moving, monkeypatch) -> None:
     broker, _db, _y, queue = moving
     out = ask(broker)
     assert out["accepted"] is True and "handed_to_workspace" not in out and len(queued(queue)) == 1
-    assert job_intake
+    assert task_intake
 
 
-def test_a_job_from_before_the_yes_is_not_read_as_one_with_it() -> None:
+def test_a_task_from_before_the_yes_is_not_read_as_one_with_it() -> None:
     whole = read(ASKED, ASK)
     with pytest.raises(ValueError, match="carries exactly"):
         validate({k: v for k, v in whole.items() if k != "approved"})
@@ -176,10 +176,10 @@ def test_a_job_from_before_the_yes_is_not_read_as_one_with_it() -> None:
 
 def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -> None:
     broker, db, _y, _queue = moving
-    job = ask(broker)["job_id"]
+    task = ask(broker)["job_id"]
 
     def record(state: str, **fields):
-        return call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state=state, fields=fields)
+        return call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state=state, fields=fields)
 
     record("running")
     with pytest.raises(ValueError, match="each write is"):
@@ -199,7 +199,7 @@ def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -
     record("delivered", counts=counts, writes=writes)
     kind, meta = audit_rows(db)[-1]
     assert kind == "LITIGATION_TASK_DELIVERED" and meta["writes"] == writes and meta["counts"] == counts
-    got = call(broker, "litigation_job_status", job_id=job)["job"]
+    got = call(broker, "litigation_job_status", job_id=task)["job"]
     assert got["report"] == "reassign" and "writes" not in got
 
 

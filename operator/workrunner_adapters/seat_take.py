@@ -3,7 +3,7 @@ listing (mixed into seat_calls ``RealSeat`` through each lane's ops: seat_chron.
 
 A lane the workspace runs keeps its waiting jobs on the seat; the workspace takes one, notes its progress,
 gives it back, or ends it as a true could-not, through one root command in the jobs venv per lane
-(runners/jobs/jobs/workspace_take.py, bound per lane: ``jobs.medchron.workspace_job``):
+(runners/tasks/tasks/workspace_take.py, bound per lane: ``jobs.medchron.workspace_job``):
 
 - ``take <job>``: the row RUNNING with a ``workrunner`` reason;
 - ``progress <job> <marker> [--cents N]``: its stage note, with the job's recorded cost so far;
@@ -13,7 +13,7 @@ gives it back, or ends it as a true could-not, through one root command in the j
 each ``--by workrunner``, and each exits 0 done, 4 already so, 2 refused, or 3 failed partway (the same
 command again finishes it: sent once more here). Every line is built in one function (``take_argv``).
 
-A lane's own delivery (the chronology's record, a seat writer's record, runners/jobs/jobs/workspace_write.py) is a dry run, then ``--confirm``
+A lane's own delivery (the chronology's record, a seat writer's record, runners/tasks/tasks/workspace_write.py) is a dry run, then ``--confirm``
 with the dry run's digest; ``confirmed_answer`` reads either answer.
 
 While the client has the Operator paused the seat answers a take, and a writer's confirm, with the code
@@ -52,7 +52,7 @@ DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
 TAKE_VERBS = ("take", "progress", "release", "end")
 #: A seat writer's exit when what it would write now is not what the workspace read (workspace_write.py).
 CHANGED = 5
-#: The seat's code while the client has the Operator paused (runners/jobs/jobs/lane_proof.py ``SEAT_PAUSED``).
+#: The seat's code while the client has the Operator paused (runners/tasks/tasks/lane_proof.py ``SEAT_PAUSED``).
 SEAT_PAUSED = "seat_paused"
 #: How long between two asks of a paused seat, and how many asks in a row may be lost on their way before the wait ends.
 PAUSE_ASK_S, PAUSE_LOST_MOST = 120.0, 30
@@ -187,7 +187,7 @@ def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[st
 def written_answer(
     done: subprocess.CompletedProcess[bytes], already: tuple[str, ...], changed: str, extra: tuple[str, ...] = ()
 ) -> dict[str, Any]:
-    """A lane's seat writer's answer (runners/jobs/jobs/workspace_write.py, dry run then ``--confirm <digest>
+    """A lane's seat writer's answer (runners/tasks/tasks/workspace_write.py, dry run then ``--confirm <digest>
     --plan <plan>``): on a dry run its two digests (and the lane's own ``extra`` keys), ``ok`` on a confirm,
     ``already_delivered`` when the record is already the job's, ``changed`` (the lane's code for it) when the
     seat moved since the workspace read it (exit 5: nothing written)."""

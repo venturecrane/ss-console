@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Every broker verb the jobs runner names is in the frozen wire snapshot.
 
-``runners/jobs/tests/test_wire_snapshot.py`` freezes the request and reply
+``runners/tasks/tests/test_wire_snapshot.py`` freezes the request and reply
 shapes of the runner-to-broker verbs it can drive. This census closes the
 other side: it lists every ``"action": "<name>"`` literal in the runner's
 source whose name is a registered broker verb (``workspace_broker.verbs.TABLE``)
-and fails when one is missing from ``runners/jobs/tests/goldens/wire.json``, so
+and fails when one is missing from ``runners/tasks/tests/goldens/wire.json``, so
 a verb added to the runner cannot ride the wire unfrozen. A CI step, not a
 test: it reads source to enumerate, and the snapshot test runs the code.
 
@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 
 OPERATOR = Path(__file__).resolve().parents[2]
-RUNNER = OPERATOR / "runners" / "jobs" / "jobs"
-WIRE = OPERATOR / "runners" / "jobs" / "tests" / "goldens" / "wire.json"
+RUNNER = OPERATOR / "runners" / "tasks" / "tasks"
+WIRE = OPERATOR / "runners" / "tasks" / "tests" / "goldens" / "wire.json"
 ACTION = re.compile(r"""["']action["']\s*:\s*["']([a-z_]+)["']""")
 
 

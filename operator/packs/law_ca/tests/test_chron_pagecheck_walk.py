@@ -1,6 +1,6 @@
 """Four faults a $0 walk of a held redo found in ``visit_check`` (2026-12-05). $0.
 
-Ported from the old route's ``runners/jobs/tests/test_visit_check_walk3.py`` onto the pack's copy (``pagecheck``), bodies unchanged.
+Ported from the old route's ``runners/tasks/tests/test_visit_check_walk3.py`` onto the pack's copy (``pagecheck``), bodies unchanged.
 
 1. Two table cells printed with no space ("Oct 09, 2024Sep 05, 2024", "-3/107/10") read
    as one number, so a true value was "on no page".

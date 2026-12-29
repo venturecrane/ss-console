@@ -62,7 +62,7 @@ def _deliver_naming_prior(broker, writer, ref: str, prior_job: str, prior_name: 
     return jid
 
 
-def test_a_change_in_reply_reaches_the_named_prior_draft_filed_by_another_job(tmp_path) -> None:
+def test_a_change_in_reply_reaches_the_named_prior_draft_filed_by_another_task(tmp_path) -> None:
     """FALSIFIER: drop _prior_holders and only d-9 is revised; the attorney's change to the
     special set, which the reply said would be made, is lost."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
@@ -76,7 +76,7 @@ def test_a_change_in_reply_reaches_the_named_prior_draft_filed_by_another_job(tm
     assert rev["prior_job_id"] == named and rev["folder_id"] == "folder-0002"
 
 
-def test_a_named_prior_draft_its_job_did_not_file_refuses_for_smd(tmp_path) -> None:
+def test_a_named_prior_draft_its_task_did_not_file_refuses_for_smd(tmp_path) -> None:
     """Never revise silently around it: refused, SMD owes it."""
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     older = _deliver_set(broker, writer, ELSEWHERE, [2])

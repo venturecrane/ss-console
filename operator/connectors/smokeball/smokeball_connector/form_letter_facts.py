@@ -290,7 +290,7 @@ def client_name(client: Any, matter: dict[str, Any]) -> Fact:
 
 def responsible_attorney(client: Any, matter: dict[str, Any]) -> str | None:
     """The matter's responsible staff member's name as the staff record gives it, first and last name, or
-    None: the one read of who a matter's attorney is, for the drafting lane's facts (jobs/demand/facts.py)
+    None: the one read of who a matter's attorney is, for the drafting lane's facts (tasks/demand/facts.py)
     and the client workspace's choice of examples and rules (workrunner_adapters/seat_scripts.py)."""
     staff_id = matter.get("personResponsibleStaffId")
     staff = client.get(f"/staff/{staff_id}") if staff_id else {}

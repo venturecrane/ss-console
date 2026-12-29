@@ -77,7 +77,7 @@ _LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|
 _POSSESSIVE = re.compile(r"['\u2019]s\b")
 #: Two pieces of text are one printed line when their baselines are within this share of the font size.
 _SAME_LINE = 0.3
-_JOBS = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs"
+_JOBS = Path(__file__).resolve().parents[1] / "runners" / "tasks" / "tasks"
 
 
 @functools.cache

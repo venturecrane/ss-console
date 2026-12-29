@@ -13,8 +13,8 @@ and a `DELIVERY_PROVEN` row for them.
   or the library matter for a rehearsal), in one folder.
 - The task has ended `failed`, or it was withdrawn. A `held` task is withdrawn
   first:
-  `operator/bin/lane-proof.sh <seat> withdraw demand <job_id> --by <you> --why "finished by hand"`
-  ([lane-proof](lane-proof.md), "Withdraw a held task"). The tool refuses a held
+  `operator/bin/work-kind-proof.sh <seat> withdraw demand <job_id> --by <you> --why "finished by hand"`
+  ([work-kind-proof](work-kind-proof.md), "Withdraw a held task"). The tool refuses a held
   task and says so.
 - The job dir still keeps its envelope (a finished job's dir is wiped after 72
   hours; past that the tool refuses).
@@ -33,8 +33,8 @@ written.
 settings) from the running jobs daemon's environment, by name only.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the task's state entry,
@@ -58,5 +58,5 @@ refused unless every file was filed or updated today in the seat's timezone;
 for a filing on an earlier day, add `--filed-at <ISO 8601 time>` within the
 last 24 hours.
 
-Source: `operator/runners/jobs/jobs/demand/deliver_by_smd.py`, on
-`operator/runners/jobs/jobs/hand_delivery.py` (the half every kind of deliverable shares).
+Source: `operator/runners/tasks/tasks/demand/deliver_by_smd.py`, on
+`operator/runners/tasks/tasks/hand_delivery.py` (the half every kind of deliverable shares).

@@ -75,10 +75,10 @@ _BUNDLE_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,31}\Z")
 _BUNDLE_VALUE = re.compile(r"\A(?:image|[0-9]{12}-[0-9a-f]{8})\Z")
 MAX_BUNDLES = 8
 #: Same env var the lanes read, so a seat that moves its run dir moves both.
-LANE_RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
+WORK_KIND_RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
 
 #: Every lane heartbeat file the jobs runners write (ss-console
-#: operator/runners/jobs/jobs/*_lane.py ``HEARTBEAT``), without ``.json``.
+#: operator/runners/tasks/tasks/*_work_kind.py ``HEARTBEAT``), without ``.json``.
 LANE_HEARTBEATS = (
     "heartbeat",
     "demand-heartbeat",
@@ -90,7 +90,7 @@ LANE_HEARTBEATS = (
 
 #: A lane file older than this is stale. Lanes beat every poll (seconds) and the
 #: negotiation/litigation lanes every 30 s while a job runs.
-LANE_STALE_SECONDS = 180.0
+WORK_KIND_STALE_SECONDS = 180.0
 
 #: Cap on any single string field, matching the receiver's own cap.
 MAX_TEXT = 300
@@ -107,13 +107,13 @@ class FleetFacts(NamedTuple):
     firm_inputs: dict[str, dict[str, str | None]] | None = None
 
 
-class LaneCounts(NamedTuple):
+class WorkKindCounts(NamedTuple):
     running: int | None
     queued: int | None
     wakes_pending: int | None
 
 
-_UNKNOWN = LaneCounts(None, None, None)
+_UNKNOWN = WorkKindCounts(None, None, None)
 
 
 def read_image_ref(env: dict[str, str] | None = None) -> str | None:
@@ -177,8 +177,8 @@ def read_firm_inputs(
     if not isinstance(doc, dict):
         return None
     out: dict[str, dict[str, str | None]] = {}
-    for lane in FIRM_INPUT_LANES:
-        entry = doc.get(lane)
+    for work_kind in FIRM_INPUT_LANES:
+        entry = doc.get(work_kind)
         if not isinstance(entry, dict) or entry.get("verdict") not in FIRM_INPUT_VERDICTS:
             continue
         etag = entry.get("etag8")
@@ -191,7 +191,7 @@ def read_firm_inputs(
         rejected = entry.get("rejected_etag8")
         if entry["verdict"] == "rejected" and isinstance(rejected, str) and _ETAG8.match(rejected):
             row["rejected_etag8"] = rejected
-        out[lane] = row
+        out[work_kind] = row
     return out or None
 
 
@@ -215,12 +215,12 @@ def _running(value: object) -> int | None:
     return _count(value)
 
 
-def _lane_counts(path: Path, now: float) -> LaneCounts:
+def _work_kind_counts(path: Path, now: float) -> WorkKindCounts:
     """One lane's counts; absent file = (0, 0, 0), stale or malformed = unknown."""
     try:
         st = path.stat()
     except FileNotFoundError:
-        return LaneCounts(0, 0, 0)
+        return WorkKindCounts(0, 0, 0)
     except OSError:
         return _UNKNOWN
     try:
@@ -232,9 +232,9 @@ def _lane_counts(path: Path, now: float) -> LaneCounts:
     polled = doc.get("last_poll_at")
     if isinstance(polled, bool) or not isinstance(polled, (int, float)):
         polled = st.st_mtime
-    if now - float(polled) > LANE_STALE_SECONDS:
+    if now - float(polled) > WORK_KIND_STALE_SECONDS:
         return _UNKNOWN
-    return LaneCounts(
+    return WorkKindCounts(
         _running(doc.get("running")),
         _count(doc.get("queued")),
         _count(doc.get("wakes_pending")),
@@ -250,20 +250,20 @@ def _sum(values: Iterable[int | None]) -> int | None:
     return total
 
 
-def read_lane_counts(
+def read_work_kind_counts(
     run_dir: str | Path | None = None,
     *,
     names: Iterable[str] = LANE_HEARTBEATS,
     clock: Callable[[], float] = time.time,
-) -> LaneCounts:
+) -> WorkKindCounts:
     """Sum running/queued/wakes_pending across every lane heartbeat file."""
-    root = Path(run_dir or os.environ.get(LANE_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
+    root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
     now = clock()
-    per_lane = [_lane_counts(root / f"{name}.json", now) for name in names]
-    return LaneCounts(
-        _sum(c.running for c in per_lane),
-        _sum(c.queued for c in per_lane),
-        _sum(c.wakes_pending for c in per_lane),
+    per_work_kind = [_work_kind_counts(root / f"{name}.json", now) for name in names]
+    return WorkKindCounts(
+        _sum(c.running for c in per_work_kind),
+        _sum(c.queued for c in per_work_kind),
+        _sum(c.wakes_pending for c in per_work_kind),
     )
 
 
@@ -277,14 +277,14 @@ def read_fleet_facts(
     run_dir: str | Path | None = None,
     clock: Callable[[], float] = time.time,
 ) -> FleetFacts:
-    lanes = read_lane_counts(run_dir, clock=clock)
+    work_kinds = read_work_kind_counts(run_dir, clock=clock)
     return FleetFacts(
         image_ref=read_image_ref(env),
         config_digest=read_config_digest(config_path),
         skills_version=read_skills_version(skills_version_path),
-        jobs_running=lanes.running,
-        jobs_queued=lanes.queued,
-        wakes_pending=lanes.wakes_pending,
+        jobs_running=work_kinds.running,
+        jobs_queued=work_kinds.queued,
+        wakes_pending=work_kinds.wakes_pending,
         bundles=read_bundles(bundle_state_dir),
         firm_inputs=read_firm_inputs(firm_inputs_state),
     )
@@ -297,14 +297,14 @@ __all__ = [
     "DEFAULT_LANE_RUN_DIR",
     "DEFAULT_SKILLS_VERSION_PATH",
     "LANE_HEARTBEATS",
-    "LANE_STALE_SECONDS",
+    "WORK_KIND_STALE_SECONDS",
     "FleetFacts",
-    "LaneCounts",
+    "WorkKindCounts",
     "read_bundles",
     "read_config_digest",
     "read_firm_inputs",
     "read_fleet_facts",
     "read_image_ref",
-    "read_lane_counts",
+    "read_work_kind_counts",
     "read_skills_version",
 ]

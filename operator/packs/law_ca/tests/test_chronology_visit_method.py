@@ -62,7 +62,7 @@ def test_every_chronology_new_or_an_update_is_planned_on_the_one_method(tmp_path
 
 
 @pytest.mark.parametrize("planned", [{"method": "gist"}, {}], ids=["gist", "before methods were recorded"])
-def test_a_job_planned_on_the_retired_method_goes_to_a_person_at_its_next_step(
+def test_a_task_planned_on_the_retired_method_goes_to_a_person_at_its_next_step(
     tmp_path: Path, planned: dict[str, str]
 ) -> None:
     ctx = vs.Ctx(tmp_path)
@@ -77,26 +77,28 @@ def test_a_job_planned_on_the_retired_method_goes_to_a_person_at_its_next_step(
     assert common.METHOD_RETIRED in declaration.load(cs.KIND / "kind.toml").stops
 
 
-def test_a_held_job_of_version_one_resumes_unless_it_stood_past_whose(tmp_path: Path) -> None:
+def test_a_held_task_of_version_one_resumes_unless_it_stood_past_whose(tmp_path: Path) -> None:
     decl = declaration.load(cs.KIND / "kind.toml")
     assert decl.version == 5 and decl.resumes_from == (1, 2, 3, 4)
     st = store.Store(tmp_path / "state.db")
     registry = Registry([cs.KIND.parent])
     inputs = {"matter": "FX-0412", "ask": "a chronology", "client_name": "Dana Whitcombe", "pages_left": 10}
-    job_id = intake.submit(st, registry, kind="medical_chronology", inputs=inputs, routine_id="r", reply_to=None, now=0)
+    task_id = intake.submit(
+        st, registry, kind="medical_chronology", inputs=inputs, routine_id="r", reply_to=None, now=0
+    )
     done = ["library", "inventory", "sort", "pages", "read", "whose"]
     with st.tx() as conn:
-        conn.execute("UPDATE jobs SET kind_version = 1 WHERE id = ?", (job_id,))
+        conn.execute("UPDATE jobs SET kind_version = 1 WHERE id = ?", (task_id,))
         for step in done:
             conn.execute(
                 "INSERT INTO step_results (job_id, step, input_hash, generation, result_json, result_hash, source, "
                 "committed_at) VALUES (?, ?, 'h', 1, '{}', 'r', 'step', 0)",
-                (job_id, step),
+                (task_id, step),
             )
     for cursor, resumes in (("read", True), ("labels", True), ("write", False)):
         with st.tx() as conn:
-            conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, job_id))
-        problem = versions.incompatibility(st.conn, job_id, 1, 1, decl)
+            conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, task_id))
+        problem = versions.incompatibility(st.conn, task_id, 1, 1, decl)
         assert (problem is None) is resumes, (cursor, problem)
 
 
@@ -107,7 +109,7 @@ def _page_check_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(visit_write, "PAGE_CHECK", True)
 
 
-def test_an_entry_the_page_check_still_holds_stops_the_job_naming_the_visit_and_what_was_not_found(
+def test_an_entry_the_page_check_still_holds_stops_the_task_naming_the_visit_and_what_was_not_found(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _page_check_on(monkeypatch)
@@ -322,7 +324,7 @@ def test_a_fact_entry_stating_a_paragraph_twice_is_filed_with_it_once(
     assert ctx.results["write"]["written"]["v002"]["repeats_dropped"] == 1
 
 
-def test_a_gap_run_empty_twice_adds_no_row_and_the_job_goes_on(tmp_path: Path) -> None:
+def test_a_gap_run_empty_twice_adds_no_row_and_the_task_goes_on(tmp_path: Path) -> None:
     ctx = vs.Ctx(tmp_path)
     ctx.over["gap:v002:0.0"] = {"rows.json": {"none": True}}  # and its :again
     step, outcome = cs.run(ctx)

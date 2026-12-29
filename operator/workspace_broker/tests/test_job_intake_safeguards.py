@@ -1,4 +1,4 @@
-"""A gateway's job request passed to the workspace runs only the lane's SAFEGUARDS (job_intake ``handing``):
+"""A gateway's job request passed to the workspace runs only the lane's SAFEGUARDS (task_intake ``handing``):
 who may ask, the class switched on, the allowance. Its routing checks, the job already underway and the
 duplicate, are the workspace agent's to judge (2026-12-15: a second memo on a matter with a memo open was
 refused underway, its words went to the running job, and the new request reached no one). With the switch off
@@ -206,7 +206,7 @@ def test_an_owed_item_of_another_class_is_not_closed_and_the_memo_is_smds_too(se
     assert [r["closed_at"] for r in owed] == [None, None]
 
 
-def test_root_submit_still_queues_the_seat_job(seat, switch) -> None:
+def test_root_submit_still_queues_the_seat_task(seat, switch) -> None:
     """SMD's own submit (root) is never passed on: it queues the lane's job, owed item or not."""
     broker, db, _yaml, queue = seat
     switch(True)
@@ -255,8 +255,8 @@ def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_p
     writer = LedgerWriter(db)
     assert smd_owed.owe_drafting(db, writer.append, {"request_ref": FIRST}, "envelope_invalid")
     switch(True)
-    for lane in ("medchron", "drafting"):
-        smd_owed.record(db, None, handover.KIND_JOB_REQUEST, FIRST, "x", page=False, close_first=(lane, "", ""))
+    for work_kind in ("medchron", "drafting"):
+        smd_owed.record(db, None, handover.KIND_JOB_REQUEST, FIRST, "x", page=False, close_first=(work_kind, "", ""))
     assert [r["closed_at"] for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING] == [None]
     # The check can fail: with a class and number named, the drafting lane's row does close it.
     assert smd_owed.owe_drafting(db, writer.append, drafting_t._envelope(request_ref=SECOND), "envelope_invalid")
@@ -359,7 +359,7 @@ def test_a_class_less_ask_from_someone_not_an_administrator_is_still_refused(sea
     assert got["accepted"] is False and got["code"] == "not_admin" and _rows(db) == []
 
 
-def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_job(seat, switch) -> None:
+def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_task(seat, switch) -> None:
     from workspace_broker import smd_owed
 
     broker, db, _yaml, queue = seat

@@ -1,0 +1,366 @@
+operator/adapter/evidence/signing.py	job	all		duty: what a piece of code is for
+operator/adapter/namespace_assertion.py	job	all		duty: what a piece of code is for
+operator/bin/audit-chain-watch.py	job	all		the watcher's own scheduled CI run
+operator/bin/capture-seat-config-callers.py	job	all		number of parallel workers (--jobs)
+operator/bin/goldens/golden-integrity.py	job	mixed	job	GitHub Actions job
+operator/bin/goldens/integrity_families.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/boot_harness/audit.py	job	all		Hermes cron store entry (a Routine's schedule)
+operator/bin/lib/boot_harness/cli.py	job	all		Hermes cron store entry (a Routine's schedule)
+operator/bin/lib/boot_harness/collect.py	job	all		Hermes cron store entry (a Routine's schedule)
+operator/bin/lib/boot_harness/judge.py	job	mixed	job	Hermes cron store entry
+operator/bin/lib/boot_harness/model.py	job	all		Hermes cron store entry (a Routine's schedule)
+operator/bin/lib/console_d1.py	job	all		GitHub Actions job
+operator/bin/lib/fleet/artifact_tick.py	lane	mixed	lane	release lane: the queue of fleet releases, or a hotfix branch's route
+operator/bin/lib/fleet/cli.py	lane	mixed	lane	release lane: the queue of fleet releases, or a hotfix branch's route
+operator/bin/lib/fleet/landed.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/fleet/ordering.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/fleet/remote_busy_probe.py	job	mixed	job, jobs	Hermes cron store entry
+operator/bin/lib/fleet/tick.py	lane	mixed	lane	release lane: the queue of fleet releases, or a hotfix branch's route
+operator/bin/lib/golden_diff.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/seat_callers/capture.py	job	all		number of parallel workers (--jobs)
+operator/bin/lib/seat_callers/inputs.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/seat_callers/loader.py	job	mixed	job	GitHub Actions job
+operator/bin/lib/seed_fixtures/whitfield_pi104.py	job	all		a person's employment
+operator/bin/lib/seed_fixtures/whitfield_pi104.py	lane	all		traffic lane
+operator/bin/lib/send_dispositions.py	job	all		the reconciler's own scheduled CI run
+operator/bin/lib/sender_class.py	lane	all		the reply route
+operator/bin/lib/work_health_sources.py	job	mixed	job	a Routine on the seat's schedule
+operator/bin/noqa-reasons.py	job	all		GitHub Actions job
+operator/bin/participant-fence-replay.py	lane	mixed	LANE_ESCALATION, LANE_SKILL_PREFIX, job_lanes, lane, lanes, routine_lane	the participant fence's authored send route (skill:<name>, escalation); names shared with workspace_broker/participant_fence.py
+operator/bin/pip_audit_gate.py	job	all		GitHub Actions job
+operator/bin/pyright-ratchet.py	job	all		GitHub Actions job
+operator/bin/reconcile-outcomes.py	job	all		Hermes cron job; also duty
+operator/bin/reconcile-outcomes.py	lane	all		the reply route
+operator/bin/reconcile-sends.py	job	all		the reconciler's own scheduled CI run
+operator/bin/reconcile-sends.py	lane	all		the control-broke exit path
+operator/bin/rehearse-card.py	job	all		duty: what a piece of code is for
+operator/bin/runner-half.py	job	mixed	job, jobs	GitHub Actions job
+operator/bin/spec_fixed_strings.py	job	all		duty: what a piece of code is for
+operator/bin/spec_leak_check.py	lane	mixed	Lane	a street-address word
+operator/bin/substrate-paths-changed.py	job	all		GitHub Actions job
+operator/bin/tests/test_audit_chain_watch.py	job	all		the watcher's own scheduled CI run
+operator/bin/tests/test_boot_harness.py	job	all		Hermes cron store entry; also the removed background worker thread smd-job-worker
+operator/bin/tests/test_ci_coverage_conformance.py	job	mixed	_job_runs, deploy_jobs, job, job_name, jobs, test_a_required_summary_is_green_only_when_every_job_it_reads_succeeded, test_build_seat_image_job_builds_at_the_merge_from_the_protected_environment, test_every_job_that_enters_fleet_release_is_gated_on_the_enable_variable_at_job_level, test_overlay_e2e_job_runs_the_harness_at_the_image_pin, test_overlay_job_runs_the_seat_runtime_suite, test_seat_artifacts_need_the_migrations_job_not_the_web_deploy, test_the_golden_readers_take_the_goldens_jobs_base	GitHub Actions job
+operator/bin/tests/test_ci_coverage_conformance.py	lane	mixed	lane, test_the_urgent_one_seat_release_keeps_the_seat_safeguards_and_its_own_lane	a workflow concurrency queue
+operator/bin/tests/test_fleet_bundle_restart.py	lane	all		part of a made-up seat slug (lane-a)
+operator/bin/tests/test_fleet_bundles.py	lane	mixed	lane	part of a made-up seat slug
+operator/bin/tests/test_fleet_busy.py	job	mixed	job_id, jobs	Hermes cron store entry
+operator/bin/tests/test_fleet_drain.py	lane	mixed	lane	part of a made-up seat slug
+operator/bin/tests/test_fleet_skills_tick.py	lane	mixed	lane	release lane: the queue of fleet releases, or a hotfix branch's route
+operator/bin/tests/test_fleet_tick.py	lane	mixed	lane, test_a_skills_or_bundle_step_yields_the_lane_when_a_newer_image_lands, test_latest_is_the_newest_image_built_from_main_never_a_hotfix_lane_image	release lane: the queue of fleet releases, or a hotfix branch's route
+operator/bin/tests/test_golden_diff.py	job	all		GitHub Actions job
+operator/bin/tests/test_golden_integrity_families.py	job	all		GitHub Actions job
+operator/bin/tests/test_golden_moves.py	job	all		GitHub Actions job
+operator/bin/tests/test_guard_needs.py	job	all		GitHub Actions job
+operator/bin/tests/test_noqa_reasons.py	job	all		GitHub Actions job
+operator/bin/tests/test_participant_fence_replay.py	lane	all		the participant fence's authored send route (skill:<name>, escalation); names shared with workspace_broker/participant_fence.py
+operator/bin/tests/test_pip_audit_gate.py	job	all		GitHub Actions job
+operator/bin/tests/test_pyright_ratchet.py	job	all		GitHub Actions job
+operator/bin/tests/test_reconcile_outcomes.py	job	all		Hermes cron job; duty; GitHub Actions jobs
+operator/bin/tests/test_reconcile_outcomes.py	lane	all		the reply route
+operator/bin/tests/test_seat_config_callers.py	job	mixed	job	GitHub Actions job
+operator/bin/tests/test_seat_timezone.py	job	all		Hermes cron store entry (a Routine's schedule)
+operator/bin/tests/test_seed_staging_matter.py	job	mixed	job	a person's employment
+operator/bin/tests/test_settings_names_readers.py	job	mixed	job, jobs	thread-pool work unit
+operator/bin/tests/test_skill_frontmatter.py	job	all		Hermes cron store entry (a Routine's schedule)
+operator/bin/tests/test_voice_profile.py	job	all		duty: what a piece of code is for
+operator/bin/tests/test_voice_survey_corpus.py	job	all		duty: what a piece of code is for
+operator/bin/voice_profile.py	job	all		duty: what a piece of code is for
+operator/connectors/_contract/records_contract/providers.py	lane	all		a medical provider's row group in the chronology
+operator/connectors/_contract/tests/test_file_marks.py	job	mixed	JOB_ID	the id of a matter's file on the seat, not a task's id
+operator/connectors/_contract/tests/test_providers.py	lane	all		a medical provider's row group in the chronology
+operator/connectors/_sdk/operator_connector_sdk/resolution.py	lane	all		a route by which a tool call writes to a matter
+operator/connectors/_sdk/operator_connector_sdk/server.py	job	mixed	jobs	duty
+operator/connectors/smokeball/smokeball_connector/letter_pages.py	job	all		duty: what a piece of code is for
+operator/connectors/smokeball/smokeball_connector/letter_tools.py	lane	all		the scanned-post reading route (also the money lane: invoice route)
+operator/connectors/smokeball/smokeball_connector/listing.py	lane	all		the reply route
+operator/connectors/smokeball/smokeball_connector/matter_resolution.py	lane	all		the reply route
+operator/connectors/smokeball/smokeball_connector/medicals_provider.py	job	all		duty: what a piece of code is for
+operator/connectors/smokeball/smokeball_connector/printed_dates.py	job	all		duty: what a piece of code is for
+operator/connectors/smokeball/smokeball_connector/resolution_mode.py	lane	all		a route by which a tool call writes to a matter
+operator/connectors/smokeball/smokeball_connector/server.py	lane	mixed	lane	the reply route
+operator/connectors/smokeball/smokeball_connector/vision.py	job	all		thread-pool work unit (_job)
+operator/connectors/smokeball/smokeball_connector/vision.py	lane	all		the scanned-post reading route
+operator/connectors/smokeball/tests/conftest.py	job	all		GitHub Actions job
+operator/connectors/smokeball/tests/test_health_notice_and_sr1.py	job	all		part of a made-up company name (Second Job LLC)
+operator/connectors/smokeball/tests/test_letter_tools.py	lane	all		the scanned-post reading route
+operator/connectors/smokeball/tests/test_matter_parties.py	lane	all		the reply route
+operator/connectors/smokeball/tests/test_matter_resolution.py	lane	all		the scanned-post reading route
+operator/connectors/smokeball/tests/test_render_docx_draft.py	lane	all		traffic lane
+operator/connectors/smokeball/tests/test_vision_extraction.py	lane	all		the scanned-post reading route
+operator/customers/pilot-smokeball/seed/seed_data.py	lane	all		a theme of a seeded test matter (comments only)
+operator/hermes-smd-overlay/__init__.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/bootstrap/cron_materialize.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/bootstrap/seat_timezone.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/bootstrap/skill_settings_rules.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/bootstrap/translate.py	job	mixed	JOBS_FILE, _jobs, create_job, job, job_id, jobs, list_jobs, remove_job	entry in Hermes' cron store (a Routine's scheduler entry); also 'the whole job' = duty in the handoff prompt
+operator/hermes-smd-overlay/bootstrap/validate.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/bootstrap/validate.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/establish_intake/intake.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/firm_inputs_applier/applier.py	lane	all		a set of firm inputs; one of them, the attorneys, is no kind of work
+operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py	job	mixed	cron_job_id, job_id, job_name	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/plugins/hermes-smd-audit/immutability.py	job	all		Cloudflare Logpush job (outside vendor)
+operator/hermes-smd-overlay/plugins/hermes-smd-calendar/__init__.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/plugins/hermes-smd-calendar/seat.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/plugins/hermes-smd-calendar/tools.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/plugins/hermes-smd-corrections/__init__.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/plugins/hermes-smd-couples-settings/__init__.py	job	all		Hermes' cronjob tool, and the couples slot entries in its cron store
+operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py	lane	mixed	lane	send lane; the queue of rules awaiting release; the per-person note
+operator/hermes-smd-overlay/plugins/hermes-smd-initiation/seat_facts.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/__init__.py	lane	all		learned per-person preference memory
+operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/schemas.py	lane	all		learned per-person preference memory
+operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/space_memory.py	lane	all		learned per-person preference memory
+operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/store.py	lane	all		learned per-person preference memory
+operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/plugins/hermes-smd-reply/relay.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/plugins/hermes-smd-trust/__init__.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/plugins/hermes-smd-trust/evaluate_steps.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space); also 'approved-send lane' and 'pilot drafting lanes
+operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound_send.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/action_classes.py	job	mixed	cronjob	Hermes' cronjob tool and cron entries; duty
+operator/hermes-smd-overlay/shared/advertising_gate.py	lane	all		the marketing role's staged input files (marketing is a role, not a kind of work)
+operator/hermes-smd-overlay/shared/agentmail_broker.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/casework_acts.py	job	all		numbered sections of the case-manager spec (Jobs 1, 1a); and 'only job' = duty
+operator/hermes-smd-overlay/shared/casework_ledger.py	job	all		numbered section of the case-manager spec (Job 3)
+operator/hermes-smd-overlay/shared/config_snapshot.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/couples_gate.py	job	all		couples slot jobs: fixed entries in Hermes' cron store
+operator/hermes-smd-overlay/shared/couples_settings.py	job	all		couples slot jobs: fixed entries in Hermes' cron store
+operator/hermes-smd-overlay/shared/couples_slots.py	job	all		couples slot jobs: fixed entries in Hermes' cron store
+operator/hermes-smd-overlay/shared/cron_attribution.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/cron_containment.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/cron_session_sweep.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/cron_space.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/cron_space.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/customer_config.py	lane	all		the reply path (answering an inbound email), as against the proactive send path; also the 'authored behavioral lane'
+operator/hermes-smd-overlay/shared/escalation_ledger.py	lane	all		a way of working where a person sends the draft (draft-and-surface)
+operator/hermes-smd-overlay/shared/fleet_facts.py	lane	mixed	FIRM_INPUT_LANES	the sets of firm inputs
+operator/hermes-smd-overlay/shared/gap_report.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/group_audience.py	job	all		a function handed to a background thread
+operator/hermes-smd-overlay/shared/heartbeat.py	job	mixed	cron_job_id, cronjob, job_count, scheduler_job_count	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/library_notice.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/matter_binding.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/shared/matter_gate.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/matter_gate.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/shared/msgraph_attachments.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/msgraph_broker.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/outbound_gate.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/partner_messages.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/pending_send.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/person_digest.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/policy_profile.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/policy_profile.py	lane	all		the marketing role's staged input files (marketing is a role, not a kind of work)
+operator/hermes-smd-overlay/shared/prerendered_dispatch.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/prerendered_dispatch.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/reminders.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/rule_confirm.py	lane	all		the email channel
+operator/hermes-smd-overlay/shared/rule_dispatch.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/runtime_read.py	lane	all		the authored behavioral (relationship) settings
+operator/hermes-smd-overlay/shared/scheduler_check.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/send_anchor.py	job	mixed	cronjob, job_name	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/send_anchor.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/send_dispatch.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/send_policy.py	lane	all		the send / reply paths out of the seat
+operator/hermes-smd-overlay/shared/sentry_ratelimit.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/skill_pages.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/space.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/space_delivery.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/space_delivery.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/shared/space_taint.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/spec_gate.py	job	all		'the check's job' = duty; cron/jobs.json = Hermes' cron store
+operator/hermes-smd-overlay/shared/spec_stamp.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/staged_send.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/sticky_stop.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/shared/training_report.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/written_messages.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/shared/written_messages.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/decisions/recorder.py	job	all		GitHub Actions / CI job
+operator/hermes-smd-overlay/tests/decisions/test_decision_corpus.py	job	all		GitHub Actions / CI job
+operator/hermes-smd-overlay/tests/guard_needs.py	job	all		GitHub Actions / CI job
+operator/hermes-smd-overlay/tests/test_activation_hook.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_advertising_gate_faults.py	lane	all		the marketing role's staged input files (marketing is a role, not a kind of work)
+operator/hermes-smd-overlay/tests/test_audit_emit.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_audit_failure_counter.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_body_key_parity.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_bootstrap_translate.py	job	mixed	create_job, job, job_id, jobs, list_jobs, remove_job, test_a_managed_jobs_script_is_staged_exactly_once	entry in Hermes' cron store (a Routine's scheduler entry); 'plugin's job' = duty; only the ``jobs`` toolset comment is ours
+operator/hermes-smd-overlay/tests/test_bootstrap_translate.py	lane	all		the authored behavioral (relationship) settings
+operator/hermes-smd-overlay/tests/test_brief_taint_exemption.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_calendar_tools.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_casework.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_code_execution_taint.py	job	all		Hermes' cronjob tool (schedules a future cron entry)
+operator/hermes-smd-overlay/tests/test_config_snapshot.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_confirm_dispatch.py	lane	all		the send / reply paths out of the seat
+operator/hermes-smd-overlay/tests/test_corrections_plugin.py	lane	all		learned per-person preference memory
+operator/hermes-smd-overlay/tests/test_couples_channels.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_couples_email.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_couples_email.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_couples_settings.py	job	all		couples slot jobs: fixed entries in Hermes' cron store
+operator/hermes-smd-overlay/tests/test_cron_attribution.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_cron_materialize.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_cron_owner_execution.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_cron_session_sweep.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_customer_config.py	lane	all		the reply path (answering an inbound email), as against the proactive send path; also the 'authored behavioral lane'
+operator/hermes-smd-overlay/tests/test_device_senders.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_establish_intake_person.py	lane	all		firm-wide as against per-person establishment path
+operator/hermes-smd-overlay/tests/test_establishment_person_scope.py	lane	all		person / admin branch of the establishment note
+operator/hermes-smd-overlay/tests/test_establishment_read_exemption.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_evaluate_steps.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_firm_captions.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_forward_signature.py	job	all		GitHub Actions / CI job
+operator/hermes-smd-overlay/tests/test_group_audience.py	job	all		a function handed to a background thread
+operator/hermes-smd-overlay/tests/test_heartbeat.py	job	mixed	cron_job_id, job_count, scheduler_job_count	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_help_guide.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_help_state.py	job	mixed	job_id, job_name	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_hook_parity.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_identifier_gate_carves.py	lane	all		four parallel pilot trials of drafting
+operator/hermes-smd-overlay/tests/test_inbound_injection_corpus.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_matter_file_facts.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_matter_file_reply.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end; 'records lane' in a comment is ours
+operator/hermes-smd-overlay/tests/test_matter_file_review.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_matter_gate.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/tests/test_no_stray_sweeper.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_outbound_send.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_output_checklist_code_fixed.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_participant_fence_anchor.py	job	mixed	jobs	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_participant_fence_anchor.py	lane	mixed	anchor_and_lane, lane, rides_its_lane, roster_lane, routine_lane, routine_turn_lane, skill_lane	the send lane: the authored key a message goes out under (escalation, skill:<x>, space); only 'job lane' (test_every_job_lane_wake_anchors_o
+operator/hermes-smd-overlay/tests/test_partner_messages.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_peer_memory.py	lane	all		learned per-person preference memory
+operator/hermes-smd-overlay/tests/test_prerendered_dispatch.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_prerendered_dispatch.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_recipient_aware_send.py	lane	all		the send / reply paths out of the seat
+operator/hermes-smd-overlay/tests/test_record_store_path_fence.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_records_lane_overlay.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_rep_desk.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_reply.py	lane	all		the reply path (answering an inbound email), as against the proactive send path
+operator/hermes-smd-overlay/tests/test_reply_binding.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_reply_text_delivery.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_reply_text_delivery_concurrency.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_report_html_attach.py	lane	all		the send / reply paths out of the seat
+operator/hermes-smd-overlay/tests/test_request_cards.py	job	mixed	job_count	entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_review_answered.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_review_exit_once.py	lane	all		pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_review_job.py	lane	mixed	lane	pytest fixture `lane` (and test_lane_* names): the reply path set up end to end
+operator/hermes-smd-overlay/tests/test_routine_change_audit.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_rule_confirm.py	lane	all		the email channel
+operator/hermes-smd-overlay/tests/test_rule_request_loop.py	lane	mixed	lane	send lane; approval-answer path; email channel
+operator/hermes-smd-overlay/tests/test_runtime_read.py	lane	all		the authored behavioral (relationship) settings
+operator/hermes-smd-overlay/tests/test_runtime_read_config_no_secret_values.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_scheduler_check.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_seat_facts.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_security_phase1.py	job	all		Hermes' cronjob tool; and 'that is the job' = duty
+operator/hermes-smd-overlay/tests/test_send_as.py	lane	all		the approval-answer path (establishment, act)
+operator/hermes-smd-overlay/tests/test_send_outcome_unknown.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_sentry_ratelimit.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_sentry_scrub.py	job	mixed	jobs	Hermes' cron module
+operator/hermes-smd-overlay/tests/test_spec_stamp_refresh.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_staged_send.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests/test_staged_send.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/test_title_generation_model.py	job	all		GitHub Actions / CI job
+operator/hermes-smd-overlay/tests/test_transport_render_parity.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests/test_transport_render_parity.py	lane	all		the send / reply paths out of the seat
+operator/hermes-smd-overlay/tests/test_trust_enforce.py	job	mixed	cronjob	Hermes' cronjob tool
+operator/hermes-smd-overlay/tests/test_written_messages.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests/tools/send_refusals_retro.py	job	all		ordinary English: a component's duty or purpose
+operator/hermes-smd-overlay/tests_e2e/_cron_turn.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests_e2e/_desk_turns.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests_e2e/_training_turns.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests_e2e/conftest.py	job	mixed	cronjob	GitHub Actions / CI job; Hermes' cronjob toolset (platform="job" is ours)
+operator/hermes-smd-overlay/tests_e2e/test_guide_desk_rehearsal.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/hermes-smd-overlay/tests_e2e/test_guide_desk_rehearsal.py	lane	all		the send lane: the authored key a message goes out under (escalation, skill:<x>, space)
+operator/hermes-smd-overlay/tests_e2e/test_guide_training_rehearsal.py	job	all		entry in Hermes' cron store (a Routine's scheduler entry)
+operator/packs/law_ca/chronology/provider_groups.py	lane	all		a medical provider's row group in the chronology
+operator/packs/law_ca/chronology/provider_merge.py	lane	all		a street-address word
+operator/packs/law_ca/tests/test_chronology_provider_exhibits.py	lane	all		a medical provider's row group in the chronology
+operator/packs/law_ca/tests/test_format_strict.py	job	all		GitHub Actions job
+operator/runners/tasks/tasks/demand/transcribe.py	job	mixed	job, jobs	one page picture waiting to be read by the model (lines 85-95, 206-207, 232); comments elsewhere mean the real job
+operator/runners/tasks/tasks/drafting/exhibit_reads.py	job	mixed	job	one page picture handed to a thread pool (lines 190, 248-249, 295-296); comments elsewhere mean the real job
+operator/runners/tasks/tasks/drafting/sets.py	lane	all		a bike lane in a quoted defined term (one comment, line 215)
+operator/runners/tasks/tasks/firmbase/own_papers.py	job	all		SMD's daily library keeper, a standing background job (one docstring, line 5)
+operator/runners/tasks/tasks/matter/readable.py	job	all		a process server's job sheet (one comment, line 41)
+operator/runners/tasks/tasks/medchron/config.py	lane	all		a treating provider's folder in the firm's records (one comment, line 61)
+operator/runners/tasks/tasks/stages/page_images.py	job	mixed	job, jobs	an item of work for a thread pool (stream_pool); the comment at line 4 means the real job
+operator/runners/tasks/tests/test_drafting_proof_findings.py	lane	all		a bike lane in sample text (line 374)
+operator/runners/tasks/tests/test_forms_answer_stage.py	lane	all		a street address in sample text (line 35)
+operator/runners/tasks/tests/test_goldens_kit_reviewed.py	job	all		the GitHub Actions goldens check (one docstring, line 70)
+operator/runners/tasks/tests/test_llm_ledger.py	job	mixed	test_audit_is_never_a_batch_job	a batch at the model vendor (also the match text, line 411)
+operator/safety_substrate/invariants/invariant_6.py	job	all		a component's responsibility (text only)
+operator/safety_substrate/tests/test_refusal.py	job	all		a component's responsibility (text only)
+operator/skills/client-verification-tracker/escalation_ledger.py	lane	all		a delivery route (draft-and-surface)
+operator/skills/client-verification-tracker/pre_run.py	lane	all		the skill that owns an escalation
+operator/skills/daily-needs-you-digest/escalation_ledger.py	lane	all		a delivery route (draft-and-surface)
+operator/skills/deadline-miss-escalator/casework_ledger.py	job	all		a numbered duty of the skill (Job 3)
+operator/skills/deadline-miss-escalator/digest_items.py	job	all		duty: what a piece of code is for
+operator/skills/deadline-miss-escalator/escalation_ledger.py	lane	all		a delivery route (draft-and-surface)
+operator/skills/lien-ledger-tracker/escalation_ledger.py	lane	all		a delivery route (draft-and-surface)
+operator/skills/lien-ledger-tracker/pre_run.py	job	all		duty: what a piece of code is for
+operator/skills/mailbox-keeper/pre_run.py	job	all		duty: what a piece of code is for
+operator/skills/medical-records-chaser/escalation_ledger.py	lane	all		a delivery route (draft-and-surface)
+operator/templates/drafting/tests/test_drafting_gate_check.py	lane	all		traffic lane
+operator/templates/firm-inputs-current-probe.py	lane	all		a set of firm inputs; one of them, the attorneys, is no kind of work
+operator/workspace_broker/agentmail_calendar.py	lane	all		the path that sends files
+operator/workspace_broker/agentmail_ops.py	job	all		English: what a thing is there to do
+operator/workspace_broker/agentmail_ops.py	lane	all		the reply path for email
+operator/workspace_broker/answered_since.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/bound_replies.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/casework_ledger.py	job	all		"Job 3": a numbered duty in a skill's instructions
+operator/workspace_broker/delivery_proof.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/digest_ref.py	job	all		English: what a module is there to do
+operator/workspace_broker/escalation_ledger.py	lane	all		a way of sending: the Operator drafts, a person sends
+operator/workspace_broker/establishment_constants.py	job	all		English: what the broker is there to do
+operator/workspace_broker/fixed_wording.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/handover.py	job	mixed	KIND_JOB_REQUEST, job_request	a firm person's whole request handed to the workspace; it holds tasks (TASKS, tasks_of)
+operator/workspace_broker/handover_return.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/handover_return.py	lane	mixed	lane	a whole hand-over row read from smd_owed, not a kind of work
+operator/workspace_broker/handover_settle.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/job_intake.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/mailbox_keeper_mail.py	lane	all		send lane skill:mailbox-keeper (LANE, internal_lane)
+operator/workspace_broker/mailbox_keeper_verbs.py	lane	all		send lane skill:mailbox-keeper (LANE)
+operator/workspace_broker/msgraph_ops.py	lane	all		the reply path for email
+operator/workspace_broker/note_recipients.py	lane	all		send lane skill:smd-note
+operator/workspace_broker/note_verbs.py	lane	all		send lane: the smd-note skill's authored recipients
+operator/workspace_broker/participant_fence.py	lane	all		send lane: the authored list of people a send may reach (skill:<name>, escalation, send_as, space)
+operator/workspace_broker/participant_lookup.py	lane	all		send lane; internal_lane is the broker's own; also the key written on the send's audit row
+operator/workspace_broker/person_orphans.py	job	all		SMD's hourly check, a scheduled program, not a task
+operator/workspace_broker/recipient_policy.py	lane	all		the reply path for email
+operator/workspace_broker/rehearsal_fence.py	lane	all		send lane: the roster lane
+operator/workspace_broker/reply_binding.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/reply_binding.py	lane	mixed	SCHEDULED_LANES, internal_lane, lane	send lane (skill:<name>), and the reply path; lane= given to delivery_proof.append_alert is the kind of work
+operator/workspace_broker/reply_text.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/send_as_acts.py	lane	all		approval path: the send-as, act and emailed-code routes
+operator/workspace_broker/send_as_links.py	lane	all		approval path: a decision made by email, beside one made by link
+operator/workspace_broker/send_as_transport.py	lane	all		send lane: the staff send-as path
+operator/workspace_broker/smd_owed.py	job	mixed	KIND_JOB_REQUEST, job_id	holds the owed item's id, not a task's; a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/smd_owed.py	lane	mixed	_LANE, lane	where an owed item pages: mostly "operator", which is no kind of work; other uses are the kind of work
+operator/workspace_broker/space_people.py	lane	all		send lane: the authored list of people a send may reach (skill:<name>, escalation, send_as, space)
+operator/workspace_broker/tests/test_agentmail_calendar.py	lane	all		send lane skill:calendar
+operator/workspace_broker/tests/test_agentmail_send.py	lane	all		the reply path for email
+operator/workspace_broker/tests/test_broker_context.py	lane	all		send lane: staff send-as
+operator/workspace_broker/tests/test_demand_take.py	lane	mixed	test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs	the seat's own runner, as against the workspace
+operator/workspace_broker/tests/test_drafting_revise_units_notes.py	lane	all		"the Word lane": the program path that rewrites Word files
+operator/workspace_broker/tests/test_drafting_stopped_notes.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_establishment.py	job	all		English: what root is there to do
+operator/workspace_broker/tests/test_handover_answered_since.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handover_attach_reply.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handover_chronology_debit.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/tests/test_handover_no_reply.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handover_request_matter.py	lane	mixed	lane	a stand-in for a submit handler, a function
+operator/workspace_broker/tests/test_handover_return.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_handover_settle.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_job_intake_safeguards.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/tests/test_job_lane_lists.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_litigation_handed.py	job	mixed	KIND_JOB_REQUEST	a firm person's whole request handed to the workspace; it holds tasks
+operator/workspace_broker/tests/test_litigation_stopped_notes.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_litigation_take.py	lane	mixed	test_the_release_edge_is_refused_for_a_job_the_old_lane_runs	the seat's own runner, as against the workspace
+operator/workspace_broker/tests/test_mailbox_keeper.py	lane	all		send lane skill:mailbox-keeper
+operator/workspace_broker/tests/test_msgraph_send.py	lane	all		the reply path and the send path for email
+operator/workspace_broker/tests/test_note_recipients.py	lane	all		send lane skill:smd-note
+operator/workspace_broker/tests/test_nothing_asked.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks
+operator/workspace_broker/tests/test_one_answer_per_email.py	job	mixed	KIND_JOB_REQUEST, handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks; a firm person's whole 
+operator/workspace_broker/tests/test_participant_fence.py	lane	all		send lane: the authored list of people a send may reach (skill:<name>, escalation, send_as, space)
+operator/workspace_broker/tests/test_person_purge.py	job	all		SMD's hourly check, a scheduled program
+operator/workspace_broker/tests/test_records_verbs.py	lane	mixed	_LANE	where an owed item pages, not a kind of work
+operator/workspace_broker/tests/test_rehearsal_fence.py	lane	all		send lane: skill:open-house-visitor-capture
+operator/workspace_broker/tests/test_removed_task_store.py	job	all		the retired background-task tables of ADR 0051 (jobs, idempotency_keys.job_id) and their removed job_* verbs; must keep the old names
+operator/workspace_broker/tests/test_smd_owed.py	lane	mixed	lane	where an owed item pages, not a kind of work
+operator/workspace_broker/tests/test_space_people_sends.py	lane	all		send lane: space
+operator/workspace_broker/tests/test_staff_rules.py	job	mixed	KIND_JOB_REQUEST, handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks; a firm person's whole 
+operator/workspace_broker/transmit_verbs.py	lane	all		send lane passed to the participant fence (internal_lane)

@@ -48,7 +48,7 @@ operator/
 ├── workrunner/                     # the rebuilt Document Deliverables System (ADR 0108): records, the negotiation watch and any job queued on a seat run on it
 ├── workrunner_adapters/            # the older jobs' doors to a seat, the measured chronology run, and the tools for finishing a request by hand (row_tools)
 ├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
-├── runners/                        # the seat's older jobs code (runners/jobs), still imported by the new route
+├── runners/                        # the seat's older jobs code (runners/tasks), still imported by the new route
 ├── eight/                          # the workspace's roles (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply
 ├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-monitor
 ├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh

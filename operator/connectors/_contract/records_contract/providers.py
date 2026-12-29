@@ -1,6 +1,6 @@
 """How a medical chronology names a provider: one copy, for the old route and the firm's workspace.
 
-The old route's grouping (``jobs/stages/group.py``) decides which provider each records file is, and so which
+The old route's grouping (``tasks/stages/group.py``) decides which provider each records file is, and so which
 exhibit it goes in: the firm's own alias table first (``providers.aliases`` in its chronology settings: a
 system's other names, its locations, its spellings), clinicians stripped to the facility, an all-capitals name
 in title case, the firm's status suffix taken off, and a file's provider voted from what its records name (a

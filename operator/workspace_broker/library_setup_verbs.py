@@ -87,9 +87,9 @@ def ledger_of(drafting_verbs: Any) -> SetupLedger | None:
 
 def owns(drafting_verbs: Any, request: dict[str, Any]) -> bool:
     """A status or record for one job whose id is a setup job's."""
-    job_id = str(request.get("job_id") or "")
-    db = ledger_of(drafting_verbs) if job_id else None
-    return db is not None and db.owns(job_id)
+    task_id = str(request.get("job_id") or "")
+    db = ledger_of(drafting_verbs) if task_id else None
+    return db is not None and db.owns(task_id)
 
 
 def _refused(key: str, **values: Any) -> dict[str, Any]:
@@ -121,7 +121,7 @@ def submit(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
     kind = str(raw["kind"])
     on = live(str(verbs.customer_yaml))
     try:
-        job_id = db.submit(raw, library_number=checked["library"], live=on)
+        task_id = db.submit(raw, library_number=checked["library"], live=on)
     except Underway as exc:
         if kind == wording.LIBRARY:
             return {**_refused("refused_underway_library"), "job_id": exc.job_id}
@@ -130,9 +130,9 @@ def submit(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
         if "attorney" in str(exc):
             return _refused("refused_attorney")
         return {"ok": True, "accepted": False, "reason": f"{exc}; nothing was queued"}
-    out: dict[str, Any] = {"ok": True, "accepted": True, "job_id": job_id, "live": on, "state": "submitted"}
+    out: dict[str, Any] = {"ok": True, "accepted": True, "job_id": task_id, "live": on, "state": "submitted"}
     if on:
-        audit(verbs)("LIBRARY_SETUP_SUBMITTED", {"job_id": job_id, "document_class": kind})
+        audit(verbs)("LIBRARY_SETUP_SUBMITTED", {"job_id": task_id, "document_class": kind})
         attorney = " ".join(str(raw.get("attorney") or "").split()) or None
         if kind == wording.LIBRARY:
             out["say"] = wording.ack_library(attorney)
@@ -153,14 +153,19 @@ def status(verbs: Any, request: dict[str, Any], *, full: bool) -> dict[str, Any]
 
 def record(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
     db = ledger_of(verbs)
-    job_id, state, fields = str(request.get("job_id") or ""), str(request.get("state") or ""), request.get("fields")
-    if db is None or not job_id or state not in STATES or not isinstance(fields, dict):
+    task_id, state, fields = str(request.get("job_id") or ""), str(request.get("state") or ""), request.get("fields")
+    if db is None or not task_id or state not in STATES or not isinstance(fields, dict):
         raise ValueError("drafting_job_record requires job_id, a known state, and a fields object")
-    row = db.record(job_id, state, dict(fields))
+    row = db.record(task_id, state, dict(fields))
     kind = _audit_kind(row, state)
     if kind and row.get("prev_state") != state and row.get("live"):
         report = _obj(fields.get("report"))
-        meta = {"job_id": job_id, "mode": row.get("mode"), "state": state, "setup_outcome": report.get("setup_outcome")}
+        meta = {
+            "job_id": task_id,
+            "mode": row.get("mode"),
+            "state": state,
+            "setup_outcome": report.get("setup_outcome"),
+        }
         audit(verbs)(
             kind, {**meta, "candidates_count": len(report.get("candidates") or []), "hold": report.get("hold")}
         )

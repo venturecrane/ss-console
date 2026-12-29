@@ -1,6 +1,6 @@
 """`visit_check`'s rules flag no correct entry for three printed shapes ($0).
 
-Ported from the old route's ``runners/jobs/tests/test_visit_check_false_flags.py`` onto the pack's copy (``pagecheck``), bodies unchanged.
+Ported from the old route's ``runners/tasks/tests/test_visit_check_false_flags.py`` onto the pack's copy (``pagecheck``), bodies unchanged.
 
 A walk of a held redo found most flags false, in three classes: a pain score
 printed with a space inside it ("6 /10"), a negation shared across a list

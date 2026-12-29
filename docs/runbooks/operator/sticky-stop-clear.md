@@ -39,7 +39,7 @@ at the same count now. A seat still running a pre-collapse overlay can report
 - **On the seat** (when the heartbeat is in doubt): the jobs daemon's
   heartbeat json carries the level's consequences, and the state row itself is
   readable via a read-only query of `sticky_stop_state` (the shape
-  `sticky_level()` in `operator/runners/jobs/jobs/seat_probes.py` uses).
+  `sticky_level()` in `operator/runners/tasks/tasks/seat_probes.py` uses).
 - **Why it tripped:** the row's `reason`/`condition` columns, and the Machine
   audit ledger around the trip (`AGENT_STOPPED` for HARD_STOP;
   `INVARIANT_VIOLATION` now marks an observation that changed no level, and on

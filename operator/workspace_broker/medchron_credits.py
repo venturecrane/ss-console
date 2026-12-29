@@ -27,7 +27,7 @@ ONE rule, shared with the console (`src/lib/admin/medchron-jobs-read.ts`):
   hold on pages the firm is not paying for.
 
 Written only through the root-only ``medchron_allowance_credit`` broker verb
-(`python -m jobs.medchron.allowance credit`), which also writes a
+(`python -m tasks.medchron.allowance credit`), which also writes a
 ``MEDCHRON_ALLOWANCE_CREDITED`` audit row: the record billing reads.
 """
 
@@ -105,7 +105,7 @@ def credited(conn: sqlite3.Connection, window: Window, exclude_job_id: str | Non
     return total - own, own
 
 
-def job_credited(conn: sqlite3.Connection, job_id: str) -> int:
+def task_credited(conn: sqlite3.Connection, job_id: str) -> int:
     """Every page credited to the job's work group, whatever window: the
     figure the delivery reply nets out of what the job consumed."""
     return int(conn.execute(_GROUP_TOTAL_SQL, (job_id,)).fetchone()["pages"])
@@ -141,8 +141,8 @@ def validate(request: dict[str, Any]) -> tuple[int, str, str, str | None]:
     why = str(request.get("why") or "").strip()
     if not why:
         raise ValueError("medchron_allowance_credit requires why: what SMD is not charging for, and why")
-    job_id = str(request.get("job_id") or "").strip() or None
-    return pages, by[:120], why[:500], job_id
+    task_id = str(request.get("job_id") or "").strip() or None
+    return pages, by[:120], why[:500], task_id
 
 
 class CreditLedger:
@@ -171,7 +171,7 @@ class CreditLedger:
         keys = {
             "pages_debited": debited,
             "pages_credited": others + own,
-            "job_pages_credited": self.job_credited_pages(exclude_job_id) if exclude_job_id else 0,
+            "job_pages_credited": self.task_credited_pages(exclude_job_id) if exclude_job_id else 0,
         }
         return max(0, debited - others), own, keys
 
@@ -182,10 +182,10 @@ class CreditLedger:
         finally:
             conn.close()
 
-    def job_credited_pages(self, job_id: str) -> int:
+    def task_credited_pages(self, job_id: str) -> int:
         conn = self._connect()
         try:
-            return job_credited(conn, job_id)
+            return task_credited(conn, job_id)
         finally:
             conn.close()
 

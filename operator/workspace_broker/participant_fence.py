@@ -104,7 +104,7 @@ LANE_SEND_AS = "send_as"
 _SKILL_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
 MESSAGE_KINDS = ("graph_message", "agentmail_message")
-JOB_KINDS = (
+TASK_KINDS = (
     "medchron_job",
     "demand_job",
     "drafting_job",
@@ -113,7 +113,7 @@ JOB_KINDS = (
     "note_job",
 )
 RULE_KIND = "rule"
-ANCHOR_KINDS = (*MESSAGE_KINDS, *JOB_KINDS, RULE_KIND)
+ANCHOR_KINDS = (*MESSAGE_KINDS, *TASK_KINDS, RULE_KIND)
 _ANCHOR_FIELD = {
     "graph_message": "graph_message_id",
     "agentmail_message": "message_id",
@@ -447,7 +447,7 @@ __all__ = [
     "FENCE_PARTICIPANTS",
     "FENCE_REHEARSAL",
     "FENCE_UNVERIFIABLE",
-    "JOB_KINDS",
+    "TASK_KINDS",
     "LANE_ESCALATION",
     "LANE_SEND_AS",
     "LANE_SKILL_PREFIX",

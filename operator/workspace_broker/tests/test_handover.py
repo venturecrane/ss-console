@@ -77,7 +77,7 @@ def test_every_admitted_reason_is_a_known_reason_and_no_internal_task_is_admitte
 # -- the switch -----------------------------------------------------------------
 
 
-def test_the_switch_is_off_with_no_lane_proofs_file(ledger, proofs) -> None:
+def test_the_switch_is_off_with_no_work_kind_proofs_file(ledger, proofs) -> None:
     db, append, pages = ledger
     assert handover.switched_on() == frozenset()
     assert _refuse(db, append) is True
@@ -243,32 +243,32 @@ def test_the_sweep_verb_is_the_runners(seat, tmp_path, proofs) -> None:
 # -- a drafting job that ended held or failed -------------------------------------------
 
 
-def _job_ends(broker, state: str, reason: str) -> str:
-    job = submit(broker)["job_id"]
-    call(broker, "drafting_job_record", uid=0, job_id=job, state=state, fields={"reason": reason})
-    return job
+def _task_ends(broker, state: str, reason: str) -> str:
+    task = submit(broker)["job_id"]
+    call(broker, "drafting_job_record", uid=0, job_id=task, state=state, fields={"reason": reason})
+    return task
 
 
-def test_an_admitted_job_stop_opens_a_hand_over_row(seat, proofs) -> None:
+def test_an_admitted_task_stop_opens_a_hand_over_row(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = _job_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
+    task = _task_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["reason"], row["refusal_code"]) == (
-        smd_owed.KIND_JOB_STOPPED,
+        smd_owed.KIND_TASK_STOPPED,
         "workspace",
         "job_stopped",
         "revise_no_such_number",
     )
-    assert json.loads(_rows(db)[0]["envelope_json"]) == {"job_id": job}
+    assert json.loads(_rows(db)[0]["envelope_json"]) == {"job_id": task}
 
 
-def test_a_job_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(seat, proofs) -> None:
+def test_a_task_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(seat, proofs) -> None:
     broker, db, *_ = seat
-    _job_ends(broker, "held", "revise_no_such_number: a sentence")
+    _task_ends(broker, "held", "revise_no_such_number: a sentence")
     proofs("job_stopped")
-    _job_ends(broker, "failed", "gate_refused: a sentence")
-    _job_ends(broker, "held", "served_prior_draft: a seat reason no kind declares")
+    _task_ends(broker, "failed", "gate_refused: a sentence")
+    _task_ends(broker, "held", "served_prior_draft: a seat reason no kind declares")
     conn = sqlite3.connect(db)
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -278,13 +278,13 @@ def test_a_job_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(se
     assert count == 0
 
 
-def test_a_job_stop_row_leaves_the_open_read_once_the_job_is_delivered(seat, proofs) -> None:
+def test_a_task_stop_row_leaves_the_open_read_once_the_task_is_delivered(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = _job_ends(broker, "failed", "revise_not_pinned: a sentence")
+    task = _task_ends(broker, "failed", "revise_not_pinned: a sentence")
     assert len(smd_owed.open_items(db)["owed"]) == 1
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="delivered", fields={"reason": "done"})
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="delivered", fields={"reason": "done"})
     assert smd_owed.open_items(db)["owed"] == []
 
 
@@ -315,16 +315,19 @@ def test_a_table_from_before_the_hand_over_gains_its_columns(tmp_path) -> None:
     assert (row["taker"], row["reason"], row["deadline_at"]) == ("", "", "")
 
 
-def test_the_lane_proof_validator_knows_the_same_reasons() -> None:
+def test_the_work_kind_proof_validator_knows_the_same_reasons() -> None:
     """The runner's validator keeps its own copy (it does not import the broker): kept in step here."""
     import sys
     from pathlib import Path
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "jobs"))
-    from jobs import lane_proof
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks"))
+    from tasks import work_kind_proof
 
-    assert lane_proof.HANDOVER_REASONS == handover.REASONS
-    assert (lane_proof.HANDOVER_OPTIONS_KEY, lane_proof.HANDOVER_OPTIONS) == (handover.OPTIONS_KEY, handover.OPTIONS)
+    assert work_kind_proof.HANDOVER_REASONS == handover.REASONS
+    assert (work_kind_proof.HANDOVER_OPTIONS_KEY, work_kind_proof.HANDOVER_OPTIONS) == (
+        handover.OPTIONS_KEY,
+        handover.OPTIONS,
+    )
 
 
 #: The census's keep-out list (12-09): none of these may ever hand over, from any source.
@@ -357,13 +360,13 @@ KEPT_OUT = (
 
 
 @pytest.mark.parametrize("code", KEPT_OUT)
-def test_no_safety_code_hands_over_as_a_job_stop(code) -> None:
+def test_no_safety_code_hands_over_as_a_task_stop(code) -> None:
     """None of these is a stop any kind declares ``owner = "workspace"``, so none hands over from any source."""
     assert not any(handover.admitted(kind, code) for kind in handover.STOPPED_KINDS)
     assert all(admitted != code for _src, admitted in handover.ADMITS)
 
 
-def test_a_stopped_job_hands_over_only_on_a_stop_declared_the_workspaces() -> None:
+def test_a_stopped_task_hands_over_only_on_a_stop_declared_the_workspaces() -> None:
     """12-14: who finishes a job's stop is declared where the stop is defined (``owner`` in its kind.toml), read
     by one function on both sides. FALSIFIER: judge by a deny-list again and an undeclared seat reason
     (``held_for_smd``) or a declared safeguard (``walled_text``) hands over."""
@@ -396,14 +399,14 @@ def test_a_stopped_job_hands_over_only_on_a_stop_declared_the_workspaces() -> No
         "walled_text: words from behind the privilege wall",
     ],
 )
-def test_a_seat_job_held_on_an_smd_stop_opens_no_row(seat, proofs, reason) -> None:
+def test_a_seat_task_held_on_an_smd_stop_opens_no_row(seat, proofs, reason) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    _job_ends(broker, "held", reason)
+    _task_ends(broker, "held", reason)
     assert smd_owed.open_items(db)["owed"] == []
 
 
-def test_a_held_job_that_already_filed_stays_smds() -> None:
+def test_a_held_task_that_already_filed_stays_smds() -> None:
     """A stop after a filing needs a correction, not a fresh do: never handed over, unreadable counted as filed."""
     assert handover.filed({"delivery_json": json.dumps({"files": [{"name": "x.docx"}]})})
     assert handover.filed({"delivery_json": "{not json"})
@@ -412,26 +415,26 @@ def test_a_held_job_that_already_filed_stays_smds() -> None:
     assert not handover.filed({})
 
 
-def test_a_held_drafting_job_with_a_filed_document_opens_no_row(seat, proofs) -> None:
+def test_a_held_drafting_task_with_a_filed_document_opens_no_row(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = submit(broker)["job_id"]
+    task = submit(broker)["job_id"]
     filed = {"files": [{"name": "brief.docx", "size": 10, "role": "draft"}], "folder_id": "F1"}
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE drafting_jobs SET delivery_json = ? WHERE id = ?", (json.dumps(filed), job))
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="held", fields={"reason": "rule_unmet: x"})
+        conn.execute("UPDATE drafting_jobs SET delivery_json = ? WHERE id = ?", (json.dumps(filed), task))
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="held", fields={"reason": "rule_unmet: x"})
     assert smd_owed.open_items(db)["owed"] == []
 
 
 def test_a_review_hold_is_never_handed_over_from_any_source(seat, proofs) -> None:
     """The review-before-delivery safeguard (the firm's ``review_first``) stays SMD's in every lane, with
     every other reason switched on. FALSIFIER: admit ``review_held`` for any lane, and this fails."""
-    for source in {src for src, _code in handover.ADMITS} | set(handover.JOB_KINDS.values()):
+    for source in {src for src, _code in handover.ADMITS} | set(handover.TASK_KINDS.values()):
         assert handover.reason_for(source, "review_held") == ""
         assert (source, "review_held") not in handover.ADMITS
     broker, db, *_ = seat
     proofs(*sorted(handover.REASONS - {handover.REQUEST}))  # a request handed at intake has no seat job to hold
-    _job_ends(broker, "held", "review_held: held for a person to read before it is filed")
+    _task_ends(broker, "held", "review_held: held for a person to read before it is filed")
     assert smd_owed.open_items(db)["owed"] == []
 
 
@@ -455,13 +458,13 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
         resolve_agent_uid=lambda: AGENT_UID,
     )
     proofs("job_stopped")
-    job = m_call(v, "medchron_job_submit", envelope=envelope(request_ref="<chron1@mail.firm.example>"))["job_id"]
+    task = m_call(v, "medchron_job_submit", envelope=envelope(request_ref="<chron1@mail.firm.example>"))["job_id"]
     m_call(
         v,
         "medchron_job_record",
         peer_pid=1,
         peer_uid=ROOT,
-        job_id=job,
+        job_id=task,
         state="held",
         fields={"reason": "records_unreadable: x"},
     )
@@ -491,8 +494,10 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
         DemandLedger(db, tmp_path / "q"), customer_yaml=str(tmp_path / "customer.yaml"), audit_append=writer.append
     )
     proofs("job_stopped")
-    job = d_submit(broker)["job_id"]
-    d_call(broker, "demand_job_record", uid=0, job_id=job, state="failed", fields={"reason": "placeholder_in_paper: x"})
+    task = d_submit(broker)["job_id"]
+    d_call(
+        broker, "demand_job_record", uid=0, job_id=task, state="failed", fields={"reason": "placeholder_in_paper: x"}
+    )
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (
         handover.KIND_DEMAND_STOPPED,
@@ -539,12 +544,12 @@ def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_
         "internal_mark_in_file: upload: a Word file carries a mark of ours; nothing was filed",
     ],
 )
-def test_a_seat_job_held_at_a_filing_stage_stays_smds_with_no_delivery_recorded(seat, proofs, reason) -> None:
+def test_a_seat_task_held_at_a_filing_stage_stays_smds_with_no_delivery_recorded(seat, proofs, reason) -> None:
     """Fail closed (review of #4642, finding B): a filing whose outcome is unknown counts as filed, whether or not
     the job's delivery record names a file. FALSIFIER: judge it by ``delivery_json`` alone and each opens a row."""
     broker, db, *_ = seat
     proofs("job_stopped")
-    _job_ends(broker, "held", reason)
+    _task_ends(broker, "held", reason)
     assert smd_owed.open_items(db)["owed"] == []
 
 

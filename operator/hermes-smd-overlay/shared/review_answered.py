@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from shared import matter_file_review, request_index, review_job
+from shared import matter_file_review, request_index, review_task
 from shared.reply_hold_reasons import MATTER_FILES_REVIEW_ANSWERED as ANSWERED_REASON
 
 logger = logging.getLogger(__name__)
@@ -131,7 +131,7 @@ def answered(
     (:data:`ANSWERED_IN_THREAD`), or ``""``.
     Never raises: anything that cannot be read answers ``""``."""
     try:
-        return _answered(row, path or review_job.audit_db(), requests_path)
+        return _answered(row, path or review_task.audit_db(), requests_path)
     except Exception:  # noqa: BLE001 - could not look is never answered; the expiry pages
         logger.warning(
             "review_answered: could not read whether the request was answered", exc_info=True

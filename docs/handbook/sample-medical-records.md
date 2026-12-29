@@ -40,7 +40,7 @@ the spec; they are never committed.
 
 ## The generator and the sample chronology were removed (2026-12-12)
 
-Until 2026-12-12 a generator (`python -m jobs.medchron.sample`) built each record set from its
+Until 2026-12-12 a generator (`python -m tasks.medchron.sample`) built each record set from its
 spec and ran the seat's old chronology pipeline over it to make a sample chronology. Both went
 with that pipeline: every chronology is now made in the firm's workspace, in the firm's own
 short form (`docs/runbooks/operator/chronology-short-form.md`), and the old pipeline's sample

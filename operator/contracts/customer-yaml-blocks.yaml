@@ -444,10 +444,10 @@ top_level:
       (tests/customer-yaml-matter-records.test.ts).
   limits:
     status: implemented
-    owner: core # read by the broker (workspace_broker/job_measures.py lifted), which stamps each job's queue file
+    owner: core # read by the broker (workspace_broker/task_measures.py lifted), which stamps each job's queue file
     materializer: >-
       no translate step by design: the broker reads the block off the seat's
-      customer.yaml (workspace_broker/job_measures.py lifted) when it queues a
+      customer.yaml (workspace_broker/task_measures.py lifted) when it queues a
       job and when the chronology reads its allowance, and writes
       `limits: proceed` into the queue file of every job it queues while
       `mode` is `proceed`; the runner daemon and the workspace runner act on
@@ -461,7 +461,7 @@ top_level:
       and it lifts no wall clock, attempt count, usage limit, disk floor,
       correctness check or the seat's daily cost stop. What every job used and
       the limits it ran under are on its row
-      (`python3 -m workspace_broker.job_measures --month YYYY-MM`).
+      (`python3 -m workspace_broker.task_measures --month YYYY-MM`).
   telegram:
     status: implemented
     materializer: translate _materialize_telegram_platform (config.yaml platforms)

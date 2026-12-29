@@ -33,8 +33,8 @@ seat changes until a roster is published there) or ``unusable`` (a roster is
 installed and cannot be read or does not validate: every reader stops, never
 treating "could not read" as "nobody").
 
-TWIN. ``operator/runners/jobs/jobs/attorneys/roster.py`` is this file byte for
-byte (``runners/jobs/tests/test_attorney_roster.py``): the firm-inputs publish
+TWIN. ``operator/runners/tasks/tasks/attorneys/roster.py`` is this file byte for
+byte (``runners/tasks/tests/test_attorney_roster.py``): the firm-inputs publish
 validates a roster with the runner alone on its path, where this toolkit is not
 installed. STANDARD LIBRARY ONLY, no relative import.
 """

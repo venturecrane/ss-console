@@ -2,7 +2,7 @@
 
 ``checked_reply_lines`` admits only the lines code can write (who is covered; who is left out, with one of
 ``REASONS``' fixed words): the seat's recorder reads a delivery record's ``coverage`` through it
-(runners/jobs/jobs/drafting/deliver_by_smd.py). ``on_page``, the one quote check, is records_contract.order_facts'.
+(runners/tasks/tasks/drafting/deliver_by_smd.py). ``on_page``, the one quote check, is records_contract.order_facts'.
 Stdlib only.
 """
 

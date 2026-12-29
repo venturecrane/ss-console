@@ -1,6 +1,6 @@
 """The hourly triage lists a job whose usage shows spend while its row shows $0.
 
-The seat's jobs daemon finds such a job (``runners/jobs/jobs/spend.py``) and
+The seat's jobs daemon finds such a job (``runners/tasks/tasks/spend.py``) and
 raises one ``spend_unrecorded`` proof alert; the broker writes it to the seat's
 audit ledger as a DELIVERY_PROOF_FAILED row, which work-health reads. Here the
 row is written by the REAL broker (``delivery_proof.append_alert`` into a real

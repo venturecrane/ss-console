@@ -107,7 +107,7 @@ vars:
     requirement: optional
     agent_env: held
     custody: infra
-    note: names who is writing to a firm's Smokeball when the writer is not the Operator (smokeball_connector/write_record.py). Never in the gateway's environment; set per process by operator/bin/seat-probe.sh (seat-probe:<login>@<host>), by operator/bin/webhook_reconcile.py (webhook-reconciler:<trigger>), and by the root jobs daemon while it finishes a run's entry itself (jobs-daemon:finish, runners/jobs/jobs/workspace_write.py). A non-Operator write with it unset is refused, and no row, no write
+    note: names who is writing to a firm's Smokeball when the writer is not the Operator (smokeball_connector/write_record.py). Never in the gateway's environment; set per process by operator/bin/seat-probe.sh (seat-probe:<login>@<host>), by operator/bin/webhook_reconcile.py (webhook-reconciler:<trigger>), and by the root jobs daemon while it finishes a run's entry itself (jobs-daemon:finish, runners/tasks/tasks/workspace_write.py). A non-Operator write with it unset is refused, and no row, no write
   SMD_GATEWAY_PID:
     stage: agent
     requirement: optional

@@ -1,6 +1,6 @@
 """The fact list's row merge (``facts.rows``), at $0.
 
-Ported unchanged from the old route's ``runners/jobs/tests/test_visit_facts_merge.py``.
+Ported unchanged from the old route's ``runners/tasks/tests/test_visit_facts_merge.py``.
 
 Every name, word and number here is invented.
 """

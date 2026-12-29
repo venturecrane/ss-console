@@ -36,7 +36,7 @@
  *     `ACCEPTED_ACTION_TYPES` vocabulary mirrored from the writer.
  */
 
-import { bothActions } from '../../operator/job-lanes.generated'
+import { bothActions } from '../../operator/work-kinds.generated'
 import { type Page, paginate } from './pagination'
 
 /**

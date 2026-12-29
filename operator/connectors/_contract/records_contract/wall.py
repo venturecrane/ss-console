@@ -3,9 +3,9 @@
 Mail between the client and the firm, and mail between the firm's own people, is attorney-client
 communication or firm work product. It is identified by ADDRESSES (the firm's authored domains, the
 client's address on the matter, a consumer mailbox's domain), never by a model reading it. The demand lane
-walls a saved ``.msg`` by its parties (``jobs/demand/pull.py``) and a printed email by its header lines
+walls a saved ``.msg`` by its parties (``tasks/demand/pull.py``) and a printed email by its header lines
 (``printed_email_wall``), after extraction and again after transcription; the law pack's demand kind walls a
-transcribed page the same way (``packs/law_ca/chronology``). Moved here from ``jobs/demand/pull.py`` (2026-12-09)
+transcribed page the same way (``packs/law_ca/chronology``). Moved here from ``tasks/demand/pull.py`` (2026-12-09)
 so the pack, which may import only this contract and the standard library, applies the same rule; pull.py
 imports it back unchanged.
 """

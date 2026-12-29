@@ -14,7 +14,7 @@ install letter reads it here to say whether the rule is in effect.
 THE FILE EXISTS TWICE, byte for byte, because the seat runs the overlay and the
 jobs runner in different venvs and neither imports the other:
 ``operator/hermes-smd-overlay/shared/wording_rules_store.py`` and
-``operator/runners/jobs/jobs/wording_rules_store.py``.
+``operator/runners/tasks/tasks/wording_rules_store.py``.
 ``tests/test_wording_rules_store_parity.py`` (both sides) fails if they differ.
 
 THREE ANSWERS, the layout store's: ``NONE`` is a seat with no wording rules,

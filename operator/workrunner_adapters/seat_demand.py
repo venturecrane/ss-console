@@ -3,7 +3,7 @@
 - ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<job>.json``, written by the
   broker's ``demand_job_submit``; once taken, the copy its job dir keeps);
 - ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.demand.workspace_job <verb> <job> ...
-  --by workrunner`` (runners/jobs/jobs/workspace_take.py, bound for the demand lane);
+  --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the demand lane);
 - ``demand_inputs``: ``python -m jobs.demand.workspace_job inputs <job> --by workrunner``, root, read only: the
   matter record as the lane reads it, the firm's demand settings and the files they pin, the attorney roster,
   and the job's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);

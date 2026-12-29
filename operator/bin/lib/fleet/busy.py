@@ -31,7 +31,7 @@ BUSY means any of:
   * a client workspace's seat call is in flight (2026-12-14: a scheduled slot failed three times in one day,
     at 09:20, 10:21 and 12:04 MST, and a revision job was mid-read at the 12:04 restart). The workspace is
     another app this run holds no token for (ADR 0054), so its calls show themselves on the seat: each runs
-    under the release guard's shell, whose argument names the most the call can run (jobs/seat_bound.py).
+    under the release guard's shell, whose argument names the most the call can run (tasks/seat_bound.py).
     The marker says ``"workspace": true`` only while nothing else holds the release (BusyGate
     ``_hold_workspace``), and only then does the guard refuse a new call, so a release waiting on the seat's
     own work never holds the workspace back, and the idle verdict always comes from a probe taken after the
@@ -137,7 +137,7 @@ class Verdict:
     workspace: list[str] = field(default_factory=list)
 
 
-def _lane_reasons(lane: dict[str, Any], stale_after: float) -> list[str]:
+def _work_kind_reasons(lane: dict[str, Any], stale_after: float) -> list[str]:
     name = lane.get("file", "?")
     out = []
     if lane.get("running"):
@@ -285,8 +285,8 @@ def decide(
     """Busy for a forward release. ``target``: the release's lane fingerprints, which
     decide whether a job paused for a release may count as idle (drain.paused_reasons)."""
     reasons = _child_reasons(facts)
-    for lane in facts.get("lanes") or []:
-        reasons.extend(_lane_reasons(lane, stale_after))
+    for work_kind in facts.get("lanes") or []:
+        reasons.extend(_work_kind_reasons(work_kind, stale_after))
     for cron in facts.get("crons") or []:
         reasons.extend(_cron_reasons(cron, ahead, behind))
     reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts) + _mail_reasons(facts)
@@ -331,17 +331,17 @@ def quiesce_source(
     until: float = 0.0,
     reason: str = "",
     prefix: str | None = None,
-    drain_lanes: dict[str, str] | None = None,
+    drain_work_kinds: dict[str, str] | None = None,
     workspace: bool = False,
     restarted: bool = False,
 ) -> str:
     """The seat-side marker writer with its ARGS. ``drain_lanes`` non-empty adds the marker's
     ``drain`` key, ``{"<lane>": "<target fingerprint>"}`` (drain.py); ``workspace`` its
-    ``"workspace": true``, which holds the client workspace's new seat calls back (jobs/seat_bound.py) and, until
+    ``"workspace": true``, which holds the client workspace's new seat calls back (tasks/seat_bound.py) and, until
     ``restarted`` is said too, new mail (the overlay's shared/release_hold.py)."""
     args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
-    if drain_lanes:
-        args["drain"] = dict(drain_lanes)
+    if drain_work_kinds:
+        args["drain"] = dict(drain_work_kinds)
     if workspace:
         args["workspace"] = True
     if restarted:
@@ -360,15 +360,15 @@ class BusyGate:
         holder: str,
         sleep: Callable[[float], None] = signals.pause,
         clock: Callable[[], float] = time.time,
-        drain_lanes: frozenset[str] | None = None,
+        drain_work_kinds: frozenset[str] | None = None,
     ) -> None:
         self.fly = fly
         self.holder = MARKER_PREFIX + holder
         self.sleep = sleep
         self.clock = clock
         self.probe_source = (HERE / "remote_busy_probe.py").read_text(encoding="utf-8")
-        # The lanes a release may pause (operator/fleet/drain-lanes.yaml), read when first needed.
-        self._drain_lanes = drain_lanes
+        # The lanes a release may pause (operator/fleet/drain-work-kinds.yaml), read when first needed.
+        self._drain_work_kinds = drain_work_kinds
         # Per seat, until clear(): the release's lane fingerprints, and the drain the marker carries.
         self._target: dict[str, dict[str, str]] = {}
         self._drain: dict[str, dict[str, str]] = {}
@@ -399,10 +399,10 @@ class BusyGate:
         if not asked or seat not in self._drain_at:
             return
         took = self.clock() - self._drain_at[seat]
-        jobs = [j for j in drain.paused_jobs(verdict.facts)[0] if j["lane"] in asked]
-        if not jobs:
+        tasks = [j for j in drain.paused_tasks(verdict.facts)[0] if j["lane"] in asked]
+        if not tasks:
             return  # the job ended on its own after the ask: nothing paused, nothing to say
-        named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in jobs)
+        named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in tasks)
         self._pause_note[seat] = f"paused for this release: {named}, idle {took:.0f}s after the pause was asked"
         log(f"{seat}: {self._pause_note[seat]}")
 
@@ -432,7 +432,7 @@ class BusyGate:
             self.holder,
             self.clock() + ttl,
             reason,
-            drain_lanes=self._drain.get(seat),
+            drain_work_kinds=self._drain.get(seat),
             workspace=seat in self._ws,
             restarted=seat in self._up,
         )
@@ -525,10 +525,10 @@ class BusyGate:
         pausable jobs (drain.drain_for); any other reason withdraws it, so a job
         is never paused for a release that will wait anyway.
         """
-        if self._drain_lanes is None:
-            self._drain_lanes = drain.load_lanes()
+        if self._drain_work_kinds is None:
+            self._drain_work_kinds = drain.load_work_kinds()
         target = self._target.get(seat)
-        want = drain.drain_for(verdict.facts, self._drain_lanes, target, lambda f: decide(f, target=target))
+        want = drain.drain_for(verdict.facts, self._drain_work_kinds, target, lambda f: decide(f, target=target))
         if want == self._drain.get(seat, {}):
             return
         if want:
@@ -625,10 +625,10 @@ class BusyGate:
         # What the gate can know: it asked, and the probe never showed the job paused.
         # A seat declines (its lane code changes, its jobs bundle cannot pause yet)
         # exactly as it would look with no safe point reached.
-        paused = {j["lane"] for j in drain.paused_jobs(verdict.facts)[0]}
-        for lane in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:
+        paused = {j["lane"] for j in drain.paused_tasks(verdict.facts)[0]}
+        for work_kind in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:
             verdict.reasons.append(
-                f"{lane}: the seat did not pause it in {max_wait:.0f}s (no safe point reached, its code "
+                f"{work_kind}: the seat did not pause it in {max_wait:.0f}s (no safe point reached, its code "
                 "changes in this release, or the seat cannot pause yet); waited as before"
             )
         return verdict

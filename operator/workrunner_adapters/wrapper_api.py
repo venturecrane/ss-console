@@ -3,7 +3,7 @@
 The driver never holds the client's key (bin/ops-workrunner-run unsets it; 2026-12-11): the walled wrapper
 (ops-machine/bin/workrunner-agent) reads it as root. Its ``--api <op> [<batch id>]`` mode makes one Messages API
 request with that key, the body on stdin, and prints the API's answer; ``--api-ready`` exits 0 only on a client
-workspace whose wrapper has that mode. This module is the client object the doorway (runners/jobs/jobs/llm.py
+workspace whose wrapper has that mode. This module is the client object the doorway (runners/tasks/tasks/llm.py
 ``Doorway``) is given: ``messages.create`` and ``messages.batches`` with the SDK's own shapes, so the doorway's
 request shaping, caching, retries, ledger and batch lifecycle run unchanged.
 

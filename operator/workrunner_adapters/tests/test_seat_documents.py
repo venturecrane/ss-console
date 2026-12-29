@@ -289,7 +289,7 @@ def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> 
     """Review of #4446 (2026-12-08): "Add pages 1 to 2 of 101 Scene Photos to Exhibit 1" files only a new
     version of the exhibit. The record named no draft, so the job was never delivered and the firm never
     answered. A revision's record may name only new versions of delivered files; the recorder (deliver_by_smd
-    ``parse_record``) accepts it for a revision alone (runners/jobs/tests/test_drafting_deliver_exhibit_revision.py)."""
+    ``parse_record``) accepts it for a revision alone (runners/tasks/tests/test_drafting_deliver_exhibit_revision.py)."""
     seat = FakeSeat()
     seen: list[dict[str, Any]] = []
 

@@ -7,7 +7,7 @@ Used by the check before a hand-finished demand is filed (workrunner_adapters/re
   is never allowed, wherever else it appears.
 - ``total_not_codes``: the letter does not state code's total of the admitted bills.
 - ``walled_text``: a run of :data:`RUN_WORDS` words from a document behind the privilege wall that no document
-  the wall kept also has (the old lane's drafting gate, jobs/demand/gate.py, on held-out text: a document's
+  the wall kept also has (the old lane's drafting gate, tasks/demand/gate.py, on held-out text: a document's
   name in it is not content and is taken out first).
 """
 
@@ -42,7 +42,7 @@ def _runs(words: list[str]) -> set[tuple[str, ...]]:
 
 def strip_names(text: str, names: list[str]) -> str:
     """A held-out email's text minus every document NAME in the file before the leakage check reads it: names
-    are not content (the rule of jobs/demand/gate.py ``strip_names``, a forward's prefixes dropped)."""
+    are not content (the rule of tasks/demand/gate.py ``strip_names``, a forward's prefixes dropped)."""
     for name in sorted({_STEM.sub("", n) for n in names if n}, key=len, reverse=True):
         toks = re.findall(r"[A-Za-z0-9]+", name)
         while toks and toks[0].lower() in ("fw", "fwd", "re"):

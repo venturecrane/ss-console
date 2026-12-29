@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from bin.lib import job_lanes, lane_fingerprints, seat_config
+from bin.lib import work_kinds, work_kind_fingerprints, seat_config
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci-publish-bundle.sh"
 
@@ -121,7 +121,7 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
     # What the fingerprint step reads, linked from the real tree (read only).
     real = SCRIPT.parents[1]
     (repo / "operator" / "bin" / "lib").mkdir()
-    shutil.copy(real / "operator/bin/lib/lane_fingerprints.py", repo / "operator/bin/lib")
+    shutil.copy(real / "operator/bin/lib/work_kind_fingerprints.py", repo / "operator/bin/lib")
     (repo / "operator" / "templates" / "jobs-runtime.sh").symlink_to(real / "operator/templates/jobs-runtime.sh")
     for part in ("runners", "connectors", "requirements", "contracts", "adapter"):
         (repo / "operator" / part).symlink_to(real / "operator" / part)
@@ -148,7 +148,7 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
         "EVENTS": str(events),
         "BASH_ENV": str(shim),
         "PYTHON": sys.executable,
-        "RUNNER": str(real / "operator" / "runners" / "jobs"),
+        "RUNNER": str(real / "operator" / "runners" / "tasks"),
         **env,
     }
     proc = subprocess.run(  # noqa: S603 - fixed argv, the script under test
@@ -191,7 +191,7 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
 
 def _runner(tmp_path: Path, answer: str) -> str:
     """A built runner whose SETTINGS_NAMES is ``answer``."""
-    package = tmp_path / "runner" / "jobs"
+    package = tmp_path / "runner" / "tasks"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")
     (package / "seat_config.py").write_text(f"SETTINGS_NAMES = {answer}\n")
@@ -239,7 +239,7 @@ def _tarball_member(prefix: Path, member: str) -> bytes:
         return handle.read()
 
 
-def test_the_manifest_and_the_bundle_carry_the_same_lane_fingerprints(tmp_path: Path) -> None:
+def test_the_manifest_and_the_bundle_carry_the_same_work_kind_fingerprints(tmp_path: Path) -> None:
     """FALSIFIER: a seat reads the file, the release controller the manifest; if
     they differ, the controller pauses a job the seat then refuses to resume."""
     proc, prefix, _events = _publish(tmp_path)
@@ -248,8 +248,8 @@ def test_the_manifest_and_the_bundle_carry_the_same_lane_fingerprints(tmp_path: 
     manifest = json.loads(manifest_path.read_bytes())
     in_bundle = json.loads(_tarball_member(prefix, "jobs/lane-fingerprints.json"))
     assert manifest["lane_fingerprints"] == in_bundle
-    assert set(in_bundle) == set(job_lanes.LANE_CHILD_PID)
-    assert in_bundle == lane_fingerprints.compute(SCRIPT.parents[1])[0]
+    assert set(in_bundle) == set(work_kinds.LANE_CHILD_PID)
+    assert in_bundle == work_kind_fingerprints.compute(SCRIPT.parents[1])[0]
 
 
 def test_a_bundle_whose_fingerprint_file_differs_publishes_nothing(tmp_path: Path) -> None:

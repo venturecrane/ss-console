@@ -1,8 +1,8 @@
 """One reader's lists.json, as code takes it: its matter's finished list of events and what the reader set aside,
-in the shape the seat's record takes (runners/jobs/jobs/negotiation/enter_record.py). Pure: no ctx, no I/O.
+in the shape the seat's record takes (runners/tasks/tasks/negotiation/enter_record.py). Pure: no ctx, no I/O.
 
 Nothing here judges an entry: every value goes on as the reader gave it, a document's number turned into its
-file id, and the seat holds each entry to the papers (jobs/negotiation/votes.py). A place that names no document
+file id, and the seat holds each entry to the papers (tasks/negotiation/votes.py). A place that names no document
 of the entry's own matter names nothing, which the seat counts against the entry. An answer without its
 matter, or that is not the lists the brief asks for, is no answer: one reader's silence must never pass for
 "nothing here".

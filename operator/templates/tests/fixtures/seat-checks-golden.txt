@@ -195,7 +195,7 @@ check |demand-page-store-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-jobs/li
 check |drafting-page-store-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-jobs/litigation/textcache)" = jobs:jobs:700 ]|
 check |litigation-page-store-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-jobs/litigation/textcache)" = jobs:jobs:700 ]|
 check |negotiation-page-store-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-jobs/litigation/textcache)" = jobs:jobs:700 ]|
-check_file |lane-memory-caps-leave-gateway-reserve| |/opt/jobs/.venv/bin/python| |lane-memory-caps-probe.py|
+check_file |lane-memory-caps-leave-gateway-reserve| |/opt/jobs/.venv/bin/python| |work-kind-memory-caps-probe.py|
 check_file |jobs-firm-inputs-current| |/opt/hermes/.venv/bin/python3| |firm-inputs-current-probe.py|
 check_file |attorney-roster-agrees| |/opt/jobs/.venv/bin/python| |attorney-roster-agrees-probe.py|
 check |negotiation-lane-ticking| |t=/run/smd-jobs/negotiation-tick; [ -f $t ] && [ $(( $(date -u +%s) - $(stat -c %Y $t) )) -lt 90 ]|

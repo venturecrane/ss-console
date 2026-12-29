@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from workspace_broker import handover, handover_return, handover_settle, handover_tasks, job_intake, smd_owed
+from workspace_broker import handover, handover_return, handover_settle, handover_tasks, task_intake, smd_owed
 from workspace_broker.delivered_wording import REPORT_CALLED
 from workspace_broker.handover_return import Refused
 from workspace_broker.litigation_report import ACTS, REPORTS
@@ -41,7 +41,7 @@ WORKBOOK = "Matters covered: 12."
 def on(handing, monkeypatch):
     """The seat of the litigation tests with the option on; ``options`` is what its file lists."""
     options = [handover.TASKS]
-    monkeypatch.setattr(handover.lane_takers, "authored_list", lambda key: options)
+    monkeypatch.setattr(handover.work_kind_takers, "authored_list", lambda key: options)
     broker, db, *_ = handing
     return broker, db, options
 
@@ -50,7 +50,7 @@ def _want(broker, lane: str, matter: str = HARLAN, n: int = 1, by_number: bool =
     """A submit of email ``n`` whose lane's own checks passed."""
     named = {"matter_id": NUMBER[matter]} if by_number else {"matter": {"id": matter, "number": NUMBER[matter]}}
     sent = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "Please.", **named}
-    return job_intake.hand(broker, f"{lane}_job_submit", {"envelope": sent})
+    return task_intake.hand(broker, f"{lane}_job_submit", {"envelope": sent})
 
 
 def _row(db: str) -> dict:
@@ -101,11 +101,11 @@ def test_three_asks_in_any_order_are_one_row_and_one_reply_each_on_its_matter(on
     for name in (*order, *order):  # each submitted twice, as a turn that tries again does
         assert ASK[name](broker)["handed_to_workspace"] is True
     first = _row(db)
-    lanes = [LANE[o] for o in order if o != "list"]
-    assert [t["lane"] for t in first["tasks"] if t["lane"] != "litigation"] == lanes and len(first["tasks"]) == 3
-    assert first["tasks"][0]["lane"] == lanes[0]
-    assert first["envelope"]["lane"] == lanes[0]  # what the agents make, and its matter, whichever came first
-    assert first["matter_number"] == {"records": NUMBER[ORTEGA], "drafting": NUMBER[HARLAN]}[lanes[0]]
+    work_kinds = [LANE[o] for o in order if o != "list"]
+    assert [t["lane"] for t in first["tasks"] if t["lane"] != "litigation"] == work_kinds and len(first["tasks"]) == 3
+    assert first["tasks"][0]["lane"] == work_kinds[0]
+    assert first["envelope"]["lane"] == work_kinds[0]  # what the agents make, and its matter, whichever came first
+    assert first["matter_number"] == {"records": NUMBER[ORTEGA], "drafting": NUMBER[HARLAN]}[work_kinds[0]]
     handover_settle.set_matter(db, first["id"], ORTEGA, NUMBER[ORTEGA])  # the papers' ask gave a number alone
     by = {t["lane"]: t for t in _row(db)["tasks"]}
     matters = {k: t["matter_id"] for k, t in by.items()}
@@ -218,7 +218,7 @@ def test_a_paper_never_stands_for_a_list(on, mailed, beside) -> None:
 def _again(broker, lane: str, *matters: dict) -> None:
     for named in matters:
         sent = {"request_ref": _ref(1), "requested_by": lv.ADMIN, "request_text": "Please.", **named}
-        assert job_intake.hand(broker, f"{lane}_job_submit", {"envelope": sent})["handed_to_workspace"] is True
+        assert task_intake.hand(broker, f"{lane}_job_submit", {"envelope": sent})["handed_to_workspace"] is True
 
 
 ID, NUM = {"matter": {"id": HARLAN}}, {"matter_id": NUMBER[HARLAN]}
@@ -310,22 +310,22 @@ def test_a_one_task_rows_file_needs_no_name(on) -> None:
 @pytest.mark.parametrize("order", [("medchron", "drafting"), ("drafting", "medchron")])
 def test_a_chronologys_pages_are_charged_to_its_own_matter_whatever_was_asked_first(on, order) -> None:
     broker, db, _o = on
-    for lane in order:
-        _want(broker, lane, ORTEGA if lane == "medchron" else HARLAN)
+    for work_kind in order:
+        _want(broker, work_kind, ORTEGA if work_kind == "medchron" else HARLAN)
     row = _row(db)
     files = [_file(t["id"], n) for n, t in enumerate(row["tasks"], 1)]
     with pytest.raises(Refused):
         _deliver(db, row, files)  # no record of its pages
     _deliver(db, row, files, CHRON)
-    (job,) = _rows(db, "medchron_jobs")
-    assert (job["matter_id"], job["matter_number"]) == (ORTEGA, NUMBER[ORTEGA])
+    (task,) = _rows(db, "medchron_jobs")
+    assert (task["matter_id"], task["matter_number"]) == (ORTEGA, NUMBER[ORTEGA])
     assert MedchronLedger(db).debits(ALL_TIME)["pages"] == 5
 
 
 def test_a_chronology_not_made_charges_nothing_and_two_matters_are_not_one_record(on) -> None:
     broker, db, _o = on
-    for lane, matter in (("medchron", HARLAN), ("drafting", HARLAN), ("medchron", ORTEGA)):
-        _want(broker, lane, matter)
+    for work_kind, matter in (("medchron", HARLAN), ("drafting", HARLAN), ("medchron", ORTEGA)):
+        _want(broker, work_kind, matter)
     row = _row(db)
     one, memo, two = (t["id"] for t in row["tasks"])
     with pytest.raises(Refused, match="chronology_one_only"):
@@ -455,8 +455,8 @@ def test_an_ask_joins_an_email_handed_over_whole_and_no_finished_work_is_called_
 def test_work_for_its_asker_alone_never_joins_another_emails_row(on) -> None:
     broker, db, _o = on
     _want(broker, "drafting", n=2)
-    got = job_intake.Asked(ref=_ref(1), sender="", words="", matter_id="", matter_number="", document_class="")
-    assert job_intake._add(db, _held(db)[0]["id"], got, {"request_text": "The same memo, and more."})
+    got = task_intake.Asked(ref=_ref(1), sender="", words="", matter_id="", matter_number="", document_class="")
+    assert task_intake._add(db, _held(db)[0]["id"], got, {"request_text": "The same memo, and more."})
     _smds(ASK["list"](broker))
     _smds(ASK["papers"](broker))
     assert _want(broker, "demand")["handed_to_workspace"] is True
@@ -470,9 +470,9 @@ def test_no_other_email_is_added_to_a_row_holding_work_for_its_asker_alone(on, b
     if beside:
         ASK["papers"](broker)
     matter = {"id": HARLAN, "number": NUMBER[HARLAN]}
-    got = job_intake.asked({"request_ref": _ref(2), "matter": matter})
+    got = task_intake.asked({"request_ref": _ref(2), "matter": matter})
     kept = {"lane": "drafting", "matter": matter}
-    assert job_intake.attach(db, "drafting", got, kept, lambda _ref: frozenset({"thread"})) is not beside
+    assert task_intake.attach(db, "drafting", got, kept, lambda _ref: frozenset({"thread"})) is not beside
 
 
 def test_a_joined_tasks_matter_is_its_own_number_and_never_moves_the_rows(on) -> None:
@@ -518,9 +518,9 @@ def test_a_joined_ask_finds_the_earlier_documents_of_its_own_class(on, klass, fo
     _again(broker, "drafting", {**BOTH, "document_class": "memo"})
     row = _row(db)
     _deliver(db, row, [_file(row["tasks"][0]["id"], 1), _file(row["tasks"][1]["id"], 2)])
-    for lane, named in (("demand", OTHER), ("drafting", {**BOTH, "document_class": klass})):
+    for work_kind, named in (("demand", OTHER), ("drafting", {**BOTH, "document_class": klass})):
         sent = {"request_ref": _ref(2), "requested_by": lv.ADMIN, "request_text": "Again.", **named}
-        job_intake.hand(broker, f"{lane}_job_submit", {"envelope": sent})
+        task_intake.hand(broker, f"{work_kind}_job_submit", {"envelope": sent})
     later = next(r["id"] for r in _held(db) if r["closed_at"] is None)
     assert [f["file_id"] for f in handover_return.read_row(db, later)["delivered"]] == found
 
@@ -549,7 +549,7 @@ def test_a_list_first_then_a_draft_is_the_row_a_draft_first_then_a_list_is(on) -
     def memo(n: int) -> None:
         sent = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "A memo and the list, please.",
                 "matter": {"id": HARLAN, "number": NUMBER[HARLAN]}, "document_class": "memo"}  # fmt: skip
-        job_intake.hand(broker, "drafting_job_submit", {"envelope": sent}, {"revise_of": "J-1"})
+        task_intake.hand(broker, "drafting_job_submit", {"envelope": sent}, {"revise_of": "J-1"})
 
     _ask(broker, 1)
     _claimed(db, _held(db)[0]["id"])  # the workspace has begun on the list
@@ -573,7 +573,7 @@ def test_a_draft_that_names_no_matter_leaves_the_lists_matter_to_the_lists(on) -
     broker, db, _o = on
     ASK["list"](broker)
     sent = {"request_ref": _ref(1), "requested_by": lv.ADMIN, "request_text": "And a memo."}
-    job_intake.hand(broker, "drafting_job_submit", {"envelope": sent})
+    task_intake.hand(broker, "drafting_job_submit", {"envelope": sent})
     row = _row(db)
     assert (row["matter_id"], row["matter_number"]) == ("", "")
     handover_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])

@@ -69,7 +69,9 @@ def test_a_sweep_on_another_checkouts_code_is_marked_loudly_and_never_passes(
 
 
 def test_this_checkouts_code_passes_and_a_place_git_cannot_say_or_a_failed_probe_never_does(tmp_path: Path) -> None:
-    mine = _fake_python(tmp_path / "a", {"jobs": str(REPO / "operator" / "runners" / "jobs" / "jobs" / "__init__.py")})
+    mine = _fake_python(
+        tmp_path / "a", {"jobs": str(REPO / "operator" / "runners" / "tasks" / "tasks" / "__init__.py")}
+    )
     assert readiness_sweep.code_from(mine)["code_from"] == "this_checkout"
     loose = tmp_path / "not-a-checkout" / "jobs"
     loose.mkdir(parents=True)

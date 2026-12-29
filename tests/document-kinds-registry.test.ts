@@ -175,7 +175,7 @@ describe('the registry itself', () => {
 
   it('names each kind its reader, from the wording rules readers or a letter addressee', () => {
     const readers = members(
-      'operator/runners/jobs/jobs/wording_rules_store.py',
+      'operator/runners/tasks/tasks/wording_rules_store.py',
       /^READERS: tuple\[str, \.\.\.\] = \(([\s\S]*?)\)/m,
       DQ
     )
@@ -222,7 +222,7 @@ describe('the registry itself', () => {
     expect(got).toEqual(want)
     const tuple = /^READERS: tuple\[str, \.\.\.\] = \(([\s\S]*?)\)/m
     expect(members(READERS_PY, tuple, DQ)).toEqual(
-      members('operator/runners/jobs/jobs/wording_rules_store.py', tuple, DQ)
+      members('operator/runners/tasks/tasks/wording_rules_store.py', tuple, DQ)
     )
   })
 })
@@ -311,7 +311,7 @@ describe('every copy of the kind list agrees with the registry', () => {
     // Unseen variation: a job-made kind with no chat turn (pleadings_chart,
     // osc_response), and the demand letter's per-variant slots.
     for (const path of [
-      'operator/runners/jobs/jobs/library_setup/stock.py',
+      'operator/runners/tasks/tasks/library_setup/stock.py',
       'operator/hermes-smd-overlay/establish_intake/library_accept.py',
     ])
       expect(disagreement(exampleKinds(path), EXAMPLE_SLOTS, 'equal'), path).toBeNull()
@@ -319,7 +319,7 @@ describe('every copy of the kind list agrees with the registry', () => {
 
   it("the demand lane makes the demand letter only, and its variants are the registry's", () => {
     expect(byProducer('demand_job')).toEqual(['demand_letter'])
-    const variants = members('operator/runners/jobs/jobs/demand/firm.py', PY_VARIANTS, DQ)
+    const variants = members('operator/runners/tasks/tasks/demand/firm.py', PY_VARIANTS, DQ)
     const declared = registry.kinds.find((k) => k.key === 'demand_letter')?.variants ?? []
     expect(disagreement(variants, declared, 'ordered')).toBeNull()
     for (const k of registry.kinds.filter((x) => x.key !== 'demand_letter'))

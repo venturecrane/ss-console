@@ -1,0 +1,130 @@
+# Lane firm-input schema changes a person has declared need no re-staging.
+#
+# Since 2026-11-05 most changes need no entry: the preflight asks the
+# release's own validator about each seat's staged marker
+# (operator/bin/lib/fleet/work_kind_validate.py) and passes a lane whose inputs
+# still validate. An entry is for what that cannot judge: a change to what a
+# pinned file means, or a seat whose marker cannot be read.
+#
+# `fleet build` records a digest of each lane's schema module in the image's
+# lane-inputs.json; a seat's preflight refuses a release whose digest for an
+# authored lane differs from the seat's current image, because the staged
+# inputs were validated against another schema (operator/bin/lib/fleet/preflight.py).
+# An entry here is the person's call that, for the change landing at `since`,
+# the inputs already staged on the seats still fit: a release built at or after
+# `since` passes a seat whose image is from before it, with a note naming this
+# entry. The tick reads this file from its checkout of main (ADR 0096 amendment,
+# 2026-11-04). A schema that accepts different inputs gets no entry; its seats
+# are re-staged (operator/bin/reprovision.sh <slug>). A release the refusal
+# already halted clears on the tick after the entry reaches main: a `failed`
+# row that was only this refusal deployed nothing, so the tick re-asks it
+# (ADR 0096, amended 2026-11-05).
+#
+# since: the full commit the schema modules changed at
+# date: quoted, so YAML keeps it a string
+# lanes: "*" or a list of lane keys (medchron, demand, drafting, litigation)
+- since: a137f20f46cbcf0b557dff879de73e7004a69beb
+  lanes: '*'
+  date: '2026-11-04'
+  by: session records-lane-fixes-2 (scottdurgan)
+  why: >-
+    ADR 0103 R1 renamed the runner package medchron to jobs. Every lane's
+    firm.py changed only its ENV_DIR constant (MEDCHRON_* to JOBS_*), its
+    docstrings and its import lines; the chronology lane's config.py body is
+    byte-equal. What each schema accepts is unchanged, so the inputs staged
+    under the old image fit; nothing to re-stage.
+- since: 31d111a9700ff2edd6d42bc5b2d5bc7a7908a6b1
+  lanes: [drafting]
+  date: '2026-11-04'
+  by: session records-lane-fixes-2 (scottdurgan), for the drafting session's #3739
+  why: >-
+    #3739 adds two optional sections, evidence: and verify:, to the drafting
+    firm schema. No other lane's schema module changed. Every drafting input
+    staged before it still validates, and no seat's staged input uses the new
+    sections yet; nothing to re-stage.
+- since: 43510f3ec7a99ffc7f92cef671bf7b3cf53e5697
+  lanes: [drafting]
+  date: '2026-11-04'
+  by: session drafting-firm-style (scottdurgan), for #3757
+  why: >-
+    #3757 adds optional keys only to the drafting firm schema: format.layout
+    heading and chart options, and format.limits. No other lane's schema module
+    changed. Every drafting input staged before it still validates, and no
+    seat's staged input uses the new keys yet (A&P's are held in
+    engagements#323 until the seat runs this image); nothing to re-stage.
+- since: de6e2cb947d563f794c4f7529d9fbe6668dd98d9
+  lanes: [drafting]
+  date: '2026-11-04'
+  by: session drafting-firm-style (scottdurgan), for #3759
+  why: >-
+    #3759 adds optional keys only to the drafting firm schema: the citations
+    and opening_demand sections, format.pleading_classes, and format.layout
+    first-page and signature options. No other lane's schema module changed.
+    Every drafting input staged before it still validates, and no seat's
+    staged input uses the new keys yet (A&P's are held in engagements#323
+    until the seat runs this image); nothing to re-stage.
+- since: 07f4a56b7d8a5213ad4921ac4e6e1e6fa6e0d857
+  lanes: [drafting]
+  date: '2026-11-04'
+  by: session drafting-firm-style (scottdurgan), for #3763
+  why: >-
+    #3763 adds optional format.layout keys only to the drafting firm schema
+    (front_court_gap_lines, signature_single_spaced, signature_gap_lines) and
+    widens caption_rule_below to accept "left". No other lane's schema module
+    changed. Every drafting input staged before it still validates; A&P's new
+    values are held in engagements#323 until the seat runs this image; nothing
+    to re-stage.
+- since: 1991f54cd0e5b1c9c56b12eb6fbe048bef2b519b
+  lanes: '*'
+  date: '2026-11-05'
+  by: session records-lane-fixes-2 (scottdurgan), for #3774
+  why: >-
+    #3774 (firm inputs adopt live) changed every lane's firm.py, and the
+    chronology lane's config.py, in one place: resolve_dir returns the inputs
+    path through realpath (tasks/firm_inputs.py), so a running job keeps one
+    version while the applier swaps the symlink. No validator, key or type
+    changed; what each schema accepts is byte-for-byte the same, so the inputs
+    staged on every seat still fit; nothing to re-stage. (Second non-semantic
+    firm.py edit to move the digest; the digest should hash the schema, not
+    the module.)
+- since: 0581333441cf6196256afaad13f2c931830b08b3
+  lanes: [drafting]
+  date: '2026-11-05'
+  by: session evidence-first-drafting-lane (scottdurgan), for #3780
+  why: >-
+    #3780 adds one optional key to the drafting firm schema,
+    format.firm_bases.<class> {path, source}, naming the firm's own Word file a
+    first draft is made in. Unset means the existing render path, so every
+    drafting input staged before it still validates; no seat sets it yet;
+    nothing to re-stage.
+- since: 350581cab85a5a431dac089f47a4be62659b70a6
+  lanes: [drafting]
+  date: '2026-11-05'
+  by: session firmbase-hunt-memo (ops-ashton-price-32377), for #3791
+  why: >-
+    #3791 lets format.firm_bases name a memo as well as a mediation brief, and
+    changes only comments otherwise in the schema module. It accepts every input
+    the old schema did, so every drafting input staged before it still
+    validates; no seat sets a memo base yet; nothing to re-stage.
+- since: 0d05766959c223b2ea41930919b7e6c91819b2e4
+  lanes: [medchron]
+  date: '2026-12-05'
+  by: session chronology-visit-deduplication (scottdurgan), for #4386
+  why: >-
+    #4386 adds optional keys only to the chronology firm schema
+    (chronology.visit_writer, visit_extract_pages, visit_gap_pass,
+    visit_words_per_row, visit_words_per_page, visit_words_cap,
+    visit_words_floor), each with a default when absent. No existing key or
+    type changed, so every chronology input staged before it still validates;
+    no seat sets a new key; nothing to re-stage.
+- since: 3f77f35f5e97316b8cef432bf846360b4eb439d6
+  lanes: [medchron]
+  date: '2026-12-05'
+  by: session chronology-visit-deduplication (scottdurgan), for #4394
+  why: >-
+    #4394 adds optional keys only to the chronology firm schema
+    (levers.visit_repair_on, levers.resume_new_paid_max), each with a default
+    when absent, and checks visit_repair_on's classes as visit_check_hold's
+    already were. No existing key or type changed, so every chronology input
+    staged before it still validates; no seat sets a new key; nothing to
+    re-stage.

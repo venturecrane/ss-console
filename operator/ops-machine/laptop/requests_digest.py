@@ -263,7 +263,10 @@ def print_jobs(audit, start, end):
         return
     tables = [
         r[0]
-        for r in audit.execute("select name from sqlite_master where type='table' and name like '%_jobs' order by 1")
+        # A view too: a release that renames these tables leaves one under each old name.
+        for r in audit.execute(
+            "select name from sqlite_master where type in ('table', 'view') and name like '%_jobs' order by 1"
+        )
     ]
     lines, attention = [], 0
     unread = [t for t in tables if t not in JOB_QUERIES]

@@ -46,7 +46,7 @@ EVENTS = frozenset(
         "redo_doc",
         "hand_delivery",
         # The work runner's delivery from the firm's workspace (2026-12-07,
-        # ``jobs/medchron/deliver_by_smd.py --by workrunner``): the Operator's
+        # ``tasks/medchron/deliver_by_smd.py --by workrunner``): the Operator's
         # own, ``by: code``, so it grades unaided like a seat run's ``end``.
         "workrunner_delivery",
         "infra_requeue",
@@ -64,7 +64,7 @@ UNKNOWN = "unknown"
 
 _CODE = re.compile(r"\A[a-z][a-z0-9_.-]{0,47}\Z")
 _STAGE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
-_JOB = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
+_TASK = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
 #: ``img:<commit>`` from the image, optionally ``+jobs:<bundle version>``.
 _RELEASE = re.compile(r"\Aimg:[0-9a-f]{7,40}(\+jobs:[0-9a-f-]{1,40})?\Z|\Ajobs:[0-9a-f-]{1,40}\Z")
 _COUNT_KEY = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
@@ -111,7 +111,7 @@ def check(raw: Any) -> dict[str, Any] | None:
     if release is not None:
         out["release"] = release if isinstance(release, str) and _RELEASE.match(release) else UNKNOWN
     replaces = raw.get("replaces")
-    if isinstance(replaces, str) and _JOB.match(replaces):
+    if isinstance(replaces, str) and _TASK.match(replaces):
         out["replaces"] = replaces
     for key in ("pages", "checks"):
         counts = _counts(raw.get(key))

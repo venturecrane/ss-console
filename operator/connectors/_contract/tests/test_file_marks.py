@@ -362,7 +362,7 @@ def _layout(tmp_path):
     return file_marks.read_layout(dest)
 
 
-def test_every_name_the_job_laid_out_is_caught_whatever_its_characters(tmp_path):
+def test_every_name_the_task_laid_out_is_caught_whatever_its_characters(tmp_path):
     layout = _layout(tmp_path)
     for name in NAMES:
         laid = file_marks.laid_name(JOB_ID, name)
@@ -371,14 +371,14 @@ def test_every_name_the_job_laid_out_is_caught_whatever_its_characters(tmp_path)
             assert found == [laid], text
 
 
-def test_a_bare_file_id_of_the_job_is_caught_and_a_firm_guid_passes(tmp_path):
+def test_a_bare_file_id_of_the_task_is_caught_and_a_firm_guid_passes(tmp_path):
     layout = _layout(tmp_path)
     assert [m.found for m in file_marks.marks_in(_docx(text=f"File {JOB_ID} is the bill."), layout)] == [JOB_ID]
     for text in (f"Claim {OTHER_ID} opened", f"Claim {OTHER_ID} Records (2).pdf", f"Upper {JOB_ID.upper()} only"):
         assert file_marks.marks_in(_docx(text=text), layout) == [], text
 
 
-def test_without_the_jobs_layout_record_no_file_id_or_name_is_read(tmp_path):
+def test_without_the_tasks_layout_record_no_file_id_or_name_is_read(tmp_path):
     laid = file_marks.laid_name(JOB_ID, "Records (2).pdf")
     assert file_marks.marks_in(_docx(text=f"Exhibit 3: {laid}")) == []
 

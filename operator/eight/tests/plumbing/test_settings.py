@@ -35,7 +35,7 @@ NEEDS = {
     "limit_not_for": {"limit_for"},
 }
 FILLED = {"python", "repo", "seat_app", "home_root", "row", "words"}
-LANES = set(yaml.safe_load((cost.OPERATOR / "contracts" / "job-lanes.yaml").read_text(encoding="utf-8"))["lanes"])
+LANES = set(yaml.safe_load((cost.OPERATOR / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["lanes"])
 ROW_FIELDS = set(fake_seat.FakeSeat().rows[fake_seat.ROW]) - {"closed", "taker", "staged_at"}  # what the seat shows
 
 

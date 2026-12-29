@@ -15,11 +15,11 @@ import { readSeatScript } from './_support/seat-layout'
  */
 const entry = readFileSync(resolve('operator/templates/entrypoint-litigation.sh'), 'utf8')
 const checks = readSeatScript('operator/templates/seat-checks.sh')
-const lane = readFileSync(resolve('operator/runners/jobs/jobs/litigation_lane.py'), 'utf8')
-const cache = readFileSync(resolve('operator/runners/jobs/jobs/textcache.py'), 'utf8')
+const lane = readFileSync(resolve('operator/runners/tasks/tasks/litigation_work_kind.py'), 'utf8')
+const cache = readFileSync(resolve('operator/runners/tasks/tasks/textcache.py'), 'utf8')
 /**
  * What the REAL job host launched for an ordinary litigation job: the host
- * matrix golden (operator/runners/jobs/tests/test_host_matrix_goldens.py)
+ * matrix golden (operator/runners/tasks/tests/test_host_matrix_goldens.py)
  * records each child's argv and env exactly as the lane built them, and CI's
  * goldens job holds that file to the code's behaviour. So this reads what the
  * child got, not where in the source the line that sets it happens to live.
@@ -29,7 +29,7 @@ interface MatrixStep {
 }
 const matrix: MatrixStep[] = JSON.parse(
   readFileSync(
-    resolve('operator/runners/jobs/tests/goldens/host_matrix/litigation__delivered.json'),
+    resolve('operator/runners/tasks/tests/goldens/host_matrix/litigation__delivered.json'),
     'utf8'
   )
 )

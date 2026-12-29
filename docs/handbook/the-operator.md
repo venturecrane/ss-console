@@ -36,7 +36,7 @@ sources:
   - label: Client wording for the three routine levels
     href: src/lib/portal/operator/tier-language.ts
   - label: Lane-proof runbook (new kinds of job)
-    href: docs/runbooks/operator/lane-proof.md
+    href: docs/runbooks/operator/work-kind-proof.md
   - label: Operator context for engineers
     href: operator/CLAUDE.md
   - label: The product library, what runs today and what SMD sets up
@@ -83,7 +83,7 @@ The client-facing words come from `src/lib/portal/operator/tier-language.ts`; th
 
 **Requests by email.** People the client has authorized can email their Operator and ask for things. It answers if the request is within what it is allowed to do. For every such request, the seat sends SMD a **request card**: what was asked and how it was answered, or an alarm if nothing answered within 30 minutes ([Glossary](/admin/playbook/glossary), [The Administrator's Week](/admin/playbook/administrators-week)).
 
-**Deliverables.** Larger pieces of work produce a deliverable, for example a medical chronology, a demand letter, or a drafted document of a given class. On a seat switched for it, such a request is handed to the client's ops workspace when it arrives and done there ([Client Ops Workspaces](/admin/playbook/ops-machine)); it never waits on a proof. A kind of work the seat queues and has never done does not run on a real request until SMD has proved it on a dry run with that client's data; meanwhile it waits, and team@ gets "NEW KIND OF ASK". A kind whose seat run was removed has no dry run on the seat, and its queued tasks wait for the workspace (`docs/runbooks/operator/lane-proof.md`). You accept the proof; the Operator cannot approve new kinds of work for itself ([Who Does What](/admin/playbook/who-does-what)).
+**Deliverables.** Larger pieces of work produce a deliverable, for example a medical chronology, a demand letter, or a drafted document of a given class. On a seat switched for it, such a request is handed to the client's ops workspace when it arrives and done there ([Client Ops Workspaces](/admin/playbook/ops-machine)); it never waits on a proof. A kind of work the seat queues and has never done does not run on a real request until SMD has proved it on a dry run with that client's data; meanwhile it waits, and team@ gets "NEW KIND OF ASK". A kind whose seat run was removed has no dry run on the seat, and its queued tasks wait for the workspace (`docs/runbooks/operator/work-kind-proof.md`). You accept the proof; the Operator cannot approve new kinds of work for itself ([Who Does What](/admin/playbook/who-does-what)).
 
 **What the client sees.** The client manages their Operator in the Operator console inside their portal: what it is set up to do, the record of what it did, who has access, and the controls the client is allowed to operate ([The Operator Console](/admin/playbook/operator-console)). The work itself is reviewed where it lives, in the client's email or system, not in the portal (ADR 0052).
 

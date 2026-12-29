@@ -1,6 +1,6 @@
 """A visit's pages as the fact readers read them: one packet, or its parts in order. $0.
 
-A copy of the old route's packet builder (``jobs.medchron.visits.packets``), its order and thresholds
+A copy of the old route's packet builder (``tasks.medchron.visits.packets``), its order and thresholds
 unchanged; ``facts.reading.chunks`` cuts each packet into runs of at most 12 pages.
 
 A packet holds every kept print of one visit, each section under its own ``=== FILE: <name> (fileId <id>)

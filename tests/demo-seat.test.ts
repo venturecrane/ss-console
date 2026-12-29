@@ -31,7 +31,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { canonicalSettings, validate, type CustomerYaml } from '../src/lib/operator/customer-yaml'
-import { LANE_SKILL } from '../src/lib/operator/job-lanes.generated'
+import { LANE_SKILL } from '../src/lib/operator/work-kinds.generated'
 
 const CUSTOMERS = resolve('operator/customers')
 const DEMO_DIR = resolve('operator/customers/pilot-smokeball')
@@ -65,7 +65,7 @@ function raw(path: string): Record<string, unknown> {
   return canonicalSettings(parseYaml(readFileSync(path, 'utf8'))) as Record<string, unknown>
 }
 
-/** The skills that author a job lane (operator/contracts/job-lanes.yaml), each of which can queue a paid job. */
+/** The skills that author a job lane (operator/contracts/work-kinds.yaml), each of which can queue a paid job. */
 function laneSkills(): string[] {
   return Object.values(LANE_SKILL)
 }

@@ -275,7 +275,7 @@ def dealt_with(
             return (
                 message_id in sent
                 or message_id in request_answers.broker_answered(conn, since)
-                or bool(request_cards._job_rows(conn, refs, since))
+                or bool(request_cards._task_rows(conn, refs, since))
             )
         finally:
             conn.close()

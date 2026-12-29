@@ -1,4 +1,4 @@
-"""A job request the broker passed straight to the firm's workspace at intake (workspace_broker/job_intake.py):
+"""A job request the broker passed straight to the firm's workspace at intake (workspace_broker/task_intake.py):
 every lane's submit tool says nothing about it to the firm (``say: "none"``), and no lane wording that a job was
 queued reaches the reply. Every value is invented."""
 
@@ -58,7 +58,7 @@ def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
 
 
 @pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records", "litigation"])
-def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
+def test_every_request_work_kind_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
     """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
     relays a reason to the asker (records, until 2026-12-25)."""
     out = _answered(lane, HANDED, monkeypatch)

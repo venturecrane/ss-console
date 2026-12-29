@@ -10,7 +10,7 @@
  * the same rows that analysis read, the same way, from the same ledger.
  *
  * SOURCES, all read-only, numbers and keys only (ADR 0052 s5):
- *   - lanes: operator/contracts/job-lanes.yaml (`scheduled`, `request_card`,
+ *   - lanes: operator/contracts/work-kinds.yaml (`scheduled`, `request_card`,
  *     `skill`)
  *   - seats: operator/customers/<slug>/seat.yaml `purpose:` through the seat
  *     inventory; a seat's enabled lanes from the `- name: <skill>` lines of its
@@ -564,7 +564,7 @@ export async function main(
   let reports: SeatReport[]
   try {
     const lanes = parseLanes(
-      readFileSync(join(deps.root, 'operator/contracts/job-lanes.yaml'), 'utf8')
+      readFileSync(join(deps.root, 'operator/contracts/work-kinds.yaml'), 'utf8')
     )
     const seats = loadSeats(
       deps.root,

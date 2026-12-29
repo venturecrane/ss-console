@@ -63,7 +63,7 @@ while True:
     time.sleep(0.1)
 `
 
-// A daemon that, like jobs.daemon, starts a job child (in its own session
+// A daemon that, like tasks.daemon, starts a job child (in its own session
 // unless OLD_SHAPE), drains for a while on SIGTERM, then exits 130.
 const DAEMON_PY = `
 import json, os, signal, subprocess, sys, time

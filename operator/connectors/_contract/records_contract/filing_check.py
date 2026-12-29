@@ -18,7 +18,7 @@ finding: a caller whose pack supplies no such part files nothing that needs it.
 A part that raises is ``check_failed:<part>``, blocking too. Never a pass by default.
 
 THE SCRUB COMES FIRST, as filing does it. Filing makes a Word file ready before anything reads it
-(``jobs/filing.py`` ``ready_bytes``: every mark of ours code can fix is scrubbed), and files those bytes. A
+(``tasks/filing.py`` ``ready_bytes``: every mark of ours code can fix is scrubbed), and files those bytes. A
 pack's ``ready`` is that same function: :func:`ready` runs it, and every part reads the ready bytes. A part
 read before the scrub refuses a document the scrub would clean, which is what the workspace's $0 proof found
 on the firm's own finished documents (2026-12-10). The caller files :func:`ready`'s bytes, never the raw ones.

@@ -55,7 +55,7 @@ NEW_SUB = "new"
 UNCODED = "uncoded"
 #: The ``codes`` key whose codes any lane may end with (the shared daemon,
 #: limits, proof watch and verdict plumbing every lane runs on).
-ANY_LANE = "any"
+ANY_WORK_KIND = "any"
 
 TOKEN = {
     "lane": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
@@ -134,7 +134,7 @@ class Registry:
         return (
             code in self.sub_codes
             or code in self.codes.get(lane, frozenset())
-            or code in self.codes.get(ANY_LANE, frozenset())
+            or code in self.codes.get(ANY_WORK_KIND, frozenset())
         )
 
     def split(self, code: str, sub: str) -> bool:
@@ -216,8 +216,8 @@ def release_parts(release: str) -> tuple[Optional[str], Optional[str]]:
     """(image commit, jobs bundle commit prefix), each None when absent."""
     rel = release or ""
     img = _IMG.match(rel)
-    jobs = _JOBS.search(rel)
-    return (img.group(1) if img else None, jobs.group(1) if jobs else None)
+    tasks = _JOBS.search(rel)
+    return (img.group(1) if img else None, tasks.group(1) if tasks else None)
 
 
 def _bundle_globs(path: Path = BUNDLE_PATHS) -> list[str]:

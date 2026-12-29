@@ -177,7 +177,7 @@ describe('helpers', () => {
     expect(isTestPath('operator/skills/x/tests/test_a.py')).toBe(true)
     expect(isTestPath('operator/skills/x/pre_run.py')).toBe(false)
     expect(areaOf('operator/skills/x/pre_run.py')).toBe('operator/skills/x')
-    expect(areaOf('operator/runners/jobs/jobs/daemon.py')).toBe('operator/runners')
+    expect(areaOf('operator/runners/tasks/tasks/daemon.py')).toBe('operator/runners')
   })
 
   it('parses vulture output and ignores other lines', () => {

@@ -28,7 +28,7 @@ enforced_by:
   - operator/bin/lib/publish-firm-inputs.sh
   - tests/publish-firm-inputs.test.ts
   - operator/connectors/_sdk/tests/test_attorney_roster.py
-  - operator/runners/jobs/tests/test_attorney_roster.py
+  - operator/runners/tasks/tests/test_attorney_roster.py
   - operator/templates/seat-spec.pub
   - operator/hermes-smd-overlay/config_applier/spec_verifier.py
   - operator/hermes-smd-overlay/shared/spec_check.py

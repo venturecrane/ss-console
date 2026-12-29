@@ -39,7 +39,7 @@ TEMPLATES = (
 )
 
 
-def _lane_says() -> list[str]:
+def _work_kind_says() -> list[str]:
     drafting = load_plugin("hermes-smd-lanes").drafting
     says = _fixed_sentences()
     for klass in drafting.DOCUMENT_CLASSES:
@@ -65,7 +65,7 @@ def test_the_scan_catches_each_sentence_the_firm_was_sent(sentence: str) -> None
 def test_no_code_composed_reply_asks_the_firm_to_resend_split_or_confirm() -> None:
     """FALSIFIER: restore "Please send the request again with at most 6 Word
     documents attached." and this fails."""
-    says = _lane_says()
+    says = _work_kind_says()
     assert len(says) > 30
     assert [s for s in says if ASKS.search(s)] == []
 

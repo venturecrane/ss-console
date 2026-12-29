@@ -778,7 +778,7 @@ def test_a_halt_on_the_newest_release_stops_everything(tmp_path) -> None:
     assert _done_releases(w, "pilot-smokeball") == []
 
 
-def test_cli_tick_refuses_force_and_lane_acceptance() -> None:
+def test_cli_tick_refuses_force_and_work_kind_acceptance() -> None:
     w = World()
     ctx = cli.Ctx(cli.REPO, None, w.store, w.r2, w.fly, log=lambda m: None)  # type: ignore[arg-type]
     rid = w.rel["release_id"]

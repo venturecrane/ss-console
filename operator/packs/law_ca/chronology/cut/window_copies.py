@@ -1,6 +1,6 @@
 """Residual pages that copy an earlier residual page, set aside with it as cover. $0.
 
-A copy of the old route's ``jobs.medchron.visits.window_copies``, its rules unchanged.
+A copy of the old route's ``tasks.medchron.visits.window_copies``, its rules unchanged.
 
 A residual page (billing pages aside) whose 8-word shingles are at least ``carry.COPY_SHARE`` of the way in
 an EARLIER residual page, in file order then page order, is a copy of it: its lines leave the residual and

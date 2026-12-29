@@ -1,7 +1,7 @@
 """The litigation lists, deadlines reports and discovery breakdowns the firm's workspace makes (2026-12-25).
 
-The request is its hand-over row's (``smd_owed``, opened by ``job_intake``), which keeps each envelope the seat's checks
-accepted, under an id of its own (``job_intake.SUBMITTED``). What each costs, the billing cycle's allowance and the
+The request is its hand-over row's (``smd_owed``, opened by ``task_intake``), which keeps each envelope the seat's checks
+accepted, under an id of its own (``task_intake.SUBMITTED``). What each costs, the billing cycle's allowance and the
 delivered count stay the litigation ledger's: the workspace's first record of a list's build opens one
 ``litigation_jobs`` row under that id (``LitigationLedger._early``), and every such row ends in the same transaction as
 the hand-over row, ``delivered`` when a document of that list was saved and ``failed`` any other way. Nothing else moves its state
@@ -15,7 +15,7 @@ import sqlite3
 from collections.abc import Collection
 from typing import Any
 
-from . import delivered_wording, job_measures
+from . import delivered_wording, task_measures
 
 #: The marker a build that did not finish leaves (workrunner_adapters/litigation_sitting.py): it holds no place in the
 #: cycle's allowance.
@@ -30,7 +30,7 @@ def ref(block_id: str) -> str:
 
 def asked(conn: sqlite3.Connection, block_id: str) -> tuple[str, dict[str, Any]] | None:
     """(when it was asked, the envelope the checks accepted) of a list on an open row of the workspace's, else None."""
-    from . import handover, job_intake
+    from . import handover, task_intake
 
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='smd_owed'").fetchone():
         return None
@@ -40,9 +40,9 @@ def asked(conn: sqlite3.Connection, block_id: str) -> tuple[str, dict[str, Any]]
         (handover.TAKER_WORKSPACE, block_id),
     )
     for row in rows:
-        for block in job_intake.blocks(json.loads(row["envelope_json"])):
+        for block in task_intake.blocks(json.loads(row["envelope_json"])):
             if block["id"] == block_id:
-                return row["created_at"], {k: v for k, v in block["envelope"].items() if k not in job_measures.STAMP}
+                return row["created_at"], {k: v for k, v in block["envelope"].items() if k not in task_measures.STAMP}
     return None
 
 
@@ -60,12 +60,12 @@ def note(cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> tuple[str, dic
 
 def _built(conn: sqlite3.Connection, owed_id: str) -> list[sqlite3.Row]:
     """The ledger's row of each of the request's lists a build was begun for, in the order asked."""
-    from . import job_intake
+    from . import task_intake
 
     if "handed" not in {r[1] for r in conn.execute("PRAGMA table_info(litigation_jobs)")}:
         return []  # this seat runs no litigation lane
     kept = conn.execute("SELECT envelope_json FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-    ids = [b["id"] for b in job_intake.blocks(job_intake._json(kept["envelope_json"]))] if kept else []
+    ids = [b["id"] for b in task_intake.blocks(task_intake._json(kept["envelope_json"]))] if kept else []
     rows = (conn.execute("SELECT * FROM litigation_jobs WHERE id = ? AND handed = 1", (i,)).fetchone() for i in ids)
     return [r for r in rows if r is not None]
 

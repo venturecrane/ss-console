@@ -51,7 +51,7 @@ seat's ``logic_in_code.library_setup`` switch; off, no run is ever spooled.
 
 SMD's stocking of an example (not behind that switch, only the examples switch)
 reaches the same dispatch from the firm's ops
-workspace: the root seat command ``jobs.library_stock_seat`` hands the pair to
+workspace: the root seat command ``tasks.library_stock_seat`` hands the pair to
 the root-only broker verb ``library_stock_submit``
 (``workspace_broker/library_stock_verbs.py``), which spools contract ``example``
 only. It may name ``source_matter_id``; no ledger entry carries it yet (an
@@ -172,9 +172,9 @@ def _registry_twin(kind: str) -> str:
 
 
 #: The set types an example of each discovery kind may name: the sets the
-#: drafting job writes (``jobs/drafting/set_items.WORDS``) and, for a response,
-#: the sets it answers (``jobs/drafting/set_types.SET_TYPES``). Pinned to both by
-#: ``runners/jobs/tests/test_drafting_library_examples.py``.
+#: drafting job writes (``tasks/drafting/set_items.WORDS``) and, for a response,
+#: the sets it answers (``tasks/drafting/set_types.SET_TYPES``). Pinned to both by
+#: ``runners/tasks/tests/test_drafting_library_examples.py``.
 EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
     "discovery_set": (
         "special_interrogatories",
@@ -189,7 +189,7 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
     ),
 }
 #: The kinds an example may be accepted for: every slot of the registry
-#: (``contracts/document-kinds.yaml``; ``jobs/library_setup/stock.EXAMPLE_KINDS``,
+#: (``contracts/document-kinds.yaml``; ``tasks/library_setup/stock.EXAMPLE_KINDS``,
 #: both pinned to it by ``tests/document-kinds-registry.test.ts``), a kind with
 #: variants one slot per variant. Every kind since 2026-12-22: the firm's ops
 #: workspace's lead lays out any kind's slot, its finished papers included, so an
@@ -197,7 +197,7 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
 EXAMPLE_KINDS = (
     "discovery_set",
     "discovery_response",
-    # a demand's example is its variant's own (``jobs/demand/library_pick.pick_example``)
+    # a demand's example is its variant's own (``tasks/demand/library_pick.pick_example``)
     "demand_letter.pre_suit",
     "demand_letter.litigation",
     "mediation_brief",

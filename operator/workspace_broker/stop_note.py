@@ -3,7 +3,7 @@
 THE CALL. While a lane is still being refined and watched, a job of a kind in
 ``SILENT_KINDS`` that held, failed or waited on its lane's proof run sends the
 requester NOTHING: no note, no held reply, no word from the model. SMD is paged
-instead (the runner's ``jobs/job_notes.tell``, one ``job_stopped`` alert per
+instead (the runner's ``tasks/task_notes.tell``, one ``job_stopped`` alert per
 ``attempt:state``, naming the state, the class below and the job's reason).
 
 This reverses the same day's #3816, which sent the attorney a fixed "we are
@@ -13,7 +13,7 @@ firm should not. Only a delivered job's reply reaches the requester.
 WHERE IT BITES. ``reply_binding._verify_job`` refuses the bind for every such
 state (failed: ``job_failed``, waiting: ``not_ended``, held: ``job_held``), so
 neither the gateway's DELIVER turn nor the broker's own ``job_note_send`` can
-send one; the seat's ``job_reply`` treats those codes as SMD's already, not as
+send one; the seat's ``task_reply`` treats those codes as SMD's already, not as
 an undelivered reply. Kept out of ``reply_binding.py``, which sits at its
 module size ceiling.
 
@@ -22,13 +22,13 @@ administrator says yes to its list, so the held job that carries the list, or
 that could not settle a name, does write to its requester (``litigation_asks``).
 
 ONE LIST. ``SILENT_KINDS`` is the lanes marked ``silent_stops`` in
-operator/contracts/job-lanes.yaml, generated into this tree's ``job_lanes`` and
+operator/contracts/work-kinds.yaml, generated into this tree's ``work_kinds`` and
 the runner's: the runner arms no reply watch on a held job the broker refuses
-here (``jobs/proof/watch.arm_reply_watch``), so it never pages
+here (``tasks/proof/watch.arm_reply_watch``), so it never pages
 ``reply_unproven`` for a reply nobody may send.
 
-HOW A KIND LEAVES. Drop ``silent_stops`` from its lane in job-lanes.yaml and
-regenerate (operator/bin/gen-job-lanes.py); its held reply binds as
+HOW A KIND LEAVES. Drop ``silent_stops`` from its lane in work-kinds.yaml and
+regenerate (operator/bin/gen-work-kinds.py); its held reply binds as
 it did before 2026-11-06 (drafting: ``delivered_matter.drafting``'s held words;
 litigation: its hold class's fixed wording); failed
 and waiting jobs were never replied on before #3816 either way.
@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .job_lanes import SILENT_STOP_JOB_KINDS
+from .work_kinds import SILENT_STOP_JOB_KINDS
 
 #: The job kinds whose stopped states the requester is told nothing about.
 #: Litigation joined the same day (the Captain's same words), its held
@@ -51,8 +51,8 @@ SILENT_KINDS = frozenset(SILENT_STOP_JOB_KINDS)
 #: ``request_incomplete`` left 2026-11-23: what code cannot settle in a request is
 #: SMD's to finish, never a question for the firm (``drafting/endings.py``).
 DRAFTING_FIRM_HOLDS = frozenset({"no_readable_documents", "record_unreadable", "gate_refused"})
-#: The reason a job waiting on its lane's proof run carries (``lane_proof.HOLD_PREFIX``).
-LANE_UNPROVEN = "lane_unproven"
+#: The reason a job waiting on its lane's proof run carries (``work_kind_proof.HOLD_PREFIX``).
+WORK_KIND_UNPROVEN = "lane_unproven"
 #: A failed drafting job whose draft exists and the review held with nothing
 #: filed (the lane records ``failed``, since its ``held`` is final).
 DRAFTING_CHECKING = ("review_held", "refused: review_held")
@@ -63,7 +63,7 @@ def _drafting(row: dict[str, Any]) -> str | None:
     reason = str(row.get("reason") or "").strip()
     if state == "failed":
         return "review_held" if reason.startswith(DRAFTING_CHECKING) else "failed"
-    if state == "submitted" and reason.startswith(LANE_UNPROVEN):
+    if state == "submitted" and reason.startswith(WORK_KIND_UNPROVEN):
         return "waiting"
     if state == "held":
         if row.get("revise_of"):
@@ -85,7 +85,7 @@ def _litigation(row: dict[str, Any]) -> str | None:
     reason = str(row.get("reason") or "").strip()
     if state == "failed":
         return "failed"
-    if state == "submitted" and reason.startswith(LANE_UNPROVEN):
+    if state == "submitted" and reason.startswith(WORK_KIND_UNPROVEN):
         return "waiting"
     if state == "held":
         cls = hold_class.classify("litigation", reason)[0]
@@ -134,7 +134,7 @@ def refusal(kind: str, noun: str, ident: str, row: dict[str, Any], replyable: fr
 __all__ = [
     "DRAFTING_CHECKING",
     "DRAFTING_FIRM_HOLDS",
-    "LANE_UNPROVEN",
+    "WORK_KIND_UNPROVEN",
     "LITIGATION_FIRM_HOLDS",
     "SILENT_KINDS",
     "held_silent",

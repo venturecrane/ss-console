@@ -117,10 +117,10 @@ class Lane:
             return [
                 python,
                 "-c",
-                "import sys\nfrom jobs.medchron.config import load\nload(sys.argv[1])",
+                "import sys\nfrom tasks.medchron.config import load\nload(sys.argv[1])",
                 str(path),
             ]
-        return [python, "-m", f"jobs.{self.name}.firm", str(path)]
+        return [python, "-m", f"tasks.{self.name}.firm", str(path)]
 
 
 #: Every lane whose inputs the vault holds, with its broker copy. negotiation
@@ -133,7 +133,7 @@ LANES: tuple[Lane, ...] = (
     Lane("medchron", "medchron-firm.yaml", single_file=True),
     # The firm's attorney roster (design 2026-11-06, "who an attorney is"): not a
     # job lane, one file every document path reads (operator_connector_sdk
-    # library/roster.py, validated by ``python -m jobs.attorneys.firm``).
+    # library/roster.py, validated by ``python -m tasks.attorneys.firm``).
     Lane("attorneys", "attorneys.json", public=True),
 )
 LANES_BY_NAME = {lane.name: lane for lane in LANES}

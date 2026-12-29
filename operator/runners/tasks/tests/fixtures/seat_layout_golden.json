@@ -1,0 +1,9 @@
+{
+  "tasks.demand.firm:DEFAULT_DIR": "/var/lib/smd-config/demand",
+  "tasks.drafting.firm:DEFAULT_DIR": "/var/lib/smd-config/drafting",
+  "tasks.drafting.firm_rules:DEFAULT_DIR": "/var/lib/smd-config/specs",
+  "tasks.firm_wording:DEFAULT_DIR": "/var/lib/smd-config/specs",
+  "tasks.litigation.firm:DEFAULT_DIR": "/var/lib/smd-config/litigation",
+  "tasks.medchron.config:DEFAULT_PATH": "/var/lib/smd-config/medchron-firm.yaml",
+  "tasks.rewake:DEFAULT_SOCKET": "/run/smd-workspace-broker/broker.sock"
+}

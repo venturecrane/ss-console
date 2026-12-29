@@ -438,7 +438,7 @@ def test_no_site_is_left_unrun_for_a_missing_module() -> None:
     httpx, lxml, pydantic and mcp are installed beside pytest in the
     operator-substrate job (pinned to requirements/jobs.txt). Before they were,
     six readers were recorded not-executable (their import failed) and a
-    seventh, templates/lane-memory-caps-probe.py, raised ModuleNotFoundError
+    seventh, templates/work-kind-memory-caps-probe.py, raised ModuleNotFoundError
     from a function-level import on its good input, so none of them ran.
     """
     table = json.loads(TABLE.read_text(encoding="utf-8"))

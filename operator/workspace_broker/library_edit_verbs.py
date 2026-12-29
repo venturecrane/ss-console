@@ -1,5 +1,5 @@
 """A firm's own save of its accepted library file, handed to the root writer
-(design 2026-11-06, piece 4; the job side is ``runners/jobs/jobs/library_edit``).
+(design 2026-11-06, piece 4; the job side is ``runners/tasks/tasks/library_edit``).
 
 TWO VERBS, ROOT ONLY (the runner daemon, after a drafting or demand job's child):
 
@@ -39,7 +39,7 @@ from .library_setup_choose import SCOPE, spool
 VERBS = ("library_edit_submit", "library_edit_status")
 LANES = frozenset({"drafting", "demand"})
 FIRM_MADE = "firm_made"
-#: A version code wrote with a firm's layout rules in it (``runners/jobs/jobs/
+#: A version code wrote with a firm's layout rules in it (``runners/tasks/tasks/
 #: drafting/layout_into_library``), behind ``logic_in_code.layout_into_library``.
 LAYOUT_RULE = re.compile(r"^layout_rule:[0-9A-Za-z]{1,40}(?:,[0-9A-Za-z]{1,40}){0,19}$")
 CONTRACTS = frozenset({"styles", "marked"})

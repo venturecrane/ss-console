@@ -2,7 +2,7 @@
 
 A job on the firm's workspace could ask the firm one question written by code from its kind's fixed list, an SMD
 note in the requester's own thread (that job was removed from the workspace on 2026-12-27; the thread read below
-is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``jobs.handover_seat`` command, which the
+is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``tasks.handover_seat`` command, which the
 workspace driver calls over the seat's own ssh (``workrunner_adapters/seat_answers.py``), carry the thread
 back:
 
@@ -110,7 +110,7 @@ def _ref(value: Any) -> str:
 
 #: Each lane's ledger of the requests it took as jobs, by table: the request email is ``request_ref``. An SMD
 #: note's row is not here: its ``request_ref`` is the email it answers, not a request of its own.
-LANE_REQUESTS = {
+WORK_KIND_REQUESTS = {
     "drafting_jobs": "SELECT request_ref FROM drafting_jobs",
     "demand_jobs": "SELECT request_ref FROM demand_jobs",
     "litigation_jobs": "SELECT request_ref FROM litigation_jobs",
@@ -129,7 +129,7 @@ def queued_refs(db_path: str) -> frozenset[str]:
     try:
         held = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         out: set[str] = set()
-        for table, query in LANE_REQUESTS.items():
+        for table, query in WORK_KIND_REQUESTS.items():
             cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (table,))}
             if table in held and "request_ref" in cols:
                 out |= {_ref(r[0]) for r in conn.execute(query)}

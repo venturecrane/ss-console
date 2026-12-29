@@ -1,0 +1,197 @@
+"""An attorney's words added while his drafting job runs (2026-11-05, A&P).
+
+The answer key: he asked for a discovery set, then widened it in the same
+thread two minutes later; the Operator said the direction was noted, and
+nothing carried it to the job. Each test fails if the line it defends goes.
+Synthetic names only."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from drafting_testkit import envelope, make_inputs, make_job
+from tasks import request_additions as ra
+from tasks import smd_stop
+from tasks.drafting_work_kind import DraftingBroker, DraftingLane
+
+JOB = "01DRAFTJ0B000000000000000A"
+WORDS = "All appropriate topics, including those listed."
+
+
+class _Client:
+    def _request(self, req: dict) -> dict:
+        if req["action"] == "drafting_allowance":
+            return {"ok": True, "used": 0, "remaining": 5, "cents_used": 0}
+        if req["action"] == "drafting_job_status":
+            return {"ok": True, "job": {"state": "submitted"}}
+        return {"ok": True}
+
+
+def _lane(tmp_path: Path) -> DraftingLane:
+    q = tmp_path / "run" / "drafting-queue"
+    q.mkdir(parents=True)
+    return DraftingLane(
+        run_dir=tmp_path / "run",
+        broker=DraftingBroker(_Client()),
+        runner_cmd=["python3", "-c", "pass"],
+        customer_slug="example",
+        sticky_db=str(tmp_path / "sticky.db"),
+        cgroup_root=tmp_path / "cg",
+        child_uid=None,
+        clock=lambda: 1_000_000.0,
+        queue_dir=q,
+        inputs_dir=str(make_inputs(tmp_path / "inputs")),
+    )
+
+
+def _claimed(lane: DraftingLane) -> Path:
+    """A job past its claim, with the job file the lane stamps and paid stages done."""
+    jd = lane.job_dir(JOB)
+    jd.mkdir(parents=True)
+    (jd / "envelope.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
+    make_job(jd, cls="discovery_set", job_id=JOB)
+    (jd / "data").mkdir()
+    (jd / "data" / "state.json").write_text(json.dumps({"transcribe": {"status": "done"}}))
+    lane._write_state(JOB, claimed=True, state="submitted")
+    return jd
+
+
+def _mark(lane: DraftingLane, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
+    key = ra.key_of(ref)
+    marker = {"job_id": JOB, "key": key, "by": "admin@firm.example", "at": "2026-11-05T17:01:00Z", "words": words}
+    (lane.queue / ra.marker_name(JOB, key)).write_text(json.dumps(marker))
+    return key
+
+
+def _answer(lane: DraftingLane, key: str) -> dict:
+    return json.loads((lane.queue / ra.answer_name(JOB, key)).read_text())
+
+
+def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> None:
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    _mark(work_kind)
+    ra.take(work_kind)
+    ra.close_door(jd)
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "applied"
+
+
+def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    work_kind._write_state(JOB, state="delivered")
+    was = (jd / "envelope.json").read_bytes()
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
+    assert (jd / "envelope.json").read_bytes() == was
+    assert smd_stop.read(jd) is None
+    assert not (jd / ".stop-request").exists()
+
+
+def test_a_held_task_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
+    work_kind = _lane(tmp_path)
+    _claimed(work_kind)
+    work_kind._write_state(JOB, state="held")
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
+    work_kind._write_state(JOB, held_paused=True)
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "applied"
+
+
+def test_a_stopped_task_is_ended(tmp_path) -> None:
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    smd_stop.request(jd, by="scott", why="duplicate", at=1.0)
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
+
+
+def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
+    work_kind = _lane(tmp_path)
+    key = _mark(work_kind)
+    (work_kind.queue / ra.marker_name(JOB, "bad")).write_text("{not json")
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
+    assert not list(work_kind.queue.glob(f"{ra.MARKER_PREFIX}*"))
+
+
+def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
+    """FALSIFIER: the lane thread sits in ``run_child`` for the whole job, so
+    without the poll inside that wait the words wait for the job to end."""
+    work_kind = _lane(tmp_path)
+    work_kind.runner_cmd = [
+        os.environ.get("PYTHON", "python3"),
+        "-c",
+        "import time, pathlib, sys\n"
+        f"q = pathlib.Path({str(work_kind.queue)!r})\n"
+        "for _ in range(100):\n"
+        "    if list(q.glob('.added-*')):\n"
+        "        break\n"
+        "    time.sleep(0.1)\n"
+        "else:\n"
+        "    sys.exit(9)\n",
+    ]
+    (work_kind.queue / f"{JOB}.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
+    work_kind.claim_next()
+    key = _mark(work_kind)
+    work_kind._report = lambda job_id, code, out: str(code)  # type: ignore[method-assign]
+    assert work_kind.run_job(JOB) == "0"
+    assert _answer(work_kind, key)["result"] == "applied"
+
+
+def test_the_daemons_lock_under_its_umask_stays_openable_by_the_child(tmp_path) -> None:
+    """2026-11-24, A&P: root's ``umask 027`` made the lock 0640, which the
+    jobs-uid child (to that file, "other") cannot open, and a paid job died at
+    compose. FALSIFIER: drop the ``fchmod`` in ``_shareable`` and this lock is 0640."""
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    key = _mark(work_kind)
+    was = os.umask(0o027)
+    try:
+        ra.take(work_kind)
+    finally:
+        os.umask(was)
+    assert _answer(work_kind, key)["result"] == "applied"
+    assert (jd / ra.LOCK).stat().st_mode & 0o777 == 0o644
+
+
+def test_a_narrowed_lock_already_there_is_widened_by_its_owner(tmp_path) -> None:
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    (jd / ra.LOCK).touch()
+    (jd / ra.LOCK).chmod(0o640)
+    ra.close_door(jd)
+    assert (jd / ra.LOCK).stat().st_mode & 0o777 == 0o644
+
+
+def test_root_hands_a_lock_it_made_to_the_task_dirs_owner(tmp_path, monkeypatch) -> None:
+    """The chown half without root: the daemon is told it is root and the job
+    dir belongs to another uid, so the lock must go to that uid and group.
+    FALSIFIER: drop the ``fchown`` and nothing is handed over."""
+    jd = tmp_path / "job"
+    jd.mkdir()
+    real_stat = os.stat
+    child_uid, child_gid = 4242, 4343
+
+    def stat(path, *a, **kw):
+        st = real_stat(path, *a, **kw)
+        if not isinstance(path, int) and Path(path) == jd:
+            return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, child_uid, child_gid, *st[6:10]))
+        return st
+
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(ra.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(ra.os, "stat", stat)
+    monkeypatch.setattr(ra.os, "fchown", lambda fd, uid, gid: calls.append((uid, gid)))
+    with ra._door_lock(jd):
+        pass
+    assert calls == [(child_uid, child_gid)]

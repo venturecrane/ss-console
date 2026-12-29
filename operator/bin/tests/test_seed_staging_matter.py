@@ -267,7 +267,7 @@ def test_the_runner_lists_without_uploading() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 5. The generated record PDFs (built by `python -m jobs.medchron.sample`)
+# 5. The generated record PDFs (built by `python -m tasks.medchron.sample`)
 # --------------------------------------------------------------------------- #
 
 

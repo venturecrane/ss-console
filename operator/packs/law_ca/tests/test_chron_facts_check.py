@@ -1,6 +1,6 @@
 """The fact list's entry checks (``facts.check``), at $0.
 
-Ported unchanged from the old route's ``runners/jobs/tests/test_visit_facts_check.py``.
+Ported unchanged from the old route's ``runners/tasks/tests/test_visit_facts_check.py``.
 
 Every name, word and number here is invented.
 """

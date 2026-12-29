@@ -1,0 +1,220 @@
+"""One cell per jobs lane: every fixture read through the lane's own entry
+point, on its real run object, with the model client, the seat, sleep and the
+file tree as the only things faked (``reader_kit``).
+
+What each records, per fixture: the text the lane wrote (page by page, as the
+lane marks pages), its record (a failure record included), and, for the run,
+every request sent to paid reading (``Model.record``: the page, its render
+size, the request's shape) and the store the run left behind. Litigation runs
+a SECOND job over the same files and store: what it downloads and pays for
+again is the store's reuse.
+
+The entry points are the contract a refactor keeps (the docstring of
+``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
+``negotiation.doc_text.read`` (the workspace route's reader), and the demand
+lane's ``preflight.extract_one`` / ``transcribe.run``. (The seat's negotiation
+run and chronology run, and their own readers, were removed with the seat's
+closed routes, 2026-12-14.)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+from typing import Any
+
+import reader_kit as rk
+from reader_fixtures import FIXTURES
+
+MID = "11111111-1111-4111-8111-111111111111"
+#: The fixtures each lane is handed: what its readers are written for, and
+#: the kinds it must refuse by name.
+ALL = list(FIXTURES)
+NO_MSG = [k for k in ALL if k != "outlook_msg"]
+#: Three model ids the litigation store's method hash is pinned for.
+MODELS = ("claude-sonnet-5", "claude-opus-5-5", "claude-haiku-4-5")
+JOB_IDS = {
+    "job1": "01KTJ0BX0000000000000000A1",
+    "job2": "01KTJ0BX0000000000000000A2",
+}
+
+
+def _read(p: Any) -> str | None:
+    p = Path(p) if p else None
+    return p.read_text(encoding="utf-8") if p is not None and p.is_file() else None
+
+
+def _jsonl(p: Path) -> list[dict[str, Any]]:
+    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x] if p.is_file() else []
+
+
+def _pricing(tmp: Path) -> str:
+    from jobs_testkit import PRICING
+
+    p = tmp / "pricing.json"
+    p.write_text(json.dumps(PRICING), encoding="utf-8")
+    return str(p)
+
+
+def _files_json(data: Path, docs: list[dict[str, Any]]) -> None:
+    (data / "files").mkdir(parents=True, exist_ok=True)
+    (data / "files" / f"{MID}.json").write_text(json.dumps(docs), encoding="utf-8")
+
+
+# ---- litigation ---------------------------------------------------------------------------
+#: the run's frozen "today". Passed to the run, which writes it into its state
+#: on the first attempt: setting ``run.today`` after construction left the
+#: state holding the wall clock's date in the firm's zone, so the golden held
+#: one date and failed from the next midnight on (2026-11-17).
+TODAY = dt.date(2026, 11, 16)
+
+
+def _lit_run(tmp: Path, name: str, seat: rk.Seat, model: rk.Model, store: Path) -> Any:
+    import litigation_testkit as lt
+    from tasks.litigation.run import LitigationRun
+
+    inputs = lt.make_inputs(tmp / "inputs", concurrency=1)
+    job = lt.make_job(tmp / name, job_id=JOB_IDS[name])
+    return LitigationRun(
+        job, inputs_dir=str(inputs), pricing=_pricing(tmp), state_dir=tmp / "state", seat_factory=lambda: seat, client=model,
+        log=lambda _m: None, textcache_dir=store, today=lambda: TODAY,
+    )  # fmt: skip
+
+
+def _lit_job(tmp: Path, name: str, keys: list[str], store: Path) -> dict[str, Any]:
+    from tasks.litigation import fetch as fetch_mod
+
+    docs, blobs = rk.listing(keys)
+    seat, model = rk.Seat(docs, blobs), rk.Model()
+    run = _lit_run(tmp, name, seat, model, store)
+    _files_json(run.data, docs)
+    ids = [d["id"] for d in docs]
+    (run.data / "plan.json").write_text(
+        json.dumps({MID: {"read_groups": ["court"], "audit": "", "candidates": ids}}), encoding="utf-8"
+    )
+    run._fetch()
+    run._extract()
+    mdir = fetch_mod.matter_dir(run.data, MID)
+    recs = {r["file_id"]: r for r in _jsonl(mdir / "extracted.jsonl")}
+    pulled = fetch_mod.pulled(run.data, MID)
+    names = rk.by_id()
+    files = {}
+    for d in docs:
+        fid = d["id"]
+        rec = dict(recs.get(fid) or {})
+        files[names[fid]] = {"pulled": pulled.get(fid), "record": rec, "text": rk.paged(_read(rec.get("text_path")))}
+    return {"files": files, "paid": model.record(), "seat": seat.events, "state": run._state()}
+
+
+def litigation(tmp: Path, mp: Any) -> dict[str, Any]:
+    from tasks import textcache
+
+    rk.Sleeps(mp)
+    _fake_msg(mp)
+    store = tmp / "store"
+    first = _lit_job(tmp, "job1", ALL, store)
+    after_first = rk.tree(store, tmp)
+    second = _lit_job(tmp, "job2", ALL, store)
+    return rk.scrub(
+        {
+            "first": first,
+            "store_after_first": after_first,
+            "second": second,
+            "store_after_second": rk.tree(store, tmp),
+            "method_version": {m: textcache.method_version(m) for m in MODELS},
+        },
+        tmp,
+    )
+
+
+# ---- negotiation (the workspace route's reader) -------------------------------------------
+def negotiation_workspace(tmp: Path, mp: Any) -> dict[str, Any]:
+    """Every fixture through ``negotiation.doc_text.read``, the seat's free reader of a saved
+    document for the firm's workspace: its text, whether it is a scan, and the transcriptions
+    the page store keeps (none here), or the refusal by name."""
+    from tasks.negotiation import doc_text
+
+    rk.Sleeps(mp)
+    _fake_msg(mp)
+    docs, blobs = rk.listing(ALL)
+    seat = rk.Seat(docs, blobs)
+    names = rk.by_id()
+    files: dict[str, Any] = {}
+    for d in docs:
+        try:
+            got = doc_text.read(seat, MID, dict(d), tmp / "neg-scratch", None)
+            files[names[d["id"]]] = {**got, "text": rk.paged(got["text"])}
+        except Exception as exc:  # noqa: BLE001 - the refusal IS the record: its class and message
+            files[names[d["id"]]] = {"raised": type(exc).__name__, "message": str(exc)[:300]}
+    return rk.scrub({"files": files, "seat": seat.events}, tmp)
+
+
+# ---- demand --------------------------------------------------------------------
+def demand(tmp: Path, mp: Any) -> dict[str, Any]:
+    from tasks.demand import preflight, transcribe
+    from tasks.ledger import Ledger
+    from tasks.llm import Doorway
+
+    rk.Sleeps(mp)
+    data = tmp / "demand"
+    (data / "raw").mkdir(parents=True)
+    (data / "text").mkdir()
+    # Paths relative to the job's dir: a reader's error message carries the
+    # path, cut at a fixed length, so an absolute temp path would move it.
+    mp.chdir(data)
+    rows = []
+    for k in NO_MSG:
+        f = FIXTURES[k]
+        p = Path("raw") / f"{f.id}{f.ext}"
+        p.write_bytes(f.data)
+        rows.append(
+            {"id": f.id, "name": f.full, "folder": "/MEDICAL", "kind": "document", "ext": f.ext, "path": str(p)}
+        )
+    extracted = [preflight.extract_one(r, Path("text")) for r in rows]
+    preflight.write_extracted(data, extracted)
+    model = rk.Model()
+    doorway = Doorway(ledger=Ledger(data / "usage-ledger.jsonl"), client=model, log=lambda _m: None)
+    machine = transcribe.run(data, doorway, "claude-sonnet-5", lambda _m: None, 1)
+    names = rk.by_id()
+    files = {names[r["id"]]: {"record": r, "text": rk.paged(_read(r.get("text_path")))} for r in extracted}
+    return rk.scrub({"files": files, "transcribed": machine, "paid": model.record()}, tmp)
+
+
+# ---- an Outlook container -----------------------------------------------------------------
+class FakeMsg:
+    """``extract_msg.Message`` for the ``.msg`` fixture: a real container needs
+    the OLE writer no test has (``reader_fixtures.MSG``). It carries a two-page
+    scan and a Word letter."""
+
+    def __init__(self, path: str, **kw: Any) -> None:
+        from reader_fixtures import MSG, MSG_ATTACHMENT, docx
+
+        if Path(path).read_bytes() != MSG:
+            raise ValueError("not an OLE file")
+        self.subject, self.sender, self.to, self.cc, self.date = (
+            "RE: offer", "Adjuster <adjuster@carrier.example>", "intake@firm.example", "", "2026-10-07 10:00:00",
+        )  # fmt: skip
+        self.body = "Our offer is 9,000 to settle. The signed release is attached."
+        scan, letter = type("Att", (), {})(), type("Att", (), {})()
+        scan.longFilename, scan.shortFilename, scan.data = "Release.pdf", None, MSG_ATTACHMENT
+        letter.longFilename, letter.shortFilename, letter.data = "Letter.docx", None, docx(merged=False)
+        self.attachments = [scan, letter]
+
+    def close(self) -> None:
+        pass
+
+
+def _fake_msg(mp: Any) -> None:
+    import extract_msg
+
+    mp.setattr(extract_msg, "Message", FakeMsg)
+
+
+LANES = {
+    "litigation": litigation,
+    "negotiation_workspace": negotiation_workspace,
+    "demand": demand,
+}
+
+__all__ = ["LANES", "MODELS", "FakeMsg"]

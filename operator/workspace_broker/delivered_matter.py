@@ -54,7 +54,7 @@ SENTENCES: dict[str, dict[str, str]] = {
         "current_review": "The records review filed beside the chronology lists each file, its pages, and what it is.",
         # 2026-12-02 (``medchron_redo``): SMD's redo of a delivered chronology in
         # the current form. The whole reply; it asks nothing. Both counts are the
-        # documents' own pages, measured by code (``jobs.medchron.redo``). The
+        # documents' own pages, measured by code (``tasks.medchron.redo``). The
         # second sentence follows what the job recorded (``_redo``): the form
         # the redo kept and the firm's setting when it rendered.
         "redo": "We've redone this chronology so each visit is written once: {old} pages before, {new} now.",
@@ -279,7 +279,7 @@ def _workspace_lines(row: dict[str, Any], delivery: dict[str, Any]) -> str:
     )
 
 
-#: The review-notes counts a work-runner record may carry (``jobs.medchron.deliver_by_smd`` ``NOTE_COUNTS``).
+#: The review-notes counts a work-runner record may carry (``tasks.medchron.deliver_by_smd`` ``NOTE_COUNTS``).
 WORKSPACE_COUNTS = ("rows_unconfirmed", "rows_from_images", "files_not_read")
 
 

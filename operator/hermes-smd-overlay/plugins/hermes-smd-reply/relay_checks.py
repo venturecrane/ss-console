@@ -47,7 +47,7 @@ from shared import (
     turn_says,
 )
 
-from . import binding, held_notice, job_reply, limit_check, notice, relay, working_drafts
+from . import binding, held_notice, limit_check, notice, relay, task_reply, working_drafts
 from .question_check import question_held
 
 _PACKAGE = __name__.rpartition(".")[0]
@@ -194,9 +194,9 @@ def duplicate_and_code_sent(
         # an answer the person has, not something left for review.
         _plugin._discard_drafts([draft_id])
         return None
-    if bound is not None and job_reply.code_sent(session_id, bound.as_request()):
+    if bound is not None and task_reply.code_sent(session_id, bound.as_request()):
         # (0c) A drafting job's reply, or a chronology redo's, is the broker's
-        # words, never this draft's (job_reply, A&P 2026-11-05): sent now.
+        # words, never this draft's (task_reply, A&P 2026-11-05): sent now.
         _plugin._WORKING_DRAFTS.track(session_id, reply_key, draft_id)
         _plugin._deliver_job_reply(session_id)
         return None
@@ -762,7 +762,7 @@ def _checklist(
         internal=internal,
         tool_name=str(kwargs.get("tool_name") or ""),
         session_id=session_id,
-        job_reply=_plugin._is_job_reply(bound),
+        task_reply=_plugin._is_job_reply(bound),
     )
     if (
         checklist_hold is not None
@@ -776,7 +776,7 @@ def _checklist(
                     internal=internal,
                     tool_name=str(kwargs.get("tool_name") or ""),
                     session_id=session_id,
-                    job_reply=_plugin._is_job_reply(bound),
+                    task_reply=_plugin._is_job_reply(bound),
                 )
                 is None
             )

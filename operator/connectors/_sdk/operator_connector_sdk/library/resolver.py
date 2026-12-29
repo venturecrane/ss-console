@@ -173,7 +173,7 @@ def _used(entry: Entry, scope: str) -> UsedFile:
 
 
 #: ``accepted_by`` of a file SMD stocked from one of the firm's own filed papers
-#: (``jobs/library_setup/stock.py``), followed by ``:<source file id>``. The same
+#: (``tasks/library_setup/stock.py``), followed by ``:<source file id>``. The same
 #: words are in ``establish_intake/library_stock.py``, which writes them.
 SMD_STOCKED = "smd:from-firm-filing"
 

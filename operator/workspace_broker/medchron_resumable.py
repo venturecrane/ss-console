@@ -58,7 +58,7 @@ def audit_gate_hold(row: dict[str, Any]) -> bool:
     # correct: "SMD finishes it" in its own words. 2026-10-29: Oleksandra's
     # update held there with the reviewer right and the audit wrong, and this
     # rule refused the resume, so SMD had no way to finish what the hold says
-    # SMD finishes. The correction is recorded first (``jobs.medchron.update_decide``,
+    # SMD finishes. The correction is recorded first (``tasks.medchron.update_decide``,
     # root on the seat, which writes its own marker); a bare resume settles the
     # held findings again by today's rules at $0 and holds again if any is left.
     if reason.startswith(UPDATE_REVIEW_HOLD_PREFIX):
@@ -87,7 +87,7 @@ def _by(request: dict[str, Any], key: str, what: str) -> str:
 
 
 def allowance_overage(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
-    """SMD's approval of pages past the cycle allowance (``jobs.medchron.allowance
+    """SMD's approval of pages past the cycle allowance (``tasks.medchron.allowance
     approve``, root only, no agent tool): the one resume a page-allowance hold
     takes. None when the request carries no approval; refused when it carries
     a malformed one or the job is not held on the allowance."""
@@ -104,7 +104,7 @@ def allowance_overage(request: dict[str, Any], row: dict[str, Any]) -> dict[str,
 
 def limit_raised(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
     """SMD's resume of a job held on a dollar limit after raising it
-    (``jobs.medchron.allowance resume-limit``, root only, no agent tool,
+    (``tasks.medchron.allowance resume-limit``, root only, no agent tool,
     2026-12-06). Until then nothing released such a hold. The runner re-checks
     both limits before every paid stage and call, so a resume whose limit was
     not raised holds again at no cost. None when the request carries no
@@ -139,7 +139,7 @@ def workspace_record(
 
 def workspace_overage(fields: dict[str, Any], state: str, row: dict[str, Any] | None) -> dict[str, Any] | None:
     """SMD's approved overage on a job the firm's workspace took and held on the
-    page allowance (``jobs.medchron.allowance approve``, 2026-12-07), popped
+    page allowance (``tasks.medchron.allowance approve``, 2026-12-07), popped
     from a ``medchron_job_record``'s fields. The workspace job has no daemon to
     resume and never leaves ``running`` (the ops machine's pickup re-offers only
     a ``workrunner`` row), so the approval rides a same-state record from the

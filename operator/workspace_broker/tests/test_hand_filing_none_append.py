@@ -45,7 +45,7 @@ def _ask(**extra: object) -> dict:
     return {"action": "hand_filing_none_append", "job_id": JOB, "reason": "withdrawn", **extra}
 
 
-def test_root_records_a_job_that_gets_no_hand_filing(tmp_path: Path) -> None:
+def test_root_records_a_task_that_gets_no_hand_filing(tmp_path: Path) -> None:
     broker = _broker(tmp_path)
     assert broker.handle(_ask(), peer_pid=777, peer_uid=0)["ok"] is True
     [(kind, actor, role, meta)] = _rows(tmp_path)
@@ -69,7 +69,7 @@ def test_the_agent_and_the_gateway_may_not_write_it(tmp_path: Path) -> None:
     assert _rows(tmp_path) == []
 
 
-def test_the_reason_and_the_job_id_are_checked(tmp_path: Path) -> None:
+def test_the_reason_and_the_task_id_are_checked(tmp_path: Path) -> None:
     broker = _broker(tmp_path)
     with pytest.raises(ValueError, match="reason must be one of"):
         broker.handle(_ask(reason="forgot"), peer_pid=777, peer_uid=0)

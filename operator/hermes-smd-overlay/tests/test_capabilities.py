@@ -13,7 +13,7 @@ from shared import capabilities as cap
 
 OVERLAY = Path(__file__).resolve().parents[1]
 OPERATOR = OVERLAY.parent
-RUNNER = OPERATOR / "runners" / "jobs" / "jobs"
+RUNNER = OPERATOR / "runners" / "tasks" / "tasks"
 
 
 def _doc(*skills: str | dict, connectors: dict | None = None) -> dict:
@@ -21,7 +21,7 @@ def _doc(*skills: str | dict, connectors: dict | None = None) -> dict:
     return {"personas": [{"name": "operator", "skills": entries}], "connectors": connectors or {}}
 
 
-def test_a_lane_is_authored_by_enabling_its_skill() -> None:
+def test_a_work_kind_is_authored_by_enabling_its_skill() -> None:
     assert cap.authored_lanes(_doc("litigation-status", "inbox-triage")) == ["litigation"]
 
 
@@ -29,12 +29,12 @@ def test_a_disabled_skill_authors_nothing() -> None:
     assert cap.authored_lanes(_doc({"name": "litigation-status", "enabled": False})) == []
 
 
-def test_lanes_come_back_in_registry_order_whatever_the_persona_order() -> None:
+def test_work_kinds_come_back_in_registry_order_whatever_the_persona_order() -> None:
     doc = _doc("smd-note", "medical-chronology-maintainer", "demand-letter-drafter")
     assert cap.authored_lanes(doc) == ["medchron", "demand", "note"]
 
 
-def test_a_seat_with_no_lane_skill_runs_no_lane() -> None:
+def test_a_seat_with_no_work_kind_skill_runs_no_work_kind() -> None:
     assert cap.authored_lanes(_doc("couples-checkin", "partner-messages")) == []
     assert cap.authored_lanes(None) == []
     assert cap.authored_lanes({"personas": "not-a-list"}) == []
@@ -54,15 +54,15 @@ def test_an_unknown_connector_capability_is_an_error_not_a_quiet_no() -> None:
         cap.authors_connector(_doc(), "smokebal")
 
 
-def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
+def test_the_registry_agrees_with_the_runner_work_kind_skills() -> None:
     """Each runner lane module's own SKILL constant is the skill the registry keys on."""
     modules = {
-        "demand": "demand_lane.py",
-        "drafting": "drafting_lane.py",
-        "litigation": "litigation_lane.py",
-        "negotiation": "negotiation_lane.py",
+        "demand": "demand_work_kind.py",
+        "drafting": "drafting_work_kind.py",
+        "litigation": "litigation_work_kind.py",
+        "negotiation": "negotiation_work_kind.py",
     }
-    for lane, name in modules.items():
+    for work_kind, name in modules.items():
         tree = ast.parse((RUNNER / name).read_text(encoding="utf-8"))
         skill = next(
             node.value.value
@@ -71,14 +71,14 @@ def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
             and any(isinstance(t, ast.Name) and t.id == "SKILL" for t in node.targets)
             and isinstance(node.value, ast.Constant)
         )
-        assert cap.JOB_LANES[lane] == skill, lane
+        assert cap.JOB_LANES[work_kind] == skill, work_kind
     # The note keeps its skill entry (who a new-message note may reach) and its job kind (note_send binds
     # note_job); its daemon lane is removed (2026-12-12), so no runner module carries its SKILL.
     # A records request is made in the firm's workspace, so it has a skill and no runner module either.
     assert set(cap.JOB_LANES) == {"medchron", "note", "records", *modules}
 
 
-def test_every_lane_skill_is_a_shipped_skill() -> None:
+def test_every_work_kind_skill_is_a_shipped_skill() -> None:
     for skill in cap.JOB_LANES.values():
         assert (OPERATOR / "skills" / skill / "SKILL.md").is_file(), skill
 
@@ -99,14 +99,14 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
     path.write_text(
         yaml.safe_dump(_doc("smd-note", connectors={"P": {"backend": "mcp:smokeball"}}))
     )
-    lanes = _cli("lanes", str(path))
-    assert lanes.returncode == 0 and lanes.stdout.split() == ["note"]
+    work_kinds = _cli("lanes", str(path))
+    assert work_kinds.returncode == 0 and work_kinds.stdout.split() == ["note"]
     assert _cli("connector", "smokeball", str(path)).returncode == 0
     (tmp_path / "bare.yaml").write_text("personas: []\n")
     assert _cli("connector", "smokeball", str(tmp_path / "bare.yaml")).returncode == 1
 
 
-def test_an_unreadable_config_is_cannot_evaluate_never_no_lanes(tmp_path: Path) -> None:
+def test_an_unreadable_config_is_cannot_evaluate_never_no_work_kinds(tmp_path: Path) -> None:
     """Exit 3, nothing on stdout: boot then starts every lane and the self-test runs every check."""
     out = _cli("lanes", str(tmp_path / "missing.yaml"))
     assert out.returncode == 3 and out.stdout == "" and "cannot read" in out.stderr
@@ -119,13 +119,13 @@ def test_the_real_seats_author_what_their_configs_say() -> None:
         return cap.read(OPERATOR / "customers" / slug / "customer.yaml") or {}
 
     # Every job lane, records requests included.
-    every_lane = list(cap.JOB_LANES)
-    assert cap.authored_lanes(seat("ashton-price")) == every_lane
+    every_work_kind = list(cap.JOB_LANES)
+    assert cap.authored_lanes(seat("ashton-price")) == every_work_kind
     assert cap.authors_connector(seat("ashton-price"), "smokeball")
     assert cap.authors_connector(seat("pilot-smokeball"), "smokeball")
     # ap-staging is ring 0, ashton-price's exact twin (ADR 0107): every lane A&P
     # runs, and the Smokeball connector, bound to SMD's staging tenant.
-    assert cap.authored_lanes(seat("ap-staging")) == every_lane
+    assert cap.authored_lanes(seat("ap-staging")) == every_work_kind
     assert cap.authors_connector(seat("ap-staging"), "smokeball")
     for slug in ("captain-mark", "smd-office", "brokery", "ashton-price-marketing"):
         assert cap.authored_lanes(seat(slug)) == [], slug

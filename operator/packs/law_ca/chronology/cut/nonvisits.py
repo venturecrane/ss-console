@@ -1,6 +1,6 @@
 """Dated pages that are not care, taken back out of the visits after the cut. $0, no model.
 
-A copy of the old route's ``jobs.medchron.visits.nonvisits``, its rules unchanged.
+A copy of the old route's ``tasks.medchron.visits.nonvisits``, its rules unchanged.
 
 A bill, an EOB, a court filing or a fax cover prints a date, so the cut keys a section to it and it
 becomes a "visit". A visit EVERY page of which is one of these is not a visit:

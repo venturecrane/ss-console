@@ -33,7 +33,7 @@ from bin.lib import seat_layout_gen as gen
 ROOT = gen.repo_root()
 LAYOUT = gen.load(ROOT / gen.CONTRACT_REL)
 
-TREES = ("operator/runners/jobs/", "operator/workspace_broker/", "operator/hermes-smd-overlay/")
+TREES = ("operator/runners/tasks/", "operator/workspace_broker/", "operator/hermes-smd-overlay/")
 
 #: The family roots, by declared id (so a root that moves in the yaml moves here).
 FAMILY_ROOT_IDS = (
@@ -82,7 +82,7 @@ ALLOWED: dict[str, tuple[frozenset[str], str]] = {
         frozenset({"/var/lib/smd-config/customer.yaml"}),
         _THE_SWITCH_COPIES,
     ),
-    "operator/runners/jobs/jobs/attorneys/roster.py": (
+    "operator/runners/tasks/tasks/attorneys/roster.py": (
         frozenset({"/var/lib/smd-config/attorneys"}),
         "byte-identical with operator/connectors/_sdk/operator_connector_sdk/library/roster.py, "
         "a separate package with no generated module (stamped by operator/bin/gen-skill-shared.py)",

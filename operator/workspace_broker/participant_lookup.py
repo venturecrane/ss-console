@@ -37,7 +37,7 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 from .participant_fence import (
     FENCE_PARTICIPANTS,
     FENCE_UNVERIFIABLE,
-    JOB_KINDS,
+    TASK_KINDS,
     MESSAGE_KINDS,
     RULE_KIND,
     Anchor,
@@ -167,7 +167,7 @@ def resolver(broker: BrokerContext, channel: str) -> Callable[[Anchor], Particip
         if anchor in cache:
             return cache[anchor]
         try:
-            if anchor.kind in JOB_KINDS:
+            if anchor.kind in TASK_KINDS:
                 found = _job(broker, channel, anchor)
             elif anchor.kind == RULE_KIND:
                 found = _rule(broker, channel, anchor)

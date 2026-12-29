@@ -32,7 +32,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const rulesDigest = () =>
   createHash('sha256')
-    .update(readFileSync(join(REPO_ROOT, 'operator/runners/jobs/jobs/firmbase/hunt_rules.py')))
+    .update(readFileSync(join(REPO_ROOT, 'operator/runners/tasks/tasks/firmbase/hunt_rules.py')))
     .digest('hex')
     .slice(0, 16)
 const SCRIPT = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-idle-stop')
@@ -347,7 +347,7 @@ describe('ops-idle-stop', () => {
     const py = join(root, 'python')
     writeFileSync(
       py,
-      `#!/bin/bash\nexport PYTHONPATH="${op}:${op}/runners/jobs:${op}/connectors/_contract"\ncd "${op}"\nexec python3 "$@"\n`
+      `#!/bin/bash\nexport PYTHONPATH="${op}:${op}/runners/tasks:${op}/connectors/_contract"\ncd "${op}"\nexec python3 "$@"\n`
     )
     chmodSync(py, 0o755)
     const started = Date.now()

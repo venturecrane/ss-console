@@ -25,7 +25,7 @@ import shared.customer_config
 import shared.fleet_facts
 import shared.oauth_callback
 import shared.policy_profile
-import shared.review_job
+import shared.review_task
 import shared.scheduler_check
 import shared.selftest_check
 import skills_applier.__main__
@@ -44,7 +44,7 @@ MODULES: dict[str, ModuleType] = {
         shared.fleet_facts,
         shared.oauth_callback,
         shared.policy_profile,
-        shared.review_job,
+        shared.review_task,
         shared.scheduler_check,
         shared.selftest_check,
         skills_applier.__main__,
@@ -88,13 +88,13 @@ def test_the_connect_reconcile_launches_the_same_command(monkeypatch: pytest.Mon
     assert seen == [GOLDEN["shared.oauth_callback:_trigger_webhook_reconcile({}) argv"]]
 
 
-def test_review_job_reads_the_live_audit_db() -> None:
-    # The ONE intended change in this golden (2026-11-10). review_job read
+def test_review_task_reads_the_live_audit_db() -> None:
+    # The ONE intended change in this golden (2026-11-10). review_task read
     # /opt/data/audit.db, a path no seat holds, so a root `approve` of a held reply
     # was refused. FALSIFIER: point DEFAULT_AUDIT_DB at any other path and this fails.
-    from shared import review_job, seat_layout
+    from shared import review_task, seat_layout
 
-    assert review_job.DEFAULT_AUDIT_DB == seat_layout.AUDIT_VOLUME_DB == "/opt/data/audit/audit.db"
+    assert review_task.DEFAULT_AUDIT_DB == seat_layout.AUDIT_VOLUME_DB == "/opt/data/audit/audit.db"
 
 
 def test_the_golden_covers_every_migrated_default() -> None:

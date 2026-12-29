@@ -56,7 +56,7 @@ def test_a_notice_reads_back_its_message_and_subject_only(neg, monkeypatch) -> N
     assert "reply_sent_at" not in out["job"] and "status" not in {k for k in out if k != "job"}
 
 
-def test_a_failed_job_is_a_shortfall_for_smd(neg, monkeypatch) -> None:
+def test_a_failed_task_is_a_shortfall_for_smd(neg, monkeypatch) -> None:
     from tests.conftest import load_plugin
 
     monkeypatch.setattr(
@@ -78,7 +78,7 @@ def test_a_delivered_notice_is_an_ordinary_read(neg, monkeypatch) -> None:
     assert emit._outcome_from_result(neg.negotiation_job_status({"job_id": JOB})) == ("ok", None)
 
 
-def test_no_job_id_asks_nothing(neg, monkeypatch) -> None:
+def test_no_task_id_asks_nothing(neg, monkeypatch) -> None:
     class _Never:
         def negotiation_status(self, job_id):
             raise AssertionError("asked the broker")

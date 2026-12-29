@@ -1,6 +1,6 @@
 """A signer's sentence from their revision request, kept as their rule for that kind (2026-12-22).
 
-    preference_record   root only: the firm's workspace, through ``jobs.handover_seat prefer``, once the
+    preference_record   root only: the firm's workspace, through ``tasks.handover_seat prefer``, once the
                         revision is filed and its reply has gone.
 
 WHY. Every revision an attorney asks for is a correction the next draft of the kind repeats unless
@@ -61,7 +61,7 @@ from typing import Any
 try:
     from shared import wording_rules_store
 except ImportError:  # pragma: no cover - the jobs runner's venv
-    from jobs import wording_rules_store  # pyright: ignore[reportMissingImports]
+    from tasks import wording_rules_store  # pyright: ignore[reportMissingImports]
 
 from . import (
     handover_mail,

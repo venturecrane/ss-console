@@ -28,14 +28,14 @@ def test_the_contract_names_the_window() -> None:
     assert CFG.page_store_cold_jobs == 3
 
 
-def test_a_job_that_read_pages_with_the_store_off_is_an_item() -> None:
+def test_a_task_that_read_pages_with_the_store_off_is_an_item() -> None:
     items = page_store_items("seat-a", [_row(1, "on", 2, 3), _row(2, "off", 0, 4)], CFG, NOW)
     assert [i.kind for i in items] == ["page_store_off"]
     assert "litigation status list" in items[0].what and items[0].rank == wh.RANK["page_store_off"]
     assert items[0].key.endswith("|litigation:J2:page_store_off")
 
 
-def test_ordinary_jobs_of_new_pages_raise_nothing_however_many() -> None:
+def test_ordinary_tasks_of_new_pages_raise_nothing_however_many() -> None:
     """The litigation lane serves a repeat file whole before any page is asked
     for, and the chronology seeds an update from the delivered job first, so
     jobs that only ever miss are a healthy seat."""
@@ -55,7 +55,7 @@ def test_a_stored_page_paid_for_again_is_cold() -> None:
     assert "paid again for 2 page(s)" in items[0].what and items[0].key.endswith("|medchron:J2:page_store_cold")
 
 
-def test_a_repeat_outside_the_lanes_last_three_reading_jobs_is_history() -> None:
+def test_a_repeat_outside_the_work_kinds_last_three_reading_tasks_is_history() -> None:
     rows = [_row(1, "on", 0, 5, "DEMAND", repeats=1)] + [_row(n, "on", 0, 2, "DEMAND") for n in range(2, 5)]
     assert page_store_items("seat-a", rows, CFG, NOW) == []
     bare = {"id": "x", "ts": "2026-11-16T15:00:00Z", "action_type": "DEMAND_TASK_DELIVERED",
@@ -63,7 +63,7 @@ def test_a_repeat_outside_the_lanes_last_three_reading_jobs_is_history() -> None
     assert page_store_items("seat-a", [bare], CFG, NOW) == []
 
 
-def test_only_ended_rows_count_and_lanes_are_judged_apart() -> None:
+def test_only_ended_rows_count_and_work_kinds_are_judged_apart() -> None:
     rows = [_row(1, "off", 0, 3, "NEGOTIATION", state="RUNNING"), _row(2, "on", 0, 3, "DEMAND"),
             _row(3, "off", 0, 1, "DRAFTING")]  # fmt: skip
     items = page_store_items("seat-a", rows, CFG, NOW)

@@ -566,7 +566,7 @@ def _all_kinds() -> tuple[str, ...]:
 
 
 #: The keeper's rules, one file: every library slot has its rule or its stated reason there (the parity test).
-RULES_FILE = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs" / "firmbase" / "hunt_rules.py"
+RULES_FILE = Path(__file__).resolve().parents[1] / "runners" / "tasks" / "tasks" / "firmbase" / "hunt_rules.py"
 
 
 def rules_digest() -> str:

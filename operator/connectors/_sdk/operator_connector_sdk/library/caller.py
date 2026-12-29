@@ -4,11 +4,11 @@ beside the document (design 2026-11-06, piece 2).
 
 THE THREE CALLERS. Exactly three adapters call ``resolver.resolve``, one in
 each path that makes a firm's Word document, and nothing else does
-(``runners/jobs/tests/test_library_callers.py`` fails otherwise):
+(``runners/tasks/tests/test_library_callers.py`` fails otherwise):
 
 * the chat-turn document tool: ``smokeball_connector/library_pick.py``;
-* the drafting job: ``jobs/drafting/library_pick.py``;
-* the demand job: ``jobs/demand/library_pick.py``.
+* the drafting job: ``tasks/drafting/library_pick.py``;
+* the demand job: ``tasks/demand/library_pick.py``.
 
 THE RECORD. Each caller writes :func:`build_record` beside what it made: a file
 in a job's data folder (:data:`RECORD_NAME`), a field of the chat tool's result.
@@ -60,9 +60,9 @@ RECORD_SCHEMA_VERSION = 1
 RECORD_NAME = "library-resolution.json"
 
 CHAT_TOOL = "chat_tool"
-DRAFTING_JOB = "drafting_job"
-DEMAND_JOB = "demand_job"
-PATHS = (CHAT_TOOL, DRAFTING_JOB, DEMAND_JOB)
+DRAFTING_TASK = "drafting_job"
+DEMAND_TASK = "demand_job"
+PATHS = (CHAT_TOOL, DRAFTING_TASK, DEMAND_TASK)
 
 #: Where the document's base came from.
 ACCEPTED = "accepted_library_file"
@@ -84,20 +84,20 @@ FIRM_EDIT = "firm_edit"
 #: effect (``readers.record``, design piece 7).
 READER = "reader"
 #: The optional record key a drafting job's order of layout precedence adds
-#: (``runners/jobs/jobs/drafting/layout_precedence``), present only for an
+#: (``runners/tasks/tasks/drafting/layout_precedence``), present only for an
 #: accepted file: each layout property's winner, the rules a later firm edit
 #: replaced, the rules the ledger could not place, and what a rule would write
 #: into the library file. Ids, numbers and dates only.
 LAYOUT_PRECEDENCE = "layout_precedence"
 _PRECEDENCE_KEYS = frozenset({"winners", "replaced", "unplaced"})
-#: A discovery draft laid in the firm's frame (``runners/jobs/jobs/drafting/
+#: A discovery draft laid in the firm's frame (``runners/tasks/tasks/drafting/
 #: firm_frame``): the kind of set the frame was made from, the kinds of set it
 #: was worded for, and whether the closing was the frame's or the draft's own
 #: (``frame`` / ``draft``). Codes only.
 FRAME = "frame"
 _FRAME_KEYS = frozenset({"frame_from", "used_for", "closing_from"})
 #: The firm's finished documents each drafted unit took its wording and voice
-#: from (``runners/jobs/jobs/drafting/examples``), by unit key ("" for a job's
+#: from (``runners/tasks/tasks/drafting/examples``), by unit key ("" for a job's
 #: one document): where they came from (``library``: accepted examples in the
 #: firm's Document Library; ``firm_inputs``: the firm file's exemplar paths, on
 #: a seat with no example accepted for it; ``none``), the set type, each library
@@ -410,8 +410,8 @@ __all__ = [
     "ACCEPTED",
     "BY_NAME",
     "CHAT_TOOL",
-    "DEMAND_JOB",
-    "DRAFTING_JOB",
+    "DEMAND_TASK",
+    "DRAFTING_TASK",
     "EDIT_REFUSED",
     "EDIT_USED",
     "EXAMPLES",

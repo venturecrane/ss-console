@@ -67,7 +67,7 @@ HAND_CODE_EVENTS = frozenset({"stop", "held"})
 
 def reason_code(reason: Any) -> str:
     """A reason's code, by the rule the lanes write it with
-    (``runners/jobs/jobs/run_record.code_of``, a test pins the two): the
+    (``runners/tasks/tasks/run_record.code_of``, a test pins the two): the
     leading token after a ``refused: `` or ``proof run: `` prefix, ``uncoded``
     when there is none or it is an article (``the runner exited ...``)."""
     text = str(reason or "").strip().lower()
@@ -164,7 +164,7 @@ def read_files(path: Path) -> list[FileEvent]:
 
 
 @dataclass
-class JobFacts:
+class TaskFacts:
     """What :func:`hand_finishes` needs of a job: its matter and our deliveries' times."""
 
     matter: str
@@ -175,7 +175,7 @@ def _ours(f: FileEvent, ours_at: list[datetime]) -> bool:
     return f.ours or any(t <= f.at <= t + OURS_WINDOW for t in ours_at)
 
 
-def hand_finishes(misses: list[Miss], jobs: dict[str, JobFacts], files: list[FileEvent]) -> list[Miss]:
+def hand_finishes(misses: list[Miss], jobs: dict[str, TaskFacts], files: list[FileEvent]) -> list[Miss]:
     """One ``helped`` miss per failed or stopped job whose matter got a file we
     did not file after the stop; none where the job already has a helped miss."""
     helped = {m.job for m in misses if m.event == "helped"}
@@ -200,7 +200,7 @@ def hand_finishes(misses: list[Miss], jobs: dict[str, JobFacts], files: list[Fil
 __all__ = [
     "OURS_WINDOW",
     "FileEvent",
-    "JobFacts",
+    "TaskFacts",
     "derive",
     "hand_finishes",
     "parse_ts",

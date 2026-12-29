@@ -2,7 +2,7 @@
 listed only drafting's codes, so every chronology ending read as a NEW CAUSE.
 Each lane's codes are recomputed from the lane's own sources (the chronology
 DAG's stages and exit maps, each lane's outcome REASON_CODES, proof/holds.py's
-tables) in runners/jobs/tests/test_miss_lane_codes.py, which runs where the
+tables) in runners/tasks/tests/test_miss_lane_codes.py, which runs where the
 runner's own packages are installed; a new ending added without a registry
 line fails there.
 
@@ -31,8 +31,8 @@ def reg() -> ms.Registry:
     return ms.load()
 
 
-def _jobs_import() -> None:
-    for p in (OPERATOR / "runners" / "jobs", OPERATOR):
+def _tasks_import() -> None:
+    for p in (OPERATOR / "runners" / "tasks", OPERATOR):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
 
@@ -42,7 +42,7 @@ def _row(action: str, minute: int, **meta) -> dict:
             "metadata": json.dumps(meta)}  # fmt: skip
 
 
-def test_a_lane_code_is_known_only_on_its_own_lane(reg):
+def test_a_work_kind_code_is_known_only_on_its_own_work_kind(reg):
     assert reg.known("medchron", "vision") and not reg.known("records", "vision")
     assert reg.known("litigation", "leak_found") and not reg.known("medchron", "leak_found")
 
@@ -56,8 +56,8 @@ def test_a_chronology_refusal_keeps_its_own_code_not_the_refused_prefix(reg):
 
 
 def test_update_held_takes_a_sub_for_every_needle_proof_holds_classifies(reg):
-    _jobs_import()
-    from jobs.proof import holds
+    _tasks_import()
+    from tasks.proof import holds
 
     for needle, _cls, _page in holds._UPDATE_HELD:
         assert mx.words_sub(reg, "update_held", f"update_held: the new records {needle} x"), needle
@@ -94,13 +94,13 @@ def _reply_holds() -> set[str]:
 
 
 def _request_ending_codes() -> dict[str, set[str]]:
-    _jobs_import()
+    _tasks_import()
     from bin.lib import miss_history as mh
     from bin.lib import work_health as wh
-    from jobs.proof import gate
+    from tasks.proof import gate
 
     return {
-        ms.ANY_LANE: ({"job_stopped"} & set(gate.CODES)) | ({"duplicate_reply"} & _reply_holds())
+        ms.ANY_WORK_KIND: ({"job_stopped"} & set(gate.CODES)) | ({"duplicate_reply"} & _reply_holds())
         | ({"superseded"} & set(wh._CLOSED_REASONS)),
         "drafting": set(mh.CENSUS_STOP_CODES),
     }  # fmt: skip
@@ -108,13 +108,13 @@ def _request_ending_codes() -> dict[str, set[str]]:
 
 def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
     codes = _request_ending_codes()
-    assert codes[ms.ANY_LANE] == {"job_stopped", "duplicate_reply", "superseded"}  # each still in its source
+    assert codes[ms.ANY_WORK_KIND] == {"job_stopped", "duplicate_reply", "superseded"}  # each still in its source
     assert codes["drafting"] == {"no_job_created", "none", "asked_back"}
     from bin.lib import miss_history as mh
 
     history = mh.with_census(reg)
     assert sorted(c for cs in codes.values() for c in cs if not history.known("drafting", c)) == []
-    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_LANE])
+    assert all(reg.known(work_kind, c) for work_kind in LANES for c in codes[ms.ANY_WORK_KIND])
     # The census's codes are known to a history run only: live, no lane writes them (r38 P3).
     assert not any(reg.known("drafting", c) for c in codes["drafting"])
 
@@ -123,7 +123,7 @@ def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
 
 #: Sent by the chronology session 2026-12-02. A code missing from the registry
 #: FAILS (never skips); once its PR merges, ``_medchron_codes``
-#: (runners/jobs/tests/test_miss_lane_codes.py) recomputes what the DAG emits. #4316's merge exits 3 to 5 join this list when final.
+#: (runners/tasks/tests/test_miss_lane_codes.py) recomputes what the DAG emits. #4316's merge exits 3 to 5 join this list when final.
 PENDING_MEDCHRON = {"render_unmeasured": "#4315", "redo_no_collapse": "#4315", "redo_unseeded": "#4315",
                     "redo_refused": "#4315", "merge": "#4316", "merge_lost_citation": "#4316",
                     "merge_lost_paragraph": "#4316", "merge_lost_entry": "#4316", "merge_lost_fact": "#4316"}  # fmt: skip
@@ -217,7 +217,7 @@ def test_a_chronology_the_workspace_delivered_is_no_miss(reg, note):
     assert [(p.lane, p.job) for p in d.passes()] == [("medchron", J1)]
 
 
-def test_a_later_row_never_blanks_the_jobs_request_or_kind(reg):
+def test_a_later_row_never_blanks_the_tasks_request_or_kind(reg):
     """FALSIFIER: let every SUBMITTED row set the request and a miss loses the request it came from, so the
     hourly collector misattributes it."""
     rows = _whole("MEDCHRON_TASK_SUBMITTED")[:-1] + [
@@ -227,7 +227,7 @@ def test_a_later_row_never_blanks_the_jobs_request_or_kind(reg):
     assert (miss.request, miss.kind, miss.code) == ("<chron@firm>", "medchron", "vision")
 
 
-def test_a_hold_on_a_lane_not_closed_for_the_workspace_is_a_miss_as_drafting_s_is(reg):
+def test_a_hold_on_a_work_kind_not_closed_for_the_workspace_is_a_miss_as_drafting_s_is(reg):
     rows = [_row("MEDCHRON_TASK_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
             _row("MEDCHRON_TASK_KIND_HELD", 2, job_id=J1, state="submitted", reason=NOTE)]  # fmt: skip
     (miss,) = md.Deriver(reg).feed(rows).misses()
@@ -263,26 +263,26 @@ def _seat_file(tmp_path, monkeypatch, revoked: str | None) -> None:
     monkeypatch.setattr(rv, "CUSTOMERS", tmp_path)
 
 
-def test_the_hourly_collector_reads_the_seats_workspace_lanes(tmp_path, monkeypatch, reg):
+def test_the_hourly_collector_reads_the_seats_workspace_work_kinds(tmp_path, monkeypatch, reg):
     """FALSIFIER: build the hourly Deriver without the seat's keys and a delivered workspace chronology is a
     held-at-the-lane-gate miss."""
     _seat_file(tmp_path, monkeypatch, KEY)
     assert _collector()._seat_misses("seat-a", _whole("MEDCHRON_TASK_KIND_HELD"), reg, {}).misses == []
 
 
-def test_without_the_seats_lane_proofs_the_wait_is_a_miss(tmp_path, monkeypatch, reg):
+def test_without_the_seats_work_kind_proofs_the_wait_is_a_miss(tmp_path, monkeypatch, reg):
     _seat_file(tmp_path, monkeypatch, None)
     (miss,) = _collector()._seat_misses("seat-a", _whole("MEDCHRON_TASK_KIND_HELD"), reg, {}).misses
     assert (miss.event, miss.stage, miss.code) == ("held", "lane_gate", "lane_unproven")
 
 
-def test_the_history_proof_reads_the_named_seats_workspace_lanes(tmp_path, monkeypatch):
+def test_the_history_proof_reads_the_named_seats_workspace_work_kinds(tmp_path, monkeypatch):
     _seat_file(tmp_path, monkeypatch, KEY)
     assert _collector().workspace_keys(["seat-a"]) == frozenset({KEY})
     assert _collector().workspace_keys([]) == frozenset()
 
 
-def test_the_attribution_proof_reads_the_workspace_lanes_too(reg):
+def test_the_attribution_proof_reads_the_workspace_work_kinds_too(reg):
     from bin.lib import miss_attribute as ma
 
     v = next(x for x in ma.VARIANTS if x.name == "now")
@@ -303,6 +303,6 @@ def mh_request(rid: str, jobs: list[str]):
     "key,sub",
     [(KEY, "fresh"), (f"{KEY}.update_delivered", "revise")],
 )
-def test_a_chronology_lane_key_has_its_sub(reg, key, sub):
+def test_a_chronology_work_kind_key_has_its_sub(reg, key, sub):
     """The chronology's keys carry no class: the bare skill is a first chronology, .update_delivered an update."""
     assert mx.derive(reg, "lane_unproven", f"lane_unproven: {key}") == sub

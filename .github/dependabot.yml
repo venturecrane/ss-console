@@ -184,7 +184,7 @@ updates:
       - /operator/connectors/_reference
       - /operator/connectors/msgraph-mail
       - /operator/connectors/smokeball
-      - /operator/runners/jobs
+      - /operator/runners/tasks
     exclude-paths:
       - 'operator/requirements/**'
     # These are floors (`>=`), so a newer release already satisfies them. Raising

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { bothActions, currentAction } from '../src/lib/operator/job-lanes.generated'
+import { bothActions, currentAction } from '../src/lib/operator/work-kinds.generated'
 import {
   activityDisposition,
   clientSummaryFor,

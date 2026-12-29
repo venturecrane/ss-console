@@ -1,6 +1,6 @@
 """The fact list's three briefs, as a run is given them. $0, no I/O beyond reading the brief files.
 
-The words are the old route's prompts (``runners/jobs/jobs/medchron/prompts/visit-extract-system.md``,
+The words are the old route's prompts (``runners/tasks/tasks/medchron/prompts/visit-extract-system.md``,
 ``visit-gap-system.md``, ``visit-write-system.md``), changed only where the run model differs: a run reads
 its input from a file under ``inputs/`` and writes one JSON file with the Write tool at ``{out_dir}/<name>``.
 

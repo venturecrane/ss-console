@@ -149,10 +149,10 @@ def _attempt(lane: Lane, root: Path, mp: Any, path: list[str], target: str) -> t
 
 
 def transitions(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
-    lane = LANES[name]
-    states = tuple(module(lane).STATES)
+    work_kind = LANES[name]
+    states = tuple(module(work_kind).STATES)
     seat = Seat(tmp / "start", mp)
-    start = _state(seat, lane, lane.submit(seat.broker, 1))
+    start = _state(seat, work_kind, work_kind.submit(seat.broker, 1))
     paths: dict[str, list[str]] = {start: []}
     queue = [start]
     matrix: dict[str, dict[str, Any]] = {}
@@ -162,7 +162,7 @@ def transitions(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
         matrix[s] = {}
         for t in states:
             n += 1
-            got, after = _attempt(lane, tmp / f"a{n}", mp, paths[s], t)
+            got, after = _attempt(work_kind, tmp / f"a{n}", mp, paths[s], t)
             matrix[s][t] = got
             if got["reply"].get("ok") and after not in paths:
                 paths[after] = [*paths[s], t]
@@ -188,7 +188,7 @@ def _try(fn: Any, *a: Any) -> Any:
         return {"raised": type(exc).__name__, "message": str(exc)}
 
 
-def _note_job(seat: Seat) -> tuple[Any, str]:
+def _note_task(seat: Seat) -> tuple[Any, str]:
     from workspace_broker.note_ledger import NoteLedger
 
     led = NoteLedger(str(seat.db))
@@ -202,13 +202,13 @@ def _note_job(seat: Seat) -> tuple[Any, str]:
 def reply_once(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     seat = Seat(tmp, mp)
     if name == "note":
-        led, jid = _note_job(seat)
+        led, jid = _note_task(seat)
     else:
-        lane = LANES[name]
-        jid = lane.submit(seat.broker, 1)
+        work_kind = LANES[name]
+        jid = work_kind.submit(seat.broker, 1)
         for step in ("running", "delivered"):
-            seat.call(request(lane, jid, step))
-        led = ledger(seat, lane)
+            seat.call(request(work_kind, jid, step))
+        led = ledger(seat, work_kind)
     if not hasattr(led, "mark_replied"):
         return {"not_applicable": f"{type(led).__name__} has no reply-once mark (no mark_replied)"}
     rows = [
@@ -224,17 +224,17 @@ def reply_once(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
 
 
 def month(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
-    lane = LANES[name]
-    if lane.month is None:
+    work_kind = LANES[name]
+    if work_kind.month is None:
         return {"not_applicable": "this lane has no month read"}
     seat = Seat(tmp, mp)
-    action, extra = lane.month
+    action, extra = work_kind.month
     ids = []
     for n, at in ((1, EDGES[0]), (2, EDGES[1])):
-        jid = lane.submit(seat.broker, n)
-        seat.call(request(lane, jid, "running"))
+        jid = work_kind.submit(seat.broker, n)
+        seat.call(request(work_kind, jid, "running"))
         seat.clock.t = at
-        seat.call(request(lane, jid, "failed"))
+        seat.call(request(work_kind, jid, "failed"))
         ids.append(jid)
     reads = []
     for now in (EDGES[0] - timedelta(days=5), *EDGES, EDGES[1] + timedelta(days=14)):
@@ -271,7 +271,7 @@ def _verb_names(name: str) -> list[str]:
 def verbs(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     seat = Seat(tmp, mp)
     if name == "note":
-        _led, jid = _note_job(seat)
+        _led, jid = _note_task(seat)
     else:
         jid = LANES[name].submit(seat.broker, 1)
     out: dict[str, Any] = {}

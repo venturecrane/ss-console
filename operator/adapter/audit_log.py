@@ -72,7 +72,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Optional, Protocol
 
-from .job_lanes import both_actions
+from .work_kinds import both_actions
 
 log = logging.getLogger("aie.audit_log")
 
@@ -85,7 +85,7 @@ log = logging.getLogger("aie.audit_log")
 # fabrication-filter / compliance-evidence-packet consumers.
 #
 # Declared here under the name each is written with today. One that says JOB for
-# one task is accepted under its new name too, by the rule in job_lanes.py
+# one task is accepted under its new name too, by the rule in work_kinds.py
 # (ACCEPTED_ACTION_TYPES, below the list): never type both.
 # ---------------------------------------------------------------------------
 

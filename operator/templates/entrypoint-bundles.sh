@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # entrypoint-bundles.sh: capability bundles (ADR 0100 W3), SOURCED by
-# entrypoint-lanes.sh (same shell, as root) once the authored lanes are known and
+# entrypoint-work-kinds.sh (same shell, as root) once the authored lanes are known and
 # BEFORE anything runs the job code: the lane fragments (each checks its firm
 # inputs with /opt/jobs's python), the jobs daemon launch, and the
 # gateway, which spawns the Smokeball MCP from /opt/connectors/smokeball.
@@ -46,7 +46,7 @@ _smd_bundle_unmount() {
 _smd_bundle_reachable() {
   setpriv --reuid=jobs --regid=jobs --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-    ${SMD_LAYOUT_JOBS_PYTHON} -I -c 'import jobs.daemon, smokeball_connector' \
+    ${SMD_LAYOUT_JOBS_PYTHON} -I -c 'import tasks.daemon, smokeball_connector' \
   && setpriv --reuid=hermes --regid=hermes --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     /opt/connectors/smokeball/.venv/bin/python -I -c 'import smokeball_connector'

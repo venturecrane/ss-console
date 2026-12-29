@@ -1,7 +1,7 @@
 """The hourly triage lists a chronology ending the broker did not take as its
 own line, in the page's own sentence, until an ending record for the job lands.
 
-The seat's lane pages ``ending_unrecorded`` (``runners/jobs/jobs/medchron/
+The seat's lane pages ``ending_unrecorded`` (``runners/tasks/tasks/medchron/
 unrecorded.py``) past its retry bound and at the wipe. It is not a proof
 failure: the job may well have delivered, and "NOT proven delivered" said of it
 would be false and would never close. Here the page is written by the REAL
@@ -79,7 +79,7 @@ def test_it_closes_when_an_ending_record_lands(tmp_path):
     assert len(proof.delivery_proof_items(SEAT, rows, CFG, now)) == 1
 
 
-def test_it_never_hides_a_real_proof_failure_of_the_same_job(tmp_path):
+def test_it_never_hides_a_real_proof_failure_of_the_same_task(tmp_path):
     broker = _seat(tmp_path)
     _alert(broker, "readback_mismatch", "the files on the matter differ")
     _alert(broker, "ending_unrecorded", SAID)
@@ -95,7 +95,7 @@ WIPED = (
 )
 
 
-def test_the_action_while_the_workdir_lives_says_the_lane_keeps_trying(tmp_path):
+def test_the_action_while_the_workdir_lives_says_the_work_kind_keeps_trying(tmp_path):
     broker = _seat(tmp_path)
     _alert(broker, "ending_unrecorded", SAID)
     now = datetime.now(timezone.utc) + timedelta(minutes=1)

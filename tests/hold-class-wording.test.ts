@@ -7,7 +7,7 @@
  * same request, or send it to SMD". No template produced that: the wake carried
  * counts only and the skill said "surface and ask", so the model improvised.
  * The runner now classifies every hold into a closed, firm-safe token
- * (`operator/runners/jobs/jobs/proof/holds.py`) the wake carries as
+ * (`operator/runners/tasks/tasks/proof/holds.py`) the wake carries as
  * `Hold class: <token>.`.
  *
  * A string gate on the skill bodies, because the seat reads SKILL.md at turn
@@ -25,7 +25,7 @@
  *
  * 2026-12-27: the LITIGATION page is silent on a hold too. The broker has
  * refused a held litigation reply since 2026-11-06
- * (`workspace_broker/job_lanes.py` SILENT_STOP_JOB_KINDS), so its wording left
+ * (`workspace_broker/work_kinds.py` SILENT_STOP_JOB_KINDS), so its wording left
  * the page, and `rerouted_to_update`, written by nothing any more, left the
  * chronology's.
  */
@@ -37,7 +37,9 @@ import { resolve } from 'path'
 const read = (p: string) => readFileSync(p, 'utf8')
 const flat = (s: string) => s.replace(/\s+/g, ' ')
 
-const HOLDS_PY = read(resolve(import.meta.dirname, '../operator/runners/jobs/jobs/proof/holds.py'))
+const HOLDS_PY = read(
+  resolve(import.meta.dirname, '../operator/runners/tasks/tasks/proof/holds.py')
+)
 // The closed set is holds.CLASSES = frozenset({NAME, ...}); each NAME is a
 // module-level `NAME = "token"`. Read both, comment or not, so a class cannot
 // leave the "every class worded or silenced" check by losing its comment.

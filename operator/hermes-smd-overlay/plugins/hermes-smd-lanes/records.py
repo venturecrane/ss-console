@@ -3,7 +3,7 @@
 A staff member emails the Operator for documents from a matter's file, named
 or by kind (2026-11-24: "every parent statement in the file, attached"). The turn
 does not find, read, cut or attach anything: it submits the request. The broker
-passes it to the firm's workspace (workspace_broker/job_intake.py) and the turn
+passes it to the firm's workspace (workspace_broker/task_intake.py) and the turn
 says nothing about it (``demand.handed``, every lane's one reader of that answer):
 the first thing the asker gets is the reply with the papers.
 
@@ -28,7 +28,7 @@ import json
 import re
 from typing import Any
 
-from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import JobsBrokerClient, JobsBrokerError
 
 from .demand import STRING, _origin, _schema, handed
 

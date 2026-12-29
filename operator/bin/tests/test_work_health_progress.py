@@ -35,7 +35,7 @@ def _started(hours: float) -> list[dict]:
     return [_row("DRAFTING_TASK_SUBMITTED", at), _row("DRAFTING_TASK_RUNNING", at + timedelta(seconds=5))]
 
 
-def test_a_running_job_that_moved_recently_is_not_stuck() -> None:
+def test_a_running_task_that_moved_recently_is_not_stuck() -> None:
     """FALSIFIER: drop ``Job.moved`` from the running clock and this long pull,
     still pulling, is listed stuck."""
     limit = CFG.lanes["drafting"].run_minutes
@@ -45,7 +45,7 @@ def test_a_running_job_that_moved_recently_is_not_stuck() -> None:
     assert wh.job_items(SEAT, rows, CFG, NOW) == []
 
 
-def test_a_running_job_whose_count_froze_is_stuck_from_its_last_move() -> None:
+def test_a_running_task_whose_count_froze_is_stuck_from_its_last_move() -> None:
     limit = CFG.lanes["drafting"].run_minutes
     last = NOW - timedelta(minutes=limit + 5)
     rows = _started(limit / 60 + 3) + [_row("DRAFTING_TASK_PROGRESS", last, stage="pull", progress="120/502")]
@@ -56,5 +56,5 @@ def test_a_running_job_whose_count_froze_is_stuck_from_its_last_move() -> None:
 
 def test_a_progress_row_is_not_a_state() -> None:
     """It never ends or starts a job: a job with only progress rows is not read."""
-    jobs = wh.jobs_from_rows([_row("DRAFTING_TASK_PROGRESS", NOW, stage="pull", progress="1/2")])
-    assert jobs == []
+    tasks = wh.tasks_from_rows([_row("DRAFTING_TASK_PROGRESS", NOW, stage="pull", progress="1/2")])
+    assert tasks == []

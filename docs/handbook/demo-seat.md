@@ -154,7 +154,7 @@ The fictional matters live in SMD's Smokeball staging tenant, a runtime layer no
 rebuilds by itself. If the tenant is reset, or a matter's records need replacing:
 
 1. Have each matter's record PDFs in a folder that holds exactly its spec's set. The generator
-   that built them (`jobs.medchron.sample`) was removed on 2026-12-12 with the seat's old
+   that built them (`tasks.medchron.sample`) was removed on 2026-12-12 with the seat's old
    chronology run (see [Sample Medical Records and Chronologies](/admin/playbook/sample-medical-records)).
 2. Upload each matter's PDFs **on the seat**, where the tenant's token lives:
    `seed-staging-matter.py <slug> --records out/<slug>/records` (the file's header shows how

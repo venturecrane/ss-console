@@ -1,7 +1,7 @@
 """The store of paid page text in SMD's work digest.
 
 Every job lane reads a firm's pages through one store (wave 5,
-``runners/jobs/jobs/matter/store.py``): a page a model already read the same
+``runners/tasks/tasks/matter/store.py``): a page a model already read the same
 way is served from it instead of paid for again. A store that is off, or one
 that does not serve what it holds, looks exactly like a store working on new
 files, and the cost shows up only as a bill. So each job that read a page
@@ -34,19 +34,19 @@ ENDED = ("DELIVERED", "HELD", "FAILED")
 
 def _runs(rows: list[dict]) -> dict[str, list[tuple[datetime, str, dict]]]:
     """{lane: [(when, job id, page_store)]}, oldest first, one per job (its last row)."""
-    by_job: dict[tuple[str, str], tuple[datetime, str, dict]] = {}
+    by_task: dict[tuple[str, str], tuple[datetime, str, dict]] = {}
     for ts, row in stamped(rows):
         entry = task_entry(row)
         if entry is None or entry[1] not in ENDED:
             continue
         md = meta(row)
-        store, job_id = md.get("page_store"), md.get("job_id")
-        if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(job_id, str):
+        store, task_id = md.get("page_store"), md.get("job_id")
+        if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(task_id, str):
             continue
-        by_job[(entry[0], job_id)] = (ts, job_id, store)
+        by_task[(entry[0], task_id)] = (ts, task_id, store)
     out: dict[str, list[tuple[datetime, str, dict]]] = {}
-    for (lane, _job), run in sorted(by_job.items(), key=lambda kv: kv[1][0]):
-        out.setdefault(lane, []).append(run)
+    for (work_kind, _task), run in sorted(by_task.items(), key=lambda kv: kv[1][0]):
+        out.setdefault(work_kind, []).append(run)
     return out
 
 
@@ -57,20 +57,20 @@ def _count(store: dict, key: str) -> int:
 
 def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) -> list[Item]:
     out: list[Item] = []
-    for lane, runs in _runs(rows).items():
-        label = cfg.lanes[lane].label if lane in cfg.lanes else lane
-        ts, job_id, store = runs[-1]
+    for work_kind, runs in _runs(rows).items():
+        label = cfg.lanes[work_kind].label if work_kind in cfg.lanes else work_kind
+        ts, task_id, store = runs[-1]
         if store["store"] == "off":
             out.append(
                 item(
                     seat,
                     "page_store_off",
-                    f"{lane}:{job_id}:page_store_off",
+                    f"{work_kind}:{task_id}:page_store_off",
                     ts,
                     f"The {label} job that ended {hhmm(ts)} read pages with the page store off, so every page "
                     "it read was paid for again.",
                     "Check that the seat's boot exported the page store's dir (seat-layout jobs_textcache) and that the lane's child got it "
-                    "(seat-checks <lane>-page-store-dir-child-only; python -m jobs.textcache stats on the seat).",
+                    "(seat-checks <lane>-page-store-dir-child-only; python -m tasks.textcache stats on the seat).",
                 )
             )
             continue
@@ -78,16 +78,16 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
         window = read[-cfg.page_store_cold_jobs :] if cfg.page_store_cold_jobs > 0 else []
         cold = [r for r in window if _count(r[2], "repeats")]
         if cold:
-            ts, job_id, store = cold[-1]
+            ts, task_id, store = cold[-1]
             out.append(
                 item(
                     seat,
                     "page_store_cold",
-                    f"{lane}:{job_id}:page_store_cold",
+                    f"{work_kind}:{task_id}:page_store_cold",
                     ts,
                     f"The {label} job that ended {hhmm(ts)} paid again for {_count(store, 'repeats')} page(s) "
                     "the page store already held, read the same way.",
-                    "Run python -m jobs.textcache stats on the seat: a repeat miss means a stored page was not "
+                    "Run python -m tasks.textcache stats on the seat: a repeat miss means a stored page was not "
                     "served (a page refused or unreadable in the store, or its writes went quiet).",
                 )
             )

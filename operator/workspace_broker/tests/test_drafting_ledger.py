@@ -76,12 +76,12 @@ def test_the_envelope_is_exact_and_normalized() -> None:
             validate_envelope(bad)
 
 
-def test_submit_writes_the_row_then_the_runners_job_file(ledger, tmp_path) -> None:
-    job = ledger.submit(_env(file_to={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
-    row = ledger.read(job)
+def test_submit_writes_the_row_then_the_runners_task_file(ledger, tmp_path) -> None:
+    task = ledger.submit(_env(file_to={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
+    row = ledger.read(task)
     assert row["state"] == "submitted" and row["file_to_matter_id"] == LIBRARY
     assert row["document_class"] == "discovery_response"
-    queued = json.loads((tmp_path / "queue" / f"{job}.json").read_text())
+    queued = json.loads((tmp_path / "queue" / f"{task}.json").read_text())
     assert set(queued) == {
         "kind",
         "job_id",
@@ -94,13 +94,13 @@ def test_submit_writes_the_row_then_the_runners_job_file(ledger, tmp_path) -> No
         "file_to_matter_id",
         "file_to_matter_number",
     }
-    assert queued["kind"] == "drafting" and queued["job_id"] == job
+    assert queued["kind"] == "drafting" and queued["job_id"] == task
     assert queued["file_to_matter_id"] == LIBRARY and queued["file_to_matter_number"] == "OPS-OPERATOR-LIBRARY"
     assert queued["requester"] == "admin@firm.example"
     assert "request_text" not in json.dumps(ledger.project(row))
 
 
-def test_in_flight_and_paid_jobs_use_the_allowance(ledger) -> None:
+def test_in_flight_and_paid_tasks_use_the_allowance(ledger) -> None:
     paid = ledger.submit(_env())
     ledger.record(paid, "running", {})
     ledger.record(paid, "delivered", {"cents": 640})
@@ -114,30 +114,30 @@ def test_in_flight_and_paid_jobs_use_the_allowance(ledger) -> None:
 
 def test_the_duplicate_is_per_matter_and_class(ledger) -> None:
     """FALSIFIER: key the twin check on the matter alone and a memo blocks the brief."""
-    job = ledger.submit(_env())
-    assert ledger.active_on_matter(MATTER, "discovery_response") == job
+    task = ledger.submit(_env())
+    assert ledger.active_on_matter(MATTER, "discovery_response") == task
     assert ledger.active_on_matter(MATTER, "memo") is None
     with pytest.raises(SubmitRefused) as twin:
         ledger.submit(_env(request_ref="<other@x.example>"))
-    assert twin.value.job_id == job
+    assert twin.value.job_id == task
     with pytest.raises(SubmitRefused) as dup:
         ledger.submit(_env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
     assert "request email" in str(dup.value)
-    assert ledger.submit(_env(document_class="memo")) != job
-    ledger.record(job, "failed", {"reason": "render"})
+    assert ledger.submit(_env(document_class="memo")) != task
+    ledger.record(task, "failed", {"reason": "render"})
     assert ledger.active_on_matter(MATTER, "discovery_response") is None
 
 
-def test_a_failed_job_frees_its_email_and_class(ledger) -> None:
+def test_a_failed_task_frees_its_email_and_class(ledger) -> None:
     """2026-10-13, the litigation lane's twin rule: a failed job filed nothing
     and told nobody, so the same email may queue the same class again.
     FALSIFIER: the old full unique index refuses the second submit."""
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "render"})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "render"})
     again = ledger.submit(_env())
-    assert again != job
-    assert ledger.live_for_ref(_env()["request_ref"], "discovery_response", job) == again
+    assert again != task
+    assert ledger.live_for_ref(_env()["request_ref"], "discovery_response", task) == again
     ledger.record(again, "held", {"reason": "the record lacks the pleadings"})
     with pytest.raises(SubmitRefused) as dup:
         ledger.submit(_env())
@@ -168,12 +168,12 @@ def test_concurrent_submits_take_one_slot(ledger) -> None:
 
 
 def test_spend_is_dated_when_written(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {"cents": 100})
-    ledger.record(job, "running", {"cents": 250})
-    ledger.record(job, "running", {"cents": 200})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {"cents": 100})
+    ledger.record(task, "running", {"cents": 250})
+    ledger.record(task, "running", {"cents": 200})
     assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z") == 250
-    assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z", exclude=job) == 0
+    assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z", exclude=task) == 0
 
 
 def test_a_later_record_of_less_never_lowers_a_rows_spend(ledger) -> None:
@@ -181,27 +181,27 @@ def test_a_later_record_of_less_never_lowers_a_rows_spend(ledger) -> None:
     dropped its paid row out of the allowance and, on the next record, billed
     its earlier spend a second time. MUTATION: let a record lower ``cents`` and
     the allowance reads 0 and the month's spend reads 800."""
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"cents": 300, "reason": "no_verdict: the runner exited -15 without a verdict"})
-    ledger.record(job, "running", {})
-    row = ledger.record(job, "failed", {"cents": 0, "reason": "no_verdict: the runner exited -15 without a verdict"})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"cents": 300, "reason": "no_verdict: the runner exited -15 without a verdict"})
+    ledger.record(task, "running", {})
+    row = ledger.record(task, "failed", {"cents": 0, "reason": "no_verdict: the runner exited -15 without a verdict"})
     assert row["cents"] == 300
     assert ledger.allowance(25)["used"] == 1
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {"cents": 500, "folder_id": "f"})
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {"cents": 500, "folder_id": "f"})
     assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z") == 500
 
 
-def test_a_resumed_job_delivered_carries_no_reason_from_its_failure(ledger) -> None:
+def test_a_resumed_task_delivered_carries_no_reason_from_its_failure(ledger) -> None:
     # 2026-10-08: a drafting job failed at the gate, was resumed and delivered,
     # and the DELIVER turn read the failure's reason off the delivered row and
     # told the firm about refusals the filed document never had.
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "gate_refused: two quotations"})
-    assert ledger.record(job, "running", {})["reason"] is None
-    assert ledger.record(job, "delivered", {"folder_id": "f"})["reason"] is None
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "gate_refused: two quotations"})
+    assert ledger.record(task, "running", {})["reason"] is None
+    assert ledger.record(task, "delivered", {"folder_id": "f"})["reason"] is None
     # A same-state note keeps the reason; a held or failed move brings its own.
     other = ledger.submit(_env(document_class="memo"))
     ledger.record(other, "running", {})
@@ -210,14 +210,14 @@ def test_a_resumed_job_delivered_carries_no_reason_from_its_failure(ledger) -> N
 
 
 def test_transitions_are_monotonic_with_the_resume_edge(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "truncated compose"})
-    row = ledger.record(job, "running", {})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "truncated compose"})
+    row = ledger.record(task, "running", {})
     assert row["attempt"] == 2
-    ledger.record(job, "delivered", {"folder_id": "f", "delivery": {"files": [{"name": "a.docx", "size": 9}]}})
+    ledger.record(task, "delivered", {"folder_id": "f", "delivery": {"files": [{"name": "a.docx", "size": 9}]}})
     with pytest.raises(ValueError):
-        ledger.record(job, "running", {})
+        ledger.record(task, "running", {})
     held = ledger.submit(_env(document_class="memo"))
     ledger.record(held, "held", {"reason": "premise"})
     with pytest.raises(ValueError):
@@ -225,27 +225,27 @@ def test_transitions_are_monotonic_with_the_resume_edge(ledger) -> None:
 
 
 def test_the_completion_reply_is_claimed_once_per_outcome(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {})
-    assert ledger.mark_replied(job, "1:delivered") is True
-    assert ledger.mark_replied(job, "1:delivered") is False
-    ledger.unmark_replied(job, "1:delivered")
-    assert ledger.mark_replied(job, "1:delivered") is True
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {})
+    assert ledger.mark_replied(task, "1:delivered") is True
+    assert ledger.mark_replied(task, "1:delivered") is False
+    ledger.unmark_replied(task, "1:delivered")
+    assert ledger.mark_replied(task, "1:delivered") is True
     assert ledger.mark_replied("no-such-job") is False
 
 
 def test_a_note_with_only_markers_keeps_the_stored_files(ledger) -> None:
     """FALSIFIER: write the incoming report over the stored one and a later
     markers-only note erases delivery.files."""
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {"delivery": {"files": [{"name": "a.docx", "size": 9, "role": "draft"}]}})
-    ledger.record(job, "delivered", {"markers": [{"kind": "ATTORNEY", "text": "target figure"}]})
-    proj = DraftingLedger.project(ledger.read(job))
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {"delivery": {"files": [{"name": "a.docx", "size": 9, "role": "draft"}]}})
+    ledger.record(task, "delivered", {"markers": [{"kind": "ATTORNEY", "text": "target figure"}]})
+    proj = DraftingLedger.project(ledger.read(task))
     assert proj["files"] == [{"name": "a.docx", "size": 9, "role": "draft"}]
     assert proj["markers"] == [{"kind": "ATTORNEY", "text": "target figure"}]
     # Incoming keys win over the stored ones.
-    ledger.record(job, "delivered", {"delivery": {"files": [{"name": "b.docx", "size": 3}]}})
-    proj = DraftingLedger.project(ledger.read(job))
+    ledger.record(task, "delivered", {"delivery": {"files": [{"name": "b.docx", "size": 3}]}})
+    proj = DraftingLedger.project(ledger.read(task))
     assert proj["files"] == [{"name": "b.docx", "size": 3}] and proj["markers"][0]["kind"] == "ATTORNEY"

@@ -25,7 +25,7 @@ import json
 from string import Formatter
 from typing import Any
 
-from . import job_lanes
+from . import work_kinds
 
 OUTSIDE = "Nothing has been sent to anyone outside the firm."
 
@@ -164,7 +164,7 @@ def compose(*paragraphs: str) -> str:
 
 
 #: How a planned drafting job's reply lines begin (records_contract.order ``reply_lines``, checked on the seat
-#: by jobs/drafting/deliver_by_smd.py before they are recorded): any other line is never said.
+#: by tasks/drafting/deliver_by_smd.py before they are recorded): any other line is never said.
 COVERAGE_STARTS = ("This covers: ", "Not covered: ")
 
 
@@ -209,7 +209,7 @@ REPORT_CALLED = {"deadlines": "deadlines report", "discovery12": "discovery brea
 
 def not_made(task: dict[str, Any]) -> str:
     """The reply's line for a task a program makes from its checked envelope, when it was not made."""
-    called = REPORT_CALLED.get(task["envelope"].get("report")) or job_lanes.LANE_EMAIL_LABEL[task["lane"]]
+    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.LANE_EMAIL_LABEL[task["lane"]]
     return f"Not made: the {called}."
 
 

@@ -70,7 +70,7 @@ KEEP_CHECKS = [
     (library_find, ("keep", "resolve", "checks", "_the_file", "_room", "_held", "kind_problem", "signed_check")),
     (None, ("set_type_refusal",)),
 ]
-STOCK = OPERATOR / "runners" / "jobs" / "jobs" / "library_setup" / "stock.py"
+STOCK = OPERATOR / "runners" / "tasks" / "tasks" / "library_setup" / "stock.py"
 
 
 def keep_refusals() -> set[str]:

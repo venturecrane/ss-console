@@ -5,7 +5,7 @@ new-message note) in one new email to an authored admin.
 WHY IT EXISTS (2026-10-15). The Operator filed a document on SMD's request and
 could not tell the person who asked: a turn opened by an inbound email may
 answer only its sender, and the only SMD-initiated way for the Operator to
-speak to the firm was a job's completion wake (``jobs/medchron/deliver_by_smd.py``).
+speak to the firm was a job's completion wake (``tasks/medchron/deliver_by_smd.py``).
 A note is that wake with no job behind it: SMD records the exact words against
 the colleague's request email and the broker sends them itself through the
 verified reply binding (``note_send.py``, root only), which is job-generic
@@ -35,7 +35,7 @@ import hashlib
 import sqlite3
 
 from .audit_ledger import _iso_utc, _ulid
-from .lane_ledger import ReplyOnce
+from .work_kind_ledger import ReplyOnce
 
 STATES = ("delivered",)
 SKILL_NAME = "smd-note"
@@ -101,7 +101,7 @@ class NoteExists(ValueError):
 
 
 class NoteLedger(ReplyOnce):
-    """The note lane on the shared ledger (``lane_ledger``): its table, its
+    """The note lane on the shared ledger (``work_kind_ledger``): its table, its
     DDL and its one write (a note is born ``delivered``, so it has no
     transition), with the reply-once mark."""
 
@@ -142,7 +142,7 @@ class NoteLedger(ReplyOnce):
         sent to this person under this subject). A ``subject`` makes it a
         new-message note (``trigger='scheduled'``). ``origin`` and
         ``preview_digest`` are ``note_send``'s; the old record path passes neither."""
-        job_id = _ulid()
+        task_id = _ulid()
         digest = text_digest(text, subject)
         trigger = TRIGGER_REQUEST if subject is None else TRIGGER_NEW_MESSAGE
         conn = self._connect()
@@ -157,13 +157,13 @@ class NoteLedger(ReplyOnce):
             conn.execute(
                 "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
                 "recorded_by, trigger, subject, origin, preview_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (job_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
+                (task_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
                 + (origin, preview_digest),
             )
             conn.commit()
         finally:
             conn.close()
-        return job_id
+        return task_id
 
     def find_row(self, request_ref: str, text: str, subject: str | None = None) -> dict | None:
         """The whole row these words were recorded as on this request (or, a

@@ -14,7 +14,7 @@ What lives here, each read or written by code the model does not steer:
 
 * ``kind_of``: ``run`` or ``update``, kept on the row at submit.
 * the stage note: the runner reports the stage a job has reached
-  (``jobs.medchron.progress``); it lands only on a running row.
+  (``tasks.medchron.progress``); it lands only on a running row.
 * ``with_clients``: the client names a job is for, from its kept units, never
   a date of birth.
 * ``same_person``: an active job on the matter for the same person and kind.
@@ -33,7 +33,7 @@ from typing import Any
 
 from .medchron_coverage import union_coverage
 
-#: A stage name as the runner's DAG spells it (``jobs/medchron/dag.py``).
+#: A stage name as the runner's DAG spells it (``tasks/medchron/dag.py``).
 _STAGE_RE = re.compile(r"^[a-z][a-z0-9_]{0,59}$")
 #: An expected finish time, ISO-8601 UTC to the second or millisecond.
 _FINISH_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
@@ -262,9 +262,9 @@ def with_clients(ledger: Any, jobs: list[dict[str, Any]]) -> list[dict[str, Any]
     finally:
         conn.close()
     names: dict[str, list[str]] = {}
-    for job_id, keys, raw in rows:
+    for task_id, keys, raw in rows:
         kept = [str(u["client_name"]) for u in _units(raw) if u.get("client_name")]
-        names[str(job_id)] = kept or _keys(keys)
+        names[str(task_id)] = kept or _keys(keys)
     return [{**j, "clients": names.get(str(j.get("id")), [])} for j in jobs]
 
 

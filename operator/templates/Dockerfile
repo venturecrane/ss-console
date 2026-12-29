@@ -250,7 +250,7 @@ print('python3.14 OK for uid 10000:', sys.version.split()[0], ssl.OPENSSL_VERSIO
 WORKDIR /opt/hermes
 
 # ---------- Chromium headless shell (the casefile lane prints with it) ----------
-# operator/runners/jobs/jobs/casefile/book.py runs the headless shell from
+# operator/runners/tasks/tasks/casefile/book.py runs the headless shell from
 # PLAYWRIGHT_BROWSERS_PATH. Until v1.0 the Playwright CLI that installs it came
 # from Hermes' own npm lock; v1.0 moved Hermes to pnpm and takes its browser
 # from its pm lock instead, so the CLI is pinned here (operator/npm/playwright,
@@ -785,7 +785,7 @@ RUN sh /app/jobs-runtime.sh image-connectors
 RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting page limits)"; exit 1; }
 
 # ---------- The jobs runner (routine 11, ss#2614; ADR 0103) ----------
-# operator/runners/jobs is installed into its OWN root-owned venv from the
+# operator/runners/tasks is installed into its OWN root-owned venv from the
 # same three paths CI installs it from (the connector SDK, the Smokeball
 # connector, the runner), so the daemon and the driver child never share a
 # dependency closure with the Hermes venv or the broker venv. The venv is
@@ -793,14 +793,14 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # The `jobs` console-script assertion fails the BUILD, not a seat.
 # The demand job (docs/specs/operator/demand-drafting-routine.md) ships in the
 # same venv: its house renderer and format check are package modules
-# (jobs/demand/house.py, format_check.py) over python-docx, which the
+# (tasks/demand/house.py, format_check.py) over python-docx, which the
 # hash-locked requirements already carry; the import line below fails the build
 # if either is missing. The firm's house reference .docx is NOT baked in: it is
 # a firm input, fetched from the vault (vaults/<slug>/demand/) by entrypoint.sh
 # with the voice files, the skeleton and the prompts, each sha-pinned.
-# The drafting job (jobs/drafting/) ships in the same venv the same way:
+# The drafting job (tasks/drafting/) ships in the same venv the same way:
 # its renderer is the connector's docx_format, its inputs vaults/<slug>/drafting/.
-# The litigation status job (jobs/litigation/) ships in the same venv too:
+# The litigation status job (tasks/litigation/) ships in the same venv too:
 # striprtf (hash-pinned in jobs.txt) reads .rtf court papers, the apt
 # antiword above reads .doc, and its inputs come from vaults/<slug>/litigation/.
 #
@@ -815,7 +815,9 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # seat that authors none carries 0 bytes of it. /app/runners/ stays: the
 # supervisor and the root ledger run from it.
 COPY operator/runners/ /app/runners/
-RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball
+# /opt/tasks is the name the next release mounts it at: a link here, so the firm's
+# workspace and our tools, which are released on their own, may use either name.
+RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball && ln -s jobs /opt/tasks
 
 # Safety-substrate tests — bootstrap.sh runs these on container start
 COPY operator/safety_substrate/ /app/safety_substrate/
@@ -834,8 +836,8 @@ COPY operator/templates/entrypoint.sh /app/entrypoint.sh
 COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh
 # Which job lanes this seat authors (ADR 0100) and only their shared tree: the
 # chronology firm config and controls, the run dir and its bind mount.
-COPY operator/templates/entrypoint-lanes.sh /app/entrypoint-lanes.sh
-# Sourced at the end of entrypoint-lanes.sh (ADR 0100 W3): the jobs bundle's root
+COPY operator/templates/entrypoint-work-kinds.sh /app/entrypoint-work-kinds.sh
+# Sourced at the end of entrypoint-work-kinds.sh (ADR 0100 W3): the jobs bundle's root
 # install and its bind mounts over /opt/jobs and /opt/connectors/smokeball.
 COPY operator/templates/entrypoint-bundles.sh /app/entrypoint-bundles.sh
 # Sourced by entrypoint.sh (the demand lane's queue, job dirs and firm inputs);
@@ -859,7 +861,7 @@ COPY operator/templates/entrypoint-sender-enrollment.sh /app/entrypoint-sender-e
 COPY operator/templates/entrypoint-mailbox-keeper.sh /app/entrypoint-mailbox-keeper.sh
 # The lane-proof gate's seed and modes (lane-proofs.yaml from the vault, the
 # holds and proof-run trees), after the lanes' own trees.
-COPY operator/templates/entrypoint-lane-proofs.sh /app/entrypoint-lane-proofs.sh
+COPY operator/templates/entrypoint-work-kind-proofs.sh /app/entrypoint-work-kind-proofs.sh
 # What this image can run, uploaded to R2 at every boot so the CI config publisher
 # refuses a customer.yaml naming a skill or pre_run this image lacks (2026-10-13
 # A&P outage). Generated from /app/skills with the overlay's own pin hash, after
@@ -954,7 +956,7 @@ COPY operator/templates/matter-mixing-fence-probe.py /app/matter-mixing-fence-pr
 # by the heartbeat. Root-owned with the probes above (the /app/*.sh, *.py chown).
 COPY operator/templates/seat-checks.sh /app/seat-checks.sh
 COPY --chmod=0755 operator/templates/selftest.sh /app/selftest.sh
-COPY operator/templates/lane-memory-caps-probe.py /app/lane-memory-caps-probe.py
+COPY operator/templates/work-kind-memory-caps-probe.py /app/work-kind-memory-caps-probe.py
 COPY operator/templates/firm-inputs-current-probe.py /app/firm-inputs-current-probe.py
 COPY operator/templates/attorney-roster-agrees-probe.py /app/attorney-roster-agrees-probe.py
 COPY operator/templates/jobs-bundle-commit-probe.py /app/jobs-bundle-commit-probe.py

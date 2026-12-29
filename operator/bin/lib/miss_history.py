@@ -162,11 +162,11 @@ def _census_stop(req: Request) -> Optional[ms.Miss]:
     return ms.Miss("drafting", req.kind or "drafting", "stop", md.stage_token(stage), code, request=req.id)
 
 
-def adopt_kinds(requests: list[Request], job_kinds: dict[str, str]) -> None:
+def adopt_kinds(requests: list[Request], task_kinds: dict[str, str]) -> None:
     """A request's kind from its job's own SUBMITTED row (document class,
     ``.revise``) where the ledger has one: the census label is coarser."""
     for r in requests:
-        found = next((job_kinds[j] for j in r.jobs if job_kinds.get(j)), "")
+        found = next((task_kinds[j] for j in r.jobs if task_kinds.get(j)), "")
         r.kind = found or r.kind
 
 
@@ -197,14 +197,14 @@ def signatures(
     requests: list[Request], misses: list[ms.Miss], census_always: bool = False
 ) -> dict[str, dict[str, ms.Miss]]:
     """request id -> {slug: one miss of that signature}."""
-    by_job: dict[str, list[ms.Miss]] = {}
+    by_task: dict[str, list[ms.Miss]] = {}
     by_ref: dict[str, list[ms.Miss]] = {}
     for m in misses:
         if m.job:
-            by_job.setdefault(m.job, []).append(m)
+            by_task.setdefault(m.job, []).append(m)
         elif m.request:
             by_ref.setdefault(m.request, []).append(m)
-    return {r.id: {m.slug: m for m in request_misses(r, by_job, by_ref, census_always)} for r in requests}
+    return {r.id: {m.slug: m for m in request_misses(r, by_task, by_ref, census_always)} for r in requests}
 
 
 #: Events that say how a request ended, never why: a person finishing it
@@ -347,9 +347,9 @@ def derived_lines(misses: list[ms.Miss], codes: tuple[str, ...]) -> list[str]:
 
 
 def _plant(n: int, code: str, sub: str, cause: str) -> tuple[Request, ms.Miss]:
-    job = f"PLANT{n:021d}"
-    m = ms.Miss("drafting", "planted", "stop", "planted", code, sub, job=job, request=f"plant-{n}")
-    return Request(f"plant-{n}", [job], "planted", hand={cause}), m
+    task = f"PLANT{n:021d}"
+    m = ms.Miss("drafting", "planted", "stop", "planted", code, sub, job=task, request=f"plant-{n}")
+    return Request(f"plant-{n}", [task], "planted", hand={cause}), m
 
 
 def self_check(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry) -> tuple[list[str], bool]:

@@ -34,7 +34,7 @@ one committed, re-runnable rename script with the word map as data (old to new f
 
 ## Word map
 
-- job (one piece of work) to task: job_id to task_id, <kind>_jobs to <kind>_tasks, package `jobs` to `tasks`, operator/runners/jobs to operator/tasks, CLI `jobs` to `tasks`
+- job (one piece of work) to task: job_id to task_id, <kind>_jobs to <kind>_tasks, package `jobs` to `tasks`, operator/runners/jobs to operator/runners/tasks (a folder operator/tasks would hide the package from anything with operator/ on its path), CLI `jobs` to `tasks`
 - lane to kind of work: `work_kind`; `<skill>[.<kind>]` key to `task_kind` (as migration 0157 named the columns); contracts/job-lanes.yaml to work-kinds.yaml; job_lanes.py to work_kinds.py; .claude/bin/lanes to .claude/bin/kinds
 - eight + workrunner + workrunner_adapters to one package, operator/document_deliverables
 - monitor (ops-monitor, `monitor.*` settings, state/monitor) to supervisor
@@ -50,7 +50,8 @@ Size: about 300 files. Callers of the renamed routes are all our own pages (agen
 
 ### Piece 2. Release S1 on the seats: code names, and "knows both stored names". Restart 1
 
-What: operator/hermes-smd-overlay, workspace_broker, runners (moved to operator/tasks), adapter, bin, templates, contracts and their generated copies. Every identifier job -> task and lane -> work kind. The seat reads both spellings of everything in seam (d) and changes none of it: the table list and its renamer in both directions (the rule in seat-stores.md), either volume folder, either pointer file, either env name. For seam (b) the image keeps a ten-line `jobs` package that points at `tasks`, and /opt/jobs as a link to /opt/tasks, so the workspace's old spellings keep working.
+What: operator/hermes-smd-overlay, workspace_broker, runners (runners/jobs is now runners/tasks; a small stand-in stays at runners/jobs until piece 5, so the workspace may say either name), adapter, bin, templates, contracts and their generated copies. Every identifier job -> task and lane -> work kind. The seat reads both spellings of everything in seam (d) and changes none of it: the table list and its renamer in both directions (the rule in seat-stores.md), either volume folder, either pointer file, either env name. For seam (b) the image keeps a ten-line `jobs` package that points at `tasks`, and /opt/jobs as a link to /opt/tasks, so the workspace's old spellings keep working.
+State (2026-12-28): built and tested on one branch, not merged. It is released after the offer check of 2026-12-29 has been read.
 Size: about 2,400 files, mostly moved whole. Undo: put the previous release back; nothing stored has changed.
 
 ### Piece 3. Release S2: the stored names move. Restart 2

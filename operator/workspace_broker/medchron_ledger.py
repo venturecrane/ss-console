@@ -48,12 +48,12 @@ from typing import Any
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import Window, cycle_window, resolve_anchor, resolve_effective_from
 from . import medchron_credits
-from .lane_ledger import ReplyOnce, StateRecord
+from .work_kind_ledger import ReplyOnce, StateRecord
 from .medchron_debits import _DEBITS_SQL, _DEBITS_SQL_EXCLUDING
 from .medchron_update import ADDED_COLUMNS, client_keys, pages_debit_sets, update_block
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
-from . import job_intake, job_measures, medchron_addition, medchron_progress, seat_config
+from . import task_intake, task_measures, medchron_addition, medchron_progress, seat_config
 from .medchron_take import DEBIT_NOW, WORKRUNNER_PREFIX, WorkspaceRelease
 
 # Re-exported: `validate_covered` moved to medchron_coverage at ss#2834 when this
@@ -102,10 +102,10 @@ SKILL_NAME = "medical-chronology-maintainer"
 # fail-closed answer, and the refusal names the key the firm has to author.
 ALLOWANCE_KEY = "chronology_package_page_allowance_per_month"
 #: What a chronology does past the cycle's page allowance follows the seat's one limits setting
-#: (``job_measures``: top-level ``limits.mode: proceed``): absent, it waits for SMD's approval; set, it
+#: (``task_measures``: top-level ``limits.mode: proceed``): absent, it waits for SMD's approval; set, it
 #: goes on and the pages past the allowance are approved by the setting itself and billed as an
-#: approval SMD records is (jobs.medchron.allowance ``approve-standing``).
-OVERAGE_PROCEED = job_measures.PROCEED
+#: approval SMD records is (tasks.medchron.allowance ``approve-standing``).
+OVERAGE_PROCEED = task_measures.PROCEED
 INCIDENT_SOURCES = frozenset({"matter_layout", "intake_document", "administrator_request", "record_citation"})
 _DOB_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -163,7 +163,7 @@ _ACTIVE_TWIN_SQL = (
 )
 
 #: The runner wipes a held job's workdir AND its queue file after this long
-#: (`jobs/retention.py` DEFAULT_HELD_WIPE_HOURS, one working week). A hold
+#: (`tasks/retention.py` DEFAULT_HELD_WIPE_HOURS, one working week). A hold
 #: past it cannot resume, so it is not work a resubmission would duplicate.
 HELD_STALE_AFTER = timedelta(hours=24 * 7)
 
@@ -254,7 +254,7 @@ def _other_dates(incident: dict[str, Any]) -> dict[str, Any]:
 
 
 def validate_envelope(req: dict[str, Any]) -> dict[str, Any]:
-    """The fields the broker owns, checked the way ``jobs.medchron.job.parse`` will
+    """The fields the broker owns, checked the way ``tasks.medchron.job.parse`` will
     check them again on the other side. Returns the envelope to queue (only
     known keys, in a fixed shape)."""
     matter = req.get("matter")
@@ -392,7 +392,7 @@ def cycle_from_customer_yaml(path: str | Path) -> tuple[int | None, str | None]:
 
 def overage_from_customer_yaml(path: str | Path) -> str | None:
     """``proceed`` when the seat's customer.yaml lifts its limits (``limits.mode: proceed``), else None."""
-    return job_measures.overage(path)
+    return task_measures.overage(path)
 
 
 def allowance_from_customer_yaml(path: str | Path) -> int | None:
@@ -415,7 +415,7 @@ def allowance_from_customer_yaml(path: str | Path) -> int | None:
 
 
 class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.CreditLedger):
-    """The chronology lane on the shared ledger (``lane_ledger``): its table,
+    """The chronology lane on the shared ledger (``work_kind_ledger``): its table,
     its DDL, its page credits and its UPDATE. Kept as they were: a record takes
     no write lock first (``BEGIN = None``) and its row after carries no
     ``prev_state``; there is no spend table (the window's debits are its
@@ -566,11 +566,11 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         """Row + queue file, in that order, so an envelope on disk always has
         its row (the daemon quarantines the other way round)."""
         # Every check passed: a firm's request goes to the workspace here, with the matter id its envelope check took.
-        job_intake.at_create(None, {"matter_id": (envelope.get("matter") or {}).get("id")})
-        job_id = _ulid()
+        task_intake.at_create(None, {"matter_id": (envelope.get("matter") or {}).get("id")})
+        task_id = _ulid()
         now = _iso_utc()
         queued = dict(envelope)
-        queued["job_id"] = job_id
+        queued["job_id"] = task_id
         # Both keys, the same integer, for ONE release. The allowance is in
         # pages now; `allowance_remaining_documents` stays because the overlay's
         # pinned tool relays that key by name and an old broker restarting
@@ -586,7 +586,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 "request_ref, envelope_digest, work_digest, client_keys, kind, redo_of) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    job_id,
+                    task_id,
                     now,
                     now,
                     "submitted",
@@ -604,8 +604,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queued)
-        return job_id
+        self._write_queue(task_id, queued)
+        return task_id
 
     def backfill_delivered(
         self,
@@ -644,7 +644,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         history being written down.
         """
         payload = validate_covered(covered)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         # No envelope exists for a delivery that predates this record, and the
         # column is NOT NULL, so the descriptor of the backfill itself is hashed
@@ -662,10 +662,10 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 # Idempotent: a re-run corrects the record instead of adding a
                 # second history row for the same delivery, so a partial run is
                 # safe to repeat.
-                job_id = str(existing["id"])
+                task_id = str(existing["id"])
                 conn.execute(
                     "UPDATE medchron_jobs SET updated_at=?, created_at=?, matter_number=?, covered_json=? WHERE id=?",
-                    (now, delivered_at, str(matter_number), payload, job_id),
+                    (now, delivered_at, str(matter_number), payload, task_id),
                 )
             else:
                 conn.execute(
@@ -673,7 +673,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                     "requester, envelope_digest, documents, pages, cents, reason, covered_json) "
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
-                        job_id,
+                        task_id,
                         delivered_at,
                         now,
                         "delivered",
@@ -689,7 +689,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                     ),
                 )
             conn.commit()
-            row = conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (job_id,)).fetchone()
+            row = conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (task_id,)).fetchone()
         finally:
             conn.close()
         return dict(row)

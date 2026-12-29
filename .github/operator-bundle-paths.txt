@@ -14,6 +14,7 @@
 #
 # Glob shapes: as in operator-substrate-paths.txt.
 
+operator/runners/tasks/**
 operator/runners/jobs/**
 # The runner was operator/runners/medchron until ADR 0103 (2026-11-04). Kept so
 # the base-commit walk still matches the history it reads with this list.

@@ -50,7 +50,7 @@ SMD runs on a small number of people and a larger number of AI agents, and each 
 | An outside email on a routine set to draft-for-review | A person at the client, who sends it themselves | ADR 0071 |
 | Raising a routine to drafting under review | A reviewer's dated observations | [Promotion checklist](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/enable-gate-checklist.md) |
 | Raising a routine to acting on its own | The Captain, signed and dated | Promotion checklist |
-| A new kind of work done on the seat itself. Work made in the client's ops workspace, of any kind, needs no approval: its Checker reads it before it goes out | You, after reading the agent's proof run | [Lane-proof runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/lane-proof.md) |
+| A new kind of work done on the seat itself. Work made in the client's ops workspace, of any kind, needs no approval: its Checker reads it before it goes out | You, after reading the agent's proof run | [Lane-proof runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/work-kind-proof.md) |
 | First boot of a new client's seat | The Captain | [First-boot runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/first-boot.md) |
 | Clearing a seat that stopped itself | The Captain for a cost stop; otherwise a signed-in admin with a written reason, after investigating | [Sticky-stop runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/sticky-stop-clear.md) |
 | Merging a pull request | Nobody: every required check passing is the gate | [Building the Platform](/admin/playbook/building-the-platform) |

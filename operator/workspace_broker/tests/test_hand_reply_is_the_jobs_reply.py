@@ -36,7 +36,7 @@ from test_reply_binding import (
     _ack_in_thread,
     _broker,
     _call,
-    _drafting_job,
+    _drafting_task,
     _iso,
 )
 from workspace_broker import bound_replies, reply_text
@@ -88,54 +88,54 @@ def _ledger_reply(tmp_path: Path, job: str) -> tuple[str | None, str | None]:
     return row[0], row[1]
 
 
-def test_a_hand_reply_for_a_job_is_recorded_as_its_reply(tmp_path: Path) -> None:
+def test_a_hand_reply_for_a_task_is_recorded_as_its_reply(tmp_path: Path) -> None:
     """FALSIFIER: on origin/main ``for_job`` is ignored, the hand reply goes
     out plain, no claim is taken, and the job still binds for a second reply."""
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
-    out = _hand(_broker(tmp_path, box), job)
+    out = _hand(_broker(tmp_path, box), task)
     assert out["ok"] is True and len(box.replies()) == 1
-    key = f"drafting_job:{job}:1:delivered"
+    key = f"drafting_job:{task}:1:delivered"
     assert bound_replies.outcome(str(tmp_path / "audit.db"), key) == "sent"
-    sent_at, reply_key = _ledger_reply(tmp_path, job)
+    sent_at, reply_key = _ledger_reply(tmp_path, task)
     assert sent_at and reply_key == "1:delivered"
-    again = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": job})
+    again = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
     assert again["bound"] is False and again["code"] == "already_replied"
-    (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_job", job) or [""]
+    (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_job", task) or [""]
     with pytest.raises(BindingRefused):
         _call(
             _broker(tmp_path, box),
             "msgraph_reply_bound",
-            {"kind": "drafting_job", "job_id": job},
+            {"kind": "drafting_job", "job_id": task},
             payload={"comment": text},
             session_id="s",
         )
     assert len(box.replies()) == 1
 
 
-def test_a_second_hand_reply_for_the_same_job_is_refused(tmp_path: Path) -> None:
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+def test_a_second_hand_reply_for_the_same_task_is_refused(tmp_path: Path) -> None:
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
-    _hand(_broker(tmp_path, box), job)
+    _hand(_broker(tmp_path, box), task)
     with pytest.raises(BindingRefused):
-        _hand(_broker(tmp_path, box), job)
+        _hand(_broker(tmp_path, box), task)
     assert len(box.replies()) == 1
 
 
-def test_a_hand_reply_outside_the_jobs_thread_cannot_claim_it(tmp_path: Path) -> None:
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+def test_a_hand_reply_outside_the_tasks_thread_cannot_claim_it(tmp_path: Path) -> None:
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box(TwoThreadBox)
     with pytest.raises(BindingRefused, match="not in drafting job"):
-        _hand(_broker(tmp_path, box), job, OTHER_ID)
+        _hand(_broker(tmp_path, box), task, OTHER_ID)
     assert box.replies() == []
-    assert not bound_replies.claimed(str(tmp_path / "audit.db"), f"drafting_job:{job}:1:delivered")
+    assert not bound_replies.claimed(str(tmp_path / "audit.db"), f"drafting_job:{task}:1:delivered")
 
 
-def test_a_hand_reply_for_an_unfinished_job_is_refused(tmp_path: Path) -> None:
-    job = _drafting_job(tmp_path, ["running"])
+def test_a_hand_reply_for_an_unfinished_task_is_refused(tmp_path: Path) -> None:
+    task = _drafting_task(tmp_path, ["running"])
     box = _box()
     with pytest.raises(BindingRefused, match="has not ended"):
-        _hand(_broker(tmp_path, box), job)
+        _hand(_broker(tmp_path, box), task)
     assert box.replies() == []
 
 
@@ -151,32 +151,32 @@ def _unrecorded_reply_after_finish(box: FakeMailbox) -> None:
     )
 
 
-def test_a_job_whose_thread_was_answered_after_it_finished_does_not_bind(tmp_path: Path) -> None:
+def test_a_task_whose_thread_was_answered_after_it_finished_does_not_bind(tmp_path: Path) -> None:
     """FALSIFIER: on origin/main the bind is ``bound`` and the code-written
     completion goes out as a second email."""
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
     _unrecorded_reply_after_finish(box)
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": job})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
     assert out["bound"] is False and out["code"] == "thread_answered"
     assert "after the job finished" in out["reason"]
-    (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_job", job) or [""]
+    (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_job", task) or [""]
     with pytest.raises(BindingRefused, match="after the job finished"):
         _call(
             _broker(tmp_path, box),
             "msgraph_reply_bound",
-            {"kind": "drafting_job", "job_id": job},
+            {"kind": "drafting_job", "job_id": task},
             payload={"comment": text},
             session_id="s",
         )
     assert box.replies() == []
 
 
-def test_a_reply_before_the_job_finished_does_not_block_its_completion(tmp_path: Path) -> None:
+def test_a_reply_before_the_task_finished_does_not_block_its_completion(tmp_path: Path) -> None:
     """The "queued" acknowledgement is in the thread before the job ends; the
     completion still binds (the rule is AFTER the finish, not "any reply")."""
-    job = _drafting_job(tmp_path, ["running", "delivered"])
-    out = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": job})
+    task = _drafting_task(tmp_path, ["running", "delivered"])
+    out = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
     assert out["bound"] is True
 
 
@@ -189,28 +189,28 @@ def _status(broker, job: str) -> dict:
 
 
 def test_reply_status_tells_the_runner_the_thread_is_answered(tmp_path: Path) -> None:
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
-    assert _status(_broker(tmp_path, box), job)["thread"] == {"checked": True, "answered": ""}
+    assert _status(_broker(tmp_path, box), task)["thread"] == {"checked": True, "answered": ""}
     _unrecorded_reply_after_finish(box)
-    thread = _status(_broker(tmp_path, box), job)["thread"]
+    thread = _status(_broker(tmp_path, box), task)["thread"]
     assert thread["checked"] is True and "after the job finished" in thread["answered"]
 
 
 def test_reply_status_after_a_recorded_hand_reply_says_already_replied(tmp_path: Path) -> None:
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
-    _hand(_broker(tmp_path, box), job)
-    thread = _status(_broker(tmp_path, box), job)["thread"]
+    _hand(_broker(tmp_path, box), task)
+    thread = _status(_broker(tmp_path, box), task)["thread"]
     assert thread["checked"] is True and "already had its reply" in thread["answered"]
 
 
 def test_reply_status_without_thread_does_not_read_the_mailbox(tmp_path: Path) -> None:
     """The reply watch asks every tick; only an explicit ``thread`` reads Graph."""
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
     out = _broker(tmp_path, box).handle(
-        {"action": "delivery_reply_status", "kind": "drafting_job", "job_id": job}, peer_pid=GATEWAY_PID, peer_uid=0
+        {"action": "delivery_reply_status", "kind": "drafting_job", "job_id": task}, peer_pid=GATEWAY_PID, peer_uid=0
     )
     assert "thread" not in out
     assert [c for c in box.calls if "/token" not in c[1]] == []

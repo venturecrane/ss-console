@@ -1,6 +1,6 @@
 """THE ONE registry of why a seat's plan read refuses (``plan_refused:<code>``), shared by both ends.
 
-The seat raises only these (runners/jobs/jobs/workspace_plan.py ``PlanRefused`` rejects any other), and the
+The seat raises only these (runners/tasks/tasks/workspace_plan.py ``PlanRefused`` rejects any other), and the
 firm's workspace reads only these (workrunner_adapters/seat_take.py ``refusal_code`` reads any other as
 ``UNLABELLED``). A closed set at both ends: a code is never built from data, so no request's or matter's words
 can ride on one. A lane's new refusal adds its code here, in the same change as its raise site.
@@ -13,9 +13,9 @@ from __future__ import annotations
 
 #: The shared gate's refusals, every lane's alike (workspace_plan ``gate``/``run``).
 SHARED = frozenset({"bad_by", "no_lane", "no_job", "not_waiting", "no_envelope"})
-#: The negotiation read's own (jobs/negotiation/enter_plan.py ``firm_of``, view.py ``job_view``).
+#: The negotiation read's own (tasks/negotiation/enter_plan.py ``firm_of``, view.py ``job_view``).
 NEGOTIATION = frozenset({"no_firm_domain", "seed_unusable"})
-#: The demand read's own (jobs/demand/workspace_job.py ``inputs``).
+#: The demand read's own (tasks/demand/workspace_task.py ``inputs``).
 DEMAND = frozenset({"demand_inputs_unusable"})
 #: An error no read raises on purpose, by its kind (workspace_plan ``code_of``).
 ERRORS = frozenset({"error_broker", "error_os", "error_value"})

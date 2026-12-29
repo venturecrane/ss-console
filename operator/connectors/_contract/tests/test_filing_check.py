@@ -58,7 +58,7 @@ def test_the_rows_own_wrong_matter_and_a_version_of_a_file_not_handed_over() -> 
 
 def test_the_filing_scrub_runs_before_every_part_reads_the_file() -> None:
     """FALSIFIER: read the parts before the scrub and a document the scrub would clean is refused, as a firm's
-    own final was on the workspace's $0 proof. Filing scrubs first (``jobs/filing.py`` ``ready_bytes``), so the
+    own final was on the workspace's $0 proof. Filing scrubs first (``tasks/filing.py`` ``ready_bytes``), so the
     check reads what is filed."""
     seen: list[bytes] = []
     marked = Document(name="Brief.docx", data=b"PK-brief SMD", matter="M-1")

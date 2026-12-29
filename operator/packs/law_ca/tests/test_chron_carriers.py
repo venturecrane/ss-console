@@ -114,7 +114,7 @@ def test_on_ordinary_data_every_run_reads_the_text_the_old_reader_gave(tmp_path:
         assert EP.render(EP.from_json(raw)) == ctx.results["check"]["entry_texts"][vid], vid
 
 
-def test_a_job_that_kept_its_packets_and_entries_as_texts_runs_on_unchanged(
+def test_a_task_that_kept_its_packets_and_entries_as_texts_runs_on_unchanged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A job mid-run when this lands kept texts: the old reader reads them, and every request is the same."""

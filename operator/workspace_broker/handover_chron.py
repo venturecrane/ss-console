@@ -18,7 +18,7 @@ class Bad(ValueError):
         self.code = code
 
 
-#: The lane of a firm job request whose delivery debits the chronology page allowance (job_intake ``LANES``).
+#: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``LANES``).
 LANE = "medchron"
 #: Who wrote the debit row in ``medchron_jobs``: a chronology delivered through a hand-over.
 HANDOVER_REQUESTER = "workspace-handover"
@@ -26,7 +26,7 @@ HANDOVER_REQUESTER = "workspace-handover"
 
 def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
     """(covered sets, pages read per covered file, covered files none of whose pages was read) of a hand-over's
-    chronology record, checked as the recipe's delivery checks them (jobs/medchron/deliver_by_smd.py
+    chronology record, checked as the recipe's delivery checks them (tasks/medchron/deliver_by_smd.py
     ``_read_pages``): every covered file read on a page or named unread, every file read covered."""
     if not isinstance(chron, dict) or not isinstance(chron.get("covered"), dict):
         raise Bad("chronology_not_recorded", "a chronology's delivery carries its covered set and pages read")
