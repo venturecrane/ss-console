@@ -198,7 +198,7 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     (op / "workrunner_adapters").mkdir(parents=True)
     (op / "workrunner_adapters" / "__init__.py").write_text("")
     shutil.copy2(lane_python.__file__, op / "workrunner_adapters" / "lane_python.py")
-    ours = {"jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
+    ours = {"tasks": "runners/tasks", "jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
     (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["workrunner_adapters"]\n')

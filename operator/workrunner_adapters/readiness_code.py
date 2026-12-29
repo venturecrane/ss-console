@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 #: The packages a job's step imports whose code a branch changes.
-PACKAGES = ("jobs", "records_contract", "operator_connector_sdk", "packs", "workrunner", "workrunner_adapters")
+PACKAGES = ("tasks", "records_contract", "operator_connector_sdk", "packs", "workrunner", "workrunner_adapters")
 _PROBE = (
     "import importlib.util, json\n"
     "out = {}\n"

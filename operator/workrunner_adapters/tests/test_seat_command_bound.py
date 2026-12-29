@@ -235,7 +235,7 @@ def test_no_module_of_the_adapters_imports_the_jobs_runner_when_it_loads() -> No
         f"{path.name}:{node.lineno}"
         for path in sorted((OPERATOR / "workrunner_adapters").glob("*.py"))
         for node in top_level(ast.parse(path.read_text(encoding="utf-8")).body)
-        if any(n == "jobs" or n.startswith("jobs.") for n in names(node))
+        if any(n.split(".")[0] in ("tasks", "jobs") for n in names(node))
     ]
     assert len(list((OPERATOR / "workrunner_adapters").glob("*.py"))) > 50  # the scan reaches the package
     assert found == []

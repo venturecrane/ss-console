@@ -49,13 +49,13 @@ OPERATOR = Path(__file__).resolve().parents[1]
 PINS = OPERATOR / "requirements" / "jobs.txt"
 PINS_STAMP = ".jobs-pins.sha256"
 #: Our own packages: never a copy installed beside the checkout.
-OURS = ("jobs", "smokeball_connector", "records_contract")
+OURS = ("tasks", "smokeball_connector", "records_contract")
 #: The runner itself, as a step's child imports it (PYTHONPATH the operator tree): read from the checkout.
 FRAME = ("workrunner", "workrunner_adapters")
 #: Where this checkout's distributables declare their packages: the operator project and each runner and
 #: connector beside it. A package any of them builds is ours, and no copy of it belongs in a venv.
 PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
-COMMON = ("jobs", "smokeball_connector")
+COMMON = ("tasks", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
     # A hand-finished document filed from a dry-run folder that already exists (finish_from.py): every made Word file is checked
     # for marks of ours before it is filed (records_contract.file_marks), its matter pages read by the contract's
