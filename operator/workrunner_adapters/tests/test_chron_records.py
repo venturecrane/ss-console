@@ -82,7 +82,7 @@ def test_without_the_word_reader_a_word_file_is_listed_unread_never_an_empty_tex
 ) -> None:
     import sys
 
-    monkeypatch.setitem(sys.modules, "jobs.matter.word", None)  # the jobs runner not on this path
+    monkeypatch.setitem(sys.modules, "tasks.matter.word", None)  # the task runner not on this path
     folder = _word_matter(tmp_path)
     (folder / "w1 Intake Letter.docx").write_bytes(fake_docx("Intake letter from the client."))
     chron_records.lay_out(folder, tmp_path / "records", FakeTools())
@@ -290,7 +290,7 @@ def _pdf(pages: list[str | None]) -> bytes:
 
 def test_the_seat_commands_have_one_home_and_name_the_work_runner_on_every_line() -> None:
     layout = {"TASKS_PYTHON": "/opt/tasks/.venv/bin/python"}
-    head = ["/opt/tasks/.venv/bin/python", "-m", "jobs.medchron.workspace_job"]
+    head = ["/opt/tasks/.venv/bin/python", "-m", "tasks.medchron.workspace_task"]
     by = ["--by", "workrunner"]
     argv = seat_chron.chron_argv(layout, "progress", "J1", "batches_3_of_35_pages_420")
     assert argv == [*head, "progress", "J1", "batches_3_of_35_pages_420", *by]

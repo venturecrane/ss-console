@@ -384,7 +384,7 @@ def test_the_switch_is_on_only_for_monitor_verify_true(tmp_path: Path, monkeypat
 
 
 def test_dry_prints_counts_and_sources_gone(tmp_path: Path, capsys) -> None:
-    pytest.importorskip("docx")  # the jobs runner's Word reader locates a key line
+    pytest.importorskip("docx")  # the task runner's Word reader locates a key line
     home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
     letter = tmp_path / "staged" / "Letter.docx"
     letter.parent.mkdir()
@@ -819,7 +819,7 @@ def _typed_scan(pymupdf: Any) -> bytes:
 
 def _scan_home(tmp_path: Path, name: str = "Scan.pdf", data: bytes | None = None) -> Path:
     """A row whose only reading of a fetched scan's page 1 is the lead's own (row_tools ``save``)."""
-    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
+    pymupdf = pytest.importorskip("pymupdf")  # the task runner's venv has it; runs in `runner half 1`
 
     from workrunner_adapters import verify_pictures as vp
 
@@ -869,7 +869,7 @@ def test_the_same_letter_built_in_a_later_clock_second_is_the_same_file(monkeypa
 
 def test_a_one_page_jpeg_exhibit_with_a_lead_reading_is_read_from_its_picture(tmp_path: Path) -> None:
     """The variation the fix was not built from: a photograph, not a scanned PDF."""
-    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
+    pymupdf = pytest.importorskip("pymupdf")  # the task runner's venv has it; runs in `runner half 1`
 
     pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 120), False)
     pix.clear_with(200)
@@ -941,7 +941,7 @@ def test_a_picture_that_fails_to_render_mid_read_is_noted_and_refuses_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Four calls side by side (verify_pool.AT_ONCE): the second render fails, every other renders."""
-    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
+    pymupdf = pytest.importorskip("pymupdf")  # the task runner's venv has it; runs in `runner half 1`
 
     from workrunner_adapters import verify_pictures as vp
     from workrunner_adapters import verify_pool
@@ -974,7 +974,7 @@ def test_a_header_only_layer_over_a_scan_is_read_from_its_picture_and_its_layer_
     """The main case on real rows: prepare's text is the file's own header line, the body is a scan."""
     import hashlib
 
-    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
+    pymupdf = pytest.importorskip("pymupdf")  # the task runner's venv has it; runs in `runner half 1`
 
     header = "Invented Records Desk fax 2025-03-04 page 1 of 1"
     doc = pymupdf.open()

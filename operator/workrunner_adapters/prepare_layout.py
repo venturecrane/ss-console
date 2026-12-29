@@ -119,7 +119,7 @@ def lay_out(matter_dir: Path, records: Path, tools: CR.PdfTools, own_records: bo
 
 def _read_word(path: Path) -> str | None:
     try:
-        from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
 
         return record_docx_text(path) if path.suffix.lower() == CR.WORD else None
     except Exception:  # noqa: BLE001 - a Word file no reader opens is still copied, its text not read
@@ -174,8 +174,8 @@ def _why(path: Path | None, why: str) -> str:
     if why != CR.UNREADABLE_PDF or path is None:
         return why
     try:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs import unopened  # pyright: ignore[reportMissingImports] - the jobs runner
+        import pymupdf  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks import unopened  # pyright: ignore[reportMissingImports] - the task runner
 
         with pymupdf.open(str(path)) as doc:
             return LOCKED if unopened.locked(doc) else why
@@ -214,7 +214,7 @@ def _parties(path: Path) -> tuple[str, list[str]] | None:
     """(sender, recipients) of a saved email by address, the demand lane's reader for a .msg; None unreadable."""
     try:
         if path.suffix.lower() == ".msg":
-            from jobs.demand.pull import _open_msg  # pyright: ignore[reportMissingImports] - the jobs runner
+            from tasks.demand.pull import _open_msg  # pyright: ignore[reportMissingImports] - the task runner
 
             msg = _open_msg(path)
             return None if msg is None else (str(msg["sender"]), list(msg["recipients"]))
@@ -225,7 +225,7 @@ def _parties(path: Path) -> tuple[str, list[str]] | None:
         return None
 
 
-#: The matter record's read errors that leave its client set unknown (jobs/demand/facts.py ``_safe`` names).
+#: The matter record's read errors that leave its client set unknown (tasks/demand/facts.py ``_safe`` names).
 CLIENT_READS = ("client contact", "matter", "the seat backend has no connector client")
 
 
@@ -368,8 +368,8 @@ def _summary_cost(purse: Purse, model: str, brief: str, pieces: list[str]) -> fl
 def summarize(reader: Reader, out: Path, cache: Path, entries: list[dict[str, Any]], model: str, window: float) -> bool:  # fmt: skip
     """summary/<file>.md for each long file: from the cache, else one batched call per piece while the ceiling
     holds. True when a batch is still processing."""
-    from jobs.limits import LimitHold  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.llm import Item  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.limits import LimitHold  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.llm import Item  # pyright: ignore[reportMissingImports] - the task runner
 
     brief = BRIEF.read_text(encoding="utf-8")
     key = hashlib.sha256(f"{brief}\n{model}".encode()).hexdigest()[:12]

@@ -932,9 +932,9 @@ def test_with_no_firm_timezone_the_date_written_is_never_the_machines(tmp_path, 
 
 
 def test_every_drafting_class_has_its_packs_format_check() -> None:
-    """A class the drafting lane names (jobs/drafting/firm.py CLASSES) with no packs/law_ca/kinds folder would be
+    """A class the drafting lane names (tasks/drafting/firm.py CLASSES) with no packs/law_ca/kinds folder would be
     filed with no format check of its kind: every one maps to a folder."""
-    from jobs.drafting import firm
+    from tasks.drafting import firm
 
     kinds = Path(result_check.__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
     missing = [c for c in firm.CLASSES if not (kinds / handover_job.row_kind({"document_class": c})).is_dir()]

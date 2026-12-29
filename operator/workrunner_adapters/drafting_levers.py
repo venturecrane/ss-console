@@ -4,7 +4,7 @@
 firm's ``drafting-firm.yaml`` (runners/tasks/tasks/drafting/levers.py), each switch its value or the default, and
 its ``response_scope`` and name (the patterns its jobs sort files by and its own rules for exhibit pages; row_tools'
 bill rule and exhibits read them, exhibit_tool.py).
-A seat whose jobs runner predates the switches, or holds no drafting settings, answers the defaults.
+A seat whose task runner predates the switches, or holds no drafting settings, answers the defaults.
 
 How a firm flips one: change ``levers`` in its ``drafting-firm.yaml`` (the engagements vault,
 ``vaults/<slug>/drafting/``), which reaches the seat with the vault, never with a release.
@@ -20,7 +20,7 @@ LEVERS_SCRIPT = """
 import json, sys
 sentinel = sys.argv[1]
 try:
-    from jobs.drafting import firm, levers
+    from tasks.drafting import firm, levers
     data = firm.load(None).data
     got, scope, source = levers.of(data), data.get("response_scope"), "firm"
     name = (data.get("firm") or {}).get("display_name")

@@ -588,7 +588,7 @@ def test_a_kind_is_kept_as_the_stores_kind(tmp_path: Path, slot: str, named: str
 
 @pytest.mark.parametrize("kind", ["medical_chronology", "negotiation_offers", "sonnet"])
 def test_a_kind_the_store_cannot_hold_is_a_note_even_when_its_library_was_laid(tmp_path: Path, kind: str) -> None:
-    from jobs import wording_rules_store
+    from tasks import wording_rules_store
 
     home = _home(tmp_path, SAYS)
     (home / "library" / kind / "examples").mkdir(parents=True)
@@ -598,7 +598,7 @@ def test_a_kind_the_store_cannot_hold_is_a_note_even_when_its_library_was_laid(t
 
 
 def test_every_kind_kept_is_one_the_root_store_holds_for_every_library_slot_a_row_can_lay() -> None:
-    from jobs import wording_rules_store
+    from tasks import wording_rules_store
     from workrunner_adapters.seat_job import KIND_OF
 
     for name in [*KIND_OF, *KIND_OF.values(), "demand_letter.pre_suit", "medical_chronology", "litigation_status"]:

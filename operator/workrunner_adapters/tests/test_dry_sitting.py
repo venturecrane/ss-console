@@ -58,7 +58,7 @@ def test_a_dry_sitting_makes_no_seat_write_and_leaves_what_a_real_one_files(
     assert line["ending"] == "delivered"
     assert set(seen.ops) <= dry_sitting.READ_OPS, set(seen.ops) - dry_sitting.READ_OPS  # not one write reached it
     writes = (tmp_path / "dry" / "seat-writes.log").read_text().splitlines()
-    assert writes[0].endswith(f"jobs.medchron.workspace_job take {JOB} --by workrunner")
+    assert writes[0].endswith(f"tasks.medchron.workspace_task take {JOB} --by workrunner")
     assert any(" --confirm " in w and "deliver_by_smd" in w for w in writes)
     record = json.loads((tmp_path / "dry" / "record.json").read_text())
     assert record["read"] == real.delivered["record"]["read"] and record["cents"] == real.delivered["record"]["cents"]
@@ -77,15 +77,15 @@ def _recorder() -> None:
         if path not in sys.path:
             sys.path.append(path)
     pytest.importorskip("httpx", reason="the recorder's dependencies are the jobs venv's")
-    pytest.importorskip("jobs.medchron.deliver_by_smd")
+    pytest.importorskip("tasks.medchron.deliver_by_smd")
 
 
 def test_a_record_the_recorder_would_refuse_is_caught_in_the_dry_sitting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _recorder()
-    from jobs.hand_delivery import Refused
-    from jobs.medchron import deliver_by_smd
+    from tasks.hand_delivery import Refused
+    from tasks.medchron import deliver_by_smd
 
     def refuse(rec: Any, covered: Any) -> Any:
         raise Refused("record.read: a covered file with no pages read")

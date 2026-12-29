@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("jobs.matter.store", reason="the jobs runner's own venv")
+pytest.importorskip("tasks.matter.store", reason="the task runner's own venv")
 
 from workrunner_adapters import chron_page_store as PS
 

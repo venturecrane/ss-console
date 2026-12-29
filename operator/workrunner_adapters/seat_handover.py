@@ -1,6 +1,6 @@
 """The calls a hand-over's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
-Each is root's ``python -m jobs.handover_seat`` on the seat (runners/tasks/tasks/handover_seat.py), one broker
+Each is root's ``python -m tasks.handover_seat`` on the seat (runners/tasks/tasks/handover_seat.py), one broker
 verb of workspace_broker/handover_return.py, with the broker's socket named from the seat's layout:
 
 - ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered (its claim);
@@ -13,7 +13,7 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
 - ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
 - ``handover_prefer``: a sentence the signer wrote in a message of theirs in the request's thread kept as their rule
-  for a kind, once the request is filed and replied (``jobs.handover_seat prefer``, the broker's ``preference_record``);
+  for a kind, once the request is filed and replied (``tasks.handover_seat prefer``, the broker's ``preference_record``);
 - ``attorney_of``: the roster attorney whose email is given, by name ("" only when a roster was read and names
   nobody; a missing or unusable roster is an error, asked again later), read from the seat's installed roster (the
   roster the broker reads) under :data:`PREFER_TIMEOUT_S`, for a preference kept on a row with no signer laid;
@@ -45,10 +45,10 @@ class HandoverOps:
     layout: dict[str, str]
 
     def _handover(self, *args: str, timeout_s: int | None = None) -> dict[str, Any]:
-        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
+        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "tasks.handover_seat", *args]  # type: ignore[attr-defined]
         bound = {"timeout_s": timeout_s} if timeout_s else {}
         done = self._root(argv, **bound)  # type: ignore[attr-defined]
-        if unanswered_call(done, SENTINEL.encode()):  # jobs.handover_seat prints it on every answer, a refusal too
+        if unanswered_call(done, SENTINEL.encode()):  # tasks.handover_seat prints it on every answer, a refusal too
             raise SeatUnreachable(f"no {args[0]} answer from the seat")
         try:
             got: dict[str, Any] = self._payload(done.stdout)  # type: ignore[attr-defined]
@@ -104,7 +104,7 @@ class HandoverOps:
 
     def op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
         """The matter a lead found for a row with none (lead_seat ``set_matter``): the seat matches the number to
-        the id itself and refuses any other (``jobs.handover_seat matter``); the seat's own keys."""
+        the id itself and refuses any other (``tasks.handover_seat matter``); the seat's own keys."""
         if not _ID.match(owed_id):
             return {"ok": False, "error": "bad_id"}
         return self._placed_call("matter", f"matter-{owed_id}", {"owed_id": owed_id, "number": number, "id": id})
@@ -123,7 +123,7 @@ class HandoverOps:
         not installed or not usable cannot say who is an attorney: ``roster_missing`` / ``roster_unusable``, never
         "" (a real attorney's rule would read as a paralegal's). Asked once, under :data:`PREFER_TIMEOUT_S`: the
         delivery went before it, and an unanswered one is asked again at a later delivery."""
-        from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+        from tasks.attorneys import roster  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
 
         from workrunner_adapters import firm_rules
 

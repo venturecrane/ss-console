@@ -6,7 +6,7 @@ the file index). User: the unit's material, each page as its text or as its pict
 page's own text layer beside its picture; a page whose only text is the lead's reading is named, never sent), each
 under its label, then the unit's text. The answer's words are returned to the caller, which parses them.
 
-THE CACHE. The doorway (jobs.llm ``build_params_marked``, caching on by default) marks the last system block when the
+THE CACHE. The doorway (tasks.llm ``build_params_marked``, caching on by default) marks the last system block when the
 system is a list, so brief and prefix are one cached prefix; :func:`ask` also names the last material block
 (``cache_blocks`` ``user:<i>``), so a unit's second round reads its first round's pages from the cache. The first
 call of a check writes the prefix at the cache-write rate (1.25x input); every later call within the cache's five
@@ -14,7 +14,7 @@ minutes pays the cache-read rate on it (the price table's cache-read multiple of
 5.5 rows, ``cache_read_multiplier``). check_agent sends one call
 first and the rest after it returns, so concurrent calls do not each write it.
 
-SPEND. Through the jobs runner's doorway on the walled client (prepare_reads ``_client``), its usage rows in the
+SPEND. Through the task runner's doorway on the walled client (prepare_reads ``_client``), its usage rows in the
 same ledger as the independent reader's (verify_reader ``ledger_path``), so check_agent's reservation of kind
 ``verify`` settles from it and ``row_spent`` counts it. :func:`project` is one call's most; :func:`typical` its
 expected cost, for the dry run only.
@@ -54,8 +54,8 @@ def _log(line: str) -> None:
 
 
 def _door(home: Path, client: Any) -> Any:
-    from jobs.ledger import Ledger  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.llm import Doorway  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.ledger import Ledger  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.llm import Doorway  # pyright: ignore[reportMissingImports] - the task runner
 
     return Doorway(ledger=Ledger(verify_reader.ledger_path(home)), client=client, log=_log,
                    deadline=verify_reader._deadline, retry_budget_s=verify_reader.RETRY_S)  # fmt: skip
@@ -125,7 +125,7 @@ def _size(unit: Unit, question: Question, prefix: str) -> tuple[int, int]:
 def project(unit: Unit, question: Question, model: str, prefix: str = "") -> float:
     """The most one call can cost, in USD: every input token at the cache-write rate, every output token it may
     write, at the price table's rates for ``model``."""
-    from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
 
     pricing = Pricing.load(direct_model.PRICING)
     rate = pricing.rate_for(model)
@@ -138,7 +138,7 @@ def project(unit: Unit, question: Question, model: str, prefix: str = "") -> flo
 def typical(unit: Unit, question: Question, model: str, prefix: str = "") -> float:
     """What one call is expected to cost (the dry run): input at the plain rate, :data:`TYPICAL_OUT` tokens out, and
     the share of calls that ask for more."""
-    from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
 
     pricing = Pricing.load(direct_model.PRICING)
     rate = pricing.rate_for(model)

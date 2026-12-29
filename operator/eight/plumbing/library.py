@@ -13,7 +13,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
-from jobs.wording_rules_store import KINDS
+from tasks.wording_rules_store import KINDS
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops

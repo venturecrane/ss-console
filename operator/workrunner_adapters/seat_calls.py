@@ -3,7 +3,7 @@
     call = RealSeat(seat_app, repo)
     call("envelope", {"job": ...})    and the six other ops below.
 
-Each op is a command SMD's hand work already runs, or the jobs runner's own
+Each op is a command SMD's hand work already runs, or the task runner's own
 code, so no seat release is needed:
 
 - ``envelope``: the queued job file, root on the seat (``cat`` of
@@ -18,14 +18,14 @@ code, so no seat release is needed:
   as one plain numbered rules.txt of the rules that reach this kind
   (firm_rules.py).
 - ``pull_matter``: the matter's files, listed and minted on the seat and
-  fetched here over https: the jobs runner's own ssh seat (jobs/seat.py
+  fetched here over https: the task runner's own ssh seat (tasks/seat.py
   ``SshSeat``, through operator/bin/seat-probe.sh) and downloader
-  (jobs/matter/pull.py ``fetch_all``).
+  (tasks/matter/pull.py ``fetch_all``).
 - ``file``: the document onto the matter, the way SMD files by hand: the bytes
   are put on the seat for the hermes user, the Smokeball connector's own
   client (``create_folder``, ``add_file``) runs through seat-probe.sh, which
   names the writer (``SMD_DIRECT_WRITE_ACTOR``), and the file is read back by
-  the jobs runner's own proof (jobs/filing.py ``prove_one``: in its folder at
+  the task runner's own proof (tasks/filing.py ``prove_one``: in its folder at
   its size, downloaded, sha256 compared). Whether it is already there is that same read-back, first. A file
   over the connector's read limit goes from the workspace's own disk (seat_upload.py).
 - ``pull_files``: the delivered documents a revision changes, by file id, as
@@ -39,9 +39,9 @@ code, so no seat release is needed:
   (``add_file_version`` handed the version read) refuses a change made between;
   then the file is downloaded by id and its sha256 compared. A file already
   holding our bytes is the same filing, done: a resume never versions twice.
-- ``stop``: ``python -m jobs.stop drafting <job>``, root (jobs/stop.py): a
+- ``stop``: ``python -m tasks.stop drafting <job>``, root (tasks/stop.py): a
   queued job's envelope moves into its job dir and it ends stopped by SMD.
-- ``deliver``: ``python -m jobs.drafting.deliver_by_smd <job> <record> --by
+- ``deliver``: ``python -m tasks.drafting.deliver_by_smd <job> <record> --by
   workrunner --notify``, dry run, then ``--confirm <digest>``, root
   (docs/runbooks/operator/drafting-deliver-by-smd.md): the Operator's own
   mailbox sends the one bound reply.
@@ -161,7 +161,7 @@ TIMEOUT_S = 900
 SPECS = "/var/lib/smd-config/specs"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 BY = "workrunner"
-#: jobs.stop's exit when its stop is requested and not yet recorded by the lane.
+#: tasks.stop's exit when its stop is requested and not yet recorded by the lane.
 NOT_YET_RECORDED = 3
 
 
@@ -270,7 +270,7 @@ class RealSeat(
 
     #: Read before each of this call's own retries (here and in seat_pull's details passes): a caller that is
     #: stopping (library_find.pull side by side) is answered with the last error rather than after another of
-    #: those pauses. A download's own retries (jobs/matter/pull.py ``fetch_all``) do not read it. A class default,
+    #: those pauses. A download's own retries (tasks/matter/pull.py ``fetch_all``) do not read it. A class default,
     #: so a seat built without ``__init__`` has it too.
     stopping: Callable[[], bool] = staticmethod(lambda: False)
 
@@ -291,7 +291,7 @@ class RealSeat(
         self.layout = layout(repo)
         self.probe = repo / "operator" / "bin" / "seat-probe.sh"
         #: Every call this seat makes carries the workspace's mark: the release waits for it and holds new ones
-        #: back while it restarts the seat (jobs.seat_bound, "A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED").
+        #: back while it restarts the seat (tasks.seat_bound, "A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED").
         self.mark = workspace_mark()
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -507,7 +507,7 @@ class RealSeat(
         return {"ok": True, "rules": count}
 
     def _ssh_seat(self) -> Any:
-        from jobs.seat import SshSeat  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks.seat import SshSeat  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         seat = SshSeat(self.slug, probe=str(self.probe))
         seat.mark = self.mark  # its calls are this workspace's too
@@ -516,7 +516,7 @@ class RealSeat(
     def _pull(self, matter_id: str, dest: str, cache: str | None = None) -> list[dict[str, Any]]:
         """The whole matter's files fetched over https; each row carries its local ``path``. With
         ``cache`` (a readiness snapshot build's, pull_cache.py) the pull resumes in it, its rows checked first."""
-        from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         seat = self._ssh_seat()
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
@@ -583,7 +583,7 @@ class RealSeat(
         return self._payload(done.stdout)
 
     def _remote_sha(self, matter_id: str, file_id: str) -> str | None:
-        from jobs.proof.readback import remote_sha  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks.proof.readback import remote_sha  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         scratch = self.scratch
         try:
@@ -595,7 +595,7 @@ class RealSeat(
         argv = [
             self.layout["TASKS_PYTHON"],
             "-m",
-            "jobs.stop",
+            "tasks.stop",
             "drafting",
             job,
             "--by",
@@ -605,13 +605,13 @@ class RealSeat(
         ]
         done = self._root(argv)
         if done.returncode == NOT_YET_RECORDED:
-            # Exit 3: the stop is requested and not yet read back (jobs/stop.py ``_read_back``); asking
+            # Exit 3: the stop is requested and not yet read back (tasks/stop.py ``_read_back``); asking
             # again reads it back, or answers "already stopped" (exit 0).
             done = self._root(argv)
         if done.returncode != 0:
             return {"ok": False, "error": f"stop_exit_{done.returncode}"}
         # Exit 0 is also "already stopped by <someone>" and "already ended failed": only a stop read back
-        # as the work runner's own (jobs/stop.py prints who stopped it) lets this job be delivered.
+        # as the work runner's own (tasks/stop.py prints who stopped it) lets this job be delivered.
         lines = done.stdout.decode("utf-8", "replace").splitlines()
         ours = any(
             ln.startswith((f"after: state=stopped_by_smd by={BY} ", f"already stopped by {BY}:")) for ln in lines
@@ -620,7 +620,7 @@ class RealSeat(
 
     def broker_env(self) -> str:
         """``<the daemon's socket variable>=<the seat's broker socket>``, for a root command that asks the broker."""
-        from jobs.seat_env import SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from tasks.seat_env import SOCKET_ENV  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         return f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
 
@@ -647,7 +647,7 @@ class RealSeat(
         self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """A job's limits as they stood (and measurements), on its seat row (job_measures.py)."""
-        argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.job_measures", lane, job]
+        argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", lane, job]
         argv += ["--limits", json.dumps(limits, sort_keys=True)]
         done = self._root(argv + (["--measures", json.dumps(measures, sort_keys=True)] if measures else []))
         try:
@@ -668,7 +668,7 @@ class RealSeat(
             return self._deliver(job, path, confirm, notify)
 
     def _deliver(self, job: str, path: str, confirm: str | None, notify: bool = True) -> dict[str, Any]:
-        argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY]
+        argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.drafting.deliver_by_smd", job, path, "--by", BY]
         argv += ["--notify"] if notify else []
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
         if done.returncode != 0:  # a call cut off before it answered is the seat out of reach (seat_take)

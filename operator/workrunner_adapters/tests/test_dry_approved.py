@@ -1,4 +1,4 @@
-"""A dry sitting on a seat released before ``workspace_job approved``: the approved pages supplied, or read
+"""A dry sitting on a seat released before ``workspace_task approved``: the approved pages supplied, or read
 from the approval file; the finish still reads the seat's own approval."""
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from workrunner_adapters.tests.chron_fakes import JOB, ChronSeat, FakeTools, Fak
 from workrunner_adapters.tests.test_dry_sitting import _args
 
 STAND_IN = Path(__file__).parent / "chron_kind"
-#: The seat commands a released seat lacks today (runners/tasks/tasks/medchron/workspace_job.py).
+#: The seat commands a released seat lacks today (runners/tasks/tasks/medchron/workspace_task.py).
 NEW_ON_THE_SEAT = {"chron_approved"}
 
 
 class ReleasedSeat(ChronSeat):
-    """A seat whose release has no ``workspace_job approved``: the command fails as on the firm's seat."""
+    """A seat whose release has no ``workspace_task approved``: the command fails as on the firm's seat."""
 
     approval_file = 0
 

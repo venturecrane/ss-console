@@ -9,10 +9,10 @@
 WHY (2026-12-21). Every document the Operator makes starts from the firm's Document Library, in the firm's own
 format and the signing attorney's own voice. Stocking it with each attorney's own finals was hand work; this is
 that loop as a standing job on the firm's ops workspace, with no model: the firm's matters listed, each kind's
-candidates judged (``jobs.firmbase.own_papers``: not the Operator's paper, by the seat's write record and the
+candidates judged (``tasks.firmbase.own_papers``: not the Operator's paper, by the seat's write record and the
 file's owner and marks, ``uploader.verdict``; the kind's length; one roster signer), planned against what the
 library holds (three per kind, set type and attorney; a byte budget per kind) and submitted one at a time
-through the root writer every firm acceptance goes through (``jobs.library_stock_seat``).
+through the root writer every firm acceptance goes through (``tasks.library_stock_seat``).
 
 A PASS is everything above once. It is resumable: listing chunks, verdicts and submissions are saved as they
 are made (``stock_keeper_state``), and an invocation stops at its budget (:data:`BUDGET_S`) and the next one
@@ -422,7 +422,7 @@ class Keeper:
     def _keep(self, b: dict[str, Any], found: dict[str, Any], verdicts: dict[str, Any]) -> None:
         """One verdict kept by its key (a held file with no version: on the item, for this pass alone). A failed
         download is not kept until it has failed :data:`MAX_FAILS` runs; then it is kept as ``unreadable``."""
-        from jobs.firmbase.uploader import UNSURE
+        from tasks.firmbase.uploader import UNSURE
         from workrunner_adapters.seat_stock_scripts import SEAT_BEHIND
 
         if found.get("code") == SEAT_BEHIND:  # nothing judged: kept for no pass, judged once the seat knows the kind
@@ -560,7 +560,7 @@ def _token(value: Any) -> str:
 
 
 def _all_kinds() -> tuple[str, ...]:
-    from jobs.firmbase import own_papers
+    from tasks.firmbase import own_papers
 
     return own_papers.kinds()
 

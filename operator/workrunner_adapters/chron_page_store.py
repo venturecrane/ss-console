@@ -2,7 +2,7 @@
 
 WHY (the Captain, 2026-12-11, approving the cost build). The workspace chronology transcribed every scanned page
 again in every job that read it (an update reads the matter's pages again), and kept nothing past the job. The
-jobs runner already has the one store of paid page text (runners/tasks/tasks/matter/store.py ``PageStore``: keyed
+task runner already has the one store of paid page text (runners/tasks/tasks/matter/store.py ``PageStore``: keyed
 by the file's sha256 and the page, every matter that uses a page named on it, purged and probed by matter). This
 module is the chronology's door to it, nothing else:
 
@@ -16,8 +16,8 @@ module is the chronology's door to it, nothing else:
 
 The file's sha256 is the records manifest's own (chron_records.py records it as it lays the file out). Where it
 lives on the workspace: ``STORE_DIR`` (a gone-means-gone layer, .claude/rules/removal-layers.md); purge a matter
-with ``python -m jobs.textcache purge --matter <id> --dir ~/workrunner/page-store``. An economy,
-never a gate: no store, or no jobs runner, transcribes as before.
+with ``python -m tasks.textcache purge --matter <id> --dir ~/workrunner/page-store``. An economy,
+never a gate: no store, or no task runner, transcribes as before.
 """
 
 from __future__ import annotations
@@ -37,9 +37,9 @@ HANDWRITTEN = "[handwritten]\n"
 
 
 def open_store(root: Path | None = STORE_DIR, *, read_only: bool = False) -> Any:
-    """The jobs runner's page store at ``root``, or None when the jobs runner is not installed here."""
+    """The task runner's page store at ``root``, or None when the task runner is not installed here."""
     try:
-        from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
     except ImportError:
         return None
     return page_store.PageStore(root, lane="chronology", read_only=read_only, log=lambda _m: None)
@@ -54,7 +54,7 @@ def stored(records: Path, pages: list[list[Any]], store: Any) -> dict[str, str]:
     """``{"<file>#<page>": text}`` for each asked page the store holds a finished reading of."""
     if store is None or not store.on:
         return {}
-    from jobs.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.stages.vision import handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
 
     shas, out = _shas(records), {}
     for file, page in pages:

@@ -106,7 +106,7 @@ MIN_PASS_USD = 1.0
 #: its pull, model and apply, still ends inside this, so the invocation ends before the next hourly one starts.
 TICK_S = 3300
 #: How many matters' files one pass pulls side by side. Two, the workspace's own bound on its heaviest reads of one
-#: live seat (jobs/case_turn.py: four at once stalled it, 2026-12-16); the reader runs only when nothing else does.
+#: live seat (tasks/case_turn.py: four at once stalled it, 2026-12-16); the reader runs only when nothing else does.
 PULL_AT_ONCE = 2
 #: The last pass's seconds per step, numbers only, in ``reader.json`` (:func:`_read`).
 STEP_S = "last_pass_s"

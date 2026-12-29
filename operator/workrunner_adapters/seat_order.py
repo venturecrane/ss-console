@@ -4,7 +4,7 @@ Three read-only seat ops, mixed into RealSeat (seat_calls.py) and asked again on
 every read:
 
 - ``order_listing`` ``{matter_id, dest}``: the matter's files as its listing shows them (id, name with its
-  extension, the folder's path), through the jobs runner's own ssh seat (jobs/seat.py ``list_files`` and
+  extension, the folder's path), through the task runner's own ssh seat (tasks/seat.py ``list_files`` and
   ``folder_tree``), written to ``dest``. Its own name, not ``matter_listing``: that name is TakeOps' read
   (seat_take.py, ``{matter_id}`` only), and two mixins of RealSeat defining one op name means one silently
   shadows the other (tests/test_seat_op_names.py).

@@ -103,7 +103,7 @@ FETCH_WAIT_S = 600
 
 def _bound() -> Any:
     """The one rule for a command under a local wait (runners/tasks/tasks/seat_bound.py), loaded from its file:
-    this script runs on its own, with neither the jobs runner nor bin/ on its import path."""
+    this script runs on its own, with neither the task runner nor bin/ on its import path."""
     import importlib.util
 
     src = Path(__file__).resolve().parents[1] / "runners" / "tasks" / "tasks" / "seat_bound.py"

@@ -64,7 +64,7 @@ _COMMON = frozenset({"the", "and", "for", "of", "to", "re", "docx", "final", "dr
 
 
 def registry_slots() -> tuple[str, ...]:
-    from jobs.library_setup import stock
+    from tasks.library_setup import stock
 
     return tuple(stock.EXAMPLE_KINDS)
 
@@ -210,8 +210,8 @@ class Judge:
 
     def verdict(self, row: Mapping[str, Any], blob: bytes | None = None, sha: str | None = None) -> tuple[bool, str]:
         """(ours or cannot tell, the code). ``blob``: the file's bytes, for its marks; None judges without them."""
-        from jobs.firmbase import adopt
-        from jobs.firmbase.uploader import UNSURE, verdict
+        from tasks.firmbase import adopt
+        from tasks.firmbase.uploader import UNSURE, verdict
 
         marks = adopt.marks(blob) if blob is not None else None
         ours, code = verdict(str(row.get("id") or ""), str(row.get("ownerId") or "") or None, self.record,
@@ -325,7 +325,7 @@ def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_on
     """Each item's answer, in the items' order: one after another at 1, else at most ``at_once`` in flight. A stop
     (SIGTERM raised as an exit in this thread) starts no further call, tells the seat (its ``stopping``, which its
     calls read before their own retries and its details passes, seat_calls.RealSeat; a download's own retries in
-    jobs/matter/pull.py ``fetch_all`` do not read it, so a running call may still pause there) and waits for the
+    tasks/matter/pull.py ``fetch_all`` do not read it, so a running call may still pause there) and waits for the
     running ones; it is then raised, so nothing is counted as pulled.
 
     The waiting thread looks every :data:`verify_pool.LOOK_S` rather than waiting once for all: a SIGTERM the kernel
@@ -538,7 +538,7 @@ def _held(seat_stock: Any, keeper: Path) -> tuple[set[str], dict[Any, int], dict
 
 
 def _signed_kind(key: str) -> bool:
-    from jobs.firmbase.hunt_rules import RULES
+    from tasks.firmbase.hunt_rules import RULES
 
     return key in RULES and RULES[key].signed
 
@@ -550,7 +550,7 @@ def checks(
     """('' or the refusal, the roster's spelling of the attorney): every exact check before the seat is asked."""
     from operator_connector_sdk.library.caller import attorney_key
 
-    from jobs.library_setup.stock import set_type_refusal
+    from tasks.library_setup.stock import set_type_refusal
 
     if code := set_type_refusal(key, set_type):
         return code, ""  # the seat's own rule, read here first: a wrong set never costs a seat call
