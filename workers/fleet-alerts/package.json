@@ -11,10 +11,10 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261207.1",
-    "typescript": "^7.0.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "4.172.0"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "postcss": "8.5.23",
