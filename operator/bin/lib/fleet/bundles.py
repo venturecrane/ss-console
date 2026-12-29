@@ -97,6 +97,8 @@ from .skills import image_capabilities
 from .smoke import Check
 
 JOBS = "jobs"
+# A later release of the seat reports this bundle by its new name; one that reports either has it.
+REPORTED_AS = {JOBS: ("tasks", JOBS)}
 OVERLAY = str(Path(__file__).resolve().parents[3] / "hermes-smd-overlay")
 # Boot plus the bundle install (download, verify, extract, import check) before
 # the first beat that can report it. The image read-back allows 6 minutes for a
@@ -175,8 +177,9 @@ def reported(row: dict[str, Any] | None, name: str = JOBS) -> str | None:
         doc = json.loads(raw)
     except (TypeError, ValueError):
         return None
-    value = doc.get(name) if isinstance(doc, dict) else None
-    return value if isinstance(value, str) else None
+    if not isinstance(doc, dict):
+        return None
+    return next((v for key in REPORTED_AS.get(name, (name,)) if isinstance(v := doc.get(key), str)), None)
 
 
 def judge_bundle_row(row: dict[str, Any] | None, since: Any, name: str, version: str) -> Check | None:
