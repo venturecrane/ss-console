@@ -203,6 +203,7 @@ def test_the_agents_settings_leave_out_every_page_written_for_smds_own_sessions(
 
 def test_an_agents_tool_environment_drops_the_seat_token_and_row_tools_reads_it_itself(tmp_path: Path) -> None:
     """FALSIFIER: drop the OPS_LEAD line from ops-tool-env and an agent's Bash command holds the seat token."""
+    from eight.plumbing.seat import SEAT_TOKEN as name
     from workrunner_adapters import row_tools
 
     secrets = tmp_path / ".ops-secrets"
@@ -213,7 +214,6 @@ def test_an_agents_tool_environment_drops_the_seat_token_and_row_tools_reads_it_
             ["/bin/bash", "-c", probe], env={"HOME": str(tmp_path), "OPS_LEAD": agent}, capture_output=True, text=True
         )
         assert got.stdout == want
-    name = row_tools.SEAT_TOKEN
     saved = os.environ.pop(name, None)
     try:
         row_tools.seat_token(secrets)
