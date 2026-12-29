@@ -45,8 +45,8 @@ its runner state shows paid or reserved since it began when more, and is kept to
 The lead's run may end while it runs:
 bin/ops-monitor resumes the lead with its ending (:func:`news`).
 
-NEVER IN A REHEARSAL. The worker is the walled agent, which on a client workspace runs on the firm's own key, and
-code there has no subscription to run it on (bin/claude: only an interactive hand-work session gets one). So with
+NEVER IN A REHEARSAL. The worker is the walled agent, which on a client workspace runs on the firm's own key, as
+everything there does (bin/claude). So with
 the rehearsal switch set (rehearse_seat ``ENV``), or a row home under a rehearsal's case home, the recipe refuses
 in one plain line before anything starts, and the lead does the work as before.
 
