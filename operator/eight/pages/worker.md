@@ -55,8 +55,9 @@ Do this:
     the email must understand the pieces read as one text: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
     that "this" or "it" points to. When work is sent back and the Checker's
-    line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
-    List it when no kind of the Library fits too, with the kind in their words.
+    line PREFERENCES RIGHT leaves one out, put its pieces right. Take one out only
+    when they did not mean it to last. List every one, also when no kind of the
+    Library fits it, with the kind in their words.
     Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
@@ -130,5 +131,5 @@ Beside these, where there are any:
   `"totals": [{"where": "<the document's full path, or reply>", "total": "$1,200.00", "parts": ["$1,500.00", "-$300.00"]}]`.
 - An act the Operator's note says waits, which the client's file shows is done,
   by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
-- Lasting preferences, five at most:
+- Lasting preferences, every one:
   `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind, or their words for it>", "about": "<wording or layout>"}]`.

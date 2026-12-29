@@ -355,7 +355,25 @@ def test_too_long_is_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> N
     assert [n["what"] for n in _check(home, long.strip(), "")[1]] == [rp.SIZE, rp.NOT_THEIR_WORDS]
     assert _check(home, more, kind="letter") == ([{"quote": more, "kind": "letter", "about": "wording",
                                                    "signer": SIGNER}], [])  # a kind the row never laid: kept  # fmt: skip
-    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]  # the lead can fix these: never listed
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"quote": SAYS * 9, "kind": KIND},  # too long
+        {"quote": SAYS, "kind": KIND, "about": "process"},  # neither wording nor layout
+        {"quote": "Always sign for me.", "kind": KIND},  # not as they wrote it
+        SAYS,  # no kind at all
+    ],
+)
+def test_one_dropped_for_any_reason_is_listed_until_a_check_keeps_it(tmp_path: Path, entry: object) -> None:
+    """FALSIFIER: list only the reasons that have a code of their own, and these four vanish without a line."""
+    home = _home(tmp_path, SAYS)
+    assert [n["code"] for n in rp.checked(home, {"preferences": [entry]})] == ["preference_dropped"]
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.NOT_KEPT]]
+    _check(home, SAYS)
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
 
 
 def test_five_are_kept_and_a_sixth_is_dropped_and_listed(tmp_path: Path) -> None:

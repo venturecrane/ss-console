@@ -35,8 +35,8 @@ a seat still on a release without the verb: ``usage``, or a store it could not r
 asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. Nothing here ever raises or changes
 the delivery.
 
-NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
-that could not run is kept in :data:`DROPPED` (its place and code), where the Document Deliverables System
+NOTHING DROPPED SILENTLY. Each quote the last check dropped, but one of somebody who signs nothing here, is kept in
+:data:`DROPPED` (its place and code), where the Document Deliverables System
 leaves each one it did not get kept (:data:`NOT_KEPT`), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
 read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
@@ -59,7 +59,7 @@ from workrunner_adapters import attorney_marks, firm_rules, result_departure as 
 
 KEPT = "preferences.json"
 RECORDED = "finish/preferences.json"
-#: Each quote this row's check dropped for a reason the lead cannot fix here ({answer, code}), for :func:`listed`.
+#: Each quote this row's last check dropped ({answer, code}), a paralegal's aside, for :func:`listed`.
 DROPPED = "preferences-dropped.json"
 #: MAX_KEPT pairs with the seat's PER_ATTORNEY_KIND (workspace_broker/preference_record.py), which this side cannot
 #: import; test_result_preferences pins the two equal.
@@ -77,7 +77,7 @@ SIZE = f"a preference is at most {MAX_CHARS} characters"
 NOT_THEIR_WORDS = "not the words of a message the requester sent in this thread, in order"
 TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
 #: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
-NOT_KEPT = "not_kept"  # the Document Deliverables System's one code (eight/finish.py ``_preferences``), in DROPPED too
+NOT_KEPT = "not_kept"  # any drop with no code of its own, and eight/finish.py ``_preferences``'s one code
 LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many", NOT_CHECKED: "not_checked"}
 SEAT_REFUSED, SEAT_UNANSWERED, UNREADABLE = "seat_refused", "seat_unanswered", "unreadable"
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
@@ -232,8 +232,8 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
             )
             kept[-1].update({"requester": who} if signer == ASK_SEAT else {})
     _whole(home / KEPT, kept)
-    _whole(home / DROPPED, [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes
-                            if n["what"] in LISTED_CODES])  # fmt: skip
+    _whole(home / DROPPED, [{"answer": n["answer"], "code": LISTED_CODES.get(n["what"], NOT_KEPT)} for n in notes
+                            if n["what"] != NOT_SIGNER])  # fmt: skip
     return notes
 
 
