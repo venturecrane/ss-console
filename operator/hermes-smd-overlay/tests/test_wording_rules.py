@@ -9,6 +9,7 @@ Fixture names are made up.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 
@@ -67,6 +68,17 @@ def test_the_applier_writes_the_reach_under_the_manifest(tmp_path, monkeypatch):
     assert wording_rules_store.WORDING_REL in manifest["wordings"]
 
 
+def test_a_memo_rule_is_stored_byte_for_byte_as_before_any_kind_was_kept(tmp_path, monkeypatch):
+    """The digest is of the file the applier wrote for this rule at 8235f9ab2."""
+    adjustment = _adj(doc_kinds=["memo", "mediation_brief"], attorney=ATTORNEY)
+    _, spec_dir = _install(tmp_path, monkeypatch, [adjustment])
+    stored = (spec_dir / wording_rules_store.WORDING_REL).read_bytes()
+    assert (
+        hashlib.sha256(stored).hexdigest()
+        == "9adb8477c3cca279e7ca520f48ae15303408b186f9b96b186f05b04229a8e18d"
+    )
+
+
 def test_the_voice_file_is_unchanged_by_a_reach(tmp_path, monkeypatch):
     """Chat turns read the .md: the reach lives in wording.json only."""
     _, with_reach = _install(tmp_path, monkeypatch, [_adj(doc_kinds=["memo"])])
@@ -96,7 +108,11 @@ def test_a_layout_clause_is_not_said_to_the_model_twice(tmp_path, monkeypatch):
     "reach",
     [
         {"doc_kinds": []},
-        {"doc_kinds": ["chronology"]},
+        {"doc_kinds": ["Complaint!"]},
+        {"doc_kinds": [""]},
+        {"doc_kinds": ["memo", "x" * 60]},
+        {"doc_kinds": ["memo", 7]},
+        {"doc_kinds": ["gadget_waiver", "gadget_waiver"]},
         {"doc_kinds": ["memo", "memo"]},
         {"attorney": ATTORNEY},
         {"doc_kinds": ["memo"], "attorney": " "},
