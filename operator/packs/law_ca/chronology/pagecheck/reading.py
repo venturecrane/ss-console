@@ -1,7 +1,7 @@
 """The page check's reading of numbers: the fact list's (``facts.numbers``) with the old route's page steps.
 $0, no I/O.
 
-Ported from the old route (``runners/jobs/jobs/stages/visit_check_rules.py``, its ``prep`` without ``v1``):
+Ported from the old route (``runners/tasks/tasks/stages/visit_check_rules.py``, its ``prep`` without ``v1``):
 after citations and phone numbers are out, a slash between numbers is closed up ("6 /10" = "6/10"), a
 score "6 of 10" reads "6/10", a bare comma between numbers is spaced, glued table cells are set apart, and
 every date the cut reads is written m/d/yyyy (``_dates``, on the cut's own date reader). Then the fact

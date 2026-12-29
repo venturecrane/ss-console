@@ -71,7 +71,7 @@ def _image_venvs() -> list[tuple[Path, Path]]:
         if cdir.name in ("_sdk", "_contract") or not (cdir / "pyproject.toml").is_file():
             continue
         pairs.append((cdir / "pyproject.toml", REQUIREMENTS / f"connector-{cdir.name}.txt"))
-    pairs.append((OPERATOR / "runners/jobs/pyproject.toml", REQUIREMENTS / "jobs.txt"))
+    pairs.append((OPERATOR / "runners/tasks/pyproject.toml", REQUIREMENTS / "jobs.txt"))
     return pairs
 
 

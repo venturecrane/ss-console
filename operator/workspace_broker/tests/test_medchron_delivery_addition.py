@@ -30,12 +30,12 @@ ADDITION = {"files": EXHIBITS, "exhibits": ["f-ex1", "f-ex2"], "by": "smd:scott"
 
 
 def _delivered(v) -> str:
-    job = call(v, "medchron_job_submit", envelope=run_envelope())["job_id"]
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job, state="running", fields={})
+    task = call(v, "medchron_job_submit", envelope=run_envelope())["job_id"]
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=task, state="running", fields={})
     fields = {"pages": 40, "documents": 2, "cents": 300, "folder_id": "folder-1",
               "covered": {"covered": ["d-1"], "uncovered": [], "pulled": 1}, "delivery": {"files": [CHRON]}}  # fmt: skip
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job, state="delivered", fields=fields)
-    return job
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=task, state="delivered", fields=fields)
+    return task
 
 
 def _row(db: str, job: str) -> dict:
@@ -62,10 +62,10 @@ def _add(v, job: str, addition: dict = ADDITION) -> dict:
 
 def test_an_addition_keeps_the_delivery_whole_and_adds_the_files(verbs) -> None:
     v, db, _q = verbs
-    job = _delivered(v)
-    before = _row(db, job)
-    assert _add(v, job)["ok"] is True
-    after = _row(db, job)
+    task = _delivered(v)
+    before = _row(db, task)
+    assert _add(v, task)["ok"] is True
+    after = _row(db, task)
     delivery = json.loads(after["delivery_json"])
     assert delivery["files"] == [CHRON]  # the original record, untouched
     assert delivery["additions"] == [ADDITION]
@@ -78,19 +78,19 @@ def test_an_addition_keeps_the_delivery_whole_and_adds_the_files(verbs) -> None:
 
 def test_the_same_addition_again_changes_nothing_and_an_overlapping_one_is_refused(verbs) -> None:
     v, db, _q = verbs
-    job = _delivered(v)
-    _add(v, job)
-    _add(v, job)  # a lost answer's repeat
-    assert json.loads(_row(db, job)["delivery_json"])["additions"] == [ADDITION]
+    task = _delivered(v)
+    _add(v, task)
+    _add(v, task)  # a lost answer's repeat
+    assert json.loads(_row(db, task)["delivery_json"])["additions"] == [ADDITION]
     with pytest.raises(ValueError, match="already part of this delivery"):
-        _add(v, job, {"files": [EXHIBITS[0], {**CHRON, "file_id": "f-new"}], "by": "smd:scott"})
+        _add(v, task, {"files": [EXHIBITS[0], {**CHRON, "file_id": "f-new"}], "by": "smd:scott"})
     with pytest.raises(ValueError, match="already part of this delivery"):
-        _add(v, job, {"files": [CHRON], "by": "smd:scott"})
+        _add(v, task, {"files": [CHRON], "by": "smd:scott"})
 
 
 def test_only_a_delivered_chronology_takes_an_addition(verbs) -> None:
     v, _db, _q = verbs
-    job = call(v, "medchron_job_submit", envelope=run_envelope())["job_id"]
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job, state="running", fields={})
+    task = call(v, "medchron_job_submit", envelope=run_envelope())["job_id"]
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=task, state="running", fields={})
     with pytest.raises(ValueError, match="only on a delivered chronology"):
-        _add(v, job)
+        _add(v, task)

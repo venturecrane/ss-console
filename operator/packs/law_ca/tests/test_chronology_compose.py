@@ -145,7 +145,7 @@ def _plain_gaps() -> bytes:
     return table.with_xml(doc, table.read_xml(doc).replace(cs.gap_paragraph(GAPS[0]), plain))
 
 
-def test_diagnostic_codes_and_dates_come_from_the_jobs_rows() -> None:
+def test_diagnostic_codes_and_dates_come_from_the_tasks_rows() -> None:
     coded = [["M54.2", "Cervicalgia", "03/04/2025", "Exhibit 1"]]
     assert CC.problems(_doc(diagnostic=coded), _exp(icd={"M54.2"})) == []
     assert any(
@@ -202,7 +202,7 @@ def test_the_composed_chronology_is_what_is_filed_in_the_short_form(tmp_path: Pa
     [(45, "2025-03-01", []), (None, "2025-03-01", []), (20, None, []), (20, "2025-04-20", []),
      (20, "2025-03-01", ["Treatment Gap  Mar 18, 2025 - Apr 16, 2025  (29 days)"])],
 )  # fmt: skip
-def test_the_job_states_the_gaps_its_seat_threshold_and_incident_decide(
+def test_the_task_states_the_gaps_its_seat_threshold_and_incident_decide(
     tmp_path: Path, days: int | None, incident: str | None, gaps: list[str]
 ) -> None:
     ctx = cs.Ctx(tmp_path, inputs={"treatment_gap_days": days, "incident_date": incident})
@@ -273,10 +273,10 @@ def test_a_visit_whose_provider_is_not_an_exhibit_name_keeps_its_provider_line(
     real = cs.compose_answer
 
     def dropped(kept: dict[str, bytes]) -> bytes:
-        job = json.loads(kept["job.json"])
-        for v in job["content"]["medical_summary"]:
+        task = json.loads(kept["job.json"])
+        for v in task["content"]["medical_summary"]:
             v["left"] = v["left"][:1]  # the composer leaves the provider line out of the left cell
-        return real({**kept, "job.json": json.dumps(job).encode()})
+        return real({**kept, "job.json": json.dumps(task).encode()})
 
     monkeypatch.setattr(cs, "compose_answer", dropped)
     ctx = cs.Ctx(tmp_path)
@@ -318,8 +318,8 @@ def test_a_paragraph_citing_a_page_of_its_visits_cut_keeps_its_citation(tmp_path
     (m.get("entry_parts") or {}).pop(vid, None)  # the entry read from its text, as edited
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), outcome
-    job = json.loads(ctx.given["compose"]["job.json"])["content"]["visits"]
-    assert any("(Exhibit 1 - p. 4)" in t for v in job if v["vid"] == vid for _h, t in v["paragraphs"])
+    task = json.loads(ctx.given["compose"]["job.json"])["content"]["visits"]
+    assert any("(Exhibit 1 - p. 4)" in t for v in task if v["vid"] == vid for _h, t in v["paragraphs"])
 
 
 def test_a_repair_that_writes_no_document_says_why(tmp_path: Path, monkeypatch: Any) -> None:

@@ -119,7 +119,7 @@ const MECHANICS_CLIENT_PLAN = [
   '## Premises',
   '| Premise | Evidence |',
   '|---|---|',
-  '| the lane spool dir is writable | read `operator/runners/jobs/jobs/records_lane.py:40` |',
+  '| the lane spool dir is writable | read `operator/runners/tasks/tasks/records_lane.py:40` |',
   '| the seat grants Smokeball file reads | read `operator/customers/ashton-price/customer.yaml:120` |',
   '## Workstreams',
   'Build the lane.',
@@ -360,7 +360,7 @@ describe('premise-gate: overruled critic findings are shown in the plan', () => 
     '## Premises',
     '| Premise | Evidence |',
     '|---|---|',
-    '| the resolver reads the library | read `operator/runners/jobs/jobs/example.py:12` |',
+    '| the resolver reads the library | read `operator/runners/tasks/tasks/example.py:12` |',
   ].join('\n')
 
   const MODELED_ON_LIBRARY_PLAN = [
@@ -496,7 +496,7 @@ describe('premise-gate: a critiqued plan opens with the Captain page', () => {
     '## Premises',
     '| Premise | Evidence |',
     '|---|---|',
-    '| the resolver reads the library | read `operator/runners/jobs/jobs/example.py:12` |',
+    '| the resolver reads the library | read `operator/runners/tasks/tasks/example.py:12` |',
   ].join('\n')
   const NONE = 'Critic findings not adopted: none'
   const CRITIC = {

@@ -35,13 +35,13 @@ import sqlite3
 from typing import Any
 
 from .broker_context import BrokerContext
-from . import bound_replies, job_lanes
+from . import bound_replies, work_kinds
 
 AUDIT_TYPE = "DELIVERY_PROOF_FAILED"
 PROVEN_TYPE = "DELIVERY_PROVEN"
-#: Every job lane writes a delivery-proof row (operator/contracts/job-lanes.yaml).
-LANES = frozenset(job_lanes.JOB_LANES)
-#: Mirrors ``jobs/proof/gate.py`` CODES: the wire vocabulary.
+#: Every job lane writes a delivery-proof row (operator/contracts/work-kinds.yaml).
+LANES = frozenset(work_kinds.JOB_LANES)
+#: Mirrors ``tasks/proof/gate.py`` CODES: the wire vocabulary.
 CODES = frozenset(
     {
         "proof_missing",
@@ -167,8 +167,8 @@ def record_verb(
     on (the far end re-read by id, size and hash; the review's status) and what
     the review cost. The ledger row says delivered; this row says why that is
     believed."""
-    lane = str(request.get("lane") or "")
-    if lane not in LANES:
+    work_kind = str(request.get("lane") or "")
+    if work_kind not in LANES:
         raise ValueError(f"lane must be one of {sorted(LANES)}")
     review = str(request.get("review") or "")
     if review not in ("passed", "released", "code_only"):
@@ -181,7 +181,7 @@ def record_verb(
         raise ValueError("attempt must be a positive integer")
     rows = request.get("rows", 0)
     meta = {
-        "lane": lane,
+        "lane": work_kind,
         "job_id": _ident(request, "job_id"),
         "attempt": attempt,
         "review": review,

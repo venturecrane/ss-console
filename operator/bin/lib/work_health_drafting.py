@@ -1,8 +1,8 @@
 """The hourly triage's next step for a drafting job that ended held or failed,
-by the leading code of its reason (``runners/jobs/jobs/drafting/outcome.py``
+by the leading code of its reason (``runners/tasks/tasks/drafting/outcome.py``
 REASON_CODES; who owns each and how it ends is ``drafting/endings.py``).
 
-Every drafting reason code has a row here: ``runners/jobs/tests/
+Every drafting reason code has a row here: ``runners/tasks/tests/
 test_drafting_endings.py`` fails when one is missing or its class disagrees
 with the code's ending. A code with no row falls back to the generic line in
 ``work_health.py``. Pure data; no import of the runner, which work-health

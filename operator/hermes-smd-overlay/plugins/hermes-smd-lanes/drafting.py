@@ -63,8 +63,14 @@ import json
 import logging
 from typing import Any
 
-from shared import attachment_spool, email_adapter, lane_proofs, msgraph_attachments, request_index
-from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+from shared import (
+    attachment_spool,
+    email_adapter,
+    msgraph_attachments,
+    request_index,
+    work_kind_proofs,
+)
+from shared.tasks_client import JobsBrokerClient, JobsBrokerError
 
 from . import allowance, demand, drafting_asks, drafting_filed
 from .demand import STRING, _matter, _origin, _refuse, _schema
@@ -400,8 +406,8 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address or not origin.internet_message_id:
         return _added_result("no_email_this_turn", {})
-    job_id = str(args.get("job_id") or "").strip()
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip()
+    if not task_id:
         return _added_result("no_such_job", {})
 
     def filed_too(added: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
@@ -409,21 +415,21 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
         # too, so they are revised or held for SMD (``drafting_filed``). A draft
         # already delivered: the email is about it, submitted by code.
         added = drafting_filed.also_submit(added, resp, lambda a: _submit(origin, a, carry=False))
-        return drafting_filed.submit_delivered(added, resp, _job_of, lambda a: _submit(origin, a))
+        return drafting_filed.submit_delivered(added, resp, _task_of, lambda a: _submit(origin, a))
 
-    return _add_to_request(origin, job_id, then=filed_too)
+    return _add_to_request(origin, task_id, then=filed_too)
 
 
-def _job_of(job_id: str) -> dict[str, Any] | None:
+def _task_of(job_id: str) -> dict[str, Any] | None:
     """The broker's status row for a job, or None when it cannot be read."""
     if not job_id:
         return None
     try:
-        job = JobsBrokerClient().drafting_status(job_id).get("job")
+        task = JobsBrokerClient().drafting_status(job_id).get("job")
     except JobsBrokerError:
         logger.exception("drafting_job_add_to_request: the delivered draft could not be read")
         return None
-    return job if isinstance(job, dict) else None
+    return task if isinstance(task, dict) else None
 
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
@@ -538,7 +544,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     # says nothing to the firm.
     asked = str(args.get("document_class") or "").strip()
     klass = asked if asked in DOCUMENT_CLASSES else ""
-    if not klass and not lane_proofs.hands_over_requests():
+    if not klass and not work_kind_proofs.hands_over_requests():
         return _refuse(UNLISTED_REFUSAL)  # as before: the broker is not asked
     # On a seat that hands requests over, a class outside the list is sent as asked: the broker reads it (another
     # spelling of a listed class is that class, judged under it) or hands it over with no class.
@@ -586,13 +592,13 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
 
 
 def drafting_job_status(args: dict[str, Any], **_: Any) -> str:
-    job_id = str(args.get("job_id") or "").strip() or None
-    resp = JobsBrokerClient().drafting_status(job_id)
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip() or None
+    resp = JobsBrokerClient().drafting_status(task_id)
+    if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
-    job = resp.get("job")
-    out: dict[str, Any] = {"job": job}
-    if isinstance(job, dict) and job.get("state") == "failed":
+    task = resp.get("job")
+    out: dict[str, Any] = {"job": task}
+    if isinstance(task, dict) and task.get("state") == "failed":
         # A failed drafting job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # drafting_job_failed), which raises SMD's shortfall alert; the client
@@ -691,7 +697,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 }
 
 
-#: On a seat that hands a firm person's job requests to its workspace (``lane_proofs.hands_over_requests``), the
+#: On a seat that hands a firm person's job requests to its workspace (``work_kind_proofs.hands_over_requests``), the
 #: submit takes a drafting ask naming none of the listed documents too: the class is optional, and the model is told
 #: to leave it out when none fits. Everywhere else the tool is :data:`TOOLS`' entry, as before 2026-12-23.
 CLASS_LESS_NOTE = (
@@ -702,7 +708,7 @@ CLASS_LESS_NOTE = (
 
 def for_seat(tools: dict[str, Any]) -> dict[str, Any]:
     """``tools`` with the submit this seat offers (:data:`CLASS_LESS_NOTE`)."""
-    if "drafting_job_submit" not in tools or not lane_proofs.hands_over_requests():
+    if "drafting_job_submit" not in tools or not work_kind_proofs.hands_over_requests():
         return tools
     description, schema, handler = tools["drafting_job_submit"]
     props = {**schema["properties"]}

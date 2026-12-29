@@ -1,7 +1,7 @@
 """The calls that carry the firm's answer to a job's one fixed question from the seat (mixed into seat_calls
 ``RealSeat``).
 
-Each is root's ``python -m jobs.handover_seat`` on the seat (runners/jobs/jobs/handover_seat.py), one broker
+Each is root's ``python -m jobs.handover_seat`` on the seat (runners/tasks/tasks/handover_seat.py), one broker
 verb of workspace_broker/firm_answer.py, with the broker's socket named from the seat's layout:
 
 - ``answer_thread``: every message received in the request's thread after the question was asked (``since``),

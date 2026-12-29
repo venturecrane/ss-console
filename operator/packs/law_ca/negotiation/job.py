@@ -1,7 +1,7 @@
 """The negotiation watch as a kind of work: readers, each working alone, return the finished list of every offer,
 demand and acceptance of each matter that has a new document. The pack never decides what is entered: the seat's
 own code holds each entry to the papers and counts the votes, on bytes it fetches again
-(runners/jobs/jobs/negotiation/votes.py, run inside the seat writer ``enter_by_workspace``).
+(runners/tasks/tasks/negotiation/votes.py, run inside the seat writer ``enter_by_workspace``).
 
 Steps (kind.toml declares them):
 
@@ -41,7 +41,7 @@ from packs.law_ca.chronology import common, direct
 from packs.law_ca.negotiation import batches, reads
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
-#: The instructions the readers are given, which the seat names in its plan (jobs/negotiation/votes.py ``ASKS``).
+#: The instructions the readers are given, which the seat names in its plan (tasks/negotiation/votes.py ``ASKS``).
 BRIEFS = "v4"
 #: What the seat knows of the firm and of each matter, its tabs among it, for the readers to read by.
 ABOUT = "about.json"

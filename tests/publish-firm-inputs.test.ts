@@ -4,7 +4,7 @@
  * The one writer of a firm's lane inputs to R2: provisioning's stage fragments
  * and the engagements repo's merge workflow both run it. Each run here uses a
  * fake `aws` on PATH that records its argv and serves a tmp dir as the bucket,
- * and a fake runner checkout whose `jobs.<lane>.firm` validator refuses any
+ * and a fake runner checkout whose `tasks.<lane>.firm` validator refuses any
  * marker containing BAD and any pinned input missing from the staged tree.
  * The properties that matter, each with a run that fails if it broke:
  *
@@ -41,14 +41,14 @@ import {
   FIRM_INPUT_FILE_LANES,
   FIRM_INPUT_LANES,
   LANE_SKILL,
-} from '../src/lib/operator/job-lanes.generated'
+} from '../src/lib/operator/work-kinds.generated'
 
 const PUBLISHER = fileURLToPath(
   new URL('../operator/bin/lib/publish-firm-inputs.sh', import.meta.url)
 )
 const LIB = dirname(PUBLISHER)
 
-/** The firm-input directory lanes, from the one declaration (operator/contracts/job-lanes.yaml). */
+/** The firm-input directory lanes, from the one declaration (operator/contracts/work-kinds.yaml). */
 const DIR_LANES = FIRM_INPUT_LANES.filter((l) => !FIRM_INPUT_FILE_LANES.includes(l))
 
 function hasUv(): boolean {
@@ -116,7 +116,7 @@ function scene(lane: string, files: Record<string, string>, validatorLanes = [la
   writeFileSync(join(bin, 'aws'), FAKE_AWS)
   chmodSync(join(bin, 'aws'), 0o755)
   const runner = join(root, 'runner')
-  const pkg = join(runner, 'operator/runners/jobs/jobs')
+  const pkg = join(runner, 'operator/runners/tasks/tasks')
   mkdirSync(pkg, { recursive: true })
   writeFileSync(join(pkg, '__init__.py'), '')
   for (const l of validatorLanes) {
@@ -189,13 +189,15 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
       })
     const run = (body: string) => {
       const s = scene('attorneys', { 'attorneys.json': body, 'notes.md': 'not published\n' }, [])
-      const dst = join(s.runner, 'operator/runners/jobs/jobs/attorneys')
+      const dst = join(s.runner, 'operator/runners/tasks/tasks/attorneys')
       mkdirSync(dst, { recursive: true })
       for (const f of ['__init__.py', 'firm.py', 'roster.py']) {
         writeFileSync(
           join(dst, f),
           readFileSync(
-            fileURLToPath(new URL(`../operator/runners/jobs/jobs/attorneys/${f}`, import.meta.url))
+            fileURLToPath(
+              new URL(`../operator/runners/tasks/tasks/attorneys/${f}`, import.meta.url)
+            )
           )
         )
       }

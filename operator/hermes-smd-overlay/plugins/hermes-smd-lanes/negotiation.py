@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from shared.jobs_client import JobsBrokerClient
+from shared.tasks_client import JobsBrokerClient
 
 from .demand import STRING, _schema
 
@@ -36,7 +36,7 @@ _NOTICE_KEYS = (
     "subject",
     "reply_text",
 )
-_JOB_KEYS = (
+_TASK_KEYS = (
     "job_id",
     "kind",
     "state",
@@ -52,20 +52,20 @@ _JOB_KEYS = (
 def _project(job: Any) -> dict[str, Any] | None:
     if not isinstance(job, dict):
         return None
-    keys = _NOTICE_KEYS if job.get("kind") == "notice" else _JOB_KEYS
+    keys = _NOTICE_KEYS if job.get("kind") == "notice" else _TASK_KEYS
     return {k: job.get(k) for k in keys if k in job}
 
 
 def negotiation_job_status(args: dict[str, Any], **_: Any) -> str:
-    job_id = str(args.get("job_id") or "").strip()
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip()
+    if not task_id:
         return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
-    resp = JobsBrokerClient().negotiation_status(job_id)
-    job = _project(resp.get("job") if "job" in resp else resp)
-    if job is not None:
-        job.setdefault("job_id", job_id)
-    out: dict[str, Any] = {"job": job}
-    if job is not None and job.get("state") == "failed":
+    resp = JobsBrokerClient().negotiation_status(task_id)
+    task = _project(resp.get("job") if "job" in resp else resp)
+    if task is not None:
+        task.setdefault("job_id", task_id)
+    out: dict[str, Any] = {"job": task}
+    if task is not None and task.get("state") == "failed":
         # A failed negotiation job is SMD's to resolve, never the firm's. This
         # shape is what the audit plugin records as a shortfall (code
         # negotiation_job_failed), which raises SMD's shortfall alert.

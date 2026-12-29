@@ -172,9 +172,9 @@ def test_the_draw_is_seeded_weighted_to_the_longest_visits_and_disjoint_when_ask
     assert one == MR.order(pages, random.Random(7)), "seeded: a resumed job draws the same visits"
     first4 = [pages[v] for s in range(200) for v in MR.order(pages, random.Random(s))[:4]]
     assert sum(first4) / len(first4) > 18, "weighted to the longest visits (an even draw averages 15.5 pages)"
-    job = {"pages": pages}
+    task = {"pages": pages}
     texts = dict.fromkeys(pages, "x")
-    assert not set(MR.visits_for(job, texts, 400, random.Random(1), {"v030", "v029"})) & {"v030", "v029"}
+    assert not set(MR.visits_for(task, texts, 400, random.Random(1), {"v030", "v029"})) & {"v030", "v029"}
 
 
 def test_a_visit_longer_than_its_share_is_taken_by_a_run_of_whole_chunks_and_named_partial() -> None:
@@ -203,7 +203,7 @@ def test_a_visit_too_large_to_show_whole_keeps_exactly_the_rows_citing_a_page_ta
     assert v.rows == len(kept) == len(v.pages()), "exactly the rows citing a taken page"
 
 
-def test_the_round_seed_comes_from_the_jobs_own_rows() -> None:
+def test_the_round_seed_comes_from_the_tasks_own_rows() -> None:
     merged = {"rows": {"sha256": "ab" * 32}}
     assert MR.seed(merged, "1") == MR.seed(merged, "1") != MR.seed(merged, "2")
     assert MR.seed(merged, "1") != MR.seed({"rows": {"sha256": "cd" * 32}}, "1")
@@ -269,7 +269,7 @@ def _all_supported(answer: dict[str, Any], _key: str) -> dict[str, Any]:
     return {**answer, "supported": [*answer["supported"], *({"s": n, "file": vs.ED, "p": 1} for n in range(1, 40))]}
 
 
-def test_a_small_job_repairs_every_confirmed_miss_and_reads_exactly_those_visits_again(tmp_path: Path) -> None:
+def test_a_small_task_repairs_every_confirmed_miss_and_reads_exactly_those_visits_again(tmp_path: Path) -> None:
     """Read whole (under 400 rows): no rate decides; MET when the re-read finds nothing left."""
     ctx = Ctx(tmp_path, _fixed_in_reading_2(_numb(reading="1")))
     ctx.over["revise:bar:v001"] = {"additions.json": {"additions": [NUMB_LINE]}}
@@ -297,7 +297,7 @@ def test_misses_the_repair_does_not_fix_hold_bar_not_met_and_nothing_is_filed(tm
     assert "left arm numbness" in outcome.tried and not ctx.effects and "cite" not in ctx.results
 
 
-def test_unsupported_sentences_in_a_small_job_hold_with_no_repair(tmp_path: Path) -> None:
+def test_unsupported_sentences_in_a_small_task_hold_with_no_repair(tmp_path: Path) -> None:
     def s1_unheld(_key: str, answer: dict[str, Any]) -> dict[str, Any]:
         return {**answer, "supported": [s for s in answer["supported"] if s["s"] != 1]}
 
@@ -307,7 +307,7 @@ def test_unsupported_sentences_in_a_small_job_hold_with_no_repair(tmp_path: Path
     assert not [k for k in ctx.given if k.startswith("revise:bar:")] and not ctx.effects
 
 
-def test_a_job_at_or_over_the_rows_is_judged_pooled_on_a_disjoint_second_sample(
+def test_a_task_at_or_over_the_rows_is_judged_pooled_on_a_disjoint_second_sample(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """At or over the rows wanted (here 4 on the made-up matter): reading 1 as found, before the repair, plus a

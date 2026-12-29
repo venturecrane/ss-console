@@ -147,10 +147,10 @@ const EXPECTED_VERBS = [
   // counts-shaped (lane, state, hold class, request ref). Agent uid and root.
   'help_job_signals',
   // Every job's measurements and the limits it ran under, on its lane's row
-  // (job_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
+  // (task_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
   'job_measures_record',
   // A code-sent job's reply sent by the broker for the runner daemon
-  // (job_notes.py): a held, failed or waiting drafting job's note. Root only.
+  // (task_notes.py): a held, failed or waiting drafting job's note. Root only.
   'job_note_send',
   // A firm's own save of its accepted library file, handed to the root writer
   // by the runner daemon after a job (library_edit_verbs.py). Root only.
@@ -163,7 +163,7 @@ const EXPECTED_VERBS = [
   'library_setup_choose',
   'library_setup_submit',
   // SMD's stocking of one example (library_stock_verbs.py), sent by the seat
-  // command jobs.library_stock_seat. Root only.
+  // command tasks.library_stock_seat. Root only.
   'library_stock_status',
   'library_stock_submit',
   // The litigation status job's request edge (litigation_verbs.py): submit's

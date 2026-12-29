@@ -9,7 +9,7 @@ written fresh, so only page setup, header, footer and styles are kept. "It holds
 no client text" is a claim about bytes, so the writer runs this before it puts a
 copy in the vault and refuses on any problem.
 
-BUILT ON WHAT ADOPTION ALREADY CLEARS. ``jobs/firmbase/adopt.py``
+BUILT ON WHAT ADOPTION ALREADY CLEARS. ``tasks/firmbase/adopt.py``
 ``clean_package`` is the existing record of what names a person or a matter in a
 Word package: the people, title and subject in the core properties, every
 custom property (a document system's matter and file ids), the titles in the

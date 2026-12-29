@@ -168,7 +168,7 @@ def test_the_measures_repair_follows_the_revise_setting(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("stage", STAGES)
 def test_the_seats_setting_names_each_stage_as_the_kind_reads_it(stage: str) -> None:
-    # The firm's settings check accepting the name: runners/jobs/tests/test_chron_route_lever.py (the jobs runner).
+    # The firm's settings check accepting the name: runners/tasks/tests/test_chron_route_lever.py (the jobs runner).
     assert DM.route(True, [stage])["batch"] == [stage], "the workspace's route carries it to the kind"
     assert DM.route(True, [])["batch"] == [], "absent from the setting: off"
     key = {"cite": "images:0", "revise": "revise:bar:v001:0.0"}.get(stage, f"{stage}:0")

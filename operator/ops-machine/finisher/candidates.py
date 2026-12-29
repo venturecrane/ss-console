@@ -15,7 +15,7 @@ And, for the work runner (operator/workrunner, run by bin/ops-workrunner-run),
 each drafting job that is still WAITING on the seat: its newest state row is
 ``DRAFTING_JOB_SUBMITTED`` or ``DRAFTING_JOB_QUEUED``, written more than
 ``QUEUED_MINUTES`` ago (a job of a kind whose lane proof is absent stays queued
-and unrun on the seat, lane_proof.py), of a kind in the workspace's
+and unrun on the seat, work_kind_proof.py), of a kind in the workspace's
 ``workrunner.enabled_kinds`` (empty or absent: off). A job's kind is its
 ``document_class`` for a new draft, and ``revise_<document_class>`` for a
 revision (the SUBMITTED row's ``document_class`` and ``mode``). Its reason code
@@ -28,7 +28,7 @@ And, for the work runner, each MEDICAL CHRONOLOGY waiting on the seat
 (``MEDCHRON_JOB_*``, workspace_broker/medchron_verbs.py) and has no QUEUED
 state: a job the seat's runner will not take because its lane proof is revoked
 stays ``submitted``, and the runner writes one same-state SUBMITTED note whose
-reason is ``lane_unproven: <lane key>`` (runners/jobs/jobs/lane_proof.py
+reason is ``lane_unproven: <lane key>`` (runners/tasks/tasks/work_kind_proof.py
 ``admits``). That note is what makes it the work runner's, and its lane key is
 what says new or update: ``medical-chronology-maintainer`` is a new chronology,
 ``medical-chronology-maintainer.update_delivered`` an update. A job SMD ordered
@@ -110,7 +110,7 @@ OPERATOR = Path(__file__).resolve().parents[2]
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
 
-from bin.lib.job_lanes import current_action  # noqa: E402 - the path is set just above
+from bin.lib.work_kinds import current_action  # noqa: E402 - the path is set just above
 
 #: A job still waiting this long after its last state row is the work runner's to take.
 QUEUED_MINUTES = 3

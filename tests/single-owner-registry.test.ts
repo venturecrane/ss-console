@@ -178,13 +178,13 @@ describe('single-owner scanner', () => {
       '}',
     ].join('\n')
     const stray = strayHits(format, [
-      { path: 'operator/runners/jobs/jobs/briefs/house.py', text: house3093 },
-      { path: 'operator/runners/jobs/jobs/briefs/firm.py', text: firm3093 },
+      { path: 'operator/runners/tasks/tasks/briefs/house.py', text: house3093 },
+      { path: 'operator/runners/tasks/tasks/briefs/firm.py', text: firm3093 },
     ])
     expect(new Set(stray.map((h) => h.path))).toEqual(
       new Set([
-        'operator/runners/jobs/jobs/briefs/house.py',
-        'operator/runners/jobs/jobs/briefs/firm.py',
+        'operator/runners/tasks/tasks/briefs/house.py',
+        'operator/runners/tasks/tasks/briefs/firm.py',
       ])
     )
   })

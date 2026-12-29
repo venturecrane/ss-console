@@ -3,7 +3,7 @@
 - ``negotiation_envelope``: the slot's queued envelope, root (``<NEGOTIATION_QUEUE>/<job>.json``, written by
   the broker's ``negotiation_job_submit``; once taken, the copy the job dir keeps).
 - ``negotiation_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.negotiation.workspace_job
-  <verb> <job> ... --by workrunner`` (runners/jobs/jobs/workspace_take.py, bound for this lane): the slot
+  <verb> <job> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for this lane): the slot
   taken (the row RUNNING with a ``workrunner`` reason), its stage note with the cost so far, given back to
   wait, or ended failed with a code (a declared stop: the next slot runs).
 - ``negotiation_plan``: ``python -m jobs.negotiation.plan_by_workspace <job> --by workrunner``, root, read
@@ -15,7 +15,7 @@
   alone (every held document fetched and read in one call) is never asked from here: it ran past the
   seat call's timeout (2026-12-13).
 - ``negotiation_enter``: ``python -m jobs.negotiation.enter_by_workspace <job> <record> --by workrunner``,
-  dry run then ``--confirm <digest>``, root (runners/jobs/jobs/workspace_write.py): every outcome the
+  dry run then ``--confirm <digest>``, root (runners/tasks/tasks/workspace_write.py): every outcome the
   deciding code planned entered on its tab and the firm emailed once per notice, from the confirmed plan;
   exit 5 when a tab changed since the plan (nothing written: the next slot reads again).
 - ``negotiation_state``: the slot's row as the broker's ledger has it, read only (``negotiation_job_status``).
@@ -51,9 +51,9 @@ from workrunner_adapters.seat_take import (
     written_answer,
 )
 
-#: plan_by_workspace's exit when a read of the seat failed for now (runners/jobs/jobs/workspace_plan.py).
+#: plan_by_workspace's exit when a read of the seat failed for now (runners/tasks/tasks/workspace_plan.py).
 RETRY = 3
-#: The seat read's budget variable (runners/jobs/jobs/negotiation/plan_budget.py ``BUDGET_ENV``): one name in
+#: The seat read's budget variable (runners/tasks/tasks/negotiation/plan_budget.py ``BUDGET_ENV``): one name in
 #: two places, pinned equal by tests/test_negotiation_plan_budget.py.
 BUDGET_ENV = "SMD_PLAN_BUDGET_S"
 #: A job's plan read stops cleanly once this share of the seat call's wait is spent (``plan_budget_s``).
@@ -188,7 +188,7 @@ class NegotiationOps(TakeOps):
                 done = self._root(plan_argv(self.layout, job, files, held, dry, budget))  # type: ignore[attr-defined]
             got = answer_of(done)
             # The read stopped on its own budget and kept more than its last try: asked again at once, it goes on
-            # from what it kept (runners/jobs/jobs/negotiation/plan_budget.py). One that kept nothing new stops.
+            # from what it kept (runners/tasks/tasks/negotiation/plan_budget.py). One that kept nothing new stops.
             if budget and done.returncode == RETRY and got.get("resume") and int(got.get("kept") or 0) > kept:
                 kept = int(got.get("kept") or 0)
                 self.log(f"seat negotiation_plan: budget spent, {kept} reads kept, resumed")  # type: ignore[attr-defined]

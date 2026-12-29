@@ -75,7 +75,7 @@ ORIGIN = re.compile(r"^workrunner:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}:[A-Z
 def plain_html(text: str) -> str:
     """The words as HTML that reads back as exactly the words: each paragraph
     escaped, line breaks kept. The twin of the overlay's
-    ``job_reply.plain_html`` (the relay sends a code-worded reply the same way)."""
+    ``task_reply.plain_html`` (the relay sends a code-worded reply the same way)."""
     paragraphs = [p for p in text.replace("\r\n", "\n").split("\n\n") if p.strip()]
     return "".join(f"<p>{html_lib.escape(p).replace(chr(10), '<br>')}</p>" for p in paragraphs)
 
@@ -154,12 +154,12 @@ def _gates(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:
     if p["mode"] != "reply":
         return None
     try:
-        job = note_hand_filing.waiting(
+        task = note_hand_filing.waiting(
             broker.audit_db_path, thread, note_hand_filing.conversations(note_verbs._ops(broker))
         )
     except note_hand_filing.Unreadable as exc:
         return "hand_filing_unreadable", note_hand_filing.unreadable(str(exc))
-    return None if job is None else ("hand_filing_unrecorded", note_hand_filing.refusal(job))
+    return None if task is None else ("hand_filing_unrecorded", note_hand_filing.refusal(task))
 
 
 def _record(broker: BrokerContext, request: dict[str, Any], p: dict[str, Any], origin: str | None) -> dict:
@@ -167,7 +167,7 @@ def _record(broker: BrokerContext, request: dict[str, Any], p: dict[str, Any], o
     led = note_verbs.ledger(broker)
     subject = note_verbs._ledger_subject(p)
     try:
-        job_id = led.create(
+        task_id = led.create(
             requester=p["sender"],
             request_ref=p["request_ref"],
             text=p["text"],
@@ -179,8 +179,8 @@ def _record(broker: BrokerContext, request: dict[str, Any], p: dict[str, Any], o
         )
     except NoteExists:
         return led.find_row(p["request_ref"], p["text"], subject) or {}
-    note_verbs.audit_recorded(broker, job_id, p, via="note_send")
-    return led.read(job_id) or {}
+    note_verbs.audit_recorded(broker, task_id, p, via="note_send")
+    return led.read(task_id) or {}
 
 
 def _send(broker: BrokerContext, row: dict[str, Any], pid: int, uid: int | None) -> dict[str, Any]:
@@ -280,13 +280,13 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     if p["mode"] == "reply" and row is None:
         try:
             ops = note_verbs._ops(broker)
-            job = note_hand_filing.waiting(
+            task = note_hand_filing.waiting(
                 broker.audit_db_path, str(p.get("conversation_id") or ""), note_hand_filing.conversations(ops)
             )
         except note_hand_filing.Unreadable as exc:
             out["hand_filing"] = {"unreadable": note_hand_filing.unreadable(str(exc))}
         else:
-            out["hand_filing"] = None if job is None else {"job_id": job, "why": note_hand_filing.refusal(job)}
+            out["hand_filing"] = None if task is None else {"job_id": task, "why": note_hand_filing.refusal(task)}
     return out
 
 

@@ -1,6 +1,6 @@
 """The print, fax and export stamps two prints of one page differ in, set aside before pages are compared. $0.
 
-A copy of the old route's stamp rules (``jobs.medchron.update.select``); the cut's readers
+A copy of the old route's stamp rules (``tasks.medchron.update.select``); the cut's readers
 (``signals.clean``) take a page's words without them. A stamp is known only by an anchored pattern, never
 a clinical date line:
 

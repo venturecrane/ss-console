@@ -6,7 +6,7 @@ import fnmatch
 
 NAME = "Check before serving.docx"
 #: Every name a job has filed its notes to the attorney under, as a lower-case name pattern: this note's, and
-#: the drafting lane's "<title> - <matter> - <date> - attorney notes.docx" (jobs/drafting/finish.py
+#: the drafting lane's "<title> - <matter> - <date> - attorney notes.docx" (tasks/drafting/finish.py
 #: ``_names``), found beside the drafts it was filed with. A notes file is never a
 #: filed document.
 NOTE_NAMES = (NAME.lower(), "* - attorney notes.docx")

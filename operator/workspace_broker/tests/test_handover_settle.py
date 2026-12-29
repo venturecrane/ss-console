@@ -262,7 +262,7 @@ def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path)
     assert _matter(broker, owed, M_ONE) == {"ok": False, "error": "staged"}
 
 
-def test_a_matter_a_job_settled_is_never_replaced(tmp_path, monkeypatch) -> None:
+def test_a_matter_a_task_settled_is_never_replaced(tmp_path, monkeypatch) -> None:
     """FALSIFIER: drop the ``matter_set_by`` test and the workspace's word replaces a job's matter."""
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"change_to_filed"}))
     broker = _broker(tmp_path, FakeMailbox())

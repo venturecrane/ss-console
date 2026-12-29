@@ -135,10 +135,10 @@ from . import (
     binding,
     held_notice,
     held_store,
-    job_reply,
     notice,
     relay,  # noqa: F401 - surface for tests
     sweeper,
+    task_reply,
     text_delivery,
     turn_over,
     working_drafts,
@@ -546,7 +546,7 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
     # instead of twenty minutes later on the absence of a send. The session id
     # alone is hermes' own and cannot be traced back to the wake.
     wake = binding.TURN_SOURCES.wake_job(_current_session_id())
-    job = {"wake_kind": wake[0], "wake_job_id": wake[1]} if wake else {}
+    task = {"wake_kind": wake[0], "wake_job_id": wake[1]} if wake else {}
     _emit_reply_event(
         action_type="REPLY_HELD",
         metadata={
@@ -554,7 +554,7 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
             "recipient": recipient,
             "message_id": origin.message_id,
             **device,
-            **job,
+            **task,
             **extra,
         },
         matter_ref=matter_ref,
@@ -598,17 +598,17 @@ _UNCONFIRMED = reply_confirm.Unconfirmed()
 #: The bound kinds whose reply delivers a job's work to the firm, and so meets
 #: ``system_vocabulary`` (output_checklist): every job kind but an SMD note,
 #: whose words SMD approved and the broker recorded verbatim.
-_JOB_REPLY_KINDS = binding.JOB_KINDS - {"note_job"}
+_TASK_REPLY_KINDS = binding.TASK_KINDS - {"note_job"}
 
 
 def _is_job_reply(bound: binding.Binding | None) -> bool:
     """A bound reply on a job's completion wake (2026-11-03: a delivered brief's
     reply told the attorney "The job searched his reports")."""
-    return bound is not None and bound.as_request().get("kind") in _JOB_REPLY_KINDS
+    return bound is not None and bound.as_request().get("kind") in _TASK_REPLY_KINDS
 
 
 def _checklist_violations(
-    text: str, *, internal: bool, tool_name: str, session_id: str, job_reply: bool = False
+    text: str, *, internal: bool, tool_name: str, session_id: str, task_reply: bool = False
 ) -> tuple[str, str] | None:
     """``(rule names, model-facing detail)`` when the checklist holds the reply.
 
@@ -620,7 +620,7 @@ def _checklist_violations(
     try:
         # The seat role's profile (shared/policy_profile); paralegal by default.
         profile = policy_profile.current().checklist_profile
-        found = output_checklist.check(text or "", surface, profile, job_reply=job_reply)
+        found = output_checklist.check(text or "", surface, profile, task_reply=task_reply)
     except Exception:  # noqa: BLE001 - see docstring
         logger.exception("hermes-smd-reply: output checklist raised; relaying unchecked")
         return None
@@ -1257,7 +1257,7 @@ def _review_one(row: dict[str, Any]) -> None:
             # broker records it as that job's reply, atomically with the send,
             # so a later rewake or a second row cannot send a second completion
             # (A&P, 2026-11-06).
-            for_job=matter_file_review.row_job(row),
+            for_job=matter_file_review.row_task(row),
             # A records reply goes to the person who asked alone, every part
             # (review item 3, 2026-12-09).
             asker_only=True,
@@ -1951,11 +1951,11 @@ _ACT_BODIES = act_delivery.TransmittedBodies()
 _UNSET: Any = object()
 
 
-# A drafting job's reply, sent by the seat in the broker's words (job_reply).
-_JOB_REPLIES = job_reply.JobReplies()
+# A drafting job's reply, sent by the seat in the broker's words (task_reply).
+_JOB_REPLIES = task_reply.JobReplies()
 
 
-def _job_reply_sent(session_id: str, out: job_reply.Outcome, text: str, sent_id: str) -> None:
+def _task_reply_sent(session_id: str, out: task_reply.Outcome, text: str, sent_id: str) -> None:
     bound = binding.SESSION_BINDINGS.get(session_id)
     if bound is not None:
         # The model's working drafts of this reply are copies of what went out.
@@ -1978,11 +1978,11 @@ def _job_reply_sent(session_id: str, out: job_reply.Outcome, text: str, sent_id:
     )
 
 
-def _job_reply_failed(session_id: str, kind: str, out: job_reply.Outcome) -> None:
+def _task_reply_failed(session_id: str, kind: str, out: task_reply.Outcome) -> None:
     _emit_reply_event(
         action_type="REPLY_FAILED",
         metadata={
-            "reason": f"{job_reply.UNDELIVERED}: {out.why}",
+            "reason": f"{task_reply.UNDELIVERED}: {out.why}",
             "adapter": _ADAPTER_MSGRAPH,
             "message_id": out.graph_message_id,
             "wake_kind": kind,
@@ -1995,9 +1995,9 @@ def _job_reply_failed(session_id: str, kind: str, out: job_reply.Outcome) -> Non
         import sentry_sdk
 
         with sentry_sdk.new_scope() as scope:
-            scope.set_tag("reason", job_reply.UNDELIVERED)
+            scope.set_tag("reason", task_reply.UNDELIVERED)
             scope.set_tag("job_id", out.job_id)
-            sentry_sdk.capture_message(job_reply.UNDELIVERED, level="error")
+            sentry_sdk.capture_message(task_reply.UNDELIVERED, level="error")
     except Exception as exc:  # noqa: BLE001 - monitoring must never break the hook
         logger.debug("hermes-smd-reply: job reply page skipped (%s)", exc)
 
@@ -2007,8 +2007,8 @@ def _deliver_job_reply(session_id: str) -> str:
     Graph seat (the only one with a bound reply). ``none`` when this turn owes
     none. Never raises."""
     sources = binding.TURN_SOURCES
-    wake = job_reply.owed_for(sources, session_id)
-    if wake is None or _JOB_REPLIES.settled(turn := job_reply.turn_key(session_id, wake)):
+    wake = task_reply.owed_for(sources, session_id)
+    if wake is None or _JOB_REPLIES.settled(turn := task_reply.turn_key(session_id, wake)):
         return "none"
     try:
         try:
@@ -2021,15 +2021,15 @@ def _deliver_job_reply(session_id: str) -> str:
         def send(request: dict[str, str], sender: str, graph_id: str, text: str) -> str:
             pinned = binding.Binding(sender, tuple(sorted(request.items())), graph_id)
             return _send_bound_reply(
-                pinned, text, job_reply.plain_html(text), session_id=session_id
+                pinned, text, task_reply.plain_html(text), session_id=session_id
             )
 
-        out = job_reply.deliver(
+        out = task_reply.deliver(
             wake,
             bind=msgraph_broker.bind_reply,
             send=send,
-            on_sent=lambda o, text, sent_id: _job_reply_sent(session_id, o, text, sent_id),
-            on_failed=lambda o: _job_reply_failed(session_id, wake[0], o),
+            on_sent=lambda o, text, sent_id: _task_reply_sent(session_id, o, text, sent_id),
+            on_failed=lambda o: _task_reply_failed(session_id, wake[0], o),
         )
         _JOB_REPLIES.settle(turn, out.word)
         return out.word
@@ -2037,7 +2037,7 @@ def _deliver_job_reply(session_id: str) -> str:
         logger.error("hermes-smd-reply: job reply delivery failed", exc_info=True)
         _JOB_REPLIES.settle(turn, "failed")
         why = f"the seat's delivery raised {type(exc).__name__}"
-        _job_reply_failed(session_id, wake[0], job_reply.Outcome("failed", wake[1], why=why))
+        _task_reply_failed(session_id, wake[0], task_reply.Outcome("failed", wake[1], why=why))
         return "failed"
 
 

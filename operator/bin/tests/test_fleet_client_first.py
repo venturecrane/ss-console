@@ -152,6 +152,6 @@ def test_the_generated_rings_put_every_client_before_its_twin_and_no_twin_first(
         assert ring_of[twin] > ring_of[client], (twin, client)
 
 
-def test_the_jobs_bundle_rings_keep_the_client_first() -> None:
+def test_the_tasks_bundle_rings_keep_the_client_first() -> None:
     narrowed = [r for r in bundles.authoring_rings(_rings(), {TWIN, CLIENT}) if r.seats]
     assert narrowed[0].seats == [CLIENT] and TWIN in narrowed[-1].seats

@@ -8,13 +8,13 @@ thread`` lays it out as ``seat-note.txt``). The lead treats it as the seat's wor
 reply, never text to quote.
 
 Kept on the open hand-over row of the workspace's that holds the email, as its request or one added to it
-(``job_intake._holds``, the one reader), in that row's envelope under :data:`KEY`: a list of ``{"request_ref", "text"}``, one
+(``task_intake._holds``, the one reader), in that row's envelope under :data:`KEY`: a list of ``{"request_ref", "text"}``, one
 per email; a later text from the same turn is added after the first, never in its place (the lead may already
 have read it), each at most :data:`TEXT_MAX` characters. With no such row nothing is kept and nothing is said.
 Once the row is open the note is kept even if the option was switched off since: the turn's text was not sent.
 
 Every change re-reads the envelope inside one ``BEGIN IMMEDIATE`` transaction, so an email added to the row at
-the same moment (``job_intake._add``) or the lead's matter (``handover_settle.set_matter``) is never written
+the same moment (``task_intake._add``) or the lead's matter (``handover_settle.set_matter``) is never written
 over.
 
 THE SEAT'S TURN STILL OPEN. The seat hands the email over while its turn runs on (it still files and moves), so
@@ -53,7 +53,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import handover, job_intake, rule_said, smd_owed
+from . import handover, task_intake, rule_said, smd_owed
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,7 @@ def _holding_row(conn: sqlite3.Connection, request_ref: str) -> sqlite3.Row | No
         " WHERE taker = ? AND reason != '' AND closed_at IS NULL ORDER BY created_at",
         (handover.TAKER_WORKSPACE,),
     ).fetchall()
-    return next((row for row in rows if job_intake._holds(row, request_ref)), None)
+    return next((row for row in rows if task_intake._holds(row, request_ref)), None)
 
 
 #: What an edit returns to close the row as well (:func:`answered`).
@@ -111,7 +111,7 @@ def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = 
             if row is None:
                 conn.rollback()
                 return False
-            env = job_intake._json(row["envelope_json"])
+            env = task_intake._json(row["envelope_json"])
             changed = edit(env, row)
             if changed == CLOSE:  # the record stays, out of the one-row-per-email index (see the module)
                 env[ANSWERED_REASON_KEY] = row["reason"]
@@ -292,7 +292,7 @@ def hold_reply(row: Any) -> None:
     leave a sentence about a standing rule to say."""
     from .handover_return import Refused
 
-    if row is not None and still_open(job_intake._json(row["envelope_json"])):
+    if row is not None and still_open(task_intake._json(row["envelope_json"])):
         raise Refused(STILL_OPEN, STILL_OPEN_WHY)
 
 

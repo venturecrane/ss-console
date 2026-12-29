@@ -191,12 +191,12 @@
       {
         "lines": 37,
         "a": {
-          "name": "operator/runners/jobs/jobs/litigation/extract.py",
+          "name": "operator/runners/tasks/tasks/litigation/extract.py",
           "start": 159,
           "end": 195
         },
         "b": {
-          "name": "operator/runners/jobs/jobs/negotiation/text.py",
+          "name": "operator/runners/tasks/tasks/negotiation/text.py",
           "start": 83,
           "end": 119
         }
@@ -633,11 +633,11 @@
       ],
       "areas": 2,
       "sample": [
-        "operator/runners/jobs/jobs/arrivals.py",
-        "operator/runners/jobs/jobs/casefile/state.py",
-        "operator/runners/jobs/jobs/daemon.py",
-        "operator/runners/jobs/jobs/litigation/manifest.py",
-        "operator/runners/jobs/jobs/textcache.py"
+        "operator/runners/tasks/tasks/arrivals.py",
+        "operator/runners/tasks/tasks/casefile/state.py",
+        "operator/runners/tasks/tasks/daemon.py",
+        "operator/runners/tasks/tasks/litigation/manifest.py",
+        "operator/runners/tasks/tasks/textcache.py"
       ]
     },
     {
@@ -969,7 +969,7 @@
         "operator/templates/entrypoint-casefile.sh",
         "operator/templates/entrypoint-demand.sh",
         "operator/templates/entrypoint-drafting.sh",
-        "operator/templates/entrypoint-lanes.sh"
+        "operator/templates/entrypoint-work-kinds.sh"
       ]
     },
     {
@@ -1115,7 +1115,7 @@
         "operator/templates/entrypoint-casefile.sh",
         "operator/templates/entrypoint-demand.sh",
         "operator/templates/entrypoint-drafting.sh",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint-litigation.sh"
       ]
     },
@@ -1150,11 +1150,11 @@
       ],
       "areas": 2,
       "sample": [
-        "operator/runners/jobs/jobs/__main__.py",
-        "operator/runners/jobs/jobs/drafting/firm.py",
-        "operator/runners/jobs/jobs/drafting/revise/rehearse.py",
-        "operator/runners/jobs/jobs/drafting_lane.py",
-        "operator/runners/jobs/jobs/library_setup/cli.py"
+        "operator/runners/tasks/tasks/__main__.py",
+        "operator/runners/tasks/tasks/drafting/firm.py",
+        "operator/runners/tasks/tasks/drafting/revise/rehearse.py",
+        "operator/runners/tasks/tasks/drafting_work_kind.py",
+        "operator/runners/tasks/tasks/library_setup/cli.py"
       ]
     },
     {
@@ -1314,8 +1314,8 @@
       ],
       "areas": 4,
       "sample": [
-        "operator/hermes-smd-overlay/shared/review_job.py",
-        "operator/runners/jobs/jobs/note_by_smd.py",
+        "operator/hermes-smd-overlay/shared/review_task.py",
+        "operator/runners/tasks/tasks/note_by_smd.py",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/attachment_intake.py",
         "operator/workspace_broker/note_verbs.py"
@@ -1335,7 +1335,7 @@
         "operator/hermes-smd-overlay/firm_inputs_applier/__init__.py",
         "operator/hermes-smd-overlay/firm_inputs_applier/__main__.py",
         "operator/hermes-smd-overlay/firm_inputs_applier/applier.py",
-        "operator/runners/jobs/jobs/lanes.py",
+        "operator/runners/tasks/tasks/lanes.py",
         "operator/templates/entrypoint-bundles.sh"
       ]
     },
@@ -1350,9 +1350,9 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/drafting_lane.py",
+        "operator/runners/tasks/tasks/drafting_work_kind.py",
         "operator/templates/entrypoint-drafting.sh",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/drafting_verbs.py"
       ]
@@ -1368,8 +1368,8 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/litigation_lane.py",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/runners/tasks/tasks/litigation_work_kind.py",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint-litigation.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/litigation_verbs.py"
@@ -1386,8 +1386,8 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/negotiation_lane.py",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/runners/tasks/tasks/negotiation_work_kind.py",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint-negotiation.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/negotiation_verbs.py"
@@ -1463,7 +1463,7 @@
       "sample": [
         "operator/bin/lib/fleet/volume_epoch.py",
         "operator/hermes-smd-overlay/shared/record_store.py",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint.sh",
         "operator/templates/seat-checks.sh"
       ]
@@ -1570,10 +1570,10 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/__main__.py",
-        "operator/runners/jobs/jobs/casefile_lane.py",
-        "operator/runners/jobs/jobs/litigation/firm.py",
-        "operator/runners/jobs/jobs/litigation_lane.py",
+        "operator/runners/tasks/tasks/__main__.py",
+        "operator/runners/tasks/tasks/casefile_lane.py",
+        "operator/runners/tasks/tasks/litigation/firm.py",
+        "operator/runners/tasks/tasks/litigation_work_kind.py",
         "operator/templates/entrypoint-litigation.sh"
       ]
     },
@@ -1660,9 +1660,9 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/casefile_lane.py",
+        "operator/runners/tasks/tasks/casefile_lane.py",
         "operator/templates/entrypoint-casefile.sh",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/casefile_casework.py"
       ]
@@ -1678,9 +1678,9 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/demand_lane.py",
+        "operator/runners/tasks/tasks/demand_work_kind.py",
         "operator/templates/entrypoint-demand.sh",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/reply_binding.py"
       ]
@@ -1699,7 +1699,7 @@
         "operator/templates/attorney-roster-agrees-probe.py",
         "operator/templates/firm-inputs-current-probe.py",
         "operator/templates/jobs-bundle-commit-probe.py",
-        "operator/templates/lane-memory-caps-probe.py",
+        "operator/templates/work-kind-memory-caps-probe.py",
         "operator/templates/seat-layout-probe.py"
       ]
     },
@@ -1718,7 +1718,7 @@
         "operator/connectors/smokeball/smokeball_connector/client.py",
         "operator/hermes-smd-overlay/shared/connector_check.py",
         "operator/hermes-smd-overlay/shared/oauth_callback.py",
-        "operator/runners/jobs/jobs/daemon.py"
+        "operator/runners/tasks/tasks/daemon.py"
       ]
     },
     {
@@ -1822,7 +1822,7 @@
       "sample": [
         "operator/bin/lib/boot_harness/audit.py",
         "operator/hermes-smd-overlay/bootstrap/pm_state.py",
-        "operator/runners/jobs/jobs/casefile/book.py",
+        "operator/runners/tasks/tasks/casefile/book.py",
         "operator/templates/Dockerfile",
         "operator/templates/gen-image-capabilities.py"
       ]
@@ -1913,7 +1913,7 @@
         "operator/hermes-smd-overlay/firm_inputs_applier/applier.py",
         "operator/hermes-smd-overlay/shared/policy_profile.py",
         "operator/templates/entrypoint-fetch-inputs.sh",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/selftest.sh"
       ]
     },
@@ -1928,10 +1928,10 @@
       ],
       "areas": 2,
       "sample": [
-        "operator/bin/lane-proof.sh",
+        "operator/bin/work-kind-proof.sh",
         "operator/bin/lib/fleet/remote_busy_probe.py",
         "operator/bin/lib/fleet/remote_quiesce.py",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/seat-checks.sh"
       ]
     },
@@ -1946,10 +1946,10 @@
       "areas": 3,
       "sample": [
         "operator/hermes-smd-overlay/firm_inputs_applier/__init__.py",
-        "operator/runners/jobs/jobs/firm_inputs.py",
-        "operator/runners/jobs/tools/draft_attorney_roster.py",
+        "operator/runners/tasks/tasks/firm_inputs.py",
+        "operator/runners/tasks/tools/draft_attorney_roster.py",
         "operator/templates/firm-inputs-current-probe.py",
-        "operator/templates/lane-memory-caps-probe.py"
+        "operator/templates/work-kind-memory-caps-probe.py"
       ]
     },
     {
@@ -2073,9 +2073,9 @@
       ],
       "areas": 2,
       "sample": [
-        "operator/runners/jobs/jobs/__main__.py",
-        "operator/runners/jobs/jobs/demand/firm.py",
-        "operator/runners/jobs/jobs/demand_lane.py",
+        "operator/runners/tasks/tasks/__main__.py",
+        "operator/runners/tasks/tasks/demand/firm.py",
+        "operator/runners/tasks/tasks/demand_work_kind.py",
         "operator/templates/attorney-roster-agrees-probe.py",
         "operator/templates/entrypoint-demand.sh"
       ]
@@ -2165,7 +2165,7 @@
       "areas": 2,
       "sample": [
         "operator/templates/entrypoint-casefile.sh",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/casefile_scheduled.py",
         "operator/workspace_broker/casefile_verbs.py"
@@ -2200,8 +2200,8 @@
       ],
       "areas": 3,
       "sample": [
-        "operator/runners/jobs/jobs/records_lane.py",
-        "operator/templates/entrypoint-lanes.sh",
+        "operator/runners/tasks/tasks/records_lane.py",
+        "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint-records.sh",
         "operator/templates/entrypoint.sh",
         "operator/workspace_broker/records_store.py"
@@ -2222,7 +2222,7 @@
         "operator/bin/lib/stage-smokeball.sh",
         "operator/connectors/smokeball/smokeball_connector/client.py",
         "operator/hermes-smd-overlay/bootstrap/mcp_registry.py",
-        "operator/runners/jobs/jobs/daemon.py"
+        "operator/runners/tasks/tasks/daemon.py"
       ]
     },
     {
@@ -2240,7 +2240,7 @@
         "operator/bin/lib/stage-smokeball.sh",
         "operator/connectors/smokeball/smokeball_connector/client.py",
         "operator/hermes-smd-overlay/bootstrap/mcp_registry.py",
-        "operator/runners/jobs/jobs/daemon.py"
+        "operator/runners/tasks/tasks/daemon.py"
       ]
     },
     {
@@ -2292,10 +2292,10 @@
       "areas": 2,
       "sample": [
         "bin/connect-smokeball.sh",
-        "operator/runners/jobs/jobs/drafting/firm_rules.py",
-        "operator/runners/jobs/jobs/drafting/layout_facts.py",
-        "operator/runners/jobs/jobs/litigation/eventmode.py",
-        "operator/runners/jobs/jobs/litigation/runbase.py"
+        "operator/runners/tasks/tasks/drafting/firm_rules.py",
+        "operator/runners/tasks/tasks/drafting/layout_facts.py",
+        "operator/runners/tasks/tasks/litigation/eventmode.py",
+        "operator/runners/tasks/tasks/litigation/runbase.py"
       ]
     },
     {
@@ -2512,7 +2512,7 @@
       "degree": 86
     },
     {
-      "a": "operator/runners/jobs/jobs/proof/gate.py",
+      "a": "operator/runners/tasks/tasks/proof/gate.py",
       "b": "operator/workspace_broker/delivery_proof.py",
       "shared": 6,
       "degree": 67
@@ -2788,7 +2788,7 @@
       "degree": 63
     },
     {
-      "a": "operator/runners/jobs/jobs/drafting/job.py",
+      "a": "operator/runners/tasks/tasks/drafting/job.py",
       "b": "operator/workspace_broker/drafting_verbs.py",
       "shared": 5,
       "degree": 59
@@ -2813,7 +2813,7 @@
     },
     {
       "a": "operator/hermes-smd-overlay/shared/heartbeat.py",
-      "b": "operator/runners/jobs/jobs/proof/gate.py",
+      "b": "operator/runners/tasks/tasks/proof/gate.py",
       "shared": 5,
       "degree": 50
     },
@@ -2881,7 +2881,7 @@
     },
     {
       "a": "docs/runbooks/operator/drafting-served-sets.md",
-      "b": "operator/runners/jobs/jobs/drafting/served_find.py",
+      "b": "operator/runners/tasks/tasks/drafting/served_find.py",
       "shared": 5,
       "degree": 71
     },

@@ -6,7 +6,7 @@
 #   vaults/<slug>/lane-proofs.yaml        the kinds of job the seat's own route
 #                                         runs (scripts/lib/lane-proofs-publish.sh,
 #                                         shared with the provisioner), validated by
-#                                         python -m jobs.lane_proof first, written
+#                                         python -m tasks.work_kind_proof first, written
 #                                         before the spec that names its sha256
 # Nothing else writes these keys. The nightly reconciler
 # (ci-reconcile-r2-customer-configs.sh) only reads them and pages; provisioning

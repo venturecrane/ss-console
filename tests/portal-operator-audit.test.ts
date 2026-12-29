@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import { currentAction } from '../src/lib/operator/job-lanes.generated'
+import { currentAction } from '../src/lib/operator/work-kinds.generated'
 import {
   AUDIT_ACTION_TYPES,
   CONSOLE_ACTION_TYPES,

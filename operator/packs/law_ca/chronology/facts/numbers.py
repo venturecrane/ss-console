@@ -1,10 +1,10 @@
 """Numbers in one spelling, for the fact list's merge and write checks and for the page check. $0, no I/O.
 
-Ported from the old route (``runners/jobs/jobs/stages/visit_check_rules.py`` and
+Ported from the old route (``runners/tasks/tasks/stages/visit_check_rules.py`` and
 ``medchron/update/values.py``) in the fact list's reading (the old ``v1``); the page check adds its own
 steps through ``prep``'s `before` (``pagecheck.reading``). The pack imports
 only the standard library, ``workrunner.api`` and itself, so the code is copied, not shared. The parity
-test (``runners/jobs/tests/test_chron_facts_parity.py``) runs both copies on the same made-up text until the
+test (``runners/tasks/tests/test_chron_facts_parity.py``) runs both copies on the same made-up text until the
 old route is removed.
 
 A value is compared, never its spelling: dates, times, thousands and spinal levels in one spelling

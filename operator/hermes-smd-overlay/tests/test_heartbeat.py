@@ -1981,7 +1981,7 @@ def test_a_held_reply_carries_the_time_of_the_request_it_held(tmp_path):
     _never_names_the_request(facts.events[0])
 
 
-def test_an_unproven_delivery_finds_its_request_through_its_job(tmp_path):
+def test_an_unproven_delivery_finds_its_request_through_its_task(tmp_path):
     def build(led):
         led.conn.execute(
             "CREATE TABLE litigation_jobs (id TEXT, request_ref TEXT, state TEXT,"
@@ -2011,7 +2011,7 @@ def test_no_index_or_no_match_links_nothing_and_leaves_no_hint(tmp_path):
         assert set(_shortfalls(tmp_path, build, requests).events[0]) == SHORTFALL_EVENT_KEYS
 
 
-def test_a_status_miss_pages_as_no_such_job(tmp_path):
+def test_a_status_miss_pages_as_no_such_task(tmp_path):
     def build(led):
         _call(led, _ts(2), "demand_job_status", "error", error_type="no such job")
 
@@ -2760,7 +2760,7 @@ def test_only_the_derived_token_survives_a_prose_error(tmp_path):
 # turn, so this count is the only way it pages SMD.
 # ---------------------------------------------------------------------------
 
-_PROOF_JOB_ID = "01JPROOFJOBIDXXXXXXXXXXXXX"
+_PROOF_TASK_ID = "01JPROOFJOBIDXXXXXXXXXXXXX"
 _PROOF_DETAIL = "unit 3: Testclient Sampleperson draft held, the review found a false date"
 
 
@@ -2770,7 +2770,7 @@ def _proof_row(led, ts, *, lane="drafting", code="review_held", attempt=1):
         "DELIVERY_PROOF_FAILED",
         {
             "lane": lane,
-            "job_id": _PROOF_JOB_ID,
+            "job_id": _PROOF_TASK_ID,
             "attempt": attempt,
             "code": code,
             "detail": _PROOF_DETAIL,
@@ -2795,7 +2795,7 @@ def test_an_unproven_delivery_is_one_failed_shortfall(tmp_path):
     assert hb._CODE_TOKEN_RE.match(event["code"])
 
 
-def test_an_unproven_delivery_never_puts_the_detail_or_job_on_the_wire(tmp_path):
+def test_an_unproven_delivery_never_puts_the_detail_or_task_on_the_wire(tmp_path):
     facts = _shortfalls(tmp_path, lambda led: _proof_row(led, _ts(2)))
     payload = hb.build_payload(
         heartbeat_ts="t",
@@ -2808,7 +2808,14 @@ def test_an_unproven_delivery_never_puts_the_detail_or_job_on_the_wire(tmp_path)
         shortfalls_json=facts.events,
     )
     wire = json.dumps(payload)
-    for leaked in (_PROOF_JOB_ID, "01JPROOF", "Testclient", "Sampleperson", "false date", "unit 3"):
+    for leaked in (
+        _PROOF_TASK_ID,
+        "01JPROOF",
+        "Testclient",
+        "Sampleperson",
+        "false date",
+        "unit 3",
+    ):
         assert leaked not in wire
 
 
@@ -2830,22 +2837,22 @@ def test_an_unknown_proof_code_rides_as_other_not_as_written(tmp_path):
     assert "Testclient" not in json.dumps(facts.events)
 
 
-def test_every_proof_code_and_lane_rides_as_itself(tmp_path):
+def test_every_proof_code_and_work_kind_rides_as_itself(tmp_path):
     every = sorted(hb.DELIVERY_PROOF_CODES)
-    lanes = sorted(hb.DELIVERY_PROOF_LANES)
+    work_kinds = sorted(hb.DELIVERY_PROOF_WORK_KINDS)
     cap = hb._SHORTFALL_EVENT_CAP  # one beat carries at most this many events
     for start in range(0, len(every), cap):
         codes = every[start : start + cap]
 
         def build(led, codes=codes):
             for n, code in enumerate(codes):
-                _proof_row(led, _ts(10 - n * 0.5), code=code, lane=lanes[n % len(lanes)])
+                _proof_row(led, _ts(10 - n * 0.5), code=code, lane=work_kinds[n % len(work_kinds)])
 
         facts = _shortfalls(tmp_path, build)
         assert facts.failed == len(codes)
         assert [e["code"] for e in facts.events] == [f"proof:{c}" for c in codes]
         assert [e["tool"] for e in facts.events] == [
-            f"{lanes[n % len(lanes)]}_job" for n in range(len(codes))
+            f"{work_kinds[n % len(work_kinds)]}_job" for n in range(len(codes))
         ]
         for event in facts.events:
             assert hb._CODE_TOKEN_RE.match(event["code"]), event["code"]
@@ -2887,7 +2894,7 @@ def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
     assert facts.failed == 2 and codes == ["proof:smd_owed", "proof:proof_missing"]
 
 
-def test_an_unknown_lane_rides_as_the_proof_tool(tmp_path):
+def test_an_unknown_work_kind_rides_as_the_proof_tool(tmp_path):
     facts = _shortfalls(tmp_path, lambda led: _proof_row(led, _ts(1), lane="Testclient lane"))
     assert [e["tool"] for e in facts.events] == [hb.PROOF_TOOL]
 
@@ -2922,7 +2929,7 @@ def test_the_proof_vocabulary_matches_the_broker_list():
         "served_owed",
         "smd_owed",
     }
-    assert hb.DELIVERY_PROOF_LANES == {
+    assert hb.DELIVERY_PROOF_WORK_KINDS == {
         "medchron",
         "demand",
         "drafting",

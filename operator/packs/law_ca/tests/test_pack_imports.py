@@ -99,7 +99,7 @@ def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:
     copy = tmp_path / "law_ca"
     shutil.copytree(PACK, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     target = copy / "chronology" / "values.py"
-    target.write_text(target.read_text(encoding="utf-8") + "\nfrom ..runners import jobs\n")
+    target.write_text(target.read_text(encoding="utf-8") + "\nfrom ..runners import tasks\n")
     assert any("..runners" in v for v in violations(copy))
 
 

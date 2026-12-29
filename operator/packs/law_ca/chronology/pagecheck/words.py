@@ -1,6 +1,6 @@
 """A visit's word ceiling, and an entry's words, for the page check's length flag. $0, no I/O.
 
-Ported from the old route (``runners/jobs/jobs/medchron/visits/words.py``). The ceiling is a guard, never a
+Ported from the old route (``runners/tasks/tasks/medchron/visits/words.py``). The ceiling is a guard, never a
 target: the lesser of the visit's kept pages times ``PER_PAGE`` and the cap for the visit's kind (``CAPS``:
 ``discharge`` when one kept section is a discharge summary, ``study`` or ``session`` when every one is,
 else ``own``), never under ``FLOOR``; each number is a firm lever (``visit_words_per_page``,

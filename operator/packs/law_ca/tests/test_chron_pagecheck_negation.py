@@ -1,6 +1,6 @@
 """`visit_check` holds a faithful entry nothing and still catches real defects ($0).
 
-Ported from the old route's ``runners/jobs/tests/test_visit_check_negation.py`` onto the pack's copy (``pagecheck``), bodies unchanged.
+Ported from the old route's ``runners/tasks/tests/test_visit_check_negation.py`` onto the pack's copy (``pagecheck``), bodies unchanged.
 
 A rehearsal held a CONTROL whose every kept page was copied verbatim as its
 own cited paragraph. These tests pin the fix, one per check-fault class:

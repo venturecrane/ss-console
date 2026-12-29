@@ -1,6 +1,6 @@
 """Every visit of one client's pages cut out before anything is read for facts. $0, no model.
 
-A copy of the old route's ``jobs.medchron.visits.cut``, its rules and thresholds unchanged.
+A copy of the old route's ``tasks.medchron.visits.cut``, its rules and thresholds unchanged.
 
 The visit key is one date of service at one facility. Sections (``sections``) with the same date and the
 same letterhead facility are one visit, whichever file prints them.

@@ -1,6 +1,6 @@
 """A visit's pages read as fact rows: the chunks, the reply parsed, the gap run's request. $0, no model.
 
-Ported from the old route (``runners/jobs/jobs/medchron/visits/fact_chunks.py`` and the parse half of
+Ported from the old route (``runners/tasks/tasks/medchron/visits/fact_chunks.py`` and the parse half of
 ``fact_rows.py``), unchanged in what it does; the parity test runs both on the same made-up packets until
 the old route is removed.
 

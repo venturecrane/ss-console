@@ -1,6 +1,6 @@
 """A file's held pages after its walk: the ones a kept visit takes, and the runs no date keys. $0.
 
-A copy of the old route's held-page rules (``jobs.medchron.visits.sections``), unchanged.
+A copy of the old route's held-page rules (``tasks.medchron.visits.sections``), unchanged.
 
 * ``one_visit``: a file whose every keyed page keys to one visit takes its undated residual pages after
   its first keyed page (an after-visit summary, a medication sheet, a garbled page) into that visit; a

@@ -24,7 +24,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { readSeatScript } from './_support/seat-layout'
-import { FIRM_INPUT_FILE_LANES, FIRM_INPUT_LANES } from '../src/lib/operator/job-lanes.generated'
+import { FIRM_INPUT_FILE_LANES, FIRM_INPUT_LANES } from '../src/lib/operator/work-kinds.generated'
 
 const code = (s: string) =>
   s

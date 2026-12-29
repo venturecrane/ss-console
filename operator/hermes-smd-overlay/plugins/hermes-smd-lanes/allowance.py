@@ -1,7 +1,7 @@
 """Every allowance read the Operator sees says what happens past the allowance (2026-12-13).
 
 WHY. ``medchron_allowance`` handed the model the remaining pages and nothing else.
-On a seat whose limits proceed (the broker's ``job_measures.overage`` is
+On a seat whose limits proceed (the broker's ``task_measures.overage`` is
 ``proceed``), a remainder of 0 read like a stop only SMD could lift, so an
 attorney's chronology ask became an operations request to SMD instead of a job.
 The broker already knew; the tool dropped the field.

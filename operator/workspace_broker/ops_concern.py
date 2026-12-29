@@ -4,7 +4,7 @@ WHY. An operations request is free text, so nothing in code knew when one was
 about a document a job makes. Two harms followed on one seat (invented details in
 every test): an attorney's chronology ask came back as an operations request
 saying going past the page allowance had to come from SMD, on a seat whose limits
-proceed (``job_measures.lifted``), where nobody has to approve anything; and an
+proceed (``task_measures.lifted``), where nobody has to approve anything; and an
 older operations request about a chronology stayed open after that chronology was
 delivered by another route, so the firm was later told it had not been started.
 
@@ -36,8 +36,8 @@ import re
 import sqlite3
 from typing import Any
 
-from . import job_measures
-from .job_lanes import JOB_LANES
+from . import task_measures
+from .work_kinds import JOB_LANES
 
 #: The concern's keys, as the request and the stored row carry them.
 LANE, MATTER, LIMIT = "lane", "matter_number", "limit"
@@ -51,9 +51,9 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
     An unknown lane or a malformed matter number is dropped rather than refused:
     the request itself still reaches SMD, it is only not tied to a job."""
     out: dict[str, Any] = {}
-    lane = str(request.get(LANE) or "").strip()
-    if lane in JOB_LANES:
-        out[LANE] = lane
+    work_kind = str(request.get(LANE) or "").strip()
+    if work_kind in JOB_LANES:
+        out[LANE] = work_kind
     matter = str(request.get(MATTER) or "").strip()
     if matter and _MATTER.match(matter):
         out[MATTER] = matter
@@ -62,22 +62,22 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def document_lanes(conn: sqlite3.Connection) -> list[str]:
+def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
     """Every job lane whose jobs table records a matter number and a state."""
-    lanes = []
-    for lane in JOB_LANES:
-        cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{lane}_jobs",))}
+    work_kinds = []
+    for work_kind in JOB_LANES:
+        cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{work_kind}_jobs",))}
         if {"matter_number", "state", "updated_at"} <= cols:
-            lanes.append(lane)
-    return lanes
+            work_kinds.append(work_kind)
+    return work_kinds
 
 
-def delivered_jobs(conn: sqlite3.Connection, lane: str, matter_number: str, since: str = "") -> list[dict[str, str]]:
+def delivered_tasks(conn: sqlite3.Connection, lane: str, matter_number: str, since: str = "") -> list[dict[str, str]]:
     """The delivered jobs of ``lane`` on ``matter_number``, newest first, delivered
     at or after ``since`` (an ISO time as the ledgers write it) when given."""
-    if lane not in document_lanes(conn):
+    if lane not in document_work_kinds(conn):
         return []
-    key = job_measures.key_column(conn, f"{lane}_jobs")
+    key = task_measures.key_column(conn, f"{lane}_jobs")
     sql = (
         f"SELECT {key}, updated_at FROM {lane}_jobs "  # noqa: S608 - the table and key are a job lane's own (JOB_LANES); every value is bound
         "WHERE state = ? AND matter_number = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 5"
@@ -91,13 +91,13 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
 
     A limit ask on a seat that proceeds, and a document already delivered on the
     matter, are not SMD's to decide; each reply tells the Operator what to do."""
-    lane = concern.get(LANE)
-    if concern.get(LIMIT) and job_measures.lifted(customer_yaml):
+    work_kind = concern.get(LANE)
+    if concern.get(LIMIT) and task_measures.lifted(customer_yaml):
         return {
             "ok": True,
             "recorded": False,
             "refused": "limit_proceeds",
-            "lane": lane,
+            "lane": work_kind,
             "message": (
                 "Nothing was passed to SMD. This seat proceeds past its allowances: work past an allowance is "
                 "billed as agreed and never stops or delays a request, so there is nothing for SMD to approve. "
@@ -105,29 +105,29 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
             ),
         }
     matter = concern.get(MATTER)
-    if not (lane and matter and db_path):
+    if not (work_kind and matter and db_path):
         return None
     conn = sqlite3.connect(db_path)
     try:
-        jobs = delivered_jobs(conn, lane, matter)
+        tasks = delivered_tasks(conn, work_kind, matter)
     finally:
         conn.close()
-    if not jobs:
+    if not tasks:
         return None
     return {
         "ok": True,
         "recorded": False,
         "refused": "already_delivered",
-        "lane": lane,
+        "lane": work_kind,
         "matter_number": matter,
-        "delivered": jobs,
+        "delivered": tasks,
         "message": (
-            f"Nothing was passed to SMD. A {lane} job on matter {matter} was already delivered "
-            f"(job {jobs[0]['job_id']}, {jobs[0]['delivered_at']}). Read it with the lane's status tool and answer "
+            f"Nothing was passed to SMD. A {work_kind} job on matter {matter} was already delivered "
+            f"(job {tasks[0]['job_id']}, {tasks[0]['delivered_at']}). Read it with the lane's status tool and answer "
             "from it; never say the document was not started or is missing. If the person wants it brought "
             "current or redone, submit that job instead."
         ),
     }
 
 
-__all__ = ["DELIVERED", "LANE", "LIMIT", "MATTER", "delivered_jobs", "document_lanes", "parse", "refusal"]
+__all__ = ["DELIVERED", "LANE", "LIMIT", "MATTER", "delivered_tasks", "document_work_kinds", "parse", "refusal"]

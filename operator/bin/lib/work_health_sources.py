@@ -26,7 +26,7 @@ from typing import Optional
 
 from bin.lib import cron_slots, work_health
 from bin.lib.work_health import Config, Item, Page, answers, card_id, hhmm, item, meta, parse_ts, span, stamped
-from bin.lib.work_health_proof import job_holds
+from bin.lib.work_health_proof import task_holds
 
 _BIN = Path(__file__).resolve().parents[1]
 
@@ -133,7 +133,7 @@ def _refusals_then_closed(usable: list[dict], attempts: list[datetime]) -> bool:
 
 
 def silent_run_items(
-    seat: str, rows: list[dict], cfg: Config, now: datetime, listed_jobs: frozenset[str] = frozenset()
+    seat: str, rows: list[dict], cfg: Config, now: datetime, listed_tasks: frozenset[str] = frozenset()
 ) -> tuple[list[Item], int]:
     """Scheduled and held runs that ended with no observable outcome
     (reconcile-outcomes' finding), opened inside the reconcile window. Inbound
@@ -149,7 +149,7 @@ def silent_run_items(
     usable = [r for r in rows if r.get("ts")]
     since = now - timedelta(hours=cfg.reconcile_window_hours)
     by_id = {str(r.get("id")): r for r in usable if r.get("id")}
-    folded = [h for h in job_holds(usable) if h.job in listed_jobs]
+    folded = [h for h in task_holds(usable) if h.job in listed_tasks]
     folded_ids = {h.row_id for h in folded}
     folded_at = {h.at for h in folded}
     groups: dict[tuple[str, str, str], list] = {}

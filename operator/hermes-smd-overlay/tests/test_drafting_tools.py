@@ -14,7 +14,7 @@ import pytest
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
-from shared.jobs_client import JobsBrokerError
+from shared.tasks_client import JobsBrokerError
 from tests.email_turn import email_arrived, open_email
 
 ADMIN = "admin@firm.example"
@@ -472,7 +472,7 @@ def test_the_tools_are_classified() -> None:
 
 
 def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
-    from shared.jobs_client import JobsBrokerClient
+    from shared.tasks_client import JobsBrokerClient
 
     sent: list[dict] = []
     client = JobsBrokerClient.__new__(JobsBrokerClient)
@@ -510,7 +510,7 @@ class _Status:
         }
 
 
-def test_a_failed_job_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> None:
+def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> None:
     """A failed drafting job raises SMD's shortfall alert through the audit
     plugin's shortfall shape. FALSIFIER: return the bare job and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
@@ -523,7 +523,7 @@ def test_a_failed_job_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> No
     assert emit._outcome_from_result(result) == ("shortfall", "drafting_job_failed")
 
 
-def test_a_delivered_job_status_is_an_ordinary_read(drafting, monkeypatch) -> None:
+def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> None:
     from tests.conftest import load_plugin
 
     mod, _client = drafting
@@ -687,7 +687,7 @@ def test_an_smd_side_refusal_the_broker_recorded_is_the_normal_acknowledgment(
 
 
 def test_a_broker_that_did_not_answer_sends_nothing(drafting, monkeypatch) -> None:
-    from shared.jobs_client import JobsBrokerError
+    from shared.tasks_client import JobsBrokerError
 
     mod, _ = drafting
 
@@ -755,7 +755,7 @@ def test_every_broker_firm_code_has_a_sentence() -> None:
         assert "\u2014" not in sentence
 
 
-def test_a_reply_carrying_a_drafting_job_id_is_refused_by_the_outbound_checklist(drafting) -> None:
+def test_a_reply_carrying_a_drafting_task_id_is_refused_by_the_outbound_checklist(drafting) -> None:
     """The status tool still hands the model job ids (add-to-request takes one).
     They never reach the firm: the reply relay's output checklist refuses a
     ULID-shaped id on both reply surfaces (``internal_id``), and the tool says so.

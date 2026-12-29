@@ -4,7 +4,7 @@ WHY (2026-11-24). The only way into a firm's library was a firm
 administrator's yes to a "set up our ..." job, so on the one live seat the
 library stayed empty and every discovery paper was drafted on SMD's starter.
 The library is our product; SMD stocks it. The jobs half
-(``jobs/library_setup/stock.py``) makes the library file from the firm's filed
+(``tasks/library_setup/stock.py``) makes the library file from the firm's filed
 paper and leaves it in a directory with what it made; this, as root, hands it
 to the SAME writer a firm's own acceptance uses
 (:func:`establish_intake.library_accept.accept_file`): the registry slot check,
@@ -153,7 +153,7 @@ def _vault() -> A.Vault:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m establish_intake.library_stock")
     ap.add_argument(
-        "--dir", required=True, type=Path, help="the directory jobs.library_setup.stock wrote"
+        "--dir", required=True, type=Path, help="the directory tasks.library_setup.stock wrote"
     )
     ap.add_argument(
         "--replace-current", action="store_true", help="replace the file the slot holds now"

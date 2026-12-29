@@ -82,7 +82,7 @@ for cdir in operator/connectors/*/; do
   [ -f "${cdir}pyproject.toml" ] || continue
   compile "connector-${name}.txt" "${cdir}pyproject.toml"
 done
-compile jobs.txt operator/runners/jobs/pyproject.toml
+compile jobs.txt operator/runners/tasks/pyproject.toml
 
 # hermes-overlay.txt: the overlay's third-party dependencies that the Hermes
 # venv does not already carry (2026-09-25 code review, Dependencies 3). The

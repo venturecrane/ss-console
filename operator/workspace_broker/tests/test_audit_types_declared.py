@@ -29,7 +29,7 @@ OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
 from adapter.audit_log import ACCEPTED_ACTION_TYPES  # noqa: E402 - needs the operator root on sys.path, set just above
-from adapter.job_lanes import both_actions  # noqa: E402 - needs the operator root on sys.path too
+from adapter.work_kinds import both_actions  # noqa: E402 - needs the operator root on sys.path too
 
 BROKER = OPERATOR / "workspace_broker"
 VOCABULARY = OPERATOR / "contracts" / "audit-action-vocabulary.json"
@@ -76,7 +76,7 @@ def broker_types() -> dict[str, list[str]]:
     return out
 
 
-def test_the_scan_reads_the_lanes_it_must():
+def test_the_scan_reads_the_work_kinds_it_must():
     """FALSIFIER for the scan itself: a reader that finds nothing passes every check below."""
     types = broker_types()
     assert len(types) > 60

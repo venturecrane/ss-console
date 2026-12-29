@@ -25,7 +25,7 @@ import {
   countRatchet,
   isTestPath,
 } from './analyze'
-import { LANE_SKILL } from '../../src/lib/operator/job-lanes.generated'
+import { LANE_SKILL } from '../../src/lib/operator/work-kinds.generated'
 import { parsesCustomerYaml } from './customer-yaml-reads'
 
 /** End-to-end test harnesses (operator/hermes-smd-overlay/tests_e2e/), which isTestPath does not
@@ -71,8 +71,8 @@ function matching(files: SourceFile[], test: (code: string[]) => boolean): strin
 }
 
 /** The job lanes and the skill that authors each, from the one declaration
- * (operator/contracts/job-lanes.yaml, projected into the console by
- * operator/bin/gen-job-lanes.py), so a lane added there is counted here with no edit. */
+ * (operator/contracts/work-kinds.yaml, projected into the console by
+ * operator/bin/gen-work-kinds.py), so a lane added there is counted here with no edit. */
 const LANE_SKILLS: Record<string, string> = { ...LANE_SKILL }
 const LANES = Object.keys(LANE_SKILLS)
 
@@ -200,7 +200,7 @@ function python(files: SourceFile[], ...roots: string[]): SourceFile[] {
   )
 }
 
-const RUNNER = 'operator/runners/jobs/jobs/'
+const RUNNER = 'operator/runners/tasks/tasks/'
 const BROKER = 'operator/workspace_broker/'
 
 /** A method `run_job` or `tick` defined on a class (indented `def name(self`). */
@@ -295,14 +295,14 @@ function joinSites(files: SourceFile[]): string[] {
 export const CONCEPTS: Concept[] = [
   {
     id: 'lane-host-loops',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ defining a `run_job(self` or `tick(self` method.',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ defining a `run_job(self` or `tick(self` method.',
     target: '1 job host plus per-lane hooks',
     instances: (files) =>
       matching(python(files, RUNNER), (code) => code.some((l) => HOST_LOOP.test(l))),
   },
   {
     id: 'verdict-readers',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ defining read_verdict, read_verdicts or finished_verdict, or a module-level read( beside verdict.json.',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ defining read_verdict, read_verdicts or finished_verdict, or a module-level read( beside verdict.json.',
     target: '1 (one verdict shape, one reader)',
     instances: (files) => matching(python(files, RUNNER), readsVerdicts),
   },
@@ -315,13 +315,13 @@ export const CONCEPTS: Concept[] = [
   },
   {
     id: 'firm-settings-loaders',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ declaring its own `*ConfigError` class and a module-level `load(`.',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ declaring its own `*ConfigError` class and a module-level `load(`.',
     target: '1 loader over declared keys',
     instances: (files) => matching(python(files, RUNNER), loadsFirmSettings),
   },
   {
     id: 'paid-session-setups',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ constructing both `Doorway(` and `Limits(`.',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ constructing both `Doorway(` and `Limits(`.',
     target: '1 paid-session kit',
     instances: (files) => matching(python(files, RUNNER), setsUpPaidSession),
   },
@@ -340,20 +340,20 @@ export const CONCEPTS: Concept[] = [
   },
   {
     id: 'filename-rule-copies',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ writing the full-filename rule itself (`.lower().endswith(ext`: a vendor name and its extension joined unless the name already ends with it).',
-    target: '1 (jobs/filing.full_name)',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ writing the full-filename rule itself (`.lower().endswith(ext`: a vendor name and its extension joined unless the name already ends with it).',
+    target: '1 (tasks/filing.full_name)',
     instances: (files) =>
       matching(python(files, RUNNER), (code) => code.some((l) => FILENAME_RULE.test(l))),
   },
   {
     id: 'send-record-copies',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ that calls a seat file write (`.add_file(` or `.add_file_version(`) and sets a `pending` or `sent` flag itself.',
-    target: '1 (jobs/filing.SendRecord)',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ that calls a seat file write (`.add_file(` or `.add_file_version(`) and sets a `pending` or `sent` flag itself.',
+    target: '1 (tasks/filing.SendRecord)',
     instances: (files) => matching(python(files, RUNNER), keepsItsOwnSendRecord),
   },
   {
     id: 'job-lane-lists',
-    rule: 'Non-test program file naming 4+ declared job lanes (operator/contracts/job-lanes.yaml) as quoted strings, object keys or case arms, or 4+ on one line; Python docstrings are prose, not counted.',
+    rule: 'Non-test program file naming 4+ declared job lanes (operator/contracts/work-kinds.yaml) as quoted strings, object keys or case arms, or 4+ on one line; Python docstrings are prose, not counted.',
     target: '1 declaration plus generated files',
     instances: (files) => matching(laneSources(files), listsLanes),
   },
@@ -426,21 +426,21 @@ export const CONCEPTS: Concept[] = [
   },
   {
     id: 'pdf-text-readers',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ or operator/connectors/ that imports pymupdf, fitz or pypdf and calls `.get_text(` or `.extract_text(`.',
-    target: "1 (jobs/matter/pdf.py) plus the connector's own pypdf reader",
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ or operator/connectors/ that imports pymupdf, fitz or pypdf and calls `.get_text(` or `.extract_text(`.',
+    target: "1 (tasks/matter/pdf.py) plus the connector's own pypdf reader",
     instances: (files) => matching(python(files, RUNNER, CONNECTOR), readsPdfText),
   },
   {
     id: 'readable-tests',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ or operator/connectors/ defining a page-readability predicate by name (ocr_pages, _no_text, _needs_reading, junk_page, thin, garbled, glyph_junk, not_english, _text_layer_absent, vision_pages, _looks_scanned, page_needs_vision).',
-    target: '1 (jobs/matter/readable.py) plus the connector',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ or operator/connectors/ defining a page-readability predicate by name (ocr_pages, _no_text, _needs_reading, junk_page, thin, garbled, glyph_junk, not_english, _text_layer_absent, vision_pages, _looks_scanned, page_needs_vision).',
+    target: '1 (tasks/matter/readable.py) plus the connector',
     instances: (files) =>
       matching(python(files, RUNNER, CONNECTOR), (code) => code.some((l) => READABLE_TEST.test(l))),
   },
   {
     id: 'paid-page-store-writers',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ or operator/connectors/ defining put_text, cache_put, put_page or put_pages.',
-    target: '1 (jobs/textcache.py) plus the connector',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ or operator/connectors/ defining put_text, cache_put, put_page or put_pages.',
+    target: '1 (tasks/textcache.py) plus the connector',
     instances: (files) =>
       matching(python(files, RUNNER, CONNECTOR), (code) =>
         code.some((l) => PAGE_STORE_WRITE.test(l))
@@ -448,14 +448,14 @@ export const CONCEPTS: Concept[] = [
   },
   {
     id: 'downloaders',
-    rule: 'Non-test Python file under operator/runners/jobs/jobs/ calling `seat.fetch(`.',
-    target: '1 (jobs/matter/pull.py)',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ calling `seat.fetch(`.',
+    target: '1 (tasks/matter/pull.py)',
     instances: (files) =>
       matching(python(files, RUNNER), (code) => code.some((l) => SEAT_FETCH.test(l))),
   },
   {
     id: 'file-name-display-joins',
-    rule: 'Line of a non-test Python file under operator/runners/jobs/jobs/ joining a `name` key or variable and an `ext` / `fileExtension` key with `}{` or `+`; one instance per line.',
+    rule: 'Line of a non-test Python file under operator/runners/tasks/tasks/ joining a `name` key or variable and an `ext` / `fileExtension` key with `}{` or `+`; one instance per line.',
     target: '1 display rule (de-doubled) plus the match keys',
     instances: (files) => joinSites(python(files, RUNNER)),
   },

@@ -1,4 +1,4 @@
-"""Each lane's REAL submit envelope reaches the firm's workspace at intake (workspace_broker/job_intake.py).
+"""Each lane's REAL submit envelope reaches the firm's workspace at intake (workspace_broker/task_intake.py).
 
 The envelopes here are not written by the test: each one is the dict the lane's own tool builds and hands the
 broker client (medchron, demand, drafting, records), captured and passed to the broker's intake as the gateway's
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import (  # noqa: E402 - after the operator tree is on the path
     handover,
-    job_intake,
+    task_intake,
 )
 
 IMID = "<CAintake-envelope@mail.firm.example>"
@@ -80,10 +80,16 @@ def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
 
 def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
     """The envelope the lane's real tool builds for this invented email."""
-    lanes = load_plugin("hermes-smd-lanes")
-    module, tool, args = _lanes(lanes)[lane]
+    work_kinds = load_plugin("hermes-smd-lanes")
+    module, tool, args = _lanes(work_kinds)[lane]
     client = _Capture()
-    for mod in (lanes, lanes.demand, lanes.drafting, lanes.records, lanes.litigation):
+    for mod in (
+        work_kinds,
+        work_kinds.demand,
+        work_kinds.drafting,
+        work_kinds.records,
+        work_kinds.litigation,
+    ):
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *a, **k: ORIGIN, raising=False)
     getattr(module, tool)(dict(args), session_id="mail-turn-intake")
@@ -105,19 +111,19 @@ def seat(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("lane", LANES)
-def test_each_lanes_real_envelope_opens_the_workspace_row(lane, seat, monkeypatch) -> None:
-    """FALSIFIER: drop the lane from job_intake.LANES and its handler writes its job; no row opens."""
+def test_each_work_kinds_real_envelope_opens_the_workspace_row(lane, seat, monkeypatch) -> None:
+    """FALSIFIER: drop the lane from task_intake.LANES and its handler writes its job; no row opens."""
     envelope = _envelope(lane, monkeypatch)
     action = f"{lane}_job_submit"
     calls: list[str] = []
 
-    def lane_handler(_broker, act, _request, _pid, _uid):
-        job_intake.at_create()  # every check passed: where the lane's ledger would write its job
+    def work_kind_handler(_broker, act, _request, _pid, _uid):
+        task_intake.at_create()  # every check passed: where the lane's ledger would write its job
         calls.append(act)
         return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
     broker = type("B", (), {"audit_db_path": seat, "gateway_pid": GATEWAY})()
-    got = job_intake.straight_to_workspace(lane_handler)(
+    got = task_intake.straight_to_workspace(work_kind_handler)(
         broker, action, {"envelope": envelope}, GATEWAY, 1000
     )
     assert got.get("handed_to_workspace") is True and calls == [], (lane, got)
@@ -138,17 +144,17 @@ def test_each_lanes_real_envelope_opens_the_workspace_row(lane, seat, monkeypatc
     assert kept.get("request_text", WORDS) == WORDS
 
 
-def test_the_one_reader_reads_the_same_request_from_every_lanes_envelope(monkeypatch) -> None:
+def test_the_one_reader_reads_the_same_request_from_every_work_kinds_envelope(monkeypatch) -> None:
     """Who asked, the email and the matter number come out the same from every lane's own envelope."""
-    for lane in LANES:
-        got = job_intake.asked(_envelope(lane, monkeypatch))
-        number = "" if lane == "litigation" else NUMBER
-        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, number), lane
+    for work_kind in LANES:
+        got = task_intake.asked(_envelope(work_kind, monkeypatch))
+        number = "" if work_kind == "litigation" else NUMBER
+        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, number), work_kind
 
 
-def test_every_lane_a_firm_email_asks_through_is_driven_here_with_its_own_envelope() -> None:
+def test_every_work_kind_a_firm_email_asks_through_is_driven_here_with_its_own_envelope() -> None:
     """The 12-15 miss, held for the next lane too: a lane added to the declaration and not driven here fails."""
-    assert set(LANES) == set(job_intake.LANES.values())
+    assert set(LANES) == set(task_intake.LANES.values())
 
 
 def _broker(seat: str):
@@ -165,32 +171,32 @@ def _rows(seat: str) -> int:
         conn.close()
 
 
-def test_a_request_the_lane_refuses_opens_no_row(seat, monkeypatch) -> None:
+def test_a_request_the_work_kind_refuses_opens_no_row(seat, monkeypatch) -> None:
     """A lane check that refuses before its job's write is the lane's own answer, and nothing is handed over."""
     envelope = _envelope("drafting", monkeypatch)
     refused = {"ok": True, "accepted": False, "reason": "not enabled"}
-    got = job_intake.straight_to_workspace(lambda *_a: dict(refused))(
+    got = task_intake.straight_to_workspace(lambda *_a: dict(refused))(
         _broker(seat), "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000
     )
     assert got == refused and _rows(seat) == 0
 
 
-def test_with_the_switch_off_every_lane_takes_todays_path(seat, monkeypatch, tmp_path) -> None:
+def test_with_the_switch_off_every_work_kind_takes_todays_path(seat, monkeypatch, tmp_path) -> None:
     """With ``request`` off, the lane's handler writes its job as today, records included."""
     written: list[str] = []
 
-    def lane_handler(_b, act, _r, _p, _u):
-        job_intake.at_create()
+    def work_kind_handler(_b, act, _r, _p, _u):
+        task_intake.at_create()
         written.append(act)
         return {"ok": True, "accepted": True}
 
     (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: []\n", encoding="utf-8"
     )
-    actions = [f"{lane}_job_submit" for lane in ("records", "drafting")]
-    for lane, action in zip(("records", "drafting"), actions, strict=True):
-        envelope = _envelope(lane, monkeypatch)
-        job_intake.straight_to_workspace(lane_handler)(
+    actions = [f"{work_kind}_job_submit" for work_kind in ("records", "drafting")]
+    for work_kind, action in zip(("records", "drafting"), actions, strict=True):
+        envelope = _envelope(work_kind, monkeypatch)
+        task_intake.straight_to_workspace(work_kind_handler)(
             _broker(seat), action, {"envelope": envelope}, GATEWAY, 1000
         )
     assert written == actions and _rows(seat) == 0
@@ -201,11 +207,11 @@ def test_a_records_request_with_no_rfc_id_takes_todays_path(seat, monkeypatch) -
     envelope = {**_envelope("records", monkeypatch), "internet_message_id": ""}
     queued = {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
-    def lane_handler(*_a):
-        job_intake.at_create()
+    def work_kind_handler(*_a):
+        task_intake.at_create()
         return dict(queued)
 
-    got = job_intake.straight_to_workspace(lane_handler)(
+    got = task_intake.straight_to_workspace(work_kind_handler)(
         _broker(seat), "records_job_submit", {"envelope": envelope}, GATEWAY, 1000
     )
     assert got == queued and _rows(seat) == 0

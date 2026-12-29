@@ -117,7 +117,7 @@ def test_a_provider_name_that_is_only_the_clients_surname_is_unsafe() -> None:
     assert PG.unsafe_names(names, client) == ["Vandermeer", "Mrs. Vandermeer", "Vandermeer, P.", "Dr Oyelaran-Brandt"]
 
 
-def test_a_form_title_with_the_clients_name_holds_the_job_and_nothing_is_filed(
+def test_a_form_title_with_the_clients_name_holds_the_task_and_nothing_is_filed(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     def titled(kept: dict[str, bytes]) -> dict[str, Any]:
@@ -221,7 +221,7 @@ def test_code_never_merges_on_a_phone_printed_across_providers() -> None:
     assert into["Banner Pediatric Clinic"] == into["Banner Hospital"]
 
 
-def test_an_unsafe_name_from_codes_first_pass_holds_the_job_too(tmp_path: Path) -> None:
+def test_an_unsafe_name_from_codes_first_pass_holds_the_task_too(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="cite")[0] == "cite"
     for e in ctx.results["measure"]["entries"]:
@@ -349,7 +349,7 @@ def test_a_copy_vendors_banner_is_not_a_provider_name() -> None:
     ]  # code's own title from the banner: the job holds
 
 
-def test_a_name_on_the_vendors_cover_alone_holds_the_job(tmp_path: Path) -> None:
+def test_a_name_on_the_vendors_cover_alone_holds_the_task(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="cite")[0] == "cite"
     file = "Palo_Verde_PT_Records.pdf"

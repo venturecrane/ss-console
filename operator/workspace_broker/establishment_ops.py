@@ -69,7 +69,7 @@ class OpsRequests(ProposalLifecycle):
         # What the request is about when it is about a job's document
         # (``ops_concern``): a limit ask on a seat that proceeds, and a document
         # already delivered on the matter, are not SMD's to decide and record nothing.
-        from . import ops_concern  # job_measures reads the seat config at call time
+        from . import ops_concern  # task_measures reads the seat config at call time
 
         concern = ops_concern.parse(request)
         refused = ops_concern.refusal(pending._db_path, concern)

@@ -25,8 +25,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0024-hermes-consumption-and-update-cadence.md
   - label: operator/bin/lib/fleet/busy.py (the busy gate)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/busy.py
-  - label: operator/fleet/drain-lanes.yaml (the kinds of job a release may pause)
-    href: https://github.com/venturecrane/ss-console/blob/main/operator/fleet/drain-lanes.yaml
+  - label: operator/fleet/drain-work-kinds.yaml (the kinds of job a release may pause)
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/fleet/drain-work-kinds.yaml
   - label: operator/bin/lib/fleet/smoke.py (verify classification)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/smoke.py
   - label: operator/bin/boot-smoke-test.sh
@@ -362,12 +362,12 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   code) whose schema module changed since the seat's current image, where the seat authors it, is put to the
   release's own validator: the seat's staged marker file is read from the
   vault and run through `validate()` from the runner at the release's commit
-  (`operator/bin/lib/fleet/lane_validate.py`, 2026-11-05). It passes: the kind
+  (`operator/bin/lib/fleet/work_kind_validate.py`, 2026-11-05). It passes: the kind
   passes with a note. It finds problems, or it cannot be asked: the kind is
   refused until
   its inputs are re-staged (`operator/bin/reprovision.sh <slug>`, then rerun
   with `--accept-lane-inputs`), or until a person declares in the repo that the
-  staged inputs still fit: an entry in `operator/fleet/lane-inputs-accepted.yaml`
+  staged inputs still fit: an entry in `operator/fleet/work-kind-inputs-accepted.yaml`
   naming the commit the schema modules changed at, the kinds, who and why. A
   release built at or after that commit then passes a seat whose image is from
   before it with a note, and the tick rolls it. The declaration is for a schema
@@ -406,7 +406,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 - **A client workspace's call to the seat holds the release too** (2026-12-14: one slot failed three
   times in a day to releases restarting the seat mid-call). The release holds no token for the
   workspace app, so each workspace call shows itself on the seat: it runs under a small guard
-  shell (`operator/runners/jobs/jobs/seat_bound.py`) that stays in the seat's process table while
+  shell (`operator/runners/tasks/tasks/seat_bound.py`) that stays in the seat's process table while
   the call runs, and the busy probe counts each one as busy for at most the call's own bound (a
   call the seat's `timeout` did not end is named in the seat's outcome and not waited on). The
   guard reads the quiesce marker first, and refuses a new workspace call only while the marker
@@ -430,7 +430,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   so its mail is never held.
 - **A running task can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
   2026-12-02). A task pauses for a release only when the release does not change that kind of
-  task's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
+  task's own code. The kinds a release may pause are listed in `operator/fleet/drain-work-kinds.yaml`:
   drafting and the chronology, whose safe points come after work already saved, so a resumed task
   pays for nothing twice.
   Changing the list is an ordinary PR and needs no seat release. The first real pause on each
@@ -634,7 +634,7 @@ Two workflows run the release (ADR 0096).
     inside the same `infisical run`. One halt clears
     itself: a `failed` row that was only a firm-input refusal ("the lane's
     firm-input schema changed; re-stage") deployed nothing, so each tick asks
-    whether `operator/fleet/lane-inputs-accepted.yaml` on main now declares
+    whether `operator/fleet/work-kind-inputs-accepted.yaml` on main now declares
     every refused kind for that release and that seat; when it does, the seat
     is pending again and its ring rolls it. Merging the declaration is the
     whole fix (2026-11-05, ADR 0096 amended).
@@ -665,7 +665,7 @@ Two workflows run the release (ADR 0096).
     `--force-mid-job` or `--accept-lane-inputs`, so a firm-input schema change the
     seat's staged inputs do not pass halts
     the tick at preflight until a person re-stages the seat or merges the
-    call in `operator/fleet/lane-inputs-accepted.yaml`. A kind that is
+    call in `operator/fleet/work-kind-inputs-accepted.yaml`. A kind that is
     new on the release (the seat's current image recorded other kinds'
     digests but not this one) passes with a note: no old-schema input exists.
   - every judged seat writes a `live_state` row to the verify ledger and its id
@@ -930,7 +930,7 @@ the release before any client seat, which is where this recovery would first
 be used.
 
 What the R2 image does at boot, and what holds it afterwards
-(`operator/templates/entrypoint-lanes.sh`, the `jobs-volume` block): it renames
+(`operator/templates/entrypoint-work-kinds.sh`, the `jobs-volume` block): it renames
 the tree once, binds it at `/run/smd-jobs`, and writes the regular-file count
 before and after the move to `/opt/data/jobs/volume-epoch.state`. When both
 names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
@@ -943,7 +943,7 @@ tree. The self-test asserts the result at every boot and every hour
 `jobs-volume-move-counts-equal`. `tests/jobs-volume-old-path-allowlist.test.ts`
 fails the build when a file outside its short list names the old tree again.
 Until every seat is moved, the busy probe, the quiesce writer and
-`lane-proof.sh pull` read `/run/smd-jobs` and, where a seat does not have it
+`work-kind-proof.sh pull` read `/run/smd-jobs` and, where a seat does not have it
 yet, `/run/smd-medchron` (`operator/bin/lib/fleet/remote_busy_probe.py`).
 
 The release controller steps bundle releases after skills, ring by ring with
@@ -1013,7 +1013,7 @@ every push to main it compiles each seat's config into a **signed seat spec**
 configured to run (the `customer.yaml` digest, the lane-proofs seed, each kind of work's
 firm-input manifest digest, the skills release) and what that requires of the
 seat's image. It writes `vaults/<slug>/lane-proofs.yaml` (validated first by
-`python -m jobs.lane_proof`; a refused file holds the whole seat and fails the
+`python -m tasks.work_kind_proof`; a refused file holds the whole seat and fails the
 job), `vaults/<slug>/customer.yaml`, the spec at
 `fleet/specs/<slug>/<sha256>.json`, and last the pointer
 `vaults/<slug>/spec-pointer.json`, which carries an Ed25519 signature over the
@@ -1024,7 +1024,7 @@ environment and of nothing else, read only when the repository variable
 did not change in the push are converged too, so a push range that was never
 processed is healed by the next one. The seat's root config applier adopts a
 changed `lane-proofs.yaml` within a poll interval
-(`config_applier/lane_proofs.py`), so a merged revocation or proof reaches the
+(`config_applier/work_kind_proofs.py`), so a merged revocation or proof reaches the
 lane-proof gate with no restart or release; before 2026-12-09 only the
 provisioner wrote that object, and PR #4475's revocations reached no seat. One
 publisher runs at a time, and a run whose commit is no longer main's head when
@@ -1333,7 +1333,7 @@ the new name and deletes.
 9. **Proofs on the twin.** `ap-staging/lane-proofs.yaml` starts empty
    (a proof is evidence from its own seat), so each kind's first task waits and
    pages SMD. Prove and accept each kind A&P runs, on the twin, with
-   `operator/bin/lane-proof.sh ap-staging dry-run|accept <job id>`, and record
+   `operator/bin/work-kind-proof.sh ap-staging dry-run|accept <job id>`, and record
    them in `lane-proofs.yaml` by PR. Prove negotiation-watch first: its cron
    submits a task three times each weekday.
    Probe: `lane-proofs.yaml` names every kind A&P's does.

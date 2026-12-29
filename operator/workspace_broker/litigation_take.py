@@ -16,15 +16,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from .lane_take import LANE_HELD, PROGRESS, note_kind
+from .work_kind_take import LANE_HELD, PROGRESS, note_kind
 from .litigation_ledger import RELEASE_EDGE
 
 #: The release edge's own row: the workspace handed a job it took back to the lane gate's wait.
 RELEASED_AUDIT_TYPE = "LITIGATION_TASK_RELEASED"
-#: Same-state notes with rows of their own (``lane_take.note_kind``).
-LANE_HELD_AUDIT_TYPE = "LITIGATION_TASK_KIND_HELD"
+#: Same-state notes with rows of their own (``work_kind_take.note_kind``).
+WORK_KIND_HELD_AUDIT_TYPE = "LITIGATION_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "LITIGATION_TASK_PROGRESS"
-NOTE_AUDIT_TYPES = {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
+NOTE_AUDIT_TYPES = {LANE_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
 #: The waiting state a release returns a job to, and the lane gate notes it in.
 WAITING = RELEASE_EDGE[1]
 
@@ -50,7 +50,7 @@ def audit_type(
 
 __all__ = [
     "audit_type",
-    "LANE_HELD_AUDIT_TYPE",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "NOTE_AUDIT_TYPES",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",

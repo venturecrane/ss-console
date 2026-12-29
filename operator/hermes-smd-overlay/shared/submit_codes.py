@@ -21,7 +21,7 @@ SUBMIT_CODES = frozenset(
         "lane_not_enabled", "mailbox_unanswered", "not_admin", "prior_exhibits_by_smd", "prior_filed_by_smd",
         "prior_several_drafts", "prior_unidentified", "prior_which_delivery", "request_graph_unresolved",
         "revise_of_root_only", "revise_of_unknown", "revision_partly_filed", "revision_underway", "underway",
-        # the broker's intake (job_intake)
+        # the broker's intake (task_intake)
         "handed_to_workspace",
         # the tool's own checks (hermes-smd-lanes drafting.py)
         "no_email_this_turn", "matter_number_missing", "request_ref_unavailable", "request_words_unreadable",

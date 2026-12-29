@@ -63,7 +63,7 @@ FROZEN = ("recorder.py", "census.py", "tables.py", "cases.py", "drive.py", "repl
 #: page store (``reader_frozen.<name>``). A changed fixture, recorder, entry
 #: point or census is a changed normaliser, named in
 #: ``allowed-instrument-changes.json``.
-READER = "runners/jobs/tests"
+READER = "runners/tasks/tests"
 READER_FROZEN = (
     "reader_fixtures.py",
     "reader_kit.py",
@@ -78,9 +78,9 @@ READER_FROZEN = (
 def _paths(operator: Path) -> None:
     for p in (
         operator,
-        operator / "runners" / "jobs" / "tests",
+        operator / "runners" / "tasks" / "tests",
         operator / "workspace_broker" / "tests",
-        operator / "runners" / "jobs",
+        operator / "runners" / "tasks",
         operator / "connectors" / "_sdk",
         operator / "connectors" / "_contract",
         operator / "connectors" / "smokeball",

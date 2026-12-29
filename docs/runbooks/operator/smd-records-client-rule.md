@@ -29,7 +29,7 @@ person is told so in one sentence that quotes them and says what it covers, so a
 wrong reading is seen and taken back, on the seat's reply or, when the
 email also asked for work, on the one reply that work gets
 (`workspace_broker/rule_said.py`). A task already running for the request reads the
-rule before it drafts (`runners/jobs/jobs/firm_wording.refresh`).
+rule before it drafts (`runners/tasks/tasks/firm_wording.refresh`).
 
 They take it back the same way, in any words and any email
 (`workspace_broker/rule_undo.py`): their own rules, or anyone's for an
@@ -239,7 +239,7 @@ replaces the old one), then:
 
 ```bash
 cd ~/dev/ss-console/operator
-export PYTHONPATH=$PWD:$PWD/runners/jobs
+export PYTHONPATH=$PWD:$PWD/runners/tasks
 runners/jobs/.venv/bin/python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --dry-run
 runners/jobs/.venv/bin/python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --confirm <digest>
 ```

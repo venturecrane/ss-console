@@ -99,7 +99,7 @@ def pages(db: str) -> list[dict]:
     return [json.loads(r[0]) for r in rows]
 
 
-def test_a_staff_request_is_handed_to_the_workspace_and_no_job_is_made(seat):
+def test_a_staff_request_is_handed_to_the_workspace_and_no_task_is_made(seat):
     """FALSIFIER: leave records off ``straight_to_workspace`` and SMD gets it instead."""
     got = submit(seat["broker"])
     assert got["accepted"] is False and got["code"] == "handed_to_workspace" and got["handed_to_workspace"] is True
@@ -236,7 +236,7 @@ def test_a_draft_refused_then_papers_in_one_email_are_each_owed_and_the_draft_cl
     assert smd_owed.record(seat["db"], append, smd_owed.KIND_DRAFTING, RFC, "a draft was refused", **draft)
     got = submit(seat["broker"])
     assert (got["code"], got["smd_told"]) == ("with_smd", True)
-    assert smd_owed.close_for_job(seat["db"], RFC, "memo", "100123", "job-1") == 1
+    assert smd_owed.close_for_task(seat["db"], RFC, "memo", "100123", "job-1") == 1
     assert [r["kind"] for r in owed(seat["db"]) if r["closed_at"] is None] == [smd_owed.KIND_RECORDS]
 
 
@@ -261,7 +261,7 @@ def test_when_nothing_could_be_recorded_the_answer_says_so(seat, off):
 # ---- the verb table and the spool -----------------------------------------------------------------
 
 
-def test_the_submit_is_the_gateways_alone_and_the_only_records_job_verb(seat):
+def test_the_submit_is_the_gateways_alone_and_the_only_records_task_verb(seat):
     """FALSIFIER: admit the agent uid and an execute_code child could ask for a firm's papers."""
     gates = {v.name: v.auth for v in verbs.VERBS if v.name.startswith("records_job")}
     assert gates == {"records_job_submit": frozenset({verbs.GATEWAY})}

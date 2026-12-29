@@ -1,6 +1,6 @@
 """One file's lines cut into sections, each opened by its own dated heading. $0.
 
-A copy of the old route's ``jobs.medchron.visits.sections``, its rules unchanged; only the page model is
+A copy of the old route's ``tasks.medchron.visits.sections``, its rules unchanged; only the page model is
 the kind's: a file is its pages in order, each page its own text, and a line's address is (page, line
 index in that page's ``splitlines()``).
 

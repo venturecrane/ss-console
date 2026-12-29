@@ -33,7 +33,7 @@
  * module is the only client-facing renderer of an audit action.
  */
 
-import { currentAction } from '../../operator/job-lanes.generated'
+import { currentAction } from '../../operator/work-kinds.generated'
 import type { AuditEntry } from './audit'
 import { CLIENT_TIER_SENTENCE } from './tier-language'
 import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
@@ -557,7 +557,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
 /**
  * The authored wording for a stored action. This file is keyed by the names
  * actions have now; an entry keeps the name it was written under, so every
- * lookup goes through the rule (operator/bin/lib/job_lanes_gen.py).
+ * lookup goes through the rule (operator/bin/lib/work_kinds_gen.py).
  */
 function wordingFor(action: string): SummaryBuilder | undefined {
   return CLIENT_LANGUAGE[currentAction(action)]

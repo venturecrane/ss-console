@@ -6,7 +6,7 @@
  * alarm: nothing answered inside the seat's window), `job_done` (a queued job
  * the request started reached a terminal state), `lane_unproven` (the request
  * asked for a kind of job not proven on the seat; the job waits for SMD's proof
- * run, migration 0125, docs/runbooks/operator/lane-proof.md), `held_reply`
+ * run, migration 0125, docs/runbooks/operator/work-kind-proof.md), `held_reply`
  * (the requester wrote again in the thread of a request whose job is held;
  * SMD reads the words and records the decision on the seat, migration 0136),
  * and for a request handed to the firm's workspace `handed`, `handed_done` and

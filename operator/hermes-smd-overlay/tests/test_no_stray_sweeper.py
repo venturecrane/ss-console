@@ -5,8 +5,8 @@ seconds for the rest of the run. Its decisions and folder come from module state
 every later test shares, so a thread an earlier test left running could claim a later test's approved
 review row and send it through its own, stale plugin instance: the review the test released was never
 sent where the test looked (``test_lane_a_searched_turn_with_no_files_still_waits_for_review``: 0 sent).
-A unit test drives a sweep itself (``_review_once``, ``run_sweep_once``); ``load_plugin`` gives every
-loaded reply plugin a sweeper start that starts nothing.
+A unit test drives a sweep itself (``_review_once``, ``run_sweep_once``); ``conftest.HELD_TIMER_THREADS``
+keeps both timers from starting, by name, whoever loads the plugin.
 
 The establishment plugin's rule-lapse sweeper is the same class (CI 2026-12-11 on #4512, #4546 and
 #4552): ``register`` started it, and every 30 seconds it sent
@@ -19,7 +19,8 @@ from __future__ import annotations
 import threading
 
 from shared import matter_file_review as rev
-from tests.conftest import load_plugin
+from tests.conftest import HELD, HELD_TIMER_THREADS, load_plugin
+from tests.test_overlay_fanout import RecordingCtx, _load_umbrella
 
 
 def _sweepers(name: str = "smd-held-reply-sweeper") -> set[int | None]:
@@ -36,20 +37,16 @@ def test_a_loaded_reply_plugin_starts_no_live_sweeper_thread(monkeypatch, tmp_pa
     assert _sweepers() - before == set()
 
 
-class _Ctx:
-    def register_tool(self, **_kw) -> None:
-        pass
-
-    def register_hook(self, *_a) -> None:
-        pass
-
-
-def test_a_registered_establishment_plugin_starts_no_live_lapse_sweeper() -> None:
-    """``register`` asks for the rule-lapse sweeper; under ``load_plugin`` none starts, and the
-    start it was given says so."""
-    before = _sweepers("smd-rule-lapse-sweeper")
-    mod = load_plugin("hermes-smd-establishment")
-    mod.register(_Ctx())
-    assert _sweepers("smd-rule-lapse-sweeper") - before == set()
-    handle = mod.start_lapse_sweeper()
-    assert handle is not None and not handle.is_alive()
+def test_registering_every_plugin_as_hermes_does_starts_no_live_timer(
+    monkeypatch, tmp_path
+) -> None:
+    """``test_overlay_fanout`` loads the plugins as Hermes does. Each timer was asked for and held, so a
+    renamed thread, which would start unseen, fails here."""
+    monkeypatch.setenv("SMD_CUSTOMER_SLUG", "acme")
+    monkeypatch.setenv("SMD_D1_AUDIT_BINDING", str(tmp_path / "audit.db"))
+    monkeypatch.setenv("SMD_HELD_REPLY_DB_PATH", str(tmp_path / "held.db"))
+    monkeypatch.setenv(rev.REVIEW_DIR_ENV, str(tmp_path / "review"))
+    HELD.clear()
+    _load_umbrella().register(RecordingCtx())
+    assert set(HELD) == HELD_TIMER_THREADS
+    assert not {t.name for t in threading.enumerate()} & HELD_TIMER_THREADS

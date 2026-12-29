@@ -14,7 +14,7 @@ The brief that drives the Law pack's manifest, N=0 proof, marketing surface, and
 
 The substance of the base pack is here: the domain read, the personas, and the coordination skills. The manifest (`operator/verticals/law-firm/vertical.yaml`) is the list of record for the pack's skills, connectors and templates; the skill bodies live in `operator/skills/<name>/`. The PI add-on is `operator/verticals/law-firm/addons/pi/addon.yaml`.
 
-Most of what the law client asks for today is not this coordination work. It is document work run as tasks (medical chronologies, demand letters, litigation drafts, the litigation list, negotiation entries, records and notes): see `operator/contracts/job-lanes.yaml`. The California law code those tasks use is `operator/packs/law_ca/`.
+Most of what the law client asks for today is not this coordination work. It is document work run as tasks (medical chronologies, demand letters, litigation drafts, the litigation list, negotiation entries, records and notes): see `operator/contracts/work-kinds.yaml`. The California law code those tasks use is `operator/packs/law_ca/`.
 
 ## The law-firm coordinator's world
 

@@ -17,7 +17,7 @@ no number (``relative``, one step, which the lane resolves against the document'
 effective value and pins so it applies once). The spec applier (root) writes
 every rule of the class to ``classes/work_product/layout.json`` beside
 ``format.md``, and the drafting lane
-(``operator/runners/jobs/jobs/drafting/firm_rules.py``) lays the compiled clauses
+(``operator/runners/tasks/tasks/drafting/firm_rules.py``) lays the compiled clauses
 over ``format.layout.<class>`` at job start, so the render and the format check
 read the same values. Any other clause stays prose: recorded and passed to SMD,
 never called in effect.
@@ -68,7 +68,7 @@ LAYOUT_PROPERTY = "format"
 #: The file beside ``<class>/format.md``.
 LAYOUT_NAME = "layout.json"
 
-#: The drafting lane's document classes (``jobs.drafting.firm.CLASSES``).
+#: The drafting lane's document classes (``tasks.drafting.firm.CLASSES``).
 DOC_CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
 
 #: A copy of the lane's ``drafting/layout_keys.LAYOUT_KEYS``: key -> (type, lo, hi).
@@ -98,7 +98,7 @@ LAYOUT_KEYS: dict[str, tuple[Any, Any, Any]] = {
 _HEX = re.compile(r"^[0-9A-Fa-f]{6}$")
 
 #: The document classes a firm may have made in its own Word file
-#: (``jobs.drafting.firm.FIRM_BASE_CLASSES``), and the keys that file owns and
+#: (``tasks.drafting.firm.FIRM_BASE_CLASSES``), and the keys that file owns and
 #: the lane's in-place editor cannot move on it (``brief_base.BASE_OWNS``). A
 #: rule setting one of these keys for such a class is not compiled: the lane
 #: could not apply it there, so the firm must not be told it is in effect.

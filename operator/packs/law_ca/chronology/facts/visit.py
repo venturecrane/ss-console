@@ -1,7 +1,7 @@
 """One visit's fact rows from its chunks' replies: the facts run, its one ``:again`` run, the gap run, the
 merge, and what a visit with no row comes to. $0, no model.
 
-Ported from the old route's fact-list stage (``runners/jobs/jobs/stages/compose_facts.py``: ``_chunk``,
+Ported from the old route's fact-list stage (``runners/tasks/tasks/stages/compose_facts.py``: ``_chunk``,
 ``extract_all``, ``rows_of_visit``, A VISIT WITH NO ROW), as pure functions a kind's steps call between
 runs; the parity test runs both on the same made-up replies until the old route is removed.
 

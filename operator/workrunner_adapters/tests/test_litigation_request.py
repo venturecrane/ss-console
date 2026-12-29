@@ -1,7 +1,7 @@
 """A litigation list a request asked for, made by the workspace's roles: ``litigation_sitting build`` (the ready-made
 run), ``litigation_accept`` (asked on every save) and ``commit`` (the job's closing step, once it is saved). The jobs
 runner's own job is stood in for by ``Job``; its real one is run through ``build`` in
-runners/jobs/tests/test_litigation_handed_build.py. Every name, id and value here is invented."""
+runners/tasks/tests/test_litigation_handed_build.py. Every name, id and value here is invented."""
 
 from __future__ import annotations
 

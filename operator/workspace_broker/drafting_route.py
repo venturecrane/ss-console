@@ -15,7 +15,7 @@ of another class drafts afresh, as before.
 
 A REPLY ON FILED PROPOUNDED SETS REVISES THEM (2026-11-26). A delivered
 propounded-discovery job (``discovery_set``), the Operator's own or one SMD
-recorded as delivered by hand (``jobs.drafting.deliver_by_smd``, its
+recorded as delivered by hand (``tasks.drafting.deliver_by_smd``, its
 ``DELIVERY_PROVEN`` row), is revised whole like a response: every set the
 thread's deliveries filed, by file id, to the propounded runner
 (``revise/propounded_run.py``). ``prior_several_drafts`` remains only for a
@@ -32,7 +32,7 @@ delivered there, is held for SMD (``prior_filed_by_smd``), and so was a reply to
 propounded-discovery delivery of several sets (``prior_several_drafts``, until
 the propounded runner took them, above). Both are SMD's causes: recorded as owed in the same step, the
 requester given the one sentence SMD's own work gets. SMD revises the filed
-documents, or records the hand filing (``jobs.drafting.deliver_by_smd``) so the
+documents, or records the hand filing (``tasks.drafting.deliver_by_smd``) so the
 next reply in the thread revises them in place.
 
 A CHANGE ASKED IN A NEW THREAD (2026-12-02). An attorney who writes fresh
@@ -60,8 +60,8 @@ from typing import Any, Callable
 
 from . import drafting_ask_words as words, drafting_new_ask, drafting_revise_units as revise_units
 from .drafting_threads import ThreadUnknown
-from .job_lanes import LANE_SKILL
-from .lane_takers import taken_by_workspace
+from .work_kinds import LANE_SKILL
+from .work_kind_takers import taken_by_workspace
 
 
 class RouteRefused(str):
@@ -88,7 +88,7 @@ def _unanswered() -> RouteRefused:
 FILED_BY_SMD = "prior_filed_by_smd"
 SEVERAL_DRAFTS = "prior_several_drafts"
 #: A reply to a delivery that filed exhibit PDFs and their index: SMD makes the
-#: change until the change lane applies ``jobs.drafting.exhibit_change``. WHY
+#: change until the change lane applies ``tasks.drafting.exhibit_change``. WHY
 #: (review 2026-12-02): revising the responses alone would leave the filed
 #: exhibits and their index as they were, silently.
 EXHIBITS_BY_SMD = "prior_exhibits_by_smd"
@@ -112,17 +112,17 @@ def _failed_on_matter(db: Any, matter_id: str, klass: str) -> list[dict[str, Any
 
 def _smd_filed(db: Any, row: dict[str, Any]) -> bool:
     """SMD filed this failed job's documents by hand: its delivery proof was
-    written (``jobs.drafting.deliver_by_smd``, the hand path), SMD stopped it to
+    written (``tasks.drafting.deliver_by_smd``, the hand path), SMD stopped it to
     take it over (``stopped_by_smd:``), or an owed item names it. Otherwise a
     later email is a retry of an unfiled failure, and drafts afresh."""
     if str(row.get("reason") or "").startswith("stopped_by_smd"):
         return True
-    job_id = str(row["id"])
+    task_id = str(row["id"])
     conn = db._connect()
     try:
         for sql in _HAND_SQL:
             try:
-                if conn.execute(sql, (job_id,) if "json_extract" in sql else (f"%{job_id}%",)).fetchone():
+                if conn.execute(sql, (task_id,) if "json_extract" in sql else (f"%{task_id}%",)).fetchone():
                     return True
             except sqlite3.OperationalError:
                 continue  # a table not created on this seat yet records nothing
@@ -142,7 +142,7 @@ def _filed_by_smd(job_id: str) -> RouteRefused:
     return RouteRefused(
         f"this email is in the thread of drafting job {job_id}, which failed and whose documents SMD filed by "
         "hand; nothing delivered by the Operator is on record to revise, so SMD revises the filed documents "
-        f"(or records the hand filing: python -m jobs.drafting.deliver_by_smd {job_id}); nothing was queued",
+        f"(or records the hand filing: python -m tasks.drafting.deliver_by_smd {job_id}); nothing was queued",
         FILED_BY_SMD,
     )
 
@@ -191,8 +191,8 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
     SMD's (``EXHIBITS_BY_SMD``); None otherwise."""
     if not isinstance(got, dict):
         return None
-    jobs = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
-    with_exhibits = [j for j in jobs if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
+    tasks = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
+    with_exhibits = [j for j in tasks if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
     if not with_exhibits:
         return None
     return RouteRefused(
@@ -203,7 +203,7 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
 
 
 def _workspace_takes(klass: str, taken: Callable[[str], bool]) -> bool:
-    """The firm's workspace takes this class's revisions on this seat (``lane_takers``: the seat closed
+    """The firm's workspace takes this class's revisions on this seat (``work_kind_takers``: the seat closed
     ``document-drafter.revise_<class>`` with ``taken_by: workrunner``, the runner gate's key)."""
     return taken(f"{LANE_SKILL['drafting']}.revise_{klass}")
 
@@ -211,8 +211,8 @@ def _workspace_takes(klass: str, taken: Callable[[str], bool]) -> bool:
 def _for_workspace(db: Any, delivered: list[dict[str, Any]], prior: dict[str, Any], got: dict[str, Any]) -> dict:
     """A set revision the workspace makes: the block as routed, with the filed exhibits beside the
     sets (``files``, by file id and role) when any delivery it names filed them."""
-    jobs = {str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""}
-    exhibits = revise_units.exhibit_files(db, delivered, jobs)
+    tasks = {str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""}
+    exhibits = revise_units.exhibit_files(db, delivered, tasks)
     return {**got, "files": exhibits} if exhibits else got
 
 
@@ -252,7 +252,7 @@ def route(
     routes byte for byte as before."""
     whole_set = envelope["document_class"] in revise_units.SET_CLASSES
     delivered = db.delivered_on_matter(
-        envelope["matter"]["id"], envelope["document_class"], revise_units.MAX_JOBS if whole_set else 10
+        envelope["matter"]["id"], envelope["document_class"], revise_units.MAX_TASKS if whole_set else 10
     )
     failed = [] if revise_of else _failed_on_matter(db, envelope["matter"]["id"], envelope["document_class"])
     thread_of = lookup() if (delivered or failed) else None
@@ -439,17 +439,19 @@ def _prior_holders(
     his change to it, silently, is not what was asked."""
     named = _named_priors(threaded)
     ids = {str(r["id"]) for r in delivered}
-    for job, names in named.items():
+    for task, names in named.items():
         mine = (
-            {_stem(f["name"]) for f in db.proven_files(job) or [] if f.get("role") == "draft"} if job in ids else set()
+            {_stem(f["name"]) for f in db.proven_files(task) or [] if f.get("role") == "draft"}
+            if task in ids
+            else set()
         )
         if not names <= mine:
             return RouteRefused(
                 f"a draft the delivery named as already on the matter ({sorted(names - mine)[0]}) is not a proven "
-                f"draft of job {job or '(none)'}, so it cannot be revised in place; nothing was queued",
+                f"draft of job {task or '(none)'}, so it cannot be revised in place; nothing was queued",
                 "prior_unidentified",
             )
-    return {job: names for job, names in named.items() if job not in {str(r["id"]) for r in threaded}}
+    return {task: names for task, names in named.items() if task not in {str(r["id"]) for r in threaded}}
 
 
 __all__ = ["EXHIBITS_BY_SMD", "FILED_BY_SMD", "SEVERAL_DRAFTS", "RouteRefused", "route"]

@@ -145,7 +145,7 @@ def test_new_paper_served_is_still_a_fresh_draft(tmp_path) -> None:
     assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"]), out
 
 
-def test_more_documents_asked_for_stay_a_new_job_not_a_refusal(tmp_path) -> None:
+def test_more_documents_asked_for_stay_a_new_task_not_a_refusal(tmp_path) -> None:
     """A change word in one sentence, new documents asked for in another: the new documents are a
     new job, as before. FALSIFIER: return the refusal before the new-documents check and this
     request for new work goes to SMD instead of being drafted."""

@@ -112,13 +112,13 @@ class Seat:
         self.broker.handle(req, peer_pid=1, peer_uid=0)
 
     def _list(self) -> str:
-        job = submit.ask(self.broker)["job_id"]
-        self._record(job, "running")
-        self._record(job, "held", reason="awaiting_go: the list waits for a yes", plan=PLAN)
-        row = litigation_asks.ready(self.broker, self.job(job), "AAMkASK=")
+        task = submit.ask(self.broker)["job_id"]
+        self._record(task, "running")
+        self._record(task, "held", reason="awaiting_go: the list waits for a yes", plan=PLAN)
+        row = litigation_asks.ready(self.broker, self.job(task), "AAMkASK=")
         self.act = row["ask_id"]
         self.email = litigation_asks.words(row, "America/Phoenix")
-        return job
+        return task
 
     def job(self, job: str) -> dict[str, Any]:
         return self.broker.litigation._db.read(job)
@@ -175,8 +175,8 @@ def test_a_yes_takes_the_act_moves_the_list_and_is_recorded_done(yes: Seat) -> N
     out = yes.call({"list": "whatever the model wrote", "cases": ["another"]})
     assert out["accepted"] is True, out
     assert yes.actions == ["act_claim", "staff_reassign_go", "act_commit"]
-    (job,) = yes.moves()
-    env = json.loads((yes.queue / f"{job['id']}.json").read_text())
+    (task,) = yes.moves()
+    env = json.loads((yes.queue / f"{task['id']}.json").read_text())
     assert env["reassign"] == yes.held()["payload"]["reassign"]
     assert env["reassign"]["approved"]["cases"] == [submit.M1]
     assert yes.held()["act_state"] == "done"

@@ -1,7 +1,7 @@
 """The kind of job a ``job_done`` request card names (``job.kind``).
 
 A kind is the job's LANE-PROOF KEY, the name the lane-proof gate already gives
-each kind of job (``operator/runners/jobs/jobs/lane_proof.py`` ``lane_key``):
+each kind of job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``lane_key``):
 the lane's skill, plus the class for the lanes whose classes are different
 jobs. SMD reads it to count how each kind of job ended, so a kind that is not
 the key the gate really uses would count one job under another's name. Hence
@@ -12,16 +12,16 @@ key carries a class.
 What each lane's ledger row says, mirrored from ``lane_key``:
 
 * drafting: ``document_class``, with ``revise_`` before it when the job
-  revises a delivered document (``revise_of`` set; lane_proof.py:102-106, the
+  revises a delivered document (``revise_of`` set; work_kind_proof.py:102-106, the
   ledger writes ``revise_of`` only on a revision, drafting_ledger.py:548-562).
-  An amended discovery response (lane_proof.py:96-100) is marked only on the
+  An amended discovery response (work_kind_proof.py:96-100) is marked only on the
   runner's envelope, not on the row, so it reads as ``discovery_response``.
 * litigation: ``report``. ``deadlines``, ``reassign`` and ``discovery12`` are
-  their own keys (lane_proof.py:108-122); a ``status`` list is the skill alone
-  (lane_proof.py:134, the fall-through), which is the key that list is proven
+  their own keys (work_kind_proof.py:108-122); a ``status`` list is the skill alone
+  (work_kind_proof.py:134, the fall-through), which is the key that list is proven
   under. A NULL report (a row older than the column) names no kind.
 * every other lane: no class column, so no kind. Their keys depend on the
-  envelope (a chronology update, lane_proof.py:129-133), not on the row.
+  envelope (a chronology update, work_kind_proof.py:129-133), not on the row.
 
 A ledger older than a column the statement names fails as "no such column"
 when the statement is prepared; the lane then reads through today's
@@ -33,13 +33,13 @@ from __future__ import annotations
 import re
 import sqlite3
 
-from shared import job_lanes, lane_proofs
+from shared import work_kind_proofs, work_kinds
 
-#: A drafting class: lane_proof.py ``_CLASS_RE``.
+#: A drafting class: work_kind_proof.py ``_CLASS_RE``.
 _CLASS_RE = re.compile(r"^[a-z_]{1,40}$")
-#: The litigation reports that are their own key (lane_proof.py:108-122).
+#: The litigation reports that are their own key (work_kind_proof.py:108-122).
 _LITIGATION_KEYED = frozenset({"deadlines", "reassign", "discovery12"})
-#: The litigation report whose key is the skill alone (lane_proof.py:134).
+#: The litigation report whose key is the skill alone (work_kind_proof.py:134).
 _LITIGATION_PLAIN = "status"
 
 #: The per-lane job reads with the class column, placed before the id so the
@@ -60,7 +60,7 @@ KIND_SQL = {
 }
 
 
-def lane_rows(
+def work_kind_rows(
     conn: sqlite3.Connection, lane: str, horizon: str, fallbacks: tuple[str, ...]
 ) -> list:
     """One lane's job rows as ``(ref, state, reason, matter, updated_at,
@@ -82,7 +82,7 @@ def lane_rows(
 
 def kind_of(lane: str, job_class: object) -> str | None:
     """The job's lane-proof key, or None when its row does not say which."""
-    skill = job_lanes.LANE_SKILL.get(lane)
+    skill = work_kinds.LANE_SKILL.get(lane)
     if skill is None or lane not in KIND_SQL or not isinstance(job_class, str):
         return None
     if lane == "litigation":
@@ -93,7 +93,7 @@ def kind_of(lane: str, job_class: object) -> str | None:
     elif not _CLASS_RE.match(job_class):
         return None
     key = f"{skill}.{job_class}"
-    return key if lane_proofs.KEY_RE.match(key) else None
+    return key if work_kind_proofs.KEY_RE.match(key) else None
 
 
-__all__ = ["KIND_SQL", "kind_of", "lane_rows"]
+__all__ = ["KIND_SQL", "kind_of", "work_kind_rows"]

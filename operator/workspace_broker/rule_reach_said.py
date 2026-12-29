@@ -19,7 +19,7 @@ from . import (
     handover,
     handover_return,
     handover_settle,
-    job_intake,
+    task_intake,
     medchron_ledger,
     msgraph_lookup,
     preference_record,
@@ -42,11 +42,11 @@ def administrator(broker: BrokerContext, sender: str) -> bool:
 def _of_row(row: Any, own_email: bool) -> set[str]:
     """What each piece of work on a hand-over row makes: a document kind, else its lane, else ``""`` (not known). The
     row an email of its own opened says nothing until a piece of work is on it."""
-    tasks, found = handover.tasks_of(job_intake._json(row["envelope_json"])), set()
+    tasks, found = handover.tasks_of(task_intake._json(row["envelope_json"])), set()
     for task in tasks:
         klass = str(task.get("document_class") or (row["document_class"] if len(tasks) == 1 else "") or "")
-        lane = str(task.get("lane") or "")
-        found.add("demand_letter" if "demand" in (klass, lane) else klass.partition(".")[0] or lane)
+        work_kind = str(task.get("lane") or "")
+        found.add("demand_letter" if "demand" in (klass, work_kind) else klass.partition(".")[0] or work_kind)
     return found - {""} if own_email else found
 
 
@@ -67,7 +67,7 @@ def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
         conn.close()
     found: set[str] = set()
     for row in rows:
-        ours = job_intake._holds(row, internet_id)
+        ours = task_intake._holds(row, internet_id)
         if ours or row["conversation_id"] in talks:
             found |= _of_row(row, ours)
     return found

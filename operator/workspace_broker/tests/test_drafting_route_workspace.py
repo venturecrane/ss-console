@@ -5,7 +5,7 @@ way to the workspace: one on responses filed with exhibits (``prior_exhibits_by_
 and one on a delivery of more sets than the old runner revises at once
 (``prior_several_drafts``). Each is the old route's limit. When the firm's workspace
 takes the revise kind (the seat closes ``document-drafter.revise_<class>`` with
-``taken_by: workrunner``, ``lane_takers``), the workspace revises the documents itself,
+``taken_by: workrunner``, ``work_kind_takers``), the workspace revises the documents itself,
 exhibits and index included, so the request is queued as a revision that waits for it.
 A third rule, on a failed job whose documents SMD filed by hand (``prior_filed_by_smd``),
 does not give way: SMD records that delivery first. With the kind not taken every rule
@@ -27,7 +27,7 @@ from test_drafting_filed_by_smd import _sets, _seat
 from test_drafting_route_propounded import ASKED, NAMES, REPLIES, THREADS, _delivered, _many, _queued
 from test_drafting_verbs import call
 
-from workspace_broker import lane_takers, smd_owed
+from workspace_broker import work_kind_takers, smd_owed
 from workspace_broker.drafting_route import EXHIBITS_BY_SMD, SEVERAL_DRAFTS
 
 KEY = "document-drafter.revise_discovery_set"
@@ -40,10 +40,12 @@ def _proofs(tmp_path: Path, monkeypatch, revoked: list[dict], events: list[dict]
         f"  - key: {r['key']}\n    why: closed" + (f"\n    taken_by: {r['taken_by']}" if "taken_by" in r else "")
         for r in revoked
     ]
-    (base / lane_takers.AUTHORED_NAME).write_text("\n".join(lines if revoked else lines[:2] + ["revoked: []"]) + "\n")
+    (base / work_kind_takers.AUTHORED_NAME).write_text(
+        "\n".join(lines if revoked else lines[:2] + ["revoked: []"]) + "\n"
+    )
     if events is not None:
-        (base / lane_takers.RUNTIME_NAME).write_text(json.dumps({"events": events}))
-    monkeypatch.setenv(lane_takers.DIR_ENV, str(base))
+        (base / work_kind_takers.RUNTIME_NAME).write_text(json.dumps({"events": events}))
+    monkeypatch.setenv(work_kind_takers.DIR_ENV, str(base))
 
 
 def _taken(tmp_path, monkeypatch, key: str = KEY) -> None:
@@ -180,13 +182,13 @@ def test_with_the_kind_not_taken_more_than_thirty_sets_stay_smds(tmp_path, monke
 )
 def test_the_reader_follows_the_runners_rule(tmp_path, monkeypatch, revoked, events, expect) -> None:
     _proofs(tmp_path, monkeypatch, revoked, events)
-    assert lane_takers.taken_by_workspace(KEY) is expect
+    assert work_kind_takers.taken_by_workspace(KEY) is expect
 
 
 def test_an_unreadable_file_takes_nothing(tmp_path, monkeypatch) -> None:
-    (tmp_path / lane_takers.AUTHORED_NAME).write_text("revoked: [unclosed\n")
-    (tmp_path / lane_takers.RUNTIME_NAME).write_text("{not json")
-    monkeypatch.setenv(lane_takers.DIR_ENV, str(tmp_path))
-    assert lane_takers.taken_by_workspace(KEY) is False
-    monkeypatch.setenv(lane_takers.DIR_ENV, str(tmp_path / "absent"))
-    assert lane_takers.taken_by_workspace(KEY) is False
+    (tmp_path / work_kind_takers.AUTHORED_NAME).write_text("revoked: [unclosed\n")
+    (tmp_path / work_kind_takers.RUNTIME_NAME).write_text("{not json")
+    monkeypatch.setenv(work_kind_takers.DIR_ENV, str(tmp_path))
+    assert work_kind_takers.taken_by_workspace(KEY) is False
+    monkeypatch.setenv(work_kind_takers.DIR_ENV, str(tmp_path / "absent"))
+    assert work_kind_takers.taken_by_workspace(KEY) is False

@@ -19,8 +19,8 @@ from typing import Any
 
 from shared import casework_ledger, sent_lines
 from shared.casework_acts import COMPLETED, CaseworkActs, Outcome
-from shared.jobs_client import JobsBrokerClient
 from shared.reply_reader import EMAIL_SECONDS, NOT_AN_ANSWER, UNREAD
+from shared.tasks_client import JobsBrokerClient
 
 logger = logging.getLogger(__name__)
 

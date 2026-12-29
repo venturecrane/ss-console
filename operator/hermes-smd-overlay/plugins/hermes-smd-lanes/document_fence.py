@@ -1,8 +1,8 @@
 """On a seat that hands requests over, the seat's own email turn cannot make the document.
 
 The gap (2026-12-23). On a seat whose ``lane-proofs.yaml`` hands a firm person's job requests to the firm's
-workspace (:func:`shared.lane_proofs.hands_over_requests`), the request is handed over only when the model calls a
-lane's submit (``workspace_broker/job_intake.py``). Nothing stopped the same email turn from writing the document
+workspace (:func:`shared.work_kind_proofs.hands_over_requests`), the request is handed over only when the model calls a
+lane's submit (``workspace_broker/task_intake.py``). Nothing stopped the same email turn from writing the document
 itself instead: ``render_docx_draft`` is registered on every seat and any drafting skill the seat enables tells the
 model to call it. The firm then got a document made outside the workspace, by a turn with none of its checks.
 
@@ -30,7 +30,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound, lane_proofs
+from shared import inbound, work_kind_proofs
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     """Refuse a document the seat's own email turn wrote, on a seat that hands requests over (module docstring)."""
     if not carries_document(kwargs.get("args")):
         return None
-    if not lane_proofs.hands_over_requests():  # never raises; unreadable is "not switched"
+    if not work_kind_proofs.hands_over_requests():  # never raises; unreadable is "not switched"
         return None
     tool_name = str(kwargs.get("tool_name") or "")
     try:

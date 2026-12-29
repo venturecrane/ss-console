@@ -13,8 +13,8 @@
  * this module writes D1.
  */
 
-import { LANE_EMAIL_LABEL } from './job-lanes.generated'
-import { nothingTakes } from './lane-takers.generated'
+import { LANE_EMAIL_LABEL } from './work-kinds.generated'
+import { nothingTakes } from './work-kind-takers.generated'
 import {
   tasksQueued,
   UNPROVEN_WHY,
@@ -60,7 +60,7 @@ function couldNotLines(card: RequestCard): string[] {
 
 /**
  * What a person calls a kind of work (the email_label column of
- * operator/contracts/job-lanes.yaml). An unknown kind reads as its own name.
+ * operator/contracts/work-kinds.yaml). An unknown kind reads as its own name.
  */
 const KIND_WORDS: Readonly<Record<string, string>> = LANE_EMAIL_LABEL
 
@@ -99,7 +99,7 @@ interface ClosedWords {
 
 /**
  * A queued task nothing takes (2026-12-27): no workspace takes its kind off the
- * seat and the seat has no run for it (`lane-takers.generated.ts`, from the
+ * seat and the seat has no run for it (`work-kind-takers.generated.ts`, from the
  * workspace's switched-on kinds and the seat's own commands). It never starts,
  * so the card says it needs a hand finish, whatever the seat's file says of the
  * kind: neither a proof run nor the workspace is coming.
@@ -119,7 +119,7 @@ function handFinishWords(card: RequestCard): ClosedWords | null {
     tail: [
       cause,
       'Nothing on the seat takes this queued task, nor does the Document Deliverables System, and repairing the switch file does not release it.',
-      'Runbook: docs/runbooks/operator/lane-proof.md, "A task nothing takes".',
+      'Runbook: docs/runbooks/operator/work-kind-proof.md, "A task nothing takes".',
     ],
   }
 }
@@ -320,7 +320,7 @@ function newKindLines(slug: string, card: RequestCard): string[] {
     return [
       taskLine(card, unproven),
       ...handFinish.tail,
-      `When it is finished, withdraw the queued task: operator/bin/lane-proof.sh ${slug} withdraw ${unproven.workKind ?? '<kind>'} ${unproven.heldTask} --by <you> --why "<reason>"`,
+      `When it is finished, withdraw the queued task: operator/bin/work-kind-proof.sh ${slug} withdraw ${unproven.workKind ?? '<kind>'} ${unproven.heldTask} --by <you> --why "<reason>"`,
     ]
   }
   const closed = closedWords(card)
@@ -338,8 +338,8 @@ function newKindLines(slug: string, card: RequestCard): string[] {
     head,
     `The ${unproven.workKind} task ${unproven.heldTask} is QUEUED and will not run until the kind is proven.`,
     'The requester has the acknowledgement the Operator already sent; nothing more goes out.',
-    `Prove it: operator/bin/lane-proof.sh ${slug} dry-run ${unproven.heldTask} --wait 3600`,
-    'Runbook: docs/runbooks/operator/lane-proof.md',
+    `Prove it: operator/bin/work-kind-proof.sh ${slug} dry-run ${unproven.heldTask} --wait 3600`,
+    'Runbook: docs/runbooks/operator/work-kind-proof.md',
   ]
 }
 

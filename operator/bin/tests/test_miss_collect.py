@@ -116,7 +116,7 @@ def repo(tmp_path: Path) -> dict[str, str]:
     _git(r, "init", "-q")
     base = _commit(r, "README", "base")
     slug = _miss(stage="find", code="served_none", sub="none_found").slug
-    fix = _commit(r, "operator/runners/jobs/jobs/drafting/served_find.py", f"fix find\n\n{ms.FIX_TRAILER} {slug}")
+    fix = _commit(r, "operator/runners/tasks/tasks/drafting/served_find.py", f"fix find\n\n{ms.FIX_TRAILER} {slug}")
     broker = _commit(r, "operator/workspace_broker/x.py", f"broker fix\n\n{ms.FIX_TRAILER} drafting--x--held--x--y--x")
     return {"path": str(r), "base": base, "fix": fix, "broker": broker, "slug": slug}
 
@@ -130,7 +130,7 @@ def _rel(img: str, bundle: str = "") -> str:
 
 def test_every_registered_sub_names_a_site_that_exists(reg):
     doc = __import__("yaml").safe_load(ms.REGISTRY.read_text(encoding="utf-8"))
-    jobs = OPERATOR / "runners" / "jobs" / "jobs"
+    tasks = OPERATOR / "runners" / "tasks" / "tasks"
     for code, entry in doc["sub_codes"].items():
         sites = entry["emitted_by"]
         derived = set(entry.get("derived_by") or {})
@@ -139,7 +139,7 @@ def test_every_registered_sub_names_a_site_that_exists(reg):
         assert derived <= set(entry["subs"]) and set(entry.get("means") or {}) <= set(entry["subs"]), code
         for where in sites.values():
             name = where.split(":")[0].split(" ")[0]
-            assert list(jobs.rglob(Path(name).name)), f"{code}: {name} is not a file in the runner"
+            assert list(tasks.rglob(Path(name).name)), f"{code}: {name} is not a file in the runner"
 
 
 def test_the_slug_is_built_by_code_and_an_unregistered_sub_is_dropped(reg):
@@ -436,7 +436,7 @@ def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
     assert capsys.readouterr().out.startswith("REPLAY_GAP drafting--discovery_response--x--compose")
 
 
-def test_a_job_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
+def test_a_task_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
     # review r30 M1: hour 1 sees the whole job; hour 2's 7-day window has lost its SUBMITTED and
     # PROGRESS rows, so the deriver reads a worse kind and stage. The cache signs it the same, once.
     rows = _job(J1, "audit_unsettled: x", stage="draft")

@@ -124,7 +124,7 @@ def expected(ctx: Ctx, job: dict[str, Any], base: bytes, delivered: bytes | None
     )  # fmt: skip
 
 
-def job_inputs(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
+def task_inputs(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     client = {"name": ctx.inputs()["client_name"], "birth_date": values.us_date(ctx.inputs().get("client_birth_date"))}
     return {
         "client": client,
@@ -185,7 +185,7 @@ def compose_step(ctx: Ctx) -> Outcome:
     name, base = firm_base(ctx)
     try:
         delivered = delivered_now(ctx, finish.written(ctx))
-        inputs = job_inputs(ctx, base, delivered)
+        inputs = task_inputs(ctx, base, delivered)
         exp = expected(ctx, inputs, base, delivered)
     except (table.TableError, OSError, KeyError, ValueError) as exc:  # the delivered chronology cannot be read
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
@@ -212,4 +212,4 @@ def compose_step(ctx: Ctx) -> Outcome:
     return Done({"document": common.ref(kept), "refused_first": first, "repaired": bool(first), "usage_micros": spent})
 
 
-__all__ = ["ANSWER", "STOP", "base_reads", "compose_step", "delivered_now", "expected", "firm_base", "job_inputs"]
+__all__ = ["ANSWER", "STOP", "base_reads", "compose_step", "delivered_now", "expected", "firm_base", "task_inputs"]

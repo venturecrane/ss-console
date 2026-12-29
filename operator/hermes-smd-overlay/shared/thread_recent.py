@@ -27,8 +27,8 @@ import logging
 from typing import Any
 
 from shared import inbound
-from shared.jobs_client import JobsBrokerClient
 from shared.reply_could_not import LOOK_INTO
+from shared.tasks_client import JobsBrokerClient
 
 logger = logging.getLogger(__name__)
 

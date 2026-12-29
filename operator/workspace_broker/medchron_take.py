@@ -1,7 +1,7 @@
 """A chronology the firm's workspace took, on the ledger (2026-12-07).
 
 The seat's job runner takes a waiting chronology for the firm's workspace
-(``jobs.medchron.workspace_job take``): the row moves ``submitted -> running`` with
+(``tasks.medchron.workspace_task take``): the row moves ``submitted -> running`` with
 a reason that starts ``workrunner``, which is how the ops machine's pickup and
 every reader tell a workspace job from one the seat's own route runs. When the
 workspace gives it back (``release``), the row goes ``running -> submitted``
@@ -19,20 +19,20 @@ import json
 import sqlite3
 from typing import Any, Callable
 
-from .job_lanes import both_actions
+from .work_kinds import both_actions
 
 # The rule every lane shares lives in ``lane_take``; these names are its, kept here
 # for the chronology's readers.
-from .lane_take import DEBIT_NOW as DEBIT_NOW
-from .lane_take import WAITING_PREFIX as WAITING_PREFIX
-from .lane_take import WORKRUNNER_PREFIX as WORKRUNNER_PREFIX
-from .lane_take import debit_now as debit_now
-from .lane_take import guard_release, release_table
+from .work_kind_take import DEBIT_NOW as DEBIT_NOW
+from .work_kind_take import WAITING_PREFIX as WAITING_PREFIX
+from .work_kind_take import WORKRUNNER_PREFIX as WORKRUNNER_PREFIX
+from .work_kind_take import debit_now as debit_now
+from .work_kind_take import guard_release, release_table
 
 #: A taken job waiting on SMD's approval of pages past the allowance: still ``running``
-#: (``jobs.medchron.allowance.WORKSPACE_WAITING``).
+#: (``tasks.medchron.allowance.WORKSPACE_WAITING``).
 WORKSPACE_WAITING = "workrunner: waiting on page allowance approval"
-#: The chronology's release edge (``lane_take.release_table``).
+#: The chronology's release edge (``work_kind_take.release_table``).
 RELEASE_EDGE = ("running", "submitted")
 #: The release's own audit row. Never MEDCHRON_TASK_SUBMITTED: that is the job's submission, and a
 #: second one with no request on it blanked the job's request in the hourly miss collector
@@ -45,10 +45,10 @@ RELEASED_AUDIT_TYPE = "MEDCHRON_TASK_RELEASED"
 #: portal another "Is building a medical chronology package" line; this row is kept off its feed.
 PROGRESS_AUDIT_TYPE = "MEDCHRON_TASK_PROGRESS"
 #: The lane gate's note on a waiting chronology, ``lane_unproven: <key>`` or its clearing (""), written
-#: in the same ``submitted`` state (``jobs/lane_proof.py``). Under MEDCHRON_TASK_SUBMITTED it showed the
+#: in the same ``submitted`` state (``tasks/work_kind_proof.py``). Under MEDCHRON_TASK_SUBMITTED it showed the
 #: firm a second "Started a medical chronology package"; this row is kept off its feed. The drafting
-#: lane's twin is ``drafting_lane_held.LANE_HELD_AUDIT_TYPE``.
-LANE_HELD_AUDIT_TYPE = "MEDCHRON_TASK_KIND_HELD"
+#: lane's twin is ``drafting_work_kind_held.LANE_HELD_AUDIT_TYPE``.
+WORK_KIND_HELD_AUDIT_TYPE = "MEDCHRON_TASK_KIND_HELD"
 
 
 def released(prev: str | None, state: str) -> bool:
@@ -65,7 +65,7 @@ def record_audit_type(before: dict[str, Any] | None, state: str, was_released: C
     (``was_released``, read only then): the firm already read that it is being built."""
     prev = (before or {}).get("state")
     if prev == state == "submitted":
-        return LANE_HELD_AUDIT_TYPE
+        return WORK_KIND_HELD_AUDIT_TYPE
     if released(prev, state):
         return RELEASED_AUDIT_TYPE
     ours = str((before or {}).get("reason") or "").startswith(WORKRUNNER_PREFIX)
@@ -74,7 +74,7 @@ def record_audit_type(before: dict[str, Any] | None, state: str, was_released: C
     return PROGRESS_AUDIT_TYPE if (prev, state) == ("submitted", "running") and was_released() else None
 
 
-#: Who delivered, on a delivered row's ``delivery_json`` (``jobs.medchron.deliver_by_smd --by workrunner``).
+#: Who delivered, on a delivered row's ``delivery_json`` (``tasks.medchron.deliver_by_smd --by workrunner``).
 WORKRUNNER_BY = "workrunner"
 
 
@@ -120,7 +120,7 @@ _RELEASED_SQL = "SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND json_ex
 
 __all__ = [
     "DEBIT_NOW",
-    "LANE_HELD_AUDIT_TYPE",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",
     "RELEASE_EDGE",

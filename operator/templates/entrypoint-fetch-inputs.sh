@@ -175,10 +175,10 @@ _validate_lane_inputs() {
   fi
   if [ "$1" = medchron ]; then
     _VALIDATE_OUT="$("${_FIRM_VALIDATOR_PY}" -c 'import sys
-from jobs.medchron.config import load
+from tasks.medchron.config import load
 load(sys.argv[1])' "$2" 2>&1)" || rc=$?
   else
-    _VALIDATE_OUT="$("${_FIRM_VALIDATOR_PY}" -m "jobs.$1.firm" "$2" 2>&1)" || rc=$?
+    _VALIDATE_OUT="$("${_FIRM_VALIDATOR_PY}" -m "tasks.$1.firm" "$2" 2>&1)" || rc=$?
   fi
   _VALIDATE_OUT="$(printf '%s\n' "${_VALIDATE_OUT}" | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-300)" || true
   case "${rc}" in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac

@@ -1,7 +1,7 @@
 """What a line affirms: its text with every negated mention removed. $0.
 
-A copy of the old route's ``jobs.medchron.visits.affirm`` (with the list-item test of
-``jobs.stages.visit_check_negation.noun_like`` it reads), unchanged. "Denies back pain", "no neck
+A copy of the old route's ``tasks.medchron.visits.affirm`` (with the list-item test of
+``tasks.stages.visit_check_negation.noun_like`` it reads), unchanged. "Denies back pain", "no neck
 tenderness", "ROS: negative for headache, neck pain", "Headache: none" name a region or a sequela only to
 say it is absent: such a mention is no care on a page (``kinds.signature``).
 

@@ -1,7 +1,7 @@
 """A reply about a delivery that filed exhibits is SMD's until the change lane applies it (review 2026-12-02).
 
 The exhibit build files exhibit PDFs and their index beside a production
-response. Until the change lane calls ``jobs.drafting.exhibit_change``, a reply
+response. Until the change lane calls ``tasks.drafting.exhibit_change``, a reply
 to such a delivery must not revise the responses alone and leave the filed
 exhibits as they were: it is held for SMD by name (``prior_exhibits_by_smd``),
 recorded as owed. A delivery with no exhibit (every firm with the build off)

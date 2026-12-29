@@ -93,19 +93,19 @@ def _row(db: str, created_at: str, state: str, report: str = "status") -> str:
     """One job row at a chosen instant and state (the ledger's own transitions
     are covered elsewhere; here only what the count reads matters)."""
     _N[0] += 1
-    job_id = f"01M5TEST{_N[0]:018d}"
+    task_id = f"01M5TEST{_N[0]:018d}"
     conn = sqlite3.connect(db)
     try:
         conn.execute(
             "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
             "scope_key, scope_json, file_to_matter_id, envelope_digest, report) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (job_id, created_at, created_at, state, "request", ADMIN, f"<r{_N[0]}@firm.example>", "all", "{}",
+            (task_id, created_at, created_at, state, "request", ADMIN, f"<r{_N[0]}@firm.example>", "all", "{}",
              LIBRARY, "d", report),
         )  # fmt: skip
         conn.commit()
     finally:
         conn.close()
-    return job_id
+    return task_id
 
 
 NOW = datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc)  # cycle Oct 15 .. Nov 15 on a 15th anchor

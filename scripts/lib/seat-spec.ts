@@ -38,7 +38,7 @@ import {
   FIRM_INPUT_FILE_LANES,
   FIRM_INPUT_LANES,
   LANE_FIRM_MODULE,
-} from '../../src/lib/operator/job-lanes.generated'
+} from '../../src/lib/operator/work-kinds.generated'
 import { SETTINGS_NAMES } from '../../src/lib/operator/customer-yaml/settings-names'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -58,7 +58,7 @@ export const KIND_INPUTS: Record<string, { module: string; manifest: string }> =
   FIRM_INPUT_LANES.map((kind) => [
     kind,
     {
-      module: `operator/runners/jobs/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
+      module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
       manifest: FIRM_INPUT_FILE_LANES.includes(kind)
         ? `${kind}-firm.yaml`
         : `${kind}/${kind}-firm.yaml`,

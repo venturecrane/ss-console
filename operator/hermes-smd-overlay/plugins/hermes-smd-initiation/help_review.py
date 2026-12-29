@@ -102,7 +102,7 @@ _TIP_ID_MAX = 64
 
 #: The sources a review reads; any one unreadable makes the review unreadable.
 SOURCE_REQUESTS = "requests"
-SOURCE_JOBS = "jobs"
+SOURCE_TASKS = "jobs"
 SOURCE_NOTES = "notes"
 SOURCE_TIPS = "tips"
 
@@ -378,9 +378,9 @@ def aggregate(
     failed: dict[str, int] = {}
     classes: dict[str, int] = {}
     for row in job_rows:
-        lane = str(row.get("lane") or "unknown")
+        work_kind = str(row.get("lane") or "unknown")
         bucket = failed if row.get("state") == "failed" else held
-        bucket[lane] = bucket.get(lane, 0) + 1
+        bucket[work_kind] = bucket.get(work_kind, 0) + 1
         cls = row.get("hold_class")
         if isinstance(cls, str) and cls:
             classes[cls] = classes.get(cls, 0) + 1
@@ -462,7 +462,7 @@ def _store_review(path: Path, result: dict[str, Any], now: float) -> bool:
 def review(
     *,
     tips: list[dict[str, str]] | None,
-    job_reader: Callable[[int], dict[str, Any]],
+    task_reader: Callable[[int], dict[str, Any]],
     path: Path | None = None,
     requests_path: str | None = None,
     now: float | None = None,
@@ -483,14 +483,14 @@ def review(
         logger.warning("help_review: request index unreadable", exc_info=True)
         unreadable.append(SOURCE_REQUESTS)
     try:
-        answer = job_reader(REVIEW_WINDOW_DAYS)
+        answer = task_reader(REVIEW_WINDOW_DAYS)
         found = answer.get("rows") if isinstance(answer, dict) else None
         if not isinstance(found, list):
             raise ValueError("job signals carried no rows list")
         rows = [r for r in found if isinstance(r, dict)]
     except Exception:  # noqa: BLE001
         logger.warning("help_review: job signals unreadable", exc_info=True)
-        unreadable.append(SOURCE_JOBS)
+        unreadable.append(SOURCE_TASKS)
     try:
         events = _read_events(target, since)
     except Exception:  # noqa: BLE001

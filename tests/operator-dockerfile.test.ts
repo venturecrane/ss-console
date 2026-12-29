@@ -500,7 +500,7 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     // FALSIFIER: drop the module from the build-time import smoke and an
     // image whose negotiation lane cannot import boots. (The seat's own
     // negotiation run went 2026-12-14: the firm's workspace runs the watch.)
-    expect(IMAGE_BUILD_CODE).toContain('jobs.negotiation_lane, jobs.litigation_lane')
+    expect(IMAGE_BUILD_CODE).toContain('tasks.negotiation_work_kind, tasks.litigation_work_kind')
   })
 
   it('ships what the litigation status job reads court papers with, and asserts it at build', () => {
@@ -509,7 +509,7 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     // a .doc or .rtf court paper or never makes its queue.
     expect(DOCKERFILE_CODE).toMatch(/poppler-utils fonts-dejavu-core antiword/)
     expect(IMAGE_BUILD_CODE).toContain(
-      'jobs.litigation_lane, jobs.litigation.run, striprtf.striprtf'
+      'tasks.litigation_work_kind, tasks.litigation.run, striprtf.striprtf'
     )
     expect(IMAGE_BUILD_CODE).toContain('command -v antiword >/dev/null')
     expect(DOCKERFILE_CODE).toContain(

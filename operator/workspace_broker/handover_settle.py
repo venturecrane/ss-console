@@ -10,7 +10,7 @@ through the seat, each in one place here:
   number. With no ``message`` the reply is code's fixed sentence, as before (``handover_reply.compose``). An
   answer files nothing and needs no matter;
 * the matter (:func:`set_matter`, verb ``handover_matter``): the workspace sets the matter on a row that has
-  none. Root's ``jobs.handover_seat`` resolves the number through the seat's own connector first and refuses
+  none. Root's ``tasks.handover_seat`` resolves the number through the seat's own connector first and refuses
   an id that is not that number's, so the broker is only ever handed the connector's own pair. Until the row is
   staged the workspace may replace a matter it set or one the seat inferred (``smd_owed.INFERRED``); a matter a
   job or intake settled, or a number the row already named, is never replaced;
@@ -26,7 +26,7 @@ through the seat, each in one place here:
   :data:`handover.DEADLINE` away, and a row already past its deadline is never revived.
 
 * the papers (``attach``): papers of the matter's file that the one reply carries, made ready and spooled by root's
-  ``jobs.handover_attach``. Before the row closes, :func:`vet` holds them to what the send itself will hold them to
+  ``tasks.handover_attach``. Before the row closes, :func:`vet` holds them to what the send itself will hold them to
   (``msgraph_reply_files``) and the person who asked, as the mailbox names them, to ``matter_file_delivery``; the
   reply's last line naming them is code's (:func:`read_reply`). :func:`supports` leaves ``attach`` out of a row's
   answer when that person may not be sent papers, or a later email was added to the row;
@@ -71,7 +71,7 @@ _SHA = re.compile(r"^[0-9a-f]{64}$")
 def kept_reply(words: str, attach: list[dict[str, str]]) -> tuple[str, str]:
     """A delivery's reply as its row keeps it: (``text``, ``attach_json``). One that carries papers keeps its words with
     them and leaves ``text`` empty: a seat gone back to code that knows no papers then has no wording to send
-    (``job_notes`` answers ``refused``), never a reply without the papers it speaks of."""
+    (``task_notes`` answers ``refused``), never a reply without the papers it speaks of."""
     return ("", json.dumps({"words": words, "papers": attach}, sort_keys=True)) if attach else (words, "[]")
 
 
@@ -118,7 +118,7 @@ def row_answer(ops: Any, row: dict[str, Any]) -> dict[str, Any]:
 
 def supports(ops: Any, row: dict[str, Any]) -> list[str]:
     """:data:`SUPPORTS` for one row: without ``attach`` when the person who asked may not be sent papers, or when a
-    later email was added to the row (``job_intake.ALSO``): papers go to the first asker alone, and the later email
+    later email was added to the row (``task_intake.ALSO``): papers go to the first asker alone, and the later email
     may be another person's. A mailbox that could not be read says nothing of them: the delivery looks again before
     anything is sent."""
     try:
@@ -415,7 +415,7 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    """``handover_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``jobs.handover_seat`` read
+    """``handover_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``tasks.handover_seat`` read
     from the seat's connector."""
     from .handover_return import _answer, _db, _owed_id
 

@@ -1,5 +1,5 @@
 """Broker-owned ledger for "set up our ..." jobs: the drafting lane's second kind
-(``runners/jobs/jobs/library_setup_lane.py``), on its own table in the drafting
+(``runners/tasks/tasks/library_setup_work_kind.py``), on its own table in the drafting
 lane's database file.
 
 WHY ITS OWN TABLE. A drafting row is a document on a client matter, metered by
@@ -39,11 +39,11 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from .lane_ledger import ReplyOnce, StateRecord
+from .work_kind_ledger import ReplyOnce, StateRecord
 
-JOB_KIND = "library_setup"
+TASK_KIND = "library_setup"
 #: Every kind the drafting job makes, in the document-kind registry's order
-#: (``runners/jobs/jobs/library_setup.KINDS``, pinned equal by test).
+#: (``runners/tasks/tasks/library_setup.KINDS``, pinned equal by test).
 KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
 #: "Set up the document library": one job, one list per kind in ``KINDS``.
 LIBRARY = "library"
@@ -188,7 +188,7 @@ def queue_record(env: dict[str, Any], job_id: str, library_number: str, live: bo
     """The runner's job file. ``document_class`` is the kind, so the drafting
     lane's own reads of a class (its wake, its card) name the right one."""
     return {
-        "kind": JOB_KIND,
+        "kind": TASK_KIND,
         "job_id": job_id,
         "setup_kind": env["kind"],
         "document_class": env["kind"],
@@ -203,7 +203,7 @@ def queue_record(env: dict[str, Any], job_id: str, library_number: str, live: bo
 
 
 class SetupLedger(StateRecord, ReplyOnce):
-    """The library setup lane on the shared ledger (``lane_ledger``), on the
+    """The library setup lane on the shared ledger (``work_kind_ledger``), on the
     drafting ledger's file: its table, its DDL, its row as the reply chain
     reads it, and its UPDATE."""
 
@@ -235,7 +235,7 @@ class SetupLedger(StateRecord, ReplyOnce):
     def submit(self, envelope: Any, *, library_number: str, live: bool) -> str:
         """Row, then queue file. Raises ``EnvelopeError`` or ``Underway``."""
         env = validate_envelope(envelope)
-        job_id, now = _ulid(), _iso_utc()
+        task_id, now = _ulid(), _iso_utc()
         digest = hashlib.sha256(json.dumps(env, sort_keys=True).encode()).hexdigest()
         conn = self._connect()
         try:
@@ -253,14 +253,14 @@ class SetupLedger(StateRecord, ReplyOnce):
                 "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number, "
                 "requester, request_ref, envelope_digest, live, attorney_named, pointed) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (job_id, now, now, "submitted", env["kind"], library_number, env["requested_by"],
+                (task_id, now, now, "submitted", env["kind"], library_number, env["requested_by"],
                  env["request_ref"], digest, int(live), env["attorney"], pointed_of(env)),
             )  # fmt: skip
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, library_number, live))
-        return job_id
+        self._write_queue(task_id, queue_record(env, task_id, library_number, live))
+        return task_id
 
     def _check(self, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         """A ``report``, when present, is an object."""
@@ -314,7 +314,7 @@ def of_drafting(drafting: Any) -> SetupLedger:
 
 
 __all__ = [
-    "JOB_KIND",
+    "TASK_KIND",
     "KINDS",
     "LIBRARY",
     "STATES",

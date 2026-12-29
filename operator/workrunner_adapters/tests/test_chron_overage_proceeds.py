@@ -1,7 +1,7 @@
 """A seat whose customer.yaml carries ``limits.mode: proceed`` never waits on the page
 allowance (the Captain's standing rule for one firm, 2026-12-08): past it, the workspace records the setting's
 approval of exactly the pages past the allowance on the seat, once, and the job goes on in the same sitting.
-Without the setting it waits for SMD as before. The seat's own side: runners/jobs/tests/
+Without the setting it waits for SMD as before. The seat's own side: runners/tasks/tests/
 test_medchron_overage_standing.py."""
 
 from __future__ import annotations

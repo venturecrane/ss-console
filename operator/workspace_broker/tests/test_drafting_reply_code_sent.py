@@ -9,7 +9,7 @@ identifier check, then held three times as content_sensitive, and the attorney
 heard nothing until SMD sent a reply by hand.
 
 So for a drafting job the switch no longer decides: the bind always carries the
-rendered text (the seat sends it in code, overlay ``job_reply``), and the send
+rendered text (the seat sends it in code, overlay ``task_reply``), and the send
 refuses any other words. A bind refusal carries a closed ``code``, so the seat
 can tell "already answered" and "failed on our side" from a fault.
 """
@@ -23,7 +23,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_reply_binding import FakeMailbox, _ack_in_thread, _broker, _call, _drafting_job, _rows
+from test_reply_binding import FakeMailbox, _ack_in_thread, _broker, _call, _drafting_task, _rows
 from workspace_broker import reply_text
 from workspace_broker.reply_binding import BindingRefused
 
@@ -36,39 +36,39 @@ def _box() -> FakeMailbox:
     return box
 
 
-def test_an_observe_seat_binds_a_drafting_job_with_its_words(tmp_path: Path) -> None:
+def test_an_observe_seat_binds_a_drafting_task_with_its_words(tmp_path: Path) -> None:
     """FALSIFIER: on the parent commit an observe seat's bind carries no
     ``fixed_wording`` for a drafting job, so nothing could send the words. (A
     held one is refused its bind since 2026-11-06: stop_note.)"""
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     broker = _broker(tmp_path, _box())
     assert reply_text.enforcing(broker) is False
-    out = _call(broker, "msgraph_reply_bind", {"kind": "drafting_job", "job_id": job})
+    out = _call(broker, "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
     assert out["bound"] is True
-    (text,) = reply_text.texts_for(broker, "drafting_job", job)
+    (text,) = reply_text.texts_for(broker, "drafting_job", task)
     assert out["fixed_wording"] == [text] and text.strip()
 
 
 def test_an_observe_seat_refuses_a_drafting_reply_in_other_words(tmp_path: Path) -> None:
     """FALSIFIER: on the parent commit observe sends the model's words."""
-    job = _drafting_job(tmp_path, ["running", "delivered"])
+    task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
-    binding = {"kind": "drafting_job", "job_id": job}
+    binding = {"kind": "drafting_job", "job_id": task}
     with pytest.raises(BindingRefused, match="fixed_wording"):
         _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OWN_WORDS}, session_id="s")
     assert box.replies() == []
     # The one reply is still unspent: the words go on the next call.
-    (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_job", job)
+    (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_job", task)
     out = _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": text}, session_id="s")
     assert out["recipients"] and len(box.replies()) == 1
 
 
-def test_other_lanes_on_an_observe_seat_are_unchanged(tmp_path: Path) -> None:
+def test_other_work_kinds_on_an_observe_seat_are_unchanged(tmp_path: Path) -> None:
     """Only the drafting lane is code-sent: a demand bind on observe carries no words."""
     from test_fixed_wording_switch import _demand
 
-    job = _demand(tmp_path)
-    out = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "demand_job", "job_id": job})
+    task = _demand(tmp_path)
+    out = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "demand_job", "job_id": task})
     assert out["bound"] is True and "fixed_wording" not in out
 
 
@@ -77,23 +77,23 @@ def test_a_refused_bind_names_its_code(tmp_path: Path) -> None:
     done, a failed or held job is SMD's already (2026-11-06: the firm is
     told nothing), anything else is an alert."""
     (tmp_path / "f").mkdir()
-    failed = _drafting_job(tmp_path / "f", ["failed"])
+    failed = _drafting_task(tmp_path / "f", ["failed"])
     out = _call(
         _broker(tmp_path / "f", FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": failed}
     )
     assert out["bound"] is False and out["code"] == "job_failed"
 
     (tmp_path / "d").mkdir()
-    job = _drafting_job(tmp_path / "d", ["running", "delivered"])
+    task = _drafting_task(tmp_path / "d", ["running", "delivered"])
     box = _box()
-    binding = {"kind": "drafting_job", "job_id": job}
-    (text,) = reply_text.texts_for(_broker(tmp_path / "d", box), "drafting_job", job)
+    binding = {"kind": "drafting_job", "job_id": task}
+    (text,) = reply_text.texts_for(_broker(tmp_path / "d", box), "drafting_job", task)
     _call(_broker(tmp_path / "d", box), "msgraph_reply_bound", binding, payload={"comment": text}, session_id="s")
     again = _call(_broker(tmp_path / "d", box), "msgraph_reply_bind", binding)
     assert again["bound"] is False and again["code"] == "already_replied"
 
     (tmp_path / "r").mkdir()
-    running = _drafting_job(tmp_path / "r", ["running"])
+    running = _drafting_task(tmp_path / "r", ["running"])
     out = _call(
         _broker(tmp_path / "r", FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": running}
     )

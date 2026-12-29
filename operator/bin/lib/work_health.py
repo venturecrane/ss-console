@@ -34,17 +34,17 @@ from typing import Any, Optional
 
 import yaml
 
-from bin.lib import job_lanes, seat_purpose, work_health_drafting, work_health_revoked
+from bin.lib import work_kinds, seat_purpose, work_health_drafting, work_health_revoked
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
 #: The audit action_type prefix of each job lane, as the broker writes it
 #: (``operator/workspace_broker/<lane>_ledger.py`` AUDIT_TYPE); the
-#: ``audit_prefix`` column of operator/contracts/job-lanes.yaml.
-LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
+#: ``audit_prefix`` column of operator/contracts/work-kinds.yaml.
+WORK_KIND_PREFIXES = dict(work_kinds.AUDIT_PREFIX_LANE)
 #: Leading reason tokens a person writes when ending a job on purpose.
 #: ``stopped_by_smd`` is written only by SMD's stop command
-#: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
+#: (``operator/runners/tasks/tasks/smd_stop.py``), which records who stopped the
 #: job and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
 #: A staff reassignment's list, waiting for an administrator's yes until the hour its email named, when the broker
@@ -101,8 +101,8 @@ def load_config(path: Path = CONTRACT_PATH, seats: Optional[dict[str, dict[str, 
     lanes = {}
     for name, spec in raw["lanes"].items():
         lanes[name] = Lane(name, str(spec["label"]), int(spec["queue_minutes"]), int(spec["run_minutes"]))
-    if set(lanes) != set(LANE_PREFIXES.values()):
-        raise ValueError(f"{path}: lanes must be exactly {sorted(LANE_PREFIXES.values())}")
+    if set(lanes) != set(WORK_KIND_PREFIXES.values()):
+        raise ValueError(f"{path}: lanes must be exactly {sorted(WORK_KIND_PREFIXES.values())}")
     skip = ("lanes", "no_reply_minutes_by_purpose", "seat_purposes", "page_store_cold_jobs")
     keys = [k for k in Config.__dataclass_fields__ if k not in skip]
     by_purpose = {str(k): int(v) for k, v in (raw.get("no_reply_minutes_by_purpose") or {}).items()}
@@ -297,7 +297,7 @@ class Job:
     moved: Optional[datetime] = None
     #: The lane key the job's lane-gate note names (``lane_unproven: <key>``), a code key
     #: only: what ``work_health_revoked`` matches against the seat's revoked lanes.
-    lane_note: Optional[str] = None
+    work_kind_note: Optional[str] = None
     #: Who finished a job delivered after a hold or failure: "operator" when the
     #: finisher filed it (``finished_by`` on its DELIVERED row), else a person.
     finished_by: Optional[str] = None
@@ -340,17 +340,17 @@ def task_entry(row: dict) -> Optional[tuple[str, str]]:
 
     The one reading of these names in the hourly checks and the miss collector. An entry keeps the name it
     was written under, so both names are read and what comes back is always today's word
-    (``job_lanes.current_action``): ``DEMAND_JOB_LANE_HELD`` is ("demand", "KIND_HELD")."""
-    found = re.fullmatch(job_lanes.NEW_ACTION, job_lanes.current_action(str(row.get("action_type") or "")))
-    lane = LANE_PREFIXES.get(found.group(1)) if found else None
+    (``work_kinds.current_action``): ``DEMAND_JOB_LANE_HELD`` is ("demand", "KIND_HELD")."""
+    found = re.fullmatch(work_kinds.NEW_ACTION, work_kinds.current_action(str(row.get("action_type") or "")))
+    lane = WORK_KIND_PREFIXES.get(found.group(1)) if found else None
     return (lane, found.group(2)) if found and lane else None
 
 
-def jobs_from_rows(rows: list[dict]) -> list[Job]:
+def tasks_from_rows(rows: list[dict]) -> list[Job]:
     """Every job the window shows, keyed (lane, job_id), events in ledger order.
     A resume note (``*_TASK_RESUME_REQUESTED``) is not a state: it goes to
     ``resumes``, never ``events``."""
-    jobs: dict[tuple[str, str], Job] = {}
+    tasks: dict[tuple[str, str], Job] = {}
     moved: dict[tuple[str, str], datetime] = {}
     for ts, row in stamped(rows):
         entry = task_entry(row)
@@ -370,7 +370,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not job_id:
             continue
-        job = jobs.setdefault((lane, job_id), Job(lane=lane, job_id=job_id))
+        job = tasks.setdefault((lane, job_id), Job(lane=lane, job_id=job_id))
         if state == "RESUME_REQUESTED":
             job.resumes.append(ts)
             continue
@@ -378,7 +378,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if state == "DELIVERED":  # every code it carries: an exhibit hold and a firm rule's defect both
             token = work_health_drafting.carried(lane, md.get("reason")) or token
         job.events.append((ts, state, token))
-        job.lane_note = work_health_revoked.note_key(md.get("reason")) or job.lane_note
+        job.work_kind_note = work_health_revoked.note_key(md.get("reason")) or job.work_kind_note
         if state == "DELIVERED":
             job.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:
@@ -386,10 +386,10 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if md.get("trigger") == "scheduled" or str(md.get("request_ref") or "").startswith("scheduled:"):
             job.scheduled = True
     for key, at in moved.items():
-        if key in jobs:
-            jobs[key].moved = at
+        if key in tasks:
+            tasks[key].moved = at
     # A resume whose job's state rows fell outside the window has no state to judge.
-    return [job for job in jobs.values() if job.events]
+    return [job for job in tasks.values() if job.events]
 
 
 def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
@@ -402,13 +402,13 @@ def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> lis
     for ts, state, reason in job.events[:-1]:
         if state in ENDED_BAD:
             steps.append((ts, f"{ENDED_BAD[state]}{f' ({reason})' if reason else ''} {hhmm(ts)}"))
-        elif reason and reason.startswith("lane_unproven") and job.lane_note not in closed:
+        elif reason and reason.startswith("lane_unproven") and job.work_kind_note not in closed:
             steps.append((ts, f"held for SMD's lane proof {hhmm(ts)}"))
     steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in job.resumes]
     return [text for _ts, text in sorted(steps, key=lambda pair: pair[0])]
 
 
-def _job_name(job: Job, cfg: Config) -> str:
+def _task_name(job: Job, cfg: Config) -> str:
     label = cfg.lanes[job.lane].label
     where = f" on matter {job.matter}" if job.matter else ""
     origin = "scheduled " if job.scheduled else ""
@@ -461,7 +461,7 @@ def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optio
     rightly waiting.
 
     A lane does not start a job while a child of a lane it waits for is live
-    (job-lanes.yaml ``waits_for``, the runner's ``BUSY_PIDS``). So a queued job
+    (work-kinds.yaml ``waits_for``, the runner's ``BUSY_PIDS``). So a queued job
     behind a RUNNING job of such a lane, inside that job's own run limit, is
     waiting, not stuck: on 2026-11-04 a negotiation job queued behind a running
     demand job was listed as stuck after 15 minutes. A blocker that hangs is
@@ -469,13 +469,13 @@ def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optio
     counts from the last of them, not from the submission.
 
     A lane also waits for ITSELF: the runner starts one job at a time per lane,
-    oldest first (runners/jobs/jobs/daemon.py), so a job queued behind a running
+    oldest first (runners/tasks/tasks/daemon.py), so a job queued behind a running
     job of its own lane is waiting too. On 2026-11-17 one request queued two
     chronologies; the second, a few dozen pages, waited behind the first, a
     few thousand pages, and was listed stuck after 30 minutes while the lane
     was doing exactly what it should."""
     since = job.last[0]
-    waits = (job.lane, *job_lanes.LANE_WAITS_FOR.get(job.lane, ()))
+    waits = (job.lane, *work_kinds.LANE_WAITS_FOR.get(job.lane, ()))
     for other in jobs:
         if other is job or other.lane not in waits:
             continue
@@ -500,21 +500,21 @@ def job_items(
 ) -> list[Item]:
     """``revoked``: the lane keys the seat's authored file revokes (a job waiting on one
     is the work runner's, ``work_health_revoked``); None reads them from this checkout."""
-    jobs = jobs_from_rows(rows)
-    closed_lanes = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
+    tasks = tasks_from_rows(rows)
+    closed_work_kinds = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
-    for job in jobs:
+    for job in tasks:
         if closed and (seat, job.job_id) in closed:
             continue
         ts, state, reason = job.last
         lane = cfg.lanes[job.lane]
-        name = _job_name(job, cfg)
-        lane_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
-        waiting = work_health_revoked.closed_wait(seat, job, name, lane_key, closed_lanes, now, item)
+        name = _task_name(job, cfg)
+        work_kind_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
+        waiting = work_health_revoked.closed_wait(seat, job, name, work_kind_key, closed_work_kinds, now, item)
         if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
             out += waiting
             continue
-        if lane_key:
+        if work_kind_key:
             # Held by the lane gate (PR #3148) until SMD's proof run: waiting,
             # not running and not stuck.
             out.append(
@@ -523,9 +523,9 @@ def job_items(
                     "job_held",
                     f"{job.lane}:{job.job_id}:lane_unproven",
                     ts,
-                    f"The {name} is waiting on SMD's proof run: {lane_key} (held {span(now - ts)}); "
+                    f"The {name} is waiting on SMD's proof run: {work_kind_key} (held {span(now - ts)}); "
                     "nothing runs until the lane is proven.",
-                    f"Run the lane's proof: operator/bin/lane-proof.sh {seat} status.",
+                    f"Run the lane's proof: operator/bin/work-kind-proof.sh {seat} status.",
                     job=job.job_id,
                 )
             )
@@ -533,7 +533,7 @@ def job_items(
         if state in IN_FLIGHT:
             phase = IN_FLIGHT[state]
             limit = lane.queue_minutes if phase == "queued" else lane.run_minutes
-            clock = _queue_clock(job, jobs, cfg, now) if phase == "queued" else max(ts, job.moved or ts)
+            clock = _queue_clock(job, tasks, cfg, now) if phase == "queued" else max(ts, job.moved or ts)
             if clock is None or now - clock < timedelta(minutes=limit):
                 continue
             out.append(
@@ -549,7 +549,7 @@ def job_items(
                 )
             )
         elif state in ENDED_BAD:
-            if now - ts > timedelta(hours=cfg.ended_job_hours) or _superseded(job, jobs):
+            if now - ts > timedelta(hours=cfg.ended_job_hours) or _superseded(job, tasks):
                 continue
             if reason in _CLOSED_REASONS:
                 # Ended on purpose by a person ("superseded": a relaunch replaced
@@ -559,7 +559,7 @@ def job_items(
                 continue
             out.append(_ended_item(seat, job, name))
         elif state == "DELIVERED":
-            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_lanes))
+            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_work_kinds))
                     if i is not None]  # fmt: skip
     return out
 

@@ -11,7 +11,7 @@
 # firm's voice profile, fixed strings, skeleton, prompts and house reference
 # .docx, all private, all in engagements operator/customers/<slug>/demand/, and
 # demand-firm.yaml pins every one by sha256. Validated against THIS checkout's
-# runner (python -m jobs.demand.firm: schema AND pins), refused unless
+# runner (python -m tasks.demand.firm: schema AND pins), refused unless
 # demand-firm.yaml is engagements origin/main (its pins then make every pinned
 # file main's too), and SYNCED with --delete to vaults/<slug>/demand/, so a file
 # removed from the firm inputs is removed from the vault (gone means gone). The

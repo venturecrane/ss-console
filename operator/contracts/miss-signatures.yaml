@@ -48,7 +48,7 @@
 version: 1
 
 codes:
-  # The drafting lane's own endings (jobs/drafting/endings.py ENDINGS), less the
+  # The drafting lane's own endings (tasks/drafting/endings.py ENDINGS), less the
   # ones keyed under sub_codes below; the broker's request-level refusals
   # (workspace_broker/drafting_verbs.py REFUSAL_OUR_CODES, ADDITION_LEFT); the
   # collector's own (compose_started: an added ask a job dropped;
@@ -176,7 +176,7 @@ codes:
       readback_unproven,
       dry_run_reported,
       # A Word file about to be filed still carries a mark of ours (our name,
-      # domain, tools or an internal id) code cannot scrub: jobs/filing.py
+      # domain, tools or an internal id) code cannot scrub: tasks/filing.py
       # EXIT_MARKED and every lane that files through it, and the workspace
       # route's own check (records_contract.file_marks).
       internal_mark_in_file,
@@ -363,7 +363,7 @@ codes:
       awaiting_go,
       case_unresolved,
     ]
-  # The note lane writes no job rows (no audit_prefix in job-lanes.yaml): it
+  # The note lane writes no job rows (no audit_prefix in work-kinds.yaml): it
   # has no ending of its own to list.
 
 sub_codes:
@@ -396,7 +396,7 @@ sub_codes:
       unplaced: a repair could not be placed in the draft
       budget: the repair rounds or the repair spending cap ran out
   stopped_by_smd:
-    # runners/jobs/jobs/smd_stop.py REASON_PREFIX: "stopped_by_smd: by <who>: <why>".
+    # runners/tasks/tasks/smd_stop.py REASON_PREFIX: "stopped_by_smd: by <who>: <why>".
     # No stop writes a sub: there is no closed class beside the free --why
     # (review r30 L3). Each sub is the ledger's structure, then SMD's own words.
     subs:
@@ -493,7 +493,7 @@ sub_codes:
       other_client: '\bredo_refused:other_client\b'
       bad_request: '\bredo_refused:bad_request\b'
   lane_unproven:
-    # runners/jobs/jobs/lane_proof.py: "lane_unproven: <key>", the kind of job
+    # runners/tasks/tasks/work_kind_proof.py: "lane_unproven: <key>", the kind of job
     # that waited for its lane's proof (lane_key). The gate notes it on the job
     # in the same state; the broker writes that note as DRAFTING_TASK_KIND_HELD
     # (workspace_broker/drafting_verbs.py _record), the only row the deriver
@@ -579,6 +579,6 @@ sub_codes:
 # ops workspace runs `python -m <module> <case>/job [--key <case>/key.json]
 # [--stage <stage>]`. A stage no entry covers is the signature's own line
 # `replay: none` in its report: the close then rests on the next real request.
-# (The drafting response replay, jobs.drafting.response_replay, was removed with the
+# (The drafting response replay, tasks.drafting.response_replay, was removed with the
 # seat's drafting run, 2026-12-14; no lane has a replay now.)
 replays: []

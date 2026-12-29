@@ -39,7 +39,7 @@ def _record(v, job_id, state, **fields):
 
 
 # ---- duplicate by person ------------------------------------------------------------
-def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_live_job(verbs):
+def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_live_task(verbs):
     v, _, _ = verbs
     first = _submit(v)["job_id"]
     _record(v, first, "running")
@@ -74,7 +74,7 @@ def test_the_same_surname_with_another_birth_date_is_another_person(verbs):
     assert _submit(v, units=[{"client_name": "Delta Example", "surname": "Example", "dob": "07/08/2001"}])["accepted"]
 
 
-def test_the_same_person_on_another_matter_or_after_the_job_ended_is_accepted(verbs):
+def test_the_same_person_on_another_matter_or_after_the_task_ended_is_accepted(verbs):
     v, _, _ = verbs
     first = _submit(v)["job_id"]
     assert _submit(v, matter=OTHER_MATTER)["accepted"]
@@ -111,18 +111,18 @@ def test_a_row_written_before_kind_was_kept_is_left_to_the_work_digest_rule(verb
 # ---- status: clients, kind, stage ---------------------------------------------------
 def test_a_running_rows_status_names_its_client_kind_and_stage_and_never_its_finish(verbs):
     v, ledger, _ = verbs
-    job = _submit(v)["job_id"]
-    _record(v, job, "running")
+    task = _submit(v)["job_id"]
+    _record(v, task, "running")
     before = audit_types(ledger._db_path)
-    _record(v, job, "running", stage="compose", expected_finish="2026-11-20T03:00:00Z")
+    _record(v, task, "running", stage="compose", expected_finish="2026-11-20T03:00:00Z")
     assert audit_types(ledger._db_path) == before, "a stage note writes no audit row"
-    got = call(v, "medchron_job_status", job_id=job)["job"]
+    got = call(v, "medchron_job_status", job_id=task)["job"]
     assert got["clients"] == ["Alpha Example"] and got["kind"] == "run" and got["stage"] == "compose"
     assert "expected_finish" not in got and "dob" not in json.dumps(got)
     listed = call(v, "medchron_job_status")["jobs"][0]
     assert listed["clients"] == ["Alpha Example"] and listed["stage"] == "compose"
     conn = sqlite3.connect(v.ledger._db_path)
-    stored = conn.execute("SELECT expected_finish FROM medchron_jobs WHERE id = ?", (job,)).fetchone()[0]
+    stored = conn.execute("SELECT expected_finish FROM medchron_jobs WHERE id = ?", (task,)).fetchone()[0]
     conn.close()
     assert stored == "2026-11-20T03:00:00Z"
 
@@ -131,20 +131,20 @@ def test_a_stage_note_never_moves_a_held_row_back_to_running(verbs):
     """MUTATION: route the note through the ordinary transition (held ->
     running is a legal edge) and the late note re-opens the hold."""
     v, _, _ = verbs
-    job = _submit(v)["job_id"]
-    _record(v, job, "running")
-    _record(v, job, "running", stage="compose")
-    _record(v, job, "held", reason="review_held: one must-fix")
+    task = _submit(v)["job_id"]
+    _record(v, task, "running")
+    _record(v, task, "running", stage="compose")
+    _record(v, task, "held", reason="review_held: one must-fix")
     with pytest.raises(ValueError, match="lands only on a running job"):
-        _record(v, job, "running", stage="review")
+        _record(v, task, "running", stage="review")
     # The real ledger, the note applied AFTER the held record, as a beat in flight would.
     with pytest.raises(ValueError, match="lands only on a running job"):
-        v.ledger.record(job, "running", {"stage": "review", "expected_finish": "2026-11-20T03:00:00Z"})
-    row = v.ledger.read(job)
+        v.ledger.record(task, "running", {"stage": "review", "expected_finish": "2026-11-20T03:00:00Z"})
+    row = v.ledger.read(task)
     assert row["state"] == "held" and row["stage"] == "compose" and row["expected_finish"] is None
 
 
-def test_twins_are_refused_and_the_refusal_never_claims_the_job_is_the_requesters_client(verbs):
+def test_twins_are_refused_and_the_refusal_never_claims_the_task_is_the_requesters_client(verbs):
     """The match is surname and birth date, so twins match. The refusal says
     a chronology for a client with that surname and birth date is in flight
     and names whom the job was submitted for, never that it is this client's."""
@@ -159,10 +159,10 @@ def test_twins_are_refused_and_the_refusal_never_claims_the_job_is_the_requester
 
 def test_a_stage_name_outside_the_dags_spelling_is_refused(verbs):
     v, _, _ = verbs
-    job = _submit(v)["job_id"]
-    _record(v, job, "running")
+    task = _submit(v)["job_id"]
+    _record(v, task, "running")
     with pytest.raises(ValueError, match="stage must match"):
-        _record(v, job, "running", stage="Compose; DROP")
+        _record(v, task, "running", stage="Compose; DROP")
 
 
 # ---- an update's new documents --------------------------------------------------------
@@ -261,7 +261,7 @@ def test_two_clients_one_live_names_the_live_one_and_leaves_the_other_to_submit(
     assert _submit(v, units=[BETA])["accepted"], "the uncovered client is accepted on its own"
 
 
-def test_two_clients_both_live_is_refused_naming_both_jobs(verbs):
+def test_two_clients_both_live_is_refused_naming_both_tasks(verbs):
     v, _, _ = verbs
     a = _submit(v, units=[ALPHA])["job_id"]
     b = _submit(v, units=[BETA])["job_id"]
@@ -282,14 +282,14 @@ def test_the_update_files_read_needs_the_listing_and_refuses_an_unknown_caller(v
 # ---- the two documents a date of birth was read from --------------------------------
 def test_the_two_documents_a_birth_date_was_read_from_ride_the_submitted_row(verbs):
     v, ledger, _ = verbs
-    job = _submit(v, dob_sources=["doc-11", "doc-12"])["job_id"]
+    task = _submit(v, dob_sources=["doc-11", "doc-12"])["job_id"]
     conn = sqlite3.connect(ledger._db_path)
     meta = [
         json.loads(m)
         for (m,) in conn.execute("SELECT metadata FROM audit_log WHERE action_type = ?", ("MEDCHRON_TASK_SUBMITTED",))
     ]
     conn.close()
-    assert meta[-1]["job_id"] == job and meta[-1]["dob_sources"] == ["doc-11", "doc-12"]
+    assert meta[-1]["job_id"] == task and meta[-1]["dob_sources"] == ["doc-11", "doc-12"]
 
 
 @pytest.mark.parametrize("bad", [["doc-11"], ["doc-11", "doc-11"], "doc-11", ["doc 11", "doc-12"]])

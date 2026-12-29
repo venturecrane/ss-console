@@ -57,7 +57,7 @@ describe('eos-ready replay', () => {
 })
 
 describe('eos-ready rules', () => {
-  const lane = ['operator/runners/jobs/jobs/example.py']
+  const lane = ['operator/runners/tasks/tasks/example.py']
 
   it('a client-surface PR is READY only when every runtime row is met', () => {
     expect(assess({ number: 1, paths: lane, rows: [{ kind: 'met' }] }).ready).toBe(true)

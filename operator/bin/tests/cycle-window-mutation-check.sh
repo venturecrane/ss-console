@@ -25,17 +25,17 @@ LAPTOP_DIR="${SS_ENGAGEMENTS_DIR:-${HOME}/dev/engagements}/operator/customers/as
 
 fail() { echo "MUTATION CHECK FAILED: $*" >&2; exit 1; }
 
-[ -x "${PY}" ] || fail "no venv at ${PY} (create it: cd operator && uv venv .venv && uv pip install -e ./runners/jobs)"
+[ -x "${PY}" ] || fail "no venv at ${PY} (create it: cd operator && uv venv .venv && uv pip install -e ./runners/tasks)"
 
 # ---- 0. the instrument itself -------------------------------------------------
 # The 2026-09-10 trap: assert every module the suites import resolves INSIDE this
 # worktree before trusting a single result below.
-where="$("${PY}" -c 'import jobs; print(jobs.__file__)' 2>/dev/null)" \
-  || fail "cannot import jobs"
+where="$("${PY}" -c 'import tasks; print(tasks.__file__)' 2>/dev/null)" \
+  || fail "cannot import tasks"
 case "${where}" in
   "${REPO_ROOT}"/*) : ;;
   *) fail "jobs resolves to ${where}, OUTSIDE this worktree — the suites would
-     pass against a stale snapshot. Reinstall editable: uv pip install -e ./runners/jobs" ;;
+     pass against a stale snapshot. Reinstall editable: uv pip install -e ./runners/tasks" ;;
 esac
 echo "ok  instrument: jobs imports from this worktree"
 

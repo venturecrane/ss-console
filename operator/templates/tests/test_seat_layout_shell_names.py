@@ -49,7 +49,7 @@ def test_the_scripts_that_name_the_layout_are_found() -> None:
         "operator/templates/seat-checks.sh",
         "operator/templates/bootstrap.sh",
         "operator/templates/selftest.sh",
-        "operator/bin/lane-proof.sh",
+        "operator/bin/work-kind-proof.sh",
         "scripts/ci-publish-bundle.sh",
     ):
         assert expected in names

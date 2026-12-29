@@ -162,7 +162,7 @@ GATEWAY_LIVENESS_LEDGER_DIR="${HERMES_HOME:-/opt/data}/.smd-root/gateway-livenes
 # from the sweep for the same reason as the audit subtree, and reached by the
 # broker and the daemon through a bind mount below (the gateway's mid-boot
 # chmod of /opt/data severs a child dir's group-traverse; see the audit note).
-# ADR 0103 R2: the tree is /opt/data/jobs (entrypoint-lanes.sh moves the old
+# ADR 0103 R2: the tree is /opt/data/jobs (entrypoint-work-kinds.sh moves the old
 # /opt/data/medchron there once). Exported: the jobs daemon passes it to each
 # lane child, whose volume defaults resolve under it.
 export JOBS_DATA_DIR="${SMD_LAYOUT_JOBS_DATA}"
@@ -176,10 +176,10 @@ umask 027
 # to hermes on every reboot and silently false-close the tamper-resistance.
 # .smd-root is root's own audit-loss tally (overlay audit_failure_counter); re-
 # owning it would make smd_root_loss_dir wipe it as agent-planted every boot.
-# Both names of the jobs tree are pruned, whatever entrypoint-lanes.sh's
+# Every name of the jobs tree is pruned, whatever entrypoint-work-kinds.sh's
 # JOBS_VOLUME_EPOCH says (ADR 0103): this sweep runs before that fragment, and an
 # image booting over the other name must never hand the root-owned tree to hermes.
-find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${JOBS_DATA_DIR}" -o -path /opt/data/medchron -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
+find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${JOBS_DATA_DIR}" -o -path /opt/data/medchron -o -path /opt/data/tasks -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
 
 # NOTE: the broker reaches the ledger via the bind mount established below, NOT
 # by traversing /opt/data. The Hermes gateway chmods its home (/opt/data) to
@@ -237,7 +237,7 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
   || mount --bind "${AUDIT_DIR}" "${AUDIT_BIND_DIR}" \
   || { log "FATAL: could not bind-mount ${AUDIT_DIR} -> ${AUDIT_BIND_DIR}"; exit 1; }
 
-. /app/entrypoint-lanes.sh  # ADR 0100: authored lanes, firm config, controls, lane tree
+. /app/entrypoint-work-kinds.sh  # ADR 0100: authored lanes, firm config, controls, lane tree
 # The demand lane's (2026-10-06), the drafting lane's and the litigation status
 # lane's (2026-10-07) and the negotiation watch's (2026-10-09) queues, job dirs
 # and inputs: sourced, same shell, so their exports reach the broker launch and
@@ -248,8 +248,8 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 # litigation lane with no inputs for a whole release), so it is sourced first.
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
 # sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
-# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,lane-proofs,image-manifest}.sh
-for _lane in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper lane-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
+# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,work-kind-proofs,image-manifest}.sh
+for _lane in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper work-kind-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
 
 SMOKEBALL_TOKEN_DIR="/opt/data/.smokeball-mcp"
 SMOKEBALL_TOKEN_RUN_DIR="/run/smd-smokeball-token"
@@ -660,25 +660,25 @@ fi
 #
 # Lane memory caps (2026-10-13): customer.yaml machine.lane_memory_mb, when
 # authored, becomes the SMD_*_MEMORY_MAX_BYTES env each lane writes into its
-# cgroup (jobs.lane_memory prints the NAME=BYTES words; nothing when
+# cgroup (tasks.work_kind_memory prints the NAME=BYTES words; nothing when
 # unauthored, so the code defaults stand). Re-read on every respawn so a live
 # config change reaches the next daemon start. The words are digits only.
 # ADR 0100: only a seat that authors a job lane runs the runner, and the runner
 # starts only the lanes this seat authors (SMD_AUTHORED_LANES, exported above).
 if [ -z "${SMD_AUTHORED_LANES//,/}" ]; then
   log "Root jobs daemon NOT launched (this seat authors no job lane)"
-elif [ -x ${SMD_LAYOUT_JOBS_PYTHON} ] && ${SMD_LAYOUT_JOBS_PYTHON} -c "import jobs.daemon" 2>/dev/null; then
+elif [ -x ${SMD_LAYOUT_JOBS_PYTHON} ] && ${SMD_LAYOUT_JOBS_PYTHON} -c "import tasks.daemon" 2>/dev/null; then
   # The stop flag: the supervisor (and tini's group signal) TERMs this loop
   # and the daemon together; the loop waits for the daemon's drain, then ends.
   ( _mc_stop=""; trap '_mc_stop=1' TERM INT
     while true; do
       # shellcheck disable=SC2046  # word-split on purpose: NAME=BYTES words
-      /usr/bin/env $(${SMD_LAYOUT_JOBS_PYTHON} -m jobs.lane_memory "${LIVE_CUSTOMER_YAML}" 2>/dev/null || true) SMD_JOBS_RUN_DIR="${JOBS_RUN_DIR}" \
+      /usr/bin/env $(${SMD_LAYOUT_JOBS_PYTHON} -m tasks.work_kind_memory "${LIVE_CUSTOMER_YAML}" 2>/dev/null || true) SMD_JOBS_RUN_DIR="${JOBS_RUN_DIR}" \
       SMOKEBALL_REFRESH_TOKEN_FILE="${SMOKEBALL_TOKEN_RUN_DIR}/refresh_token" \
       MEDCHRON_FIRM_CONFIG="${MEDCHRON_FIRM_CONFIG}" \
       JOBS_PRICING_JSON="${SMD_LAYOUT_JOBS_PRICING}" \
-      ${SMD_LAYOUT_JOBS_PYTHON} -m jobs.daemon && rc=0 || rc=$?
-      # 130 (jobs.daemon.STOPPED_EXIT): the Machine is stopping. A daemon
+      ${SMD_LAYOUT_JOBS_PYTHON} -m tasks.daemon && rc=0 || rc=$?
+      # 130 (tasks.daemon.STOPPED_EXIT): the Machine is stopping. A daemon
       # respawned now has no stop flag and works inside a dying Machine
       # (2026-10-15: a lost wake paged SMD for a deploy). Any other exit is a
       # crash, and the loop restarts it as before.

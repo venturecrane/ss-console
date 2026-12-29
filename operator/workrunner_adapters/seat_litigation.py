@@ -3,7 +3,7 @@
 - ``litigation_envelope``: the waiting job's envelope, root (``<LITIGATION_QUEUE>/<job>.json``, written by the
   broker's ``litigation_job_submit`` for a request or the weekday schedule; once taken, its job dir's copy);
 - ``litigation_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.litigation.workspace_job <verb>
-  <job> ... --by workrunner`` (runners/jobs/jobs/workspace_take.py, bound for the litigation lane);
+  <job> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the litigation lane);
 - ``litigation_inputs``: the same command's ``inputs``, root, read only: the job file the seat's own route
   would have written, the firm's litigation settings, whether the cycle's list allowance stops the list, and
   with ``with_state`` the lane's state;

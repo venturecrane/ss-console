@@ -4,7 +4,7 @@ A client's pause leaves HARD_STOP in the seat's stop file. This reader says "pau
 a word of its own when the file is there and cannot be read: unread is held, never taken for "not paused".
 
 Names the builder conforms to (the plan names the module and the two codes, not its functions):
-  ``seat_stop.level(path=None) -> str | None``  what ``jobs.seat_probes.sticky_level`` answers today, moved here: None
+  ``seat_stop.level(path=None) -> str | None``  what ``tasks.seat_probes.sticky_level`` answers today, moved here: None
       with no file, "unknown" when it cannot be read, "OK" for a table with no row, else the worst level;
   ``seat_stop.held(path=None) -> str``          "", "seat_paused" or "seat_stop_unread".
 With no path both read ``SMD_STICKY_STOP_DB_PATH`` when they are asked, else ``/opt/data/smd/sticky_stop.db``.

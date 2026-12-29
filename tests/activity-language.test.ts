@@ -12,7 +12,7 @@ import {
   AUDIT_ACTION_TYPES,
   parseAuditListParams,
 } from '../src/lib/portal/operator/audit'
-import { currentAction } from '../src/lib/operator/job-lanes.generated'
+import { currentAction } from '../src/lib/operator/work-kinds.generated'
 import type { AuditEntry } from '../src/lib/portal/operator/audit'
 
 function entry(action: string, extra: Partial<AuditEntry> = {}): AuditEntry {

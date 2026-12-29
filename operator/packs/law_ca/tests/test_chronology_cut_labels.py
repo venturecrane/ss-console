@@ -1,6 +1,6 @@
 """Page labels over the line cutter (``chronology/cut/labels``, ``sections.cut_file``), at $0.
 
-Ported with the cut from the old route (runners/jobs/tests/test_visit_page_labels.py). A reader states
+Ported with the cut from the old route (runners/tasks/tests/test_visit_page_labels.py). A reader states
 each page's dates with their roles, its facility, whether a document starts on it and a stay's admit and
 discharge dates; code accepts a date only by its role, a line of the page that prints it and names no
 signature, loss, print or fax, the date of birth, and the stay. Every file and name here is invented.

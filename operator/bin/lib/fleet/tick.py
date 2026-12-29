@@ -17,7 +17,7 @@ ONE TICK.
      (fleet-alerts rollout_failed reads the same rows). ONE exception
      (2026-11-05): a `failed` row that was nothing but a lane-input refusal
      deployed nothing, so each tick asks whether the declarations now on main
-     (operator/fleet/lane-inputs-accepted.yaml) cover every refused lane for
+     (operator/fleet/work-kind-inputs-accepted.yaml) cover every refused lane for
      this release and that seat's image; when they do, the seat is pending
      again and its ring rolls it (``retriable``). A declaration merged after
      the refusal is then enough; no laptop command.
@@ -64,7 +64,7 @@ the release incomplete, and a ring with no seat that may take it waits.
 What a tick never does: ``--force-mid-job`` (a running client job always wins),
 ``--accept-lane-inputs`` (a lane schema change is a person's call: the seat's
 preflight refuses, the tick halts, and someone re-stages, or merges that call
-once in ``operator/fleet/lane-inputs-accepted.yaml``, which every seat's
+once in ``operator/fleet/work-kind-inputs-accepted.yaml``, which every seat's
 preflight then reads from the checkout), and the ssh boot
 smoke (the seat's own self-test decides; no verdict is a tooling_error).
 """

@@ -28,7 +28,7 @@ from workrunner_adapters.seat_calls import RealSeat
 from workrunner_adapters.seat_take import Lane
 
 REPO = Path(__file__).resolve().parents[3]
-JOBS = REPO / "operator" / "runners" / "jobs" / "jobs"
+JOBS = REPO / "operator" / "runners" / "tasks" / "tasks"
 _CONNECTOR = str(REPO / "operator" / "connectors" / "smokeball")  # the seat's commands import it
 if _CONNECTOR not in sys.path:
     sys.path.append(_CONNECTOR)
@@ -168,7 +168,7 @@ def _taken(line: Line, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_workspace_binds_every_lane_the_seat_gives_it() -> None:
-    assert LANES and set(LANES) == {f"jobs.{p.parent.name}.workspace_job" for p in JOBS.glob("*/workspace_job.py")}
+    assert LANES and set(LANES) == {f"jobs.{p.parent.name}.workspace_job" for p in JOBS.glob("*/workspace_task.py")}
 
 
 @pytest.mark.parametrize("module", LANES)

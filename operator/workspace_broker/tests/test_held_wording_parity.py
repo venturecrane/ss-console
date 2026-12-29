@@ -2,7 +2,7 @@
 works with the switch on or off.
 
 No skill carries held wording since 2026-12-27: the broker refuses every held
-reply of the kinds that had any (``job_lanes.SILENT_STOP_JOB_KINDS``).
+reply of the kinds that had any (``work_kinds.SILENT_STOP_JOB_KINDS``).
 """
 
 from __future__ import annotations
@@ -23,10 +23,10 @@ SKILLS = Path(__file__).resolve().parents[2] / "skills"
 def test_every_class_resolves_to_wording_on_every_report() -> None:
     """A class with no entry falls back to smd_finishing; nothing raises."""
     reports = {"litigation": ("status", "deadlines", "reassign")}
-    for lane, names in reports.items():
+    for work_kind, names in reports.items():
         for cls in hold_class.CLASSES:
             for report in names:
-                assert fixed_wording._wordings(lane, cls, report)
+                assert fixed_wording._wordings(work_kind, cls, report)
 
 
 # -- every DELIVER section works in both modes (ADR 0104) --------------------------
@@ -63,7 +63,7 @@ PENDING_SKILLS = {
 }
 #: Lanes no skill sends: the broker sends their one reply in code (job_note_send), so no DELIVER section
 #: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
-CODE_ONLY_LANES = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
+CODE_ONLY_WORK_KINDS = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule
 #: changed. That is a deliberate edit to main's rules: if it is one, re-pin the hash
@@ -86,14 +86,16 @@ def _deliver_raw(lane: str) -> str:
     return body[start : end if end != -1 else len(body)]
 
 
-def test_every_rendered_lane_has_a_skill() -> None:
-    assert set(fixed_wording.KIND_LANE.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_LANES
+def test_every_rendered_work_kind_has_a_skill() -> None:
+    assert (
+        set(fixed_wording.KIND_WORK_KIND.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_WORK_KINDS
+    )
     assert set(DELIVER_SKILLS) == set(COMPOSE_BRANCH_SHA256)
     assert not set(DELIVER_SKILLS) & set(PENDING_SKILLS)
 
 
 @pytest.mark.parametrize("lane", sorted(PENDING_SKILLS))
-def test_a_pending_lane_has_a_deliver_section_and_no_block_yet(lane: str) -> None:
+def test_a_pending_work_kind_has_a_deliver_section_and_no_block_yet(lane: str) -> None:
     section = _deliver_raw(lane)
     assert section.startswith("## DELIVER")
     assert "When the broker words this reply" not in section
@@ -118,5 +120,5 @@ def test_the_compose_branch_is_mains_text_unchanged(lane: str) -> None:
 
 def test_no_delivered_sentence_carries_a_slot_the_model_could_fill() -> None:
     """A delivered sentence has fields code fills, never a ``<slot>``."""
-    for lane, key, sentence in fixed_wording.delivered_templates():
-        assert "<" not in sentence and "\u2014" not in sentence, f"{lane}/{key}"
+    for work_kind, key, sentence in fixed_wording.delivered_templates():
+        assert "<" not in sentence and "\u2014" not in sentence, f"{work_kind}/{key}"

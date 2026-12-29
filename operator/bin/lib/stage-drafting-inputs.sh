@@ -7,11 +7,11 @@
 # shellcheck shell=bash
 
 # ---------- Step 2e: the drafting job's firm inputs (2026-10-07) ----------
-# The drafting job (runners/jobs/jobs/drafting/) reads the firm's house
+# The drafting job (runners/tasks/tasks/drafting/) reads the firm's house
 # style, per-class skeletons, prompts and exemplars, and the served attachments,
 # all private, all in engagements operator/customers/<slug>/drafting/, and
 # drafting-firm.yaml pins every one by sha256. Validated against THIS
-# checkout's runner (python -m jobs.drafting.firm: schema AND pins),
+# checkout's runner (python -m tasks.drafting.firm: schema AND pins),
 # refused unless drafting-firm.yaml is engagements origin/main, and SYNCED with
 # --delete to vaults/<slug>/drafting/ (gone means gone). The entrypoint pulls
 # the prefix into a root-owned tree on every boot. A seat with no drafting

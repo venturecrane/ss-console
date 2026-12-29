@@ -1,5 +1,5 @@
 """A drafting job's completion reply is sent by the seat, in the broker's words
-(hermes-smd-reply/job_reply.py), and anything short of a sent reply alerts SMD.
+(hermes-smd-reply/task_reply.py), and anything short of a sent reply alerts SMD.
 
 THE INCIDENT (A&P, 2026-11-05, discovery_set). The job filed its documents. The
 completion turn wrote its own reply instead of the broker's delivery wording;
@@ -7,7 +7,7 @@ the identifier check refused it twice, the content check held three drafts,
 none reached the attorney's thread, and no alert fired. The attorney heard
 nothing until SMD sent a reply by hand.
 
-FALSIFIER: on the parent commit there is no ``job_reply`` module, the relay
+FALSIFIER: on the parent commit there is no ``task_reply`` module, the relay
 sends the model's own words for a drafting binding, and a turn that drafted
 nothing sends nothing and alerts nobody, so every test here fails.
 """
@@ -86,7 +86,7 @@ def seat(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "_REPLIED", mod.relay.RepliedOnce(), raising=False)
     monkeypatch.setattr(mod, "_DECIDED", mod.relay.DecidedOnce(), raising=False)
     monkeypatch.setattr(mod, "_YAML_PATH", yaml_path, raising=False)
-    monkeypatch.setattr(mod, "_JOB_REPLIES", mod.job_reply.JobReplies(), raising=False)
+    monkeypatch.setattr(mod, "_JOB_REPLIES", mod.task_reply.JobReplies(), raising=False)
     monkeypatch.setattr(mod.msgraph_broker, "bind_reply", broker.bind_reply)
     monkeypatch.setattr(mod.msgraph_broker, "send_bound_reply", broker.send_bound_reply)
     return mod, d1, broker
@@ -140,7 +140,7 @@ def test_both_end_of_turn_hooks_send_it_once(seat) -> None:
     assert len(broker.sends) == 1
 
 
-def test_a_jobs_later_wake_sends_its_own_reply(seat) -> None:
+def test_a_tasks_later_wake_sends_its_own_reply(seat) -> None:
     """A&P 201617 (November): the job's failure wake settled the in-process
     guard on the job id, so its delivery wake an hour later (a new session, in
     the same gateway process) sent nothing until a restart. The guard is per
@@ -157,7 +157,7 @@ def test_a_jobs_later_wake_sends_its_own_reply(seat) -> None:
     assert len(broker.sends) == 2 and broker.sends[1]["session_id"] == "wake-2"
 
 
-def test_a_failed_send_alerts_smd_with_the_job(seat) -> None:
+def test_a_failed_send_alerts_smd_with_the_task(seat) -> None:
     mod, d1, broker = seat
     broker.fail_send = BrokerError("fixed_wording: nothing was sent", code="FixedWordingRefused")
     _drafting_wake(mod)
@@ -206,7 +206,7 @@ def test_a_broker_that_cannot_be_reached_alerts_smd(seat, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("code", ["already_replied", "job_failed", "job_held"])
-def test_a_reply_already_sent_or_a_failed_job_is_not_a_new_alert(seat, code) -> None:
+def test_a_reply_already_sent_or_a_failed_task_is_not_a_new_alert(seat, code) -> None:
     """Already sent is the success; a failed or held job is SMD's through its
     own ``job_stopped`` alert, and the firm is told nothing (2026-11-06).
     FALSIFIER for ``job_held``: on the parent commit it writes a REPLY_FAILED row."""
@@ -224,7 +224,7 @@ def test_a_demand_wake_is_untouched(seat) -> None:
     assert broker.binds == [] and broker.sends == [] and not _alerts(d1)
 
 
-def test_the_heartbeat_names_the_undelivered_job_reply() -> None:
+def test_the_heartbeat_names_the_undelivered_task_reply() -> None:
     from shared import heartbeat
 
     assert heartbeat._reply_code("REPLY_FAILED", "job_reply_undelivered: the send failed") == (
@@ -247,7 +247,7 @@ def test_a_chronology_redo_is_sent_by_the_seat_and_an_ordinary_chronology_is_not
     for a wake that said it is a redo.
     FALSIFIER: without the row check ``owed`` returns None for every medchron wake."""
     mod = load_plugin("hermes-smd-reply")
-    owed = mod.job_reply.owed
+    owed = mod.task_reply.owed
     wake = ("medchron_job", "01M8TBR8000000000000000000")
     assert owed(wake, False, lambda _w: True) == wake
     assert owed(wake, False, lambda _w: False) is None
@@ -292,8 +292,8 @@ def test_a_failed_row_read_is_paged(monkeypatch) -> None:
     def unreadable(_w):
         raise BrokerError("down", code="x")
 
-    mod.job_reply.owed(("medchron_job", "01M8TBR8000000000000000000"), False, unreadable)
-    assert pages == [(mod.job_reply.ROW_UNREAD, "error")]
+    mod.task_reply.owed(("medchron_job", "01M8TBR8000000000000000000"), False, unreadable)
+    assert pages == [(mod.task_reply.ROW_UNREAD, "error")]
 
 
 def test_a_chronology_wake_says_whether_it_is_a_redo() -> None:
@@ -311,7 +311,7 @@ def test_a_chronology_wake_says_whether_it_is_a_redo() -> None:
     assert src.redo("s2") is False
 
 
-def test_the_seat_reads_whether_a_chronology_job_is_a_redo(monkeypatch) -> None:
+def test_the_seat_reads_whether_a_chronology_task_is_a_redo(monkeypatch) -> None:
     from shared import workspace_broker
 
     mod = load_plugin("hermes-smd-reply")
@@ -323,8 +323,8 @@ def test_the_seat_reads_whether_a_chronology_job_is_a_redo(monkeypatch) -> None:
         return {"ok": True, "job": rows[payload["job_id"]]}
 
     monkeypatch.setattr(workspace_broker, "request", request)
-    assert mod.job_reply.redo_row(("medchron_job", "R")) is True
-    assert mod.job_reply.redo_row(("medchron_job", "P")) is False
+    assert mod.task_reply.redo_row(("medchron_job", "R")) is True
+    assert mod.task_reply.redo_row(("medchron_job", "P")) is False
     assert asked[0] == {"action": "medchron_job_status", "job_id": "R"}
 
 
@@ -342,9 +342,9 @@ def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> Non
         "request",
         lambda payload, **_kw: {"ok": True, "job": rows[payload["job_id"]]},
     )
-    assert mod.job_reply.redo_row(("medchron_job", "W")) is True
-    assert mod.job_reply.redo_row(("medchron_job", "O")) is False
-    assert mod.job_reply.redo_row(("medchron_job", "X")) is False
+    assert mod.task_reply.redo_row(("medchron_job", "W")) is True
+    assert mod.task_reply.redo_row(("medchron_job", "O")) is False
+    assert mod.task_reply.redo_row(("medchron_job", "X")) is False
 
 
 def _redo_wake(mod, redo_line: bool = True) -> None:
@@ -359,11 +359,11 @@ def _redo_wake(mod, redo_line: bool = True) -> None:
 
 
 def test_a_redo_wakes_draft_is_replaced_by_the_brokers_words(seat, monkeypatch) -> None:
-    """Step (0c) decides with ``job_reply.owed``: a chronology redo's own
+    """Step (0c) decides with ``task_reply.owed``: a chronology redo's own
     draft is never sent, the broker's words go instead.
     FALSIFIER: checking CODE_SENT_KINDS only lets the redo's draft through."""
     mod, d1, broker = seat
-    monkeypatch.setattr(mod.job_reply, "redo_row", lambda _w: True)
+    monkeypatch.setattr(mod.task_reply, "redo_row", lambda _w: True)
     _redo_wake(mod)
     assert _bind(mod, {"job_id": JOB})["bound"] is True
     _draft(mod, [ADMIN], body=OWN)
@@ -423,7 +423,7 @@ def test_an_ordinary_chronology_is_the_models_when_the_row_cannot_be_read(
     def unreadable(_w):
         raise BrokerError("down", code="x")
 
-    monkeypatch.setattr(mod.job_reply, "redo_row", unreadable)
+    monkeypatch.setattr(mod.task_reply, "redo_row", unreadable)
     _redo_wake(mod, redo_line=False)
     mod.on_turn_end(session_id=WAKE)
     assert broker.sends == []

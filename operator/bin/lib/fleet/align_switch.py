@@ -138,8 +138,8 @@ def decide(ctx: Any, release_id: str, only: str | None, allow_off: bool) -> Deci
         ctx.log(f"bundle alignment: on ({sw.source})")
         return Decision(True, frozenset())
     seats = [seat for ring in ctx.rings() for seat in ring.seats if only is None or seat == only]
-    lane = bundles.authoring_seats(ctx.repo, seats)
-    if not lane:
+    work_kind = bundles.authoring_seats(ctx.repo, seats)
+    if not work_kind:
         ctx.log(f"bundle alignment: off ({sw.source}); no seat in this run authors a job lane")
         return Decision(False, frozenset())
     if sw.readable:
@@ -147,9 +147,9 @@ def decide(ctx: Any, release_id: str, only: str | None, allow_off: bool) -> Deci
     elif allow_off:
         why = FORCED_OFF
     else:
-        raise Refusal(_refusal(sw, lane, release_id))
-    ctx.log(f"WARNING {off_note(why)} ({sw.source}; lane seats: {', '.join(sorted(lane))})")
-    return Decision(False, frozenset(lane), why)
+        raise Refusal(_refusal(sw, work_kind, release_id))
+    ctx.log(f"WARNING {off_note(why)} ({sw.source}; lane seats: {', '.join(sorted(work_kind))})")
+    return Decision(False, frozenset(work_kind), why)
 
 
 def tick_off(ctx: Any, seats: list[str]) -> Decision:
@@ -160,10 +160,10 @@ def tick_off(ctx: Any, seats: list[str]) -> Decision:
     stopping the tick (the tick deployed it before this note existed).
     """
     try:
-        lane = bundles.authoring_seats(ctx.repo, seats)
+        work_kind = bundles.authoring_seats(ctx.repo, seats)
     except ToolingError as exc:
         ctx.log(f"tick: {off_note(SWITCH_OFF)} (which seats author a lane could not be read: {exc})")
         return Decision(False, frozenset(), SWITCH_OFF)
-    if lane:
-        ctx.log(f"tick: WARNING {off_note(SWITCH_OFF)} (lane seats: {', '.join(sorted(lane))})")
-    return Decision(False, frozenset(lane), SWITCH_OFF)
+    if work_kind:
+        ctx.log(f"tick: WARNING {off_note(SWITCH_OFF)} (lane seats: {', '.join(sorted(work_kind))})")
+    return Decision(False, frozenset(work_kind), SWITCH_OFF)

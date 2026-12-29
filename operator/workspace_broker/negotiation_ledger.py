@@ -38,8 +38,8 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from .lane_ledger import RecentJobs, SpendMeter, StateRecord
-from .lane_take import WORKRUNNER_PREFIX, guard_release, release_table
+from .work_kind_ledger import RecentTasks, SpendMeter, StateRecord
+from .work_kind_take import WORKRUNNER_PREFIX, guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -55,19 +55,19 @@ _ALLOWED_NEXT = {
     "delivered": set(),
     "failed": {"running"},
 }
-#: The release edge (``lane_take.release_table``): the firm's workspace gives a job it took back to the
-#: lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note (``jobs.negotiation.workspace_job``).
+#: The release edge (``work_kind_take.release_table``): the firm's workspace gives a job it took back to the
+#: lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note (``tasks.negotiation.workspace_task``).
 #: Off the table above, and illegal, word for word, for any row the workspace did not take.
 RELEASE_EDGE = ("running", "queued")
 #: The reason of a run ended because it was still queued or running when the next slot came (``negotiation_verbs``
 #: ``_give_way``): ``gave_way: ...``. Final: no resume, no delivery (``_guard``).
 GAVE_WAY = "gave_way"
-#: The reason of a run the workspace took that began entering its offers (``jobs.negotiation.enter_apply``
+#: The reason of a run the workspace took that began entering its offers (``tasks.negotiation.enter_apply``
 #: writes it before the first row). It never gives way: its own confirm finishes the rows AND their emails,
 #: and a later run would find the rows there and email nobody.
 ENTERING = "workrunner: entering the offers"
 #: The same run once a later slot was refused for it: the seat's own lane reads this, finishes the entry from
-#: the saved plan and submits the slot again (``jobs.negotiation_lane`` ``_finish``). One attempt a slot.
+#: the saved plan and submits the slot again (``tasks.negotiation_work_kind`` ``_finish``). One attempt a slot.
 FINISH = f"{ENTERING}; a later slot waits for it"
 SKILL_NAME = "negotiation-watch"
 KIND = "negotiation"
@@ -287,8 +287,8 @@ def subject(row: dict[str, Any]) -> str:
     return f"New offer, matter {number}"
 
 
-class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
-    """The negotiation lane on the shared ledger (``lane_ledger``): its tables,
+class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
+    """The negotiation lane on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its notices and its UPDATE. Its reply mark is its own (a job's or
     a notice's, by id)."""
 
@@ -348,7 +348,7 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
         """Row, then queue file. The duplicate-slot and one-at-a-time checks run
         inside one write transaction."""
         env = validate_envelope(envelope)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
@@ -366,13 +366,13 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
             conn.execute(
                 "INSERT INTO negotiation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
                 "envelope_digest) VALUES (?,?,?,?,?,?,?,?)",
-                (job_id, now, now, "queued", env["trigger"], env["requester"], env["message_ref"], digest(env)),
+                (task_id, now, now, "queued", env["trigger"], env["requester"], env["message_ref"], digest(env)),
             )
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id))
-        return job_id
+        self._write_queue(task_id, queue_record(env, task_id))
+        return task_id
 
     def read_job(self, job_id: str) -> dict[str, Any] | None:
         return super().read(job_id)
@@ -388,9 +388,9 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
     def read(self, ident: str) -> dict[str, Any] | None:
         """A job row, or a notice in the job-row shape the reply binding reads
         (``notice`` true, ``state`` delivered, ``trigger`` scheduled)."""
-        job = self.read_job(ident)
-        if job is not None:
-            return {**job, "notice": False}
+        task = self.read_job(ident)
+        if task is not None:
+            return {**task, "notice": False}
         n = self.read_notice(ident)
         if n is None:
             return None

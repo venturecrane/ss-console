@@ -15,7 +15,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import handover, handover_return, job_intake, job_measures, litigation_handed, seat_note, smd_owed
+from workspace_broker import (
+    handover,
+    handover_return,
+    task_intake,
+    task_measures,
+    litigation_handed,
+    seat_note,
+    smd_owed,
+)
 from workspace_broker.litigation_envelope import validate_envelope
 from workspace_broker.litigation_report import ACTS, REPORTS
 from workspace_broker.tests import test_litigation_verbs as lv
@@ -215,8 +223,8 @@ def test_the_month_counts_a_build_that_stopped_and_a_cost_told_late(handing) -> 
     _record(broker, _list(db, owed), cents=900)
     assert _month(broker) == 900
     assert handover.end_could_not(db, lambda _row: "row", owed, sorted(handover.COULD_NOT)[0]) is True
-    (job,) = _rows(db, "litigation_jobs")
-    assert (job["id"], job["state"], job["cents"]) == (_list(db, owed), "failed", 900)
+    (task,) = _rows(db, "litigation_jobs")
+    assert (task["id"], task["state"], task["cents"]) == (_list(db, owed), "failed", 900)
     _record(broker, _list(db, owed), "failed", cents=1300)
     assert _month(broker) == 1300 and _rows(db, "litigation_jobs")[0]["state"] == "failed"
 
@@ -226,8 +234,8 @@ def test_an_end_whose_page_did_not_land_leaves_the_build_running(handing) -> Non
     owed = _handed(broker, db)
     _record(broker, _list(db, owed), stage="build")
     assert handover.end_could_not(db, lambda _row: None, owed, sorted(handover.COULD_NOT)[0]) is False
-    (job,) = _rows(db, "litigation_jobs")
-    assert job["state"] == "running" and job["reply_key"] is None
+    (task,) = _rows(db, "litigation_jobs")
+    assert task["state"] == "running" and task["reply_key"] is None
 
 
 def _used(broker, job: str = "") -> int:
@@ -291,8 +299,8 @@ def test_the_reply_carries_the_runs_counts_once(handing, report, counted, line) 
     again = handover_return.deliver(db, None, owed, "new_document", FILED, [], message=said)
     assert again["code"] == "already_delivered"
     assert _reply(db, owed) == f"{said}\n\n{line}"
-    (job,) = _rows(db, "litigation_jobs")
-    assert job["state"] == "delivered" and job["reply_key"] == "1:delivered"  # it owes no second reply
+    (task,) = _rows(db, "litigation_jobs")
+    assert task["state"] == "delivered" and task["reply_key"] == "1:delivered"  # it owes no second reply
     _record(
         broker, _list(db, owed), "delivered", cents=9
     )  # a cost told after the end still counts, and moves nothing else
@@ -313,15 +321,15 @@ def test_only_an_open_handed_request_opens_a_ledger_row(handing) -> None:
     broker, db, *_ = handing
     owed = _handed(broker, db)
     handover_return.deliver(db, None, owed, "answer", [], [], message="Answered without a build.")
-    for job in (owed, "01M5TEST000000000000000000"):
+    for task in (owed, "01M5TEST000000000000000000"):
         with pytest.raises(ValueError, match="no such job"):
-            broker.litigation._db.record(job, "running", {"stage": "build"})
+            broker.litigation._db.record(task, "running", {"stage": "build"})
     assert _rows(db, "litigation_jobs") == []
 
 
 def test_a_seat_that_lifts_limits_says_so_in_the_block(handing, monkeypatch) -> None:
     broker, db, *_ = handing
-    monkeypatch.setattr(job_measures, "lifted", lambda *_a: True)
+    monkeypatch.setattr(task_measures, "lifted", lambda *_a: True)
     owed = _handed(broker, db)
     assert _lists(db, owed)[0]["envelope"]["limits"] == "proceed"
     _record(broker, _list(db, owed), stage="build")
@@ -335,7 +343,7 @@ def _memo(broker, n: int = 1) -> dict | None:
     """A drafting submit of the same email, its lane's checks passed."""
     env = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "And a memo, please.",
            "matter": {"id": CLIENT, "number": "2026-7"}, "document_class": "memo"}  # fmt: skip
-    return job_intake.hand(broker, "drafting_job_submit", {"envelope": env})
+    return task_intake.hand(broker, "drafting_job_submit", {"envelope": env})
 
 
 def _reports(db: str, owed: str) -> list[str]:
@@ -380,7 +388,7 @@ def test_a_lists_row_is_on_the_operators_matter_whatever_the_turn_named(handing)
     broker, db, *_ = handing
     env = {"message_ref": _ref(1), "requester": lv.ADMIN, "request_text": "x", "matter": {"id": CLIENT, "number": "9"}}
     accepted = {"file_to_matter_id": lv.LIBRARY, "file_to_matter_number": "LIB-1"}
-    job_intake.hand(broker, "litigation_job_submit", {"envelope": env}, {}, accepted)
+    task_intake.hand(broker, "litigation_job_submit", {"envelope": env}, {}, accepted)
     (row,) = _rows(db)
     assert json.loads(row["envelope_json"])["matter"] == {"id": lv.LIBRARY, "number": "LIB-1"}
 
@@ -410,8 +418,8 @@ def test_a_list_whose_email_has_a_row_it_cannot_join_is_smds_once(handing, monke
         assert seat_note.offer(db, _ref(1))
     else:  # to another person's row, whose one reply is that person's
         _memo(broker, 2)
-        got = job_intake.Asked(ref=_ref(1), sender="", words="", matter_id="", matter_number="", document_class="")
-        assert job_intake._add(db, _rows(db)[0]["id"], got, {"request_text": "The same memo, and a list."})
+        got = task_intake.Asked(ref=_ref(1), sender="", words="", matter_id="", matter_number="", document_class="")
+        assert task_intake._add(db, _rows(db)[0]["id"], got, {"request_text": "The same memo, and a list."})
     before = _held(db)
     for _ in range(2):
         _smds(_ask(broker))
@@ -493,14 +501,14 @@ def test_a_list_the_ledger_refuses_beside_a_row_is_smds(handing) -> None:
     assert _told(db) == ["litigation work"] and len(lv.queued(queue)) == 1
 
 
-def test_a_handed_list_has_a_scope_no_other_job_can_match(handing) -> None:
+def test_a_handed_list_has_a_scope_no_other_task_can_match(handing) -> None:
     broker, db, _y, _q, _f, on = handing
-    job = _list(db, _handed(broker, db, 1))
-    _record(broker, job, stage="build")
+    task = _list(db, _handed(broker, db, 1))
+    _record(broker, task, stage="build")
     on(False)
     _ask(broker, 2, requester="second@firm.example")
     keys = [r["scope_key"] for r in _rows(db, "litigation_jobs")]
-    assert keys[0] == f"handed:{job}" and not keys[1].startswith("handed:")
+    assert keys[0] == f"handed:{task}" and not keys[1].startswith("handed:")
 
 
 def _audited(db: str) -> list[str]:
@@ -511,13 +519,13 @@ def test_a_note_after_the_end_adds_its_cost_and_nothing_else(handing) -> None:
     """Sent as the build's own word, read before the request ended: ``running`` over ``failed``."""
     broker, db, *_ = handing
     owed = _handed(broker, db)
-    job = _list(db, owed)
-    _record(broker, job, stage="running_1", cents=100)
+    task = _list(db, owed)
+    _record(broker, task, stage="running_1", cents=100)
     _over(db, owed)
     (was,) = _rows(db, "litigation_jobs")
     audited = _audited(db)
-    _record(broker, job, stage="built", cents=700, matters_total=9)
-    _record(broker, job, stage="built", cents=400)
+    _record(broker, task, stage="built", cents=700, matters_total=9)
+    _record(broker, task, stage="built", cents=400)
     assert _audited(db) == audited  # its state did not move
     (now,) = _rows(db, "litigation_jobs")
     assert now == {**was, "cents": 700, "updated_at": now["updated_at"]} and was["state"] == "failed"

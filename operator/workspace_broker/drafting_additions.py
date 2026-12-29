@@ -1,6 +1,6 @@
 """``drafting_job_add_to_request``: the broker's half of a requester adding to a
 drafting job that is still running (2026-11-05, A&P; the runner's half and the
-reasons for the split are in ``runners/jobs/jobs/request_additions.py``).
+reasons for the split are in ``runners/tasks/tasks/request_additions.py``).
 
 Everything the broker can check it checks here, before anything is written: the
 job, the sender against the job's requester, the email's thread against the
@@ -149,7 +149,7 @@ _FILED_SQL = (
 )
 
 
-def filed_job(db: DraftingLedger, row: dict[str, Any], thread: set[str], by: str = "") -> str:
+def filed_task(db: DraftingLedger, row: dict[str, Any], thread: set[str], by: str = "") -> str:
     """The id of a filed job (delivered, or failed: SMD's hand) of ``row``'s class
     on its matter whose request email is in ``thread``, asked for by ``by`` when
     given; "" when none."""
@@ -178,7 +178,7 @@ def _whose(
         return "other_thread"
     if not about:
         return "" if _bare(row["request_ref"]) in thread else "other_thread"
-    filed = filed_job(db, row, thread, by)
+    filed = filed_task(db, row, thread, by)
     if not filed:
         return "other_thread"
     # An email asking for NEW documents is a job of its own, never words for a
@@ -344,7 +344,7 @@ def add_to_request(
     change to that draft. Words whose thread also holds filed documents of the
     class are never kept waiting: the overlay submits them as their revision
     (``filed_in_thread``), and one email is never both."""
-    job_id = str(request.get("job_id") or "").strip()
+    task_id = str(request.get("job_id") or "").strip()
     ref = str(request.get("request_ref") or "").strip()
     by = str(request.get("requested_by") or "").strip().lower()
     words = str(request.get("words") or "").strip()
@@ -353,15 +353,15 @@ def add_to_request(
     def out(result: str, **extra: Any) -> dict[str, Any]:
         return {"ok": True, "result": result, **extra}
 
-    row = db.read(job_id) if job_id else None
+    row = db.read(task_id) if task_id else None
     if row is None:
         return out("no_such_job")
-    named = {"matter_number": row["matter_number"], "document_class": row["document_class"], "job_id": job_id}
+    named = {"matter_number": row["matter_number"], "document_class": row["document_class"], "job_id": task_id}
     about = request.get("about_filed") is True
     refused = _whose(db, row, ref, by, thread, about, words)
     if refused:
         return out(refused, **named)
-    if not about and not row.get("revise_of") and filed_job(db, row, thread):
+    if not about and not row.get("revise_of") and filed_task(db, row, thread):
         # The thread also holds filed documents of this class, and this draft
         # is not their revision: the overlay submits the email too, so the
         # filed ones are revised (or SMD's).
@@ -383,21 +383,21 @@ def add_to_request(
     if row["state"] not in IN_FLIGHT:
         return ended(row["state"])
     key, at = _key(ref), now()
-    marker = {"job_id": job_id, "key": key, "by": by, "at": at, "words": words}
-    answer = ask_runner(db.queue_dir, job_id, key, marker, wait) or {"result": "not_confirmed"}
+    marker = {"job_id": task_id, "key": key, "by": by, "at": at, "words": words}
+    answer = ask_runner(db.queue_dir, task_id, key, marker, wait) or {"result": "not_confirmed"}
     result = str(answer.get("result") or "not_confirmed")
     digest = str(answer.get("envelope_digest") or "")
     if result == "compose_started" and not about and drafting_new_ask.asks_new(words, [row]):
         result = "new_ask"
     named = {**named, **_by_kind(db, row, (ref, by, words), result, bool(named.get("filed_in_thread")), keep, owe_left)}
-    note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=None)
+    note_addition(db, task_id, key=key, digest=digest, at=at, by=by, words=None)
     audit(
         AUDIT_TYPE,
-        {"job_id": job_id, "result": result, "request_ref": ref, "envelope_digest": digest},
+        {"job_id": task_id, "result": result, "request_ref": ref, "envelope_digest": digest},
         row["matter_id"],
     )
     if result == "job_ended":
-        return ended((db.read(job_id) or {}).get("state"), repeat=bool(answer.get("repeat")))
+        return ended((db.read(task_id) or {}).get("state"), repeat=bool(answer.get("repeat")))
     return out(result, repeat=bool(answer.get("repeat")), **named)
 
 
@@ -428,7 +428,7 @@ __all__ = [
     "WAIT_SECONDS",
     "add_to_request",
     "carried_words",
-    "filed_job",
+    "filed_task",
     "keep_waiting",
     "with_carried_words",
 ]

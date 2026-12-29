@@ -16,7 +16,7 @@ from . import delivered_wording, handover, smd_owed
 
 def read(tasks: list[dict[str, Any]]) -> dict[str, Any]:
     """THE TASK WHOSE KIND AND MATTER THE AGENTS READ: the first with no accepted envelope (one the agents make), else
-    the first. A row keeps it ahead of the rest and is on its matter (``job_intake._add_task``)."""
+    the first. A row keeps it ahead of the rest and is on its matter (``task_intake._add_task``)."""
     return next((t for t in tasks if not t["envelope"]), tasks[0])
 
 

@@ -40,7 +40,7 @@ from test_reply_binding import (
     _ack_in_thread,
     _call,
     _job,
-    _litigation_job,
+    _litigation_task,
     _negotiation_notice,
     _note,
     _note_box,
@@ -314,7 +314,7 @@ def test_several_drafted_files_are_named_in_the_plural() -> None:
 
 def test_a_planned_set_says_who_it_covers_in_the_planners_words_and_nothing_else() -> None:
     """A planned discovery set's record carries the request planner's fixed lines (checked on the seat by
-    jobs/drafting/deliver_by_smd.py); the reply says them after the filed sets. A line that does not begin as
+    tasks/drafting/deliver_by_smd.py); the reply says them after the filed sets. A line that does not begin as
     one of them is never said."""
     covered = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
                "Not covered: BETA EXAMPLE LLC, because the court file shows a dismissal for them."]  # fmt: skip
@@ -333,7 +333,7 @@ def test_a_planned_set_says_who_it_covers_in_the_planners_words_and_nothing_else
     assert "Call us" not in text and text.index("Set 2 - GAMMA") < text.index("This covers")
 
 
-def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
+def test_a_response_task_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
     srog, rfp = "Responses to Special Interrogatories, Set One", "Responses to Requests for Production, Set One"
     delivery = {
         "files": [{"role": "draft", "name": "A.docx"}, {"role": "draft", "name": "B.docx"}],
@@ -444,7 +444,7 @@ def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None
 
 
 def test_a_failed_or_unfinished_row_renders_nothing() -> None:
-    for kind in fixed_wording.KIND_LANE:
+    for kind in fixed_wording.KIND_WORK_KIND:
         for state in ("failed", "running", "queued"):
             if kind not in ("note_job",):
                 assert fixed_wording.render(kind, {"state": state, "text": "x"}) == [], (kind, state)
@@ -456,25 +456,25 @@ def test_a_failed_or_unfinished_row_renders_nothing() -> None:
 def _deliver_demand(tmp_path: Path) -> str:
     from workspace_broker.demand_ledger import DemandLedger
 
-    job = _job(tmp_path, ["running"])
+    task = _job(tmp_path, ["running"])
     files = [
         {"role": "demand", "name": "Demand.Doe.docx", "size": 10},
         {"role": "gap_audit", "name": "Gap Audit.docx", "size": 10},
     ]
     DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q").record(
-        job, "delivered", {"folder_id": "f-1", "delivery": {"files": files, "coverage_report": False}}
+        task, "delivered", {"folder_id": "f-1", "delivery": {"files": files, "coverage_report": False}}
     )
-    return job
+    return task
 
 
 def test_a_delivered_demand_in_other_words_is_refused_and_the_exact_text_sends_once(tmp_path: Path) -> None:
     """FALSIFIER (the 126-139 shape): on the code before this the model's own
     words went out on a delivered job. Now they are refused with nothing spent
     and nothing sent, the refusal quotes the text, and that text sends once."""
-    job = _deliver_demand(tmp_path)
+    task = _deliver_demand(tmp_path)
     box = FakeMailbox()
     _ack_in_thread(box)
-    binding = {"kind": "demand_job", "job_id": job}
+    binding = {"kind": "demand_job", "job_id": task}
     bound = _call(_broker(tmp_path, box), "msgraph_reply_bind", binding)
     (text,) = bound["fixed_wording"]
     assert '"Demand.Doe.docx"' in text and "Gap Audit" in text
@@ -491,7 +491,7 @@ def test_a_delivered_demand_in_other_words_is_refused_and_the_exact_text_sends_o
 
 
 def test_a_notice_reworded_or_rounded_is_refused(tmp_path: Path) -> None:
-    _job_id, notice = _negotiation_notice(tmp_path)
+    _task_id, notice = _negotiation_notice(tmp_path)
     box = FakeMailbox()
     binding = {"kind": "negotiation_job", "job_id": notice}
     bound = _call(_broker(tmp_path, box, NEG_YAML), "msgraph_reply_bind", binding)
@@ -552,7 +552,7 @@ def test_the_chronology_reply_states_what_medchron_allowance_answers(tmp_path: P
     from workspace_broker.medchron_ledger import MedchronLedger
 
     ledger = MedchronLedger(str(tmp_path / "audit.db"), tmp_path / "mq")
-    job = ledger.submit(
+    task = ledger.submit(
         {
             "matter": {"id": MATTER, "number": "900201", "title": "Doe v. Roe"},
             "units": [{"client_name": "Jane Doe", "surname": "Doe", "dob": "01/01/1980"}],
@@ -562,14 +562,14 @@ def test_the_chronology_reply_states_what_medchron_allowance_answers(tmp_path: P
         },
         remaining=1000,
     )
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {"documents": 12, "pages": 300, "cents": 100, "folder_id": "f-1"})
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {"documents": 12, "pages": 300, "cents": 100, "folder_id": "f-1"})
     box = FakeMailbox()
     _ack_in_thread(box)
     broker = _medchron_broker(tmp_path, box)
     state = broker.medchron.allowance_state()
-    status = _call(broker, "medchron_job_status", {}, job_id=job)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "medchron_job", "job_id": job})
+    status = _call(broker, "medchron_job_status", {}, job_id=task)
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
     expected = f"This delivery used 300 pages; {state['remaining']} pages remain for {state['month']}."
     assert bound["fixed_wording"][0].endswith(expected) and state["remaining"] == 700
     assert status["job"]["reply_text"] == bound["fixed_wording"][0]
@@ -593,17 +593,17 @@ def _litigation_broker(tmp_path: Path):
 
 
 def test_the_litigation_status_read_carries_the_bind_text(tmp_path: Path) -> None:
-    job = _litigation_job(tmp_path, ["running", "delivered"])
+    task = _litigation_task(tmp_path, ["running", "delivered"])
     broker = _litigation_broker(tmp_path)
-    status = _call(broker, "litigation_job_status", {}, job_id=job)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": job})
+    status = _call(broker, "litigation_job_status", {}, job_id=task)
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
     assert status["job"]["reply_text"] == bound["fixed_wording"][0]
     assert 'folder "Litigation Status"' in status["job"]["reply_text"]
 
 
-def test_a_failed_job_status_carries_no_reply_text(tmp_path: Path) -> None:
-    job = _litigation_job(tmp_path, ["failed"])
-    status = _call(_litigation_broker(tmp_path), "litigation_job_status", {}, job_id=job)
+def test_a_failed_task_status_carries_no_reply_text(tmp_path: Path) -> None:
+    task = _litigation_task(tmp_path, ["failed"])
+    status = _call(_litigation_broker(tmp_path), "litigation_job_status", {}, job_id=task)
     assert "reply_text" not in status["job"] and "reply_texts" not in status["job"]
 
 
@@ -611,10 +611,10 @@ def test_a_failed_job_status_carries_no_reply_text(tmp_path: Path) -> None:
 
 
 def _samples() -> list[str]:
-    return [t for _lane, _key, t in fixed_wording.delivered_templates()]
+    return [t for _work_kind, _key, t in fixed_wording.delivered_templates()]
 
 
-def test_no_sentence_names_the_work_as_a_job_or_carries_a_dollar_figure() -> None:
+def test_no_sentence_names_the_work_as_a_task_or_carries_a_dollar_figure() -> None:
     for sentence in _samples():
         lowered = sentence.lower()
         assert " job" not in lowered and "pipeline" not in lowered and " model" not in lowered, sentence

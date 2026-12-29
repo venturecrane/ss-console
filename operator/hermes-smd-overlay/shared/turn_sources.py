@@ -26,33 +26,33 @@ import threading
 from collections import OrderedDict
 from typing import Any
 
-from shared import job_lanes
+from shared import work_kinds
 from shared.cron_attribution import parse_cron_session
 
 #: The sender id the gateway gives a ``/webhooks/handoff`` turn (the route, as
 #: ``webhook:agentmail`` is for mail): a job's completion wake.
 HANDOFF_SENDER = "webhook:handoff"
 #: The wake word -> the broker's job kind (ss-console reply_binding.KINDS, and
-#: the participant fence's job anchor kinds), from operator/contracts/job-lanes.yaml.
-JOB_KIND = dict(job_lanes.WAKE_WORD_JOB_KIND)
-WAKE_JOB = re.compile(rf"\b({'|'.join(JOB_KIND)}) job ([0-9A-HJKMNP-TV-Z]{{26}})\b")
-JOB_KINDS = frozenset(JOB_KIND.values())
+#: the participant fence's job anchor kinds), from operator/contracts/work-kinds.yaml.
+TASK_KIND = dict(work_kinds.WAKE_WORD_JOB_KIND)
+WAKE_TASK = re.compile(rf"\b({'|'.join(TASK_KIND)}) job ([0-9A-HJKMNP-TV-Z]{{26}})\b")
+TASK_KINDS = frozenset(TASK_KIND.values())
 #: The kinds whose wake may be a SCHEDULED run's (no request email): a
 #: litigation list the calendar ran, a negotiation notice, a NEW-MESSAGE
 #: SMD note (no colleague's email to answer; the broker binds it
 #: ``mode: new_message`` and sets its recipient and subject), and the Case
 #: File Manager's weekday re-check and monthly full read.
-SCHEDULED_KINDS = frozenset(job_lanes.SCHEDULED_JOB_KINDS)
+SCHEDULED_KINDS = frozenset(work_kinds.SCHEDULED_JOB_KINDS)
 #: A litigation, negotiation or note wake's trigger line (ss-console
-#: litigation_lane.py / negotiation_lane.py, code-authored; the note lane is removed):
+#: litigation_work_kind.py / negotiation_work_kind.py, code-authored; the note lane is removed):
 #: "Trigger: scheduled." Read only from a wake the gateway delivered on the
 #: handoff route, like the job id itself. A negotiation wake is always
 #: scheduled; a reply-mode note's wake carries no trigger line and so is not.
 WAKE_TRIGGER = re.compile(r"^Trigger: (request|scheduled)\.?\s*$", re.MULTILINE)
-#: A chronology wake's redo line (ss-console ``jobs/medchron/lane.py``
+#: A chronology wake's redo line (ss-console ``tasks/medchron/lane.py``
 #: ``_compose_wake``, code-authored): the job is SMD's redo of a delivered
 #: chronology, whose reply the seat sends in code (hermes-smd-reply
-#: ``job_reply.owed``, used when the broker's row cannot be read).
+#: ``task_reply.owed``, used when the broker's row cannot be read).
 WAKE_REDO = re.compile(r"^Redo: yes\.?\s*$", re.MULTILINE)
 
 
@@ -76,8 +76,8 @@ class TurnSources:
         if not session_id or sender_id != HANDOFF_SENDER:
             return
         text = user_message if isinstance(user_message, str) else ""
-        found = WAKE_JOB.search(text)
-        kind = JOB_KIND[found.group(1)] if found else ""
+        found = WAKE_TASK.search(text)
+        kind = TASK_KIND[found.group(1)] if found else ""
         trigger = WAKE_TRIGGER.search(text) if kind in SCHEDULED_KINDS else None
         scheduled = bool(trigger and trigger.group(1) == "scheduled")
         redo = kind == "medchron_job" and bool(WAKE_REDO.search(text))
@@ -114,7 +114,7 @@ class TurnSources:
             return ("cron", "")
         return None
 
-    def kind_of_job(self, job_id: str) -> str:
+    def kind_of_task(self, job_id: str) -> str:
         """The kind a noted wake gave ``job_id``, or ""."""
         with self._lock:
             for kind, jid in self._handoff.values():
@@ -145,11 +145,11 @@ TURN_SOURCES = TurnSources()
 
 __all__ = [
     "HANDOFF_SENDER",
-    "JOB_KIND",
-    "JOB_KINDS",
+    "TASK_KIND",
+    "TASK_KINDS",
     "SCHEDULED_KINDS",
     "TURN_SOURCES",
-    "WAKE_JOB",
+    "WAKE_TASK",
     "WAKE_REDO",
     "WAKE_TRIGGER",
     "TurnSources",
