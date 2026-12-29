@@ -7,7 +7,6 @@ request is staged, saved, read back and replied to. An email that comes after th
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import re
 import shutil
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from jobs.attorneys import roster
+from jobs.wording_rules_store import kind_named
 from records_contract import first_copy
 
 from eight import attach, reply, save, strip
@@ -31,6 +31,7 @@ NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"  # ba
 HELD = "finish_held_by_person"
 SAID, FOR_SMD = "saves/refused.txt", "saves/refused-for-smd.txt"  # why the last try saved nothing: the Worker's, SMD's
 FORMS = ("new_document", "revision", "answer")
+LOST = "preferences-dropped.json"
 
 
 def not_yet(code: str) -> bool:
@@ -151,9 +152,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
                 raise Stop("seat_error_matter_set_meanwhile")  # nothing is saved: the next try takes it as it is
             save.keep(home / save.PLAN, plan)
-        done = save.save_all(home, self.seat, plan)
-        return {**plan["accepted"], "owed_id": owed, "form": plan["form"], "files": done, "answer": [],
-                "message": plan["message"]}  # fmt: skip
+        return {**plan["accepted"], "owed_id": owed, "form": plan["form"], "files": save.save_all(home, self.seat, plan),
+                "answer": [], "message": plan["message"]}  # fmt: skip
 
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:
@@ -232,46 +232,46 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
-        task = attach.task_of(on, f, name, wrong)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
-        at |= {"task": task, "matter_id": on.get(task, "")}
+        at |= {"task": (task := attach.task_of(on, f, name, wrong)), "matter_id": on.get(task, "")}
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
 
     def _delivered(self) -> None:
         """Marked as delivered, for the daily sweep and the Coordinator; then what the client's emails taught us."""
-        home = self.rec.home
+        home, given = self.rec.home, self.rec.result().get("preferences") or []
         shutil.rmtree(home / "inputs", ignore_errors=True)
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
+        given = given if isinstance(given, list) else [given]
+        if said := [n for n, p in enumerate(given, 1) if isinstance(p, dict) and not kind_named(p.get("kind"))]:
+            thread.whole(home / LOST, json.dumps([{"answer": n, "code": "seat_unanswered"} for n in said]))
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
-        if given := self.rec.result().get("preferences"):
-            self._preferences(given if isinstance(given, list) else [given])
+        self.preferences(given)
 
-    def _preferences(self, given: list[Any]) -> None:
+    def preferences(self, given: list[Any] | None = None) -> None:
         """The signer's own lasting sentences, given to the seat, which checks that each is theirs: five at most, those
-        the last check named, none for one matter alone. What came of each is noted by a mark of it and its kind, beside
-        any before it, and one kept stays so; SMD's hourly list reads the rest (result_preferences.py)."""
+        the last check named. One not kept is left for SMD's hourly list (result_preferences.py ``listed``); one for no
+        kind of the store's is noted there before it is asked, and a start after the reply went (none ``given``) asks."""
+        said = [r["answer"] for r in thread.read_json(self.rec.home / LOST, []) if r["code"] == "seat_unanswered"]
+        if not (asks := given or (said and self.rec.result()["preferences"])):
+            return
         checks = [w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm"))]
         named = ending("".join(checks[-1:]), "PREFERENCES RIGHT:")
         right = named.replace(",", " ").split() if re.fullmatch(r"[\d, ]+", named) else []  # any other word: none
-        at, was, text, who = self.rec.home / "preferences-dropped.json", dict[str, Any](), None, None
-        with contextlib.suppress(Exception):  # none before, or not to be read
-            was = {str(r.get("quote", r)): r for r in json.loads(at.read_text(encoding="utf-8"))}
+        who, lost = None, list[dict[str, Any]]()
         with contextlib.suppress(Exception):
-            text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER] or ""
-            who = roster.parse(text).by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
-        for n, p in enumerate(given, 1):
-            words, said, code = str(p), dict[str, Any](), "not_kept"
+            text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
+            who = roster.parse(text or "").by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
+        for n, p in [(n, p) for n, p in enumerate(asks, 1) if given or n in said]:
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
-                pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
-                words, said = " ".join(pieces), {"kind": p["kind"], "about": p.get("about") or "wording"}
-                said |= {"owed_id": self.rec.row, "quote": pieces if len(pieces) > 1 else words}
-                if str(n) in right[:5] and 0 < len(words) <= 300 and not p.get("one_matter") and (who or text is None):
-                    code = "seat_unanswered"  # until it answers: it may have kept one it did not answer about
-                    if who and (got := ops.handover_prefer(self.seat, signer=who.name, **said))["ok"]:
-                        code = "kept" if got.get("accepted") else "not_kept"
-            key = hashlib.sha256(json.dumps([words, said.get("kind")]).encode()).hexdigest()
-            was |= {} if was.get(key, {}).get("code") == "kept" else {key: {"answer": n, "code": code, "quote": key}}
-            thread.whole(at, json.dumps([*was.values()]))
+                bits = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
+                ask: Any = dict(quote=bits if bits[1:] else bits[0], kind=p["kind"], about=p.get("about") or "wording")
+                here = n in said and p.get("one_matter")  # no rule for other matters
+                if who and str(n) in right[:5] and 0 < len(" ".join(bits)) <= 300 and not here:
+                    if ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **ask).get("accepted"):
+                        continue
+            lost.append({"answer": n, "code": "not_kept"})
+        if lost or said:
+            thread.whole(self.rec.home / LOST, json.dumps(lost))
 
 
 def _id(m: dict[str, Any]) -> str:

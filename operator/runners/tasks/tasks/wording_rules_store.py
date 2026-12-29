@@ -336,6 +336,13 @@ def kind_words(kind: str) -> tuple[str, str]:
     return plain, plain
 
 
+def kind_named(said: Any) -> str:
+    """The kind of :data:`KINDS` that ``said`` spells, whatever its case, spaces or hyphens; ``""`` for any other
+    words, a plural or a name with more after it included: those stay as they were said."""
+    name = "_".join(said.replace("-", " ").lower().split()) if isinstance(said, str) else ""
+    return name if name in KINDS else ""
+
+
 def scope_words(said: Any) -> str:
     """``said`` as a scope is kept: on one line, a name's underscores as spaces;
     ``""`` when it is no text, has no letter or digit, has a character that does not
@@ -388,6 +395,7 @@ __all__ = [
     "applicable",
     "block",
     "in_order",
+    "kind_named",
     "kind_words",
     "kinds_said",
     "name_key",

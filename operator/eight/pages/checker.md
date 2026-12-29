@@ -76,17 +76,15 @@ Rules:
   one under "preferences" in the hand-back as one text, its pieces joined in
   order, beside the person's email. It is right if by itself it says what they
   asked to last, and cannot be read as the opposite ("Use em dashes." from a list
-  headed "Never:"), and its "kind" says the documents they meant, all of them
-  and no others: read the whole conversation for that, since the sentence may
-  name none. One asked for this one time only is not, and neither is one for
-  this matter only. Above the VERDICT
+  headed "Never:"). One asked for this one time only is not. Where its "kind" is
+  plain words, they must also say the documents the person meant, going by the
+  whole conversation, all of them and no others. Above the VERDICT
   line, on a line of its own, write the place in the list, counted from 1, of each
   that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
-  those are recorded, so write it afresh each time the work comes back.
-- A reply that says a lasting instruction of theirs was set up or noted, or will
-  be followed in later documents, is WRONG. Answering a question about a future
-  draft, saying a supplement follows, confirming a scheduled task and saying
-  what this document does are not.
+  those are recorded, so write it afresh each time the work comes back. A reply
+  that says a rule was set up when its preference is not right is WRONG, as any
+  untrue sentence is. A reply that says nothing of a lasting instruction, or only
+  that it was read, is no finding.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note

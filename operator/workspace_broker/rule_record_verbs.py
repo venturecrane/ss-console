@@ -272,13 +272,11 @@ def _replaced_ids(p: dict[str, Any]) -> frozenset[str]:
     return frozenset(r["proposal_id"] for r in p["replacing"])
 
 
-def _existing(
-    broker: BrokerContext, p: dict[str, Any], *, settle: bool = True, stated: bool = False
-) -> dict[str, Any] | None:
+def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) -> dict[str, Any] | None:
     """The INSTALLED rule this would duplicate, or None. The same words
     committed under another subject, or committed and not installed, refuse.
-    A rule this record replaces is no duplicate (2026-12-02). ``stated``: a person said it themselves, so the same
-    words for other documents are a second rule of theirs (2026-12-29)."""
+    A rule this record replaces is no duplicate (2026-12-02), nor, for one kept as it was said (2026-12-29), the same
+    words for other documents."""
     pending = broker.establishment.pending if broker.establishment else None
     if pending is None:
         raise RecordRefused("this broker has no rule store configured; nothing was recorded")
@@ -287,7 +285,7 @@ def _existing(
         scope=SCOPE,
         text=p["text"],
         exclude=_replaced_ids(p),
-        subject=p["subject"] if stated else None,
+        subject=p["subject"] if p["subject"].get("scope") else None,
     )
     if done is None:
         return None
@@ -390,7 +388,7 @@ def _record(
         replacing = [r["proposal_id"] for r in _replacing(broker, p)]
         if replacing != [r["proposal_id"] for r in p["replacing"]]:
             raise RecordRefused("the rules this one replaces changed since the dry run; run the dry run again")
-        done = _existing(broker, p, stated=stated_in_revision)
+        done = _existing(broker, p)
         if done is not None:
             # Stated again in a later email: that email's own item closes too
             # (review 2026-12-02); the first email's closed when it installed.

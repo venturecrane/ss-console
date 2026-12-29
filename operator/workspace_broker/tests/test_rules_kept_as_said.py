@@ -57,9 +57,10 @@ class Workspace:
     def later(self, monkeypatch, *lines: str) -> str:
         """The request of a third email in the thread, after the first (``request``) and the one that took it back:
         each email is read by its own id."""
-        with sqlite3.connect(self.desk.db) as conn:  # the second email's own id: the fake mailbox holds one
-            conn.execute("UPDATE rule_said SET graph_id = 'G2' WHERE what = 'undone'")
-        conn.close()
+        if rule_said.undone(self.desk.db):  # the second email's own id: the fake mailbox holds one
+            with sqlite3.connect(self.desk.db) as conn:
+                conn.execute("UPDATE rule_said SET graph_id = 'G2' WHERE what = 'undone'")
+            conn.close()
         real, first = rule_record_verbs._evidence, "\n".join(self.first)
         bodies = {rb.GRAPH_ID: (rb.IMID, first), "G3": ("<CAthird@mail.firm.example>", "\n".join(lines))}
 
@@ -140,13 +141,14 @@ def test_a_layout_rule_for_other_documents_is_kept_and_code_lays_none_of_it(ws, 
     [
         ("Demand Letter", "demand_letter"),
         ("demand-letter", "demand_letter"),
-        ("demand_letter.pre_suit", "demand_letter"),
         ("Mediation  Brief", "mediation_brief"),
         ("demand letters", None),
         ("our demand letter", None),
         ("memo. Only the long ones", None),
         ("memo.long ones", None),
         (".memo", None),
+        ("letter.to the harbor master", None),
+        ("letter.x", None),
     ],
 )
 def test_a_kind_spelled_another_way_is_that_kind_and_any_other_words_stay_as_said(ws, said, kept) -> None:
@@ -167,7 +169,7 @@ def test_asked_twice_it_is_one_rule(ws) -> None:
 
 
 @pytest.mark.parametrize("installed", [True, False])
-@pytest.mark.parametrize("kind", ["every pleading", "memo", "demand_letter"])
+@pytest.mark.parametrize("kind", ["every pleading", "letter.x"])
 def test_a_sentence_already_kept_is_not_said_to_be_kept_for_other_documents(ws, installed: bool, kind: str) -> None:
     """One sentence of one email is one rule. FALSIFIER: it answered "kept", nothing changed, and nobody heard."""
     owed = ws.request(VENUE)
@@ -180,7 +182,7 @@ def test_a_sentence_already_kept_is_not_said_to_be_kept_for_other_documents(ws, 
     assert ws.rules() == [(["as_said"], WHERE)]
 
 
-@pytest.mark.parametrize(("kind", "kept"), [("memo", True), ("letter", True), ("demand_letter", False), (WHERE, False)])
+@pytest.mark.parametrize(("kind", "kept"), [("memo", True), ("letter", True), (WHERE, False)])
 def test_the_operators_own_rule_for_the_sentence_answers_for_the_documents_it_covers(ws, kind: str, kept: bool) -> None:
     owed = ws.request(VENUE)
     theirs = ws.desk.state(VENUE, "memo", "letter")["proposal_id"]
@@ -193,7 +195,7 @@ def test_the_operators_own_rule_for_the_sentence_answers_for_the_documents_it_co
 TEN, OTHERS = "memo", "every pleading"
 
 
-@pytest.mark.parametrize(("first", "second"), [(TEN, TEN), (WHERE, WHERE), (TEN, "demand_letter"), (WHERE, OTHERS)])
+@pytest.mark.parametrize(("first", "second"), [(WHERE, WHERE), (TEN, WHERE), (WHERE, OTHERS)])
 def test_words_taken_back_and_stated_again_in_a_later_email_are_kept(ws, monkeypatch, first, second) -> None:
     """FALSIFIER: every email of theirs in the thread was looked at, so "please bring that back" was refused."""
     old = ws.keep(ws.request(VENUE), VENUE, first)["proposal_id"]
@@ -203,7 +205,7 @@ def test_words_taken_back_and_stated_again_in_a_later_email_are_kept(ws, monkeyp
     got = ws.keep(owed, VENUE, second)
     assert got["accepted"] is True and got["proposal_id"] != old, got
     ws.desk.install()
-    assert ws.rules() == [(["as_said"], second) if second in (WHERE, OTHERS) else ([second], None)]
+    assert ws.rules() == [(["as_said"], second)]
     assert ws.keep(owed, VENUE, second)["proposal_id"] == got["proposal_id"], "asked again: the same one"
 
 
@@ -220,7 +222,7 @@ def test_the_words_are_kept_for_what_they_were_said_for_when_only_the_documents_
     assert list(ws.desk.store()) == [kept]
 
 
-@pytest.mark.parametrize(("first", "second"), [(TEN, "demand_letter"), (WHERE, OTHERS), (TEN, WHERE)])
+@pytest.mark.parametrize(("first", "second"), [(WHERE, OTHERS), (TEN, WHERE)])
 def test_the_same_words_in_a_later_email_for_other_documents_are_a_second_rule(ws, monkeypatch, first, second) -> None:
     """FALSIFIER: the recorder kept one person's words once, whatever the documents, and refused the second."""
     kept = ws.keep(ws.request(VENUE), VENUE, first)["proposal_id"]
@@ -232,8 +234,7 @@ def test_the_same_words_in_a_later_email_for_other_documents_are_a_second_rule(w
     assert len(ws.desk.store()) == 2
 
 
-@pytest.mark.parametrize("kind", [TEN, WHERE])
-def test_words_said_again_while_their_rule_is_being_removed_are_not_called_kept(ws, monkeypatch, kind) -> None:
+def test_words_said_again_while_their_rule_is_being_removed_are_not_called_kept(ws, monkeypatch, kind=WHERE) -> None:
     """FALSIFIER: "already recorded" was answered for the rule on its way out."""
     old = ws.keep(ws.request(VENUE), VENUE, kind)["proposal_id"]
     ws.desk.install()
@@ -243,7 +244,7 @@ def test_words_said_again_while_their_rule_is_being_removed_are_not_called_kept(
     assert ws.keep(owed, VENUE, kind)["accepted"] is False
 
 
-@pytest.mark.parametrize("kind", [WHERE, "every pleading", "memo"])
+@pytest.mark.parametrize("kind", [WHERE, "every pleading"])
 def test_an_email_handled_late_does_not_bring_back_what_was_taken_back_since(ws, kind: str) -> None:
     owed = ws.request(VENUE)
     kept = ws.keep(owed, VENUE, WHERE)["proposal_id"]
@@ -257,6 +258,85 @@ def test_an_email_handled_late_does_not_bring_back_what_was_taken_back_since(ws,
     assert got["accepted"] is False and "took these words back" in got["reason"], got
     ws.desk.install()
     assert ws.desk.store() == {}
+
+
+LONG = "Number every page, and put the vessel's name on each of them."
+SHORT = "Number every page"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "both"),
+    [
+        (SHORT, LONG, True),
+        (LONG, SHORT, False),
+        (["Number every page,", "on each of them."], LONG, True),
+        ([VENUE, SHORT], [VENUE, LONG], True),
+    ],
+)
+def test_a_rule_that_says_more_than_the_one_kept_is_kept_too(ws, first, second, both: bool) -> None:
+    """FALSIFIER: "Number every page" was kept, and the whole sentence was then answered "kept" and never stored."""
+    owed = ws.request(VENUE, LONG)
+    one, two = ws.keep(owed, first, WHERE), ws.keep(owed, second, WHERE)
+    assert one["accepted"] is True and two["accepted"] is True, (one, two)
+    assert (one["proposal_id"] != two["proposal_id"], not two.get("already_recorded")) == (both, both)
+    ws.desk.install()
+    assert len(ws.desk.store()) == 1 + both
+
+
+def test_the_operators_own_shorter_rule_does_not_swallow_the_longer(ws) -> None:
+    owed = ws.request(LONG)
+    ws.desk.state(SHORT, "memo")
+    ws.desk.install()
+    got = ws.keep(owed, LONG, WHERE)
+    assert got["accepted"] is True and not got.get("already_recorded"), got
+
+
+@pytest.mark.parametrize(("first", "second"), [("wording", "layout"), ("layout", "wording")])
+@pytest.mark.parametrize("installed", [True, False])
+@pytest.mark.parametrize("narrower", [False, True])
+def test_wording_and_layout_in_one_sentence_are_two_rules(ws, first, second, installed, narrower) -> None:
+    """FALSIFIER: the second was answered "kept" for the first, and never stored."""
+    says = "Open with the short answer and keep it double spaced."
+    owed = ws.request(says)
+    one = ws.keep(owed, says, WHERE, about=first)
+    if installed:
+        ws.desk.install()
+    quote = "keep it double spaced." if narrower else says
+    two = ws.keep(owed, quote, WHERE, about=second)
+    assert two["accepted"] is True and not two.get("already_recorded"), two
+    ws.desk.install()
+    assert len(ws.desk.store()) == 2 and one["proposal_id"] != two["proposal_id"]
+    assert ws.keep(owed, quote, WHERE, about=second)["proposal_id"] == two["proposal_id"], "asked again: the same one"
+
+
+@pytest.mark.parametrize("days", [1, 8, 400])
+@pytest.mark.parametrize("quote", [VENUE, "plead venue before the parties."])
+@pytest.mark.parametrize("kind", [WHERE, "every pleading"])
+def test_a_rule_taken_back_never_returns_from_the_email_it_was_in(ws, days: int, quote: str, kind: str) -> None:
+    """FALSIFIER: what was taken back was read from a list that forgets after 7 days, and the rule came back."""
+    owed = ws.request(VENUE)
+    kept = ws.keep(owed, VENUE, WHERE)["proposal_id"]
+    ws.desk.install()
+    ws.take_back(kept)
+    ws.desk.email(ATTORNEY, "Hi,", VENUE, "Thanks")
+    with sqlite3.connect(ws.desk.db) as conn:
+        conn.execute("UPDATE rule_said SET at = at - ?", (days * 86400,))
+    conn.close()
+    got = ws.keep(owed, quote, kind)
+    assert (got["accepted"], got["technical"]) == (False, False) and "took these words back" in got["reason"], got
+    ws.desk.install()
+    assert ws.desk.store() == {}
+
+
+def test_a_rule_smd_removed_is_not_one_they_took_back(ws) -> None:
+    owed = ws.request(VENUE)
+    old = ws.keep(owed, VENUE, WHERE)["proposal_id"]
+    ws.desk.install()
+    smd._root(ws.desk.broker, action="preference_purge", attorney=NAME, kind="as_said", confirm=True)
+    ws.desk.install()
+    assert ws.desk.store() == {}
+    got = ws.keep(owed, VENUE, WHERE)
+    assert got["accepted"] is True and got["proposal_id"] != old, got
 
 
 def test_two_rules_in_the_same_words_are_told_apart_by_the_documents_said() -> None:

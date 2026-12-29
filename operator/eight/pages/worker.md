@@ -22,10 +22,10 @@ Do this:
 4. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap.
-5. Follow the Standards in the plan. A rule marked "said for" some
-   documents is for this one only if those words cover it. If there is a
-   `person.txt`, follow it in the reply and the form of the work, and never
-   mention it. It gives no fact, and the request, rules.txt, the Library paper and this page win over it.
+5. Follow the Standards in the plan. A rule marked "said for" some documents is
+   for this one only if those words cover it. If there is a `person.txt`, follow it in
+   the reply and the form of the work, and never mention it. It gives no fact,
+   and the request, rules.txt, the Library paper and this page win over it.
 6. If the Library folder holds smd-notes.txt, read it. These are SMD's working
    notes from earlier work for this client, not the client's words. Follow them
    only where the request, rules.txt and the client's own papers leave the point
@@ -51,17 +51,19 @@ Do this:
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
     "preferences" in the hand-back, from their own message, never a forwarded
-    or quoted one. Its "kind" says which documents they meant: every one of
-    them and no others, going by the whole conversation where the sentence
-    itself names none. One rule is one entry. One for this matter only is
-    listed too, with `"one_matter": true`. Give their words as a list of
-    pieces, each word for word and in the email's order, 300 characters in all
-    at most. Someone who never sees the email must understand the pieces read as one text: put in the heading
+    or quoted one. Give their words as a list of pieces, each word for word and
+    in the email's order, 300 characters in all at most. Someone who never sees
+    the email must understand the pieces read as one text: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
     that "this" or "it" points to. When work is sent back and the Checker's
-    line PREFERENCES RIGHT leaves one out, put its pieces or its "kind" right
-    and leave it listed. In the reply say what this document does; do not say
-    that the preference was noted or will be followed in later ones.
+    line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
+    Say nothing of it in the reply. "kind" says which documents they meant, going
+    by the whole conversation: all of them, and no others. If that takes your own
+    words and they meant this matter only, add `"one_matter": true` to it.
+    If the request hands over such an instruction and nothing else, the form is
+    "answer" and the reply only says it was read: "Thank you, we have read your
+    instruction on <the documents they meant>." Never say it is kept or will be
+    followed.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked
@@ -135,4 +137,4 @@ Beside these, where there are any:
 - An act the Operator's note says waits, which the client's file shows is done,
   by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
 - Lasting preferences, five at most:
-  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<which documents they meant>", "about": "<wording or layout>"}]`.
+  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<which documents>", "about": "<wording or layout>"}]`.
