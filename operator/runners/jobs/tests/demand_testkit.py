@@ -187,7 +187,7 @@ def task_doc(
     }
 
 
-def make_task(job_dir: Path, **kw: Any) -> Path:
+def make_job(job_dir: Path, **kw: Any) -> Path:
     job_dir.mkdir(parents=True, exist_ok=True)
     (job_dir / "job.json").write_text(json.dumps(task_doc(**kw)), encoding="utf-8")
     return job_dir

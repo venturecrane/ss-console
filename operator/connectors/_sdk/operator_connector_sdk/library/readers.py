@@ -79,8 +79,8 @@ VARIANT_READERS: dict[str, dict[str, str]] = {
     "demand_letter": {"litigation": "opposing_counsel"},
 }
 
-DEMAND_JOB = "demand_job"
-DRAFTING_JOB = "drafting_job"
+DEMAND_TASK = "demand_job"
+DRAFTING_TASK = "drafting_job"
 CHAT_TOOL = "chat_tool"
 
 #: The profile names a record may carry.
@@ -96,17 +96,17 @@ _INSTALLED = "the installed work_product voice spec (specs/classes/work_product)
 
 #: (path, kind, reader) -> (profile, where it lives). Only the profiles that exist.
 _HAS: dict[tuple[str, str, str], tuple[str, str]] = {
-    (DEMAND_JOB, "demand_letter", "adjuster"): (ADJUSTER, _DEMAND_VOICE),
-    (DRAFTING_JOB, "mediation_brief", "mediator"): (COURT, _CLASS_PROMPT),
-    (DRAFTING_JOB, "discovery_set", "opposing_counsel"): (COURT, _CLASS_PROMPT),
-    (DRAFTING_JOB, "discovery_response", "opposing_counsel"): (COURT, _CLASS_PROMPT),
-    (DRAFTING_JOB, "memo", "internal"): (INTERNAL, _CLASS_PROMPT),
-    (DRAFTING_JOB, "depo_outline", "internal"): (INTERNAL, _CLASS_PROMPT),
+    (DEMAND_TASK, "demand_letter", "adjuster"): (ADJUSTER, _DEMAND_VOICE),
+    (DRAFTING_TASK, "mediation_brief", "mediator"): (COURT, _CLASS_PROMPT),
+    (DRAFTING_TASK, "discovery_set", "opposing_counsel"): (COURT, _CLASS_PROMPT),
+    (DRAFTING_TASK, "discovery_response", "opposing_counsel"): (COURT, _CLASS_PROMPT),
+    (DRAFTING_TASK, "memo", "internal"): (INTERNAL, _CLASS_PROMPT),
+    (DRAFTING_TASK, "depo_outline", "internal"): (INTERNAL, _CLASS_PROMPT),
 }
 #: Each path's base: what carries a reader with no profile of its own.
 _BASE: dict[str, str] = {
-    DEMAND_JOB: _DEMAND_VOICE + ", the demand lane's only voice",
-    DRAFTING_JOB: "the drafting inputs' style file",
+    DEMAND_TASK: _DEMAND_VOICE + ", the demand lane's only voice",
+    DRAFTING_TASK: "the drafting inputs' style file",
     CHAT_TOOL: _INSTALLED,
 }
 
@@ -168,8 +168,8 @@ __all__ = [
     "ADJUSTER",
     "CHAT_TOOL",
     "COURT",
-    "DEMAND_JOB",
-    "DRAFTING_JOB",
+    "DEMAND_TASK",
+    "DRAFTING_TASK",
     "FIRM_BASE",
     "INTERNAL",
     "KIND_READERS",

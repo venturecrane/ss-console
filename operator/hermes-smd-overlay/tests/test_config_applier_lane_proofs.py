@@ -77,7 +77,7 @@ def seat(tmp_path: Path):
     (jobs / "lane-proofs.yaml").write_bytes(OLD)
     (jobs / "lane-proofs.runtime.json").write_text(json.dumps(RUNTIME))
     vault = FakeVault()
-    adopter = lp.LaneProofsAdopter(
+    adopter = lp.WorkKindProofsAdopter(
         s3_client=vault,
         bucket="smd-customer-config",
         slug=SLUG,
@@ -137,7 +137,7 @@ def test_the_loop_the_entrypoint_launches_carries_the_adopter(monkeypatch, tmp_p
 
     loop = applier_main.build_loop()
 
-    assert isinstance(loop.lane_proofs, lp.LaneProofsAdopter)
+    assert isinstance(loop.lane_proofs, lp.WorkKindProofsAdopter)
     assert loop.lane_proofs.target == tmp_path / "lane-proofs.yaml"
     assert loop.lane_proofs.slug == SLUG
 

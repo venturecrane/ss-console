@@ -32,7 +32,7 @@ WORKRUNNER_EVENT = "workrunner_delivery"
 
 def recordable_row(d: Any, job_id: str, *, same: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """The row of the workspace's own take, every check passed. Raises Refused."""
-    row, _st, _env = hand_delivery.check_job(
+    row, _st, _env = hand_delivery.check_task(
         d,
         job_id,
         noun="demand",

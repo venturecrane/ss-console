@@ -349,7 +349,7 @@ def test_a_later_stop_of_an_email_the_seat_answered_is_handed_over(ledger, switc
     else:
         code = sorted(stop_owners.WORKSPACE_STOPS)[0]
         job = {"id": "job-inv-1", "request_ref": REQUEST, "reason": code, "document_class": "invented"}
-        assert handover.on_job_ended(db, job) is True
+        assert handover.on_task_ended(db, job) is True
     closed, opened = _rows(db)
     assert closed["closed_why"] == seat_note.ANSWERED_WHY
     assert not opened["closed_at"] and opened["reason"] and opened["taker"] == handover.TAKER_WORKSPACE

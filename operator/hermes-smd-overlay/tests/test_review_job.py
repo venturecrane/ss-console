@@ -97,10 +97,10 @@ def test_a_task_in_the_thread_is_found_through_the_request_index(tmp_path) -> No
     _job(tmp_path, ref=RFC)
     later = "AAMkLATEREMAIL0002="
     _index(tmp_path, [(GRAPH, RFC, "CONV-1"), (later, "<later@firm.example>", "CONV-1")])
-    assert review_job.unreplied_jobs(later) == [
+    assert review_job.unreplied_tasks(later) == [
         {"kind": "drafting_job", "job_id": JOB, "state": "delivered"}
     ]
-    assert review_job.unreplied_jobs("AAMkELSEWHERE0003=") == []
+    assert review_job.unreplied_tasks("AAMkELSEWHERE0003=") == []
 
 
 def _index(tmp_path, rows) -> None:
@@ -130,15 +130,15 @@ def test_a_task_bound_to_the_email_is_found_through_its_binding_row(tmp_path) ->
     )
     conn.commit()
     conn.close()
-    assert [j["job_id"] for j in review_job.unreplied_jobs(GRAPH)] == [JOB]
+    assert [j["job_id"] for j in review_job.unreplied_tasks(GRAPH)] == [JOB]
 
 
 def test_a_task_whose_reply_is_recorded_owes_nothing(tmp_path) -> None:
     _job(tmp_path, reply_key="1:delivered")
-    assert review_job.unreplied_jobs(GRAPH) == []
+    assert review_job.unreplied_tasks(GRAPH) == []
     # A resumed job's older held reply does not answer its new ending.
     _job(tmp_path, job_id=OTHER, reply_key="0:held")
-    assert [j["job_id"] for j in review_job.unreplied_jobs(GRAPH)] == [OTHER]
+    assert [j["job_id"] for j in review_job.unreplied_tasks(GRAPH)] == [OTHER]
 
 
 def test_an_unreadable_ledger_is_never_no_task(tmp_path, monkeypatch) -> None:
@@ -151,7 +151,7 @@ def test_an_unreadable_ledger_is_never_no_task(tmp_path, monkeypatch) -> None:
 def test_approve_with_task_records_it_on_the_row_and_its_digest(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
-    job = review_job.resolve_job(JOB)
+    job = review_job.resolve_task(JOB)
     assert job == {"kind": "drafting_job", "job_id": JOB}
     path = rev.decide(row["id"], "approve", row["digest"], job=job)
     (held,) = rev.rows()
@@ -166,8 +166,8 @@ def test_approve_with_no_task_is_the_explicit_answer(tmp_path) -> None:
     row = _row(author=rev.AUTHOR_SMD)
     rev.decide(row["id"], "approve", row["digest"], no_job=True)
     (held,) = rev.rows()
-    assert held["job"] == rev.JOB_NONE and held["digest"] == row["digest"]
-    assert rev.row_job(held) is None
+    assert held["job"] == rev.TASK_NONE and held["digest"] == row["digest"]
+    assert rev.row_task(held) is None
 
 
 def test_task_and_no_task_together_and_a_split_reply_are_refused(tmp_path) -> None:
@@ -196,11 +196,11 @@ def test_a_row_held_with_its_task_needs_no_flag(tmp_path) -> None:
 
 def test_resolve_task_refuses_an_unknown_or_malformed_id(tmp_path) -> None:
     with pytest.raises(rev.ReviewError, match="no ledger"):
-        review_job.resolve_job(OTHER)
+        review_job.resolve_task(OTHER)
     with pytest.raises(rev.ReviewError, match="job id"):
-        review_job.resolve_job("drafting_job:nope")
+        review_job.resolve_task("drafting_job:nope")
     _job(tmp_path)
-    assert review_job.resolve_job(f"drafting_job:{JOB}")["job_id"] == JOB
+    assert review_job.resolve_task(f"drafting_job:{JOB}")["job_id"] == JOB
 
 
 def test_the_cli_approve_takes_task_and_no_task(tmp_path, monkeypatch, capsys) -> None:

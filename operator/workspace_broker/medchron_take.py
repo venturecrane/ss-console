@@ -48,7 +48,7 @@ PROGRESS_AUDIT_TYPE = "MEDCHRON_TASK_PROGRESS"
 #: in the same ``submitted`` state (``jobs/lane_proof.py``). Under MEDCHRON_TASK_SUBMITTED it showed the
 #: firm a second "Started a medical chronology package"; this row is kept off its feed. The drafting
 #: lane's twin is ``drafting_lane_held.LANE_HELD_AUDIT_TYPE``.
-LANE_HELD_AUDIT_TYPE = "MEDCHRON_TASK_KIND_HELD"
+WORK_KIND_HELD_AUDIT_TYPE = "MEDCHRON_TASK_KIND_HELD"
 
 
 def released(prev: str | None, state: str) -> bool:
@@ -65,7 +65,7 @@ def record_audit_type(before: dict[str, Any] | None, state: str, was_released: C
     (``was_released``, read only then): the firm already read that it is being built."""
     prev = (before or {}).get("state")
     if prev == state == "submitted":
-        return LANE_HELD_AUDIT_TYPE
+        return WORK_KIND_HELD_AUDIT_TYPE
     if released(prev, state):
         return RELEASED_AUDIT_TYPE
     ours = str((before or {}).get("reason") or "").startswith(WORKRUNNER_PREFIX)
@@ -120,7 +120,7 @@ _RELEASED_SQL = "SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND json_ex
 
 __all__ = [
     "DEBIT_NOW",
-    "LANE_HELD_AUDIT_TYPE",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",
     "RELEASE_EDGE",

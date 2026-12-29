@@ -207,7 +207,7 @@ def watch_release(lane: Any, job_id: str, cwd: Path, asked: bool, *, machine: bo
     return False
 
 
-def join_lanes(threads: list[threading.Thread], *, since: float | None, budget: float) -> list[str]:
+def join_work_kinds(threads: list[threading.Thread], *, since: float | None, budget: float) -> list[str]:
     """Wait for every lane thread to wind down, measured from the stop itself
     (``since``, a monotonic stamp), so the whole Machine stop fits the
     supervisor's window however long the chronology's own drain took. Returns
@@ -227,7 +227,7 @@ __all__ = [
     "DRAIN_ENV",
     "TERM_GRACE_SECONDS",
     "drain_seconds",
-    "join_lanes",
+    "join_work_kinds",
     "request_stop",
     "run_child",
     "watch_release",

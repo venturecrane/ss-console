@@ -424,7 +424,7 @@ def test_a_row_another_call_opened_meanwhile_leaves_the_list_to_smd(handing, mon
     real = smd_owed.record
 
     def beaten(path, append, kind, ref, *a, **k):
-        if kind == handover.KIND_JOB_REQUEST:
+        if kind == handover.KIND_TASK_REQUEST:
             real(path, None, smd_owed.KIND_NO_REPLY, ref, "nothing answered", page=False)
         return real(path, append, kind, ref, *a, **k)
 

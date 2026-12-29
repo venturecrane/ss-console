@@ -149,16 +149,16 @@ _WORK_KIND = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
-    **dict.fromkeys((handover.KIND_JOB_REQUEST, KIND_OPS, KIND_RECORDS), "operator"),
+    **dict.fromkeys((handover.KIND_TASK_REQUEST, KIND_OPS, KIND_RECORDS), "operator"),
     KIND_NEGOTIATION: "negotiation",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
-    **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
+    **{kind: lane for lane, kind in handover.TASK_KINDS.items()},
     # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).
     handover.KIND_WORKSPACE_STOPPED: "drafting",
 }
 #: A drafting job that ended held or failed on a stop the hand-over admits (``handover.on_job_ended``):
 #: written only as a hand-over row, naming the job as ``{"job_id": ...}``; delivering the job answers it.
-KIND_JOB_STOPPED = handover.KIND_JOB_STOPPED
+KIND_TASK_STOPPED = handover.KIND_TASK_STOPPED
 #: A could-not code as the reply plugin stamps it (``shared/reply_could_not.CODES``).
 _CODE = re.compile(r"^[a-z_]{1,40}$")
 DETAIL_MAX = 300
@@ -515,7 +515,7 @@ def open_items(db_path: str) -> dict[str, Any]:
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:
     """An addition item, or a stopped job's hand-over row (any lane), whose job has since been
     delivered (by hand, ``deliver_by_smd``, or resumed) is answered: dropped from the open read."""
-    tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_JOB_STOPPED], **handover.DELIVERED_SQL}
+    tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_TASK_STOPPED], **handover.DELIVERED_SQL}
     ended = {
         r[0]: (r[1], _ended_task(r[2]))
         for r in conn.execute("SELECT id, kind, envelope_json FROM smd_owed WHERE closed_at IS NULL")

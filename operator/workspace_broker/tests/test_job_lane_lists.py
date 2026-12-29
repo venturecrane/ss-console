@@ -25,9 +25,11 @@ def test_every_work_kind_writes_a_delivery_proof_row() -> None:
 
 
 def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> None:
-    woken = {kind: lane for kind, lane in fixed_wording.KIND_LANE.items() if kind not in reply_binding.CODE_ONLY_KINDS}
+    woken = {
+        kind: lane for kind, lane in fixed_wording.KIND_WORK_KIND.items() if kind not in reply_binding.CODE_ONLY_KINDS
+    }
     assert woken == {jl.LANE_JOB_KIND[lane]: lane for lane in _WAKE_WORK_KINDS}
-    assert fixed_wording.KIND_LANE["handover_job"] == "handover"
+    assert fixed_wording.KIND_WORK_KIND["handover_job"] == "handover"
 
 
 def test_reply_binding_names_every_waking_kind() -> None:

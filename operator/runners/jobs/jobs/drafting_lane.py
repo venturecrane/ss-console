@@ -412,7 +412,9 @@ class DraftingLane(Daemon):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.
             fields["delivery"] = {"uploads_started": True}
-        fields.update(page_store_mod.job_fields(self.job_dir(job_id)))  # the job's page-store counts, for its audit row
+        fields.update(
+            page_store_mod.task_fields(self.job_dir(job_id))
+        )  # the job's page-store counts, for its audit row
         if self.DRAFTING_STEPS:
             # Its stage timings and expected finish outlive the run dir (``drafting/progress.py``).
             fields.update(progress_mod.final_fields(self.job_dir(job_id)))
@@ -500,7 +502,7 @@ def build_lane(d: Daemon) -> DraftingLane | None:
     )
 
 
-def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
+def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
     lane = build_lane(d)
     if lane is None:
         return None
@@ -510,4 +512,4 @@ def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> t
     return t
 
 
-__all__ = ["DraftingBroker", "DraftingLane", "TERMINAL", "build_lane", "start_lane"]
+__all__ = ["DraftingBroker", "DraftingLane", "TERMINAL", "build_lane", "start_work_kind"]

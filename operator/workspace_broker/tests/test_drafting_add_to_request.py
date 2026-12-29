@@ -269,7 +269,7 @@ def test_an_email_also_submitted_for_its_filed_documents_is_never_also_queued(se
     overlay submits this email as their revision. FALSIFIER: queue it too and one
     email is made twice."""
     broker, _db, queue = seat
-    monkeypatch.setattr(drafting_additions, "filed_job", lambda *_a, **_k: "01JFILED")
+    monkeypatch.setattr(drafting_additions, "filed_task", lambda *_a, **_k: "01JFILED")
     job_id = _job(broker)
     _past_compose(broker, daemon, queue, job_id)
     answer = _add(broker, job_id)
@@ -356,7 +356,7 @@ def test_in_a_thread_with_filed_documents_only_a_named_response_is_left_to_the_o
     revision; an OTHER is SMD's, quietly. FALSIFIER: owe nothing for "Please make
     it less formal" and, with the overlay no longer submitting it, it vanishes."""
     broker, db, queue = seat
-    monkeypatch.setattr(drafting_additions, "filed_job", lambda *_a, **_k: "01JFILED")
+    monkeypatch.setattr(drafting_additions, "filed_task", lambda *_a, **_k: "01JFILED")
     job_id = _job(broker)
     _past_compose(broker, daemon, queue, job_id)
     answer = _add(broker, job_id, words=words)

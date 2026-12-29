@@ -174,12 +174,12 @@ def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_an
     def boom(*_a, **_k):
         raise RuntimeError("drafting lane cannot start")
 
-    monkeypatch.setattr(demand_lane, "start_lane", lambda *_a, **_k: started.append("demand"))
-    monkeypatch.setattr(drafting_lane, "start_lane", boom)
-    monkeypatch.setattr(litigation_lane, "start_lane", lambda *_a, **_k: started.append("litigation"))
-    monkeypatch.setattr(negotiation_lane, "start_lane", lambda *_a, **_k: started.append("negotiation"))
-    monkeypatch.setattr(medchron_lane, "start_lane", lambda *_a, **_k: started.append("medchron"))
-    lanes.start_lanes(object(), stop=lambda: True, poll_seconds=1.0)
+    monkeypatch.setattr(demand_lane, "start_work_kind", lambda *_a, **_k: started.append("demand"))
+    monkeypatch.setattr(drafting_lane, "start_work_kind", boom)
+    monkeypatch.setattr(litigation_lane, "start_work_kind", lambda *_a, **_k: started.append("litigation"))
+    monkeypatch.setattr(negotiation_lane, "start_work_kind", lambda *_a, **_k: started.append("negotiation"))
+    monkeypatch.setattr(medchron_lane, "start_work_kind", lambda *_a, **_k: started.append("medchron"))
+    lanes.start_work_kinds(object(), stop=lambda: True, poll_seconds=1.0)
     # one lane failing to start stops none of the others
     assert started == ["demand", "litigation", "negotiation", "medchron"]
 

@@ -706,7 +706,7 @@ class MedchronVerbs:
             meta["prev_state"] = before["state"]
         self._audit(action, run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
         if state in ("held", "failed"):
-            handover.on_job_ended(self._db._db_path, row, "medchron")  # an admitted stop, its reason on
+            handover.on_task_ended(self._db._db_path, row, "medchron")  # an admitted stop, its reason on
         return {"ok": True, "job": self._db.project(row)}
 
     def _backfill(self, request: dict[str, Any]) -> dict[str, Any]:

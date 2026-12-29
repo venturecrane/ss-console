@@ -61,8 +61,6 @@ from records_contract.review_row import (
     DIGEST_RE,
     HOLD_REASON,
     ID_RE,
-    JOB_ID_RE,
-    JOB_NONE,
     REJECT_REASONS,
     REVIEW_DIR_ENV,
     STATUS_EXPIRED,
@@ -70,6 +68,8 @@ from records_contract.review_row import (
     STATUS_REJECTED,
     STATUS_REVIEW,
     STATUS_SENT,
+    TASK_ID_RE,
+    TASK_NONE,
     TTL_SECONDS,
     ReviewError,
     decision_file,
@@ -82,7 +82,7 @@ from records_contract.review_row import (
     reject_reason,
     released_count,
     review_dir,
-    row_job,
+    row_task,
     smd_authored,
     write_row,
 )
@@ -95,8 +95,8 @@ __all__ = [
     "DEFAULT_DECISIONS_DIR",
     "DEFAULT_REVIEW_DIR",
     "HOLD_REASON",
-    "JOB_ID_RE",
-    "JOB_NONE",
+    "TASK_ID_RE",
+    "TASK_NONE",
     "REJECT_REASONS",
     "REVIEW_DIR_ENV",
     "STATUS_EXPIRED",
@@ -124,7 +124,7 @@ __all__ = [
     "released_count",
     "review_dir",
     "row_draft_ids",
-    "row_job",
+    "row_task",
     "rows",
 ]
 
@@ -348,9 +348,9 @@ def describe(row: dict[str, Any]) -> str:
         *([f"held because: {row.get('reason')}"] if row.get("reason") else []),
         *(
             [
-                f"job:      the reply of {review_job.named(row_job(row) or {})} (recorded as its reply)"
+                f"job:      the reply of {review_job.named(row_task(row) or {})} (recorded as its reply)"
             ]
-            if row_job(row)
+            if row_task(row)
             else []
         ),
         "words (sent exactly as below):",
@@ -391,7 +391,7 @@ def _with_task(
     (2026-11-06; ``shared.review_job`` says why). Refused when that is unknown."""
     if job is not None and no_job:
         raise ReviewError("--job and --no-job are two different answers; give one")
-    current = row_job(row)
+    current = row_task(row)
     if current is not None:
         if no_job or (job is not None and job != current):
             raise ReviewError(
@@ -408,12 +408,12 @@ def _with_task(
         new["digest"] = digest(new)
         return _rewrite(new, base)
     if no_job:
-        return _rewrite({**row, "job": JOB_NONE}, base)
+        return _rewrite({**row, "job": TASK_NONE}, base)
     if smd_authored(row):
         raise ReviewError(
             "this is SMD's own reply: say which job it answers (--job <id>) or that it answers none (--no-job)"
         )
-    owed = review_job.unreplied_jobs(str(row.get("message_id") or ""))
+    owed = review_job.unreplied_tasks(str(row.get("message_id") or ""))
     if owed:
         names = ", ".join(f"{review_job.named(j)} ({j['state']})" for j in owed)
         raise ReviewError(
@@ -538,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
             args.row_id,
             args.cmd,
             args.digest,
-            job=review_job.resolve_job(task_text) if task_text else None,
+            job=review_job.resolve_task(task_text) if task_text else None,
             no_job=bool(getattr(args, "no_job", False)),
             reason=str(getattr(args, "reason", "") or ""),
         )

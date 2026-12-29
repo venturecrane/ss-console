@@ -87,7 +87,9 @@ def _deliver_raw(lane: str) -> str:
 
 
 def test_every_rendered_work_kind_has_a_skill() -> None:
-    assert set(fixed_wording.KIND_LANE.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_WORK_KINDS
+    assert (
+        set(fixed_wording.KIND_WORK_KIND.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_WORK_KINDS
+    )
     assert set(DELIVER_SKILLS) == set(COMPOSE_BRANCH_SHA256)
     assert not set(DELIVER_SKILLS) & set(PENDING_SKILLS)
 

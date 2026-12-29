@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 from jobs import seat as seat_mod
 from jobs.dry_seat import DRY_OUT_ENV, FILINGS, WRITES_LOG, DryRunSeat, open_dry
 from jobs.litigation.run import LitigationRun
@@ -51,7 +51,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 
 def _run(tmp_path: Path, job: str, seat: object, client: object) -> LitigationRun:
     return LitigationRun(
-        make_task(tmp_path / job),
+        make_job(tmp_path / job),
         inputs_dir=str(make_inputs(tmp_path / f"inputs-{job}")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / f"state-{job}",
@@ -82,7 +82,7 @@ def _lay_reads(saved: Path, job_data: Path) -> int:
 
 def test_with_saved_reads_the_dry_child_reaches_the_filing_and_no_write_reaches_the_seat(tmp_path, no_network):
     saved = _saved_reads(tmp_path)
-    make_task(tmp_path / "dry")
+    make_job(tmp_path / "dry")
     assert _lay_reads(saved, tmp_path / "dry" / "data") >= 2
     fake, out = LitSeat({M1: matter_docs()}), tmp_path / "out"
     client = StubClient()

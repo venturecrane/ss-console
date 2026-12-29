@@ -83,7 +83,7 @@ from .audit_ledger import _iso_utc, _ulid
 from . import job_intake, job_measures
 from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
-from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
+from .lane_ledger import RecentTasks, ReplyOnce, SpendMeter, StateRecord, require_cents
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -383,7 +383,7 @@ def pair_proven(files: Any, proven: Any) -> list[dict[str, Any]] | None:
     return out
 
 
-class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
+class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     """The drafting lane on the shared ledger (``lane_ledger``): its tables,
     its DDL, its cents check and its UPDATE."""
 

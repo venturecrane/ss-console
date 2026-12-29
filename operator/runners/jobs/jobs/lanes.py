@@ -87,7 +87,7 @@ def _forget(d: Any, name: str) -> None:
             logger.warning("could not remove %s: %s", leftover, exc)
 
 
-def start_lanes(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -> list[Any]:
+def start_work_kinds(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -> list[Any]:
     """Start each authored lane; returns the threads that started, which the daemon
     joins on a Machine stop so a lane's child drains instead of being cut."""
     threads: list[Any] = []
@@ -97,7 +97,7 @@ def start_lanes(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -> lis
             _forget(d, lane.removesuffix("_lane"))
             continue
         try:
-            t = _module(lane).start_lane(d, stop=stop, poll_seconds=poll_seconds)
+            t = _module(lane).start_work_kind(d, stop=stop, poll_seconds=poll_seconds)
         except Exception:  # logged with its trace; the other lanes keep running
             logger.exception("%s not started", lane)
             continue
@@ -106,4 +106,4 @@ def start_lanes(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -> lis
     return threads
 
 
-__all__ = ["LANES", "UNGATED", "start_lanes"]
+__all__ = ["LANES", "UNGATED", "start_work_kinds"]

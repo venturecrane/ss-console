@@ -96,15 +96,15 @@ FENCE_UNVERIFIABLE = "participants_unverifiable"
 FENCE_REHEARSAL = "rehearsal"
 FENCES = (FENCE_PARTICIPANTS, FENCE_UNVERIFIABLE, FENCE_REHEARSAL)
 
-LANE_ESCALATION = "escalation"
-LANE_SKILL_PREFIX = "skill:"
+WORK_KIND_ESCALATION = "escalation"
+WORK_KIND_SKILL_PREFIX = "skill:"
 #: The broker's own staff send-as mail (approval emails, notices to the
 #: approver). Never accepted off the wire: only ``send_as_transport`` names it.
-LANE_SEND_AS = "send_as"
+WORK_KIND_SEND_AS = "send_as"
 _SKILL_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
 MESSAGE_KINDS = ("graph_message", "agentmail_message")
-JOB_KINDS = (
+TASK_KINDS = (
     "medchron_job",
     "demand_job",
     "drafting_job",
@@ -113,7 +113,7 @@ JOB_KINDS = (
     "note_job",
 )
 RULE_KIND = "rule"
-ANCHOR_KINDS = (*MESSAGE_KINDS, *JOB_KINDS, RULE_KIND)
+ANCHOR_KINDS = (*MESSAGE_KINDS, *TASK_KINDS, RULE_KIND)
 _ANCHOR_FIELD = {
     "graph_message": "graph_message_id",
     "agentmail_message": "message_id",
@@ -248,7 +248,7 @@ def _skill_work_kinds(personas: Any, roster: frozenset[str] = frozenset()) -> di
             if settings.get(ROSTER_RECIPIENTS_KEY) == ROSTER_RECIPIENTS_VALUE:
                 found += sorted(roster)
             if found:
-                key = LANE_SKILL_PREFIX + name
+                key = WORK_KIND_SKILL_PREFIX + name
                 lanes[key] = lanes.get(key, frozenset()) | frozenset(found)
     return lanes
 
@@ -287,8 +287,8 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     staff, _ = split_authored(scope.get("staff_send_as"))
     devices = split_device_replies(scope.get("device_senders"))
     lanes = {
-        LANE_ESCALATION: _escalation_work_kind(data.get("escalation")),
-        LANE_SEND_AS: frozenset(staff),
+        WORK_KIND_ESCALATION: _escalation_work_kind(data.get("escalation")),
+        WORK_KIND_SEND_AS: frozenset(staff),
         **_skill_work_kinds(data.get("personas"), frozenset(inbound_exact)),
         # A space-mode seat's people, exactly (space_people.py): a routine's
         # email to a person, or to both, when Telegram is not bound. Empty on
@@ -301,7 +301,7 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     # is authored.
     note_seat = note_recipients.seat_level(data)
     if note_seat is not None:
-        lanes[LANE_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
+        lanes[WORK_KIND_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
     return SeatFacts(
         typed=typed,
         internal_exact=frozenset(inbound_exact | admins | staff | {t for _, t in devices}),
@@ -327,13 +327,17 @@ def parse_anchor(raw: Any, *, kinds: tuple[str, ...] = ANCHOR_KINDS) -> Anchor |
     return Anchor(str(kind), ident.strip())
 
 
-def parse_lane(raw: Any) -> str | None:
+def parse_work_kind(raw: Any) -> str | None:
     """A caller's lane, or None. ``send_as`` is the broker's own and refused here."""
     if raw is None or raw == "":
         return None
-    if raw in (LANE_ESCALATION, WORK_KIND_SPACE):
+    if raw in (WORK_KIND_ESCALATION, WORK_KIND_SPACE):
         return str(raw)
-    if isinstance(raw, str) and raw.startswith(LANE_SKILL_PREFIX) and _SKILL_SLUG.match(raw[len(LANE_SKILL_PREFIX) :]):
+    if (
+        isinstance(raw, str)
+        and raw.startswith(WORK_KIND_SKILL_PREFIX)
+        and _SKILL_SLUG.match(raw[len(WORK_KIND_SKILL_PREFIX) :])
+    ):
         return raw
     raise FenceRefused(FENCE_PARTICIPANTS, f"{raw!r} is not a lane this seat knows.")
 
@@ -447,10 +451,10 @@ __all__ = [
     "FENCE_PARTICIPANTS",
     "FENCE_REHEARSAL",
     "FENCE_UNVERIFIABLE",
-    "JOB_KINDS",
-    "LANE_ESCALATION",
-    "LANE_SEND_AS",
-    "LANE_SKILL_PREFIX",
+    "TASK_KINDS",
+    "WORK_KIND_ESCALATION",
+    "WORK_KIND_SEND_AS",
+    "WORK_KIND_SKILL_PREFIX",
     "MESSAGE_KINDS",
     "REFUSAL_MARKER",
     "RULE_KIND",
@@ -463,6 +467,6 @@ __all__ = [
     "check_reply",
     "check_send",
     "parse_anchor",
-    "parse_lane",
+    "parse_work_kind",
     "seat_facts",
 ]

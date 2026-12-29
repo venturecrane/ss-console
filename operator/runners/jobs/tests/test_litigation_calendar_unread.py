@@ -15,7 +15,7 @@ from openpyxl import load_workbook
 from jobs.litigation import calread, courtdates, printout, rehearse, upcomingpage
 from jobs.litigation.run import LitigationRun
 from jobs.litigation.tools import dump
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 
 TODAY = dt.date(2026, 10, 7)
 
@@ -51,7 +51,7 @@ def _run(tmp_path: Path, pricing: Path, client: Any, words: list[str], job: str,
     seat = LitSeat({M1: matter_docs()})
     seat.events = {M1: [_entry(w) for w in words]}
     r = cls(
-        make_task(tmp_path / job),
+        make_job(tmp_path / job),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(pricing),
         state_dir=tmp_path / "state",

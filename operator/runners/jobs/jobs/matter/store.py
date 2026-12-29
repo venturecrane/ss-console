@@ -394,7 +394,7 @@ def child_env() -> dict[str, str]:
     return {ENV: os.environ[ENV]} if os.environ.get(ENV) else {}
 
 
-def job_fields(job_dir: Path) -> dict[str, Any]:
+def task_fields(job_dir: Path) -> dict[str, Any]:
     """``{"page_store": ...}`` for a job's final ledger record, or {} when the
     job read no page (``workspace_broker/page_store_meta`` puts it on the row)."""
     rec = read_record(job_dir)
@@ -476,7 +476,7 @@ __all__ = [
     "child_env",
     "enabled",
     "from_env",
-    "job_fields",
+    "task_fields",
     "page_files",
     "probe_matter",
     "purge_matter",

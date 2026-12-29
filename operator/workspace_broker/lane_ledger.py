@@ -75,7 +75,7 @@ def require_cents(fields: Mapping[str, Any]) -> None:
         raise ValueError("cents must be a non-negative int")
 
 
-class LaneLedger:
+class WorkKindLedger:
     """Per-operation sqlite connections, ``journal_mode=DELETE``: the broker
     and the runner reach the audit db file as different uids, and the WAL's
     shared-memory file would need both to write it."""
@@ -224,7 +224,7 @@ class LaneLedger:
             raise ValueError(f"job {job_id} was closed by SMD ({cur['close_ref']}); it never moves again")
 
 
-class StateRecord(LaneLedger):
+class StateRecord(WorkKindLedger):
     """The runner's record as ``(job_id, state, fields)``: every lane but
     records, whose report names no state (it resolves one from the report
     against the current row, so it calls ``_transition`` itself)."""
@@ -254,7 +254,7 @@ class StateRecord(LaneLedger):
         return None
 
 
-class ReplyOnce(LaneLedger):
+class ReplyOnce(WorkKindLedger):
     """The completion reply, once per (job, key): ``mark_replied`` is the
     compare-and-set the reply takes AT its send (the reply binding's key is
     ``<attempt>:<state>``), ``unmark_replied`` undoes a mark whose send Graph
@@ -278,7 +278,7 @@ class ReplyOnce(LaneLedger):
             conn.close()
 
 
-class RecentJobs(LaneLedger):
+class RecentTasks(WorkKindLedger):
     """The newest jobs, newest first."""
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
@@ -290,7 +290,7 @@ class RecentJobs(LaneLedger):
             conn.close()
 
 
-class SpendMeter(LaneLedger):
+class SpendMeter(WorkKindLedger):
     """A month's spend is the sum of the increases written inside it."""
 
     def spend_between(self, start: str, end: str, exclude: str = "") -> int:
@@ -303,4 +303,4 @@ class SpendMeter(LaneLedger):
             conn.close()
 
 
-__all__ = ["LaneLedger", "RecentJobs", "ReplyOnce", "SpendMeter", "StateRecord", "require_cents"]
+__all__ = ["WorkKindLedger", "RecentTasks", "ReplyOnce", "SpendMeter", "StateRecord", "require_cents"]

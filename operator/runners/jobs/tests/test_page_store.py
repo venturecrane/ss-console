@@ -130,7 +130,7 @@ def test_a_task_that_read_no_page_records_nothing(tmp_path: Path, store_dir: Pat
     s = store_mod.from_env("litigation", log=lambda m: None, record_to=tmp_path / "page_store.json")
     s.flush()
     assert not (tmp_path / "page_store.json").exists()
-    assert store_mod.job_fields(tmp_path) == {}
+    assert store_mod.task_fields(tmp_path) == {}
 
 
 def test_flush_adds_to_the_task_record_and_the_work_kind_stats(tmp_path: Path, store_dir: Path) -> None:
@@ -141,7 +141,7 @@ def test_flush_adds_to_the_task_record_and_the_work_kind_stats(tmp_path: Path, s
     s.get(SHA, 2, _mv(), M1)
     s.flush()
     s.flush()  # a second flush adds nothing it already added
-    assert store_mod.job_fields(tmp_path / "job") == {
+    assert store_mod.task_fields(tmp_path / "job") == {
         "page_store": {"store": "on", "hits": 1, "misses": 1, "repeats": 0}
     }
     assert textcache.stats(store_dir)["by_lane"] == {"medchron": {"hits": 1, "misses": 1}}

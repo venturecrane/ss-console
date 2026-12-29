@@ -104,7 +104,7 @@ def _etag_of(head: Any) -> str | None:
 
 
 @dataclass
-class LaneProofsAdopter:
+class WorkKindProofsAdopter:
     """One step per poll tick: HEAD the vault object, adopt it when its ETag moved."""
 
     s3_client: Any
@@ -196,9 +196,11 @@ def _missing(exc: BaseException) -> bool:
     }
 
 
-def build_adopter(s3_client: Any, bucket: str, slug: str) -> LaneProofsAdopter:
+def build_adopter(s3_client: Any, bucket: str, slug: str) -> WorkKindProofsAdopter:
     """The adopter the poll loop and the boot fetch run, wired from env."""
-    return LaneProofsAdopter(s3_client=s3_client, bucket=bucket, slug=slug, target=target_path())
+    return WorkKindProofsAdopter(
+        s3_client=s3_client, bucket=bucket, slug=slug, target=target_path()
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -221,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
 
 __all__ = [
     "MAX_BYTES",
-    "LaneProofsAdopter",
+    "WorkKindProofsAdopter",
     "Outcome",
     "build_adopter",
     "install",

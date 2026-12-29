@@ -16,7 +16,7 @@ import pytest
 from firm_inputs_applier import __main__ as main_mod
 from firm_inputs_applier.applier import (
     KEEP_VERSIONS,
-    LANES_BY_NAME,
+    WORK_KINDS_BY_NAME,
     FirmInputsApplier,
     Outcome,
     ValidatorResult,
@@ -270,7 +270,7 @@ def test_prune_keeps_three_versions_and_always_the_live_one(world) -> None:
         assert applier.tick()["litigation"] is Outcome.APPLIED
         stamp = 1_700_000_000 + i
         os.utime(applier.config_dir / f"litigation.v{etag}", (stamp, stamp))
-    applier.prune(LANES_BY_NAME["litigation"])
+    applier.prune(WORK_KINDS_BY_NAME["litigation"])
     versions = sorted(
         p.name for p in applier.config_dir.iterdir() if p.name.startswith("litigation.v")
     )
@@ -326,7 +326,7 @@ def test_a_boot_adopted_version_is_recorded_without_refetching(world) -> None:
     assert applier.tick()["litigation"] is Outcome.UNCHANGED
     assert validator.calls == []
     assert state(applier)["litigation"]["etag8"] == "1a2b3c4d"
-    assert current_label(LANES_BY_NAME["litigation"], applier.config_dir) == "1a2b3c4d"
+    assert current_label(WORK_KINDS_BY_NAME["litigation"], applier.config_dir) == "1a2b3c4d"
 
 
 def test_the_heartbeat_carries_the_state_without_the_detail(world) -> None:

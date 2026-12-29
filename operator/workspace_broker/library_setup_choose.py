@@ -52,7 +52,7 @@ from typing import Any
 
 from . import library_setup_wording as wording
 from .audit_ledger import _iso_utc, _ulid
-from .library_setup_ledger import JOB_KIND, KINDS, LIBRARY, SetupLedger
+from .library_setup_ledger import TASK_KIND, KINDS, LIBRARY, SetupLedger
 from .logic_in_code import LIBRARY_SETUP, load_switch
 from .medchron_ledger import admins_from_customer_yaml
 from .recipient_policy import normalize_address
@@ -160,7 +160,7 @@ def _insert_accept(
     finally:
         conn.close()
     record = {
-        "kind": JOB_KIND,
+        "kind": TASK_KIND,
         "mode": "accept",
         "job_id": job_id,
         "parent_id": parent["id"],

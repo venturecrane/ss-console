@@ -217,7 +217,7 @@ def _body_for(broker: Broker, binding: dict) -> str:
     if kind in reply_text.CODE_SENT_KINDS:
         # Its words on every seat (2026-11-05, test_drafting_reply_code_sent).
         return (reply_text.texts_for(broker, kind, binding["job_id"]) or ["Received."])[0]
-    if fixed_wording.KIND_LANE.get(kind) not in fixed_wording.HELD_CLASS_LANES:
+    if fixed_wording.KIND_WORK_KIND.get(kind) not in fixed_wording.HELD_CLASS_WORK_KINDS:
         return "Received."
     row = reply_binding.job_ledger(broker, kind).read(binding["job_id"])
     if not row or row.get("state") != "held":

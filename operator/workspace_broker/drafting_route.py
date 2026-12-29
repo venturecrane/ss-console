@@ -252,7 +252,7 @@ def route(
     routes byte for byte as before."""
     whole_set = envelope["document_class"] in revise_units.SET_CLASSES
     delivered = db.delivered_on_matter(
-        envelope["matter"]["id"], envelope["document_class"], revise_units.MAX_JOBS if whole_set else 10
+        envelope["matter"]["id"], envelope["document_class"], revise_units.MAX_TASKS if whole_set else 10
     )
     failed = [] if revise_of else _failed_on_matter(db, envelope["matter"]["id"], envelope["document_class"])
     thread_of = lookup() if (delivered or failed) else None

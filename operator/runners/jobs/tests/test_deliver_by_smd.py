@@ -25,7 +25,7 @@ REQUESTER = "requester@firm.example"
 REF = "<REQ1@mail.firm.example>"
 #: The overlay's wake pin (hermes-smd-overlay shared/turn_sources.py WAKE_JOB):
 #: the turn binds to the job this names, or to nothing.
-WAKE_JOB = re.compile(r"\b(demand|drafting|chronology|litigation|negotiation) job ([0-9A-HJKMNP-TV-Z]{26})\b")
+WAKE_TASK = re.compile(r"\b(demand|drafting|chronology|litigation|negotiation) job ([0-9A-HJKMNP-TV-Z]{26})\b")
 RECORD = {
     "documents": 9,
     "pages": 818,
@@ -139,7 +139,7 @@ def test_the_wake_is_the_daemons_own_and_reads_as_an_update(tmp_path):
     assert st["wake"]["pending"] is True
     first = task.split("\n")[0]
     assert first == f"Run the medical-chronology-maintainer skill's DELIVER mode for chronology job {JOB}."
-    assert WAKE_JOB.search(task).groups() == ("chronology", JOB)
+    assert WAKE_TASK.search(task).groups() == ("chronology", JOB)
     assert "Outcome: delivered." in task and dbs.UPDATE_LINE in task
     assert "Delivered folder id: folder-7." in task
     assert f"Requester: {REQUESTER}." in task and f"Request ref: {REF}." in task

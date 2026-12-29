@@ -183,7 +183,7 @@ def _recordable_row(d: Any, job_id: str, folder_id: str, files: list[dict[str, A
     def ours(row: dict[str, Any]) -> bool:
         return row.get("folder_id") == folder_id and _stored_files(row) == files
 
-    row, _st, _env = hand_delivery.check_job(
+    row, _st, _env = hand_delivery.check_task(
         d,
         job_id,
         noun="demand",

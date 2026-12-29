@@ -206,7 +206,7 @@ def envelope(job_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_b
     }
 
 
-def make_task(job_dir: Path, cents: int = 0, **kw: Any) -> Path:
+def make_job(job_dir: Path, cents: int = 0, **kw: Any) -> Path:
     job_dir.mkdir(parents=True, exist_ok=True)
     doc = {**envelope(**kw), "slug": "example", "month_cents_used": cents, "allowance_remaining": 5}
     (job_dir / "job.json").write_text(json.dumps(doc), encoding="utf-8")

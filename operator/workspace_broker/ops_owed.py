@@ -155,7 +155,7 @@ def delivered_since(conn: sqlite3.Connection, payload_json: Any, since_epoch: fl
     lane, matter = concern.get(ops_concern.LANE), concern.get(ops_concern.MATTER)
     if not (lane and matter):
         return ""
-    jobs = ops_concern.delivered_jobs(conn, lane, matter, since=_iso(since_epoch))
+    jobs = ops_concern.delivered_tasks(conn, lane, matter, since=_iso(since_epoch))
     return f"{lane} job {jobs[-1]['job_id']}" if jobs else ""
 
 

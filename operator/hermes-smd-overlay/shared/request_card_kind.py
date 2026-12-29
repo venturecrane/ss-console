@@ -60,7 +60,7 @@ KIND_SQL = {
 }
 
 
-def lane_rows(
+def work_kind_rows(
     conn: sqlite3.Connection, lane: str, horizon: str, fallbacks: tuple[str, ...]
 ) -> list:
     """One lane's job rows as ``(ref, state, reason, matter, updated_at,
@@ -96,4 +96,4 @@ def kind_of(lane: str, job_class: object) -> str | None:
     return key if lane_proofs.KEY_RE.match(key) else None
 
 
-__all__ = ["KIND_SQL", "kind_of", "lane_rows"]
+__all__ = ["KIND_SQL", "kind_of", "work_kind_rows"]

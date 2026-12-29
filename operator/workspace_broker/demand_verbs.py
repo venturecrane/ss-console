@@ -331,7 +331,7 @@ class DemandVerbs:
         meta = run_meta.add(review_findings_meta.add(page_store_meta.add(meta, store), findings), run)
         self._audit(action, meta, row["matter_id"])
         if state in ("held", "failed") and row.get("prev_state") != state:
-            handover.on_job_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
+            handover.on_task_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
         return {"ok": True, "job": DemandLedger.project(row)}
 
     def _rerun(self, request: dict[str, Any]) -> dict[str, Any]:

@@ -362,7 +362,7 @@ def _work_kind_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
     ledger older than the class column has no class; one older than the
     attempt column (or a lane that never resumes) reads as attempt 1."""
     fallbacks = (_TASK_SQL[lane], _TASK_SQL_NO_ATTEMPT[lane])
-    return request_card_kind.lane_rows(conn, lane, horizon, fallbacks)
+    return request_card_kind.work_kind_rows(conn, lane, horizon, fallbacks)
 
 
 #: The rows a lane-proof hold notes, one fixed statement per lane. A held job

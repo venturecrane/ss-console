@@ -80,7 +80,7 @@ def mentions(visits: list[dict[str, Any]], codes: list[str]) -> dict[str, list[d
     return out
 
 
-def narrative_job(full: dict[str, Any], plan: CB.Plan, xml: str) -> dict[str, Any]:
+def narrative_task(full: dict[str, Any], plan: CB.Plan, xml: str) -> dict[str, Any]:
     """job.json: only what the narrative parts need, never the Medical Summary's rows."""
     c = full["content"]
     job: dict[str, Any] = {
@@ -169,7 +169,7 @@ class _Composer:
 
 def _prepare(ctx: Ctx, base: bytes) -> tuple[_Composer, dict[str, Any]]:
     delivered = C.delivered_now(ctx, finish.written(ctx))
-    full = C.job_inputs(ctx, base, delivered)
+    full = C.task_inputs(ctx, base, delivered)
     exp = C.expected(ctx, full, base, delivered)
     doc = delivered if delivered is not None else base
     xml = table.read_xml(doc)
@@ -177,7 +177,7 @@ def _prepare(ctx: Ctx, base: bytes) -> tuple[_Composer, dict[str, Any]]:
     if delivered is not None:
         widen(exp, xml)
     kept = len(CC.listed_exhibits(delivered)) if delivered is not None else 0
-    return _Composer(ctx, doc, base, exp, plan, kept), narrative_job(full, plan, xml)
+    return _Composer(ctx, doc, base, exp, plan, kept), narrative_task(full, plan, xml)
 
 
 def compose_step(ctx: Ctx) -> Outcome:
@@ -213,4 +213,4 @@ def compose_step(ctx: Ctx) -> Outcome:
                  "wrote": w.plan.keys(), "usage_micros": w.spent})  # fmt: skip
 
 
-__all__ = ["ANSWER", "FROM", "compose_step", "mentions", "narrative_job", "plan_of", "shape", "widen"]
+__all__ = ["ANSWER", "FROM", "compose_step", "mentions", "narrative_task", "plan_of", "shape", "widen"]

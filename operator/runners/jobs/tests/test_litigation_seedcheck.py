@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 from jobs import proof_run
 from jobs.litigation import manifest, seedcheck, update, vocab
 from jobs.litigation.firm import load
@@ -31,7 +31,7 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 
 def _run(tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str, job_id: str) -> LitigationRun:
     return LitigationRun(
-        make_task(tmp_path / job, job_id=job_id),
+        make_job(tmp_path / job, job_id=job_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

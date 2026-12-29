@@ -53,7 +53,7 @@ from . import job_intake, job_measures, litigation_handed
 from .audit_ledger import _iso_utc, _ulid
 from .litigation_envelope import approved, digest, key_of, queue_record, validate_envelope
 from .litigation_report import ACTS, EnvelopeError, asked_for, counts as _counts, plan as _plan, writes as _writes
-from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord
+from .lane_ledger import RecentTasks, ReplyOnce, SpendMeter, StateRecord
 from .lane_take import guard_release, release_table
 
 STATES = ("queued", "running", "held", "delivered", "failed")
@@ -263,7 +263,7 @@ def _checked(state: str, fields: dict[str, Any]) -> tuple[list[dict[str, Any]] |
     return files, (_counts(fields["counts"]) if "counts" in fields else None)
 
 
-class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
+class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     """The litigation lane on the shared ledger (``lane_ledger``): its tables,
     its DDL, its report check, SMD's close and its UPDATE."""
 

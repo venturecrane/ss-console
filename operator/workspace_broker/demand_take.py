@@ -22,9 +22,9 @@ from .lane_take import LANE_HELD, PROGRESS, note_kind
 #: The release edge's own row: the workspace handed a demand it took back to the lane gate's wait.
 RELEASED_AUDIT_TYPE = "DEMAND_TASK_RELEASED"
 #: Same-state notes with rows of their own (``lane_take.note_kind``).
-LANE_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
+WORK_KIND_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "DEMAND_TASK_PROGRESS"
-NOTE_AUDIT_TYPES = {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
+NOTE_AUDIT_TYPES = {LANE_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
 #: The waiting state a release returns a demand to, and the lane gate notes it in.
 WAITING = RELEASE_EDGE[1]
 
@@ -40,7 +40,7 @@ def take_action(row: dict[str, Any], state: str, fields: dict[str, Any], transit
 
 
 __all__ = [
-    "LANE_HELD_AUDIT_TYPE",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "NOTE_AUDIT_TYPES",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",

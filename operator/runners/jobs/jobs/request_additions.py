@@ -66,7 +66,7 @@ MAX_REQUEST_TEXT = 20_000
 
 APPLIED = "applied"
 COMPOSE_STARTED = "compose_started"
-JOB_ENDED = "job_ended"
+TASK_ENDED = "job_ended"
 TOO_LONG = "too_long"
 NOT_CONFIRMED = "not_confirmed"
 
@@ -204,13 +204,13 @@ def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
     jd = d.job_dir(job_id)
     env, queued = jd / ENVELOPE, d.queue / f"{job_id}.json"
     if _ended(d, job_id, jd):
-        return {"result": JOB_ENDED}
+        return {"result": TASK_ENDED}
     if env.is_file():
         with _door_lock(jd):
             return _decide(d, env, req, door_closed=(jd / DOOR).exists())
     if queued.is_file():  # not claimed yet; only this thread claims
         return _decide(d, queued, req, door_closed=False)
-    return {"result": JOB_ENDED}
+    return {"result": TASK_ENDED}
 
 
 def _write_answer(d: Any, job_id: str, key: str, out: dict[str, Any]) -> None:
@@ -258,7 +258,7 @@ __all__ = [
     "COMPOSE_STARTED",
     "DOOR",
     "DoorUnopenable",
-    "JOB_ENDED",
+    "TASK_ENDED",
     "MARKER_PREFIX",
     "MAX_REQUEST_TEXT",
     "NOT_CONFIRMED",

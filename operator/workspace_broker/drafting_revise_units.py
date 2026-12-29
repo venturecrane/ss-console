@@ -39,7 +39,7 @@ SET_CLASSES = frozenset({SET_CLASS, "discovery_set"})
 #: ``job.MAX_UNITS``, declared in operator/contracts/job-lanes.yaml.
 MAX_UNITS = LANE_REVISE_MAX_UNITS["drafting"]
 #: The jobs read back per matter: every delivery of the class a thread can hold.
-MAX_JOBS = 50
+MAX_TASKS = 50
 #: A served set's label words -> its type, the runner's ``served.SET_TYPES``. The
 #: short names are the firm's own ("the amended RFA responses", 2026-12-08).
 _NAMES = (
@@ -170,7 +170,7 @@ def every_filed(
 
 __all__ = [
     "EXHIBIT_ROLES",
-    "MAX_JOBS",
+    "MAX_TASKS",
     "MAX_UNITS",
     "SET_CLASS",
     "SET_CLASSES",

@@ -332,7 +332,7 @@ def _operator_items(
     paused = slug in paused_wh.seats(console.status)
     jobs = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
     items += paused_wh.jobs(jobs, console.status.get(slug) or {}, cfg, now)
-    owed_jobs = owed_wh.owed_jobs_kwargs(open_owed, proof_wh.delivery_proof_items)
+    owed_jobs = owed_wh.owed_tasks_kwargs(open_owed, proof_wh.delivery_proof_items)
     items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_jobs)
     items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed, paused)
     # One job, one line: a hold that is about a job already listed is said on

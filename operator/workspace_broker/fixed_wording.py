@@ -130,7 +130,7 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z .'-]{0,79}")
 #: chronology's reply is worded only when delivered (a held chronology is
 #: refused its reply in reply_binding); a negotiation JOB never binds (only its
 #: notices are announced, and a notice reads as a delivered negotiation_job).
-KIND_LANE = {
+KIND_WORK_KIND = {
     "litigation_job": "litigation",
     "medchron_job": "medchron",
     "demand_job": "demand",
@@ -141,7 +141,7 @@ KIND_LANE = {
     "handover_job": "handover",
 }
 #: The lanes whose HELD reply is a hold class's wording (WORDING).
-HELD_CLASS_LANES = frozenset(WORDING)
+HELD_CLASS_WORK_KINDS = frozenset(WORDING)
 _FILE_MAX = 200
 
 # A drafting job that held, failed or waited on its lane's proof run has no
@@ -193,7 +193,7 @@ def _staff_fill(row: dict[str, Any]) -> tuple[str, str] | None:
 def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:
     """The texts a HELD job's reply may be on a lane with hold classes, every
     verifiable slot filled. ``<file name>`` stays a slot."""
-    lane = KIND_LANE[kind]
+    lane = KIND_WORK_KIND[kind]
     cls = hold_class.classify(lane, row.get("reason"))[0]
     if litigation_asks.asks(kind, row) and cls != hold_class.STAFF_UNRESOLVED:
         text = litigation_asks.words(row, str((reads or {}).get("zone") or "UTC"))
@@ -236,10 +236,10 @@ def render(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) 
     kind has no fixed wording in this state (the binding refuses those states
     before any wording could matter). ``reads`` is what the broker read at bind
     time that is not on the row (the chronology's allowance)."""
-    lane = KIND_LANE.get(kind)
+    lane = KIND_WORK_KIND.get(kind)
     if lane is None:
         return []
-    if row.get("state") == "held" and lane in HELD_CLASS_LANES:
+    if row.get("state") == "held" and lane in HELD_CLASS_WORK_KINDS:
         return allowed(kind, row, reads)
     text = _rendered(lane, row, reads or {})
     return [text] if text.strip() else []
@@ -327,7 +327,7 @@ def check(kind: str, row: dict[str, Any], comment: str, html: str, texts: list[s
     (``render``'s, by default). A no-op for a kind this module does not word.
     A worded kind whose row renders nothing is refused too: the model never
     composes the words a code renderer could not."""
-    if kind not in KIND_LANE:
+    if kind not in KIND_WORK_KIND:
         return
     texts = render(kind, row) if texts is None else texts
     if not texts:
@@ -353,8 +353,8 @@ def refusal(texts: list[str]) -> str:
 
 
 __all__ = [
-    "HELD_CLASS_LANES",
-    "KIND_LANE",
+    "HELD_CLASS_WORK_KINDS",
+    "KIND_WORK_KIND",
     "STAFF_WHY",
     "WORDING",
     "FixedWordingRefused",

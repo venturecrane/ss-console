@@ -149,7 +149,7 @@ _FILED_SQL = (
 )
 
 
-def filed_job(db: DraftingLedger, row: dict[str, Any], thread: set[str], by: str = "") -> str:
+def filed_task(db: DraftingLedger, row: dict[str, Any], thread: set[str], by: str = "") -> str:
     """The id of a filed job (delivered, or failed: SMD's hand) of ``row``'s class
     on its matter whose request email is in ``thread``, asked for by ``by`` when
     given; "" when none."""
@@ -178,7 +178,7 @@ def _whose(
         return "other_thread"
     if not about:
         return "" if _bare(row["request_ref"]) in thread else "other_thread"
-    filed = filed_job(db, row, thread, by)
+    filed = filed_task(db, row, thread, by)
     if not filed:
         return "other_thread"
     # An email asking for NEW documents is a job of its own, never words for a
@@ -361,7 +361,7 @@ def add_to_request(
     refused = _whose(db, row, ref, by, thread, about, words)
     if refused:
         return out(refused, **named)
-    if not about and not row.get("revise_of") and filed_job(db, row, thread):
+    if not about and not row.get("revise_of") and filed_task(db, row, thread):
         # The thread also holds filed documents of this class, and this draft
         # is not their revision: the overlay submits the email too, so the
         # filed ones are revised (or SMD's).
@@ -428,7 +428,7 @@ __all__ = [
     "WAIT_SECONDS",
     "add_to_request",
     "carried_words",
-    "filed_job",
+    "filed_task",
     "keep_waiting",
     "with_carried_words",
 ]

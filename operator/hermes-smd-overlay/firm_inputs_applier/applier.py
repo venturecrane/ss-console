@@ -136,7 +136,7 @@ LANES: tuple[Lane, ...] = (
     # library/roster.py, validated by ``python -m jobs.attorneys.firm``).
     Lane("attorneys", "attorneys.json", public=True),
 )
-LANES_BY_NAME = {lane.name: lane for lane in LANES}
+WORK_KINDS_BY_NAME = {lane.name: lane for lane in LANES}
 #: Firm inputs that are not a lane: watched on every seat that authors any lane
 #: (the only seats with a jobs runner to validate them and a reader to use them).
 SHARED_INPUTS = ("attorneys",)
@@ -653,7 +653,7 @@ __all__ = [
     "DEFAULT_STATE_DIR",
     "KEEP_VERSIONS",
     "LANES",
-    "LANES_BY_NAME",
+    "WORK_KINDS_BY_NAME",
     "SHARED_INPUTS",
     "LEGACY_LABEL",
     "STATE_FILE",

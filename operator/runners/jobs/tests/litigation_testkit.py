@@ -84,7 +84,7 @@ def envelope(job_id: str = JOB, **over: Any) -> dict[str, Any]:
     return env
 
 
-def make_task(job_dir: Path, cents: int = 0, **over: Any) -> Path:
+def make_job(job_dir: Path, cents: int = 0, **over: Any) -> Path:
     job_dir.mkdir(parents=True, exist_ok=True)
     doc = {**envelope(**over), "slug": "example", "month_cents_used": cents}
     (job_dir / "job.json").write_text(json.dumps(doc), encoding="utf-8")

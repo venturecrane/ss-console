@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from litigation_testkit import M1, M2, STAFF_A, STAFF_B, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, M2, STAFF_A, STAFF_B, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 from jobs import arrivals
 from jobs.litigation import book, job as task_mod, people, review
 from jobs.litigation.outcome import LitigationHold
@@ -29,7 +29,7 @@ ME = "alpha@firm.example"
 
 
 def _job(scope, tmp_path: Path, **over):
-    return task_mod.load(make_task(tmp_path / "j", scope=scope, **over))
+    return task_mod.load(make_job(tmp_path / "j", scope=scope, **over))
 
 
 def _staff():
@@ -108,7 +108,7 @@ def test_a_list_with_no_originating_key_on_any_row_holds_rather_than_under_count
 
 # ---- the status list, end to end ------------------------------------------------------------------
 def _run(tmp_path: Path, seat: LitSeat, scope: dict) -> LitigationRun:
-    jd = make_task(tmp_path / "job", scope=scope)
+    jd = make_job(tmp_path / "job", scope=scope)
     return LitigationRun(
         jd,
         inputs_dir=str(make_inputs(tmp_path / "inputs")),

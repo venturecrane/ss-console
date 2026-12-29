@@ -62,7 +62,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def document_lanes(conn: sqlite3.Connection) -> list[str]:
+def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
     """Every job lane whose jobs table records a matter number and a state."""
     lanes = []
     for lane in JOB_LANES:
@@ -72,10 +72,10 @@ def document_lanes(conn: sqlite3.Connection) -> list[str]:
     return lanes
 
 
-def delivered_jobs(conn: sqlite3.Connection, lane: str, matter_number: str, since: str = "") -> list[dict[str, str]]:
+def delivered_tasks(conn: sqlite3.Connection, lane: str, matter_number: str, since: str = "") -> list[dict[str, str]]:
     """The delivered jobs of ``lane`` on ``matter_number``, newest first, delivered
     at or after ``since`` (an ISO time as the ledgers write it) when given."""
-    if lane not in document_lanes(conn):
+    if lane not in document_work_kinds(conn):
         return []
     key = job_measures.key_column(conn, f"{lane}_jobs")
     sql = (
@@ -109,7 +109,7 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
         return None
     conn = sqlite3.connect(db_path)
     try:
-        jobs = delivered_jobs(conn, lane, matter)
+        jobs = delivered_tasks(conn, lane, matter)
     finally:
         conn.close()
     if not jobs:
@@ -130,4 +130,4 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
     }
 
 
-__all__ = ["DELIVERED", "LANE", "LIMIT", "MATTER", "delivered_jobs", "document_lanes", "parse", "refusal"]
+__all__ = ["DELIVERED", "LANE", "LIMIT", "MATTER", "delivered_tasks", "document_work_kinds", "parse", "refusal"]

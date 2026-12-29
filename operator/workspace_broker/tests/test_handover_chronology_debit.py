@@ -32,7 +32,7 @@ def db(tmp_path, monkeypatch):
 def _request(db: str, lane: str, ref: str = "<R1@firm.example>") -> str:
     env = {"lane": lane, "matter": {"id": MATTER, "number": "2026-0417"}}
     assert smd_owed.record(
-        db, None, handover.KIND_JOB_REQUEST, ref, "a request", page=False, matter_number="2026-0417", envelope=env
+        db, None, handover.KIND_TASK_REQUEST, ref, "a request", page=False, matter_number="2026-0417", envelope=env
     )
     conn = sqlite3.connect(db)
     try:

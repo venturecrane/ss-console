@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-from drafting_testkit import envelope, make_inputs, make_task
+from drafting_testkit import envelope, make_inputs, make_job
 from jobs import request_additions as ra
 from jobs import smd_stop
 from jobs.drafting_lane import DraftingBroker, DraftingLane
@@ -51,7 +51,7 @@ def _claimed(lane: DraftingLane) -> Path:
     jd = lane.job_dir(JOB)
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
-    make_task(jd, cls="discovery_set", job_id=JOB)
+    make_job(jd, cls="discovery_set", job_id=JOB)
     (jd / "data").mkdir()
     (jd / "data" / "state.json").write_text(json.dumps({"transcribe": {"status": "done"}}))
     lane._write_state(JOB, claimed=True, state="submitted")

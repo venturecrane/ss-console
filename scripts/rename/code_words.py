@@ -18,6 +18,7 @@ import io
 import keyword
 import re
 import subprocess
+import sys
 import tokenize
 from pathlib import Path
 
@@ -56,6 +57,17 @@ def renamed(name: str) -> str:
     return "".join(out)
 
 
+def frozen(root: Path) -> frozenset[str]:
+    """The goldens' own files, pinned whole by hash: they run on the old code and the new."""
+    sys.path.insert(0, str(root / "operator"))
+    from bin.goldens import golden_manifest as pinned
+
+    return frozenset(
+        [f"operator/{pinned.READER}/{name}" for name in pinned.READER_FROZEN]
+        + [f"operator/{pinned.DECISIONS}/{name}" for name in pinned.FROZEN]
+    )
+
+
 def later(path: str) -> bool:
     return path.startswith(LATER) or bool(LATER_TESTS.match(path))
 
@@ -89,6 +101,44 @@ def docstring_lines(text: str) -> set[int]:
                 and isinstance(first.value.value, str)
             ):
                 found.add(first.lineno)
+    return found
+
+
+def references(text: str) -> set[tuple[int, int]]:
+    """Where a string is the name of something in code: setattr(x, "name"), patch("a.b.name"), __all__."""
+    found = set()
+
+    def add(node: ast.expr) -> None:
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and re.fullmatch(r"[\w.]+", node.value)
+        ):
+            found.add((node.lineno, node.col_offset))
+
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Call):
+            called = (
+                node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else getattr(node.func, "id", "")
+            )
+            if (
+                called in ("setattr", "delattr", "getattr", "hasattr", "object")
+                and len(node.args) > 1
+            ):
+                add(node.args[1])
+            if (
+                called in ("setattr", "delattr", "patch")
+                and node.args
+                and "." in str(getattr(node.args[0], "value", ""))
+            ):
+                add(node.args[0])
+        elif isinstance(node, ast.Assign) and any(
+            getattr(t, "id", "") == "__all__" for t in node.targets
+        ):
+            for item in getattr(node.value, "elts", ()):
+                add(item)
     return found
 
 
@@ -133,6 +183,7 @@ def survey(
     texts: dict[str, str] = {}
     uses: dict[str, collections.Counter] = {}
     kept: dict[str, set[str]] = collections.defaultdict(set)
+    held = frozen(root)
     everywhere: set[str] = set(dir(builtins)) | set(keyword.kwlist)
     ours: set[str] = set()
     modules = {
@@ -160,6 +211,7 @@ def survey(
         ours |= defined
         for name in outside:
             kept[name].add("taken from software we do not own")
+        refers = references(text)
         names: collections.Counter = collections.Counter()
         for token in tokens(text):
             if token.type == tokenize.NAME:
@@ -170,13 +222,18 @@ def survey(
                 tokenize.STRING,
                 getattr(tokenize, "FSTRING_MIDDLE", -1),
             ):
-                if token.type == tokenize.STRING and token.start[0] in prose:
+                if token.type == tokenize.STRING and (
+                    token.start[0] in prose or token.start in refers
+                ):
                     continue
                 for word in written(token.string):
                     kept[word].add("written as text")
         if GENERATED.search(text[:600]):
             for name in names:
                 kept[name].add("generated: its source changes it")
+        if path in held:
+            for name in names:
+                kept[name].add("used by a file the goldens freeze")
         for name in names:
             if later(path) or not path.startswith("operator/"):
                 kept[name].add("used by a later piece")
@@ -197,12 +254,16 @@ def survey(
 def rewrite(text: str, names: dict[str, str]) -> str:
     # Only a newline ends a line for the tokenizer; splitlines() also breaks on characters inside a string.
     lines = text.split("\n")
+    refers = references(text)
     for token in reversed(tokens(text)):
         if token.type == tokenize.NAME and token.string in names:
-            row, start = token.start[0] - 1, token.start[1]
-            lines[row] = (
-                lines[row][:start] + names[token.string] + lines[row][token.end[1] :]
-            )
+            said = names[token.string]
+        elif token.type == tokenize.STRING and token.start in refers:
+            said = WORD.sub(lambda word: names.get(word[0], word[0]), token.string)
+        else:
+            continue
+        row, start = token.start[0] - 1, token.start[1]
+        lines[row] = lines[row][:start] + said + lines[row][token.end[1] :]
     changed = "\n".join(lines)
     ast.parse(changed)
     return changed
@@ -230,9 +291,12 @@ def main() -> int:
     change = {name: renamed(name) for name in total if name not in kept}
     clash = {new for new, n in collections.Counter(change.values()).items() if n > 1}
     change = {old: new for old, new in change.items() if new not in clash}
-    files = [
-        path for path, counts in uses.items() if any(name in change for name in counts)
-    ]
+    wanted = {
+        path: rewrite(text, change)
+        for path, text in texts.items()
+        if any(name in text for name in change)
+    }
+    files = [path for path, text in wanted.items() if text != texts[path]]
     print(
         f"{len(change)} names change, {sum(total[n] for n in change)} uses, {len(files)} files"
     )
@@ -245,7 +309,7 @@ def main() -> int:
                 print(f"{total[name]:6} {name}: {', '.join(sorted(kept[name]))}")
     if args.apply:
         for path in files:
-            (root / path).write_text(rewrite(texts[path], change))
+            (root / path).write_text(wanted[path])
     return 0
 
 
