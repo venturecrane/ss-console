@@ -157,7 +157,7 @@ class Ctx:
                  bad: dict[str, Any] | None = None) -> None:  # fmt: skip
         tmp.mkdir(parents=True, exist_ok=True)
         mids = dict.fromkeys(d["matter"] for d in docs)
-        about = {"firm": {"names": ["Example Law"]}, "matters": {m: {"number": m} for m in mids}}
+        about = {"firm": {"names": ["Example Law"]}, "matters": [{"matter": m} for m in mids]}
         laid = {"asks": job.BRIEFS, "readers": 2, "about": about, "documents": docs}
         (tmp / "documents.json").write_text(json.dumps(laid))
         self.folder, self.cap_left = tmp, cap_left
@@ -196,7 +196,8 @@ class Ctx:
         index = json.loads(texts["index.json"])
         out: dict[str, Any] = {e["matter"]: {"matter": e["matter"], "events": [], "set_aside": []} for e in index}
         (mid,) = out  # one matter a call
-        assert set(json.loads(texts["about.json"])["matters"]) == {mid}
+        assert json.loads(texts["about.json"])["matters"] == [{"matter": mid}]
+        assert all(set(e) <= set(job.SHOWN) for e in index)  # no file id, name or hash
         if mid in self.bad:
             return ModelReply(content=self.bad[mid], cost_micros=1000)
         for e in index:

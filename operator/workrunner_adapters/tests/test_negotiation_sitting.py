@@ -69,7 +69,7 @@ def matter(matter_id: str, *rows: dict[str, Any]) -> dict[str, Any]:
     """A matter as the seat's plan gives it (plan_by_workspace): its tabs and their rows numbered from 1."""
     tab = {"tab": 1, "name": "Pat Client", "rows": list(rows)}
     return {"matter_id": matter_id, "number": matter_id, "title": "Client v. Example", "seed": False, "tabs": [tab],
-            "known": {"parties": ["Sample Mutual (other side)"], "claims": ["EX-0001"]}}  # fmt: skip
+            "known": {"other_parties": ["Sample Mutual"], "claim_numbers": ["EX-0001"]}}  # fmt: skip
 
 
 #: The seat's plan of a slot (plan_by_workspace), in its shape.
@@ -271,8 +271,11 @@ def test_a_matters_tabs_and_earlier_letters_reach_the_readers_and_only_new_ones_
     assert _run(tmp_path, seat, readers) == "delivered"
     for seen in readers.seen:
         index = json.loads(seen["index.json"])
-        assert [(d["doc"], d["file_id"], d.get("earlier")) for d in index] == [(1, "f-offer", None), (2, "f-old", True)]
-        told = json.loads(seen["about.json"])["matters"][MATTER]
+        assert index == [
+            {"doc": 1, "file": "doc-1.txt", "matter": MATTER},
+            {"doc": 2, "file": "doc-2.txt", "matter": MATTER, "earlier": True},
+        ]
+        (told,) = json.loads(seen["about.json"])["matters"]
         assert told["tabs"] == two["tabs"] and told["clients"] == ["Pat Client", "Sam Client"]
     assert [d["file_id"] for d in seat.entered[0]["record"]["documents"]] == ["f-offer"]
     assert [(o["status"], o["tab"], o["row"]) for o in _entered(seat)] == [("enter", 2, 1)]
@@ -678,7 +681,7 @@ def test_the_readers_are_shown_only_the_matters_they_read_a_document_of() -> Non
     unread = {**PLAN["matters"][0], "matter_id": "m-unread"}
     failed = {"file_id": "x", "matter_id": "m-unread", "unreadable": "fetch_failed"}
     plan = {**PLAN, "matters": [*PLAN["matters"], other, unread], "documents": [*PLAN["documents"], failed]}
-    assert set(negotiation_sitting.about_of(plan)["matters"]) == {MATTER}
+    assert [m["matter"] for m in negotiation_sitting.about_of(plan)["matters"]] == [MATTER]
 
 
 def test_the_readers_are_shown_the_firm_and_what_is_known_of_each_matter(tmp_path: Path) -> None:
@@ -687,13 +690,13 @@ def test_the_readers_are_shown_the_firm_and_what_is_known_of_each_matter(tmp_pat
     for seen in readers.seen:
         assert json.loads(seen["about.json"]) == {
             "firm": PLAN["firm"],
-            "matters": {
-                MATTER: {
-                    "number": MATTER, "title": "Client v. Example", "clients": ["Pat Client"],
-                    "parties": ["Sample Mutual (other side)"], "claims": ["EX-0001"],
+            "matters": [
+                {
+                    "matter": MATTER, "number": MATTER, "title": "Client v. Example", "clients": ["Pat Client"],
+                    "other_parties": ["Sample Mutual"], "claim_numbers": ["EX-0001"],
                     "tabs": PLAN["matters"][0]["tabs"],
                 }
-            },
+            ],
         }  # fmt: skip
 
 
@@ -709,7 +712,7 @@ def test_a_seat_on_another_release_is_never_read_for_and_the_next_slot_reads(tmp
 
 
 def _saved_case(tmp_path: Path, *answers: dict[str, Any]) -> Path:
-    from packs.law_ca.negotiation import batches
+    from packs.law_ca.negotiation import batches, job
 
     laid = negotiation_sitting.laid_out(PLAN)
     (only,) = batches.matters_of(laid["documents"])
@@ -717,7 +720,7 @@ def _saved_case(tmp_path: Path, *answers: dict[str, Any]) -> Path:
     index, case = [e for e, _t in batch], tmp_path / "case-1"
     (case / "inputs").mkdir(parents=True)
     for name, text in (
-        ("index.json", json.dumps(index)), ("about.json", json.dumps(laid["about"])), *((e["file"], t) for e, t in batch)
+        ("index.json", json.dumps(job._shown(index))), ("about.json", json.dumps(laid["about"])), *((e["file"], t) for e, t in batch)
     ):  # fmt: skip
         (case / "inputs" / name).write_text(text)
     for n, said in enumerate(answers, start=1):
@@ -757,18 +760,10 @@ def test_three_saved_answers_are_checked_two_at_a_time_and_a_miss_is_counted(tmp
         negotiation_check.check(_saved_case(tmp_path / "one", lists()), {})
 
 
-def test_saved_answers_in_the_plain_layout_are_read_and_an_unusable_one_is_said(tmp_path: Path) -> None:
-    """The inputs beside the answers, no file ids, an answer that names another matter too, one that is no lists."""
+def test_a_saved_answer_the_job_would_not_take_is_said_and_left_out(tmp_path: Path) -> None:
     from workrunner_adapters import negotiation_check
 
     case = _saved_case(tmp_path, lists(offer()), lists(offer()), lists()) / "case-1"
-    for p in (case / "inputs").iterdir():
-        p.rename(case / p.name)
-    index = [{k: d[k] for k in ("doc", "file", "matter")} for d in json.loads((case / "index.json").read_text())]
-    (case / "index.json").write_text(json.dumps([{**d, "file": f"inputs/{d['file']}"} for d in index]))
-    said = json.loads((case / "reader-1" / "lists.json").read_text())
-    said["matters"].append({"matter": "24-0099", "events": [], "set_aside": []})
-    (case / "reader-1" / "lists.json").write_text(json.dumps(said))
     (case / "reader-3" / "lists.json").write_text("not lists")
     bad, one, total = negotiation_check.check(tmp_path, {})
     assert bad["unusable"] == "reader-3/lists.json" and total["total"]["unusable"] == 1

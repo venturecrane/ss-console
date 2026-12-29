@@ -209,9 +209,9 @@ def test_a_rate_limit_cut_at_the_deadline_is_never_kept_as_knowing_nobody(tmp_pa
     code, plan, _ = _try(seat, job, 600, capsys)
     assert code == workspace_plan.DONE
     assert plan["matters"][0]["known"] == {
-        "parties": ["Sample Mutual (other side)"],
-        "claims": [],
-        "losses": [],
+        "other_parties": ["Sample Mutual"],
+        "claim_numbers": [],
+        "dates_of_loss": [],
         "other_matters": [],
     }
 

@@ -28,7 +28,8 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
 * ``earlier``: the same of each planned matter's other offer-named files of the last sixty days, for the
   readers to see the whole negotiation (``view``); never sent back as read;
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
-  Details, tabs and rows numbered from 1) and ``known`` (its other parties, claim numbers, dates of loss and the client's other matters, for the readers);
+  Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
+  ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);
 * ``asks`` and ``readers`` (``votes``: the instructions and how many readers), ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
   ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).

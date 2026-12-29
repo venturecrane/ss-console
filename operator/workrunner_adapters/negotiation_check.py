@@ -40,9 +40,9 @@ nothing written anywhere.
 
     python -m workrunner_adapters.negotiation_check <folder> [--keys <keys.json>] [--text]
 
-A case is any folder under ``<folder>`` (or itself) that holds the readers' inputs, in it or in its ``inputs``:
-``index.json``, ``about.json`` and the texts the index names, in the layout the readers' instructions describe
-(packs/law_ca/negotiation/briefs). In the case folder too, at any depth, is each reader's answer, a
+A case is any folder under ``<folder>`` (or itself) that holds ``inputs/index.json``: what one call shows a reader,
+as the job lays it out (packs/law_ca/negotiation/job.py: ``index.json``, ``about.json`` and the texts the index
+names), so one matter, no document in parts. Beside ``inputs``, at any depth, is each reader's answer, a
 ``lists*.json``. A case with more answers than an entry needs readers is checked once for every set of them; an
 answer the job would not take is a line of its own (``unusable``) and is left out. Each case goes through the
 job's own parser
@@ -184,22 +184,14 @@ def _messages(text: str) -> list[Any]:
     ]  # fmt: skip
 
 
-def _inputs(case: Path) -> Path:
-    return case / "inputs" if (case / "inputs" / "index.json").is_file() else case
-
-
 def _case(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
-    """A case's index (a document with no file id named by its number), what was known, and its texts by file id."""
-    inputs = _inputs(folder)
+    """A case's index, what was known, and its texts by file id: a reader is shown no id or name, so each document
+    goes by its file's."""
+    inputs = folder / "inputs"
     raw = json.loads((inputs / "index.json").read_text(encoding="utf-8"))
-    index = [
-        {**d, "file_id": str(d.get("file_id") or f"doc-{d['doc']}"), "matter": str(d["matter"]),
-         "name": str(d.get("name") or d["file"])}
-        for d in raw
-    ]  # fmt: skip
+    index = [{**d, "file_id": Path(d["file"]).stem} for d in raw]
     about = json.loads((inputs / "about.json").read_text(encoding="utf-8"))
-    texts = {d["file_id"]: (inputs / str(d["file"]).removeprefix("inputs/")).read_text(encoding="utf-8") for d in index}
-    return index, about, texts
+    return index, about, {d["file_id"]: (inputs / d["file"]).read_text(encoding="utf-8") for d in index}
 
 
 def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -208,67 +200,47 @@ def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     return [
         {"plaintiff_index": int(t["tab"]) - 1, "name": str(t.get("name") or ""), "details": rows.OPERATOR_MARK,
-         "rows": [{**r, "row": int(r["row"]) - 1} for r in t.get("rows") or []]}
+         "rows": [{**r, "row": int(r["row"]) - 1} for r in t["rows"]]}
         for t in shown
     ]  # fmt: skip
 
 
-def _of(raw: Any, mid: str, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """One saved answer's lists for one matter, as the job takes them (``reads.parse``)."""
+def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, Any]], list[dict[str, Any]]]:
+    """(each answer saved in the case, by its path there, as the job takes it; a line for each it would not take)."""
     from packs.law_ca.negotiation import reads
 
-    said = raw.get("matters") if isinstance(raw, dict) else None
-    own = (
-        [{**m, "matter": mid} for m in said if isinstance(m, dict) and str(m.get("matter")) == mid]
-        if isinstance(said, list)
-        else []
-    )
-    return reads.parse({"matters": own}, [d for d in index if d["matter"] == mid])
-
-
-def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, Any]], list[dict[str, Any]]]:
-    """(each usable answer saved in the case, by its path there; a line for each the job would not take)."""
     good, bad = [], []
     for p in sorted(case.rglob("lists*.json")):
         name = str(p.relative_to(case))
         try:
-            raw = json.loads(p.read_text(encoding="utf-8"))
-            for mid in {d["matter"] for d in index}:
-                _of(raw, mid, index)
-            good.append((name, raw))
+            good.append((name, reads.parse(json.loads(p.read_text(encoding="utf-8")), index)))
         except ValueError as exc:
             bad.append({"case": case.name, "unusable": name, "why": str(exc)[:200]})
     return good, bad
 
 
-def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], said: list[Any]) -> list[dict]:
-    """What the seat would do with these answers, matter by matter: its own plan of each
-    (``enter_outcomes.matter_plan``)."""
+def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], given: list[Any]) -> dict:
+    """What the seat would do with these answers to one matter: its own plan (``enter_outcomes.matter_plan``)."""
     from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, votes  # pyright: ignore[reportMissingImports]
 
-    firm = quotes.Firm(frozenset(about["firm"].get("domains") or []), tuple(about["firm"].get("names") or []))
-    out = []
-    for mid in dict.fromkeys(d["matter"] for d in index):
-        mine = [d for d in index if d["matter"] == mid]
-        given = [_of(raw, mid, index) for raw in said]
-        known = about["matters"].get(mid) or {}
-        docs, messages = {}, {}
-        for d in mine:
-            ms = messages[d["file_id"]] = _messages(texts[d["file_id"]])
-            words = "\n\n".join(m.body for m in ms)
-            docs[d["file_id"]] = quotes.Doc(d["file_id"], str(d["name"]), Path(str(d["name"])).suffix.lower(), words)
-        new = [d["file_id"] for d in mine if not d.get("earlier")]
-        rec = {"job": "check", "asks": votes.ASKS, "seen": "0" * 16,
-               "documents": [{"file_id": f, "sha256": "0" * 64} for f in new],
-               "matters": [{"matter": mid, "reads": given}]}  # fmt: skip
-        fields = enter_record.parse(rec, "check", {})
-        files = [{"id": f, "name": Path(d.name).stem, "ext": d.ext} for f, d in docs.items()]
-        row = {"id": mid, "number": known.get("number") or "", "title": known.get("title") or ""}
-        papers = votes.Papers(docs, messages, frozenset(new), _tabs(known.get("tabs") or []), firm)
-        ctx = enter_outcomes.Context(state=Path("/nonexistent"), today="2000-01-01")
-        matter = scan.Matter(row, files, {})
-        out.append(enter_outcomes.matter_plan(ctx, matter, fields["documents"], fields["matters"][0]["reads"], papers))
-    return out
+    firm = quotes.Firm(frozenset(about["firm"]["domains"]), tuple(about["firm"]["names"]))
+    (known,) = about["matters"]
+    mid = known["matter"]
+    docs, messages = {}, {}
+    for d in index:
+        fid = d["file_id"]
+        ms = messages[fid] = _messages(texts[fid])
+        docs[fid] = quotes.Doc(fid, d["file"], Path(d["file"]).suffix, "\n\n".join(m.body for m in ms))
+    new = [d["file_id"] for d in index if not d.get("earlier")]
+    rec = {"job": "check", "asks": votes.ASKS, "seen": "0" * 16,
+           "documents": [{"file_id": f, "sha256": "0" * 64} for f in new],
+           "matters": [{"matter": mid, "reads": given}]}  # fmt: skip
+    fields = enter_record.parse(rec, "check", {})
+    files = [{"id": f, "name": f, "ext": d.ext} for f, d in docs.items()]
+    papers = votes.Papers(docs, messages, frozenset(new), _tabs(known["tabs"]), firm)
+    ctx = enter_outcomes.Context(state=Path("/nonexistent"), today="2000-01-01")
+    matter = scan.Matter({"id": mid, "number": known["number"], "title": known["title"]}, files, {})
+    return enter_outcomes.matter_plan(ctx, matter, fields["documents"], fields["matters"][0]["reads"], papers)
 
 
 def score(key: dict[str, Any], plan: dict[str, Any]) -> Counter[str]:
@@ -315,8 +287,7 @@ def check(folder: Path, keys: dict[str, Any], text: bool = False) -> list[dict[s
 
     lines: list[dict[str, Any]] = []
     total: Counter[str] = Counter()
-    found = [p.parent for p in folder.rglob("index.json")]
-    for case in sorted({p.parent if p.name == "inputs" else p for p in found}):
+    for case in sorted(p.parent.parent for p in folder.rglob("inputs/index.json")):
         index, about, texts = _case(case)
         answers, unusable = _answers(case, index)
         lines += unusable
@@ -324,17 +295,17 @@ def check(folder: Path, keys: dict[str, Any], text: bool = False) -> list[dict[s
         if len(answers) + len(unusable) < votes.READERS:
             raise SystemExit(f"{case}: {len(answers)} answers saved; an entry needs {votes.READERS} readers")
         for some in combinations(answers, votes.READERS):
-            for plan in decided(index, about, texts, [raw for _name, raw in some]):
-                mid = plan["matter"]["id"]
-                line = {"case": case.name, "matter": mid, "answers": [name for name, _raw in some],
-                        **_line(plan, text)}  # fmt: skip
-                key = keys.get(mid) or keys.get(case.name)
-                if key is not None:
-                    line["score"] = dict(got := score(key, plan))
-                    total += got
-                total.update(matters=1, entered=len(line["enter"]), already_there=len(line["already_present"]),
-                             questions=len(line["questions"]), matters_asked=int(bool(line["questions"])))  # fmt: skip
-                lines.append(line)
+            plan = decided(index, about, texts, [said for _name, said in some])
+            mid = plan["matter"]["id"]
+            line = {"case": case.name, "matter": mid, "answers": [name for name, _said in some],
+                    **_line(plan, text)}  # fmt: skip
+            key = keys.get(mid) or keys.get(case.name)
+            if key is not None:
+                line["score"] = dict(got := score(key, plan))
+                total += got
+            total.update(matters=1, entered=len(line["enter"]), already_there=len(line["already_present"]),
+                         questions=len(line["questions"]), matters_asked=int(bool(line["questions"])))  # fmt: skip
+            lines.append(line)
     return [*lines, {"total": dict(total)}]
 
 

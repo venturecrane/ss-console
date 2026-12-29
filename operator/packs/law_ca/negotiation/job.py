@@ -45,6 +45,8 @@ from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 BRIEFS = "v4"
 #: What the seat knows of the firm and of each matter, its tabs among it, for the readers to read by.
 ABOUT = "about.json"
+#: What a reader sees of a document's index entry, as when the instructions were tried.
+SHOWN = ("doc", "file", "matter", "earlier", "part", "parts", "first_message", "last_message")
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 #: The keys a read's runs go under, per read and batch: its first, and the one more run a run that left no
 #: result gets.
@@ -79,7 +81,12 @@ def _cap_left(ctx: Ctx) -> int:
 def _about(about: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, Any]:
     """What the seat knows, of the batch's own matter."""
     mid = index[0]["matter"]
-    return {"firm": about["firm"], "matters": {m: v for m, v in about["matters"].items() if m == mid}}
+    return {"firm": about["firm"], "matters": [m for m in about["matters"] if m["matter"] == mid]}
+
+
+def _shown(index: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The index as the reader sees it. Its file ids, names and hashes stay with the job: a name can mislead."""
+    return [{k: e[k] for k in SHOWN if k in e} for e in index]
 
 
 def documents_step(ctx: Ctx) -> Outcome:
@@ -108,7 +115,7 @@ def documents_step(ctx: Ctx) -> Outcome:
         kept.append(
             {
                 "index": index,
-                "index_ref": common.keep_json(ctx, f"index-{b}.json", index),
+                "index_ref": common.keep_json(ctx, f"index-{b}.json", _shown(index)),
                 "about_ref": common.keep_json(ctx, f"about-{b}.json", _about(about, index)),
                 "texts": [dict(ctx.keep(e["file"], t.encode("utf-8"))) for e, t in batch],
             }

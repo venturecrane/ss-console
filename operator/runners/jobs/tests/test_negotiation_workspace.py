@@ -95,9 +95,9 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
     assert plan["seen"] and plan["firm"]["domains"] == ["firmlaw.example"] and plan["earlier"] == []
     assert m["tabs"] == [{"tab": 1, "name": "Dana Example", "rows": []}]
     assert m["known"] == {
-        "parties": ["Sample Mutual (other side)"],
-        "claims": [],
-        "losses": [],
+        "other_parties": ["Sample Mutual"],
+        "claim_numbers": [],
+        "dates_of_loss": [],
         "other_matters": [],
     } and (plan["asks"], plan["readers"]) == (votes.ASKS, votes.READERS)
     assert arrivals.cursor("negotiation", M1, data=seat.state) == before

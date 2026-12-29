@@ -77,10 +77,12 @@ def split(document: dict[str, Any], earlier: bool = False) -> dict[str, Any]:
 def about_of(plan: dict[str, Any]) -> dict[str, Any]:
     """What the seat knows of the firm and of each matter in the plan, for the readers: who the firm is, and, for
     each matter with a document to read, its clients (its plaintiffs' tabs), other parties, claim numbers,
-    dates of loss, the same client's other matters, and its tabs as they stand, each and its rows numbered."""
+    dates of loss, the same client's other matters, and its tabs as they stand, each and its rows numbered from 1:
+    a list, each entry with its ``matter`` id."""
     read = {str(d.get("matter_id")) for d in plan.get("documents") or [] if not d.get("unreadable")}
-    matters = {
-        str(m.get("matter_id")): {
+    matters = [
+        {
+            "matter": str(m.get("matter_id")),
             "number": m.get("number") or "",
             "title": m.get("title") or "",
             "clients": [str(t["name"]) for t in m.get("tabs") or [] if t.get("name")],
@@ -89,7 +91,7 @@ def about_of(plan: dict[str, Any]) -> dict[str, Any]:
         }
         for m in plan.get("matters") or []
         if str(m.get("matter_id")) in read
-    }
+    ]
     return {"firm": plan.get("firm") or {}, "matters": matters}
 
 

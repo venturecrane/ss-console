@@ -134,31 +134,27 @@ class Known:
     """What the seat knows of who and what a matter is about, for the readers only (``to_json``): they judge
     from it whether a document is about this matter and who the paying side is. Code decides nothing by it."""
 
-    #: Each party or related contact but the client: "Sample Mutual (other side, Insurer)".
-    parties: tuple[str, ...] = ()
+    #: The name of each party or related contact but the client.
+    other_parties: tuple[str, ...] = ()
     #: The claim numbers on the matter's insurance layout, either side's.
-    claims: tuple[str, ...] = ()
+    claim_numbers: tuple[str, ...] = ()
     #: The dates of loss it records, ISO.
-    losses: tuple[str, ...] = ()
+    dates_of_loss: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, list[str]]:
-        return {"parties": list(self.parties), "claims": list(self.claims), "losses": list(self.losses)}
+        return {k: list(getattr(self, k)) for k in ("other_parties", "claim_numbers", "dates_of_loss")}
 
 
-def _contacts(parties: Any, contact_of: Callable[[dict[str, Any]], str | None]) -> dict[str, str]:
-    """``{contact id: how it stands to the matter}``: the other side's roles and everyone related to either
-    side (insurers, adjusters, counsel). The client is not one: the tabs name each plaintiff."""
-    out: dict[str, str] = {}
+def _contacts(parties: Any, contact_of: Callable[[dict[str, Any]], str | None]) -> list[str]:
+    """The contact ids of the other side's roles and of everyone related to either side (insurers, adjusters,
+    counsel), each once. The client is not one: the tabs name each plaintiff."""
+    out: list[str] = []
     for role in parties.roles:
-        side = "other side" if role.get("isOtherSide") is True else "our client's" if role.get("isClient") else ""
-        if not side:
-            continue
-        related = [r for r in role.get("relationships") or [] if isinstance(r, dict)]
-        for rec, own in [(role, True), *((r, False) for r in related)]:
-            cid = contact_of(rec)
-            if cid and not (own and side != "other side"):
-                out.setdefault(cid, side if own else ", ".join(x for x in (side, str(rec.get("name") or "")) if x))
-    return out
+        theirs = role.get("isOtherSide") is True
+        if theirs or role.get("isClient"):
+            related = [r for r in role.get("relationships") or [] if isinstance(r, dict)]
+            out += [cid for rec in ([role] if theirs else []) + related if (cid := contact_of(rec))]
+    return list(dict.fromkeys(out))
 
 
 def known(seat: Any, mid: str, log: Callable[[str], None]) -> Known:
@@ -170,10 +166,10 @@ def known(seat: Any, mid: str, log: Callable[[str], None]) -> Known:
     facts: dict[str, list[str]] = {}
     try:
         found = _contacts(flf.read_parties(seat.client, mid), flf._contact_of)
-        for cid, how in list(found.items())[:MAX_CONTACTS]:
+        for cid in found[:MAX_CONTACTS]:
             name = flf.contact_name(flf.fetch_contact(seat.client, cid))
             if name:
-                names.append(f"{name} ({how})")
+                names.append(name)
         facts = matter_resolution._layout_facts(seat.client, mid)
     except Exception as exc:
         if plan_budget.spent(exc):
