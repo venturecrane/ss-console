@@ -164,6 +164,9 @@ mkdir -p "${JOBS_RUN_DIR}"
 mountpoint -q "${JOBS_RUN_DIR}" \
   || mount --bind "${JOBS_DATA_DIR}" "${JOBS_RUN_DIR}" \
   || { log "FATAL: could not bind-mount ${JOBS_DATA_DIR} -> ${JOBS_RUN_DIR}"; exit 1; }
+# The name the next release gives the run dir, for callers released on their own
+# (the firm's workspace, our tools); /opt/tasks is its twin in the image.
+ln -sfn "${JOBS_RUN_DIR##*/}" "${JOBS_RUN_DIR%/*}/smd-tasks"
 fi
 # The move's record: written by the boot that moved the tree (again, if a hand
 # rollback put it back and a later boot moved it once more), or once on a seat

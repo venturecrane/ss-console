@@ -815,7 +815,9 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # seat that authors none carries 0 bytes of it. /app/runners/ stays: the
 # supervisor and the root ledger run from it.
 COPY operator/runners/ /app/runners/
-RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball
+# /opt/tasks is the name the next release mounts it at: a link here, so the firm's
+# workspace and our tools, which are released on their own, may use either name.
+RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball && ln -s jobs /opt/tasks
 
 # Safety-substrate tests — bootstrap.sh runs these on container start
 COPY operator/safety_substrate/ /app/safety_substrate/
