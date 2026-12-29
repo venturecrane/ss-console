@@ -29,7 +29,7 @@ Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
 NOT_SHOWN = "seat_error_not_read_back"
-LANDS_BY = 1200.0  # seconds after a send that got no answer was over: a version that landed shows within minutes
+LANDS_BY = 2100.0  # seconds after a send broke off: the seat may work on it for 900 more, and it shows within minutes
 FETCH_AGAIN = (
     "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
     "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
