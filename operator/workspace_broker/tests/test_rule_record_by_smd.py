@@ -466,7 +466,7 @@ def _specs(tmp_path: Path, rules: list[dict]) -> Path:
     return root
 
 
-def test_the_probe_reads_the_wording_store_the_lanes_read(tmp_path: Path) -> None:
+def test_the_probe_reads_the_wording_store_the_work_kinds_read(tmp_path: Path) -> None:
     rules, why = rule_record.wording_rules(_specs(tmp_path, [{"rule_id": "1a2b3c4d", "text": RULE}]))
     assert why == "ok" and rules == [{"rule_id": "1a2b3c4d", "text": RULE}]
     root = tmp_path / "specs"

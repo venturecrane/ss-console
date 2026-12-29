@@ -4,7 +4,7 @@ WHY (2026-11-17). No real chronology run of 29 had finished unaided, and
 nothing computed it: the per-job row keeps only its latest state and the job
 dir is wiped at 72 hours. Every transition's audit row now carries a ``run``
 block (``operator/workspace_broker/run_meta.py``, built by
-``operator/runners/jobs/jobs/run_record.py``), and this module folds a seat's
+``operator/runners/tasks/tasks/run_record.py``), and this module folds a seat's
 rows into runs and grades each one.
 
 UNAIDED, defined here and nowhere else. A run is unaided only when ALL hold:

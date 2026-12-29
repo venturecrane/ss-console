@@ -27,7 +27,7 @@ import json
 import re
 from typing import Any, Callable
 
-from .job_lanes import LANE_REVISE_MAX_UNITS
+from .work_kinds import LANE_REVISE_MAX_UNITS
 
 #: The class whose delivery files a document per served set.
 SET_CLASS = "discovery_response"
@@ -36,10 +36,10 @@ SET_CLASS = "discovery_response"
 #: 2026-11-26), each named by file id.
 SET_CLASSES = frozenset({SET_CLASS, "discovery_set"})
 #: The most filed sets one revision takes: one value with the runner's
-#: ``job.MAX_UNITS``, declared in operator/contracts/job-lanes.yaml.
+#: ``job.MAX_UNITS``, declared in operator/contracts/work-kinds.yaml.
 MAX_UNITS = LANE_REVISE_MAX_UNITS["drafting"]
 #: The jobs read back per matter: every delivery of the class a thread can hold.
-MAX_JOBS = 50
+MAX_TASKS = 50
 #: A served set's label words -> its type, the runner's ``served.SET_TYPES``. The
 #: short names are the firm's own ("the amended RFA responses", 2026-12-08).
 _NAMES = (
@@ -76,11 +76,11 @@ def collect(
     identified by file id). ``delivered`` is newest first. ``notes_from``: the
     jobs whose attorney notes may be named (the thread's own, never a job that
     only holds a draft of the same set); None names none."""
-    jobs = [r for r in delivered if in_thread(r)]
+    tasks = [r for r in delivered if in_thread(r)]
     units: dict[str, dict[str, Any]] = {}
     forms: dict[str, dict[str, Any]] = {}
     notes: dict[str, Any] | None = None
-    for row in jobs:
+    for row in tasks:
         files = db.proven_files(row["id"])
         if not files or not row.get("folder_id"):
             return None, str(row["id"])
@@ -105,10 +105,10 @@ def collect(
                 "folder_id": str(row["folder_id"]),
             }
     if not units:
-        return None, str(jobs[0]["id"]) if jobs else ""
+        return None, str(tasks[0]["id"]) if tasks else ""
     block: dict[str, Any] = {
-        "prior_job_id": str(jobs[0]["id"]),
-        "folder_id": str(jobs[0]["folder_id"]),
+        "prior_job_id": str(tasks[0]["id"]),
+        "folder_id": str(tasks[0]["folder_id"]),
         "units": list(units.values()),
     }
     if notes is not None and notes["file_id"] not in units:
@@ -170,7 +170,7 @@ def every_filed(
 
 __all__ = [
     "EXHIBIT_ROLES",
-    "MAX_JOBS",
+    "MAX_TASKS",
     "MAX_UNITS",
     "SET_CLASS",
     "SET_CLASSES",

@@ -108,7 +108,7 @@ def _write(path: Path, text: str, mode: int = 0o644) -> Path:
     return path
 
 
-ALL_LANE_SKILLS = [
+ALL_WORK_KIND_SKILLS = [
     "medical-chronology-maintainer",
     "demand-letter-drafter",
     "document-drafter",
@@ -199,7 +199,7 @@ def _check(doc: dict, cid: str) -> dict:
 
 def test_schema_and_atomic_0644_write(seat: dict[str, Path]) -> None:
     # Every job lane authored, so the full check list runs (ADR 0100 gates lane checks).
-    _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(ALL_LANE_SKILLS))
+    _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(ALL_WORK_KIND_SKILLS))
     doc = _once(seat, "boot")
     assert doc["schema_version"] == 1 and doc["run_kind"] == "boot"
     assert doc["version"] == "1" * 40 and doc["image_ref"].startswith("registry.fly.io/hermes-fleet:")
@@ -226,7 +226,7 @@ def test_empty_retired_list_fails_and_a_retired_skill_on_the_volume_fails(seat: 
     assert empty["ok"] is False and "no retired skill name" in empty["detail"]
 
 
-def test_unauthored_lane_passes_with_a_note_and_an_authored_one_is_checked(seat: dict[str, Path]) -> None:
+def test_unauthored_work_kind_passes_with_a_note_and_an_authored_one_is_checked(seat: dict[str, Path]) -> None:
     note = _check(_once(seat, "hourly"), "demand-firm-inputs-absent")
     assert note["ok"] is True and "not authored" in note["detail"]
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
@@ -235,7 +235,7 @@ def test_unauthored_lane_passes_with_a_note_and_an_authored_one_is_checked(seat:
     assert _check(doc, "demand-firm-inputs-present")["ok"] is False
 
 
-LANE_RUNTIME_CHECKS = {
+WORK_KIND_RUNTIME_CHECKS = {
     "jobs-daemon-ticking",
     "demand-lane-ticking",
     "drafting-lane-ticking",
@@ -251,22 +251,22 @@ def _ran(doc: dict) -> set[str]:
 # ADR 0100 (2026-10-31): a seat that authors no job lane boots no runner, so the
 # runner's checks do not run there; before, captain-mark ran seven of them on
 # work it never does, and the fix for the 1 GB stall needed them gone.
-def test_a_seat_that_authors_no_lane_runs_no_lane_runtime_check(seat: dict[str, Path]) -> None:
-    assert not LANE_RUNTIME_CHECKS & _ran(_once(seat, "hourly"))
+def test_a_seat_that_authors_no_work_kind_runs_no_work_kind_runtime_check(seat: dict[str, Path]) -> None:
+    assert not WORK_KIND_RUNTIME_CHECKS & _ran(_once(seat, "hourly"))
 
 
-def test_a_seat_runs_the_runtime_checks_of_exactly_the_lanes_it_authors(seat: dict[str, Path]) -> None:
+def test_a_seat_runs_the_runtime_checks_of_exactly_the_work_kinds_it_authors(seat: dict[str, Path]) -> None:
     _write(
         seat["root"] / "var/lib/smd-config/customer.yaml",
         _customer_yaml(["demand-letter-drafter", "negotiation-watch"]),
     )
-    ran = LANE_RUNTIME_CHECKS & _ran(_once(seat, "hourly"))
+    ran = WORK_KIND_RUNTIME_CHECKS & _ran(_once(seat, "hourly"))
     assert ran == {"jobs-daemon-ticking", "demand-lane-ticking", "negotiation-lane-ticking"}
 
 
 # The note lane is removed (2026-12-12): a note its daemon never sent would sit in note-jobs/ with a
 # pending wake nothing reads any more. The self-test fails while one is left, so it is sent by hand.
-def test_a_note_the_removed_lane_never_sent_fails_until_it_is_gone(seat: dict[str, Path]) -> None:
+def test_a_note_the_removed_work_kind_never_sent_fails_until_it_is_gone(seat: dict[str, Path]) -> None:
     assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is True  # no note-jobs/ at all
     sent = {"state": "delivered", "wake": {"pending": False, "attempts": 1, "task": "x"}}
     _write(seat["root"] / "run/smd-jobs/note-jobs/01KTJ0BX0000000000000000N1/daemon.json", json.dumps(sent, indent=1))
@@ -279,25 +279,25 @@ def test_a_note_the_removed_lane_never_sent_fails_until_it_is_gone(seat: dict[st
 # ADR 0100 W5 (2026-11-03): the image carries no runner, so a seat with no lane has
 # no jobs python. The memory-cap sum ran with it on every seat and failed the
 # scott seat's boot smoke on rel-ab97b966; with no lane there is no cap to sum.
-def test_a_seat_with_no_lane_and_no_runner_passes_the_memory_cap_check_with_a_note(seat: dict[str, Path]) -> None:
+def test_a_seat_with_no_work_kind_and_no_runner_passes_the_memory_cap_check_with_a_note(seat: dict[str, Path]) -> None:
     assert not (seat["root"] / "opt/jobs").exists()
     found = _check(_once(seat, "hourly"), "lane-memory-caps-leave-gateway-reserve")
     assert found["ok"] is True, found
 
 
-def test_a_seat_with_a_lane_and_no_runner_fails_the_memory_cap_check(seat: dict[str, Path]) -> None:
+def test_a_seat_with_a_work_kind_and_no_runner_fails_the_memory_cap_check(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     found = _check(_once(seat, "hourly"), "lane-memory-caps-leave-gateway-reserve")
     assert found["ok"] is False, found
 
 
-def test_an_unreadable_config_runs_every_lane_runtime_check(seat: dict[str, Path]) -> None:
+def test_an_unreadable_config_runs_every_work_kind_runtime_check(seat: dict[str, Path]) -> None:
     """Cannot evaluate must never pass-skip a client's lane: every check runs and says why."""
     (seat["root"] / "var/lib/smd-config/customer.yaml").write_text(": not yaml : [")
-    assert LANE_RUNTIME_CHECKS <= _ran(_once(seat, "hourly"))
+    assert WORK_KIND_RUNTIME_CHECKS <= _ran(_once(seat, "hourly"))
 
 
-def _lane_state(seat: dict[str, Path], lane: str, word: str) -> None:
+def _work_kind_state(seat: dict[str, Path], lane: str, word: str) -> None:
     """What entrypoint-fetch-inputs.sh records for a lane at boot."""
     _write(seat["root"] / f"run/smd-lanes/{lane}.inputs", f"{word}\n")
 
@@ -305,9 +305,9 @@ def _lane_state(seat: dict[str, Path], lane: str, word: str) -> None:
 # pilot-smokeball (2026-10-23): demand-letter-drafter enabled, the vault's
 # demand/ prefix empty by design since 2026-07-28. The boot's fetch records a
 # clean `absent`; the lane is not authored for the seat and passes with a note.
-def test_enabled_lane_whose_vault_is_cleanly_empty_passes_with_a_note(seat: dict[str, Path]) -> None:
+def test_enabled_work_kind_whose_vault_is_cleanly_empty_passes_with_a_note(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
-    _lane_state(seat, "demand", "absent")
+    _work_kind_state(seat, "demand", "absent")
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID=str(os.getuid()))
     note = _check(doc, "demand-firm-inputs-absent")
     assert note["ok"] is True and note["warn"] is False and "not authored" in note["detail"]
@@ -320,7 +320,7 @@ def test_enabled_lane_whose_vault_is_cleanly_empty_passes_with_a_note(seat: dict
 # lane_authored's narrowing list and the first test fails.
 def test_chronology_enabled_with_a_cleanly_empty_vault_passes_with_a_note(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
-    _lane_state(seat, "medchron", "absent")
+    _work_kind_state(seat, "medchron", "absent")
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID=str(os.getuid()))
     note = _check(doc, "medchron-firm-config-absent")
     assert note["ok"] is True and "not authored" in note["detail"]
@@ -329,23 +329,23 @@ def test_chronology_enabled_with_a_cleanly_empty_vault_passes_with_a_note(seat: 
 
 def test_chronology_enabled_with_an_unreachable_vault_still_fails_the_presence_check(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
-    _lane_state(seat, "medchron", "unreachable")
+    _work_kind_state(seat, "medchron", "unreachable")
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID=str(os.getuid()))
     assert _check(doc, "medchron-firm-config-present")["ok"] is False
 
 
 # The 2026-10-14 A&P v141 falsifier: the inputs are in the vault and the
 # boot's fetch failed. `unreachable` keeps the lane authored, so the check fails.
-def test_enabled_lane_whose_fetch_was_unreachable_still_fails(seat: dict[str, Path]) -> None:
+def test_enabled_work_kind_whose_fetch_was_unreachable_still_fails(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
-    _lane_state(seat, "demand", "unreachable")
+    _work_kind_state(seat, "demand", "unreachable")
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID=str(os.getuid()))
     assert not [c for c in doc["checks"] if c["id"] == "demand-firm-inputs-absent"]
     present = _check(doc, "demand-firm-inputs-present")
     assert present["ok"] is False and present["warn"] is False
 
 
-def test_enabled_lane_with_no_state_file_still_fails(seat: dict[str, Path]) -> None:
+def test_enabled_work_kind_with_no_state_file_still_fails(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID=str(os.getuid()))
     assert not [c for c in doc["checks"] if c["id"] == "demand-firm-inputs-absent"]
@@ -356,13 +356,13 @@ def test_an_absent_verdict_root_did_not_write_is_not_trusted(seat: dict[str, Pat
     # ROOT_UID 0 while the test user wrote the file: a non-root writer cannot
     # turn a lane's presence check off.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
-    _lane_state(seat, "demand", "absent")
+    _work_kind_state(seat, "demand", "absent")
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID="0")
     assert not [c for c in doc["checks"] if c["id"] == "demand-firm-inputs-absent"]
     assert _check(doc, "demand-firm-inputs-present")["ok"] is False
 
 
-def test_enabled_lane_with_inputs_fetched_runs_the_presence_check(seat: dict[str, Path]) -> None:
+def test_enabled_work_kind_with_inputs_fetched_runs_the_presence_check(seat: dict[str, Path]) -> None:
     # The stat shim answers the real owner; the fixture's files belong to the
     # test user, so a shim that names that owner root:jobs stands in for a
     # seat where the entrypoint chowned the inputs.
@@ -373,7 +373,7 @@ def test_enabled_lane_with_inputs_fetched_runs_the_presence_check(seat: dict[str
         )
     )
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
-    _lane_state(seat, "demand", "fetched")
+    _work_kind_state(seat, "demand", "fetched")
     _write(seat["root"] / "var/lib/smd-config/demand/demand-firm.yaml", "firm: x\n", 0o640)
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID=str(os.getuid()))
     assert _check(doc, "demand-firm-inputs-present")["ok"] is True
@@ -392,7 +392,7 @@ def _release_marker(seat: dict[str, Path], by: str = "fleet:ops@laptop", ttl: fl
     _write(seat["root"] / "run/smd-jobs/quiesce", json.dumps(body))
 
 
-def test_a_job_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(seat: dict[str, Path]) -> None:
+def test_a_task_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(seat: dict[str, Path]) -> None:
     # The falsifier the check exists for: the release holds its marker from
     # before its restart to its end, so a child at boot under it is a lane that
     # claimed when it must not have.
@@ -407,7 +407,7 @@ def test_a_job_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(sea
     assert hourly["ok"] is False and hourly["warn"] is True
 
 
-def test_a_job_resumed_at_boot_with_no_release_marker_passes_with_a_note(seat: dict[str, Path]) -> None:
+def test_a_task_resumed_at_boot_with_no_release_marker_passes_with_a_note(seat: dict[str, Path]) -> None:
     # 2026-11-19 and 11-22: a correctly resumed job failed this check at boot,
     # read as a broken image, and the rollback killed it. FALSIFIER: go back to
     # "! test -f child.pid" and both boots below fail.
@@ -456,7 +456,7 @@ def test_a_pidfile_older_than_this_boot_is_stale(seat: dict[str, Path]) -> None:
     assert _check(_once(seat, "boot"), "jobs-daemon-idle")["ok"] is True
 
 
-JOBS_VOLUME_CHECKS = (
+TASKS_VOLUME_CHECKS = (
     "jobs-volume-old-tree-holds-no-files",
     "jobs-volume-tree-present",
     "jobs-volume-run-dirs-bound",
@@ -465,7 +465,7 @@ JOBS_VOLUME_CHECKS = (
 
 
 def _volume_state(tree: Path, before: int, after: int) -> None:
-    """What entrypoint-lanes.sh records once, at the boot that moved the tree."""
+    """What entrypoint-work-kinds.sh records once, at the boot that moved the tree."""
     _write(
         tree / "volume-epoch.state",
         f"epoch=2\noutcome=moved\nfiles_before={before}\nfiles_after={after}\nrecorded_at=2026-11-06T00:00:00Z\n",
@@ -485,12 +485,12 @@ def _moved_seat(seat: dict[str, Path]) -> Path:
 
 
 # ADR 0103 R2 (2026-11-06): the four checks that hold the volume move, each made to fail.
-def test_a_moved_jobs_tree_passes_the_volume_checks_and_each_one_can_fail(seat: dict[str, Path]) -> None:
+def test_a_moved_tasks_tree_passes_the_volume_checks_and_each_one_can_fail(seat: dict[str, Path]) -> None:
     root, tree = seat["root"], _moved_seat(seat)
     # An old tree of directories only is not a second tree (the boot removes it).
     (root / "opt/data/medchron/queue").mkdir(parents=True)
     clean = _once(seat, "boot")
-    assert {c: _check(clean, c)["ok"] for c in JOBS_VOLUME_CHECKS} == dict.fromkeys(JOBS_VOLUME_CHECKS, True)
+    assert {c: _check(clean, c)["ok"] for c in TASKS_VOLUME_CHECKS} == dict.fromkeys(TASKS_VOLUME_CHECKS, True)
 
     _write(root / "opt/data/medchron/queue/late.json", "{}")
     _volume_state(tree, 3, 2)
@@ -506,7 +506,7 @@ def test_a_moved_jobs_tree_passes_the_volume_checks_and_each_one_can_fail(seat: 
     assert _check(planted, "jobs-volume-tree-present")["ok"] is True
 
 
-def test_a_lane_seat_with_no_move_record_or_a_linked_tree_fails_the_volume_checks(seat: dict[str, Path]) -> None:
+def test_a_work_kind_seat_with_no_move_record_or_a_linked_tree_fails_the_volume_checks(seat: dict[str, Path]) -> None:
     root, tree = seat["root"], _moved_seat(seat)
     (tree / "volume-epoch.state").unlink()
     tree.rename(root / "opt/data/real")
@@ -516,9 +516,9 @@ def test_a_lane_seat_with_no_move_record_or_a_linked_tree_fails_the_volume_check
     assert _check(doc, "jobs-volume-tree-present")["ok"] is False
 
 
-def test_a_seat_with_no_lane_runs_only_the_volume_checks_that_need_no_tree(seat: dict[str, Path]) -> None:
+def test_a_seat_with_no_work_kind_runs_only_the_volume_checks_that_need_no_tree(seat: dict[str, Path]) -> None:
     doc = _once(seat, "hourly")
-    ran = _ran(doc) & set(JOBS_VOLUME_CHECKS)
+    ran = _ran(doc) & set(TASKS_VOLUME_CHECKS)
     assert ran == {"jobs-volume-old-tree-holds-no-files", "jobs-volume-move-counts-equal"}
     assert all(_check(doc, c)["ok"] for c in ran)
     # A tree an earlier boot moved keeps its record, and the record is still judged.
@@ -790,7 +790,7 @@ def test_a_bundle_lagging_the_image_at_its_floor_passes_the_self_test(seat: dict
     assert found["ok"] is True, found
 
 
-def test_a_seat_with_no_lane_runs_no_bundle_commit_check(seat: dict[str, Path]) -> None:
+def test_a_seat_with_no_work_kind_runs_no_bundle_commit_check(seat: dict[str, Path]) -> None:
     assert "jobs-bundle-built-for-image" not in _ran(_once(seat, "hourly"))
 
 
@@ -826,7 +826,7 @@ def test_the_volume_customer_yaml_fails_the_layout(seat: dict[str, Path]) -> Non
     assert found["ok"] is False and "/opt/data/customer.yaml must be absent" in found["detail"], found
 
 
-def test_a_lane_seat_missing_its_jobs_tree_fails_the_layout(seat: dict[str, Path]) -> None:
+def test_a_work_kind_seat_missing_its_tasks_tree_fails_the_layout(seat: dict[str, Path]) -> None:
     root = _plant_layout(seat)
     _write(root / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     found = _layout(seat)
@@ -850,8 +850,8 @@ def test_a_process_carrying_another_path_fails_the_layout(seat: dict[str, Path])
     assert found["ok"] is False and "pid 4242: JOBS_DATA_DIR is /tmp/elsewhere" in found["detail"], found
 
 
-def test_a_lane_var_set_empty_because_the_lane_is_off_passes_the_layout(seat: dict[str, Path]) -> None:
-    # entrypoint-lanes.sh passes SMD_MEDCHRON_QUEUE_DIR="" to the broker on every
+def test_a_work_kind_var_set_empty_because_the_work_kind_is_off_passes_the_layout(seat: dict[str, Path]) -> None:
+    # entrypoint-work-kinds.sh passes SMD_MEDCHRON_QUEUE_DIR="" to the broker on every
     # seat that authors no chronology lane, so its verbs fail closed. Empty is off.
     root = _plant_layout(seat)
     _write(root / "proc/4243/environ", "SMD_MEDCHRON_QUEUE_DIR=\0JOBS_DATA_DIR=/opt/data/jobs\0")

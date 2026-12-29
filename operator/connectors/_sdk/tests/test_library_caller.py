@@ -107,7 +107,7 @@ def test_only_an_accepted_file_overrides_a_pin():
     assert rec["overridden"]["source"] == PINNED
 
 
-def test_the_record_is_written_whole_beside_the_job(tmp_path):
+def test_the_record_is_written_whole_beside_the_task(tmp_path):
     rec = build_record("demand_job", _none(), BaseUsed.of(PINNED, DATA, name="ref.docx"))
     path = write_record(tmp_path / "data", rec)
     assert path.name == "library-resolution.json"

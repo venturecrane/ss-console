@@ -230,7 +230,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles": {
         "kwargs": lambda c, m: _booted_home(c),
     },
-    "operator/runners/jobs/jobs/lane_memory.py::main": {"kwargs": lambda c, m: {"argv": [str(c.path)]}},
+    "operator/runners/tasks/tasks/work_kind_memory.py::main": {"kwargs": lambda c, m: {"argv": [str(c.path)]}},
     "operator/skills/client-verification-tracker/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/skills/deadline-miss-escalator/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/skills/medical-records-chaser/pre_run.py::main": {"kwargs": _connector_pull},

@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 #: Lane ledger states that mean somebody's work is still in hand.
-LIVE_LANE_STATES = frozenset({"submitted", "running", "held"})
+LIVE_WORK_KIND_STATES = frozenset({"submitted", "running", "held"})
 
 #: Present-tense, in-progress assertions. Each is a claim about the seat's
 #: state RIGHT NOW; a future promise ("we will send it") is another question.
@@ -89,21 +89,21 @@ def named_matters(sentences: Iterable[str]) -> set[str]:
 
 
 def live_work(
-    lane_reads: Iterable[Callable[[], list[dict[str, Any]]]],
+    work_kind_reads: Iterable[Callable[[], list[dict[str, Any]]]],
 ) -> list[dict[str, Any]]:
     """Every live job, as ``{"lane", "matter_number", "id"}``. Raises when any
     read cannot answer: the caller then refuses the claim."""
     live: list[dict[str, Any]] = []
-    for read in lane_reads:
-        for job in read() or []:
-            if not isinstance(job, dict):
+    for read in work_kind_reads:
+        for task in read() or []:
+            if not isinstance(task, dict):
                 continue
-            if str(job.get("state") or "") in LIVE_LANE_STATES:
+            if str(task.get("state") or "") in LIVE_WORK_KIND_STATES:
                 live.append(
                     {
                         "lane": "lane",
-                        "matter_number": str(job.get("matter_number") or ""),
-                        "id": str(job.get("id") or ""),
+                        "matter_number": str(task.get("matter_number") or ""),
+                        "id": str(task.get("id") or ""),
                     }
                 )
     return live
@@ -124,7 +124,7 @@ def unsupported_claim(text: Any, read_live: Callable[[], list[dict[str, Any]]]) 
         return claims[0]
     matters = named_matters(claims)
     if matters:
-        if any(job.get("matter_number") in matters for job in live):
+        if any(task.get("matter_number") in matters for task in live):
             return None
         return claims[0]
     return None if live else claims[0]
@@ -132,13 +132,13 @@ def unsupported_claim(text: Any, read_live: Callable[[], list[dict[str, Any]]]) 
 
 def default_live_reader() -> list[dict[str, Any]]:
     """The seat's own ledgers, through the capability broker."""
-    from shared.jobs_client import JobsBrokerClient
+    from shared.tasks_client import JobsBrokerClient
 
-    lanes = JobsBrokerClient()
+    work_kinds = JobsBrokerClient()
     return live_work(
         (
-            lanes.list_all,
-            lambda: list(lanes.demand_status().get("jobs") or []),
-            lambda: list(lanes.drafting_status().get("jobs") or []),
+            work_kinds.list_all,
+            lambda: list(work_kinds.demand_status().get("jobs") or []),
+            lambda: list(work_kinds.drafting_status().get("jobs") or []),
         ),
     )

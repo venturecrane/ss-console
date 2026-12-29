@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { CONCEPTS, conceptCensus, conceptRatchet } from '../scripts/sprawl/concepts'
-import { LANE_SKILL } from '../src/lib/operator/job-lanes.generated'
+import { LANE_SKILL } from '../src/lib/operator/work-kinds.generated'
 
 type File = { path: string; text: string }
 
@@ -54,7 +54,7 @@ describe('job-lane-lists', () => {
 
   it('takes its lanes from the declaration: every declared lane counts, ids that are not lanes do not', () => {
     // A list of the declared lanes counts whatever the declaration holds, so a lane added to
-    // operator/contracts/job-lanes.yaml is counted with no edit to the census.
+    // operator/contracts/work-kinds.yaml is counted with no edit to the census.
     const declared = Object.keys(LANE_SKILL)
     const files = [
       { path: 'e/declared.py', text: `L = (${declared.map((l) => `"${l}"`).join(', ')})` },
@@ -167,7 +167,7 @@ describe('customer-yaml-hand-parsers', () => {
       ),
     },
     {
-      // with open(<dir> / "customer.yaml") as fh (templates/lane-memory-caps-probe.py)
+      // with open(<dir> / "customer.yaml") as fh (templates/work-kind-memory-caps-probe.py)
       path: 'e/with-open.py',
       text: py(
         'def caps(cfg):',
@@ -532,7 +532,7 @@ describe('writing-rules-bodies', () => {
   })
 })
 
-const R = 'operator/runners/jobs/jobs/'
+const R = 'operator/runners/tasks/tasks/'
 const B = 'operator/workspace_broker/'
 
 describe('lane-host-loops', () => {
@@ -555,7 +555,7 @@ describe('lane-host-loops', () => {
       { path: `${R}c.py`, text: 'def run_job(lane, job_id):\n    pass' },
       { path: `${R}d.py`, text: 'class D:\n    def run(self):\n        pass' },
       {
-        path: 'operator/runners/jobs/tests/test_e.py',
+        path: 'operator/runners/tasks/tests/test_e.py',
         text: 'class E:\n    def tick(self):\n        pass',
       },
       { path: `${B}f.py`, text: 'class F:\n    def tick(self):\n        pass' },
@@ -653,7 +653,7 @@ describe('paid-session-setups', () => {
     const files = [
       { path: `${R}a.py`, text: 'd = Doorway(c, l)' },
       { path: `${R}b.py`, text: 'l = Limits(cap_usd=1.0)' },
-      { path: 'operator/runners/jobs/tests/test_c.py', text: 'Doorway(c, l)\nLimits(cap_usd=1)' },
+      { path: 'operator/runners/tasks/tests/test_c.py', text: 'Doorway(c, l)\nLimits(cap_usd=1)' },
     ]
     expect(found('paid-session-setups', files)).toEqual([])
   })
@@ -702,7 +702,7 @@ describe('word-to-text', () => {
 })
 
 describe('filename-rule-copies', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   it('counts a runner module that joins name and extension unless the name already ends with it', () => {
     const files = [
       {
@@ -727,7 +727,7 @@ describe('filename-rule-copies', () => {
 })
 
 describe('send-record-copies', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   it('counts a runner module that writes a file and flags its own send record', () => {
     const files = [
       { path: `${R}a.py`, text: 'rec["pending"] = True\nseat.add_file(m, f, n, b)' },
@@ -754,7 +754,7 @@ describe('send-record-copies', () => {
 })
 
 describe('pdf-text-readers', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   const C = 'operator/connectors/smokeball/'
   it('counts a module that imports a PDF library and reads a text layer, at the top or in a function', () => {
     const files = [
@@ -783,7 +783,7 @@ describe('pdf-text-readers', () => {
 })
 
 describe('readable-tests', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   it('counts a module that defines a named page-readability predicate', () => {
     const files = [
       { path: `${R}a.py`, text: 'def ocr_pages(texts):\n    return []' },
@@ -812,7 +812,7 @@ describe('readable-tests', () => {
 })
 
 describe('paid-page-store-writers', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   it('counts a store method or function that writes paid text', () => {
     const files = [
       {
@@ -838,7 +838,7 @@ describe('paid-page-store-writers', () => {
 })
 
 describe('downloaders', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   it('counts a runner module that downloads through the seat', () => {
     const files = [
       { path: `${R}a.py`, text: 'got = sr.seat.fetch(url, dest, size)' },
@@ -860,7 +860,7 @@ describe('downloaders', () => {
 })
 
 describe('file-name-display-joins', () => {
-  const R = 'operator/runners/jobs/jobs/'
+  const R = 'operator/runners/tasks/tasks/'
   it('counts every line that joins a name and an extension, one instance per line', () => {
     const files = [
       {

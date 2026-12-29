@@ -28,7 +28,7 @@ SEATS = sorted(
     if not p.parent.name.startswith("_") and ".decommissioned." not in p.parent.name
 )
 CASEWORK = {"reply_verdicts"}
-NO_LANE_SEATS = {"captain-mark", "smd-office", "brokery", "ashton-price-marketing"}
+NO_WORK_KIND_SEATS = {"captain-mark", "smd-office", "brokery", "ashton-price-marketing"}
 
 
 def _medchron_today() -> set[str]:
@@ -80,18 +80,18 @@ def seat(monkeypatch):
 
 
 def test_the_real_seats_are_present():
-    assert {"ashton-price", "pilot-smokeball"} | NO_LANE_SEATS <= set(SEATS), SEATS
+    assert {"ashton-price", "pilot-smokeball"} | NO_WORK_KIND_SEATS <= set(SEATS), SEATS
 
 
 @pytest.mark.parametrize("name", SEATS)
 def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     doc = seat(name)
-    lanes = capabilities.authored_lanes(doc)
+    work_kinds = capabilities.authored_lanes(doc)
     smokeball = capabilities.authors_connector(doc, "smokeball")
-    lanes_plugin = load_plugin("hermes-smd-lanes")
+    work_kinds_plugin = load_plugin("hermes-smd-lanes")
     expected = set()
-    for lane in lanes:
-        expected |= set(lanes_plugin.LANE_TOOLS[lane])
+    for work_kind in work_kinds:
+        expected |= set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind])
     assert _registered("hermes-smd-lanes") == expected
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
@@ -116,7 +116,7 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     assert _destructive_line(doc, as_today=False) == _destructive_line(doc, as_today=True)
 
 
-def test_the_demo_seat_loads_no_lane_and_keeps_its_smokeball_surface(seat):
+def test_the_demo_seat_loads_no_work_kind_and_keeps_its_smokeball_surface(seat):
     """pilot-smokeball is SMD's demo seat (ADR 0107): it queues no job, so no lane
     tool registers, while its Smokeball reads and casework stay; it authors no
     destructive class, so there is no destructive line."""
@@ -128,7 +128,9 @@ def test_the_demo_seat_loads_no_lane_and_keeps_its_smokeball_surface(seat):
     assert _destructive_line(doc, as_today=False) is False
 
 
-def test_a_seat_with_lanes_and_no_smokeball_loads_only_its_lanes(seat, monkeypatch, tmp_path):
+def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
+    seat, monkeypatch, tmp_path
+):
     """A seat that authors lanes but not the Smokeball connector: exactly its
     authored lanes' tools, no casework, no Smokeball route, no destructive line.
     smd-staging was that seat until its decommission (2026-11-11); no live seat
@@ -150,18 +152,20 @@ def test_a_seat_with_lanes_and_no_smokeball_loads_only_its_lanes(seat, monkeypat
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
     doc = capabilities.read(path)
     assert doc is not None
-    lanes_plugin = load_plugin("hermes-smd-lanes")
-    lanes = capabilities.authored_lanes(doc)
-    assert lanes, "the derived seat authors at least one lane"
+    work_kinds_plugin = load_plugin("hermes-smd-lanes")
+    work_kinds = capabilities.authored_lanes(doc)
+    assert work_kinds, "the derived seat authors at least one lane"
     assert capabilities.authors_connector(doc, "smokeball") is False
-    expected = set().union(*(set(lanes_plugin.LANE_TOOLS[lane]) for lane in lanes))
+    expected = set().union(
+        *(set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind]) for work_kind in work_kinds)
+    )
     assert _registered("hermes-smd-lanes") == expected
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False
     assert _destructive_line(doc, as_today=False) is False
 
 
-@pytest.mark.parametrize("name", sorted(NO_LANE_SEATS))
+@pytest.mark.parametrize("name", sorted(NO_WORK_KIND_SEATS))
 def test_seats_that_author_nothing_load_none_of_the_gated_surface(seat, name):
     doc = seat(name)
     assert capabilities.authored_lanes(doc) == []

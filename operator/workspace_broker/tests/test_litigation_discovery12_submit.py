@@ -80,8 +80,8 @@ def test_root_may_send_it_on_the_scheduled_path_to_the_authored_recipient(seat) 
     yaml_path.write_text(_on(_yaml()))
     out = call(broker, "litigation_job_submit", pid=1, uid=0, envelope=env)
     assert out["accepted"] is True and out["report"] == "discovery12", out
-    job = json.loads(queued(queue)[0].read_text())
-    assert job["report"] == "discovery12" and job["requester"] == ADMIN and job["trigger"] == "scheduled"
+    task = json.loads(queued(queue)[0].read_text())
+    assert task["report"] == "discovery12" and task["requester"] == ADMIN and task["trigger"] == "scheduled"
 
 
 def test_the_crons_own_scheduled_run_stays_the_status_list(seat) -> None:

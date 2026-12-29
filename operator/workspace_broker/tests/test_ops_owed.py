@@ -245,7 +245,7 @@ def test_the_same_email_matches_across_bracket_forms_without_the_mailbox(tmp_pat
 
 
 @pytest.mark.parametrize("same_email", [True, False])
-def test_a_delivered_job_never_closes_it(tmp_path, same_email):
+def test_a_delivered_task_never_closes_it(tmp_path, same_email):
     """Both reviews of the first build: an email asking for a draft AND for
     something only SMD decides, or a revision delivered later in the thread, is
     not SMD's decision. The ask stays open and owed, and SMD's later answer
@@ -499,7 +499,7 @@ def test_two_asks_are_owed_separately_and_close_separately(tmp_path):
     assert [json.loads(r["envelope_json"])["proposal_id"] for r in _owed(broker)] == [first]
 
 
-def test_the_lane_tick_reads_the_thread_through_the_mailbox(tmp_path, monkeypatch):
+def test_the_work_kind_tick_reads_the_thread_through_the_mailbox(tmp_path, monkeypatch):
     """``handover_sweep`` (each lane daemon's minute tick) runs the thread half
     with the seat's mailbox: the lookup it is given is the mailbox's own."""
     from workspace_broker import handover, msgraph_lookup

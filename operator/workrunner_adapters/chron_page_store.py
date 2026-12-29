@@ -2,7 +2,7 @@
 
 WHY (the Captain, 2026-12-11, approving the cost build). The workspace chronology transcribed every scanned page
 again in every job that read it (an update reads the matter's pages again), and kept nothing past the job. The
-jobs runner already has the one store of paid page text (runners/jobs/jobs/matter/store.py ``PageStore``: keyed
+jobs runner already has the one store of paid page text (runners/tasks/tasks/matter/store.py ``PageStore``: keyed
 by the file's sha256 and the page, every matter that uses a page named on it, purged and probed by matter). This
 module is the chronology's door to it, nothing else:
 

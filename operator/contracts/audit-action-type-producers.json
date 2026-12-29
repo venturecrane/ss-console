@@ -405,7 +405,7 @@
     "MEDCHRON_ALLOWANCE_CREDITED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_verbs.py",
-      "reason": "2026-10-29. SMD waived pages from the firm's cycle page allowance through the root-only medchron_allowance_credit verb (python -m jobs.medchron.allowance credit). Carries the credit id, the pages, who waived them and the job id; the reason stays in the ledger row. The record billing reads a waiver from."
+      "reason": "2026-10-29. SMD waived pages from the firm's cycle page allowance through the root-only medchron_allowance_credit verb (python -m tasks.medchron.allowance credit). Carries the credit id, the pages, who waived them and the job id; the reason stays in the ledger row. The record billing reads a waiver from."
     },
     "MEDCHRON_TASK_HELD": {
       "side": "ss-console",
@@ -440,7 +440,7 @@
     "HAND_FILING_NONE": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/audit_verbs.py",
-      "reason": "Hand filing (2026-12-02): SMD records that a drafting job it stopped gets no hand filing, and why (withdrawn, answered_by_email, redone_by_operator), through the root-only hand_filing_none_append verb (jobs.drafting.deliver_by_smd --no-hand-filing). The note gate (workspace_broker/note_hand_filing.py) then stops refusing notes in that job's thread."
+      "reason": "Hand filing (2026-12-02): SMD records that a drafting job it stopped gets no hand filing, and why (withdrawn, answered_by_email, redone_by_operator), through the root-only hand_filing_none_append verb (tasks.drafting.deliver_by_smd --no-hand-filing). The note gate (workspace_broker/note_hand_filing.py) then stops refusing notes in that job's thread."
     },
     "DEMAND_TASK_SUBMITTED": {
       "side": "ss-console",
@@ -524,8 +524,8 @@
     },
     "DRAFTING_TASK_KIND_HELD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/drafting_lane_held.py",
-      "reason": "A queued drafting job waits on its lane's proof: the lane gate's same-state note 'lane_unproven: <key>' (lane_proof.py). The job id, the state, the document class and the key only."
+      "producerFile": "operator/workspace_broker/drafting_work_kind_held.py",
+      "reason": "A queued drafting job waits on its lane's proof: the lane gate's same-state note 'lane_unproven: <key>' (work_kind_proof.py). The job id, the state, the document class and the key only."
     },
     "DRAFTING_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
@@ -820,12 +820,12 @@
     "MEDCHRON_TASK_KIND_HELD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
-      "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/jobs/jobs/lane_proof.py): 'lane_unproven: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_TASK_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_TASK_KIND_HELD."
+      "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/tasks/tasks/work_kind_proof.py): 'lane_unproven: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_TASK_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_TASK_KIND_HELD."
     },
     "MEDCHRON_DELIVERY_ADDED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_addition.py",
-      "reason": "2026-12-10. Files SMD added by hand to a delivered chronology (its missing exhibits), recorded as an addition to that delivery by jobs.medchron.deliver_by_smd --addition (medchron_job_record with delivery_addition, root only). Never a second MEDCHRON_TASK_DELIVERED row. Ids, names, sizes, hashes and who added them."
+      "reason": "2026-12-10. Files SMD added by hand to a delivered chronology (its missing exhibits), recorded as an addition to that delivery by tasks.medchron.deliver_by_smd --addition (medchron_job_record with delivery_addition, root only). Never a second MEDCHRON_TASK_DELIVERED row. Ids, names, sizes, hashes and who added them."
     }
   }
 }

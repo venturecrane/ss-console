@@ -1,6 +1,6 @@
 """A page that carries several sessions, cut by line at its session headings. $0.
 
-A copy of the old route's ``jobs.medchron.visits.sessions``, its rules unchanged.
+A copy of the old route's ``tasks.medchron.visits.sessions``, its rules unchanged.
 
 A cumulative therapy note reprints its earlier sessions on one page; the reader gives two or more accepted
 dates and the page keys to no one date. When code finds two or more of those dates on heading-shaped

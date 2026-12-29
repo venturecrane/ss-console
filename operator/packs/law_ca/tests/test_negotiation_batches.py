@@ -62,7 +62,7 @@ def test_the_budget_is_what_one_reads_ceiling_buys_less_the_margin() -> None:
     assert batches.budget(2 * job.READ_CEILING_MICROS) > B  # it follows the ceiling, nothing typed in
 
 
-def test_the_jobs_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() -> None:
+def test_the_tasks_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() -> None:
     decl = declaration.load(KIND / "kind.toml")
     assert decl.cap_micros == job.JOB_CAP_MICROS
     assert job.OVER_CAP in decl.stops
@@ -297,7 +297,7 @@ def test_a_matter_too_large_for_the_cap_waits_alone_and_the_others_are_read(tmp_
     assert [m["matter"] for m in staged["matters"]] == ["m-2"]
 
 
-def test_when_no_matter_fits_the_job_stops_before_any_read(tmp_path: Path) -> None:
+def test_when_no_matter_fits_the_task_stops_before_any_read(tmp_path: Path) -> None:
     ctx = Ctx(tmp_path, [_doc("big", _long(600_000))], cap_left=1_000_000)
     got = job.run_step("documents", ctx)  # type: ignore[arg-type]
     assert isinstance(got, NeedHelp) and got.stop_code == job.OVER_CAP and not ctx.calls and not ctx.files
@@ -313,7 +313,7 @@ def test_a_full_slot_of_matters_at_the_limit_fits_eight_under_the_kinds_cap(tmp_
 
 
 @pytest.mark.parametrize("step", ["read", "stage"])
-def test_a_job_planned_on_an_earlier_releases_instructions_is_stopped_and_not_read(tmp_path: Path, step: str) -> None:
+def test_a_task_planned_on_an_earlier_releases_instructions_is_stopped_and_not_read(tmp_path: Path, step: str) -> None:
     ctx = Ctx(tmp_path, [_doc("d", ["x"])])
     ctx.results["documents"] = {"briefs": "v3", "batches": [], "documents": 1}
     got = job.run_step(step, ctx)  # type: ignore[arg-type]

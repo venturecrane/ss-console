@@ -104,14 +104,14 @@ from .transmit_verbs import dispatch_transmit
 
 KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
-JOB_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
+TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
 #: The kinds that bind with no wake: their reply is sent in code by the broker's own ``job_note_send``,
 #: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
 CODE_ONLY_KINDS = frozenset({"handover_job"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
 #: job kind. The medchron ledger joined 2026-11-13: until then its once-only
 #: rested on the bound_replies claim alone, and a reply could go out twice.
-_LEDGER_MARKED_KINDS = JOB_KINDS
+_LEDGER_MARKED_KINDS = TASK_KINDS
 _NOUN = {
     "demand_job": "demand",
     "drafting_job": "drafting",
@@ -160,7 +160,7 @@ logger = logging.getLogger(__name__)
 #: How old an email a bare message binding may still answer.
 RECENCY_DAYS = 14
 AUDIT_TYPE = "REPLY_BINDING"
-_JOB_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_TASK_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 #: Graph ids are URL-safe base64; no '/' or '+', which could restructure a path.
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
@@ -191,13 +191,13 @@ class BindingRefused(MsGraphRefused):
     """The broker will not let a reply bind. The message is the sentence to relay.
 
     ``code`` is a closed token for the job refusals a seat acts on in code
-    (overlay ``job_reply``, 2026-11-05): ``already_replied``, ``job_failed``,
+    (overlay ``task_reply``, 2026-11-05): ``already_replied``, ``job_failed``,
     ``not_ended``. "" on every other refusal."""
 
     code = ""
 
 
-def _job_refused(message: str, code: str) -> BindingRefused:
+def _task_refused(message: str, code: str) -> BindingRefused:
     exc = BindingRefused(message)
     exc.code = code
     return exc
@@ -305,9 +305,9 @@ def _parse(raw: Any) -> tuple[str, str]:
             "or an email"
         )
     kind = raw.get("kind")
-    if kind in JOB_KINDS:
+    if kind in TASK_KINDS:
         job_id = str(raw.get("job_id") or "").strip()
-        if set(raw) != {"kind", "job_id"} or not _JOB_ID.match(job_id):
+        if set(raw) != {"kind", "job_id"} or not _TASK_ID.match(job_id):
             raise BindingRefused(f"a {kind} binding carries exactly the job id")
         return kind, job_id
     if kind == "message":
@@ -369,7 +369,7 @@ def reply_key(kind: str, ident: str, row: dict[str, Any]) -> str:
     return f"{kind}:{ident}:{row.get('attempt') or 1}:{row['state']}"
 
 
-def _verify_job(broker: BrokerContext, kind: str, ident: str, db_path: str) -> tuple[dict[str, Any], str]:
+def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> tuple[dict[str, Any], str]:
     """A job binding's ledger checks: (the row, its reply key), or refused."""
     noun = _NOUN[kind]
     row = job_ledger(broker, kind).read(ident)
@@ -377,19 +377,19 @@ def _verify_job(broker: BrokerContext, kind: str, ident: str, db_path: str) -> t
         raise BindingRefused(f"there is no {noun} job with that id")
     refused = stop_note.refusal(kind, noun, ident, row, replyable_states(kind))
     if refused is not None:  # failed, or a silent kind's hold: SMD is told, the firm is not
-        raise _job_refused(*refused)
+        raise _task_refused(*refused)
     if kind == "medchron_job" and row["state"] == "held":
         raise BindingRefused(
             f"{noun} job {ident} stopped and SMD is finishing it; the requester hears about a chronology only "
             "when it is delivered, and SMD has been alerted. Send nothing to anyone."
         )
     if row["state"] not in replyable_states(kind):
-        raise _job_refused(
+        raise _task_refused(
             f"{noun} job {ident} has not ended (it is {row['state']}); its reply waits for that", "not_ended"
         )
     key = reply_key(kind, ident, row)
     if bound_replies.claimed(db_path, key):
-        raise _job_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
+        raise _task_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
     return row, key
 
 
@@ -452,8 +452,8 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     kind, ident = _parse(raw)
     job_id, expected_sender, imid, key = "", "", "", ""
     row: dict[str, Any] | None = None
-    if kind in JOB_KINDS:
-        row, key = _verify_job(broker, kind, ident, db_path)
+    if kind in TASK_KINDS:
+        row, key = _verify_task(broker, kind, ident, db_path)
         if kind in SCHEDULED_LANES and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
         job_id, expected_sender = ident, row["requester"]
@@ -471,20 +471,20 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if found is None or not found["graph_message_id"]:
         raise BindingRefused("that email is not in this seat's Inbox as a received message")
     sender = found["sender"]
-    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in JOB_KINDS)
+    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in TASK_KINDS)
     if refused is not None:
         raise BindingRefused(refused)
-    if kind in JOB_KINDS:
+    if kind in TASK_KINDS:
         row = since_request(row, found.get("received_at"))
         email = found["graph_message_id"]
         answered = after_finish(
             ops, _NOUN[kind], kind, ident, row, found["conversation_id"], email=email, db_path=db_path
         )
         if answered:
-            raise _job_refused(answered, "thread_answered")
+            raise _task_refused(answered, "thread_answered")
         if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handover_answered(db_path, imid):
             # Nothing had answered the email, so the workspace answered all of it while the job still ran.
-            raise _job_refused(
+            raise _task_refused(
                 f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "
                 "reply is refused and nothing was sent. What the job filed is on its ledger.",
                 "workspace_answered",
@@ -657,7 +657,7 @@ def reply_verb(
             _settle_failed_post(broker, ops, v, raw, exc, str(state["claimed_at"]))
         if papers and handover_settle.papers_refused(exc, state["claimed"]):
             # Refused for good: SMD is told at once, never asked again. The reason is on the send's own audit row, not
-            # here: ``job_notes`` reads these words, and the reason could hold a paper's own name.
+            # here: ``task_notes`` reads these words, and the reason could hold a paper's own name.
             raise BindingRefused("the papers did not go") from exc
         raise
     _settle_sent(broker, db_path, v, result)
@@ -716,7 +716,7 @@ def _settle_sent(broker: BrokerContext, db_path: str, v: Verified, result: Any) 
     lookup = str(result.get("lookup") or "") if isinstance(result, dict) else ""
     located = lookup.startswith("ok") if lookup else None
     bound_replies.settle(db_path, v.key, "sent", located)
-    if located is not False or v.kind not in JOB_KINDS:
+    if located is not False or v.kind not in TASK_KINDS:
         return
     try:
         delivery_proof.append_alert(

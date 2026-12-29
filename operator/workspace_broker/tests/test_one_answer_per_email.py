@@ -99,7 +99,7 @@ def test_this_emails_answer_or_one_nobody_can_place_stops_it(seat, case) -> None
     assert seat.box.replies() == []
 
 
-def test_a_job_that_ends_after_the_workspace_answered_sends_no_second_answer(tmp_path, monkeypatch) -> None:
+def test_a_task_that_ends_after_the_workspace_answered_sends_no_second_answer(tmp_path, monkeypatch) -> None:
     """The Operator's turn queued a litigation status job, the request was handed over meanwhile, and the
     workspace's reply went out before the job ended."""
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.NO_REPLY}))
@@ -107,14 +107,14 @@ def test_a_job_that_ends_after_the_workspace_answered_sends_no_second_answer(tmp
     seat.workspace_replies()
     assert len(seat.box.replies()) == 1
     seat.box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
-    job = T._litigation_job(tmp_path, ["running", "delivered"])
+    task = T._litigation_task(tmp_path, ["running", "delivered"])
     with pytest.raises(Exception, match="already answered by the workspace"):
-        T._send(seat.broker, {"kind": "litigation_job", "job_id": job})
+        T._send(seat.broker, {"kind": "litigation_job", "job_id": task})
     assert len(seat.box.replies()) == 1
     # Not quietly: the job's wake is not closed as answered, so its refused reply pages SMD
     # (``job_reply_undelivered``, or the reply watch), and what it filed stays on its ledger.
-    assert hand_reply.thread_status(seat.broker, "litigation_job", job) == {"checked": True, "answered": ""}
-    asked = {"action": "delivery_reply_status", "kind": "litigation_job", "job_id": job}
+    assert hand_reply.thread_status(seat.broker, "litigation_job", task) == {"checked": True, "answered": ""}
+    asked = {"action": "delivery_reply_status", "kind": "litigation_job", "job_id": task}
     assert seat.broker.handle(asked, peer_pid=1, peer_uid=0)["workspace_answered"] is True
 
 
@@ -137,8 +137,8 @@ def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypa
     handover_return.deliver(db, None, row, "answer", [], [], message="The memo part.")
     broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": row}, peer_pid=1, peer_uid=0)
     box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
-    job = T._litigation_job(tmp_path, ["running", "delivered"])
-    T._send(broker, {"kind": "litigation_job", "job_id": job})
+    task = T._litigation_task(tmp_path, ["running", "delivered"])
+    T._send(broker, {"kind": "litigation_job", "job_id": task})
     assert len(box.replies()) == 2
 
 

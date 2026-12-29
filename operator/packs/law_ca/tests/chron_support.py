@@ -207,8 +207,8 @@ def compose_answer(kept: dict[str, bytes]) -> bytes:
     new placed by date), the connecting prose stating nothing code did not give."""
     from packs.law_ca.chronology import compose_check as CC, update as UP
 
-    job = json.loads(kept["job.json"])
-    c = job["content"]
+    task = json.loads(kept["job.json"])
+    c = task["content"]
     rows = [["\n".join(v["left"]), "\n".join([*(f"{h}: {t}" for h, t in v["paragraphs"]), *([v["marks"]] if v["marks"] else [])])]
             for v in c["medical_summary"]]  # fmt: skip
     if "delivered.docx" in kept:
@@ -218,7 +218,7 @@ def compose_answer(kept: dict[str, bytes]) -> bytes:
     read = c["records"]["read"]
     diagnostic: list = [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]
     return styled_gaps(paper.docx([
-        ("title", f"Medical Chronology: {job['client']['name']}"),
+        ("title", f"Medical Chronology: {task['client']['name']}"),
         ("heading", "Records Reviewed and Limitations"),
         ("line", f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."),
         ("heading", "1. Treatment Timeline"), *(("line", g) for g in c["treatment_gaps"]),
@@ -231,16 +231,16 @@ def compose_answer(kept: dict[str, bytes]) -> bytes:
 
 def narrative_answer(kept: dict[str, bytes]) -> dict[str, Any]:
     """A correct narrative writer: only the parts job.json asks for, stating only what it gives."""
-    job = json.loads(kept["job.json"])
-    read = job["records"]["read"]
+    task = json.loads(kept["job.json"])
+    read = task["records"]["read"]
     said: dict[str, Any] = {
-        "title": [f"Medical Chronology: {job['client']['name']}"],
+        "title": [f"Medical Chronology: {task['client']['name']}"],
         "records": [f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."],
         "diagnostic_note": "The records state no ICD codes.",
-        "diagnostic": [[c, "Stated diagnosis", (job["icd_mentions"][c] or [{"date": ""}])[0]["date"], ""]
-                       for c in job["icd_codes"]],
+        "diagnostic": [[c, "Stated diagnosis", (task["icd_mentions"][c] or [{"date": ""}])[0]["date"], ""]
+                       for c in task["icd_codes"]],
     }  # fmt: skip
-    return {k: v for k, v in said.items() if k in job["write"]}
+    return {k: v for k, v in said.items() if k in task["write"]}
 
 
 _LABEL = re.compile(r"^S(\d+): (.*)$")

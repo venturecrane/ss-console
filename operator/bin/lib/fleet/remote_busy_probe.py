@@ -297,7 +297,7 @@ WORKSPACE_CALL_TAG = "smd-workspace-call:"
 
 
 def workspace_calls(now):
-    """Each client workspace's seat call in flight: the release guard's shell (jobs/seat_bound.py GUARD) keeps
+    """Each client workspace's seat call in flight: the release guard's shell (tasks/seat_bound.py GUARD) keeps
     ``smd-workspace-call:<mark>:<most seconds>`` as one argument for as long as its call runs. The pid, the mark,
     the most the call can run and its age; never anything else of the command line (it carries the call's own
     words), and never a process's environment. One call is one shell: a wrapper whose argv carries the same word

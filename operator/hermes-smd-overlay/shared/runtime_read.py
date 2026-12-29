@@ -85,7 +85,7 @@ _REAL_KINDS: frozenset[str] = frozenset(
 # the envelope, never a document (ADR 0052: the console is a management
 # surface). The broker already projects to this set; the gate pins it again so
 # a widened ledger cannot widen the seam by accident.
-_MEDCHRON_JOBS_COLUMNS: tuple[str, ...] = (
+_MEDCHRON_TASKS_COLUMNS: tuple[str, ...] = (
     "id",
     "created_at",
     "updated_at",
@@ -363,17 +363,17 @@ def _read_config_export(section: str, customer_yaml_path: str | None) -> dict[st
     return {"entries": [], "cursor": None}
 
 
-def _read_medchron_jobs() -> dict[str, Any]:
+def _read_medchron_tasks() -> dict[str, Any]:
     """The chronology-package ledger as the ``medchron_jobs`` kind (ss-console
     #2614). One page, newest first as the broker orders it; an unreachable or
     unconfigured broker is an honest empty page."""
-    from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+    from shared.tasks_client import JobsBrokerClient, JobsBrokerError
 
     try:
         rows, credit_rows = JobsBrokerClient().list_with_credits()
     except JobsBrokerError:
         return {"entries": [], "cursor": None, "credits": []}
-    entries = [{col: row.get(col) for col in _MEDCHRON_JOBS_COLUMNS} for row in rows]
+    entries = [{col: row.get(col) for col in _MEDCHRON_TASKS_COLUMNS} for row in rows]
     credits = [{col: row.get(col) for col in _MEDCHRON_CREDIT_COLUMNS} for row in credit_rows]
     return {"entries": entries, "cursor": None, "credits": credits}
 
@@ -385,7 +385,7 @@ def _read_smd_owed() -> dict[str, Any]:
 
 
 _SOCKET_READS = {
-    "medchron_jobs": _read_medchron_jobs,
+    "medchron_jobs": _read_medchron_tasks,
     "smd_owed": _read_smd_owed,
 }
 

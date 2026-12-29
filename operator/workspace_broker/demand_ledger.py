@@ -63,11 +63,11 @@ import re
 import sqlite3
 from typing import Any
 
-from . import job_intake, job_measures
+from . import task_intake, task_measures
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import cycle_window
-from .lane_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
-from .lane_take import guard_release, release_table
+from .work_kind_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
+from .work_kind_take import guard_release, release_table
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -91,9 +91,9 @@ _ALLOWED_NEXT = {
     # A resume: a person asked for it through the root-only verb, with a reason.
     "failed": {"running"},
 }
-#: The release edge (``lane_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
+#: The release edge (``work_kind_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
 #: back to the lane gate's wait, ``submitted`` with its ``lane_unproven: <key>`` note
-#: (``jobs.demand.workspace_job``). Off the table above, and illegal, word for word, for any row the
+#: (``tasks.demand.workspace_task``). Off the table above, and illegal, word for word, for any row the
 #: workspace did not take: the old route's running row carries no ``workrunner`` reason.
 RELEASE_EDGE = ("running", "submitted")
 DELIVERABLES = ("gap_audit", "demand")
@@ -225,7 +225,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
 
 
 class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
-    """The demand lane on the shared ledger (``lane_ledger``): its tables, its
+    """The demand lane on the shared ledger (``work_kind_ledger``): its tables, its
     DDL, its cents check and its UPDATE."""
 
     JOBS = "demand_jobs"
@@ -308,7 +308,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         serialize on the database lock and only one can take a slot.
         ``SubmitRefused`` when one of them says no."""
         env = validate_envelope(envelope)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
@@ -317,7 +317,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 dup = conn.execute("SELECT id FROM demand_jobs WHERE request_ref=?", (env["request_ref"],)).fetchone()
             else:
                 dup = conn.execute("SELECT id FROM demand_jobs WHERE supersedes=?", (supersedes,)).fetchone()
-            if dup is not None and not job_intake.handing():  # routing while handing: the workspace's agent judges
+            if dup is not None and not task_intake.handing():  # routing while handing: the workspace's agent judges
                 conn.rollback()
                 raise SubmitRefused(f"that request email already queued demand job {dup['id']}", dup["id"])
             twin = conn.execute(
@@ -325,29 +325,29 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 "ORDER BY created_at DESC LIMIT 1",
                 (env["matter"]["id"],),
             ).fetchone()
-            if twin is not None and not job_intake.handing():
+            if twin is not None and not task_intake.handing():
                 conn.rollback()
                 raise SubmitRefused(f"a demand on this matter is already underway as job {twin['id']}", twin["id"])
             counted: dict[str, int] | None = None
             if allowance is not None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                # The count as it stood goes on the job's row (job_measures.py); under the
+                # The count as it stood goes on the job's row (task_measures.py); under the
                 # seat's ``limits.mode: proceed`` a demand past it is queued all the same.
                 counted = {"count_allowance": allowance, "count_used": used}
-                if used >= allowance and not job_measures.lifted():
+                if used >= allowance and not task_measures.lifted():
                     conn.rollback()
                     raise SubmitRefused(
                         f"this cycle's demand allowance is spent ({used} of {allowance} in {window.label})"
                     )
             # Every check passed: a firm's request goes to the workspace here, with the matter id its check took.
-            job_intake.at_create(conn, {"matter_id": env["matter"]["id"]})
+            task_intake.at_create(conn, {"matter_id": env["matter"]["id"]})
             conn.execute(
                 "INSERT INTO demand_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, requester, request_ref, envelope_digest, supersedes) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    job_id,
+                    task_id,
                     now,
                     now,
                     "submitted",
@@ -361,15 +361,15 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 ),
             )
             if counted is not None:
-                job_measures.write(conn, "demand", job_id, None, counted)
+                task_measures.write(conn, "demand", task_id, None, counted)
             conn.commit()
         finally:
             conn.close()
-        queued = {**env, "job_id": job_id, "kind": "demand", "submitted_at": now}
+        queued = {**env, "job_id": task_id, "kind": "demand", "submitted_at": now}
         if supersedes:
             queued["supersedes"] = supersedes
-        self._write_queue(job_id, queued)
-        return job_id
+        self._write_queue(task_id, queued)
+        return task_id
 
     # -- reads -------------------------------------------------------------
     @staticmethod

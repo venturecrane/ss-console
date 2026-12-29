@@ -80,18 +80,18 @@ def mentions(visits: list[dict[str, Any]], codes: list[str]) -> dict[str, list[d
     return out
 
 
-def narrative_job(full: dict[str, Any], plan: CB.Plan, xml: str) -> dict[str, Any]:
+def narrative_task(full: dict[str, Any], plan: CB.Plan, xml: str) -> dict[str, Any]:
     """job.json: only what the narrative parts need, never the Medical Summary's rows."""
     c = full["content"]
-    job: dict[str, Any] = {
+    task: dict[str, Any] = {
         "client": full["client"], "prepared": full["prepared"], "write": plan.keys(), "records": c["records"],
         "record_counts": c["record_counts"], "icd_codes": plan.codes, "icd_mentions": mentions(c["visits"], plan.codes),
         "diagnostic_columns": CB.header_of(xml, CC.DIAGNOSTIC),
     }  # fmt: skip
     if plan.update:
-        job["delivered"] = {"title": CB.lines_of(xml, ""), "records": CB.lines_of(xml, CC.RECORDS),
+        task["delivered"] = {"title": CB.lines_of(xml, ""), "records": CB.lines_of(xml, CC.RECORDS),
                             "diagnostic": _section_text(xml, CC.DIAGNOSTIC)}  # fmt: skip
-    return job
+    return task
 
 
 def _lines(value: Any) -> list[str] | None:
@@ -169,7 +169,7 @@ class _Composer:
 
 def _prepare(ctx: Ctx, base: bytes) -> tuple[_Composer, dict[str, Any]]:
     delivered = C.delivered_now(ctx, finish.written(ctx))
-    full = C.job_inputs(ctx, base, delivered)
+    full = C.task_inputs(ctx, base, delivered)
     exp = C.expected(ctx, full, base, delivered)
     doc = delivered if delivered is not None else base
     xml = table.read_xml(doc)
@@ -177,7 +177,7 @@ def _prepare(ctx: Ctx, base: bytes) -> tuple[_Composer, dict[str, Any]]:
     if delivered is not None:
         widen(exp, xml)
     kept = len(CC.listed_exhibits(delivered)) if delivered is not None else 0
-    return _Composer(ctx, doc, base, exp, plan, kept), narrative_job(full, plan, xml)
+    return _Composer(ctx, doc, base, exp, plan, kept), narrative_task(full, plan, xml)
 
 
 def compose_step(ctx: Ctx) -> Outcome:
@@ -186,11 +186,11 @@ def compose_step(ctx: Ctx) -> Outcome:
         return C.compose_step(ctx)
     name, base = C.firm_base(ctx)
     try:
-        w, job = _prepare(ctx, base)
+        w, task = _prepare(ctx, base)
     except (table.TableError, CB.BuildError, OSError, KeyError, ValueError) as exc:  # the chronology cannot be read
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
     reads: list[Any] = C.base_reads(ctx, name, base)  # the chosen base alone, never the folder's other files
-    reads.append(common.ref(dict(ctx.keep("job.json", json.dumps(job, ensure_ascii=False, indent=1).encode()))))
+    reads.append(common.ref(dict(ctx.keep("job.json", json.dumps(task, ensure_ascii=False, indent=1).encode()))))
     try:
         _reply, raw = w.ask("compose", reads, version)
         doc, first = w.made(raw)
@@ -213,4 +213,4 @@ def compose_step(ctx: Ctx) -> Outcome:
                  "wrote": w.plan.keys(), "usage_micros": w.spent})  # fmt: skip
 
 
-__all__ = ["ANSWER", "FROM", "compose_step", "mentions", "narrative_job", "plan_of", "shape", "widen"]
+__all__ = ["ANSWER", "FROM", "compose_step", "mentions", "narrative_task", "plan_of", "shape", "widen"]

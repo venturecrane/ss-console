@@ -36,10 +36,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import job_measures
+from . import task_measures
 from . import delivery_proof, negotiation_owed, page_store_meta, run_meta
 from .broker_context import BrokerContext
-from .lane_take import LANE_HELD, PROGRESS, note_kind, seat_paused
+from .work_kind_take import LANE_HELD, PROGRESS, note_kind, seat_paused
 from .medchron_ledger import admins_from_customer_yaml
 from .negotiation_intake import (
     cron_row_live,
@@ -80,22 +80,22 @@ RELEASED_AUDIT_TYPE = "NEGOTIATION_TASK_RELEASED"
 #: chronology's (``medchron_take``): the lane gate's note on a waiting run (``queued``, reason
 #: ``lane_unproven: <key>``), and a note while the firm's workspace runs it (``running``, a
 #: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
-LANE_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
+WORK_KIND_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "NEGOTIATION_TASK_PROGRESS"
-#: The seat lane's heartbeat file, beside its queue (runners/jobs/jobs/negotiation_lane.py ``HEARTBEAT``).
+#: The seat lane's heartbeat file, beside its queue (runners/tasks/tasks/negotiation_work_kind.py ``HEARTBEAT``).
 HEARTBEAT = "negotiation-heartbeat.json"
 
 
 def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
-    """The row a same-state record writes, or None (``lane_take.note_kind``, every lane's rule)."""
+    """The row a same-state record writes, or None (``work_kind_take.note_kind``, every lane's rule)."""
     kind = note_kind("queued", state, fields, row)
-    return {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
+    return {LANE_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
 
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 SCHEDULED_TEXT = "scheduled weekday negotiation watch run"
 #: The per-job cap when the firm authors only the monthly guard.
-DEFAULT_PER_JOB_USD = 10.0
+DEFAULT_PER_TASK_USD = 10.0
 
 VERBS = (
     "negotiation_job_submit",
@@ -205,7 +205,7 @@ class NegotiationVerbs:
 
     def seat_settings(self) -> dict[str, Any]:
         """What the seat's negotiation commands read when no run is queued (a hold-and-check run of
-        given documents, ``jobs.negotiation.plan_by_workspace --files|--held``): the firm's own mail
+        given documents, ``tasks.negotiation.plan_by_workspace --files|--held``): the firm's own mail
         domains, the authored negotiation design and the matter statuses watched. Root's view only."""
         settings = settings_of(skill_entry(self.customer_yaml))
         return {
@@ -243,12 +243,12 @@ class NegotiationVerbs:
                 "firm_domains": firm_domains(self.customer_yaml),
                 "firm_names": firm_names(self.customer_yaml),
                 "seed_saved_before": seed,
-                "per_job_cap_usd": min(usd(settings, "per_job_cap_usd") or DEFAULT_PER_JOB_USD, monthly),
+                "per_job_cap_usd": min(usd(settings, "per_job_cap_usd") or DEFAULT_PER_TASK_USD, monthly),
                 "monthly_budget_usd": monthly,
             }
             valid = validate_envelope(envelope)
             self._give_way(valid["message_ref"])
-            job_id = self._db.submit(valid)
+            task_id = self._db.submit(valid)
         except (EnvelopeError, _Refused) as exc:
             return _refusal(str(exc))
         except SubmitRefused as exc:
@@ -256,14 +256,14 @@ class NegotiationVerbs:
         self._audit(
             AUDIT_TYPE["queued"],
             {
-                "job_id": job_id,
+                "job_id": task_id,
                 "trigger": "scheduled",
                 "requested_by": requester,
                 "request_ref": valid["message_ref"],
                 "month_cents_used": cents,
             },
         )
-        return {"ok": True, "accepted": True, "job_id": job_id, "state": "queued", "trigger": "scheduled"}
+        return {"ok": True, "accepted": True, "job_id": task_id, "state": "queued", "trigger": "scheduled"}
 
     def _give_way(self, slot: str) -> None:
         """A run still queued or running when the next slot comes is stuck: it is ended ``gave_way`` so the slot runs, and
@@ -273,14 +273,14 @@ class NegotiationVerbs:
         the Operator paused none is asked: an open run is waiting, not stuck, and goes on after the resume."""
         if seat_paused(self._db.queue_dir, HEARTBEAT):
             return
-        for job_id, state in self._db.open_before(slot):
+        for task_id, state in self._db.open_before(slot):
             fields = {"reason": f"{GAVE_WAY}: {state} when the slot {slot} came"}
             try:
-                self._record({"job_id": job_id, "state": "failed", "fields": fields})
+                self._record({"job_id": task_id, "state": "failed", "fields": fields})
             except ValueError as exc:
                 logger.warning("%s", exc)
                 with contextlib.suppress(ValueError):  # no entry begun, or it ended just now
-                    self._db.record(job_id, "running", {"reason": FINISH})
+                    self._db.record(task_id, "running", {"reason": FINISH})
         negotiation_owed.tell(self._db._db_path, self._audit_append, slot)
 
     def _seat_gates(self, peer_uid: int | None) -> dict[str, Any]:
@@ -310,27 +310,27 @@ class NegotiationVerbs:
         if monthly is None:
             raise _Refused("the negotiation watch's monthly budget is not authored on this seat; nothing was queued")
         month, cents = self.month_cents()
-        if cents >= int(round(monthly * 100)) and not job_measures.lifted():  # the seat's limits.mode: proceed
+        if cents >= int(round(monthly * 100)) and not task_measures.lifted():  # the seat's limits.mode: proceed
             raise _Refused(f"this month's negotiation watch budget is spent ({month}); nothing was queued")
         return monthly, cents
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        job_id = str(request.get("job_id") or "")
+        task_id = str(request.get("job_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
-        if not job_id or state not in STATES or not isinstance(fields, dict):
+        if not task_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("negotiation_job_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take, end, delivery
-        row = self._db.record(job_id, state, dict(fields))
+        row = self._db.record(task_id, state, dict(fields))
         ids = list(row.get("notice_ids") or [])
         note = note_audit_type(state, fields, row) if row.get("prev_state") == state else None
         if row.get("prev_state") == state and note is None:
             return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
         meta: dict[str, Any] = {
-            "job_id": job_id,
+            "job_id": task_id,
             "state": state,
             "cents": row.get("cents"),
             "stage": row.get("stage"),
@@ -343,30 +343,32 @@ class NegotiationVerbs:
         return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
-        job_id = str(request.get("job_id") or "")
+        task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
-        if not job_id or not reason:
+        if not task_id or not reason:
             raise ValueError("negotiation_job_resume requires job_id and a reason")
-        row = self._db.read_job(job_id)
+        row = self._db.read_job(task_id)
         if row is None:
-            raise ValueError(f"no such job {job_id}")
+            raise ValueError(f"no such job {task_id}")
         if row["state"] != "failed":
-            raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
+            raise ValueError(f"job {task_id} is {row['state']}, not failed; only a failed job resumes")
         if str(row["reason"] or "").startswith(GAVE_WAY):
-            raise ValueError(f"job {job_id} gave way to a later slot, which reads what it would have; it never resumes")
+            raise ValueError(
+                f"job {task_id} gave way to a later slot, which reads what it would have; it never resumes"
+            )
         twin = self._db.unfinished()
-        if twin is not None and twin != job_id:
-            raise ValueError(f"job {twin} is already underway; resuming {job_id} would run two at once")
+        if twin is not None and twin != task_id:
+            raise ValueError(f"job {twin} is already underway; resuming {task_id} would run two at once")
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
-        marker = self._db.queue_dir / f".resume-{job_id}.json"
+        marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": job_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}, sort_keys=True
+                {"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}, sort_keys=True
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500]})
-        return {"ok": True, "job_id": job_id, "queued": True}
+        self._audit(RESUME_AUDIT_TYPE, {"job_id": task_id, "reason": reason[:500]})
+        return {"ok": True, "job_id": task_id, "queued": True}
 
 
 def negotiation_dispatch(
@@ -380,7 +382,7 @@ def negotiation_dispatch(
 
 __all__ = [
     "AUDIT_TYPE",
-    "LANE_HELD_AUDIT_TYPE",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",
     "RESUME_AUDIT_TYPE",

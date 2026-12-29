@@ -705,7 +705,7 @@ check "jobs-bundle-state-matches-mounts" "s=\$(cat ${SEAT_ROOT}/run/smd-bundles/
 check_file "jobs-bundle-built-for-image" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" "jobs-bundle-commit-probe.py"
 fi
 # ---------- Step 14a: the jobs tree is at its one name, whole (ADR 0103 R2) ----------
-# entrypoint-lanes.sh moved /opt/data/medchron to /opt/data/jobs once and wrote
+# entrypoint-work-kinds.sh moved /opt/data/medchron to /opt/data/jobs once and wrote
 # the regular-file count before and after into <tree>/volume-epoch.state. These
 # hold the move on every boot and every hour after it: the old name holds
 # nothing (anything there but directories means two trees, which the boot
@@ -779,7 +779,7 @@ check "litigation-broker-config-matches-runner" "r=${SEAT_ROOT}${SMD_LAYOUT_SMD_
 fi
 # The store of paid page text (wave 5): every lane that reads a firm's pages
 # reads through it, so each such lane checks it is there and the child's alone
-# (entrypoint-lanes.sh makes it). A lane whose store is missing pays for every
+# (entrypoint-work-kinds.sh makes it). A lane whose store is missing pays for every
 # page again and looks healthy, which only this check would see.
 for _ps_lane in medchron demand drafting litigation negotiation; do
   if lane_runs "${_ps_lane}"; then
@@ -795,9 +795,9 @@ unset _ps_lane
 # not made yet (no job since boot) counts at the cap the daemon WILL write: the
 # authored machine.lane_memory_mb value when the customer.yaml authors one
 # (2026-10-13; the entrypoint exports it to the daemon through
-# jobs.lane_memory, the same function counted here), else the code default
+# tasks.work_kind_memory, the same function counted here), else the code default
 # read from the runner itself, so a bigger default fails here before the first
-# job. An image without jobs.lane_memory exports nothing, so its lanes
+# job. An image without tasks.work_kind_memory exports nothing, so its lanes
 # count at their defaults, which is what that daemon would write. The
 # drafting and litigation lanes share the demand cgroup, so it
 # counts once.
@@ -815,7 +815,7 @@ unset _ps_lane
 # cgroup, so there is no cap to sum (ring 2's scott seat failed this on
 # rel-ab97b966, 2026-11-03).
 if any_lane_runs; then
-check_file "lane-memory-caps-leave-gateway-reserve" "${SEAT_ROOT}${SMD_LAYOUT_JOBS_PYTHON}" "lane-memory-caps-probe.py"
+check_file "lane-memory-caps-leave-gateway-reserve" "${SEAT_ROOT}${SMD_LAYOUT_JOBS_PYTHON}" "work-kind-memory-caps-probe.py"
 else
 check_note "lane-memory-caps-leave-gateway-reserve" "this seat runs no job lane, so no lane cgroup takes memory from the gateway"
 fi
@@ -826,7 +826,7 @@ fi
 # FALSIFIER: re-point a lane's symlink, delete its version, or delete the state.
 if any_lane_runs; then
 check_file "jobs-firm-inputs-current" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" "firm-inputs-current-probe.py"
-# The firm's attorney roster (2026-11-07, jobs.attorneys.agree): once installed it
+# The firm's attorney roster (2026-11-07, tasks.attorneys.agree): once installed it
 # wins over each lane's own attorney list, and any list that still says something
 # else fails here, which pages SMD. No roster installed passes (nothing to compare).
 # FALSIFIER: install a roster that gives a demand signer another title.

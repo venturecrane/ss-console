@@ -1,7 +1,7 @@
 """The page check's pure rules: each paragraph of a visit's entry against the pages it cites (fabrication),
 and the visit's pages against the entry (coverage). $0, no I/O.
 
-Ported from the old route (the fabrication and coverage half of ``runners/jobs/jobs/stages/
+Ported from the old route (the fabrication and coverage half of ``runners/tasks/tasks/stages/
 visit_check_rules.py``), in its own reading of numbers and negations (``numbers.prep``'s and
 ``negation.spans``' `page`), which is looser than the fact list's. The parity test runs both on the same
 made-up entries and pages until the old route is removed.

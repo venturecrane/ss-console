@@ -120,8 +120,8 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
     broker, db, _, queue = seat
     out = submit(broker)
     assert out["accepted"] is True and out["document_class"] == "mediation_brief"
-    job = json.loads((queue / f"{out['job_id']}.json").read_text())
-    assert job == {
+    task = json.loads((queue / f"{out['job_id']}.json").read_text())
+    assert task == {
         "kind": "drafting",
         "job_id": out["job_id"],
         "matter_id": MATTER,
@@ -268,13 +268,13 @@ def test_submit_is_not_reachable_from_an_agent_uid_child(seat) -> None:
 
 def test_the_agent_sees_the_projection_and_root_the_row(seat) -> None:
     broker, *_ = seat
-    job = submit(broker)["job_id"]
-    agent = call(broker, "drafting_job_status", pid=9999, job_id=job)["job"]
-    root = call(broker, "drafting_job_status", pid=9999, uid=0, job_id=job)["job"]
+    task = submit(broker)["job_id"]
+    agent = call(broker, "drafting_job_status", pid=9999, job_id=task)["job"]
+    root = call(broker, "drafting_job_status", pid=9999, uid=0, job_id=task)["job"]
     assert "request_ref" not in agent and agent["document_class"] == "mediation_brief"
     assert root["request_ref"] == "<CA1x2y3z@mail.firm.example>"
     listed = call(broker, "drafting_job_status")["jobs"]
-    assert [j["id"] for j in listed] == [job]
+    assert [j["id"] for j in listed] == [task]
 
 
 # -- record, allowance cents, resume -------------------------------------------
@@ -282,13 +282,13 @@ def test_the_agent_sees_the_projection_and_root_the_row(seat) -> None:
 
 def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> None:
     broker, db, *_ = seat
-    job = submit(broker)["job_id"]
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
+    task = submit(broker)["job_id"]
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={})
     out = call(
         broker,
         "drafting_job_record",
         uid=0,
-        job_id=job,
+        job_id=task,
         state="delivered",
         fields={
             "cents": 712,
@@ -316,13 +316,13 @@ def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> Non
     assert meta["caption_discrepancies_count"] == 1
     assert meta["caption_corrections_count"] == 1 and "caption_corrections" not in meta
     # A later same-state note never erases the stored report.
-    note = call(broker, "drafting_job_record", uid=0, job_id=job, state="delivered", fields={"reason": "n"})
+    note = call(broker, "drafting_job_record", uid=0, job_id=task, state="delivered", fields={"reason": "n"})
     assert note["job"]["caption_discrepancies"] == [{"field": "case_number"}]
     with pytest.raises(ValueError):
-        call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
+        call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={})
 
 
-def test_allowance_reports_cents_classes_and_excludes_the_asking_job(seat) -> None:
+def test_allowance_reports_cents_classes_and_excludes_the_asking_task(seat) -> None:
     broker, _db, yaml_path, _q = seat
     a = submit(broker)["job_id"]
     b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["job_id"]
@@ -336,21 +336,21 @@ def test_allowance_reports_cents_classes_and_excludes_the_asking_job(seat) -> No
     assert call(broker, "drafting_allowance", uid=0, exclude_job_id=b)["remaining"] == 1
 
 
-def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
+def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     """Failed is our machinery and resumable; held is the file's or the
     request's, final, and never resumes."""
     broker, db, _y, queue = seat
-    job = submit(broker)["job_id"]
+    task = submit(broker)["job_id"]
     with pytest.raises(ValueError):
-        call(broker, "drafting_job_resume", uid=0, job_id=job, reason="fixed")
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="failed", fields={"reason": "render"})
+        call(broker, "drafting_job_resume", uid=0, job_id=task, reason="fixed")
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="failed", fields={"reason": "render"})
     with pytest.raises(ValueError):
-        call(broker, "drafting_job_resume", uid=0, job_id=job, reason="")
+        call(broker, "drafting_job_resume", uid=0, job_id=task, reason="")
     with pytest.raises(ValueError, match="requires by"):  # a resume is SMD's step, never nobody's
-        call(broker, "drafting_job_resume", uid=0, job_id=job, reason="renderer fixed")
-    assert call(broker, "drafting_job_resume", uid=0, job_id=job, reason="renderer fixed", by="pat")["queued"] is True
-    marker = json.loads((queue / f".resume-{job}.json").read_text())
-    assert marker == {"job_id": job, "reason": "renderer fixed", "by": "pat"}
+        call(broker, "drafting_job_resume", uid=0, job_id=task, reason="renderer fixed")
+    assert call(broker, "drafting_job_resume", uid=0, job_id=task, reason="renderer fixed", by="pat")["queued"] is True
+    marker = json.loads((queue / f".resume-{task}.json").read_text())
+    assert marker == {"job_id": task, "reason": "renderer fixed", "by": "pat"}
     assert audit_types(db)[-1] == "DRAFTING_TASK_RESUME_REQUESTED"
     held = submit(broker, document_class="memo")["job_id"]
     call(broker, "drafting_job_record", uid=0, job_id=held, state="held", fields={"reason": "no pleadings"})
@@ -358,24 +358,24 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
         call(broker, "drafting_job_resume", uid=0, job_id=held, reason="try again")
 
 
-def test_a_new_request_after_a_held_job_is_accepted(seat) -> None:
+def test_a_new_request_after_a_held_task_is_accepted(seat) -> None:
     broker, *_ = seat
-    job = submit(broker)["job_id"]
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="held", fields={"reason": "premise"})
+    task = submit(broker)["job_id"]
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="held", fields={"reason": "premise"})
     out = submit(broker, request_ref="<followup@mail.firm.example>")
-    assert out["accepted"] is True and out["job_id"] != job
+    assert out["accepted"] is True and out["job_id"] != task
 
 
 def test_a_same_state_note_writes_no_audit_row(seat) -> None:
     broker, db, *_ = seat
-    job = submit(broker)["job_id"]
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
+    task = submit(broker)["job_id"]
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={})
     before = audit_types(db)
-    out = call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={"reason": "wake lost"})
+    out = call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={"reason": "wake lost"})
     assert out["job"]["reason"] == "wake lost" and audit_types(db) == before
 
 
-def test_the_demand_lane_is_untouched_by_a_drafting_submit(seat) -> None:
+def test_the_demand_work_kind_is_untouched_by_a_drafting_submit(seat) -> None:
     """The two lanes share the db file, never a table."""
     broker, db, *_ = seat
     submit(broker)
@@ -420,10 +420,10 @@ def test_every_runner_reason_code_is_recorded_verbatim(seat, code) -> None:
     """The broker validates no reason code: the runner's `<code>: <sentence>`
     is stored and audited as written (the skill relays the sentence only)."""
     broker, db, *_ = seat
-    job = submit(broker)["job_id"]
+    task = submit(broker)["job_id"]
     reason = f"{code}: the sentence the reply relays"
     state = "held" if code in ("request_incomplete", "destination_mismatch") else "failed"
-    out = call(broker, "drafting_job_record", uid=0, job_id=job, state=state, fields={"reason": reason})
+    out = call(broker, "drafting_job_record", uid=0, job_id=task, state=state, fields={"reason": reason})
     assert out["job"]["reason"] == reason
     conn = sqlite3.connect(db)
     meta = json.loads(conn.execute("SELECT metadata FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()[0])
@@ -441,13 +441,13 @@ def _att(blob: bytes, name: str = "Special Interrogatories Set One.docx") -> dic
     return {"filename": name, "sha256": hashlib.sha256(blob).hexdigest(), "b64": base64.b64encode(blob).decode()}
 
 
-def test_attachments_ride_into_the_runners_job_file(seat) -> None:
+def test_attachments_ride_into_the_runners_task_file(seat) -> None:
     broker, _db, _, queue = seat
     a = _att(b"PK synthetic docx bytes")
     out = submit(broker, document_class="discovery_set", attachments=[a])
     assert out["accepted"] is True, out
-    job = json.loads((queue / f"{out['job_id']}.json").read_text())
-    assert job["attachments"] == [a]
+    task = json.loads((queue / f"{out['job_id']}.json").read_text())
+    assert task["attachments"] == [a]
 
 
 @pytest.mark.parametrize(
@@ -507,10 +507,10 @@ def test_every_refusal_carries_its_closed_code(seat) -> None:
 @pytest.mark.parametrize("proceeds", [True, False])
 def test_the_allowance_read_says_whether_the_seat_proceeds_past_it(seat, monkeypatch, proceeds) -> None:
     """The Operator's read of a spent allowance carries what the submit will do
-    (job_measures.overage): 'proceed' on a seat whose limits are lifted, so a
+    (task_measures.overage): 'proceed' on a seat whose limits are lifted, so a
     remainder of 0 is never taken for a stop only SMD can lift; None elsewhere."""
-    from workspace_broker import job_measures
+    from workspace_broker import task_measures
 
-    monkeypatch.setattr(job_measures, "lifted", lambda path=None: proceeds)
+    monkeypatch.setattr(task_measures, "lifted", lambda path=None: proceeds)
     out = call(seat[0], "drafting_allowance", uid=0)
     assert out["overage"] == ("proceed" if proceeds else None)

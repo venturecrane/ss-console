@@ -241,7 +241,6 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     import os
     import sys
 
-    import jobs  # pyright: ignore[reportMissingImports] - the jobs runner, as the seat's driver runs it
     from records_contract import file_marks
     from workrunner_adapters import seat_order
 
@@ -253,7 +252,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     root = tmp_path / "seat-store"
     stored(root, data, 1, f"HANDWRITING: no\n{caption}")
     asked: list[str] = []
-    env = {**os.environ, "PYTHONPATH": str(Path(jobs.__file__).resolve().parents[1])}
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "runners" / "jobs")}
 
     def seat(op: str, args: dict) -> dict:
         """The seat's own op script, run against the store as the seat holds it."""

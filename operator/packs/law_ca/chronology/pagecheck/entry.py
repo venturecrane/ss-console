@@ -1,6 +1,6 @@
 """What the page check reads and records: a visit's entry, the visit's pages, and the result. $0, no I/O.
 
-Ported from the old route (``runners/jobs/jobs/stages/visit_check.py``). An entry is its blocks: the date
+Ported from the old route (``runners/tasks/tasks/stages/visit_check.py``). An entry is its blocks: the date
 line, the provider line, then its headings and paragraphs, every paragraph ending in its citation
 (``(Exhibit N - p. M)`` or ``(FILE: name, p. M)``). A page is keyed (exhibit number, or file name when it has
 none, page). ``RESIDUAL`` names the pages no visit kept, which a residual entry (an undated group's) cites.

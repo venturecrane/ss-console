@@ -1,0 +1,169 @@
+# ============================================================================
+# The job lanes: ONE declaration, generated into Python, TypeScript and shell.
+# ============================================================================
+#
+# WHERE THE WORK RUNS NOW (2026-12-21). A lane here is still the record and
+# queue a request's job keeps on the seat, but the seat no longer runs most of
+# them itself: the seat's own drafting, demand, records and chronology runs were
+# removed 2026-12-12 and its negotiation run 2026-12-14
+# (runners/tasks/tasks/work_kind_proof.py runs_on_seat). A chronology, demand or
+# drafting request is handed to the firm's ops workspace at intake
+# (workspace_broker/task_intake.py); a job that still queues here waits for the
+# workspace's work runner to take it. The note lane sends from the broker with
+# no job run (workspace_broker/note_send.py). Map:
+# docs/plans/job-runner/map.md, "How a request runs today".
+#
+# WHY THIS EXISTS (2026-11-12, wave 1 item 1.5). A job lane (a paid or queued
+# job the jobs runner executes for a firm) was named in about forty files: the
+# gateway's capability table, the broker's delivery-proof set, the runner's
+# queue and pid tables, the fleet tools' firm-input tables, the console's
+# heartbeat parser, the boot scripts. Each list was a hand copy, and several
+# legitimately differ (the lanes with a request card, the lanes with firm
+# inputs). Each difference is a named column below, not another hand list, so
+# adding a lane is one entry here and lists cannot disagree.
+#
+# THE RULE. Edit this file, then run
+#     python3 operator/bin/gen-work-kinds.py
+# which writes, each with a GENERATED header:
+#   operator/runners/tasks/tasks/work_kinds.py          (the jobs bundle)
+#   operator/workspace_broker/work_kinds.py           (the broker)
+#   operator/hermes-smd-overlay/shared/work_kinds.py  (the gateway)
+#   operator/adapter/work_kinds.py                    (the adapter)
+#   operator/bin/lib/work_kinds.py                    (the laptop fleet tools)
+#   src/lib/operator/work-kinds.generated.ts          (the console)
+#   operator/templates/_work-kinds.generated.sh       (shell, bash 3.2 safe)
+# One Python module per install tree because the trees cannot import one
+# another on a seat (the same reason operator/contracts/seat-layout.yaml
+# generates four). `--check` fails on a stale output;
+# operator/bin/tests/test_job_lanes_generation.py runs it in CI.
+#
+# ORDER IS DECLARED. Every generated sequence keeps the order of `lanes:` below.
+# It is the gateway's tool-registration order (shared/capabilities.py JOB_LANES,
+# which hermes-smd-lanes walks to register each lane's tools), so changing it
+# changes the order of the tools the model sees.
+#
+# COLUMNS (each lane; absent means "no" / "none")
+#   skill            the skill whose being enabled authors the lane
+#   queued           true: the runner takes its jobs from a queue under the
+#                    run dir (lane-proof and the stop tool cover it), so it has
+#   queue_dir          that queue,
+#   jobs_dir           its job dirs (a finished job's envelope),
+#   child_pid          and its child pid file. The chronology's predate the
+#                      other lanes and carry no prefix.
+#   wake_word        the word a job's completion wake uses ("<word> job <ULID>")
+#   scheduled        a wake may be a scheduled run's (no request email)
+#   request_card     the lane writes a request card row (shared/request_cards.py)
+#   email_label      what a person calls the lane's work in a card email
+#   audit_prefix     the audit action_type prefix the broker writes (work-health)
+#   firm_inputs      file | dir: the lane's firm inputs in the vault, one file
+#                    (<lane>-firm.yaml) or a directory (<lane>/<lane>-firm.yaml)
+#   firm_module      the runner module whose validate() judges those inputs
+#   broker_firm_copy the applier also writes <lane>-broker-firm.yaml for the broker
+#   revise_max_units the most filed documents one revision of the lane's job
+#                    takes: the broker refuses a revision of more for SMD, the
+#                    job's own check refuses more (one value for both trees;
+#                    the job's cost cap stays the real limit)
+#   silent_stops     a held, failed or waiting job of the lane tells its
+#                    requester nothing; SMD is paged instead (Captain,
+#                    2026-11-06). The broker refuses the reply
+#                    (workspace_broker/stop_note.py SILENT_KINDS) and the runner
+#                    watches for none (tasks/proof/watch.py arm_reply_watch).
+#   reply_to_asker_only  the lane's reply goes to the person who asked alone, so
+#                    a different email of the thread is never added to an open
+#                    request of the lane: it gets its own row and its own reply
+#                    (workspace_broker/task_intake.py attach)
+#   waits_for        queued lanes whose running child keeps this lane's next job
+#                    from starting (the runner's BUSY_PIDS, from their child_pid);
+#                    work-health does not call a job queued behind one stuck
+#
+# firm_input_extras: firm inputs that are not job lanes (the attorney roster).
+# ============================================================================
+
+lanes:
+  medchron:
+    skill: medical-chronology-maintainer
+    queued: true
+    queue_dir: queue
+    jobs_dir: jobs
+    child_pid: child.pid
+    wake_word: chronology
+    request_card: true
+    email_label: chronology
+    audit_prefix: MEDCHRON
+    firm_inputs: file
+    firm_module: tasks.medchron.config
+
+  demand:
+    skill: demand-letter-drafter
+    queued: true
+    queue_dir: demand-queue
+    jobs_dir: demand-jobs
+    child_pid: demand-child.pid
+    wake_word: demand
+    request_card: true
+    email_label: demand
+    audit_prefix: DEMAND
+    firm_inputs: dir
+    firm_module: tasks.demand.firm
+
+  drafting:
+    skill: document-drafter
+    queued: true
+    queue_dir: drafting-queue
+    jobs_dir: drafting-jobs
+    child_pid: drafting-child.pid
+    wake_word: drafting
+    request_card: true
+    email_label: drafting
+    audit_prefix: DRAFTING
+    firm_inputs: dir
+    firm_module: tasks.drafting.firm
+    revise_max_units: 30
+    silent_stops: true
+
+  litigation:
+    skill: litigation-status
+    queued: true
+    queue_dir: litigation-queue
+    jobs_dir: litigation-jobs
+    child_pid: litigation-child.pid
+    wake_word: litigation
+    scheduled: true
+    request_card: true
+    reply_to_asker_only: true
+    email_label: litigation list
+    audit_prefix: LITIGATION
+    firm_inputs: dir
+    firm_module: tasks.litigation.firm
+    broker_firm_copy: true
+    silent_stops: true
+    waits_for: [demand, drafting]
+
+  negotiation:
+    skill: negotiation-watch
+    queued: true
+    queue_dir: negotiation-queue
+    jobs_dir: negotiation-jobs
+    child_pid: negotiation-child.pid
+    wake_word: negotiation
+    scheduled: true
+    email_label: negotiation
+    audit_prefix: NEGOTIATION
+    waits_for: [demand, drafting]
+
+  note:
+    skill: smd-note
+    wake_word: note
+    scheduled: true
+
+  # Papers from a matter's file (ADR 0102). No queue and no job: the broker hands
+  # the request to the firm's workspace, whose roles send the papers in their one
+  # reply (workspace_broker/records_verbs.py). ``skill`` is the seat's switch for
+  # taking such requests.
+  records:
+    skill: matter-records
+    request_card: true
+    reply_to_asker_only: true
+
+firm_input_extras:
+  - attorneys

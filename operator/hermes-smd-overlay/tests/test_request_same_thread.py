@@ -35,7 +35,7 @@ from workrunner_adapters import (  # noqa: E402
     handover_job,
     result_check,
 )
-from workspace_broker import answered_since, handover, handover_return, job_intake  # noqa: E402
+from workspace_broker import answered_since, handover, handover_return, task_intake  # noqa: E402
 from workspace_broker.audit_ledger import LedgerWriter  # noqa: E402
 from workspace_broker.demand_ledger import DemandLedger  # noqa: E402
 from workspace_broker.demand_verbs import DemandVerbs  # noqa: E402
@@ -172,11 +172,11 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     # Every email here is in one thread (the mailbox's "which thread", msgraph_lookup).
     monkeypatch.setattr(
-        job_intake, "_threads", lambda _b: lambda _ref: frozenset({"conv-invented"})
+        task_intake, "_threads", lambda _b: lambda _ref: frozenset({"conv-invented"})
     )
     client = Client(broker)
-    lanes = load_plugin("hermes-smd-lanes")
-    for mod in (lanes, lanes.demand, lanes.drafting):
+    work_kinds = load_plugin("hermes-smd-lanes")
+    for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
 
     def switch(on: bool) -> None:
@@ -189,11 +189,11 @@ def world(tmp_path, monkeypatch):
         """One email's turn: the lanes' real tools, called as the model would, in order."""
         origin = inbound.InboundOrigin(sender_address=ASKER, message_id=f"AAMk{abs(hash(ref))}=",
                                        internet_message_id=ref, reply_text=words, subject="Invented")  # fmt: skip
-        for mod in (lanes, lanes.demand, lanes.drafting):
+        for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
             monkeypatch.setattr(mod, "_origin", lambda *a, **k: origin, raising=False)
         out = []
         for tool, args in calls:
-            module = lanes.drafting if tool.startswith("drafting") else lanes.demand
+            module = work_kinds.drafting if tool.startswith("drafting") else work_kinds.demand
             out.append(
                 json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-invented"))
             )

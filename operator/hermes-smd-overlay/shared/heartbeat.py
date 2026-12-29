@@ -49,7 +49,7 @@ from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from shared import job_lanes, seat_config
+from shared import seat_config, work_kinds
 from shared.reply_hold_reasons import QUIET_HOLDS, REPLY_HOLD_REASONS
 from shared.sender_enrollment import FAILURE_OUTCOMES
 
@@ -741,7 +741,7 @@ REPLY_TRACE_INCOMPLETE_CODE = "reply_sent:trace_incomplete"
 
 #: The broker's delivery-proof vocabulary (ss-console
 #: ``workspace_broker/delivery_proof.py`` ``CODES``, mirroring
-#: ``jobs/proof/gate.py``). A CLOSED vocabulary for the reason
+#: ``tasks/proof/gate.py``). A CLOSED vocabulary for the reason
 #: ``REPLY_HOLD_REASONS`` is: a code not listed rides as ``proof:other``.
 DELIVERY_PROOF_CODES = frozenset(
     (
@@ -761,9 +761,9 @@ DELIVERY_PROOF_CODES = frozenset(
 SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
 
 #: The job lanes that write a delivery-proof row (``delivery_proof.LANES``):
-#: every lane in operator/contracts/job-lanes.yaml. An event's tool is
+#: every lane in operator/contracts/work-kinds.yaml. An event's tool is
 #: ``<lane>_job``, the lane's own status tool's prefix.
-DELIVERY_PROOF_LANES = frozenset(job_lanes.JOB_LANES)
+DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.JOB_LANES)
 
 #: The ``tool`` a delivery-proof event carries when its lane is not one above.
 PROOF_TOOL = "delivery_proof"
@@ -1226,17 +1226,17 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
         (horizon, cutoff, *(f"smd_owed/{kind}" for kind in sorted(SMD_TASK_KINDS))),
     ).fetchall()
     out: list[dict] = []
-    for row_id, ts, lane, code, job_id in rows:
-        lane_text = lane.strip() if isinstance(lane, str) else ""
+    for row_id, ts, work_kind, code, task_id in rows:
+        kind_text = work_kind.strip() if isinstance(work_kind, str) else ""
         out.append(
             _shortfall_event(
                 ts=ts,
                 cls="failed",
-                tool=(f"{lane_text}_job" if lane_text in DELIVERY_PROOF_LANES else PROOF_TOOL),
+                tool=(f"{kind_text}_job" if kind_text in DELIVERY_PROOF_WORK_KINDS else PROOF_TOOL),
                 routine=None,
                 code=_proof_code(code),
                 key=_event_key("failed", row_id),
-                join=("job", job_id),
+                join=("job", task_id),
             )
         )
     return out
@@ -1332,7 +1332,7 @@ def _request_by_session(conn: sqlite3.Connection, horizon: str) -> dict[str, str
     return out
 
 
-def _request_by_job(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, str]:
+def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, str]:
     """job id -> its ``request_ref``, across every job lane this seat runs. A
     lane table the seat does not have is not an error."""
     from shared import request_cards
@@ -1340,17 +1340,17 @@ def _request_by_job(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, st
     out: dict[str, str] = {}
     if not job_ids:
         return out
-    for lane in request_cards.JOB_LANES:
+    for work_kind in request_cards.JOB_LANES:
         try:
-            rows = request_cards._lane_rows(conn, lane, "0000-00-00T00:00:00")
+            rows = request_cards._work_kind_rows(conn, work_kind, "0000-00-00T00:00:00")
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc):
                 continue
             raise
         for row in rows:
-            ref, job_id = row[0], row[-1]
-            if job_id in job_ids and isinstance(ref, str) and ref:
-                out[str(job_id)] = ref
+            ref, task_id = row[0], row[-1]
+            if task_id in job_ids and isinstance(ref, str) and ref:
+                out[str(task_id)] = ref
     return out
 
 
@@ -1391,10 +1391,10 @@ def _attach_requests(
             if any(e[_JOIN][0] == "session" for e in hinted)
             else {}
         )
-        jobs = _request_by_job(conn, {e[_JOIN][1] for e in hinted if e[_JOIN][0] == "job"})
+        tasks = _request_by_task(conn, {e[_JOIN][1] for e in hinted if e[_JOIN][0] == "job"})
         for event in hinted:
             kind, ref = event[_JOIN]
-            vid = {"session": sessions, "job": jobs}.get(kind, {}).get(ref, ref)
+            vid = {"session": sessions, "job": tasks}.get(kind, {}).get(ref, ref)
             req = by_vid.get(vid)
             if req is None:
                 continue

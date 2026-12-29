@@ -22,7 +22,7 @@ import logging
 from typing import Any
 
 from shared import inbound_bodies, reply_reader
-from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import JobsBrokerClient, JobsBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema
 

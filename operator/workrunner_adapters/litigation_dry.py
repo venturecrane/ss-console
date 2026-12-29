@@ -4,10 +4,10 @@ The litigation sitting (litigation_sitting.py) runs the jobs runner's own job in
 own seat and its own model client, so the parent's DrySeat and stub never reach it. A dry sitting therefore
 gives the child two other doors (``child_doors``):
 
-* ``JOBS_SEAT=dry`` (runners/jobs/jobs/dry_seat.py): the real seat for reads; every write (the folder, each
+* ``JOBS_SEAT=dry`` (runners/tasks/tasks/dry_seat.py): the real seat for reads; every write (the folder, each
   workbook, any connector request other than a read) logged in ``<out>/seat-writes.log`` as the command it
   would send, answered in its success shape, each filing copied into ``<out>/filed/`` and read back from there;
-* ``JOBS_MODEL_CLIENT=stub`` on the stub worker (runners/jobs/jobs/paid/stub_client.py): no model is called;
+* ``JOBS_MODEL_CLIENT=stub`` on the stub worker (runners/tasks/tasks/paid/stub_client.py): no model is called;
   every call gets the reply that says nothing, and the process's own model clients are shut.
 
 And it runs in the dry sitting's own scratch (``lay_scratch``), never the workspace's: the job homes are under

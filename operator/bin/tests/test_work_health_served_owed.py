@@ -2,9 +2,9 @@
 
 The drafting lane raises one ``served_owed`` proof alert when a response job
 delivers its Operator-drafted sets and lists others as "being prepared by us"
-(``runners/jobs/jobs/job_notes.tell_owed``). The broker writes it to the seat's
+(``runners/tasks/tasks/task_notes.tell_owed``). The broker writes it to the seat's
 audit ledger as a DELIVERY_PROOF_FAILED row, which work-health reads. It stays
-listed, however old, until SMD records the set (``jobs.drafting.deliver_by_smd
+listed, however old, until SMD records the set (``tasks.drafting.deliver_by_smd
 --set``), which writes a fresh DELIVERY_PROVEN row. Rows here are written by
 the REAL broker and read back the way the seam serves them. Values invented.
 """
@@ -78,7 +78,7 @@ def test_an_owed_set_is_listed_until_smd_records_it_however_old(tmp_path, monkey
 
 def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(tmp_path, monkeypatch):
     """The lane writes a delivered job's proof, THEN pages the sets still owed
-    (``drafting_lane`` settle/record then ``tell_owed``; ``served_deliver.apply_set``
+    (``drafting_work_kind`` settle/record then ``tell_owed``; ``served_deliver.apply_set``
     the same). Both can land in one millisecond, and the page is the newer row.
     A proof stamped the same instant is not a later record of the set.
     MUTATION: close the owed line on a proof at ``>=`` its page and this fails."""
@@ -90,7 +90,7 @@ def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(
     assert it.key.endswith(f"proof:{JOB}:served_owed")
 
 
-def test_a_later_failure_of_the_same_job_never_replaces_the_owed_line(tmp_path):
+def test_a_later_failure_of_the_same_task_never_replaces_the_owed_line(tmp_path):
     """FALSIFIER (final review, 11-19): the ledger kept only the last failure per
     job, so a later code on the same job made the owed set vanish."""
     broker = _seat(tmp_path)

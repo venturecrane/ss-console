@@ -47,7 +47,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'fs'
 import { resolve } from 'path'
-import { bothActions, currentAction } from '../src/lib/operator/job-lanes.generated'
+import { bothActions, currentAction } from '../src/lib/operator/work-kinds.generated'
 
 const ENUM_SOURCE = resolve('operator/adapter/audit_log.py')
 const MANIFEST_PATH = resolve('operator/contracts/audit-action-type-producers.json')

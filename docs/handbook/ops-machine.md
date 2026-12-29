@@ -111,7 +111,7 @@ This is the Document Deliverables System (once called the job runner): six compo
 
 ### How a request runs
 
-When a client emails for a chronology, a demand, a drafted document, papers from a matter's file, a litigation status list, a deadlines report or a discovery breakdown, the seat checks who is asking and what they may ask for, then hands the request to the workspace as it arrives (`operator/workspace_broker/job_intake.py`). So does a request the seat has no recipe for, and one nobody answered within 30 minutes. Which of these a workspace takes is its `handover.reasons` in `workspaces.json`; the seat has its own matching list. The client gets no acknowledgement: the first thing they hear is the result.
+When a client emails for a chronology, a demand, a drafted document, papers from a matter's file, a litigation status list, a deadlines report or a discovery breakdown, the seat checks who is asking and what they may ask for, then hands the request to the workspace as it arrives (`operator/workspace_broker/task_intake.py`). So does a request the seat has no recipe for, and one nobody answered within 30 minutes. Which of these a workspace takes is its `handover.reasons` in `workspaces.json`; the seat has its own matching list. The client gets no acknowledgement: the first thing they hear is the result.
 
 1. Every 2 minutes `smd-ops` looks for a waiting request (`operator/ops-machine/crontab`, `ops-finisher-tick`) and wakes the workspace. No model runs in that look.
 2. Every 5 minutes the workspace runs the Supervisor (`bin/ops-monitor`, on while `monitor.eight` is `standalone`), which starts one Coordinator for each new request. Two requests of one email conversation are done one after the other.
@@ -141,7 +141,7 @@ A negotiation watch slot still queued or still running when the next one comes g
 ### Switching it off
 
 With `monitor.stuck_word` at `true`, a person whose request went to SMD is told once, in their own thread, that the Operator is still working on it (`operator/workrunner_adapters/stuck_word.py`). It is on for no client.
-With `monitor.eight` at any other word, or none, no request is worked on and SMD is paged once; there is no older route to fall back to. The seat's own older routes for these kinds stay closed (`operator/customers/<slug>/lane-proofs.yaml`; `operator/bin/lane-proof.sh <slug> status` shows them), so no request is taken twice.
+With `monitor.eight` at any other word, or none, no request is worked on and SMD is paged once; there is no older route to fall back to. The seat's own older routes for these kinds stay closed (`operator/customers/<slug>/lane-proofs.yaml`; `operator/bin/work-kind-proof.sh <slug> status` shows them), so no request is taken twice.
 
 ### What still waits on the seat
 

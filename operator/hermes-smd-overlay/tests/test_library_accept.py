@@ -152,11 +152,11 @@ def test_each_refusal_refuses_and_writes_nothing(
     assert vault.puts == [] and vault.objects == {}
 
 
-#: The words ``runners/jobs/jobs/library_edit/handoff.RACE_LOST`` reads a lost race by.
+#: The words ``runners/tasks/tasks/library_edit/handoff.RACE_LOST`` reads a lost race by.
 RACE_LOST = "not the one this acceptance says it replaces"
 
 
-def test_two_jobs_that_find_the_same_firm_save_accept_it_once(tmp_path: Path) -> None:
+def test_two_tasks_that_find_the_same_firm_save_accept_it_once(tmp_path: Path) -> None:
     """Design piece 4: two drafting jobs find the firm's same new saved version of
     its accepted file and each hands its acceptance over, both replacing the
     entry they read. The first takes the slot; the second is refused as already

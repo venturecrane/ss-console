@@ -2,10 +2,10 @@
 
 Each part is the SAME function filing uses on main, never a copy, and runs in filing's order:
 
-* ready: the filing scrub, ``records_contract.file_marks.scrub``, the function ``jobs/filing.py``
+* ready: the filing scrub, ``records_contract.file_marks.scrub``, the function ``tasks/filing.py``
   ``ready_bytes`` runs before any row is hashed. The shared check runs it first and every part reads its
   bytes, so a mark the scrub cleans never refuses a document;
-* marks: ``file_marks.left_after_scrub``, what filing holds on (``jobs/filing.py`` ``marked``);
+* marks: ``file_marks.left_after_scrub``, what filing holds on (``tasks/filing.py`` ``marked``);
 * format: the firm's pack's own check,
   ``documents/reference.py`` ``findings``: the format check against the examples of the document's own kind
   of set, and strict.py's rule too for a kind the pack holds to it (``format_strict.held``: the kind's

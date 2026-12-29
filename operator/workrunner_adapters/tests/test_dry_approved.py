@@ -15,7 +15,7 @@ from workrunner_adapters.tests.chron_fakes import JOB, ChronSeat, FakeTools, Fak
 from workrunner_adapters.tests.test_dry_sitting import _args
 
 STAND_IN = Path(__file__).parent / "chron_kind"
-#: The seat commands a released seat lacks today (runners/jobs/jobs/medchron/workspace_job.py).
+#: The seat commands a released seat lacks today (runners/tasks/tasks/medchron/workspace_job.py).
 NEW_ON_THE_SEAT = {"chron_approved"}
 
 

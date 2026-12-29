@@ -14,14 +14,14 @@
 #   library_title  the library file title: "Template - <library_title>.docx"
 #                  (smokeball_connector/library.py CLASS_TITLES)
 #   variants       the kind's named variants, [] for none. A demand letter has a
-#                  pre-suit and a litigation variant (jobs/demand/firm.py VARIANTS)
+#                  pre-suit and a litigation variant (tasks/demand/firm.py VARIANTS)
 #   produced_by    the paths that make it today:
 #                    chat_tool     render_docx_draft in a chat turn
 #                                  (smokeball_connector/server.py), every kind
 #                    drafting_job  the drafting lane's request
 #                                  (workspace_broker/drafting_ledger.py): handed
 #                                  to the firm's ops workspace at intake
-#                                  (workspace_broker/job_intake.py), else queued
+#                                  (workspace_broker/task_intake.py), else queued
 #                                  on the seat for the workspace to run
 #                    demand_job    the demand lane's request, the same two ways
 #                                  (workspace_broker/demand_ledger.py)

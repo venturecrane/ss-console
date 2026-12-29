@@ -80,7 +80,7 @@ const CHECK_REVIEW_LINE =
   'this changes a check; show what it caught before still fails (replay a past failure)'
 
 /**
- * The kinds of work, read from operator/contracts/job-lanes.yaml (their one
+ * The kinds of work, read from operator/contracts/work-kinds.yaml (their one
  * declaration; never restated here). A change under a kind's runner, broker or template paths
  * prints that kind's open miss causes from the miss collector
  * (`.claude/bin/ops-fixes causes <kind>`, operator/bin/miss-collect.py), each
@@ -88,11 +88,11 @@ const CHECK_REVIEW_LINE =
  * that kind is actually missing. This is the one place that path map lives.
  */
 export const WORK_KINDS = Object.keys(
-  parseYaml(readFileSync(resolve(CHECKOUT, 'operator/contracts/job-lanes.yaml'), 'utf8')).lanes ??
+  parseYaml(readFileSync(resolve(CHECKOUT, 'operator/contracts/work-kinds.yaml'), 'utf8')).lanes ??
     {}
 )
 const KIND_PATH_RE =
-  /^operator\/(?:runners\/jobs\/jobs\/([a-z]+)(?:\/|_lane\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
+  /^operator\/(?:runners\/tasks\/tasks\/([a-z]+)(?:\/|_work_kind\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
 const OPS_FIXES = resolve(CHECKOUT, '.claude/bin/ops-fixes')
 
 /** The kinds of work a set of repo-relative paths changes. */

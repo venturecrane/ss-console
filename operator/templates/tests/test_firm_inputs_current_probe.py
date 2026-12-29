@@ -65,7 +65,7 @@ def test_a_missing_version_fails(tmp_path: Path) -> None:
     assert code == 1 and "medchron" in out
 
 
-def test_no_state_with_versioned_lanes_fails_and_a_pre_versioning_seat_passes(tmp_path: Path) -> None:
+def test_no_state_with_versioned_work_kinds_fails_and_a_pre_versioning_seat_passes(tmp_path: Path) -> None:
     code, out = _run(_seat(tmp_path / "a", None))
     assert code == 1 and "unreadable" in out
     bare = tmp_path / "b"
@@ -73,12 +73,12 @@ def test_no_state_with_versioned_lanes_fails_and_a_pre_versioning_seat_passes(tm
     assert _run(bare)[0] == 0
 
 
-def test_a_versioned_lane_missing_from_the_state_fails(tmp_path: Path) -> None:
+def test_a_versioned_work_kind_missing_from_the_state_fails(tmp_path: Path) -> None:
     code, out = _run(_seat(tmp_path, {"litigation": GOOD["litigation"]}))
     assert code == 1 and "medchron: versioned on the seat but not in the state" in out
 
 
-def test_a_rejected_lane_with_no_copy_passes_only_while_no_copy_exists(tmp_path: Path) -> None:
+def test_a_rejected_work_kind_with_no_copy_passes_only_while_no_copy_exists(tmp_path: Path) -> None:
     state = {**GOOD, "demand": {"etag8": None, "verdict": "rejected", "rejected_etag8": "badbadba"}}
     assert _run(_seat(tmp_path, state))[0] == 0
     os.symlink("demand.v00000000", tmp_path / "var/lib/smd-config/demand")

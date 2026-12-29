@@ -104,7 +104,7 @@ def test_the_settling_of_a_turn_that_raises_still_ends_it(seat, monkeypatch) -> 
 
 
 @pytest.mark.parametrize("how", ["reply", "job"])
-def test_a_turn_that_answered_or_started_a_job_is_left_alone(seat, how) -> None:
+def test_a_turn_that_answered_or_started_a_task_is_left_alone(seat, how) -> None:
     seat.mail("m1")
     if how == "reply":
         seat.audit("REPLY_SENT", in_reply_to="m1", session_id="s-m1")

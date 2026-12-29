@@ -330,21 +330,21 @@ def _operator_items(
     items = wh.request_items(slug, rows, cfg, now, closed)
     items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed))
     paused = slug in paused_wh.seats(console.status)
-    jobs = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
-    items += paused_wh.jobs(jobs, console.status.get(slug) or {}, cfg, now)
-    owed_jobs = owed_wh.owed_jobs_kwargs(open_owed, proof_wh.delivery_proof_items)
-    items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_jobs)
+    tasks = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
+    items += paused_wh.jobs(tasks, console.status.get(slug) or {}, cfg, now)
+    owed_tasks = owed_wh.owed_tasks_kwargs(open_owed, proof_wh.delivery_proof_items)
+    items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_tasks)
     items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed, paused)
     # One job, one line: a hold that is about a job already listed is said on
     # that job's line, not again as a silent run (triage, 2026-11-04).
-    listed_jobs = frozenset(it.job for it in items if it.job)
+    listed_tasks = frozenset(it.job for it in items if it.job)
     items += keeper_wh.keeper_items(slug, rows, now, config)
     items += page_store_wh.page_store_items(slug, rows, cfg, now)
     if has_smokeball:
         items += auth.smokeball_auth_items(slug, rows, cfg, now, probe_scheduled=why is None)
         items += auth.probe_not_scheduled_items(slug, now, why=why)
     shortfalls, resolved_shortfalls = src.shortfall_items(slug, console.shortfalls.get(slug, []), cfg, now, rows)
-    silent, resolved_silent = src.silent_run_items(slug, rows, cfg, now, listed_jobs)
+    silent, resolved_silent = src.silent_run_items(slug, rows, cfg, now, listed_tasks)
     items += shortfalls + silent
     status = console.status.get(slug) or {}
     if config:

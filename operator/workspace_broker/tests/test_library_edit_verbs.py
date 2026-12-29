@@ -81,7 +81,7 @@ def test_each_refusal_spools_nothing(seat, tmp_path, acc, data, over):
 
 
 def test_a_version_code_wrote_with_the_firms_layout_rules_is_spooled_the_same_way(seat, tmp_path):
-    """Design piece 5 (``jobs/drafting/layout_into_library``, behind
+    """Design piece 5 (``tasks/drafting/layout_into_library``, behind
     ``logic_in_code.layout_into_library``): the ledger names the version code
     wrote with the rules in it, which is how a later firm edit is placed."""
     broker, *_ = seat

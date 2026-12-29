@@ -32,12 +32,12 @@ REPO = Path(__file__).resolve().parents[3]
 V1 = "202610310100-11111111"
 V2 = "202610310200-22222222"
 T0 = datetime(2026, 10, 31, tzinfo=timezone.utc).timestamp()
-LANE_YAML = """personas:
+WORK_KIND_YAML = """personas:
   - name: operator
     skills:
       - name: medical-chronology-maintainer
 """
-NO_LANE_YAML = """personas:
+NO_WORK_KIND_YAML = """personas:
   - name: operator
     skills:
       - name: email-triage
@@ -119,8 +119,8 @@ def _repo_with(tmp_path: Path, seats: dict[str, str | None]) -> Path:
     return tmp_path
 
 
-def test_only_seats_that_author_a_lane_are_in_the_bundle_rings(tmp_path: Path) -> None:
-    repo = _repo_with(tmp_path, {"lane-a": LANE_YAML, "core-b": NO_LANE_YAML, "lane-c": LANE_YAML})
+def test_only_seats_that_author_a_work_kind_are_in_the_bundle_rings(tmp_path: Path) -> None:
+    repo = _repo_with(tmp_path, {"lane-a": WORK_KIND_YAML, "core-b": NO_WORK_KIND_YAML, "lane-c": WORK_KIND_YAML})
     rings = [Ring(0, ["lane-a", "core-b"], None, 0), Ring(1, ["core-b"], None, 0), Ring(2, ["lane-c"], 1, 0)]
     authoring = authoring_seats(repo, ["lane-a", "core-b", "lane-c"])
     assert authoring == {"lane-a", "lane-c"}
@@ -129,19 +129,19 @@ def test_only_seats_that_author_a_lane_are_in_the_bundle_rings(tmp_path: Path) -
 
 def test_an_unreadable_customer_yaml_is_a_tooling_error_not_a_seat_left_out(tmp_path: Path) -> None:
     # FALSIFIER: read "cannot read" as "authors nothing" and the seat silently never gets a bundle.
-    repo = _repo_with(tmp_path, {"lane-a": LANE_YAML, "gone": None})
+    repo = _repo_with(tmp_path, {"lane-a": WORK_KIND_YAML, "gone": None})
     with pytest.raises(ToolingError, match="cannot read"):
         authoring_seats(repo, ["lane-a", "gone"])
 
 
-def test_the_real_fleet_splits_by_authored_lanes() -> None:
+def test_the_real_fleet_splits_by_authored_work_kinds() -> None:
     """The repo's own seats: the law-firm lanes are authored where the persona enables them."""
     got = authoring_seats(REPO, ["ap-staging", "ashton-price", "brokery", "captain-mark"])
     assert {"ap-staging", "ashton-price"} <= got
     assert not {"brokery", "captain-mark"} & got
 
 
-def test_a_seat_that_authors_no_lane_never_blocks_completion() -> None:
+def test_a_seat_that_authors_no_work_kind_never_blocks_completion() -> None:
     """Filtered, not deferred. FALSIFIER: defer the non-authoring seat instead of
     filtering it out and the release never completes (tick.plan_tick)."""
     w = World(["lane-a", "core-b"])
@@ -361,6 +361,9 @@ def test_the_judge_waits_on_a_stale_or_different_report() -> None:
     assert judge_bundle_row(row, since, "jobs", V2) is None
     assert judge_bundle_row({**row, "last_heartbeat_ts": "2026-10-30T00:00:00Z"}, since, "jobs", V1) is None
     assert judge_bundle_row({**row, "bundles_json": "not json"}, since, "jobs", V1) is None
+    renamed = {**row, "bundles_json": json.dumps({"tasks": V1})}
+    assert judge_bundle_row(renamed, since, "jobs", V1) == judge_bundle_row(row, since, "jobs", V1)
+    assert judge_bundle_row({**row, "bundles_json": json.dumps({"tasks": V2})}, since, "jobs", V1) is None
 
 
 # -- base(S), on real git -----------------------------------------------------------------
@@ -393,7 +396,7 @@ def _git_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, dic
     commit("skills-only", "operator/skills/x/SKILL.md")
     commit("docs-only", "docs/readme.md")
     commit("ci-only", ".github/workflows/deploy.yml")
-    commit("runner", "operator/runners/jobs/x.py")
+    commit("runner", "operator/runners/tasks/x.py")
     commit("core", "operator/hermes-smd-overlay/x.py")
     commit("skills-after-core", "operator/skills/y/SKILL.md")
     git("update-ref", "refs/remotes/origin/main", shas["skills-after-core"])
@@ -519,7 +522,9 @@ class _CliWorld:
     """cli.main against fakes, on a repo whose seats are lane-a, lane-b (both author a lane) and core-c."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.repo = _repo_with(tmp_path, {"lane-a": LANE_YAML, "lane-b": LANE_YAML, "core-c": NO_LANE_YAML})
+        self.repo = _repo_with(
+            tmp_path, {"lane-a": WORK_KIND_YAML, "lane-b": WORK_KIND_YAML, "core-c": NO_WORK_KIND_YAML}
+        )
         for rel in (ordering.SUBSTRATE_PATHS, ordering.ARTIFACT_PATHS, ordering.DETECT_SCRIPT):
             (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / rel, tmp_path / rel)
@@ -567,7 +572,7 @@ def test_the_urgent_bundle_release_touches_only_the_named_seat_and_ignores_the_s
     assert cw.w.pointer("lane-a") is None, "a dry run writes nothing"
 
 
-def test_the_urgent_bundle_release_refuses_a_seat_that_authors_no_lane_and_a_release_it_cannot_name(
+def test_the_urgent_bundle_release_refuses_a_seat_that_authors_no_work_kind_and_a_release_it_cannot_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cw = _CliWorld(tmp_path, monkeypatch)
@@ -587,7 +592,7 @@ def test_a_bundle_the_urgent_seat_never_reports_is_rolled_back_there(
     assert cw.w.pointer("lane-b") is None and cw.w.store.states() == {"lane-b": "rolled_back"}
 
 
-def test_fleet_status_reads_back_each_lanes_firm_inputs_version() -> None:
+def test_fleet_status_reads_back_each_work_kinds_firm_inputs_version() -> None:
     """A publish is confirmed on the seat by `fleet status` (firm inputs adopt live, 0149).
 
     FALSIFIER: drop the cell or the refused marker and a seat running an older

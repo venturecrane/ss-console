@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Branch coverage of the job hosts' ending, wake and transition code under
-the host matrix, written to ``runners/jobs/tests/goldens/host_matrix_coverage.json``.
+the host matrix, written to ``runners/tasks/tests/goldens/host_matrix_coverage.json``.
 
-WHY. The host matrix (``runners/jobs/tests/test_host_matrix_goldens.py``) is
+WHY. The host matrix (``runners/tasks/tests/test_host_matrix_goldens.py``) is
 meant to hold every ending the hosts' code can reach. Which endings exist is
 read from the code's branches, not from memory: this script runs the matrix
 under ``coverage.py --branch`` and lists, per host function that decides an
@@ -28,8 +28,8 @@ import tempfile
 from pathlib import Path
 
 OPERATOR = Path(__file__).resolve().parents[2]
-JOBS = OPERATOR / "runners" / "jobs" / "jobs"
-OUT = OPERATOR / "runners" / "jobs" / "tests" / "goldens" / "host_matrix_coverage.json"
+JOBS = OPERATOR / "runners" / "tasks" / "tasks"
+OUT = OPERATOR / "runners" / "tasks" / "tests" / "goldens" / "host_matrix_coverage.json"
 
 #: The host files, and the functions in them that decide an ending, a wake or a
 #: transition (the claim, the run, the report, the wake, the loop's own steps).
@@ -37,11 +37,11 @@ HOSTS = (
     "daemon.py",
     "back_off.py",
     "medchron/lane.py",
-    "demand_lane.py",
-    "drafting_lane.py",
-    "library_setup_lane.py",
-    "litigation_lane.py",
-    "negotiation_lane.py",
+    "demand_work_kind.py",
+    "drafting_work_kind.py",
+    "library_setup_work_kind.py",
+    "litigation_work_kind.py",
+    "negotiation_work_kind.py",
 )
 FUNCTIONS = frozenset(
     {
@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / ".coverage"
         env_cmd = [a.python, "-m", "coverage", "run", "--branch", f"--data-file={data}", f"--include={include}"]
-        test = ["-m", "pytest", "-c", "runners/jobs/pyproject.toml", "runners/jobs/tests/test_host_matrix_goldens.py", "-q", "-p", "no:xdist"]  # fmt: skip
+        test = ["-m", "pytest", "-c", "runners/tasks/pyproject.toml", "runners/tasks/tests/test_host_matrix_goldens.py", "-q", "-p", "no:xdist"]  # fmt: skip
         subprocess.run([*env_cmd, *test], cwd=OPERATOR, check=False)  # noqa: S603 - fixed argv, this tree
         report = Path(tmp) / "cov.json"
         subprocess.run(  # noqa: S603 - fixed argv, this tree

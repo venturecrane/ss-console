@@ -1,6 +1,6 @@
 """The visit cut's tests in the shape the old route's tests were written in.
 
-The old route's cut tests (runners/jobs/tests/test_visit_*.py) wrote each file as one text with page marks
+The old route's cut tests (runners/tasks/tests/test_visit_*.py) wrote each file as one text with page marks
 (``doc``) and labelled pages through a reader answering per (file, page) (``Rows``). These helpers give the
 ported cut the same inputs: ``cut`` splits each file at its page marks into the kind's pages and runs
 ``chronology.cut``'s own cut, so a test copied from the old route reads the same. Every file, name and

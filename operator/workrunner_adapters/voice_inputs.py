@@ -1,7 +1,7 @@
 """The voice a client workspace's drafting job writes in, laid out beside its examples (2026-12-10).
 
 The same selection as the seat's drafting lane (operator_connector_sdk.library.voice, called there from
-runners/jobs/jobs/drafting/attorney_voice.py), from the same seat stores, for the attorney the job's files
+runners/tasks/tasks/drafting/attorney_voice.py), from the same seat stores, for the attorney the job's files
 and rules were chosen for (library_choice.decide, op_matter_attorney's ``whose``):
 
 * the firm's baseline: its own finished documents of each kind of set the library holds for this kind;

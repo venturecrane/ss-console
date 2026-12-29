@@ -23,7 +23,7 @@ the list. One entry per (kind, attorney or none) slot:
                  (``[[name]]``, the firm-base code); "prototypes": a firm document
                  holding one tagged prototype paragraph or table of each kind
                  (``PROTO:<kind>``), which the demand writer clones
-                 (``jobs/demand/house.py``); "example": one of the firm's own
+                 (``tasks/demand/house.py``); "example": one of the firm's own
                  finished documents, kept whole, whose wording and voice a first
                  draft of the kind follows (2026-12-03). An example is not a
                  base: several may be accepted for one slot, in order, and
@@ -62,7 +62,7 @@ the list. One entry per (kind, attorney or none) slot:
     replaces     the slot's previous accepted file (file_id, version, sha256),
                  or null
     chart_source OPTIONAL, a memo only: where its tables' look came from when the
-                 firm's chosen memo had no chart of its own (``jobs/drafting/
+                 firm's chosen memo had no chart of its own (``tasks/drafting/
                  memo_charts``): ``{"from": "firm_memo", "file_id", "sha256"}``, the
                  firm's own chart memo, or ``{"from": "body_look", "file_id": "",
                  "sha256": ""}``. Absent when the file's charts are its own, so a

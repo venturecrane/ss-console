@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import inbound, lane_proofs, provenance, reply_could_not
+from shared import inbound, provenance, reply_could_not, work_kind_proofs
 from tests.conftest import FakePluginContext, load_plugin, write_seat_yaml
 from tests.email_turn import email_arrived, open_email
 
@@ -42,7 +42,7 @@ def _seat(monkeypatch, tmp_path, *, switched: bool) -> None:
         "handover_reasons:\n  - request\n" if switched else ""
     )
     (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
-    monkeypatch.setenv(lane_proofs.DIR_ENV, str(tmp_path))
+    monkeypatch.setenv(work_kind_proofs.DIR_ENV, str(tmp_path))
 
 
 def _email_turn(session: str = SESSION) -> None:
@@ -176,12 +176,12 @@ def test_a_seat_that_does_not_hand_over_is_unchanged(
 
 def test_an_unreadable_switch_is_not_switched(fence, monkeypatch, tmp_path) -> None:
     (tmp_path / "lane-proofs.yaml").write_text(": : not yaml [", encoding="utf-8")
-    monkeypatch.setenv(lane_proofs.DIR_ENV, str(tmp_path))
+    monkeypatch.setenv(work_kind_proofs.DIR_ENV, str(tmp_path))
     _email_turn()
     assert _call(fence, *REFUSED[0]) is None
 
 
-def test_a_job_turn_is_unchanged(fence, monkeypatch, tmp_path) -> None:
+def test_a_task_turn_is_unchanged(fence, monkeypatch, tmp_path) -> None:
     """A session of our own (``job_<id>``) opened by no email may write its document."""
     _seat(monkeypatch, tmp_path, switched=True)
     provenance.note_session("job_01JINVENTED")
@@ -236,7 +236,7 @@ def test_a_call_with_no_document_reads_nothing(fence, monkeypatch) -> None:
     def never(*_a, **_k):
         raise AssertionError("read")
 
-    monkeypatch.setattr(lane_proofs, "hands_over_requests", never)
+    monkeypatch.setattr(work_kind_proofs, "hands_over_requests", never)
     monkeypatch.setattr(inbound, "turn_email_id", never)
     for tool, args in KEPT:
         assert _call(fence, tool, args) is None
@@ -289,7 +289,7 @@ def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
 
 
 @pytest.mark.parametrize("lanes", [(), ("drafting",)])
-def test_the_lanes_plugin_registers_the_fence(monkeypatch, tmp_path, lanes) -> None:
+def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, lanes) -> None:
     """On every seat, whatever lanes it authors: the fence itself decides whether the seat is switched."""
     monkeypatch.setenv(
         "SMD_CUSTOMER_YAML_PATH", str(write_seat_yaml(tmp_path / "customer.yaml", lanes=lanes))

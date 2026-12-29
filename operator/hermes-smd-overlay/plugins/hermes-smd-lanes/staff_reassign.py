@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import JobsBrokerClient, JobsBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema
 

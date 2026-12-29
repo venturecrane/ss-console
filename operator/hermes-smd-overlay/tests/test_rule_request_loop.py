@@ -2093,7 +2093,7 @@ def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused
     )
 
 
-def test_an_ask_naming_no_job_carries_no_concern(plugin):
+def test_an_ask_naming_no_task_carries_no_concern(plugin):
     mod, state = plugin
     mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
     assert (
@@ -2104,7 +2104,7 @@ def test_an_ask_naming_no_job_carries_no_concern(plugin):
     assert not {"lane", "matter_number", "limit"} & set(sent_req)
 
 
-def test_the_operations_tool_offers_the_job_lanes_and_steers_allowances_to_the_job(plugin):
+def test_the_operations_tool_offers_the_task_work_kinds_and_steers_allowances_to_the_task(plugin):
     mod, _state = plugin
     props = mod._OPERATIONS_TOOL_SCHEMA["properties"]
     assert set(props["lane"]["enum"]) == set(capabilities.JOB_LANES)

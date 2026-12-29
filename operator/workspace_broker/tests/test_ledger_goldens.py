@@ -33,7 +33,7 @@ CASES = [
 ]
 
 
-def test_every_lane_has_every_golden():
+def test_every_work_kind_has_every_golden():
     """MUTATION: drop a lane's golden file and this fails."""
     for lane, golden in CASES:
         assert (GOLDENS / lane / f"{golden}.json").is_file(), (lane, golden)

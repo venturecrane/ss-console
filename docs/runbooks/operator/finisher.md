@@ -296,7 +296,7 @@ revoked for the work runner in `lane-proofs.yaml`.
   and its tabs as they stand. Each returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
-  needs both readers to give the identical entry (`jobs/negotiation/votes.py`,
+  needs both readers to give the identical entry (`tasks/negotiation/votes.py`,
   where the number of readers and votes is set) and at least one new document
   among its papers, enters it and emails the firm.
   The seat's plan names the instructions the readers must answer (`asks`) and how
@@ -344,7 +344,7 @@ revoked for the work runner in `lane-proofs.yaml`.
   workspace. A run that had begun entering its offers never gives way: the next
   slot is refused, and within seconds the seat's own negotiation lane finishes
   that run from its saved plan, its entries and its emails once, then submits
-  the slot again (`jobs/negotiation_lane.py` `_finish`). If the client's system
+  the slot again (`tasks/negotiation_work_kind.py` `_finish`). If the client's system
   is still down, the run stays as it was, no later run starts, and the seat
   tries once more at each later slot. A person is needed only when it is still
   entering after the next slot: find why the seat cannot write to the client's
@@ -389,7 +389,7 @@ revoked for the work runner in `lane-proofs.yaml`.
   deciding in its dry run. Use it to exercise the kind's own steps at $0 on
   documents you name.
 - **Saved answers through the seat's own code.** From `operator`, with the jobs
-  runner importable (`PYTHONPATH=.:runners/jobs:connectors/_sdk:connectors/smokeball:connectors/_contract`),
+  runner importable (`PYTHONPATH=.:runners/tasks:connectors/_sdk:connectors/smokeball:connectors/_contract`),
   `python -m workrunner_adapters.negotiation_check <folder> --keys <keys.json> [--text]`
   holds saved readers' answers to the papers and tabs they were given and prints
   what the seat would enter, ask SMD and email, and the count right, missed and
@@ -398,7 +398,7 @@ revoked for the work runner in `lane-proofs.yaml`.
 - **Seat commands are bounded on the seat.** Every root command the workspace
   sends under a wait runs under the Machine's own `timeout`, stopped a tenth
   of the wait (at most 30 seconds) before the wait ends
-  (`runners/jobs/jobs/seat_bound.py`, the one rule; `seat-probe.sh` applies
+  (`runners/tasks/tasks/seat_bound.py`, the one rule; `seat-probe.sh` applies
   the `SMD_SEAT_TIMEOUT` its caller names, and the shell callers use
   `bin/lib/fly-transport.sh seat_bound_words`), so a read the workspace gives
   up on is stopped on the seat too and never left running there. A probe run
@@ -482,9 +482,9 @@ holds several tasks. It checks the person's files with code's check and then sav
 finish (`operator/eight/finish.py`), so each document goes on its own task's matter and one reply is sent:
 
 ```
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish read <row> --seat-app hermes-<slug>
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish save <row> <result.json> --seat-app hermes-<slug>
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish save <row> --seat-app hermes-<slug>
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish read <row> --seat-app hermes-<slug>
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish save <row> <result.json> --seat-app hermes-<slug>
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish save <row> --seat-app hermes-<slug>
 ```
 
 - `read` lays the conversation out and prints each task's id, kind of work and matter. Read the conversation then: an
@@ -512,7 +512,7 @@ cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.
   request:
 
 ```
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m eight.tool <list|fetch|read|library> <row> --seat-app hermes-<slug>
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m eight.tool <list|fetch|read|library> <row> --seat-app hermes-<slug>
 ```
 
 **A request of one task, by the older two commands.** The rest of this section. Files for a request that holds several
@@ -621,7 +621,7 @@ Answers are cached in
 The person who holds the row runs the finish, one command:
 
 ```bash
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
 ```
 
 The finish (`workrunner_adapters/handover_finish.py`) goes through `finish_from.py`'s checked route: refused
@@ -634,7 +634,7 @@ intent written before it is sent and read back by sha256 (receipts in `~/workrun
 the row's delivery is asked once, which sends the one reply. A reply that did not go leaves the row closed:
 run the finish again and it asks the seat for that same reply once more (the seat sends a row's reply at most
 once). Delivered, the row's task is set aside. The seat holds the same rule for every hand-over delivery,
-staged or live: before it records one or asks for its reply, root's `jobs.handover_seat deliver` reads back each
+staged or live: before it records one or asks for its reply, root's `tasks.handover_seat deliver` reads back each
 named file by id on the row's matter and confirms its sha256; a file not there at that sha ends the row back to
 SMD, paged, and nothing is recorded or replied (a matter it cannot read refuses and ends nothing).
 
@@ -648,7 +648,7 @@ The seat needs the release with the `handover_stage` verb: before it, the row ke
 
 ### A firm's request, done by the Document Deliverables System
 
-With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check its kind of task runs today, and at the point the task would be queued on the seat the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another hand-over on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-monitor`, outside any claim.
+With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check its kind of task runs today, and at the point the task would be queued on the seat the broker opens a hand-over row instead, reason `request` (workspace_broker/task_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another hand-over on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-monitor`, outside any claim.
 
 `bin/ops-monitor` (every 5 minutes, on where `monitor.eight` in workspaces.json is `standalone`) runs the Supervisor (`operator/eight/supervisor.py`), which starts one Coordinator per open request. The design is `operator/eight/README.md`; how the system reaches the seat is `operator/eight/plumbing/README.md`.
 
@@ -661,7 +661,7 @@ With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person'
 - **The seat out of reach.** The Coordinator asks again each minute for half an hour, then stops; the Supervisor starts a stopped step again, once.
 - **What comes to SMD.** The runaway stop ($200 a request, $450 for a chronology, set in workspaces.json `eight`; every paid run is counted, one that left no cost at all it was given), a step that stopped twice, a matter the Lead cannot tell, work still wrong after its fix, and a save or reply that did not go through. SMD is paged once with the code, and a task is left in `~/inbox/pending-<stamp>-<row>-person.md` with the ending, the record, the work and the documents, each marked where it may already be saved. The row stays open on the seat, so SMD can still save and answer it through the Operator (above, "Finishing a request by hand").
 - **A row a person holds** (an ops-handoff task naming it, or `~/work/<slug>/seat/<row>/`) is left alone: nothing is started, saved or sent.
-- **Where every request stands**, from the checkout's `operator` folder: `PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m eight.record --seat-app hermes-<slug>`. The hourly health check reads the same list (`docs/handbook/work-health.md`).
+- **Where every request stands**, from the checkout's `operator` folder: `PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m eight.record --seat-app hermes-<slug>`. The hourly health check reads the same list (`docs/handbook/work-health.md`).
 
 There is no older route to set a request back to. With the switch off, no new request is worked on, the tick says so in `~/logs/monitor.log`, and a request that waits pages SMD once (`monitor_switched_off`).
 
@@ -758,7 +758,7 @@ A could-not run leaves its runner's open help request in `~/workrunner/<id>/stat
 task in `~/inbox`. When the request was answered another way, close both on the workspace, as ops:
 
 ```bash
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_closed <id> --why delivered_by_hand
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/.venv/bin/python -m workrunner_adapters.hand_closed <id> --why delivered_by_hand
 ```
 
 It prints `CLOSED <id> help=<n> tasks=<n> row=<what was done on the seat>`, sets the task aside as
@@ -808,10 +808,10 @@ What one pass does, resuming where the last invocation stopped (at most 20 minut
 1. Reads the roster, the library's ledger and the firm's matters (Open and Pending every pass; a Closed matter once, ever).
 2. Lists each matter's Word files, 60 matters per seat call. A matter whose listing fails keeps its last rows and is counted `unlisted`; the pass is not complete until every matter is listed.
 3. Judges each candidate on the seat (`own_papers`: named as the kind, finished, the signer a roster attorney, not the Operator's own paper by the seat's write record and the file's owner). File bytes and names never leave the seat in this step; codes and digests come back. (The find below does pull papers to the workspace.)
-4. Plans per kind: three examples per attorney (and set type), at most 4 MB per kind held and planned together, never a file already submitted, held or retired. Submits one at a time through `jobs.library_stock_seat submit`; an answer of `accepted_pending_install` or no answer holds the slot and is never sent again.
+4. Plans per kind: three examples per attorney (and set type), at most 4 MB per kind held and planned together, never a file already submitted, held or retired. Submits one at a time through `tasks.library_stock_seat submit`; an answer of `accepted_pending_install` or no answer holds the slot and is never sent again.
 5. Judges every held example again and keeps the ones the Operator wrote as STOCKBAD.
 
-A pass completed in the last 20 hours, of every kind, under the rules file as it is now (`hunt_rules.py`'s digest, read with no import), exits in under a second with no seat call. Every slot of the document-kind registry (`operator/contracts/document-kinds.yaml`) has a rule in `runners/jobs/jobs/firmbase/hunt_rules.py` or a stated reason in its `UNRULED` (a test fails otherwise), so a kind added there is stocked: a pass under other rules (a rule added or changed since), a `--kind` pass, is not fresh, and the next hourly tick runs one. A pass whose only gap is a kind the seat's image did not know yet is retried for that kind alone, from the listings it has, with no matter listed again. Verdicts are kept per kind, file and version, so nothing is reset; only the new kind's files are judged. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
+A pass completed in the last 20 hours, of every kind, under the rules file as it is now (`hunt_rules.py`'s digest, read with no import), exits in under a second with no seat call. Every slot of the document-kind registry (`operator/contracts/document-kinds.yaml`) has a rule in `runners/tasks/tasks/firmbase/hunt_rules.py` or a stated reason in its `UNRULED` (a test fails otherwise), so a kind added there is stocked: a pass under other rules (a rule added or changed since), a `--kind` pass, is not fresh, and the next hourly tick runs one. A pass whose only gap is a kind the seat's image did not know yet is retried for that kind alone, from the listings it has, with no matter listed again. Verdicts are kept per kind, file and version, so nothing is reset; only the new kind's files are judged. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
 
 Code rules stock only the kinds a file's name and signature can tell. Every other slot (a complaint, an answer, a letter, a settlement statement, and any kind the firm's papers show that no list names) is a reader's judgment: `UNRULED` names it `judged_by_reader`. The reader is the keeper's reader pass ahead of time, or a person's session running the find below, and code makes every write either way (`workrunner_adapters/library_find.py`: the id came from this find, the attorney is on the roster, the write record does not show the file ours, the line the reader quoted as the one it relied on (`--signed-as` for the find, `signed_as` for the reader pass: a signature, or for an unsigned paper the letterhead, from line or footer) is in the paper's text and names that attorney's surname, folded for white space, quotes, hyphens and case, at most 200 characters, else `signed_as_not_in_paper`; `none` with `matter_attorney` as the reason only for the matter's responsible attorney (`library_find.signed_check`); nothing else decides whose a paper is, three per attorney per slot and the byte cap, then the seat's one stock verb; who chose and why go in `library-keeper/kept.json`). The find is `row_tools examples-find` and `examples-keep`. Until 2026-12-24 the lead ran it at request time; the roles that replaced it have no tool for it, so a kind found missing during a request is not stocked by that request. The papers a find pulls sit in `<row home>/library/<kind>/candidates/` and are deleted at the keep and when the row settles. A kind the reader names is a slot key (lowercase words and underscores) with its one-line description in `library-keeper/kinds.json`, at most 80; the seat's writer takes an example of any such key (`library_accept.OPEN_EXAMPLE_KIND`), and a seat on an older image refuses it as `seat_behind`.
 
@@ -829,7 +829,7 @@ Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/op
 
 ### Run it dry
 
-On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on. `--kind <kind>` (`dry` or `run`) takes one kind alone; a `run` for one kind covers that kind only, so the next hourly tick runs every kind. To run new keeper code before the workspace's own checkout has it, use a separate checkout (never the one running requests read) with `OPS_REPO` and `PYTHONPATH` pointed at it, and the workspace's jobs venv and `--seat-app "$OPS_SEAT_APP"` (from `~/.ops-secrets`).
+On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/tasks" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on. `--kind <kind>` (`dry` or `run`) takes one kind alone; a `run` for one kind covers that kind only, so the next hourly tick runs every kind. To run new keeper code before the workspace's own checkout has it, use a separate checkout (never the one running requests read) with `OPS_REPO` and `PYTHONPATH` pointed at it, and the workspace's jobs venv and `--seat-app "$OPS_SEAT_APP"` (from `~/.ops-secrets`).
 
 ### Read its lines
 
@@ -869,14 +869,14 @@ request" message: the first thing they get is the one reply, with the papers att
   person can ask for those by name.
 - **At the send** the seat checks the papers again and the broker sends one message, to the person who asked alone,
   ending with a line written by code, "Attached: " and the names
-  (`operator/runners/jobs/jobs/handover_attach.py`, `operator/workspace_broker/handover_settle.py`). The words never
+  (`operator/runners/tasks/tasks/handover_attach.py`, `operator/workspace_broker/handover_settle.py`). The words never
   go without the papers. A set refused at this point comes to SMD.
 - **Its limit** is the Document Deliverables System's own, $200 a request. There is no other cap and no monthly budget for this kind.
 - **Not handed over** (the switch is off, or the hand-over row could not be written): SMD gets one item
   for it (kind `records_not_handed`, `operator/workspace_broker/records_owed.py`), the asker is told nothing, and SMD
   finishes it by hand. The same item, once, covers any kind of work an email asks for that its request on the
   workspace cannot hold (a memo asked beside an already-claimed litigation list, a list the seat's ledger
-  refuses): the submit answers `with_smd` and nothing is queued on the seat (`operator/workspace_broker/job_intake.py`).
+  refuses): the submit answers `with_smd` and nothing is queued on the seat (`operator/workspace_broker/task_intake.py`).
 
 The older route, a records task queued on the seat and finished here as the kind `matter_documents`, was deleted on
 2026-12-25 with its cost cap, its monthly budget and its review row.
@@ -895,13 +895,13 @@ seat, and the workspace takes it from there like a request.
   row was read and that carries a lane-hold note of one of the four keys, or that the workspace already
   holds. A task with any row of the old lane at work is never offered. One litigation task runs at a time per
   workspace (`ops-finisher-claim`, group `litigation`), as the seat's single slot ran them.
-- **A task.** The take, then the seat's inputs (`jobs.litigation.workspace_job inputs`): the job file the
+- **A task.** The take, then the seat's inputs (`tasks.litigation.workspace_task inputs`): the job file the
   seat's route would have written (the slug, the month's spend and the firm's two caps), the firm's
   litigation settings, and the first time on this workspace the kind's state (each matter's last delivered
   values) and its store of paid text (so the first lists do not pay again to read what the firm already
   paid for), both kept after that under `~/workrunner/litigation-data/`. A list past the cycle's allowance is held on
   the seat as before (SMD paged, the firm told nothing), and nothing runs. Otherwise the task runs in a child
-  with the firm's Smokeball read through the seat (`jobs/workspace_seat.py`, its folder and file writes run
+  with the firm's Smokeball read through the seat (`tasks/workspace_seat.py`, its folder and file writes run
   on the seat, which names the writer) and its model through the workspace's wrapper; a run the wall stops
   goes on from its own staged state at the next tick (`continue:stages_<n>`).
 - **The seed, before the first list.** Lay the seat's state and store of paid text on the workspace with no task
@@ -912,7 +912,7 @@ hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts onl
   whose state did not come over whole (none, or part) is never run from empty state: it ends held
   (`state_not_seeded`), SMD is paged, and the reply wakes as held; run the seed, and the next list runs
   from the state.
-- **Its ending.** The verdict goes to the kind's own report on the seat (`workspace_job deliver`): the ledger's
+- **Its ending.** The verdict goes to the kind's own report on the seat (`workspace_task deliver`): the ledger's
   ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm, as on the seat's
   route. A delivered list ends the claim done; a held or failed one ends it done as `could_not:<stage>`, the
   seat holding it.
@@ -920,12 +920,12 @@ hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts onl
 hermes-<slug> --repo ~/dev/ss-console --out <empty dir> [--answers-from <a past list's job home>]` runs the
   same sitting and the same child task with nothing written to the seat and no model called
   (`workrunner_adapters/litigation_dry.py`): the child gets the dry seat backend (`JOBS_SEAT=dry`,
-  `jobs/dry_seat.py`: reads to the seat, every write logged in `<out>/seat-writes.log`, each workbook kept in
+  `tasks/dry_seat.py`: reads to the seat, every write logged in `<out>/seat-writes.log`, each workbook kept in
   `<out>/filed/` and read back from there) and the stub model client (`JOBS_MODEL_CLIENT=stub`). It runs in the
   out folder only: the kind's data is a copy of `~/workrunner/litigation-data` (never written), and a past list's
   saved reads (each matter's `read1`-`read3`) are laid in its job dir, so those matters are not read again.
   A matter with no saved read gets an empty answer and the list holds on its own gates. The seat's reads of a
-  task the sitting never takes are `--dry` reads (`workspace_job inputs|state|textcache --dry`), which a seat
+  task the sitting never takes are `--dry` reads (`workspace_task inputs|state|textcache --dry`), which a seat
   answers once it runs a release with them. The verdict is `<out>/litigation-verdict.json`.
 
 ## The work runner's python
@@ -1028,7 +1028,7 @@ it first leaves no window in which a task meets a half-moved setup.
    `~/dev/ss-console/operator/ops-machine/bin/ops-jobs-venv`. It prints
    `jobs venv ready` (and `jobs venv current` on any rerun). Check, with no
    PYTHONPATH, that
-   `.venv/bin/python -c 'import jobs, smokeball_connector, records_contract; print(jobs.__file__, smokeball_connector.__file__, records_contract.__file__)'`
+   `.venv/bin/python -c 'import tasks, smokeball_connector, records_contract; print(tasks.__file__, smokeball_connector.__file__, records_contract.__file__)'`
    prints paths under `~/dev/ss-console/operator`, and that from
    `~/dev/ss-console/operator`,
    `PYTHONPATH="$PWD" runners/jobs/.venv/bin/python -m workrunner_adapters.lane_python --check-kind discovery_response`
@@ -1054,7 +1054,7 @@ A work-runner run can end waiting on SMD, with nothing sent to the firm:
   reading the task would go past the firm's page allowance. Never on a seat
   whose customer.yaml carries `limits.mode: proceed`:
   there the task goes on, and the pages past the allowance are approved by the
-  setting (`workspace_job approve-standing`, by "standing setting ...").
+  setting (`workspace_task approve-standing`, by "standing setting ...").
 - `WORKRUNNER_END <job> needs_smd:<code>`: it needs an answer only SMD can
   give for now.
 

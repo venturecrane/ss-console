@@ -110,9 +110,9 @@ echo "unexpected aws invocation: $*" >&2
 exit 99
 `
 
-// Stand-in for `uv run ... python3 -m jobs.lane_proof <file>` (the lane-proofs
+// Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the lane-proofs
 // validator, scripts/lib/lane-proofs-publish.sh). The real validator has its
-// own suite (operator/runners/jobs/tests/test_lane_proof.py); here what matters
+// own suite (operator/runners/tasks/tests/test_lane_proof.py); here what matters
 // is that the publisher gates the upload on its exit code. A file holding the
 // word INVALID is refused, as the real one refuses a bad lane key.
 const FAKE_UV = `#!/usr/bin/env bash
@@ -530,7 +530,7 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
     // Validated by the jobs runner's own validator, on the authored file, first.
     expect(res.uvCalls).toHaveLength(1)
     expect(res.uvCalls[0]).toMatch(
-      /python3 -m jobs\.lane_proof operator\/customers\/ashton-price\/lane-proofs\.yaml$/
+      /python3 -m tasks\.work_kind_proof operator\/customers\/ashton-price\/lane-proofs\.yaml$/
     )
     expect(uploads(res.awsCalls).filter((c) => c.includes('customer.yaml'))).toHaveLength(0)
   })

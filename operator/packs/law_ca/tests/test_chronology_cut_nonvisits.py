@@ -2,7 +2,7 @@
 date joins it (``cut/carry.dated_care``), and each rule's off-switch restores the safe form
 (``cut/switches``), at $0.
 
-Ported with the cut from the old route (runners/jobs/tests/test_visit_nonvisits.py and
+Ported with the cut from the old route (runners/tasks/tests/test_visit_nonvisits.py and
 test_visit_switches.py, the tests of the cut itself). Every file, name and date here is invented.
 """
 

@@ -1,6 +1,6 @@
-"""The job-lane outputs are in sync with operator/contracts/job-lanes.yaml.
+"""The job-lane outputs are in sync with operator/contracts/work-kinds.yaml.
 
-operator/bin/gen-job-lanes.py writes one Python module per install tree, the
+operator/bin/gen-work-kinds.py writes one Python module per install tree, the
 console's TypeScript module and a shell file from the one declaration. This is
 the CI guard that a lane added or changed in the yaml reaches every output, and
 that nobody edits an output by hand.
@@ -22,7 +22,7 @@ from types import ModuleType
 import pytest
 
 from adapter.audit_log import ACCEPTED_ACTION_TYPES, DECLARED_ACTION_TYPES
-from bin.lib import job_lanes, lane_takers, lane_takers_gen, job_lanes_gen as gen
+from bin.lib import work_kinds, work_kind_takers, work_kind_takers_gen, work_kinds_gen as gen
 
 ROOT = gen.repo_root()
 
@@ -36,7 +36,7 @@ def _cli() -> ModuleType:
 
 
 def test_the_committed_outputs_are_in_sync() -> None:
-    assert _cli().main(["gen-job-lanes.py", "--check"]) == 0
+    assert _cli().main(["gen-work-kinds.py", "--check"]) == 0
 
 
 def test_every_python_output_is_the_same_module() -> None:
@@ -51,49 +51,49 @@ def test_a_hand_edit_to_an_output_fails_the_check(tmp_path: Path, monkeypatch: p
         gen.TS_REL,
         gen.VOCABULARY_REL,
         *gen.PYTHON_RELS,
-        *lane_takers_gen.PYTHON_RELS,
-        lane_takers_gen.TS_REL,
+        *work_kind_takers_gen.PYTHON_RELS,
+        work_kind_takers_gen.TS_REL,
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
     monkeypatch.setattr(gen, "repo_root", lambda: tmp_path)
     cli = _cli()
-    assert cli.main(["gen-job-lanes.py", "--check"]) == 0
-    broker = tmp_path / "operator/workspace_broker/job_lanes.py"
+    assert cli.main(["gen-work-kinds.py", "--check"]) == 0
+    broker = tmp_path / "operator/workspace_broker/work_kinds.py"
     broker.write_text(broker.read_text(encoding="utf-8").replace('"records",\n)', '"records",\n    "extra",\n)'))
-    assert cli.main(["gen-job-lanes.py", "--check"]) == 1
-    assert cli.main(["gen-job-lanes.py"]) == 0
-    assert cli.main(["gen-job-lanes.py", "--check"]) == 0
+    assert cli.main(["gen-work-kinds.py", "--check"]) == 1
+    assert cli.main(["gen-work-kinds.py"]) == 0
+    assert cli.main(["gen-work-kinds.py", "--check"]) == 0
 
 
 def _enabled() -> set[str]:
-    spaces = json.loads((lane_takers_gen.OPERATOR / "ops-machine/workspaces.json").read_text())["workspaces"]
+    spaces = json.loads((work_kind_takers_gen.OPERATOR / "ops-machine/workspaces.json").read_text())["workspaces"]
     return {k for ws in spaces.values() for k in (ws.get("workrunner") or {}).get("enabled_kinds") or []}
 
 
-def test_a_lane_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
+def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
     """The committed copy against the workspace's switched-on kinds, for every lane with a queue."""
-    path = lane_takers_gen.OPERATOR / "ops-machine/finisher/candidates.py"
-    kinds = lane_takers_gen._module("_candidates_under_test", path).LANE_KINDS
-    enabled, seat = _enabled(), lane_takers_gen.seat_run_keys()
+    path = work_kind_takers_gen.OPERATOR / "ops-machine/finisher/candidates.py"
+    kinds = work_kind_takers_gen._module("_candidates_under_test", path).LANE_KINDS
+    enabled, seat = _enabled(), work_kind_takers_gen.seat_run_keys()
     assert enabled and seat
     for key, kind in kinds.items():
         runs = any(key == k or key.startswith(f"{k}.") for k in seat)
-        assert lane_takers.nothing_takes(key) is (kind not in enabled and not runs), key
-    said = {lane_takers.nothing_takes(job_lanes.LANE_SKILL[lane]) for lane in job_lanes.QUEUED_LANES}
+        assert work_kind_takers.nothing_takes(key) is (kind not in enabled and not runs), key
+    said = {work_kind_takers.nothing_takes(work_kinds.LANE_SKILL[work_kind]) for work_kind in work_kinds.QUEUED_LANES}
     assert said == {True, False}  # both answers are held by today's lanes, so neither half is vacuous
-    assert lane_takers.nothing_takes("document-drafter.a_class_added_later")
+    assert work_kind_takers.nothing_takes("document-drafter.a_class_added_later")
 
 
-def test_switching_a_kind_on_gives_its_lane_a_taker() -> None:
+def test_switching_a_kind_on_gives_its_work_kind_a_taker() -> None:
     """A kind of a lane's own and a drafting class, neither written anywhere in the generator."""
-    lanes = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
-    assert lane_takers_gen.workspace_keys({"some_kind", "new_paper"}, lanes) == (
+    work_kinds = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
+    assert work_kind_takers_gen.workspace_keys({"some_kind", "new_paper"}, work_kinds) == (
         "document-drafter.new_paper",
         "some-skill",
         "some-skill.again",
     )
-    assert lane_takers_gen.workspace_keys(set(), lanes) == ()
+    assert work_kind_takers_gen.workspace_keys(set(), work_kinds) == ()
 
 
 def test_the_generated_python_reads_back_the_declaration() -> None:
@@ -102,7 +102,7 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    assert mod.JOB_LANES == tuple(lane.name for lane in decl.lanes)
+    assert mod.JOB_LANES == tuple(work_kind.name for work_kind in decl.lanes)
     for name, _comment, value in gen.constants(decl):
         assert getattr(mod, name) == value, name
     # Not vacuous: the declaration holds today's seven lanes and their columns.
@@ -127,7 +127,7 @@ def test_the_shell_output_sources_and_answers() -> None:
     assert out == ["matter-records", "demand drafting litigation", "none"]
 
 
-def _lanes_yaml(body: str) -> str:
+def _work_kinds_yaml(body: str) -> str:
     return f"lanes:\n  a:\n    skill: s-a\n  b:\n{body}firm_input_extras: []\n"
 
 
@@ -139,7 +139,7 @@ def _lanes_yaml(body: str) -> str:
         ("    skill: s-b\n    queue_dir: q\n", "queue_dir, jobs_dir and child_pid"),
         ("    skill: s-b\n    queued: false\n", "is a flag"),
         ("    skill: s-b\n    firm_inputs: dir\n", "come together"),
-        ("    skill: s-b\n    firm_inputs: tree\n    firm_module: jobs.b.firm\n", "file or dir"),
+        ("    skill: s-b\n    firm_inputs: tree\n    firm_module: tasks.b.firm\n", "file or dir"),
         ("    skill: s-b\n    broker_firm_copy: true\n", "needs firm_inputs"),
         ("    skill: s-b\n    scheduled: true\n", "needs a wake_word"),
         ("    queued: true\n", "needs a skill"),
@@ -155,8 +155,8 @@ def _lanes_yaml(body: str) -> str:
     ],
 )
 def test_a_bad_declaration_is_refused(tmp_path: Path, body: str, why: str) -> None:
-    bad = tmp_path / "job-lanes.yaml"
-    bad.write_text(_lanes_yaml(body), encoding="utf-8")
+    bad = tmp_path / "work-kinds.yaml"
+    bad.write_text(_work_kinds_yaml(body), encoding="utf-8")
     with pytest.raises(ValueError, match=why):
         gen.load(bad)
 
@@ -179,9 +179,9 @@ UNDECLARED = {
 
 def test_the_renamed_table_is_the_rule_over_every_declared_name() -> None:
     renamed = VOCABULARY["renamed"]
-    assert renamed == {pair[0]: pair[1] for pair in map(job_lanes.both_actions, DECLARED) if len(pair) == 2}
+    assert renamed == {pair[0]: pair[1] for pair in map(work_kinds.both_actions, DECLARED) if len(pair) == 2}
     assert set(renamed.values()) == {n for n in DECLARED if "_TASK_" in n}
-    assert [n for n in DECLARED if job_lanes.current_action(n) != n] == []  # nothing writes an older name
+    assert [n for n in DECLARED if work_kinds.current_action(n) != n] == []  # nothing writes an older name
     assert not [new for new in renamed.values() if "JOB" in new or "LANE" in new]
 
 
@@ -193,19 +193,19 @@ def test_a_renamed_name_is_one_to_one_and_no_other_action_has_it() -> None:
 
 @pytest.mark.parametrize("old, new", [*VOCABULARY["renamed"].items(), *UNDECLARED.items()])
 def test_either_name_leads_to_both(old: str, new: str) -> None:
-    assert job_lanes.current_action(old) == job_lanes.current_action(new) == new
-    assert job_lanes.both_actions(old) == job_lanes.both_actions(new) == (old, new)
+    assert work_kinds.current_action(old) == work_kinds.current_action(new) == new
+    assert work_kinds.both_actions(old) == work_kinds.both_actions(new) == (old, new)
 
 
 @pytest.mark.parametrize(
     "name", ["REPLY_SENT", "MEDCHRON_DELIVERY_ADDED", "_JOB_", "JOB_HELD", "A_JOB_HELD\n", "a_JOB_b", ""]
 )
 def test_a_name_the_rule_does_not_cover_comes_back_unchanged(name: str) -> None:
-    assert job_lanes.current_action(name) == name
-    assert job_lanes.both_actions(name) == (name,)
+    assert work_kinds.current_action(name) == name
+    assert work_kinds.both_actions(name) == (name,)
 
 
 def test_the_record_accepts_an_action_under_either_name() -> None:
-    assert ACCEPTED_ACTION_TYPES == {n for d in DECLARED_ACTION_TYPES for n in job_lanes.both_actions(d)}
+    assert ACCEPTED_ACTION_TYPES == {n for d in DECLARED_ACTION_TYPES for n in work_kinds.both_actions(d)}
     assert {"DRAFTING_JOB_LANE_HELD", "DRAFTING_TASK_KIND_HELD"} <= ACCEPTED_ACTION_TYPES
     assert "INVOICES_TASK_HELD" not in ACCEPTED_ACTION_TYPES  # by the rule, never a pattern that lets any kind in

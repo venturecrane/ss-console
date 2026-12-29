@@ -36,16 +36,16 @@
 # layout in one release.
 #
 # lane_fingerprints is {"<lane>": "<sha256>"} for each lane that runs a job
-# child (operator/bin/lib/lane_fingerprints.py): what in this tree shapes that
+# child (operator/bin/lib/work_kind_fingerprints.py): what in this tree shapes that
 # lane's saved stage outputs and resume path. The same map, byte for byte, is
 # jobs/lane-fingerprints.json in the tarball (/opt/jobs on a seat), so a seat
-# reads it from the mounted bundle (jobs.lane_fingerprint) and the release
+# reads it from the mounted bundle (tasks.work_kind_fingerprint) and the release
 # controller from the manifest: a running job is paused and resumed on a new
 # bundle only while its own lane's fingerprint is unchanged.
 #
 # settings_names is which version of operator/contracts/client-settings-names.yaml
 # the bundle's programs read, as the built runner itself answers
-# (jobs.seat_config.SETTINGS_NAMES). The
+# (tasks.seat_config.SETTINGS_NAMES). The
 # config publisher and `fleet release` keep a customer.yaml in newer words away
 # from a bundle that does not declare it reads them.
 #
@@ -94,7 +94,7 @@ SEQ="$(cd "$REPO_ROOT" && operator/bin/fleet commit-seq --sha "$AFTER")"
 
 # ---------- each lane's fingerprint, from this merge's tree ----------
 mkdir -p "${work}/out"
-python3 "${REPO_ROOT}/operator/bin/lib/lane_fingerprints.py" --repo "$REPO_ROOT" --out "${work}/out/lane-fingerprints.json"
+python3 "${REPO_ROOT}/operator/bin/lib/work_kind_fingerprints.py" --repo "$REPO_ROOT" --out "${work}/out/lane-fingerprints.json"
 
 # ---------- the image to build in ----------
 BASE_IMAGE="$(cd "$REPO_ROOT" && operator/bin/fleet bundle-base --sha "$AFTER")"
@@ -123,7 +123,7 @@ docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
     cp /out/lane-fingerprints.json "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
     chmod 0644 "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
     "$SMD_LAYOUT_JOBS_PYTHON" -c "import platform; print(platform.python_version())" > /out/python
-    "$SMD_LAYOUT_JOBS_PYTHON" -c "from jobs import seat_config; print(seat_config.SETTINGS_NAMES)" > /out/settings-names
+    "$SMD_LAYOUT_JOBS_PYTHON" -c "from tasks import seat_config; print(seat_config.SETTINGS_NAMES)" > /out/settings-names
     tar --numeric-owner -C /opt -cf /out/bundle.tar jobs connectors/smokeball
   '
 

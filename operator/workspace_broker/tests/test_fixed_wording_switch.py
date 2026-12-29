@@ -43,12 +43,12 @@ ENFORCE = "logic_in_code:\n  fixed_wording: enforce\n"
 
 
 def _demand(tmp_path: Path) -> str:
-    job = _job(tmp_path, ["running"])
+    task = _job(tmp_path, ["running"])
     files = [{"role": "demand", "name": "Demand.Doe.docx", "size": 10}]
     DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q").record(
-        job, "delivered", {"folder_id": "f-1", "delivery": {"files": files, "coverage_report": False}}
+        task, "delivered", {"folder_id": "f-1", "delivery": {"files": files, "coverage_report": False}}
     )
-    return job
+    return task
 
 
 def _box() -> FakeMailbox:
@@ -108,11 +108,11 @@ def _delivered_rows(tmp_path: Path) -> list[tuple[str, str, str, FakeMailbox]]:
     ]
 
 
-def test_every_lane_sends_the_models_words_and_records_the_difference(tmp_path: Path) -> None:
-    for (kind, job, yaml_text, box), home in zip(
+def test_every_work_kind_sends_the_models_words_and_records_the_difference(tmp_path: Path) -> None:
+    for (kind, task, yaml_text, box), home in zip(
         _delivered_rows(tmp_path), (tmp_path / "demand", tmp_path / "notice", tmp_path / "note")
     ):
-        binding = {"kind": kind, "job_id": job}
+        binding = {"kind": kind, "job_id": task}
         out = _call(
             _broker(home, box, yaml_text),
             "msgraph_reply_bound",
@@ -123,7 +123,7 @@ def test_every_lane_sends_the_models_words_and_records_the_difference(tmp_path: 
         assert out["recipients"], kind
         rows = _outcomes(_broker(home, box, yaml_text), "wording_differs")
         assert len(rows) == 1, kind
-        assert "wording" in rows[0]["reason"] and rows[0]["job_id"] == job
+        assert "wording" in rows[0]["reason"] and rows[0]["job_id"] == task
         # The row names the lane and state, never the body.
         assert OTHER_WORDS not in json.dumps(rows)
         assert not _outcomes(_broker(home, box, yaml_text), "send_refused"), kind
@@ -131,10 +131,10 @@ def test_every_lane_sends_the_models_words_and_records_the_difference(tmp_path: 
 
 def test_a_reply_in_the_fixed_words_is_recorded_as_matching(tmp_path: Path) -> None:
     """Without this row, "no differences" could not be told from "never checked"."""
-    job = _demand(tmp_path)
+    task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": job}
-    (text,) = reply_text.texts_for(_broker(tmp_path, box), "demand_job", job)
+    binding = {"kind": "demand_job", "job_id": task}
+    (text,) = reply_text.texts_for(_broker(tmp_path, box), "demand_job", task)
     _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": text}, session_id="s")
     broker = _broker(tmp_path, box)
     assert [r["reason"] for r in _outcomes(broker, "wording_matches")] == [
@@ -149,21 +149,21 @@ def test_the_model_is_handed_no_words_on_a_delivered_row_in_observe(tmp_path: Pa
     FALSIFIER: return the rendered texts from ``reply_text.bind_keys`` on a
     row ``reply_text.refuses`` says no to."""
     rows = zip(_delivered_rows(tmp_path), (tmp_path / "demand", tmp_path / "notice", tmp_path / "note"))
-    for (kind, job, yaml_text, box), home in rows:
-        bound = _call(_broker(home, box, yaml_text), "msgraph_reply_bind", {"kind": kind, "job_id": job})
+    for (kind, task, yaml_text, box), home in rows:
+        bound = _call(_broker(home, box, yaml_text), "msgraph_reply_bind", {"kind": kind, "job_id": task})
         assert bound["bound"] is True, kind
         leaked = {k for k in bound if "wording" in k or "reply_text" in k}
         assert not leaked, (kind, leaked)
         # The texts are not anywhere else in the verdict either.
-        rendered = reply_text.texts_for(_broker(home, box, yaml_text), kind, job)
+        rendered = reply_text.texts_for(_broker(home, box, yaml_text), kind, task)
         assert rendered and not any(t in json.dumps(bound) for t in rendered), kind
 
 
 def test_a_second_send_is_still_refused_by_the_one_reply_rule(tmp_path: Path) -> None:
     """Observing changes the wording check and nothing else."""
-    job = _demand(tmp_path)
+    task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": job}
+    binding = {"kind": "demand_job", "job_id": task}
     _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS}, session_id="s")
     with pytest.raises(BindingRefused):
         _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS}, session_id="s")
@@ -174,9 +174,9 @@ def test_a_renderer_fault_never_stops_a_reply_in_observe(tmp_path: Path, monkeyp
     def boom(*_a, **_k):
         raise RuntimeError("renderer fault")
 
-    job = _demand(tmp_path)
+    task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": job}
+    binding = {"kind": "demand_job", "job_id": task}
     monkeypatch.setattr(reply_text, "fixed_texts", boom)
     bound = _call(_broker(tmp_path, box), "msgraph_reply_bind", binding)
     assert bound["bound"] is True and "fixed_wording" not in bound
@@ -199,9 +199,9 @@ def test_a_held_litigation_reply_refuses_other_words_either_way(
     from workspace_broker import stop_note
 
     monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_job"})
-    job = _lit(tmp_path, "held", "gate_refused: x")
+    task = _lit(tmp_path, "held", "gate_refused: x")
     box = _box()
-    binding = {"kind": "litigation_job", "job_id": job}
+    binding = {"kind": "litigation_job", "job_id": task}
     yaml_text = LIT_YAML + yaml_extra
     bound = _call(_broker(tmp_path, FakeMailbox(), yaml_text), "msgraph_reply_bind", binding)
     assert bound["held_wording"] == [STATUS_SMD]
@@ -221,9 +221,9 @@ def test_a_held_litigation_reply_refuses_other_words_either_way(
 
 
 def test_a_held_demand_refuses_nothing_in_observe_because_it_refused_nothing_before(tmp_path: Path) -> None:
-    job = _job(tmp_path, ["running", "held"])
+    task = _job(tmp_path, ["running", "held"])
     box = _box()
-    binding = {"kind": "demand_job", "job_id": job}
+    binding = {"kind": "demand_job", "job_id": task}
     out = _call(
         _broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS}, session_id="s"
     )
@@ -232,9 +232,9 @@ def test_a_held_demand_refuses_nothing_in_observe_because_it_refused_nothing_bef
 
 
 def test_enforce_refuses_before_the_claim_and_records_the_refusal_not_a_difference(tmp_path: Path) -> None:
-    job = _demand(tmp_path)
+    task = _demand(tmp_path)
     box = _box()
-    binding = {"kind": "demand_job", "job_id": job}
+    binding = {"kind": "demand_job", "job_id": task}
     with pytest.raises(fixed_wording.FixedWordingRefused):
         _call(_broker(tmp_path, box, YAML + ENFORCE), "msgraph_reply_bound", binding, payload={"comment": OTHER_WORDS})
     broker = _broker(tmp_path, box, YAML + ENFORCE)
@@ -253,9 +253,9 @@ def _with_text(tmp_path: Path, yaml_text: str, job: str) -> dict:
 
 
 def test_a_status_read_carries_the_text_only_when_enforced(tmp_path: Path) -> None:
-    job = _demand(tmp_path)
-    assert "reply_text" not in _with_text(tmp_path, YAML, job)
-    assert "Demand.Doe.docx" in _with_text(tmp_path, YAML + ENFORCE, job)["reply_text"]
+    task = _demand(tmp_path)
+    assert "reply_text" not in _with_text(tmp_path, YAML, task)
+    assert "Demand.Doe.docx" in _with_text(tmp_path, YAML + ENFORCE, task)["reply_text"]
 
 
 # -- a revision of a filed draft (main's revise mode, 2026-11-04) -----------------------

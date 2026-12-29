@@ -7,7 +7,7 @@ last are the same, and never none (a workspace title came out with no date, 2026
 ``(Exhibit <n> - p. <page within the exhibit>)``; an Exhibit List row per exhibit, its description the title
 after the number.
 
-The old route builds its exhibits with a PDF library (``jobs/stages/exhibits.py``); the workspace's pack may
+The old route builds its exhibits with a PDF library (``tasks/stages/exhibits.py``); the workspace's pack may
 not import one and has the seat cut them (``packs/law_ca/chronology/exhibits.py``). Both name, number and type
 their exhibits here, so the two cannot drift apart (the workspace's first cut named an exhibit by its file,
 one per file, holding only the cited pages: 2026-12-10, a partner asked where the exhibits were).

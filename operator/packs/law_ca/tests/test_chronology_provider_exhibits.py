@@ -2,7 +2,7 @@
 
 2026-12-10: a partner wrote that a chronology came with no exhibits; SMD filed them by hand. The workspace's
 exhibits step made one exhibit per FILE, holding only the cited pages and named by the file, and on that job
-filed none. The firm's standard, delivered through 2026-12-07 by the old route (``jobs/stages/exhibits.py``):
+filed none. The firm's standard, delivered through 2026-12-07 by the old route (``tasks/stages/exhibits.py``):
 one exhibit per provider, its whole records in date order, numbered by each provider's first date, titled
 ``Exhibit N - <Provider> - MM-DD-YYYY - MM-DD-YYYY (<Record Type>).pdf``, cited ``(Exhibit N - p. X)`` with X
 the page within the exhibit, and an Exhibit List. Invented records only.

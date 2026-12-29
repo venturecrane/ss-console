@@ -26,7 +26,7 @@ from eight.plumbing.scripts import PROGRAMS
 from eight.tests.plumbing.fake_seat import ALLOWS, RECORD, ROW, SETTINGS, _block_name
 
 REPO = Path(__file__).resolve().parents[4]
-FROZEN = json.loads((REPO / "operator/runners/jobs/tests/goldens/wire.json").read_text(encoding="utf-8"))["verbs"]
+FROZEN = json.loads((REPO / "operator/runners/tasks/tests/goldens/wire.json").read_text(encoding="utf-8"))["verbs"]
 MATTER, SHA = "id-given", "a" * 64  # the matter's id is what ``handover_matter`` gives as ``id``
 PAPER = {"file_id": "paper-given", "pages": "3-11", "sha256": SHA, "task": "task-given"}
 PIECE = 4  # the largest file this broker answers whole

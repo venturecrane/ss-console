@@ -229,6 +229,6 @@ ROWS = [
 def test_every_rendered_reply_reads_clean(kind: str, row: dict, surface: str) -> None:
     (text,) = fixed_wording.render(kind, row, READS)
     found = [
-        v for v in oc.check(text, surface, job_reply=True) if v.rule not in oc.REPORT_ONLY_RULES
+        v for v in oc.check(text, surface, task_reply=True) if v.rule not in oc.REPORT_ONLY_RULES
     ]
     assert found == [], [(v.rule, v.detail) for v in found]

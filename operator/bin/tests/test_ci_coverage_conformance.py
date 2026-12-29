@@ -343,7 +343,7 @@ def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
     seat-identical install, the parallel run over the half's files, and that
     the suite left `substrate` (two copies would run it twice)."""
     wf = _load_workflow()
-    assert any(_matches(p, "operator/runners/jobs/jobs/medchron/lane.py") for p in _trigger_paths(wf))
+    assert any(_matches(p, "operator/runners/tasks/tasks/medchron/lane.py") for p in _trigger_paths(wf))
     job = wf["jobs"].get("runner-half")
     assert job, "operator-substrate.yml has no `runner-half` job"
     assert job["strategy"]["matrix"]["half"] == [1, 2], "two halves, numbered as bin/runner-half.py numbers them"
@@ -360,11 +360,11 @@ def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
     assert str((pytest_step.get("env") or {}).get("HALF")) == "${{ matrix.half }}"
     runs = "\n".join(s.get("run") or "" for s in steps)
     for needle in (
-        "./runners/jobs",
+        "./runners/tasks",
         'python3 bin/runner-half.py "$HALF"',
         '"${files[@]}"',
         "--require-hashes -r requirements/jobs.txt",
-        "-c runners/jobs/pyproject.toml",
+        "-c runners/tasks/pyproject.toml",
         "--numprocesses=4 --dist=loadfile",
         "bin/goldens/wire-census.py",
     ):
@@ -382,11 +382,11 @@ def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
 
 def _runner_pytest_python_files() -> list[str]:
     """`python_files` as pytest itself resolves it for the runner's config
-    (`-c runners/jobs/pyproject.toml`, as CI passes it), defaults included."""
+    (`-c runners/tasks/pyproject.toml`, as CI passes it), defaults included."""
     from _pytest.config import Config
 
     cfg = Config.fromdictargs(
-        {}, ["-c", str(OPERATOR_DIR / "runners" / "jobs" / "pyproject.toml"), "-p", "no:cacheprovider"]
+        {}, ["-c", str(OPERATOR_DIR / "runners" / "tasks" / "pyproject.toml"), "-p", "no:cacheprovider"]
     )
     return list(cfg.getini("python_files"))
 
@@ -407,7 +407,7 @@ def test_the_runner_halves_cover_every_runner_test_file_exactly_once() -> None:
     assert _runner_half.python_files() == patterns, "runner-half.py reads a different python_files than pytest"
     every = sorted(
         p.relative_to(OPERATOR_DIR).as_posix()
-        for p in (OPERATOR_DIR / "runners" / "jobs" / "tests").rglob("*.py")
+        for p in (OPERATOR_DIR / "runners" / "tasks" / "tests").rglob("*.py")
         if not IGNORED_PARTS.intersection(p.parts) and _pytest_collects(p.name, patterns)
     )
     halves = [_runner_half.files_in(h) for h in range(1, _runner_half.HALVES + 1)]
@@ -419,17 +419,17 @@ def test_the_runner_halves_cover_every_runner_test_file_exactly_once() -> None:
 
 def test_a_foo_test_py_file_is_assigned_a_half(tmp_path: Path) -> None:
     """pytest collects `*_test.py` by default; the split must too."""
-    tests = tmp_path / "runners" / "jobs" / "tests"
+    tests = tmp_path / "runners" / "tasks" / "tests"
     tests.mkdir(parents=True)
     for name in ("x_test.py", "test_y.py", "helper.py"):
         (tests / name).write_text("", encoding="utf-8")
     got = _runner_half.runner_test_files(tests, root=tmp_path)
-    assert got == ["runners/jobs/tests/test_y.py", "runners/jobs/tests/x_test.py"], got
-    assert _runner_half.half_of("runners/jobs/tests/x_test.py", []) in (1, 2)
+    assert got == ["runners/tasks/tests/test_y.py", "runners/tasks/tests/x_test.py"], got
+    assert _runner_half.half_of("runners/tasks/tests/x_test.py", []) in (1, 2)
 
 
 def test_the_matrix_files_spread_by_the_runner_conftest_exist() -> None:
-    """runners/jobs/tests/spread-files.txt names the matrix files the runner
+    """runners/tasks/tests/spread-files.txt names the matrix files the runner
     conftest spreads one cell per worker; a renamed file would silently fall
     back to one worker, and two in one half would undo the split (one since
     2026-12-12, when the chronology lifecycle matrix went with its run)."""
@@ -732,7 +732,7 @@ def test_the_urgent_one_seat_release_keeps_the_seat_safeguards_and_its_own_lane(
     )
 
 
-def test_release_automation_never_forces_a_busy_seat_or_accepts_lane_inputs() -> None:
+def test_release_automation_never_forces_a_busy_seat_or_accepts_work_kind_inputs() -> None:
     for path in (RELEASE_TICK_PATH, DEPLOY_PATH):
         text = path.read_text(encoding="utf-8")
         body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
@@ -988,7 +988,7 @@ def test_the_cut_runner_and_connector_changes_build_no_image() -> None:
     again; add the SDK and ga4/msgraph-mail stop getting rebuilt with it."""
     patterns = _detect.load_patterns(BUNDLE_PATHS_FILE)
     contract = [
-        "operator/runners/jobs/**",
+        "operator/runners/tasks/**",
         "operator/connectors/smokeball/**",
         "operator/connectors/_sdk/**",
         "operator/requirements/jobs.txt",
@@ -997,7 +997,7 @@ def test_the_cut_runner_and_connector_changes_build_no_image() -> None:
     ]
     assert set(contract) <= set(patterns)
     samples = [
-        "operator/runners/jobs/jobs/daemon.py",
+        "operator/runners/tasks/tasks/daemon.py",
         "operator/connectors/smokeball/pyproject.toml",
         "operator/connectors/_sdk/pyproject.toml",
         "operator/requirements/jobs.txt",
@@ -1005,7 +1005,7 @@ def test_the_cut_runner_and_connector_changes_build_no_image() -> None:
         "operator/adapter/cost_telemetry/anthropic_pricing.json",
     ]
     bundle_only = {
-        "operator/runners/jobs/jobs/daemon.py",
+        "operator/runners/tasks/tasks/daemon.py",
         "operator/connectors/smokeball/pyproject.toml",
         "operator/requirements/jobs.txt",
         "operator/requirements/connector-smokeball.txt",

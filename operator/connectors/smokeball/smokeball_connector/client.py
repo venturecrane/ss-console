@@ -94,7 +94,7 @@ _MAX_ATTEMPTS = 4
 _RATE_LIMIT_ATTEMPTS = 6
 _RATE_LIMIT_MAX_SLEEP = 30.0
 #: Every 429 this process slept out, and the seconds it slept: a long seat read prints them in its progress
-#: lines (jobs/negotiation/plan_budget.py), so time spent waiting on the vendor's limit is seen; and ``cut``,
+#: lines (tasks/negotiation/plan_budget.py), so time spent waiting on the vendor's limit is seen; and ``cut``,
 #: the calls stopped because a rate limit would outlast the deadline (a step that met one is not kept, even
 #: where its caller swallowed the error). Counts only.
 RATE_LIMITED: dict[str, float] = {"sleeps": 0, "seconds": 0.0, "cut": 0}
@@ -339,7 +339,7 @@ class SmokeballClient(UploadHalves):
             # at the first rotation; keeping the prior mode (0660 when it was
             # group-shared, 0600 as before otherwise) keeps both reading.
             # The owner survives too: a root command that reads a matter (the workspace's hand-over check,
-            # jobs/handover_seat.py) must never leave the token root's, which would lock the connector out.
+            # tasks/handover_seat.py) must never leave the token root's, which would lock the connector out.
             mode, owner = 0o600, None
             try:
                 st = os.stat(self._refresh_token_file)

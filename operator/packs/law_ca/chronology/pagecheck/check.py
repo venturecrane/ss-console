@@ -1,7 +1,7 @@
 """The page check: each visit's one entry against the pages of that visit, and its one repair. $0 itself;
 the repair is one run, through the ``ask`` the caller gives.
 
-Ported from the old route (``runners/jobs/jobs/stages/visit_check.py``), which ran it after the fact list's
+Ported from the old route (``runners/tasks/tasks/stages/visit_check.py``), which ran it after the fact list's
 write on every visit and on the scored samples: its output is part of what was scored. The parity test runs
 both on the same made-up entries and pages until the old route is removed.
 

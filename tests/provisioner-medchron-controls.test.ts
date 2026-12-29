@@ -56,9 +56,9 @@ describe('structural', () => {
   it("the console-side vendoring helper exists, is executable, and calls the runner's own vendor()", () => {
     expect(existsSync(HELPER)).toBe(true)
     const helper = readFileSync(HELPER, 'utf8')
-    expect(helper).toContain('from jobs.stages.icd_fetch import vendor')
+    expect(helper).toContain('from tasks.stages.icd_fetch import vendor')
     // The three-path install the tree already uses (CI and the seat image).
-    expect(helper).toMatch(/connectors\/_sdk.*connectors\/smokeball.*runners\/jobs/s)
+    expect(helper).toMatch(/connectors\/_sdk.*connectors\/smokeball.*runners\/tasks/s)
     expect(stageBlock()).toContain('"${BIN_DIR}/lib/medchron-vendor-icd.sh"')
   })
 
@@ -268,7 +268,7 @@ describe('step 2b: the firm config is validated before it is uploaded', () => {
   })
 
   it("the publisher uses the runner's own config module and writes the one medchron key", () => {
-    expect(PUBLISHER).toContain('VMOD="jobs.medchron.config"')
+    expect(PUBLISHER).toContain('VMOD="${PKG}.medchron.config"')
     expect(PUBLISHER).toContain('config.ConfigError')
     expect(PUBLISHER).toContain('PREFIX="vaults/${SLUG}/medchron-firm.yaml"')
   })

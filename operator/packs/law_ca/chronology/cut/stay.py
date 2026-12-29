@@ -1,6 +1,6 @@
 """A hospital stay as a page prints it, and the day of the stay a page's own stamps name. $0, no model.
 
-A copy of the old route's ``jobs.medchron.visits.stay``, its rules unchanged.
+A copy of the old route's ``tasks.medchron.visits.stay``, its rules unchanged.
 
 * ``printed``: the stay a banner prints ("Adm: 02/20/2026  D/C: 02/22/2026", "Admission Date: ...
   Discharge Date: ..."), read by code when the reader gave none (``labels.page_label`` uses it exactly as

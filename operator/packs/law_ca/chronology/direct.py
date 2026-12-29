@@ -4,7 +4,7 @@ the message, its answer the reply. $0 itself.
 WHY (the Captain, 2026-12-11, approving the cost build). Every run of the method was a fresh agent session
 (``Ctx.work``): one measured job ran 1,817 of them, each loading the agent program's own context before reading a
 page. A run that reads its kept input files and writes one JSON file needs no tool: it is one call, as the seat's
-chronology makes it (runners/jobs/jobs/stages/saved_answers.py ``ask``, the same briefs). The firm's form and the
+chronology makes it (runners/tasks/tasks/stages/saved_answers.py ``ask``, the same briefs). The firm's form and the
 composed chronology read folders and write Word files: they stay agent sessions.
 
 THE ROUTE. A job records at planning (``pages``) whether its runs are direct calls (``calls``: ``direct``), when the

@@ -9,7 +9,7 @@ wipes. It reads, and only reads:
 * the class's drafting rows on the matter and each delivered job's filed files paired with their read-back by id
   (``delivered_on_matter``, ``proven_files``: the ``drafting_jobs`` rows and the ``DELIVERY_PROVEN`` audit rows);
 * the email thread each request is in (``thread_of``: the mailbox's conversation id);
-* whether the firm's workspace takes the class's revisions (``lane_takers.taken_by_workspace``: the seat's
+* whether the firm's workspace takes the class's revisions (``work_kind_takers.taken_by_workspace``: the seat's
   ``lane-proofs.yaml`` and its runtime record).
 
 So the rebuild is that same code, run here: one read-only seat op (seat_kept ``revise_snapshot``) brings the
@@ -39,21 +39,21 @@ class SetNotRebuilt(Exception):
 @contextlib.contextmanager
 def _lane_files(folder: Path, files: dict[str, str]) -> Iterator[None]:
     """The seat's lane files laid in ``folder``, read by ``lane_takers`` for the length of the call."""
-    from workspace_broker import lane_takers
+    from workspace_broker import work_kind_takers
 
     folder.mkdir(parents=True, exist_ok=True)
-    for name in (lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME):
+    for name in (work_kind_takers.AUTHORED_NAME, work_kind_takers.RUNTIME_NAME):
         if isinstance(files.get(name), str):
             (folder / name).write_text(files[name], encoding="utf-8")
-    before = os.environ.get(lane_takers.DIR_ENV)
-    os.environ[lane_takers.DIR_ENV] = str(folder)
+    before = os.environ.get(work_kind_takers.DIR_ENV)
+    os.environ[work_kind_takers.DIR_ENV] = str(folder)
     try:
         yield
     finally:
         if before is None:
-            os.environ.pop(lane_takers.DIR_ENV, None)
+            os.environ.pop(work_kind_takers.DIR_ENV, None)
         else:
-            os.environ[lane_takers.DIR_ENV] = before
+            os.environ[work_kind_takers.DIR_ENV] = before
 
 
 #: The only tables ever written here, and each one's columns that may be: names fixed in this module (the

@@ -1,7 +1,7 @@
 """Files SMD added by hand to a chronology already delivered, recorded as an addition to that delivery.
 
 2026-12-10: a chronology the firm's workspace delivered reached the firm with no exhibits, and SMD filed the
-exhibits by hand. The recorder (``jobs.medchron.deliver_by_smd --addition``) refused a job already delivered,
+exhibits by hand. The recorder (``tasks.medchron.deliver_by_smd --addition``) refused a job already delivered,
 so the hand fix had no delivery record. An addition is a same-state record on the delivered row carrying
 ``delivery_addition``: the row's ``delivery_json`` keeps its original record whole (its files, exhibits,
 covered set, pages, cost and bar unchanged) and gains one entry under ``additions``.

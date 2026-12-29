@@ -1,6 +1,6 @@
 """Residual pages that belong to a kept visit, taken out of the residual. $0.
 
-A copy of the old route's ``jobs.medchron.visits.carry``, its rules and thresholds unchanged. Three kinds,
+A copy of the old route's ``tasks.medchron.visits.carry``, its rules and thresholds unchanged. Three kinds,
 each moved whole into a visit as a section of its own:
 
 * An undated continuation (``continuations``): an undated page at most CARRY pages after a page kept in a

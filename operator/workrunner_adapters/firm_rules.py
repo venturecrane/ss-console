@@ -4,16 +4,16 @@ Two stores on the seat hold them (under /var/lib/smd-config/specs):
 
 - ``classes/work_product/wording.json``: wording rules,
   ``{"rules": [{"rule_id", "text", "wording", "doc_kinds", "attorney"?, "reader"?}]}``
-  (runners/jobs/jobs/wording_rules_store.py);
+  (runners/tasks/tasks/wording_rules_store.py);
 - ``classes/work_product/layout.json``: layout rules,
   ``{"rules": [{"rule_id", "doc_classes", "compiled": [{"text", ...}], "prose": [{"text", ...}]}]}``,
-  ``doc_classes`` empty meaning every kind (runners/jobs/jobs/drafting/layout_store.py,
+  ``doc_classes`` empty meaning every kind (runners/tasks/tasks/drafting/layout_store.py,
   shared/layout_rules.py ``compile_rule``).
 
 A rule goes in when its recorded reach covers this kind, or it is firm-wide. A
 wording rule scoped to one attorney goes in only for that attorney's request,
 and one scoped to a reader only when this kind is written for that reader: the
-same call as the old route's (runners/jobs/jobs/wording_rules_store.py
+same call as the old route's (runners/tasks/tasks/wording_rules_store.py
 ``applicable``, names compared by ``name_key``'s fold), except that a rule all
 of whose clauses are layout is kept here, because on this route no code lays
 it and the agent must be told. A rule scoped to another attorney or reader is

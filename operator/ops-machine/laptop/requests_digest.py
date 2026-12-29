@@ -156,7 +156,9 @@ def notes_for(audit, row):
     if audit is None or not row["vendor_message_id"]:
         return []
     try:
-        if "note_jobs" not in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
+        # A view too: a release that renames the table leaves one under the old name.
+        held = audit.execute("select 1 from sqlite_master where type in ('table', 'view') and name = 'note_jobs'")
+        if held.fetchone() is None:
             return []
         return audit.execute(
             "select * from note_jobs where request_ref=? order by created_at", (row["vendor_message_id"],)
@@ -263,7 +265,10 @@ def print_jobs(audit, start, end):
         return
     tables = [
         r[0]
-        for r in audit.execute("select name from sqlite_master where type='table' and name like '%_jobs' order by 1")
+        # A view too: a release that renames these tables leaves one under each old name.
+        for r in audit.execute(
+            "select name from sqlite_master where type in ('table', 'view') and name like '%_jobs' order by 1"
+        )
     ]
     lines, attention = [], 0
     unread = [t for t in tables if t not in JOB_QUERIES]

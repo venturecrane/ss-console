@@ -9,7 +9,7 @@ there was no way to do it safely.
 
 THE RULES, each held here or at the call sites named:
 
-* Only ROOT sets ``redo_of`` (``python -m jobs.medchron.redo_form``, a person's
+* Only ROOT sets ``redo_of`` (``python -m tasks.medchron.redo_form``, a person's
   act with ``--by`` and ``--source``). The agent's submit path is refused
   outright (``refusal_for_caller``): a redo is not something a client
   conversation can ask the Operator for.
@@ -61,7 +61,7 @@ from . import medchron_redo_handled
 from .medchron_update import client_keys
 
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
-_JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 #: The staging token ``redo_form`` names the saved work by (the runner's
@@ -171,7 +171,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         raise RedoRefused("bad_request", "redo must be an object")
     of = str(raw.get("of") or "")
-    if not _JOB_ID_RE.match(of):
+    if not _TASK_ID_RE.match(of):
         raise RedoRefused("bad_request", "redo.of must name the delivered job by its id")
     by, why = str(raw.get("by") or "").strip(), str(raw.get("why") or "").strip()
     if not by or not why:
@@ -188,7 +188,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     if not _TOKEN_RE.match(staging):
         raise RedoRefused("bad_request", "redo.staging must name the staged saved work (a token, not a path)")
     handled = raw.get("handled", [])
-    if not isinstance(handled, list) or not all(isinstance(h, str) and _JOB_ID_RE.match(h) for h in handled):
+    if not isinstance(handled, list) or not all(isinstance(h, str) and _TASK_ID_RE.match(h) for h in handled):
         raise RedoRefused("bad_request", "redo.handled must list failed redo jobs by their ids")
     check_only = raw.get("check_only", False)
     if not isinstance(check_only, bool):
@@ -515,7 +515,7 @@ def headroom(ledger: Any, job_id: str) -> int:
 
 
 def released_meta(delivery: dict[str, Any]) -> dict[str, Any]:
-    """A redo SMD held before filing and then released (``jobs.medchron.redo_release``):
+    """A redo SMD held before filing and then released (``tasks.medchron.redo_release``):
     who released it and why, and when SMD's document replaced the reviewed one,
     both sha256s, for the DELIVERED audit row. {} for any other delivery."""
     redo = delivery.get("redo")

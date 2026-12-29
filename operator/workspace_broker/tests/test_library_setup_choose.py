@@ -98,7 +98,7 @@ def _audit(db: str) -> list[str]:
 # ---- the verb -------------------------------------------------------------------------------
 
 
-def test_a_valid_choice_queues_one_accept_job_with_the_chosen_documents_ids(live):
+def test_a_valid_choice_queues_one_accept_task_with_the_chosen_documents_ids(live):
     broker, db, _y, queue = live
     parent = _list(broker)
     out = choose(broker)
@@ -261,7 +261,7 @@ def test_off_the_choice_is_answered_as_today_and_nothing_is_queued(live):
     assert set(queue.glob("*.json")) == before and "LIBRARY_SETUP_CHOSEN" not in _audit(db)
 
 
-def test_an_unreadable_switch_queues_a_dark_job_that_holds(live):
+def test_an_unreadable_switch_queues_a_dark_task_that_holds(live):
     broker, _db, yaml_path, queue = live
     _list(broker)
     yaml_path.write_text(_yaml(switch="logic_in_code:\n  library_setup: loud"))

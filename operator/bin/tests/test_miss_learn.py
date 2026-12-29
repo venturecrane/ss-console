@@ -67,7 +67,7 @@ def _registry_without(tmp: Path, code: str) -> Path:
     """The real registry with one code removed from wherever it is listed."""
     doc = yaml.safe_load(ms.REGISTRY.read_text(encoding="utf-8"))
     doc["sub_codes"].pop(code, None)
-    doc["codes"] = {lane: [c for c in codes if c != code] for lane, codes in doc["codes"].items()}
+    doc["codes"] = {work_kind: [c for c in codes if c != code] for work_kind, codes in doc["codes"].items()}
     out = tmp / "registry.yaml"
     out.write_text(yaml.safe_dump(doc), encoding="utf-8")
     return out
@@ -77,9 +77,9 @@ def _registry_without(tmp: Path, code: str) -> Path:
 
 
 def test_every_drafting_ending_and_our_side_refusal_is_a_known_code(reg):
-    sys.path.insert(0, str(OPERATOR / "runners" / "jobs"))
+    sys.path.insert(0, str(OPERATOR / "runners" / "tasks"))
     sys.path.insert(0, str(OPERATOR))
-    from jobs.drafting import endings
+    from tasks.drafting import endings
     from workspace_broker import drafting_verbs
 
     every = set(endings.ENDINGS) | set(drafting_verbs.REFUSAL_OUR_CODES) | {drafting_verbs.ADDITION_LEFT}
@@ -273,7 +273,7 @@ def test_stopped_by_smd_tells_a_duplicate_and_an_added_ask_from_the_ledger_and_n
     assert SECRET not in repr(d.misses())
 
 
-def test_a_stop_before_the_job_ever_ran_is_queued_and_only_when_nothing_else_names_it(reg):
+def test_a_stop_before_the_task_ever_ran_is_queued_and_only_when_nothing_else_names_it(reg):
     """FALSIFIER: drop the queued rule in _settle_stops and Q1 reads ""; read a
     RUNNING or PROGRESS row AFTER the stop as "ran" and Q3 loses it."""
     stop = f"stopped_by_smd: by captain: {SECRET}"
@@ -294,7 +294,7 @@ def test_a_stop_before_the_job_ever_ran_is_queued_and_only_when_nothing_else_nam
     assert got == {q1: "queued", q2: "", q3: "queued", q4: "duplicate"}  # the words win over queued
 
 
-def test_two_smd_stops_on_one_job_keep_their_own_sub(reg):
+def test_two_smd_stops_on_one_task_keep_their_own_sub(reg):
     """r38 P2. FALSIFIER: key a job's stop sentence by code alone and the second
     sentence overwrites the first, so both stops read wrong_input."""
     rows = [
@@ -356,7 +356,7 @@ class _FixedIn:
         return []
 
 
-def test_a_resumed_job_failing_the_same_way_on_the_fixed_release_marks_recurred(reg, tmp_path):
+def test_a_resumed_task_failing_the_same_way_on_the_fixed_release_marks_recurred(reg, tmp_path):
     """r38 P1. FALSIFIER: keep only a job's first miss per (event, code, sub), or
     count a miss once per job whatever its release, and the report stays FIX
     PENDING after the fix failed on the seat."""
@@ -412,7 +412,7 @@ def test_a_refusal_takes_its_code_from_inside_the_detail_never_the_document_clas
     ]
 
 
-def test_history_takes_a_waiting_jobs_kind_from_its_own_submitted_row(tmp_path, capsys):
+def test_history_takes_a_waiting_tasks_kind_from_its_own_submitted_row(tmp_path, capsys):
     rows = [_row("DRAFTING_TASK_SUBMITTED", 0, job_id=J1, document_class="discovery_response", mode="revise"),
             _row("DRAFTING_TASK_SUBMITTED", 1, job_id=J2, document_class="discovery_set", mode="revise")]  # fmt: skip
     census = [{"row_id": "r-1", "job_ids": [J1], "kind": "revise_filed", "first_stop": "submit/lane_unproven"},
@@ -431,7 +431,7 @@ def _files(tmp: Path, *events: tuple[str, float, bool]) -> Path:
     return p
 
 
-def test_a_stopped_job_then_a_file_on_its_matter_not_ours_is_a_hand_finish(tmp_path, reg):
+def test_a_stopped_task_then_a_file_on_its_matter_not_ours_is_a_hand_finish(tmp_path, reg):
     rows = [*_job(J1, "audit_unrepaired: x that a repair could not place", stage="set-1:audit"),
             *_job(J2, "served_none: none", t=10, matter="M2"),
             _row("DRAFTING_TASK_SUBMITTED", 40, job_id=J3, document_class="discovery_response", matter_number="M3"),
@@ -451,7 +451,7 @@ def test_a_stopped_job_then_a_file_on_its_matter_not_ours_is_a_hand_finish(tmp_p
     assert [m.job for m in mx.hand_finishes(d.misses(), d.facts(), late)] == ["01KTJ0BX0000000000000000D4"]
 
 
-def test_a_job_our_own_tool_already_recorded_as_helped_gets_no_second_one(tmp_path, reg):
+def test_a_task_our_own_tool_already_recorded_as_helped_gets_no_second_one(tmp_path, reg):
     rows = [*_job(J1, "served_none: none"),
             _row("DRAFTING_TASK_DELIVERED", 9, job_id=J1, run={"event": "hand_delivery", "by": "smd"})]  # fmt: skip
     d = md.Deriver(reg).feed(rows)

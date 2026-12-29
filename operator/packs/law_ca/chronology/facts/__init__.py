@@ -1,5 +1,5 @@
 """The visit-first fact list: each visit's pages read as rows, the rows merged, the entry written from them and
-checked by code. Ported from the old route (``runners/jobs/jobs/medchron/visits/`` and
+checked by code. Ported from the old route (``runners/tasks/tasks/medchron/visits/`` and
 ``stages/compose_facts.py``), which scored 1 key fact missing of 816 and 3 wrong of 778 sentences on two keyed
 matters (2026-12-05). The plan: ``docs/plans/job-runner/chronology-facts.md``.
 

@@ -276,11 +276,11 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Contract: every runtime control is bound to a seam or a stage.',
   'operator/bin/tests/test_skills_manifest.py':
     'Contract: the runtime-read set equals the TypeScript policy.',
-  'operator/runners/jobs/tests/test_lane_registries.py':
+  'operator/runners/tasks/tests/test_lane_registries.py':
     'Contract: lane registries agree with holds.classify.',
-  'operator/runners/jobs/tests/test_drafting_firm_rules.py':
+  'operator/runners/tasks/tests/test_drafting_firm_rules.py':
     'Contract: firm-rule refusal codes agree.',
-  'operator/runners/jobs/tests/test_skill_load.py':
+  'operator/runners/tasks/tests/test_skill_load.py':
     'Policy: every wake builder writes the skill load line.',
   'operator/workspace_broker/tests/test_delivery_proof.py':
     'Contract: one delivery-proof code vocabulary.',
@@ -377,9 +377,9 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Model-read rule: the digest escalation line names no person, routine or ledger date.',
   'tests/voice-corrections.test.ts':
     'Model-read rule: no path from a captured correction to a spec file; promoted text is authored.',
-  'operator/runners/jobs/tests/test_allowance_decide.py':
+  'operator/runners/tasks/tests/test_allowance_decide.py':
     'Model-read rule: never name one client of a joint delivery alone.',
-  'operator/runners/jobs/tests/test_deliver_by_smd.py':
+  'operator/runners/tasks/tests/test_deliver_by_smd.py':
     'Model-read rule: the DELIVER reply wording for an update.',
 
   // ---- Client content and money (CLAUDE.md "No fabricated client-facing content", P0)

@@ -727,7 +727,7 @@ controls:
 
   # ---- the medical chronology's content controls (ADR 0087, ss#2611) ----
   # Until 2026-12-12 these four were gate modules of the seat's own chronology
-  # run (runners/jobs/jobs/medchron/gates/), each planted by `jobs probe` in the
+  # run (runners/tasks/tasks/medchron/gates/), each planted by `jobs probe` in the
   # boot smoke test. That run is removed: the firm's workspace makes every
   # chronology through the work runner's chronology kind (packs/law_ca/chronology,
   # a fixed step order declared in kinds/medical_chronology/kind.toml), and each

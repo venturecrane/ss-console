@@ -64,10 +64,10 @@ from typing import Any, Protocol
 SEND_VERBS = frozenset({"msgraph_send", "agentmail_send"})
 REPLY_VERBS = frozenset({"msgraph_reply", "agentmail_reply", "msgraph_reply_bound"})
 #: A task's entry under its older name (JOB) or today's (TASK). This file runs alone on a seat, so it
-#: cannot import the rule (``job_lanes.current_action``).
-_JOB_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
-_JOB_KIND = {"DEMAND": "demand_job", "MEDCHRON": "medchron_job", "DRAFTING": "drafting_job"}
-JOB_TABLE = {"demand_job": "demand_jobs", "medchron_job": "medchron_jobs", "drafting_job": "drafting_jobs"}
+#: cannot import the rule (``work_kinds.current_action``).
+_TASK_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
+_TASK_KIND = {"DEMAND": "demand_job", "MEDCHRON": "medchron_job", "DRAFTING": "drafting_job"}
+TASK_TABLE = {"demand_job": "demand_jobs", "medchron_job": "medchron_jobs", "drafting_job": "drafting_jobs"}
 _RULE_TAG = re.compile(r"\[rule ([0-9a-f]{6,32})\]")
 _OPS_TAG = re.compile(r"\[ops ([0-9a-f]{6,32})\]")
 _WAKE_WINDOW = timedelta(seconds=180)
@@ -133,7 +133,7 @@ class Ledger:
 
     sends: list[Send]
     session_start: dict[str, datetime]
-    job_events: list[tuple[datetime, str, str]]
+    task_events: list[tuple[datetime, str, str]]
     inbound: list[tuple[datetime, str]]
     jobs: dict[tuple[str, str], dict[str, Any]]
     rules: dict[str, dict[str, Any]]
@@ -188,13 +188,13 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
                     graph_message_id=str(meta.get("graph_message_id") or ""),
                 )
             )
-        elif _JOB_EVENT.match(at) and isinstance(meta.get("job_id"), str):
-            events.append((when, _JOB_KIND[at.split("_", 1)[0]], meta["job_id"]))
+        elif _TASK_EVENT.match(at) and isinstance(meta.get("job_id"), str):
+            events.append((when, _TASK_KIND[at.split("_", 1)[0]], meta["job_id"]))
         elif at == "INBOUND_RECEIVED" and isinstance(meta.get("vendor_message_id"), str):
             inbound.append((when, meta["vendor_message_id"]))
     jobs = {
         (kind, str(r["id"])): dict(r)
-        for kind, table in JOB_TABLE.items()
+        for kind, table in TASK_TABLE.items()
         for r in _table(conn, f"SELECT id, requester, request_ref FROM {table}")  # noqa: S608 - table names come from the closed JOB_TABLE map, never input
     }
     # The proposal rows the sweep has since deleted live on in their own audit
@@ -245,7 +245,7 @@ def derive(
         return "cron", None, None
     start = ledger.session_start.get(send.session_id)
     if start is not None:
-        wake = _latest_before([(w, (k, j)) for w, k, j in ledger.job_events], start, _WAKE_WINDOW)
+        wake = _latest_before([(w, (k, j)) for w, k, j in ledger.task_events], start, _WAKE_WINDOW)
         if wake is not None:
             return f"job_wake:{wake[0]}", {"kind": wake[0], "job_id": wake[1]}, None
         email = _latest_before(ledger.inbound, start, _INBOUND_WINDOW)
@@ -343,7 +343,7 @@ def _shown(facts: Any, address: str) -> str:
 
 
 def report(facts: Any, verdicts: list[Verdict]) -> dict[str, Any]:
-    by_job = Counter((v.path, v.decision) for v in verdicts)
+    by_task = Counter((v.path, v.decision) for v in verdicts)
     refusals = [
         {
             "ts": v.send.ts,
@@ -361,7 +361,7 @@ def report(facts: Any, verdicts: list[Verdict]) -> dict[str, Any]:
     ]
     return {
         "sends": len(verdicts),
-        "by_path": [{"path": p, "decision": d, "count": n} for (p, d), n in sorted(by_job.items())],
+        "by_path": [{"path": p, "decision": d, "count": n} for (p, d), n in sorted(by_task.items())],
         "would_refuse": refusals,
     }
 

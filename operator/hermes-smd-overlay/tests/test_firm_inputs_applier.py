@@ -137,7 +137,9 @@ def test_etag8_and_the_authored_set() -> None:
     assert etag8(None) is None and etag8('"xyz"') is None
     # FALSIFIER: include a lane with no firm inputs (note, negotiation) and this fails.
     # The attorney roster is not a lane: it is watched on any seat that authors one.
-    assert [lane.name for lane in authored_lanes("litigation, note,medchron,negotiation")] == [
+    assert [
+        work_kind.name for work_kind in authored_lanes("litigation, note,medchron,negotiation")
+    ] == [
         "litigation",
         "medchron",
         "attorneys",
@@ -155,7 +157,7 @@ def test_the_attorney_roster_is_validated_by_its_module_and_readable_by_every_ui
     assert applier.tick()["attorneys"] is Outcome.APPLIED
     live = applier.config_dir / "attorneys"
     assert os.readlink(live) == "attorneys.vabcdef12"
-    assert validator.calls[-1][1:3] == ["-m", "jobs.attorneys.firm"]
+    assert validator.calls[-1][1:3] == ["-m", "tasks.attorneys.firm"]
     assert oct(os.stat(live / "attorneys.json").st_mode & 0o777) == "0o644"
     assert oct(os.stat(live.resolve()).st_mode & 0o777) == "0o755"
     assert not (applier.config_dir / "attorneys-broker-firm.yaml").exists()
@@ -179,7 +181,7 @@ def test_a_published_change_is_staged_validated_and_swapped_atomically(world) ->
     assert os.path.islink(live) and os.readlink(live) == "litigation.v1a2b3c4d"
     assert (live / "litigation-firm.yaml").read_text() == "budget: 100\n"
     assert (live / "prompts/a.txt").is_file()
-    assert validator.calls and validator.calls[0][1:3] == ["-m", "jobs.litigation.firm"]
+    assert validator.calls and validator.calls[0][1:3] == ["-m", "tasks.litigation.firm"]
     # Validated as the staging path, never the live one.
     assert ".litigation.stage-" in validator.calls[0][-1]
     broker = applier.config_dir / "litigation-broker-firm.yaml"
@@ -301,11 +303,11 @@ def test_the_chronology_file_is_versioned_and_validated_by_its_loader(world) -> 
     assert os.readlink(live) == "medchron-firm.vabcdef01.yaml"
     assert live.read_text() == "firm: one\n"
     argv = validator.calls[-1]
-    assert argv[1] == "-c" and "jobs.medchron.config import load" in argv[2]
+    assert argv[1] == "-c" and "tasks.medchron.config import load" in argv[2]
     assert state(applier)["medchron"]["etag8"] == "abcdef01"
 
 
-def test_an_unauthored_or_absent_lane_is_never_touched(world) -> None:
+def test_an_unauthored_or_absent_work_kind_is_never_touched(world) -> None:
     """FALSIFIER: poll every lane in the table and demand gets a version dir."""
     applier, vault, _, _ = world
     vault.put(f"vaults/{SLUG}/demand/demand-firm.yaml", b"x\n", "12345678")

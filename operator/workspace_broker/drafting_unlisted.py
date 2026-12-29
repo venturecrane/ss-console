@@ -18,7 +18,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import handover, job_intake
+from . import handover, task_intake
 from .audit_ledger import _iso_utc
 from .drafting_ledger import CLASS_LABEL, DOCUMENT_CLASSES
 
@@ -59,14 +59,14 @@ def unlisted(raw: Any) -> tuple[Any, bool]:
 
 def unhanded(klass: str) -> bool:
     """Every safeguard passed for a class-less ask that is not being handed over (a seat that hands requests
-    over whose row could not be opened, so job_intake runs the lane again; or a submit not the gateway's): no
+    over whose row could not be opened, so task_intake runs the lane again; or a submit not the gateway's): no
     seat job runs without a class, so SMD owes it."""
-    return klass == "" and not job_intake.handing()
+    return klass == "" and not task_intake.handing()
 
 
 #: The listed classes each email's drafting submit was refused for being switched off (``class_not_enabled``), on a
 #: seat that hands requests over: a later class-less ask of the same email is handed over carrying them, so the
-#: workspace does not draft a kind the firm has not switched on (job_intake ``hand``). Ids, class names and times
+#: workspace does not draft a kind the firm has not switched on (task_intake ``hand``). Ids, class names and times
 #: only, no client text; a mark older than :data:`KEEP_DAYS` is pruned at every write.
 CREATE_CLASS_REFUSED_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_class_refusals (request_ref TEXT NOT NULL, document_class TEXT NOT NULL, "

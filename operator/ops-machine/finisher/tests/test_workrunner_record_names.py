@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import candidates as C
 
-from bin.lib.job_lanes import both_actions
+from bin.lib.work_kinds import both_actions
 
 NOW = datetime(2031, 3, 4, 12, tzinfo=timezone.utc)
 WAITS, RUNS, ENDED = "01HC" + "A" * 22, "01HC" + "B" * 22, "01HC" + "C" * 22

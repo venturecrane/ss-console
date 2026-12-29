@@ -7,7 +7,7 @@
  * window, `job_done` when a queued task the request started ends, and
  * `lane_unproven` the moment a request asks for a kind of task not proven on
  * that seat (the lane-proof gate, migration 0125; the task waits until SMD
- * proves the kind, runbook docs/runbooks/operator/lane-proof.md), and
+ * proves the kind, runbook docs/runbooks/operator/work-kind-proof.md), and
  * `held_reply` when the requester writes again in the thread of a request
  * whose task is HELD (migration 0136): the firm's answer to the one question a
  * hold can ask it, or a chase, and in either case SMD's to act on, because the

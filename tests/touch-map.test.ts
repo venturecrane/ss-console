@@ -90,7 +90,7 @@ describe('touch map: single paths', () => {
     ['operator/workspace_broker/reply_binding.py', 'send-path'],
     ['operator/connectors/msgraph-mail/msgraph_mail_connector/send.py', 'send-path'],
     ['operator/contracts/send-render.yaml', 'send-path'],
-    ['operator/runners/jobs/jobs/drafting/run.py', 'client-lane'],
+    ['operator/runners/tasks/tasks/drafting/run.py', 'client-lane'],
     ['operator/connectors/smokeball/smokeball_connector/page_finder.py', 'client-lane'],
     ['operator/skills/matter-inbox-router/SKILL.md', 'client-lane'],
     ['operator/workspace_broker/verbs.py', 'client-lane'],
@@ -142,7 +142,7 @@ describe('touch map: single paths', () => {
     expect(
       classifyPaths([
         'operator/templates/Dockerfile',
-        'operator/runners/jobs/jobs/x.py',
+        'operator/runners/tasks/tasks/x.py',
         'operator/workspace_broker/transmit_verbs.py',
       ]).cls
     ).toBe('send-path')

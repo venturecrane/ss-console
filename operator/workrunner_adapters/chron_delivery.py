@@ -1,6 +1,6 @@
 """A medical chronology's delivery: every client's filings and file step recorded once on the seat.
 
-The record (seat_chron ``chron_deliver``, runners/jobs/jobs/medchron/deliver_by_smd.py ``--by workrunner``):
+The record (seat_chron ``chron_deliver``, runners/tasks/tasks/medchron/deliver_by_smd.py ``--by workrunner``):
 the folder and every file filed and read back (its id, size and sha256), the exhibits among them, the
 covered set (a file counts as covered only when the kind's file step says every page of it is settled: read
 in a settled batch, or one the seat could not render), the pages read of each covered file (what the cycle

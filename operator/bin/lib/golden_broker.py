@@ -5,7 +5,7 @@ entrypoint builds them. The credentials, mail transports and establishment
 spool are absent (their variables unset), so the verbs that need them answer
 as a seat without them does.
 
-Shared by the job host matrix (``runners/jobs/tests/host_matrix_kit.py``), the
+Shared by the job host matrix (``runners/tasks/tests/host_matrix_kit.py``), the
 broker ledger goldens (``workspace_broker/tests/ledger_golden_kit.py``) and the
 wire snapshot, so all three drive one construction of the broker. Its callers
 name the queue dirs.
@@ -69,7 +69,7 @@ def broker_env(root: Path, audit_db: Path, queues: dict[str, Path], *, slug: str
         "CUSTOMER_SLUG": slug,
         "SMD_GATEWAY_PID": str(GATEWAY_PID),
         "SMD_AUDIT_DB_PATH": str(audit_db),
-        **{queue_env(lane): str(q) for lane, q in queues.items()},
+        **{queue_env(work_kind): str(q) for work_kind, q in queues.items()},
     }
 
 

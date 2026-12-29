@@ -141,7 +141,7 @@ hears nothing more. Read `found-report.json` in the job directory first.
 ## A served form interrogatory set
 
 Form sets are SMD's until the lead turns on the one switch,
-`FORM_SETS_BY_OPERATOR` in `operator/runners/jobs/jobs/drafting/served.py`
+`FORM_SETS_BY_OPERATOR` in `operator/runners/tasks/tasks/drafting/served.py`
 (off). With it on, the finder marks a found form set `operator`, and the same
 `find` stage reads its checked boxes three ways (two model reads and the
 pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
@@ -223,7 +223,7 @@ whose-page look; another person's page is left out and named.
 A records vendor's own paper (its order sheet, its word-index pages) is left
 out only by the firm's page rules, `response_scope.exhibits.pages`, because
 the vendor's wording is not carried in code. The list is empty by default and
-each rule has one closed shape (`jobs/drafting/exhibit_firm_pages.py`):
+each rule has one closed shape (`tasks/drafting/exhibit_firm_pages.py`):
 `{class, lines, phrase}`, `{class, lines, title_line}`,
 `{class, lines, labels_all: [...]}` or `{class, lines, line_pattern, count}`,
 with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
@@ -273,7 +273,7 @@ Any reply to a delivery that filed exhibits is held for SMD
 to the responses, the exhibits and the Index by hand. On a seat whose firm's
 workspace takes the class's revisions (the seat closes
 `document-drafter.revise_<class>` with `taken_by: workrunner`,
-`workspace_broker/lane_takers.py`), the reply is instead queued as a revision
+`workspace_broker/work_kind_takers.py`), the reply is instead queued as a revision
 for the workspace, with the filed exhibits and the Index beside the sets by
 file id and role (`revise.files`); so is a reply on more filed sets than the
 old runner revises at once (`prior_several_drafts` elsewhere).

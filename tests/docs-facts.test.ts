@@ -248,8 +248,8 @@ describe('product library: the counts it states equal the tree', () => {
   for (const d of manifests)
     for (const [k, v] of Object.entries(toolClasses(d))) allTools[k] = (allTools[k] ?? 0) + v
 
-  // ---- job lanes: operator/contracts/job-lanes.yaml, the one declaration
-  const lanesBody = read('operator/contracts/job-lanes.yaml').split(/^lanes:\n/m)[1] ?? ''
+  // ---- job lanes: operator/contracts/work-kinds.yaml, the one declaration
+  const lanesBody = read('operator/contracts/work-kinds.yaml').split(/^lanes:\n/m)[1] ?? ''
   const laneBlocks = [
     ...(lanesBody.split(/^\S/m)[0] ?? '').matchAll(/^ {2}([a-z]+):\n((?: {4}.*\n)*)/gm),
   ]
@@ -366,7 +366,7 @@ describe('product library: the counts it states equal the tree', () => {
     expect(Number(m![1])).toBe(packs)
   })
 
-  it('kinds of queued job: jobs.md and the numbers table equal job-lanes.yaml', () => {
+  it('kinds of queued job: jobs.md and the numbers table equal work-kinds.yaml', () => {
     expect(numbersRow('Kinds of queued task')).toBe(
       `${queued.length} (${watched.length} covered by the hourly work-health check), ` +
         'plus a note SMD approves into a digest'

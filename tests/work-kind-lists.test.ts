@@ -1,7 +1,7 @@
 /**
- * Every list of the kinds of work the console holds equals operator/contracts/job-lanes.yaml.
+ * Every list of the kinds of work the console holds equals operator/contracts/work-kinds.yaml.
  *
- * The declaration is generated into src/lib/operator/job-lanes.generated.ts.
+ * The declaration is generated into src/lib/operator/work-kinds.generated.ts.
  * Each list below was a hand copy; this compares it with the generated constant
  * (by the column that says how it differs), through what each module does with
  * it, so a lane added to the yaml and missed here, or a hand list edited
@@ -20,7 +20,7 @@ import {
   LANE_EMAIL_LABEL,
   LANE_FIRM_MODULE,
   LANE_SKILL,
-} from '../src/lib/operator/job-lanes.generated'
+} from '../src/lib/operator/work-kinds.generated'
 import { cardSubject } from '../src/lib/operator/request-card-email'
 import type { RequestCard } from '../src/lib/operator/request-card'
 import { KIND_INPUTS } from '../scripts/lib/seat-spec'
@@ -60,7 +60,7 @@ describe('the console job-lane lists equal the declaration', () => {
       FIRM_INPUT_LANES.map((lane) => [
         lane,
         {
-          module: `operator/runners/jobs/${(LANE_FIRM_MODULE as Record<string, string>)[lane].replaceAll('.', '/')}.py`,
+          module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[lane].replaceAll('.', '/')}.py`,
           manifest: FIRM_INPUT_FILE_LANES.includes(lane)
             ? `${lane}-firm.yaml`
             : `${lane}/${lane}-firm.yaml`,

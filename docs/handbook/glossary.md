@@ -20,7 +20,7 @@ sources:
   - label: Ops triage agent orders
     href: https://github.com/venturecrane/ss-console/blob/main/operator/ops-machine/TRIAGE.md
   - label: Lane-proof runbook
-    href: https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/lane-proof.md
+    href: https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/work-kind-proof.md
   - label: Routine promotion checklist (rungs)
     href: https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/enable-gate-checklist.md
   - label: Invoice actions (send and present)
@@ -89,7 +89,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **SHORTFALL.** The older name of the team@ email about a **shortfall** (below). Since 2026-11-02 it reads `[SMD Ops] <seat>: a reply did not go out` or `a limit stopped the work`, and other shortfalls go to the triage agent without an email.
 
-**kind of work (stored as lane).** One sort of task the Operator has settings for, such as a medical chronology, a demand letter, or drafting one class of document. The code calls it a lane: the list is `operator/contracts/job-lanes.yaml`, and each seat's switches for them are in its `lane-proofs.yaml` (`docs/runbooks/operator/lane-proof.md`).
+**kind of work (stored as lane).** One sort of task the Operator has settings for, such as a medical chronology, a demand letter, or drafting one class of document. The code calls it a lane: the list is `operator/contracts/work-kinds.yaml`, and each seat's switches for them are in its `lane-proofs.yaml` (`docs/runbooks/operator/work-kind-proof.md`).
 
 **job runner, work runner.** Two old names for the **Document Deliverables System** (below). Code, file names and some alert emails still carry them; "the work runner" in an email subject means that system.
 
@@ -99,7 +99,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **READY.** The word for a feature that is truly done: built and merged, rehearsed at no cost on real saved inputs, running on the seat, with every gate open for the client's request, and watched by the hourly triage. Merged or tested alone is not READY (CLAUDE.md, "Done means the client can do it").
 
-**NEW KIND OF ASK / proof run.** The older route for a kind of work a seat has never done: the seat holds the task and emails team@ "NEW KIND OF ASK", an agent does the whole task on the client's real matter with nothing saved or sent, and you read the result before it runs for real. It now applies only to the few kinds still done on the seat itself. A request handed to the client's ops workspace never waits on a proof run, whatever kind it is (`docs/runbooks/operator/lane-proof.md`).
+**NEW KIND OF ASK / proof run.** The older route for a kind of work a seat has never done: the seat holds the task and emails team@ "NEW KIND OF ASK", an agent does the whole task on the client's real matter with nothing saved or sent, and you read the result before it runs for real. It now applies only to the few kinds still done on the seat itself. A request handed to the client's ops workspace never waits on a proof run, whatever kind it is (`docs/runbooks/operator/work-kind-proof.md`).
 
 **held task (stored as a held job).** A task that stopped before delivering, because a check failed or it could not go on. SMD is told once, with the reason, and an agent finishes it or explains. For a request in the ops workspace, SMD is told by a page and a note in the workspace's inbox; for work still done the older way, by the "[SMD Ops] Finisher held" email ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 

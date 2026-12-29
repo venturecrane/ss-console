@@ -199,7 +199,7 @@ RELAY = Decision(
             "matter_ref_for call's recorded argument, so the record keeps what it decided",
         ),
         (
-            "job_reply.code_sent",
+            "task_reply.code_sent",
             "step 0c (2026-12-02): decides from the recorded request, the TURN_SOURCES "
             "register this decision snapshots, and the broker's redo row, whose request "
             "is a recorded edge; its answer reaches the recorded _WORKING_DRAFTS.track "
@@ -299,7 +299,7 @@ RELAY = Decision(
         "binding.py",
         "held_notice.py",
         "held_store.py",
-        "job_reply.py",
+        "task_reply.py",
         "notice.py",
         "relay.py",
         "sweeper.py",

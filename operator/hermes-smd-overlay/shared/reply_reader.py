@@ -29,8 +29,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from shared import cost_breaker, model_call, reader_models, request_index
-from shared.jobs_client import JobsBrokerClient
 from shared.reply_text import reply_rows
+from shared.tasks_client import JobsBrokerClient
 
 logger = logging.getLogger(__name__)
 

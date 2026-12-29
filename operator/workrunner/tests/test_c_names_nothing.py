@@ -49,7 +49,7 @@ def seat_terms(operator: Path = OPERATOR) -> set[str]:
 
 def lane_terms(operator: Path = OPERATOR) -> set[str]:
     """Every lane key in the job-lanes contract and every skill a lane names."""
-    lanes = yaml.safe_load((operator / "contracts" / "job-lanes.yaml").read_text(encoding="utf-8"))["lanes"]
+    lanes = yaml.safe_load((operator / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["lanes"]
     return set(lanes) | {str(lane["skill"]) for lane in lanes.values() if lane.get("skill")}
 
 
@@ -325,7 +325,7 @@ def test_planted_rule_breaks_are_named(planted: Path) -> None:
 def test_a_one_word_seat_and_a_lane_key_are_named(planted: Path) -> None:
     """Finding 10: names with no hyphen were never collected, so these passed the scan."""
     lane = sorted(
-        set(yaml.safe_load((OPERATOR / "contracts" / "job-lanes.yaml").read_text())["lanes"]) - set(ordinary_words())
+        set(yaml.safe_load((OPERATOR / "contracts" / "work-kinds.yaml").read_text())["lanes"]) - set(ordinary_words())
     )[0]
     seat = sorted(s for s in seat_terms() if "-" not in s and s not in ordinary_words())[0]
     _append(planted / "core" / "drain.py", f"def run_{lane}_lane():\n    return {seat!r}\n")

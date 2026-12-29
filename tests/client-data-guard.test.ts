@@ -71,7 +71,7 @@ describe('client-data-guard: leaves product and seat work alone', () => {
     'git diff operator/customers/ashton-price/tools/medchron/download.py',
     'python3 -m pytest tools/medchron/tests/test_download.py -q',
     'rg -n smd-medchron-data operator/',
-    'bash operator/bin/lane-proof.sh ashton-price demand',
+    'bash operator/bin/work-kind-proof.sh ashton-price demand',
     'fly status -a hermes-ashton-price',
     'npm run verify',
   ])('allows: %s', (cmd) => {

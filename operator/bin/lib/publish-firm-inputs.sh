@@ -11,8 +11,8 @@
 #     configuration reaches its seat without a reprovision. The seat's live
 #     applier adopts what lands here.
 #
-# <lane> is a firm-input lane of operator/contracts/job-lanes.yaml (read here
-# from its generated shell form, operator/templates/_job-lanes.generated.sh):
+# <lane> is a firm-input lane of operator/contracts/work-kinds.yaml (read here
+# from its generated shell form, operator/templates/_work-kinds.generated.sh):
 # medchron, the one-file lane, or a directory lane; or attorneys (the firm's
 # attorney roster, one attorneys.json; a firm input that is not a job lane).
 # <src-dir> is engagements operator/customers/<slug>/<lane>/ (for medchron, the
@@ -23,8 +23,8 @@
 #   1. validates <src-dir> against the runner at --runner-checkout (default: this
 #      checkout). The caller names the runner the SEAT runs (its jobs bundle's
 #      ss_console_sha), so inputs are never ahead of the schema that reads them.
-#      Both runner layouts are understood: operator/runners/jobs (package jobs,
-#      ADR 0103) and the older operator/runners/medchron (package medchron).
+#      Both runner layouts are understood: operator/runners/tasks (package tasks)
+#      and operator/runners/jobs (package jobs, a runner built before 2026-12-29).
 #      drafting first takes any pinned input the checkout lacks out of R2 into a
 #      private temp copy (client documents are not in the repo, Law 15), so the
 #      pin check proves the exact bytes and the --delete sync below keeps them.
@@ -59,8 +59,8 @@ _DEFAULT_RUNNER="$(cd "${_HERE}/../../.." && pwd)"
 source "${_HERE}/../../../scripts/lib/r2-creds.sh"
 
 # The lane lists come from the one declaration, never a hand copy here.
-# shellcheck source=../../templates/_job-lanes.generated.sh
-. "${_HERE}/../../templates/_job-lanes.generated.sh"
+# shellcheck source=../../templates/_work-kinds.generated.sh
+. "${_HERE}/../../templates/_work-kinds.generated.sh"
 
 _say() { echo "publish-firm-inputs: $*" >&2; }
 _listed() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac; } # <word> <space-separated list>
@@ -122,25 +122,26 @@ _included() { # <relpath> -> 0 when the filters keep it
 }
 
 # ---------- 1. the runner and the validator ----------
-if [ -d "${RUNNER}/operator/runners/jobs/jobs" ]; then
-  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"; EXTRA_PYPATH=""
-  # Every other root the seat's jobs venv installs (operator/runners/jobs/import-roots):
-  # a lane module that imports one must import here too, or a valid input is refused
-  # as "does not validate" (after #4508 imported records_contract).
-  if [ -f "${RUNNER}/operator/runners/jobs/import-roots" ]; then
-    while IFS= read -r root; do
-      case "${root}" in '' | '#'* | operator/runners/jobs) continue ;; esac
-      if [ -d "${RUNNER}/${root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${RUNNER}/${root}"; fi
-    done < "${RUNNER}/operator/runners/jobs/import-roots"
-  fi
-elif [ -d "${RUNNER}/operator/runners/medchron/medchron" ]; then
-  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"; EXTRA_PYPATH=""
-else
+EXTRA_PYPATH="" PKG=""
+for name in tasks jobs; do
+  if [ -d "${RUNNER}/operator/runners/${name}/${name}" ]; then PKG="${name}"; break; fi
+done
+if [ -z "${PKG}" ]; then
   _say "the runner checkout at ${RUNNER} carries no jobs runner; nothing was judged or written"
   exit 4
 fi
+PYPATH="${RUNNER}/operator/runners/${PKG}"
+# Every other root the seat's jobs venv installs (its import-roots file): a lane
+# module that imports one must import here too, or a valid input is refused as
+# "does not validate" (after #4508 imported records_contract).
+if [ -f "${PYPATH}/import-roots" ]; then
+  while IFS= read -r root; do
+    case "${root}" in '' | '#'* | "operator/runners/${PKG}") continue ;; esac
+    if [ -d "${RUNNER}/${root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${RUNNER}/${root}"; fi
+  done < "${PYPATH}/import-roots"
+fi
 if [ "${LANE}" = "medchron" ]; then
-  if [ "${PKG}" = "jobs" ]; then VMOD="jobs.medchron.config"; else VMOD="medchron.config"; fi
+  VMOD="${PKG}.medchron.config"
 else
   VMOD="${PKG}.${LANE}.firm"
 fi

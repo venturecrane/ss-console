@@ -46,7 +46,7 @@ beside it, and it lives byte for byte in three places:
 
 ``operator/bin/gen-skill-shared.py --check`` fails on any difference. Edit the
 canonical and run that generator. The jobs runner installs the connector,
-so it reads the connector's copy (``jobs/firm_wording.py``) and needs no fourth.
+so it reads the connector's copy (``tasks/firm_wording.py``) and needs no fourth.
 """
 
 from __future__ import annotations
@@ -80,13 +80,13 @@ LIBRARY_SETUP = "library_setup"
 #: the firm is told nothing; SMD is paged either way. The Captain's call.
 LIBRARY_EDIT_NOTICE = "library_edit_notice"
 #: Whether the litigation lane prints a defendant's status worked out from its
-#: dated, cited events (``jobs/litigation/eventmode.py``). Observe: the lane
+#: dated, cited events (``tasks/litigation/eventmode.py``). Observe: the lane
 #: prints what it printed before and records what the events would have said.
 STATUS_FROM_EVENTS = "status_from_events"
 #: Whether a firm's layout rule is applied into its accepted library Word file
 #: as a new version the ledger records as written by code, and the rule's
 #: read-back says what a later edit of the same thing does
-#: (``jobs/drafting/layout_into_library.py``). Observe: the job records what it
+#: (``tasks/drafting/layout_into_library.py``). Observe: the job records what it
 #: would apply and writes nothing; the rule is laid onto each document as
 #: before. A value that cannot be read writes nothing.
 LAYOUT_INTO_LIBRARY = "layout_into_library"
@@ -98,7 +98,7 @@ LAYOUT_INTO_LIBRARY = "layout_into_library"
 #: confirmation by reply ships.
 RULES_BY_HAND = "rules_by_hand"
 #: Whether a revision of filed propounded sets is written by the paper writer
-#: (``jobs/drafting/revise/propounded_paper.py``): the set read as a paper and
+#: (``tasks/drafting/revise/propounded_paper.py``): the set read as a paper and
 #: each change made in its own blocks, held to the set's own layout. Observe:
 #: the markdown writer files as before, and each job records what the paper
 #: writer would have done. Only an exact ``enforce`` turns it on; observe,

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from bin.lib import (
-    job_lanes,
+    work_kinds,
     miss_derive,
     miss_signature,
     work_health,
@@ -25,7 +25,7 @@ HAPPENED = ("SUBMITTED", "LANE_HELD", "RUNNING", "PROGRESS", "HELD", "RESUME_REQ
 def _rows(prefix: str, now: bool, happened: tuple[str, ...] = HAPPENED) -> list[dict]:
     out = []
     for n, what in enumerate(happened):
-        old, new = job_lanes.both_actions(f"{prefix}_JOB_{what}")
+        old, new = work_kinds.both_actions(f"{prefix}_JOB_{what}")
         reason = {"LANE_HELD": "lane_unproven: some-key", "HELD": "audit: a check"}.get(what)
         md = {"job_id": JOB, "matter_number": "1", **({"reason": reason} if reason else {})}
         out.append(
@@ -42,7 +42,7 @@ def _rows(prefix: str, now: bool, happened: tuple[str, ...] = HAPPENED) -> list[
 def _read(rows: list[dict]) -> dict:
     ledger = work_health_proof._proof_ledger(rows)
     return {
-        "jobs": work_health.jobs_from_rows(rows),
+        "jobs": work_health.tasks_from_rows(rows),
         "runs": work_health_runs.runs_from_rows(rows),
         "ended": (ledger.ended, ledger.ended_bad),
         "answered": work_health_sources.answered_after(rows, T0),
@@ -50,7 +50,7 @@ def _read(rows: list[dict]) -> dict:
     }
 
 
-@pytest.mark.parametrize("prefix", sorted(work_health.LANE_PREFIXES))
+@pytest.mark.parametrize("prefix", sorted(work_health.WORK_KIND_PREFIXES))
 def test_a_task_reads_the_same_under_either_name_and_split_across_both(prefix):
     old, new = _rows(prefix, now=False), _rows(prefix, now=True)
     want = _read(old)

@@ -43,7 +43,7 @@ from bin.lib.fleet.runner import Result, ToolingError
 from bin.lib.fleet.smoke import Check
 from bin.tests.fleet_fakes import DIGEST, FakeFly, FakeR2, FakeStore
 from bin.tests.test_fleet_bundle_align import FLOOR, OLD, SEAT, VERSIONS, _world
-from bin.tests.test_fleet_bundles import LANE_YAML, NO_LANE_YAML, _repo_with
+from bin.tests.test_fleet_bundles import WORK_KIND_YAML, NO_WORK_KIND_YAML, _repo_with
 
 CORE = "scott"  # authors no job lane
 DEPLOY = "deploy rel-11111111-202610190000"
@@ -87,7 +87,7 @@ def _hand_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gh: Result | Ex
         return w.roll
 
     monkeypatch.setattr(cli, "_image_rollout", rollout)
-    repo = _repo_with(tmp_path, {SEAT: LANE_YAML, CORE: NO_LANE_YAML})
+    repo = _repo_with(tmp_path, {SEAT: WORK_KIND_YAML, CORE: NO_WORK_KIND_YAML})
     runner = GhRunner(gh)
     ctx = cli.Ctx(repo, runner, w.store, r2, w.fly, w.clock.sleep, w.clock, w.logs.append)  # type: ignore[arg-type]
     ctx.rings = lambda: RINGS  # type: ignore[method-assign]
@@ -99,7 +99,7 @@ def _release(ctx: cli.Ctx, w: Any, *extra: str) -> int:
 
 
 # -- the switch, read as the tick reads it ---------------------------------------------------
-def test_a_laptop_release_reads_the_repository_variable_and_aligns_the_lane_seat(tmp_path, monkeypatch) -> None:
+def test_a_laptop_release_reads_the_repository_variable_and_aligns_the_work_kind_seat(tmp_path, monkeypatch) -> None:
     """FALSIFIER: read only the environment (the code before 2026-11-17) and the
     image deploys with the pointer still at the old bundle, the incident."""
     w, ev, r2, ctx, runner, asked = _hand_world(tmp_path, monkeypatch, Result(0, "true\n", ""))
@@ -119,7 +119,7 @@ def test_a_laptop_release_reads_the_repository_variable_and_aligns_the_lane_seat
     [Result(1, "", "HTTP 401: Bad credentials (https://api.github.com/...)"), ToolingError("gh: command not found")],
     ids=["unreadable", "no-gh"],
 )
-def test_a_switch_that_cannot_be_read_refuses_a_lane_seat_before_any_deploy(tmp_path, monkeypatch, gh) -> None:
+def test_a_switch_that_cannot_be_read_refuses_a_work_kind_seat_before_any_deploy(tmp_path, monkeypatch, gh) -> None:
     """FALSIFIER: read "could not tell" as "off" and deploy (the incident), and the fake records a deploy."""
     w, ev, _r2, ctx, _runner, asked = _hand_world(tmp_path, monkeypatch, gh)
     assert _release(ctx, w, "--only", SEAT) == 4
@@ -183,7 +183,7 @@ def test_no_bundle_align_deploys_an_unreadable_switch_anyway_and_says_so(tmp_pat
     _assert_released_off(w, ev, r2, FORCED_OFF, before)
 
 
-def test_a_seat_that_authors_no_lane_still_releases_with_the_switch_unreadable(tmp_path, monkeypatch) -> None:
+def test_a_seat_that_authors_no_work_kind_still_releases_with_the_switch_unreadable(tmp_path, monkeypatch) -> None:
     """FALSIFIER: refuse whenever the switch cannot be read, lane or not, and scott is refused."""
     w, ev, _r2, ctx, _runner, _asked = _hand_world(tmp_path, monkeypatch, Result(1, "", "HTTP 401"))
     assert _release(ctx, w, "--only", CORE) == 0
@@ -192,7 +192,9 @@ def test_a_seat_that_authors_no_lane_still_releases_with_the_switch_unreadable(t
     assert any("no seat in this run authors a job lane" in m for m in w.logs)
 
 
-def test_a_full_hand_release_with_the_switch_unreadable_is_refused_for_its_lane_seat(tmp_path, monkeypatch) -> None:
+def test_a_full_hand_release_with_the_switch_unreadable_is_refused_for_its_work_kind_seat(
+    tmp_path, monkeypatch
+) -> None:
     w, ev, _r2, ctx, _runner, _asked = _hand_world(tmp_path, monkeypatch, Result(1, "", "HTTP 401"))
     assert _release(ctx, w) == 4 and ev.log == []
 
@@ -243,7 +245,7 @@ def test_the_tick_builds_its_rollout_from_the_environment_alone(monkeypatch) -> 
     assert len(calls) == 1 and len(calls[0]) == 2, calls
 
 
-def test_the_tick_with_its_switch_off_releases_a_lane_seat_unaligned_and_says_so(tmp_path, monkeypatch) -> None:
+def test_the_tick_with_its_switch_off_releases_a_work_kind_seat_unaligned_and_says_so(tmp_path, monkeypatch) -> None:
     """The third path: the tick, its environment saying off. Deployed with the pointer
     untouched, as always, now logged and recorded. FALSIFIER: drop tick_off from
     cli._image_tick and neither the log line nor the row's prefix appears."""
@@ -253,7 +255,7 @@ def test_the_tick_with_its_switch_off_releases_a_lane_seat_unaligned_and_says_so
     before = r2.get_json(bundle_pointer_key(SEAT, "jobs"))
     monkeypatch.setattr(cli, "_image_rollout", lambda _ctx, _holder: w.roll)
     monkeypatch.setattr(cli, "_image_has_selftest", lambda _ctx, _rel: True)
-    _tick(_TickCtx(w, _repo_with(tmp_path, {SEAT: LANE_YAML})), w)
+    _tick(_TickCtx(w, _repo_with(tmp_path, {SEAT: WORK_KIND_YAML})), w)
     assert ev.log == [DEPLOY] and r2.get_json(bundle_pointer_key(SEAT, "jobs")) == before
     (row,) = w.store.rollouts.values()
     assert row["detail"].startswith(off_note(SWITCH_OFF)), row["detail"]
@@ -265,7 +267,7 @@ def test_the_aligner_follows_the_environment_for_the_tick_and_the_decision_for_a
 ) -> None:
     """bundle_align_for(ctx) is what the tick gets; bundle_align_for(ctx, decision) what a hand run gets.
     FALSIFIER: let ``enabled`` override nothing, or let it leak into the tick's call."""
-    repo = _repo_with(tmp_path, {SEAT: LANE_YAML, CORE: NO_LANE_YAML})
+    repo = _repo_with(tmp_path, {SEAT: WORK_KIND_YAML, CORE: NO_WORK_KIND_YAML})
     ctx = cli.Ctx(repo, GhRunner(Result(1, "", "")), FakeStore(), FakeR2(), FakeFly(), log=lambda m: None)  # type: ignore[arg-type]
     ctx.rings = lambda: RINGS  # type: ignore[method-assign]
     monkeypatch.delenv(BUNDLE_SWITCH, raising=False)

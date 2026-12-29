@@ -1,6 +1,6 @@
 """Repeat prints inside one visit: which sections are set aside, section against section. $0.
 
-A copy of the old route's ``jobs.medchron.visits.prints``, its rules and thresholds unchanged.
+A copy of the old route's ``tasks.medchron.visits.prints``, its rules and thresholds unchanged.
 
 A section B is set aside only when the kept sections of the SAME visit hold everything it says
 (``contained.holds``). The kept print is the one with the most text, ties by file order, and the sections

@@ -35,11 +35,11 @@ DOCKERFILE = OPERATOR / "templates" / "Dockerfile"
 # note lane and its command (2026-12-12), and the seat's own upload stage, drafting run and negotiation run
 # (2026-12-14), and the records job (2026-12-25), less the papers modules the workspace's reply uses.
 IMPORT_LIST = (
-    "import jobs.daemon, jobs.demand_lane, "
-    "jobs.drafting_lane, jobs.negotiation_lane, "
-    "jobs.litigation_lane, jobs.litigation.run, "
+    "import tasks.daemon, tasks.demand_work_kind, "
+    "tasks.drafting_work_kind, tasks.negotiation_work_kind, "
+    "tasks.litigation_work_kind, tasks.litigation.run, "
     "striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, "
-    "jobs.handover_seat, jobs.records.send_files, jobs.records.emails"
+    "tasks.handover_seat, tasks.records.send_files, tasks.records.emails"
 )
 
 # uv: `venv X` makes X/bin/python (itself a recording stub); a --no-deps install
@@ -90,6 +90,7 @@ def box(tmp_path: Path) -> dict[str, Path]:
         "connectors/_contract",
         "connectors/smokeball",
         "connectors/no-pyproject",
+        "runners/tasks",
         "runners/jobs",
         "requirements",
     ):
@@ -131,14 +132,14 @@ def test_connectors_runs_exactly_the_replaced_connector_loop(box: dict[str, Path
     ]
 
 
-def test_jobs_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> None:
+def test_tasks_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> None:
     res = _run(box, "jobs")
     assert res.returncode == 0, res.stderr + res.stdout
     py = "/opt/jobs/.venv/bin/python"
     assert _log(box) == [
         "uv venv /opt/jobs/.venv",
         f"uv pip install --python {py} --no-cache --no-config --require-hashes -r /app/requirements/jobs.txt",
-        f"uv pip install --python {py} --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball /app/runners/jobs",
+        f"uv pip install --python {py} --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball /app/runners/tasks /app/runners/jobs",
         f"python -c {IMPORT_LIST}",
         "chown -R root:root /opt/jobs",
         "chmod -R a+rX /opt/jobs",
@@ -204,7 +205,7 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
     at = {ln: i for i, ln in enumerate(lines)}
     copy_script = at["COPY operator/templates/jobs-runtime.sh /app/jobs-runtime.sh"]
     run_conn = at["RUN sh /app/jobs-runtime.sh image-connectors"]
-    mounts = at["RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball"]
+    mounts = at["RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball && ln -s jobs /opt/tasks"]
     assert at["COPY operator/requirements/ /app/requirements/"] < run_conn
     assert at["COPY operator/connectors/ /app/connectors/"] < copy_script < run_conn < mounts
     assert at["COPY operator/runners/ /app/runners/"] < mounts
@@ -214,6 +215,6 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
         i for ln, i in at.items() if "gen-image-capabilities.py /app/image-capabilities.json" in ln
     )
     code = "\n".join(lines)
-    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "jobs.records.emails", "command -v antiword"):
+    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "tasks.records.emails", "command -v antiword"):
         assert gone not in code, f"the Dockerfile builds the job runtime itself again ({gone}); use jobs-runtime.sh"
     assert os.access(SCRIPT, os.R_OK)

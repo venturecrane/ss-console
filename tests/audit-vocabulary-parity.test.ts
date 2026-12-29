@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { AUDIT_ACTION_TYPES } from '../src/lib/portal/operator/audit'
-import { currentAction } from '../src/lib/operator/job-lanes.generated'
+import { currentAction } from '../src/lib/operator/work-kinds.generated'
 import { MAPPED_ACTIONS, SUPPRESSED_ACTIONS } from '../src/lib/portal/operator/activity-language'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))

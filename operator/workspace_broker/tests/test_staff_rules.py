@@ -613,7 +613,7 @@ def test_another_persons_sentence_on_the_same_row_is_smds_one_item_not_the_reade
     conn = sqlite3.connect(desk.db)
     with conn:
         env = json.loads(conn.execute("SELECT envelope_json FROM smd_owed WHERE id=?", (owed,)).fetchone()[0])
-        env[rule_said.job_intake.ALSO] = [{"request_ref": ID2}]
+        env[rule_said.task_intake.ALSO] = [{"request_ref": ID2}]
         conn.execute("UPDATE smd_owed SET envelope_json=? WHERE id=?", (json.dumps(env), owed))
     conn.close()
     monkeypatch.setattr("workspace_broker.reply_binding.request_email", lambda ops, ref: {"sender": PARALEGAL})

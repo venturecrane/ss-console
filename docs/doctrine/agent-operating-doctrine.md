@@ -977,7 +977,7 @@ Settled at the approval of the wave-2 process plan, from the open questions of t
 
   Client seats are a different budget (the API key, priced into the client's fee) with a different rule: each kind of task runs the cheapest model that passes its answer key, and none runs on Fable without the Captain's decision (below).
 
-- **Client tasks on Fable.** No client task routes to a Fable model without the Captain's decision. Fable 5.2 requires 30-day data retention for safety monitoring unless the account is zero-data-retention eligible (release notes, 2026-11-10), so a task on it keeps a firm's matter content for 30 days. Development work in Claude Code is unaffected. A lane model table that names Fable matches the family from 5.1 on (`claude-fable-5-`), not one version, so a new version does not get a forced tool call it rejects (fixed in `operator/runners/jobs/jobs/medchron/config.py` and `demand/gapaudit.py` on 2026-11-10, after both named 5.1 only).
+- **Client tasks on Fable.** No client task routes to a Fable model without the Captain's decision. Fable 5.2 requires 30-day data retention for safety monitoring unless the account is zero-data-retention eligible (release notes, 2026-11-10), so a task on it keeps a firm's matter content for 30 days. Development work in Claude Code is unaffected. A lane model table that names Fable matches the family from 5.1 on (`claude-fable-5-`), not one version, so a new version does not get a forced tool call it rejects (fixed in `operator/runners/tasks/tasks/medchron/config.py` and `demand/gapaudit.py` on 2026-11-10, after both named 5.1 only).
 - **Transcript retention.** 120 days (`cleanupPeriodDays`, user settings), so a retrospective can see a full quarter.
 
 ## Closure loop

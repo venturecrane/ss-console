@@ -3,8 +3,8 @@
 
 An update INTO the delivered chronology: the named documents go into the
 delivered chronology, which comes back as one complete document
-(``operator/runners/jobs/jobs/medchron/update/``). The runner's
-``jobs.medchron.job.parse_update`` checks the same shape again on the other side.
+(``operator/runners/tasks/tasks/medchron/update/``). The runner's
+``tasks.medchron.job.parse_update`` checks the same shape again on the other side.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import json
 import re
 from typing import Any
 
-#: The one update kind (jobs/medchron/job.py UPDATE_INTO): the named documents go
+#: The one update kind (tasks/medchron/job.py UPDATE_INTO): the named documents go
 #: INTO the delivered chronology, which comes back as one complete document.
 UPDATE_INTO = "delivered_chronology"
 _FILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -26,7 +26,7 @@ ADDED_COLUMNS = (
     ("work_digest", "ALTER TABLE medchron_jobs ADD COLUMN work_digest TEXT"),
     ("covered_json", "ALTER TABLE medchron_jobs ADD COLUMN covered_json TEXT"),
     ("client_keys", "ALTER TABLE medchron_jobs ADD COLUMN client_keys TEXT"),
-    # 2026-11-13: the reply-once mark (``lane_ledger.ReplyOnce``). Without it a
+    # 2026-11-13: the reply-once mark (``work_kind_ledger.ReplyOnce``). Without it a
     # chronology's reply rested on the bound-reply claim alone, and a reply
     # could go out twice. NULL on an older row reads "not yet replied".
     ("reply_sent_at", "ALTER TABLE medchron_jobs ADD COLUMN reply_sent_at TEXT"),
@@ -69,7 +69,7 @@ def pages_debit_sets(fields: dict[str, Any], state: str) -> list[str]:
 
 def update_block(req: dict[str, Any], env: dict[str, Any]) -> dict[str, Any]:
     """``{"update": {...}}`` for an update into the delivered chronology, ``{}``
-    when the request is not one. Checked the way ``jobs.medchron.job.parse_update``
+    when the request is not one. Checked the way ``tasks.medchron.job.parse_update``
     checks it again: ONE client (a delivered chronology is one client's), the
     documents to read named by id (``selection.include_file_ids``), and the
     delivered document's id when the skill read it off the matter (absent,
@@ -218,7 +218,7 @@ def _live_deliveries(ledger: Any, matter_id: str) -> list[dict[str, Any]]:
 def delivered_cited(ledger: Any, matter_id: str) -> dict[str, dict[str, str]]:
     """``{unit: {file id: sha256}}``: every source file a delivered chronology
     on the matter cites, from each delivered row's ``delivery.cited_sources``
-    (``jobs.medchron.covered.delivered_cited``), oldest row first so a newer
+    (``tasks.medchron.covered.delivered_cited``), oldest row first so a newer
     hash for the same id wins. Ids and hashes only, never a document.
 
     WHY (2026-11-06). An update recognised a cited source the firm already
@@ -311,7 +311,7 @@ def matter_clients(ledger: Any, matter_id: str) -> list[dict[str, str]]:
     surname and folder prefix, never a date of birth (2026-11-17). An update
     for one client of a joint matter is a one-unit job; without the other
     clients' folder rules its billing refresh read the other client's ledgers
-    as this client's (``jobs.stages.billing_update``)."""
+    as this client's (``tasks.stages.billing_update``)."""
     from .medchron_identity import delivered_clients
 
     out = []

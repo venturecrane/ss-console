@@ -1,6 +1,6 @@
 """Body regions and the known sequelae of an injury, as a page affirms them. $0, no model.
 
-A copy of the tables and readers of the old route's ``jobs.medchron.visits.regions`` that the cut reads,
+A copy of the tables and readers of the old route's ``tasks.medchron.visits.regions`` that the cut reads,
 unchanged: a page affirming a body region or a sequela where it is about it is care, whatever header it
 carries (``kinds.signature``).
 

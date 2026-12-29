@@ -13,8 +13,8 @@ live path is a SYMLINK to a versioned copy named for the first 8 hex of its
 marker object's ETag: ``/var/lib/smd-config/litigation -> litigation.v1a2b3c4d/`` and
 ``/var/lib/smd-config/medchron-firm.yaml -> medchron-firm.v1a2b3c4d.yaml``. A
 change is staged whole into a new version, validated by the runner's own
-validator from the jobs bundle venv (``python -m jobs.<lane>.firm <dir>``,
-``jobs.medchron.config.load`` for the chronology), owned root:jobs 0750/0640,
+validator from the jobs bundle venv (``python -m tasks.<lane>.firm <dir>``,
+``tasks.medchron.config.load`` for the chronology), owned root:jobs 0750/0640,
 its broker copy refreshed, and only then committed by an atomic rename of the
 symlink. A runner job resolves the symlink once (``os.path.realpath`` in the
 lane's ``resolve_dir``), so a job already running keeps the version it started
@@ -29,7 +29,7 @@ WHAT IT NEVER DOES.
   ``<lane>.rejected``, and that ETag is not retried until the vault's ETag
   changes again.
 * It never touches a lane this seat does not author. The authored set is the
-  boot's ``SMD_AUTHORED_LANES`` (entrypoint-lanes.sh). A lane newly authored in
+  boot's ``SMD_AUTHORED_LANES`` (entrypoint-work-kinds.sh). A lane newly authored in
   customer.yaml still needs a boot, which builds the lane's dirs and threads.
 * It never removes a lane's inputs because the vault no longer holds them; a
   removal reaches the seat at its next boot.

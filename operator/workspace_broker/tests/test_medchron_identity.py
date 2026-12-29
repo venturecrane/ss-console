@@ -92,7 +92,7 @@ def deliver(v, job_id):
     )
 
 
-def test_an_update_with_no_dob_takes_the_delivered_jobs_date(verbs):
+def test_an_update_with_no_dob_takes_the_delivered_tasks_date(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_job_submit", envelope=run_envelope())
     assert first["accepted"], first
@@ -130,7 +130,7 @@ def test_a_run_with_no_dob_is_still_refused(verbs):
     assert "dob" in out["reason"]
 
 
-def test_an_undelivered_job_lends_no_date(verbs):
+def test_an_undelivered_task_lends_no_date(verbs):
     v, _db, _queue = verbs
     call(v, "medchron_job_submit", envelope=run_envelope())  # submitted, never delivered
     out = call(v, "medchron_job_submit", envelope=update_envelope())
@@ -161,7 +161,7 @@ def test_a_delivery_from_before_units_were_kept_shows_no_date_on_record(verbs):
     assert out["accepted"] is False
 
 
-def test_the_newest_delivered_job_decides(verbs):
+def test_the_newest_delivered_task_decides(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_job_submit", envelope=run_envelope())
     deliver(v, first["job_id"])
@@ -250,7 +250,7 @@ def test_a_backfill_with_no_date_of_birth_keeps_nothing(verbs):
     assert _audit_rows(db, "MEDCHRON_UNITS_BACKFILLED") == []
 
 
-def test_a_backfill_for_a_job_the_broker_never_queued_keeps_nothing(verbs):
+def test_a_backfill_for_a_task_the_broker_never_queued_keeps_nothing(verbs):
     v, db, _queue = verbs
     assert backfill(v, "01UNKNOWN", run_envelope()["units"])["outcome"] == "unknown_job"
     assert medchron_identity.recorded(v._db, "01UNKNOWN") is False

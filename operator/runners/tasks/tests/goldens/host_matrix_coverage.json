@@ -1,0 +1,703 @@
+{
+  "_why": "Branch coverage of the job hosts' ending/wake/transition functions under the host matrix (bin/goldens/host-matrix-coverage.py). Every uncovered line is a cell the matrix does not hold; regenerate after adding cells.",
+  "hosts": {
+    "back_off.py": {
+      "BackOff._defer": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 3,
+        "lines_covered": 3,
+        "uncovered": []
+      },
+      "BackOff._ready": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 3,
+        "lines_covered": 3,
+        "uncovered": []
+      },
+      "BackOff._refuse_held_resumes": {
+        "branches": 6,
+        "branches_covered": 4,
+        "branches_not_taken": ["23->24", "27->28"],
+        "lines": 8,
+        "lines_covered": 5,
+        "uncovered": [
+          "24: return",
+          "28: self._loop_log.error(self.HELD_RESUME_REFUSED, job_id)",
+          "29: marker.unlink(missing_ok=True)"
+        ]
+      }
+    },
+    "daemon.py": {
+      "Daemon._cgroup_preexec": {
+        "branches": 4,
+        "branches_covered": 2,
+        "branches_not_taken": ["461->462", "463->467"],
+        "lines": 18,
+        "lines_covered": 11,
+        "uncovered": [
+          "462: return None",
+          "467: cg = self.cgroup_root / \"memory\" / self.LANE",
+          "468: limit_file, limit = cg / \"memory.limit_in_bytes\", str(self.memory_max)",
+          "472: except OSError as exc:",
+          "473: logger.error(\"cgroup setup failed (%s); running uncapped\", exc)",
+          "474: return None",
+          "477: (cg / \"cgroup.procs\").write_text(str(os.getpid()))"
+        ]
+      },
+      "Daemon._child_env": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 8,
+        "lines_covered": 8,
+        "uncovered": []
+      },
+      "Daemon._compose_wake": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 1,
+        "uncovered": [
+          "440: raise NotImplementedError(f\"the {self.LANE or 'base'} lane defines no wake\")"
+        ]
+      },
+      "Daemon._dispatch_wakes": {
+        "branches": 18,
+        "branches_covered": 15,
+        "branches_not_taken": ["530->531", "533->534", "568->569"],
+        "lines": 52,
+        "lines_covered": 44,
+        "uncovered": [
+          "531: logger.warning(\"no %s in the daemon env; wake for %s stays pending\", WAKE_SECRET_ENV, job_id)",
+          "532: return",
+          "534: continue",
+          "564: except Exception as exc:  # noqa: BLE001 - each shape maps to a wake decision",
+          "565: outcome = wake_grace.failed_outcome(exc, sent=sent)",
+          "569: continue",
+          "588: except BrokerError as exc:",
+          "589: logger.error(\"could not record the lost wake for %s: %s\", job_id, exc)"
+        ]
+      },
+      "Daemon._in_progress": {
+        "branches": 10,
+        "branches_covered": 9,
+        "branches_not_taken": ["268->269"],
+        "lines": 14,
+        "lines_covered": 13,
+        "uncovered": ["269: continue"]
+      },
+      "Daemon._paused": {
+        "branches": 6,
+        "branches_covered": 6,
+        "branches_not_taken": [],
+        "lines": 14,
+        "lines_covered": 12,
+        "uncovered": [
+          "604: except BrokerError as exc:",
+          "605: logger.warning(\"could not record the pause hold for %s: %s\", job_id, exc)"
+        ]
+      },
+      "Daemon._report": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 1,
+        "uncovered": [
+          "436: raise NotImplementedError(f\"the {self.LANE or 'base'} lane defines no verdict mapping\")"
+        ]
+      },
+      "Daemon._thread_already_answered": {
+        "branches": 6,
+        "branches_covered": 4,
+        "branches_not_taken": ["514->515", "519->520"],
+        "lines": 14,
+        "lines_covered": 8,
+        "uncovered": [
+          "515: wake.update(pending=False, outcome=\"refused: thread_answered\")",
+          "516: self._write_state(job_id, wake=wake)",
+          "517: logger.warning(\"%s job %s: DELIVER wake not sent: %s\", self.LANE, job_id, seen[\"answered\"])",
+          "518: return True",
+          "520: wake[\"thread_checked\"] = True",
+          "521: self._write_state(job_id, wake=wake)"
+        ]
+      },
+      "Daemon._write_job": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 1,
+        "uncovered": [
+          "404: raise NotImplementedError(f\"the {self.LANE or 'base'} lane defines no job file\")"
+        ]
+      },
+      "Daemon.claim_next": {
+        "branches": 14,
+        "branches_covered": 10,
+        "branches_not_taken": ["285->286", "304->305", "313->314", "318->319"],
+        "lines": 35,
+        "lines_covered": 29,
+        "uncovered": [
+          "286: return None",
+          "305: smd_stop.set_aside(self, env_path, job_id, why)",
+          "306: continue",
+          "314: smd_stop.set_aside(self, env_path, job_id, \"a finisher filing is in flight\")",
+          "315: continue",
+          "319: continue  # the firm's workspace took it between the scan and this claim"
+        ]
+      },
+      "Daemon.dispatch_wakes": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 4,
+        "lines_covered": 4,
+        "uncovered": []
+      },
+      "Daemon.run_job": {
+        "branches": 6,
+        "branches_covered": 5,
+        "branches_not_taken": ["335->336"],
+        "lines": 23,
+        "lines_covered": 22,
+        "uncovered": ["336: return \"deferred\""]
+      },
+      "Daemon.tick": {
+        "branches": 18,
+        "branches_covered": 16,
+        "branches_not_taken": ["645->649", "657->661"],
+        "lines": 32,
+        "lines_covered": 31,
+        "uncovered": ["661: self._write_state(job_id, held_paused=True)"]
+      }
+    },
+    "demand_work_kind.py": {
+      "DemandBroker.month_cents": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 1,
+        "uncovered": ["84: return self.month_state(exclude_job_id)[0]"]
+      },
+      "DemandBroker.month_state": {
+        "branches": 4,
+        "branches_covered": 3,
+        "branches_not_taken": ["79->80"],
+        "lines": 7,
+        "lines_covered": 6,
+        "uncovered": [
+          "80: raise BrokerError(f\"demand_allowance carried no {name}; the job cannot be metered\")"
+        ]
+      },
+      "DemandBroker.record": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "DemandBroker.status": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "DemandLane._compose_wake": {
+        "branches": 4,
+        "branches_covered": 3,
+        "branches_not_taken": ["249->250"],
+        "lines": 13,
+        "lines_covered": 10,
+        "uncovered": [
+          "228: except (OSError, ValueError):",
+          "229: pass",
+          "250: lines.append(\"Coverage report: yes (the premise gate failed; no demand was drafted).\")"
+        ]
+      },
+      "DemandLane._report": {
+        "branches": 10,
+        "branches_covered": 8,
+        "branches_not_taken": ["186->188", "197->198"],
+        "lines": 29,
+        "lines_covered": 27,
+        "uncovered": [
+          "188: fields[\"findings\"] = list(v[\"findings\"])",
+          "198: fields[\"delivery\"][\"library_edit\"] = edit"
+        ]
+      },
+      "DemandLane._seed_from_superseded": {
+        "branches": 4,
+        "branches_covered": 1,
+        "branches_not_taken": ["144->146", "147->148", "147->150"],
+        "lines": 10,
+        "lines_covered": 4,
+        "uncovered": [
+          "146: old = self.job_dir(old_id)",
+          "147: if not (old / \"data\").is_dir():",
+          "148: logger.info(\"demand re-run %s: superseded job %s has no data left; starting fresh\", jd.name, old_id)",
+          "149: return",
+          "150: carried = seed.seed(jd, old)",
+          "151: logger.info(\"demand re-run %s seeded from %s: %s\", jd.name, old_id, \", \".join(carried) or \"nothing\")"
+        ]
+      },
+      "DemandLane._write_job": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 9,
+        "lines_covered": 9,
+        "uncovered": []
+      }
+    },
+    "drafting_work_kind.py": {
+      "DraftingBroker.month_state": {
+        "branches": 4,
+        "branches_covered": 3,
+        "branches_not_taken": ["151->152"],
+        "lines": 7,
+        "lines_covered": 6,
+        "uncovered": [
+          "152: raise BrokerError(f\"drafting_allowance carried no {name}; the job cannot be metered\")"
+        ]
+      },
+      "DraftingBroker.record": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "DraftingBroker.status": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "DraftingLane._busy": {
+        "branches": 2,
+        "branches_covered": 2,
+        "branches_not_taken": [],
+        "lines": 4,
+        "lines_covered": 4,
+        "uncovered": []
+      },
+      "DraftingLane._cgroup_preexec": {
+        "branches": 6,
+        "branches_covered": 4,
+        "branches_not_taken": ["323->324", "325->328"],
+        "lines": 18,
+        "lines_covered": 11,
+        "uncovered": [
+          "324: return None",
+          "328: cg = self.cgroup_root / \"memory\" / CGROUP",
+          "329: limit_file = cg / \"memory.limit_in_bytes\"",
+          "334: except OSError as exc:",
+          "335: logger.error(\"cgroup setup failed (%s); running uncapped\", exc)",
+          "336: return None",
+          "339: (cg / \"cgroup.procs\").write_text(str(os.getpid()))"
+        ]
+      },
+      "DraftingLane._compose_wake": {
+        "branches": 6,
+        "branches_covered": 4,
+        "branches_not_taken": ["459->461", "462->466"],
+        "lines": 17,
+        "lines_covered": 12,
+        "uncovered": [
+          "439: except (OSError, ValueError):",
+          "440: pass",
+          "461: lines.append(\"Mode: revision (new versions of the filed files, in place).\")",
+          "466: ran = fields.get(\"firm_rules_checked\") is True",
+          "467: lines += [\"Delivered by: SMD, by hand.\", f\"Firm rules check: {'run' if ran else 'not run'}.\"]"
+        ]
+      },
+      "DraftingLane._fail_unconfigured": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 15,
+        "lines_covered": 12,
+        "uncovered": [
+          "309: except BrokerError as err:",
+          "310: logger.error(\"could not record config_missing for %s: %s\", job_id, err)",
+          "311: return \"deferred\""
+        ]
+      },
+      "DraftingLane._report": {
+        "branches": 26,
+        "branches_covered": 18,
+        "branches_not_taken": [
+          "371->372",
+          "383->385",
+          "389->391",
+          "398->400",
+          "404->405",
+          "407->410",
+          "412->415",
+          "425->428"
+        ],
+        "lines": 48,
+        "lines_covered": 39,
+        "uncovered": [
+          "372: return \"requeued\"",
+          "385: logger.error(\"drafting job %s left a caption correction not fully put back\", job_id)",
+          "391: row = {\"job_id\": job_id, \"at\": self.clock(), **({\"class\": kind} if kind else {})}",
+          "392: with (Path(self.run_dir) / RELEASES).open(\"a\", encoding=\"utf-8\") as fh:",
+          "393: fh.write(json.dumps(row) + \"\\n\")",
+          "400: fields[\"delivery\"][\"served_sets\"] = list(v[\"served_sets\"])",
+          "405: fields[\"delivery\"][key] = [str(x) for x in got]",
+          "410: fields[\"delivery\"] = {\"uploads_started\": True}",
+          "428: task_notes.tell_owed(self, job_id, v[\"served_sets\"])"
+        ]
+      },
+      "DraftingLane._write_job": {
+        "branches": 4,
+        "branches_covered": 2,
+        "branches_not_taken": ["220->221", "224->225"],
+        "lines": 17,
+        "lines_covered": 13,
+        "uncovered": [
+          "221: doc[\"form_releases\"] = forms",
+          "225: form_saved.hand_to(self.run_dir, str(prior), jd / \"data\")  # a form set's saved values (forms/saved.py)",
+          "226: units = env[\"revise\"].get(\"units\") or []  # a set revision: every prior job's served sets",
+          "227: form_saved.hand_all(self.run_dir, [str(u.get(\"prior_job_id\")) for u in units], jd / \"data\")"
+        ]
+      }
+    },
+    "library_setup_work_kind.py": {
+      "_write_job": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 6,
+        "lines_covered": 6,
+        "uncovered": []
+      },
+      "compose_wake": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 3,
+        "lines_covered": 3,
+        "uncovered": []
+      },
+      "fields_of": {
+        "branches": 2,
+        "branches_covered": 2,
+        "branches_not_taken": [],
+        "lines": 6,
+        "lines_covered": 6,
+        "uncovered": []
+      },
+      "run": {
+        "branches": 8,
+        "branches_covered": 6,
+        "branches_not_taken": ["164->165", "177->181"],
+        "lines": 27,
+        "lines_covered": 23,
+        "uncovered": [
+          "157: except BrokerError as exc:",
+          "158: logger.warning(\"broker not ready for library setup %s, deferring: %s\", job_id, exc)",
+          "159: return \"deferred\"",
+          "165: state, fields = library_setup_handoff.hand_over(lane, job_id, jd, v)"
+        ]
+      }
+    },
+    "litigation_work_kind.py": {
+      "LitigationBroker.list_allowance": {
+        "branches": 2,
+        "branches_covered": 1,
+        "branches_not_taken": ["96->97"],
+        "lines": 5,
+        "lines_covered": 4,
+        "uncovered": [
+          "97: raise BrokerError(\"litigation_job_status carried no list_allowance; the list cannot be metered\")"
+        ]
+      },
+      "LitigationBroker.month_cents": {
+        "branches": 2,
+        "branches_covered": 1,
+        "branches_not_taken": ["108->109"],
+        "lines": 5,
+        "lines_covered": 4,
+        "uncovered": [
+          "109: raise BrokerError(\"litigation_job_status carried no month_cents; the job cannot be metered\")"
+        ]
+      },
+      "LitigationBroker.record": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "LitigationBroker.status": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "LitigationLane._allowance_hold": {
+        "branches": 4,
+        "branches_covered": 1,
+        "branches_not_taken": ["219->221", "233->236", "233->239"],
+        "lines": 21,
+        "lines_covered": 5,
+        "uncovered": [
+          "221: self.broker.record(job_id, \"running\", {})",
+          "222: except BrokerError as exc:",
+          "223: logger.warning(\"broker could not meter %s's list allowance, deferring: %s\", job_id, exc)",
+          "224: return \"deferred\"",
+          "225: cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)  # a resumed job keeps what it spent",
+          "226: fields: dict[str, Any] = {\"cents\": cents, \"reason\": reason[:500], \"stage\": \"allowance\"}",
+          "227: state, fields = proof_watch.settle(self, job_id, [], \"held\", fields)",
+          "228: try:",
+          "229: self.broker.record(job_id, state, fields)",
+          "230: except BrokerError as exc:",
+          "231: logger.error(\"could not record %s for %s: %s (the state file keeps it)\", state, job_id, exc)",
+          "232: self._write_state(job_id, state=state, finished_at=self.clock(), reason=fields.get(\"reason\"))",
+          "233: if state != \"delivered\":",
+          "236: task_notes.tell(",
+          "239: self._write_state(",
+          "242: return state"
+        ]
+      },
+      "LitigationLane._allowance_reason": {
+        "branches": 12,
+        "branches_covered": 3,
+        "branches_not_taken": [
+          "182->183",
+          "188->189",
+          "191->193",
+          "194->195",
+          "194->196",
+          "196->197",
+          "196->202",
+          "204->205",
+          "204->206"
+        ],
+        "lines": 23,
+        "lines_covered": 8,
+        "uncovered": [
+          "183: return None  # a proof run's twin files nothing and is never delivered",
+          "186: except (OSError, ValueError):",
+          "187: env = {}",
+          "189: return None  # the allowance is for status lists only",
+          "193: row = (self.broker.status(job_id) or {}).get(\"row\") or {}",
+          "194: if row.get(\"over_allowance_ref\"):",
+          "195: return None  # SMD quoted this list and the firm accepted (root's resubmit)",
+          "196: if not state.get(\"readable\"):",
+          "197: problem = str(state.get(\"problem\") or \"unreadable\")[:200]",
+          "198: return (",
+          "202: used, allowance = int(state.get(\"used\") or 0), int(state.get(\"allowance\") or 0)",
+          "203: task_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the job's row",
+          "204: if used < allowance or task_measures.lifted(self.job_dir(job_id)):",
+          "205: return None  # within the count, or the seat's limits.mode: proceed",
+          "206: return ("
+        ]
+      },
+      "LitigationLane._compose_wake": {
+        "branches": 10,
+        "branches_covered": 7,
+        "branches_not_taken": ["312->313", "314->315", "334->337"],
+        "lines": 25,
+        "lines_covered": 16,
+        "uncovered": [
+          "305: except (OSError, ValueError):",
+          "306: pass",
+          "313: return self._deadlines_wake(job_id, state, fields, env, trig, stage)",
+          "315: from .litigation.reassign import wake as reassign_wake",
+          "317: verdict = verdict_mod.one(self.job_dir(job_id), \"\", self.ONE_VERDICT) or {}",
+          "318: return reassign_wake.compose(",
+          "337: counts = (verdict_mod.one(self.job_dir(job_id), \"\", self.ONE_VERDICT) or {}).get(\"counts\") or {}",
+          "338: declined = int(counts.get(\"d12_declined\") or 0)",
+          "339: lines.append(f\"Declined by the reading service (marked for a hand check): {declined}.\")"
+        ]
+      },
+      "LitigationLane._deadlines_wake": {
+        "branches": 4,
+        "branches_covered": 0,
+        "branches_not_taken": ["374->375", "374->379", "379->380", "379->381"],
+        "lines": 12,
+        "lines_covered": 1,
+        "uncovered": [
+          "355: raw = fields.get(\"counts\")",
+          "356: counts: dict[str, Any] = raw if isinstance(raw, dict) else {}",
+          "357: folder = str(env.get(\"folder_name\") or \"\")  # authored config, the broker's copy (ledger _FOLDER)",
+          "358: names = [",
+          "363: lines = [",
+          "374: if state != \"delivered\":",
+          "375: where = str(fields.get(\"stage\") or stage or \"\")",
+          "376: lines.append(",
+          "379: if state == \"held\":",
+          "380: lines.append(proof_holds.wake_line(\"litigation\", fields.get(\"reason\")))",
+          "381: return \"\\n\".join(lines)"
+        ]
+      },
+      "LitigationLane._fail_unconfigured": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 14,
+        "lines_covered": 11,
+        "uncovered": [
+          "252: except BrokerError as err:",
+          "253: logger.error(\"could not record config_missing for %s: %s\", job_id, err)",
+          "254: return \"deferred\""
+        ]
+      },
+      "LitigationLane._report": {
+        "branches": 12,
+        "branches_covered": 10,
+        "branches_not_taken": ["275->276", "277->278"],
+        "lines": 27,
+        "lines_covered": 25,
+        "uncovered": [
+          "276: fields[\"counts\"] = {str(k): int(n) for k, n in v[\"counts\"].items() if isinstance(n, int)}",
+          "278: fields[\"writes\"] = [w for w in v[\"writes\"] if isinstance(w, dict)]"
+        ]
+      },
+      "LitigationLane._write_job": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 10,
+        "lines_covered": 10,
+        "uncovered": []
+      }
+    },
+    "medchron/lane.py": {
+      "MedchronLane._compose_wake": {
+        "branches": 6,
+        "branches_covered": 3,
+        "branches_not_taken": ["442->443", "444->445", "450->452"],
+        "lines": 23,
+        "lines_covered": 19,
+        "uncovered": [
+          "422: except (OSError, ValueError):",
+          "423: pass",
+          "443: lines.append(f\"Held at: {stage or 'runner (no verdict)'}.\")",
+          "445: lines.append(proof_holds.wake_line(self.LANE, fields.get(\"reason\")))"
+        ]
+      },
+      "MedchronLane._ledger_fields": {
+        "branches": 10,
+        "branches_covered": 9,
+        "branches_not_taken": ["221->222"],
+        "lines": 22,
+        "lines_covered": 21,
+        "uncovered": ["222: state, reason = \"held\", f\"refused: {reason}\""]
+      },
+      "MedchronLane._report": {
+        "branches": 16,
+        "branches_covered": 14,
+        "branches_not_taken": ["323->324", "335->336"],
+        "lines": 40,
+        "lines_covered": 38,
+        "uncovered": [
+          "324: return redo_live.defer(self, job_id, code, out)",
+          "336: return \"requeued\""
+        ]
+      },
+      "MedchronLane._write_job": {
+        "branches": 6,
+        "branches_covered": 5,
+        "branches_not_taken": ["190->191"],
+        "lines": 18,
+        "lines_covered": 16,
+        "uncovered": [
+          "191: self._seed_redo(env, data_root / self.customer_slug)",
+          "192: doc[\"redo_newer\"] = self._redo_newer(job_id)"
+        ]
+      }
+    },
+    "negotiation_work_kind.py": {
+      "NegotiationBroker.month_cents": {
+        "branches": 2,
+        "branches_covered": 1,
+        "branches_not_taken": ["83->84"],
+        "lines": 5,
+        "lines_covered": 4,
+        "uncovered": [
+          "84: raise BrokerError(\"negotiation_job_status carried no month_cents; the job cannot be metered\")"
+        ]
+      },
+      "NegotiationBroker.record": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "NegotiationBroker.status": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 2,
+        "lines_covered": 2,
+        "uncovered": []
+      },
+      "NegotiationLane._notice_wake": {
+        "branches": 2,
+        "branches_covered": 0,
+        "branches_not_taken": ["170->171", "170->172"],
+        "lines": 6,
+        "lines_covered": 1,
+        "uncovered": [
+          "170: if self._daemon_state(notice_id).get(\"notice\"):",
+          "171: return",
+          "172: jd = self.job_dir(notice_id)",
+          "173: jd.mkdir(parents=True, exist_ok=True, mode=0o700)",
+          "174: self._write_state("
+        ]
+      },
+      "NegotiationLane._report": {
+        "branches": 2,
+        "branches_covered": 2,
+        "branches_not_taken": [],
+        "lines": 5,
+        "lines_covered": 5,
+        "uncovered": []
+      },
+      "NegotiationLane._write_job": {
+        "branches": 0,
+        "branches_covered": 0,
+        "branches_not_taken": [],
+        "lines": 8,
+        "lines_covered": 8,
+        "uncovered": []
+      },
+      "wake_task": {
+        "branches": 2,
+        "branches_covered": 1,
+        "branches_not_taken": ["111->114"],
+        "lines": 6,
+        "lines_covered": 6,
+        "uncovered": []
+      }
+    }
+  },
+  "total": {
+    "branches": 260,
+    "branches_covered": 185,
+    "covered": 606,
+    "lines": 763
+  }
+}

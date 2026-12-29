@@ -32,13 +32,13 @@ uv venv --quiet "${VENV}"
 # The load-bearing three-path install the tree already uses (CI and the seat
 # image build): the runner's deps resolve through the connector's path source.
 uv pip install --quiet --python "${VENV}/bin/python" \
-  "${OPERATOR_DIR}/connectors/_sdk" "${OPERATOR_DIR}/connectors/_contract" "${OPERATOR_DIR}/connectors/smokeball" "${OPERATOR_DIR}/runners/jobs"
+  "${OPERATOR_DIR}/connectors/_sdk" "${OPERATOR_DIR}/connectors/_contract" "${OPERATOR_DIR}/connectors/smokeball" "${OPERATOR_DIR}/runners/tasks"
 
 "${VENV}/bin/python" - "${DEST}" <<'PY'
 import sys
 from pathlib import Path
 
-from jobs.stages.icd_fetch import vendor
+from tasks.stages.icd_fetch import vendor
 
 v = vendor(Path(sys.argv[1]))
 print(f"vendored {v['icd10cm']['label']} ({v['icd10cm']['sha256'][:12]}) and {v['icd9cm']['label']} ({v['icd9cm']['sha256'][:12]})")

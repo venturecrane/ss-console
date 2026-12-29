@@ -1,7 +1,7 @@
 """How the fact list's write check and the page check read a negation: its cue, its scope and its object.
 $0, no I/O.
 
-Ported from the old route (``runners/jobs/jobs/stages/visit_check_negation.py`` and the sentence, scope
+Ported from the old route (``runners/tasks/tasks/stages/visit_check_negation.py`` and the sentence, scope
 and negated-object readers of ``visit_check_rules.py``), with both its readings: the fact list's (the
 default, the old ``v1``) and the page check's (``page=True``: a list runs on to its last item, and a
 negation counts when the sentence's label or the heading before it names the rest of its object). The pack may import only the standard library, ``workrunner.api`` and itself, so this is a copy;

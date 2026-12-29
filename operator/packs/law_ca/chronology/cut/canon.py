@@ -1,6 +1,6 @@
 """The firm's facility names, as the visit cut reads a letterhead. $0.
 
-A copy of the old route's ``AliasCanon`` (``jobs.medchron.visits.cut``): the firm's names as
+A copy of the old route's ``AliasCanon`` (``tasks.medchron.visits.cut``): the firm's names as
 {canonical facility: [spellings]}, each spelling matched as whole words with any spacing. ``brand`` gives
 the canonical name a line names, or None; calling the canon on a name gives its canonical name, or the
 name as written. The cut takes any object with these two (``api.visits``'s ``canon``); with none, a

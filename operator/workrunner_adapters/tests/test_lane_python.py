@@ -108,7 +108,7 @@ def test_our_own_package_installed_as_a_copy_beside_the_checkout_is_stale(
         if top == "smokeball_connector":
             return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/smokeball_connector/__init__.py")
         if top in lane_python.OURS:
-            return types.SimpleNamespace(__file__=str(OPERATOR / "runners" / "jobs" / "jobs" / "__init__.py"))
+            return types.SimpleNamespace(__file__=str(OPERATOR / "runners" / "tasks" / "tasks" / "__init__.py"))
         return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/docx/__init__.py")
 
     monkeypatch.setattr(importlib, "import_module", from_where)
@@ -181,7 +181,7 @@ def test_the_check_of_every_lane_reports_a_pinned_module_any_lane_imports(monkey
 def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monkeypatch: pytest.MonkeyPatch) -> None:
     """The workspace's jobs venv is operator/runners/jobs/.venv, inside the checkout: a module read from its
     site-packages resolves under the checkout and is still an installed copy. Only the folder a project builds
-    the package from (runners/jobs/jobs) is the checkout's own source (2026-12-08)."""
+    the package from (runners/tasks/tasks) is the checkout's own source (2026-12-08)."""
     import importlib
 
     site = OPERATOR / "runners" / "jobs" / ".venv" / "lib" / "python3.13" / "site-packages"

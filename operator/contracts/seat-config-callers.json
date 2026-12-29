@@ -525,7 +525,7 @@
       ]
      }
     },
-    "operator/hermes-smd-overlay/shared/jobs_client.py::JobsBrokerClient._request": {
+    "operator/hermes-smd-overlay/shared/tasks_client.py::JobsBrokerClient._request": {
      "behaviour": {
       "empty-reply/ascii": "raise JobsBrokerError connects=1",
       "fault-after-send/ascii": "raise JobsBrokerError connects=1",
@@ -851,7 +851,7 @@
       ]
      }
     },
-    "operator/runners/jobs/jobs/broker_client.py::BrokerClient._request": {
+    "operator/runners/tasks/tasks/broker_client.py::BrokerClient._request": {
      "behaviour": {
       "empty-reply/ascii": "raise BrokerError connects=1",
       "fault-after-send/ascii": "raise BrokerError connects=1",
@@ -6341,7 +6341,7 @@
      "status": "executable",
      "tree": "rehearsal"
     },
-    "operator/runners/jobs/jobs/lane_memory.py::main": {
+    "operator/runners/tasks/tasks/work_kind_memory.py::main": {
      "behaviour": {
       "block-malformed": "return value:int 5feceb66ffc86f38 reads=1",
       "block-malformed-deep": "return value:int 5feceb66ffc86f38 reads=1",
@@ -6767,7 +6767,7 @@
      "status": "executable",
      "tree": "templates"
     },
-    "operator/templates/lane-memory-caps-probe.py::main": {
+    "operator/templates/work-kind-memory-caps-probe.py::main": {
      "behaviour": {
       "block-malformed": "raise AttributeError reads=1",
       "block-malformed-deep": "raise ValueError reads=1",
@@ -7465,7 +7465,7 @@
      "status": "executable",
      "tree": "broker"
     },
-    "operator/workspace_broker/job_measures.py::lifted": {
+    "operator/workspace_broker/task_measures.py::lifted": {
      "behaviour": {
       "block-malformed": "return false fcbcf165908dd18a reads=1",
       "block-malformed-deep": "return false fcbcf165908dd18a reads=1",
@@ -9079,7 +9079,7 @@
      "status": "not-executable",
      "tree": "overlay"
     },
-    "operator/runners/jobs/jobs/daemon.py::_require": {
+    "operator/runners/tasks/tasks/daemon.py::_require": {
      "behaviour": {
       "both": "return value:str fe0baa36f942006e",
       "empty": "exit message",

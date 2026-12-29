@@ -60,7 +60,7 @@ smd_quiesce_held_by_other() {
   [ -n "${_until}" ] && [ "${_until}" -gt "$(date +%s)" ]
 }
 
-# The quiesce file the daemon and every lane read (jobs/quiesce.py). A live
+# The quiesce file the daemon and every lane read (tasks/quiesce.py). A live
 # marker another writer holds is left standing: it already stops new work.
 smd_quiesce_write() { # by reason seconds
   local _f="${JOBS_RUN_DIR:-}/quiesce" _until

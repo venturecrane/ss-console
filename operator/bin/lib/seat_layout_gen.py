@@ -30,7 +30,7 @@ SHELL_REL = "operator/templates/_seat-layout.generated.sh"
 JSON_REL = "operator/templates/seat-layout.generated.json"
 TS_REL = "src/lib/operator/seat-layout.generated.ts"
 PYTHON_RELS = (
-    "operator/runners/jobs/jobs/seat_layout.py",
+    "operator/runners/tasks/tasks/seat_layout.py",
     "operator/workspace_broker/seat_layout.py",
     "operator/hermes-smd-overlay/shared/seat_layout.py",
     "operator/bin/lib/seat_layout.py",

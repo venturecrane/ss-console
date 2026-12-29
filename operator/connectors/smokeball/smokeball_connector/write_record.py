@@ -63,10 +63,10 @@ VERB = "smokeball_write_append"
 ACTION_TYPE = "SMOKEBALL_WRITE"
 #: The chronology runner's own uid, exempt ONLY when the daemon launched this
 #: job (it stamps JOBS_JOB_MARKER_ENV in the job's filtered environment,
-#: operator/runners/jobs/jobs/daemon.py). A person running as jobs by
+#: operator/runners/tasks/tasks/daemon.py). A person running as jobs by
 #: hand has no marker and must name themselves like anyone else.
 EXEMPT_USER = "jobs"
-JOBS_JOB_MARKER_ENV = "JOBS_DAEMON_JOB_ID"
+TASKS_TASK_MARKER_ENV = "JOBS_DAEMON_JOB_ID"
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 #: Above the broker's 5 s sqlite busy timeout (workspace_broker/audit_ledger.py),
 #: so a slow lock is waited out rather than refused after the row landed.
@@ -77,8 +77,8 @@ class WriteNotRecorded(RuntimeError):
     """The audit row for this write could not be written, so the write was not sent."""
 
 
-#: Set by the jobs daemon on a PROOF RUN's child only (runners/jobs/
-#: jobs/proof_mode.py): the lane's real pipeline on a real matter, which
+#: Set by the jobs daemon on a PROOF RUN's child only (runners/tasks/
+#: tasks/proof_mode.py): the lane's real pipeline on a real matter, which
 #: must reach no firm record. Checked here, below every runner, so a runner
 #: that forgets its own stop still cannot write.
 PROOF_RUN_ENV = "JOBS_PROOF_RUN"
@@ -99,7 +99,7 @@ def refuse_proof_run_write(method: str, path: str) -> None:
 
 
 #: How a refusal by the pause is told apart by a caller that sees only a
-#: process's output (runners/jobs/jobs/workspace_seat.py). First in the
+#: process's output (runners/tasks/tasks/workspace_seat.py). First in the
 #: message, so an error cut short still carries it.
 SEAT_PAUSED_TOKEN = "@@SMD-SEAT-PAUSED@@"
 
@@ -184,7 +184,7 @@ def _user() -> str:
 
 
 def _exempt() -> bool:
-    return _user() == EXEMPT_USER and bool(os.environ.get(JOBS_JOB_MARKER_ENV, "").strip())
+    return _user() == EXEMPT_USER and bool(os.environ.get(TASKS_TASK_MARKER_ENV, "").strip())
 
 
 def resolve_actor() -> str | None:

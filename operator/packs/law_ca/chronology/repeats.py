@@ -1,8 +1,8 @@
 """A paragraph of a visit's entry that an earlier paragraph of the same visit already holds, removed. $0, code.
 
-A copy of the old route's ``drop_repeats`` (``runners/jobs/jobs/stages/assemble_visits.py``), unchanged in what
+A copy of the old route's ``drop_repeats`` (``runners/tasks/tasks/stages/assemble_visits.py``), unchanged in what
 it does; the old route ran it on every visit's written entry before the page check, so the entry the firm saw
-never stated one paragraph twice. ``runners/jobs/tests/test_chron_repeats_parity.py`` runs both on the same
+never stated one paragraph twice. ``runners/tasks/tests/test_chron_repeats_parity.py`` runs both on the same
 made-up entries until the old route is removed.
 
 A paragraph is dropped only when every sentence of it, citations aside, is held by ONE earlier paragraph of the

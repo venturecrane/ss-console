@@ -14,7 +14,7 @@ from dataclasses import dataclass
 #: kits, testkits, conftest and inputs), the shared golden modules and the
 #: seat-config caller capture.
 OVERLAY = (
-    "runners/jobs/tests",
+    "runners/tasks/tests",
     "workspace_broker/tests",
     "bin/lib/golden_diff.py",
     "bin/lib/golden_broker.py",
@@ -71,7 +71,7 @@ class Family:
     rows: str = ""
 
 
-_RT = "runners/jobs/tests"
+_RT = "runners/tasks/tests"
 _RG = f"{_RT}/goldens"
 FAMILIES: tuple[Family, ...] = (
     Family(
@@ -130,7 +130,7 @@ FAMILIES: tuple[Family, ...] = (
         "*",
         f"{_RG}/text_rules/allowed-changes.json",
         "inplace",
-        keep=("jobs.*.json",),
+        keep=("tasks.*.json",),
         tests=("test_text_rule_goldens.py",),
         checks=(f"{_RT}/test_text_rule_goldens.py",),
     ),

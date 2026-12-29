@@ -11,7 +11,7 @@
  * never becomes a standing permission.
  *
  * `medchron` alone is not the old path: it is the chronology lane's name
- * (jobs/medchron/, medchron-firm.yaml, the queue/ and jobs/ dirs it keeps).
+ * (tasks/medchron/, medchron-firm.yaml, the queue/ and jobs/ dirs it keeps).
  * ~/smd-medchron-data is a laptop directory and the retired plugin
  * hermes-smd-medchron is a name; neither matches.
  *
@@ -28,7 +28,8 @@ const OLD_PATH = 'opt/data/medchron|run/smd-medchron'
 
 /** Why each file may still name the old tree. A trailing slash is a directory. */
 const ALLOWED: Record<string, string> = {
-  'operator/templates/entrypoint-lanes.sh': 'the move itself, and the epoch-1 names it moves from',
+  'operator/templates/entrypoint-work-kinds.sh':
+    'the move itself, and the epoch-1 names it moves from',
   'operator/templates/entrypoint.sh':
     'the boot chown sweep prunes the old name too, so an old tree is never handed to the agent',
   'operator/templates/seat-checks.sh': 'the self-test asserts the old tree holds no file',
@@ -37,7 +38,7 @@ const ALLOWED: Record<string, string> = {
     'the busy gate runs from the newest tooling on a seat not yet moved: old run dir when the new one is absent',
   'operator/bin/lib/fleet/remote_quiesce.py':
     'the quiesce marker is written where that seat reads it, by the same rule',
-  'operator/bin/lane-proof.sh': 'pull finds a proof run on a seat not yet moved',
+  'operator/bin/work-kind-proof.sh': 'pull finds a proof run on a seat not yet moved',
   'operator/bin/lib/fleet/volume_epoch.py':
     'names the epoch-1 layout a rollback must never land on',
   'operator/bin/tests/test_fleet_release.py': 'drives the rollback refusal across the epoch change',
@@ -98,10 +99,10 @@ describe('the old jobs tree path is named only where the move needs it (ADR 0103
   const files = tracked(OLD_PATH)
 
   it('the search itself works: it finds the file that performs the move', () => {
-    expect(files).toContain('operator/templates/entrypoint-lanes.sh')
+    expect(files).toContain('operator/templates/entrypoint-work-kinds.sh')
     // And the lane name alone is not a match.
-    expect(tracked('jobs/medchron/lane').length).toBeGreaterThan(0)
-    expect(files).not.toContain('operator/runners/jobs/jobs/medchron/lane.py')
+    expect(tracked('tasks/medchron/lane').length).toBeGreaterThan(0)
+    expect(files).not.toContain('operator/runners/tasks/tasks/medchron/lane.py')
   })
 
   it('no file outside the list names /opt/data/medchron or /run/smd-medchron', () => {

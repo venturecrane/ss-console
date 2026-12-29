@@ -40,7 +40,7 @@ def test_a_word_file_the_driver_lists_under_documents_is_sorted_and_named_in_the
     assert ctx.results["pages"]["pages"] == 12  # never paged or counted
 
 
-def test_a_laid_out_file_in_no_list_holds_the_job_before_anything_is_paid(tmp_path: Path) -> None:
+def test_a_laid_out_file_in_no_list_holds_the_task_before_anything_is_paid(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path)
     _edit(ctx, lambda d: d.setdefault("documents", []).append({"file": "Intake_summary.docx", "file_id": "w-3"}))
     step, outcome = s.run(ctx)

@@ -1,6 +1,6 @@
 """The page check's one repair request: what it carries and what a reply must be. $0, no I/O.
 
-Ported from the old route (``runners/jobs/jobs/stages/visit_check_request.py``). The request
+Ported from the old route (``runners/tasks/tasks/stages/visit_check_request.py``). The request
 (``repair_request``) holds the entry's paragraphs (``P1``, ``P2``, ...), the problems the check found, the
 items the pages state and the entry lacks, every page of the visit by id (``E4-p12`` is exhibit 4, page 12;
 ``F:<name>-p3`` a file with no exhibit number) and, for an entry over its ceiling, ``shorten``. The reply
