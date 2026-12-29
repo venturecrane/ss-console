@@ -361,6 +361,9 @@ def test_the_judge_waits_on_a_stale_or_different_report() -> None:
     assert judge_bundle_row(row, since, "jobs", V2) is None
     assert judge_bundle_row({**row, "last_heartbeat_ts": "2026-10-30T00:00:00Z"}, since, "jobs", V1) is None
     assert judge_bundle_row({**row, "bundles_json": "not json"}, since, "jobs", V1) is None
+    renamed = {**row, "bundles_json": json.dumps({"tasks": V1})}
+    assert judge_bundle_row(renamed, since, "jobs", V1) == judge_bundle_row(row, since, "jobs", V1)
+    assert judge_bundle_row({**row, "bundles_json": json.dumps({"tasks": V2})}, since, "jobs", V1) is None
 
 
 # -- base(S), on real git -----------------------------------------------------------------
