@@ -61,7 +61,6 @@ SUPPORTED_KINDS: frozenset[str] = frozenset(
         "audit_export",
         "memory_export",
         "config_export",
-        "jobs",
         "entitlements",
         "usage_export",
         "medchron_jobs",
@@ -74,7 +73,6 @@ _REAL_KINDS: frozenset[str] = frozenset(
         "audit_export",
         "memory_export",
         "config_export",
-        "jobs",
         "entitlements",
         "usage_export",
         "medchron_jobs",
@@ -149,34 +147,6 @@ _AGENT_STATE_TABLES: frozenset[str] = frozenset(
         "agent_skills_inventory",
         "peer_preferences",
     }
-)
-
-# jobs columns served by the ``jobs`` observability kind, in a stable order.
-# The B1 durable-job control plane lives in the broker-owned job ledger, NOT in
-# a sqlite file the gate can open mode=ro (the ledger is broker-uid-owned; only
-# the gateway-PID-gated broker verbs read it). So ``jobs`` is served over the
-# broker socket via BrokerJobClient.list_all(), not a direct DB read. The
-# projection drops nothing material — it is the operator-visible control facts
-# (status / cost / lease / result / error) the console surface needs to verify a
-# job end-to-end. (Secrets never live in the jobs row, so no allow-list trim is
-# needed; the brief itself is authored task text, surfaced as-is.)
-_JOBS_COLUMNS: tuple[str, ...] = (
-    "id",
-    "created_at",
-    "updated_at",
-    "customer_slug",
-    "persona_id",
-    "model",
-    "status",
-    "deliver_to",
-    "lease_owner",
-    "lease_epoch",
-    "attempts",
-    "budget_cents",
-    "spent_cents",
-    "cancel_requested",
-    "result_ref",
-    "error",
 )
 
 # audit_log columns, in canonical schema order, for the export kind. Must stay
@@ -313,12 +283,11 @@ def read_runtime(
 
     if kind in _SOCKET_READS:
         # Broker-owned, read over the broker socket, not ``db_path``:
-        # ``jobs`` (the job ledger; gateway-PID-gated verbs), ``medchron_jobs``
-        # (the agent-uid-gated ``medchron_job_list``, this gate process being
-        # the agent uid on a non-gateway PID), and ``smd_owed`` (work SMD owes a
-        # firm person, open until closed, NO lookback: the hourly triage's read,
-        # ``workspace_broker/smd_owed.py``). A broker that is down: an honest
-        # empty page for the first two, ``unavailable`` for ``smd_owed``.
+        # ``medchron_jobs`` (the agent-uid-gated ``medchron_job_list``, this gate
+        # process being the agent uid on a non-gateway PID) and
+        # ``smd_owed`` (work SMD owes a firm person, open until closed, NO
+        # lookback: the hourly triage's read, ``workspace_broker/smd_owed.py``). A broker that is down: an honest
+        # empty page for the first, ``unavailable`` for ``smd_owed``.
         return _SOCKET_READS[kind]()
 
     if kind == "entitlements":
@@ -394,27 +363,6 @@ def _read_config_export(section: str, customer_yaml_path: str | None) -> dict[st
     return {"entries": [], "cursor": None}
 
 
-def _read_jobs() -> dict[str, Any]:
-    """Serve the B1 job ledger as the ``jobs`` observability kind.
-
-    Reads over the broker socket (``BrokerJobClient.list_all`` →
-    ``job_list``), projects each row to the stable ``_JOBS_COLUMNS`` set, and
-    returns a single unpaginated page (the job count per Machine is small).
-    Fail-safe: an unreachable / unconfigured broker (socket env unset, broker
-    down, or no job ledger) returns an honest empty page rather than a 500 —
-    same posture as the audit reads on a missing DB. Imported lazily so the hot
-    audit_log read path carries no extra import cost.
-    """
-    from shared.job_ledger_client import BrokerJobClient, JobLedgerError
-
-    try:
-        rows = BrokerJobClient().list_all()
-    except JobLedgerError:
-        return {"entries": [], "cursor": None}
-    entries = [{col: row.get(col) for col in _JOBS_COLUMNS} for row in rows]
-    return {"entries": entries, "cursor": None}
-
-
 def _read_medchron_jobs() -> dict[str, Any]:
     """The chronology-package ledger as the ``medchron_jobs`` kind (ss-console
     #2614). One page, newest first as the broker orders it; an unreachable or
@@ -437,7 +385,6 @@ def _read_smd_owed() -> dict[str, Any]:
 
 
 _SOCKET_READS = {
-    "jobs": _read_jobs,
     "medchron_jobs": _read_medchron_jobs,
     "smd_owed": _read_smd_owed,
 }

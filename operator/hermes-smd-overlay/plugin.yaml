@@ -36,7 +36,6 @@ plugins:
   - plugins/hermes-smd-initiation
   - plugins/hermes-smd-peer-memory
   - plugins/hermes-smd-mcp-result-sink
-  - plugins/hermes-smd-jobs
   - plugins/hermes-smd-escalation
   - plugins/hermes-smd-corrections
   - plugins/hermes-smd-connector-health

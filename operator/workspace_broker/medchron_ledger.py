@@ -7,8 +7,7 @@ page of text. The envelope the runner consumes is written beside it as
 ``queue/<id>.json``; the run's working files live under the root-owned jobs
 dir and are wiped after delivery.
 
-WHY this table lives in the audit db file (the ``jobs`` ledger's precedent,
-``job_ledger.py``): the broker holds the only RW handle on that file, it sits
+WHY this table lives in the audit db file: the broker holds the only RW handle on that file, it sits
 on the volume behind the ``/run/smd-audit`` bind, and the month's delivered
 document count must survive a restart or a reprovision. The broker's own
 ``/var/lib/smd-workspace-broker`` is rootfs, recreated every boot; nothing

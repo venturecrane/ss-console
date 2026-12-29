@@ -86,7 +86,7 @@ def run_site(spec: SiteSpec, repo: Path, python: str, reals: list[tuple[str, str
 
 def _connects(count: int) -> str:
     """One connect, or ``retried``. A site that retries a refused connect until a
-    wall-clock deadline (the job ledger client: every 0.5 s for 10 s) connects as
+    wall-clock deadline (every 0.5 s for 10 s, say) connects as
     many times as the clock allows, so the count was the machine's load, not the
     site's behaviour: 21 on an idle laptop, 20 under a loaded test run. That it
     retried is the behaviour; how often is not recorded."""

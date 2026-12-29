@@ -54,8 +54,8 @@ waits for it) with the database work in a worker thread, so the loop is never
 blocked.
 
 WHERE IT RUNS. One daemon thread in the gateway process only
-(``SMD_GATEWAY_PID``, :mod:`shared.gateway_identity`), started from the
-hermes-smd-jobs plugin's register. A short-lived python that registers plugins
+(``SMD_GATEWAY_PID``, :mod:`shared.gateway_identity`), started by
+:mod:`shared.gateway_threads` from the hermes-smd-webhook-router plugin's register. A short-lived python that registers plugins
 (bootstrap's invariant run) starts nothing, and a process that does not own the
 store finds no owner (``gateway.session_cron.owner_for_home``) and skips.
 """

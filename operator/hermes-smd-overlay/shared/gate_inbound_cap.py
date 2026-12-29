@@ -8,7 +8,7 @@ Two checks, both fail-closed toward "park" (acknowledge, audit, do not
 wake) and never toward silently dropping or waking:
 
 1. **Breaker level.** While the Machine-wide sticky_stop ladder is at
-   HARD_STOP (tripped by job-path spend or pinned by the Captain), no
+   HARD_STOP (tripped by the day's spend or pinned by the Captain), no
    inbound wakes the agent. Recovery is Captain ``clear()``.
 2. **Inbound daily cap.** At most N routed wakes per UTC day (authored
    ``safety.sticky_stop.inbound_daily_cap``, platform default 200 — an

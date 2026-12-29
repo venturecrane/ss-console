@@ -2011,24 +2011,9 @@ def test_no_index_or_no_match_links_nothing_and_leaves_no_hint(tmp_path):
         assert set(_shortfalls(tmp_path, build, requests).events[0]) == SHORTFALL_EVENT_KEYS
 
 
-def test_generic_job_status_miss_after_the_lane_tool_answered_is_not_a_shortfall(tmp_path):
-    """The A&P 2026-10-28 01:03Z page, replayed with a lane that still runs: a
-    DELIVER turn read the job with ``litigation_job_status`` (ok), then asked the chronology-only
-    ``job_status``, which said "no such job". The reply went out. FALSIFIER:
-    remove ``_lane_status_answered`` and this pages once."""
-
+def test_a_status_miss_pages_as_no_such_job(tmp_path):
     def build(led):
-        _call(led, _ts(3), "litigation_job_status", "ok", session=_PERSON_SESSION)
-        _call(led, _ts(2), "job_status", "error", session=_PERSON_SESSION, error_type="no such job")
-
-    assert _shortfalls(tmp_path, build).count == 0
-
-
-def test_generic_job_status_miss_with_no_lane_answer_still_pages_as_no_such_job(tmp_path):
-    def build(led):
-        _call(led, _ts(2), "job_status", "error", session=_PERSON_SESSION, error_type="no such job")
-        # A lane status in ANOTHER session is not this session's answer.
-        _call(led, _ts(1), "litigation_job_status", "ok", session=_MAIL_SESSION)
+        _call(led, _ts(2), "demand_job_status", "error", error_type="no such job")
 
     facts = _shortfalls(tmp_path, build)
     assert facts.count == 1 and facts.events[0]["code"] == "no_such_job"

@@ -154,8 +154,8 @@ known method.
 
    Both halves already exist. DraftCrane built `analysis_jobs`, an async map-reduce pipeline
    carrying `total_batches`/`completed_batches` for progress (dc migration `0025`). The agent
-   has a durable job runtime (`job_worker_runtime.py`, `job_worker.py`, `job_segment.py`,
-   `job_ledger_client.py`), and `job_status`/`job_cancel` exist in its JSON-RPC engine but are
+   had a durable job runtime, removed 2026-12-28 ([ADR 0051](../../adr/0051-operator-durable-task-execution-substrate.md)) (`job_worker_runtime.py`, `job_worker.py`, `job_segment.py`,
+   `job_ledger_client.py`), and `job_status`/`job_cancel` existed in its JSON-RPC engine but were
    not publicly routed — deliberately deferred in ADR 0057.
 
    On the 55-second figure: it is our own constant, `_MCP_POLL_TIMEOUT_S = 55.0` at overlay

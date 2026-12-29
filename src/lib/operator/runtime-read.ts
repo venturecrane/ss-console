@@ -64,12 +64,7 @@
  * config read, it is allow-listed to non-secret sections so the connector
  * secrets in `customer.yaml` can never cross the seam. The Machine refuses any
  * section outside its allow-list.
- *
- * `jobs` serves the B1 durable-job control plane (ADR 0051) — the broker-owned
- * job ledger projected to the operator-visible control facts (status, cost,
- * lease, result, error) so a background job is verifiable end-to-end over the
- * same authenticated read seam. It takes no extra query field; the Machine
- * reads its own ledger over the broker socket and returns a single page. */
+ */
 export type RuntimeReadKind =
   | 'audit_log'
   /** Full-row compliance read. See the `audit_export` paragraph above for the
@@ -78,7 +73,6 @@ export type RuntimeReadKind =
   | 'activity'
   | 'memory_export'
   | 'config_export'
-  | 'jobs'
   // Live runtime exposure overrides (ss#2003 Q7 — the entitlement dial). The
   // Machine serves its volume-backed override store directly, so the portal
   // settings surface and the live probes read the ACTUAL enforced posture,
