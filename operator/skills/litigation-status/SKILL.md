@@ -216,8 +216,8 @@ for this seat.
 
 1. **Read the scope** from the sender's own words: every case, the sender's own files,
    the attorneys named, the paralegals named, or both. When the email names someone and
-   you cannot tell whether it asks for a list at all, reply asking in one sentence and
-   submit nothing.
+   you cannot tell whether it asks for a list at all, submit nothing; the whole reply is
+   "Let me look into that. I'll reply in this thread." Never ask.
    **What the list shows.** When the email names the things it wants on the list, and they
    are the complaint, service or answers and nothing about discovery, pass `columns: court`
    with those exact words in `columns_words`; otherwise leave it out, and the list has

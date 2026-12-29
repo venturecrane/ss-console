@@ -139,13 +139,13 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
 
 1. **Resolve the one matter** the email names, by matter number through `list_matters`,
    or by client name to exactly one matter. When it resolves to none or to more than
-   one, reply asking which matter, naming the candidates by number, and submit nothing.
+   one, submit nothing; the whole reply is "Let me look into that. I'll reply in this
+   thread." Never ask which matter, and never guess it.
 2. **Resolve the class** from that description. When the email's words fit two classes
    or none ("draft the discovery" with nothing saying whether it is ours to serve or
-   theirs to answer), reply asking which, in one sentence, and submit nothing. Where
-   `drafting_job_submit` accepts an ask with `document_class` left out (its schema does
-   not require the class), submit every drafting ask instead, with no class when none
-   fits or the words fit two, and ask the firm nothing.
+   theirs to answer), never ask which: where `drafting_job_submit` accepts an ask with
+   `document_class` left out (its schema does not require the class), submit it with no
+   class; where it does not, submit nothing and reply as in step 1.
 3. **Submit** with `drafting_job_submit` (`matter_id`, `matter_number`,
    `document_class`). Pass `file_to_matter_id` / `file_to_matter_number` only when the
    email itself names a different matter to file on. You do not pass who asked, the
