@@ -141,3 +141,28 @@ def test_a_real_word_file_still_opens_with_every_word_and_style() -> None:
     assert not [n for n in names if n.startswith(("customXml", "docProps/thumb"))]
     assert again.paragraphs[0].style.name == "Heading 1" and again.tables[0].cell(0, 1).text == "$400"
     assert again.core_properties.author == ""
+
+
+@pytest.mark.parametrize(
+    ("name", "part", "xml"),
+    [
+        (
+            "A.docx",
+            "word/glossary/settings.xml",
+            "<w:settings><w:docVars><w:docVar w:val='Other'/></w:docVars></w:settings>",
+        ),
+        (
+            "A.docx",
+            "word/footer1.xml",
+            "<w:ftr><w:sdtPr><w:alias w:val='Other'/><w:tag w:val='Other'/></w:sdtPr></w:ftr>",
+        ),
+        ("A.docx", "package/services/metadata/core-properties/1.psmdcp", "<c><dc:creator>Other</dc:creator></c>"),
+        ("A.xlsx", "xl/workbook.xml", "<workbook><x15ac:absPath url='C:\\Other\\'/><sheets/></workbook>"),
+        ("A.pptx", "docProps/core.xml", "<c><dc:title>Other</dc:title></c>"),
+    ],
+)
+def test_every_place_an_office_file_hides_it_is_emptied(name: str, part: str, xml: str) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(part, xml)
+    assert b"Other" not in zipfile.ZipFile(io.BytesIO(strip.clean(name, out.getvalue(), new=True)[0])).read(part)

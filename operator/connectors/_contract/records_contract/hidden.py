@@ -2,8 +2,8 @@
 was started from, which is often another matter's (the case system's ids, the author, the title, a form's answers).
 
 :func:`emptied` takes all of it out and reads none of it, so no list of ids or names decides. For a NEW document only:
-a new version of a document already on the matter keeps its own. The words, the styles, tracked changes and comments
-are not touched. Stdlib only.
+a new version of a document already on the matter keeps its own. The words, the styles, the fields, tracked changes and
+comments are not touched. Stdlib only.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import zipfile
 _PARTS = re.compile(r"docProps/custom\.xml$|docProps/thumbnail|customXml/")
 #: The links to those parts, and to the template and the mailing list a file was made with.
 _LINK = re.compile(
-    rb"<(?:\w+:)?Relationship\b[^>]*?/(?:custom-properties|thumbnail|customXml|attachedTemplate|mailMerge\w+)"
+    rb"""<(?:\w+:)?Relationship\b[^>]*?\bType\s*=\s*["'][^"']*/(?:custom-properties|thumbnail|customXml|attachedTemplate|mailMerge\w+)"""
     rb"""["'][^>]*?(?:/>|>\s*</(?:\w+:)?Relationship>)"""
 )
 _TYPE = re.compile(
@@ -33,7 +33,8 @@ def _whole(names: bytes) -> re.Pattern[bytes]:
 _SAID = _whole(rb"creator|lastModifiedBy|title|subject|description|keywords|category|contentStatus|identifier")
 _MADE_BY = _whole(rb"Company|Manager|HyperlinkBase|Template|HeadingPairs|TitlesOfParts|HLinks")
 _STORED = _whole(rb"docVars|attachedTemplate|mailMerge")
-_BOUND = _whole(rb"dataBinding")
+_BOUND = _whole(rb"dataBinding|alias|tag")
+_FOLDER = _whole(rb"absPath")
 
 
 def _part(name: str, xml: bytes) -> bytes:
@@ -41,12 +42,14 @@ def _part(name: str, xml: bytes) -> bytes:
         return _LINK.sub(b"", xml)
     if name == "[Content_Types].xml":
         return _TYPE.sub(b"", xml)
-    if name == "docProps/core.xml":
+    if name == "docProps/core.xml" or name.endswith(".psmdcp"):
         return _SAID.sub(b"", xml)
     if name == "docProps/app.xml":
         return _MADE_BY.sub(b"", xml)
     if name.startswith("word/") and name.endswith(".xml"):
-        return _BOUND.sub(b"", _STORED.sub(b"", xml) if name == "word/settings.xml" else xml)
+        return _BOUND.sub(b"", _STORED.sub(b"", xml) if name.endswith("/settings.xml") else xml)
+    if name == "xl/workbook.xml":
+        return _FOLDER.sub(b"", xml)
     return xml
 
 

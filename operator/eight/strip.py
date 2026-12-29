@@ -41,10 +41,11 @@ def _words(data: bytes) -> str | None:
 def clean(name: str, data: bytes, new: bool) -> tuple[bytes, list[str]]:
     """The bytes to save and the codes (:data:`SAY`) that stop them being saved. Our own marks go from any Office file;
     a ``new`` one loses all it hides, since that came with the paper it was started from."""
+    data = hidden.emptied(data) if new else data
     if not file_marks.is_office(name):
         return data, []
     if (words := _words(data)) is None:
         return data, ["file_unreadable"]
-    data = file_marks.scrub(hidden.emptied(data) if new else data)
+    data = file_marks.scrub(data)
     codes = [file_marks.CODE] if file_marks.left_after_scrub(data) else []
     return data, codes + (["ssn"] if file_marks.is_word(name) and has_ssn(words) else [])
