@@ -26,7 +26,7 @@ NAME = "lane-fingerprints.json"
 
 
 def path() -> Path:
-    return Path(os.environ.get(ENV) or Path(seat_layout.TASKS_BUNDLE) / NAME)
+    return Path(os.environ.get(ENV) or Path(seat_layout.JOBS_BUNDLE) / NAME)
 
 
 def own(lane: str) -> str | None:

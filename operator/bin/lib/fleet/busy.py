@@ -331,7 +331,7 @@ def quiesce_source(
     until: float = 0.0,
     reason: str = "",
     prefix: str | None = None,
-    drain_work_kinds: dict[str, str] | None = None,
+    drain_lanes: dict[str, str] | None = None,
     workspace: bool = False,
     restarted: bool = False,
 ) -> str:
@@ -340,8 +340,8 @@ def quiesce_source(
     ``"workspace": true``, which holds the client workspace's new seat calls back (jobs/seat_bound.py) and, until
     ``restarted`` is said too, new mail (the overlay's shared/release_hold.py)."""
     args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
-    if drain_work_kinds:
-        args["drain"] = dict(drain_work_kinds)
+    if drain_lanes:
+        args["drain"] = dict(drain_lanes)
     if workspace:
         args["workspace"] = True
     if restarted:
@@ -360,7 +360,7 @@ class BusyGate:
         holder: str,
         sleep: Callable[[float], None] = signals.pause,
         clock: Callable[[], float] = time.time,
-        drain_work_kinds: frozenset[str] | None = None,
+        drain_lanes: frozenset[str] | None = None,
     ) -> None:
         self.fly = fly
         self.holder = MARKER_PREFIX + holder
@@ -368,7 +368,7 @@ class BusyGate:
         self.clock = clock
         self.probe_source = (HERE / "remote_busy_probe.py").read_text(encoding="utf-8")
         # The lanes a release may pause (operator/fleet/drain-lanes.yaml), read when first needed.
-        self._drain_work_kinds = drain_work_kinds
+        self._drain_work_kinds = drain_lanes
         # Per seat, until clear(): the release's lane fingerprints, and the drain the marker carries.
         self._target: dict[str, dict[str, str]] = {}
         self._drain: dict[str, dict[str, str]] = {}
@@ -432,7 +432,7 @@ class BusyGate:
             self.holder,
             self.clock() + ttl,
             reason,
-            drain_work_kinds=self._drain.get(seat),
+            drain_lanes=self._drain.get(seat),
             workspace=seat in self._ws,
             restarted=seat in self._up,
         )

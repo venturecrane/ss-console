@@ -1227,16 +1227,12 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ).fetchall()
     out: list[dict] = []
     for row_id, ts, lane, code, job_id in rows:
-        work_kind_text = lane.strip() if isinstance(lane, str) else ""
+        kind_text = lane.strip() if isinstance(lane, str) else ""
         out.append(
             _shortfall_event(
                 ts=ts,
                 cls="failed",
-                tool=(
-                    f"{work_kind_text}_job"
-                    if work_kind_text in DELIVERY_PROOF_WORK_KINDS
-                    else PROOF_TOOL
-                ),
+                tool=(f"{kind_text}_job" if kind_text in DELIVERY_PROOF_WORK_KINDS else PROOF_TOOL),
                 routine=None,
                 code=_proof_code(code),
                 key=_event_key("failed", row_id),

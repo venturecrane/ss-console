@@ -259,11 +259,11 @@ def read_lane_counts(
     """Sum running/queued/wakes_pending across every lane heartbeat file."""
     root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
     now = clock()
-    per_work_kind = [_work_kind_counts(root / f"{name}.json", now) for name in names]
+    per_lane = [_work_kind_counts(root / f"{name}.json", now) for name in names]
     return LaneCounts(
-        _sum(c.running for c in per_work_kind),
-        _sum(c.queued for c in per_work_kind),
-        _sum(c.wakes_pending for c in per_work_kind),
+        _sum(c.running for c in per_lane),
+        _sum(c.queued for c in per_lane),
+        _sum(c.wakes_pending for c in per_lane),
     )
 
 

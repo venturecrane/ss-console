@@ -978,13 +978,13 @@ def build_facts(
 
     # routines + counts ------------------------------------------------------
     jobs: list[dict[str, Any]] | None = None
-    tasks_readable = False
+    jobs_readable = False
     if persona_slug:
         path = _tasks_path(persona_slug, home)
         if path.is_file():
             try:
                 jobs = _read_tasks(path)
-                tasks_readable = True
+                jobs_readable = True
             except Exception as exc:  # noqa: BLE001
                 jobs = None
                 unreadable.append(
@@ -994,7 +994,7 @@ def build_facts(
             # No jobs file is a determinable fact (nothing materialized), not a
             # failed read — the same call ``config_snapshot.read_profiles`` makes.
             jobs = []
-            tasks_readable = True
+            jobs_readable = True
     else:
         unreadable.append(
             {"section": "scheduler", "reason": "persona slug unknown; scheduler not located"}
@@ -1015,7 +1015,7 @@ def build_facts(
                 1 for s in skills if isinstance(s, dict) and s.get("enabled") is not False
             ),
             "scheduled": len(cron),
-            "live_jobs": len(jobs) if tasks_readable and jobs is not None else None,
+            "live_jobs": len(jobs) if jobs_readable and jobs is not None else None,
         }
     except Exception as exc:  # noqa: BLE001
         facts["routines"] = _empty("routines")

@@ -70,10 +70,10 @@ def _saved_reads(tmp_path: Path) -> Path:
     return tmp_path / "past" / "data"
 
 
-def _lay_reads(saved: Path, task_data: Path) -> int:
+def _lay_reads(saved: Path, job_data: Path) -> int:
     n = 0
     for read in sorted(saved.glob("m/*/read[123].json")):
-        dest = task_data / read.relative_to(saved)
+        dest = job_data / read.relative_to(saved)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(read, dest)
         n += 1

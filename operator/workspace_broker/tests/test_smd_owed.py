@@ -231,14 +231,14 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     _refuse_on_our_side(broker)
     (row,) = _open(db)
     jobs = tmp_path / "jobs"
-    owed_id = smd_owed.open_task(db, str(jobs), row["id"])
+    owed_id = smd_owed.open_job(db, str(jobs), row["id"])
     status = broker.drafting.ledger.read(owed_id)
     assert status["state"] == "failed" and status["request_ref"] == REQUEST
     env = json.loads((jobs / owed_id / "envelope.json").read_text())
     assert (env["job_id"], env["requester"], env["message_ref"]) == (owed_id, "admin@firm.example", REQUEST)
     # A part-way failure (the daemon state lost) is finished by running again.
     (jobs / owed_id / "daemon.json").unlink()
-    assert smd_owed.open_task(db, str(jobs), owed_id) == owed_id
+    assert smd_owed.open_job(db, str(jobs), owed_id) == owed_id
     assert json.loads((jobs / owed_id / "daemon.json").read_text())["state"] == "failed"
     conn = sqlite3.connect(db)
     try:
@@ -247,7 +247,7 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     finally:
         conn.close()
     with pytest.raises(ValueError):
-        smd_owed.open_task(db, str(jobs), owed_id)
+        smd_owed.open_job(db, str(jobs), owed_id)
     assert _open(db) == []  # delivered: no longer owed
     assert smd_owed.main(["open-job", "01JNOTRECORDEDXXXXXXXXXXXX", "--db", db, "--jobs-dir", str(jobs)]) == 2
 

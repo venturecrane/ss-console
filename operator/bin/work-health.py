@@ -168,7 +168,7 @@ class Console:
         self.sentry: dict[str, list[dict]] = {}
         self.personas: dict[str, Optional[str]] = {}
         self.schedule_changed_at: dict[str, Optional[str]] = {}
-        self.work_kind_holds: dict[str, list[dict]] = {}
+        self.lane_holds: dict[str, list[dict]] = {}
         try:
             self._load(d1)
         except Exception as exc:  # noqa: BLE001 - reported as an item on every seat
@@ -182,7 +182,7 @@ class Console:
             "SELECT customer_slug, work_kind, task_kind, event_at FROM operator_request_cards "  # noqa: S608 - since is a strftime date, not input
             f"WHERE kind = 'lane_unproven' AND work_kind IS NOT NULL AND event_at >= '{week}'"
         ):
-            self.work_kind_holds.setdefault(str(row["customer_slug"]), []).append(row)
+            self.lane_holds.setdefault(str(row["customer_slug"]), []).append(row)
         for row in d1.execute(
             "SELECT customer_slug, personas_json, synced_at, schedule_changed_at FROM customer_configs"
         ):
@@ -330,7 +330,7 @@ def _operator_items(
     items = wh.request_items(slug, rows, cfg, now, closed)
     items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed))
     paused = slug in paused_wh.seats(console.status)
-    jobs = wh.job_items(slug, rows, cfg, now, closed, console.work_kind_holds.get(slug))
+    jobs = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
     items += paused_wh.jobs(jobs, console.status.get(slug) or {}, cfg, now)
     owed_jobs = owed_wh.owed_jobs_kwargs(open_owed, proof_wh.delivery_proof_items)
     items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_jobs)

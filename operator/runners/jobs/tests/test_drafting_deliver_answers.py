@@ -271,4 +271,4 @@ def test_every_served_set_of_a_task_is_filed_or_named_not_filed(tmp_path, asked)
     two = {**_doc(tmp_path / "two.docx", [1, 2, 3]), "file_id": "file-two", "unit": "set-2"}
     assert fa.check_answers(tmp_path, _record(one, two))["answers_checked"] is True
     # one owed set recorded on its own (``--set``) is never asked for the others
-    assert fa.check_answers(tmp_path, _record(one), whole_task=False)["answers_checked"] is True
+    assert fa.check_answers(tmp_path, _record(one), whole_job=False)["answers_checked"] is True

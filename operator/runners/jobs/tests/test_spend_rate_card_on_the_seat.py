@@ -31,7 +31,7 @@ ROW = {"model": "claude-opus-5", "in": 1_000_000, "out": 0, "stage": "read"}
 
 
 def test_the_default_rate_card_is_the_one_the_tasks_bundle_ships():
-    assert budget.PRICING_DEFAULT == seat_layout.TASKS_PRICING
+    assert budget.PRICING_DEFAULT == seat_layout.JOBS_PRICING
 
 
 def test_the_seat_probe_checks_the_rate_card_is_on_every_work_kind_seat():

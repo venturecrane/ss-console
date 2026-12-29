@@ -167,7 +167,7 @@ def _gate(fly: FakeFly) -> busy.BusyGate:
     def sleep(s: float) -> None:
         clock[0] += s
 
-    return busy.BusyGate(fly, "test", sleep=sleep, clock=lambda: clock[0], drain_work_kinds=LANES)
+    return busy.BusyGate(fly, "test", sleep=sleep, clock=lambda: clock[0], drain_lanes=LANES)
 
 
 def test_the_gate_asks_for_a_pause_then_reads_the_paused_task_as_idle() -> None:
@@ -398,7 +398,7 @@ def _remote(name: str, tmp: Path) -> str:
 
 def test_the_marker_writer_adds_the_drain_key_only_when_asked(tmp_path: Path) -> None:
     # FALSIFIER: drop the drain branch in remote_quiesce.set_marker and the seat never sees the ask.
-    _run_src(busy.quiesce_source("set", "fleet:t", 9e9, "r", drain_work_kinds={"drafting": FP_A}), tmp_path)
+    _run_src(busy.quiesce_source("set", "fleet:t", 9e9, "r", drain_lanes={"drafting": FP_A}), tmp_path)
     assert json.loads((tmp_path / "quiesce").read_text())["drain"] == {"drafting": FP_A}
     _run_src(busy.quiesce_source("set", "fleet:t", 9e9, "r"), tmp_path)
     assert "drain" not in json.loads((tmp_path / "quiesce").read_text())
