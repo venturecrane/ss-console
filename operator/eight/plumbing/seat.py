@@ -214,7 +214,10 @@ class RealSeat:
         data = Path(held["path"]).read_bytes()
         sha256 = hashlib.sha256(data).hexdigest()
         version = name == "send_version"
-        if self.root(["true"]).returncode:  # asked first: a seat out of reach before the begin was sent nothing
+        there = False
+        with suppress(*CAUGHT):  # asked first: a seat out of reach before the begin was sent nothing
+            there = self.root(["true"]).returncode == 0
+        if not there:
             raise SeatUnreachable("nothing placed")
         try:
             begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
@@ -233,7 +236,7 @@ class RealSeat:
                 break
         with suppress(*CAUGHT):  # the seat's own note of the send: one it did not take changes nothing about the file
             writer.connector(PROGRAMS["end_upload"], json.dumps(begun["write"]), json.dumps(broke))
-        if broke and version and not stored:
+        if broke and version and not stored and not broke.startswith("put_http_5"):  # a 5xx may have been stored too
             return {"ok": False, "error": "version_refused"}
         if broke:
             raise SeatUnreachable(broke)
