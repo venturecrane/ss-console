@@ -13,9 +13,9 @@ Read only. Two ways to choose the documents:
   the held set from it, ``--files`` a slot at a time: every held document fetched and read in one call ran
   past the seat call's timeout on a held set of unknown size (2026-12-13).
 
-With each matter that has a document to read go its EARLIER papers: the emails saved near one of the documents
-to read, whatever they are called (``select.near``: one may be what sent the letter), then its other
-offer-named files saved in the last ``EARLIER_DAYS`` days, the newest first, ``EARLIER_MOST`` in all, so the
+With each matter that has a document to read go its EARLIER papers, each read by an earlier run: its other
+offer-named files saved in the last ``EARLIER_DAYS`` days, the newest first, then the emails saved near one of the
+documents to read (``select.near``: one may be what sent the letter), ``EARLIER_MOST`` in all, so the
 readers see the whole negotiation (the demand an offer answers). One that cannot be read is left out: it was read when it
 was new.
 
@@ -57,7 +57,7 @@ class View:
     planned: list[tuple[str, str]]
     #: Each planned document as the seat reads it (``doc_text.read``), or ``{"unreadable": code, ...}``.
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    #: Each planned matter's earlier papers, as read: the emails near a planned document, then the newest first.
+    #: Each planned matter's earlier papers, as read: the offer-named, newest saved first, then the emails near a planned one.
     earlier: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: What is known of each planned matter (``seat_view.Known``), for the readers.
     known: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -137,14 +137,17 @@ def _earlier_ids(m: scan_mod.Matter, planned: set[str]) -> list[str]:
         and select(f)
         and seat_view.saved_on_or_after({"created": f.get("created") or f.get("modified")}, since)
     ]
-    sent_with = [f for f in near(m.files, [f for f in m.files if str(f["id"]) in planned]) if str(f["id"]) not in new]
-    found = [*sent_with, *sorted(found, key=scan_mod.saved_key, reverse=True)]
+    unread = new | m.passed
+    sent_with = near(m.files, [f for f in m.files if str(f["id"]) in planned])
+    found = sorted(found, key=scan_mod.saved_key, reverse=True)
+    found += [f for f in sent_with if str(f["id"]) not in unread]
     return list(dict.fromkeys(str(f["id"]) for f in found))[:EARLIER_MOST]
 
 
-def _once(earlier: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The earlier papers with one saved twice given once: the same text says the same thing, and is paid for."""
-    said = {d["text"] for d in new if d.get("text")}
+def _once(earlier: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The earlier papers with one saved twice given once: the same text says the same thing, and is paid for. One
+    that a new document repeats stays: it is what shows the event was judged before."""
+    said: set[str] = set()
     return [d for d in earlier if not d.get("text") or not (d["text"] in said or said.add(d["text"]))]
 
 
@@ -187,7 +190,7 @@ def _fill(
                 "docs", lambda: _read_earlier(seat, m, fid, scratch)))
             for fid in back.memo("earlier", mid, lambda m=v.matters[mid]: _earlier_ids(m, new))
         ]  # fmt: skip
-        v.earlier[mid] = _once([d for d in got if "unreadable" not in d], [v.docs[f] for m, f in v.planned if m == mid])
+        v.earlier[mid] = _once([d for d in got if "unreadable" not in d])
     for mid in mids if known else ():
         v.known[mid] = ck.memo(
             "known",

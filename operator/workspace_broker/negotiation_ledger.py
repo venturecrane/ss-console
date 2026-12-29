@@ -282,9 +282,10 @@ def _pair(fields: dict[str, Any], key: str) -> tuple[bool, Any]:
 
 
 def subject(row: dict[str, Any]) -> str:
-    """The fixed subject of a notice's one email (the broker's, never the model's)."""
+    """The fixed subject of a notice's one email (the broker's, never the model's): its first line's own kind."""
     number = re.sub(r"[^A-Za-z0-9 ._-]", "", str(row.get("matter_number") or ""))[:64] or "a matter"
-    return f"New offer, matter {number}"
+    what = "Acceptance" if str(row.get("text") or "").startswith("Acceptance ") else "New offer"
+    return f"{what}, matter {number}"
 
 
 class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):

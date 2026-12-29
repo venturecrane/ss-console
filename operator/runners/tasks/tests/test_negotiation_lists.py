@@ -13,6 +13,7 @@ from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, eml, 
 from tasks import arrivals
 from tasks.negotiation import state as state_mod, votes
 from tasks.negotiation.enter_apply import TAB_CHANGED
+from workspace_broker.negotiation_ledger import subject
 
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
 DEMAND = "Our client demands $250,000 to resolve this claim."
@@ -431,6 +432,7 @@ def _letter_and_what_sent_it(seat: Seat, *, letter_day: int, email_day: int, fir
     save.pop(first)() if first else None
     if first:
         arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
+        state_mod.dump(seat.state / state_mod.NOT_READ, {M1: ["e1"]} if first == "e1" else {})
     for one in save.values():
         one()
     sent = {"by": "email", "file": "e1", "message": 0, "words": "Attached."}
@@ -450,7 +452,8 @@ def test_a_demand_whose_email_is_named_by_its_subject_is_entered(tmp_path, monke
     seat.take(job)
     plan = seat.plan(job, capsys)
     assert {d["file_id"] for d in [*plan["documents"], *plan["earlier"]]} == {"l1", "e1"}
-    assert set(plan["planned"]) == {"l1", "e1"} - {first}
+    # The email passed by its name was judged by nobody: it is new when the letter comes.
+    assert set(plan["planned"]) == ({"e1"} if first == "l1" else {"l1", "e1"})
     code, _out = seat.enter(job, seat.record(job, plan, both(said)), capsys)
     assert code == 0
     assert [(r["demand_amount"], r["demand_date"]) for r in _rows(seat).values()] == [("250000", "2026-10-05")]
@@ -476,3 +479,143 @@ def test_an_earlier_email_saved_twice_is_given_to_the_readers_once(tmp_path, mon
     job = seat.submit()
     seat.take(job)
     assert [d["file_id"] for d in seat.plan(job, capsys)["earlier"]] == ["e1"]
+
+
+# -- a paper held for SMD when it was new -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("theirs", [False, True])
+def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once(tmp_path, monkeypatch, capsys, theirs):
+    """FALSIFIER: "judged when it was new" without asking whether it was settled: a figure one run could not settle is
+    dropped by every later one, both readers agreeing on it, and nobody is told. Whatever it was held for."""
+    seat = _seat(tmp_path, monkeypatch)
+    if theirs:
+        _save(seat, "h1", "Offer", carrier_email(OFFER, 5))
+        old, amount = _offer("h1"), ("offer_amount", "15000")
+        unsure = [listed(old), listed(asides=[aside([("h1", 0)], "cannot_tell", 15000)])]
+    else:
+        _save(seat, "h1", "Demand", _firm_email(f"Dana Example. {DEMAND}", 5))
+        old, amount = event([("h1", 0)], DEMAND, "demand", 250000, "2026-10-05"), ("demand_amount", "250000")
+        unsure = both(asides=[aside([("h1", 0)], "cannot_tell")])  # held with no amount, as an earlier release did
+    seat.run(unsure, capsys)
+    assert seat.sb.writes == [] and _held(seat)
+    news = "We now offer $20,000 to resolve all claims."
+    _save(seat, "n1", "Offer two", carrier_email(news, 7), 7)
+    new = event([("n1", 0)], news, "counter_offer", 20000, "2026-10-07")
+    job, _dry = seat.run(both(old, new), capsys)
+    assert [r.get(amount[0]) for r in _rows(seat).values()][0] == amount[1] and len(_rows(seat)) == 2
+    # Our own figure is no news to the firm; the other side's, which only SMD was told of, is.
+    texts = " ".join(n["text"] for n in seat.notices(job))
+    assert "$20,000" in texts and ("$15,000" in texts) == theirs and len(seat.notices(job)) == 1 + theirs
+    # The firm takes the row off: it is not put back.
+    del _rows(seat)[0]
+    _save(seat, "n2", "Offer status", carrier_email("Please call me about Dana Example.", 8), 8)
+    seat.run(both(old, {**new, "row": 2}), capsys)
+    assert len(_rows(seat)) == 1
+
+
+def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    words = "We accept your demand and tender $15,000."
+    _save(seat, "a1", "Acceptance", carrier_email(words, 9), 9)
+    job, _dry = seat.run(both(event([("a1", 0)], words, "acceptance", 15000, "2026-10-09")), capsys)
+    (notice,) = seat.notices(job)
+    assert "accepted our demand of $15,000, per" in notice["text"]
+    assert subject(dict(notice)) == "Acceptance, matter 200123"
+
+
+@pytest.mark.parametrize("named", [1, None])
+def test_a_held_figure_a_person_has_since_entered_is_not_entered_again(tmp_path, monkeypatch, capsys, named):
+    """Whether or not the readers see that the row is it."""
+    seat = _seat(tmp_path, monkeypatch)
+    words = "This is our demand for the policy limits."
+    _save(seat, "h1", "Demand", _firm_email(f"Dana Example. {words}", 5))
+    seat.run(both(asides=[aside([("h1", 0)], "cannot_tell")]), capsys)
+    _rows(seat)[0] = {"row": 0, "demand_date": "2026-10-05", "note": "Our policy limits demand"}
+    _save(seat, "n1", "Offer status", carrier_email("Please call me about Dana Example.", 7), 7)
+    old = event([("h1", 0)], words, "demand", None, "2026-10-05", limits=True, row=named)
+    job, _dry = seat.run(both(old), capsys)
+    assert len(_rows(seat)) == 1 and seat.sb.writes == [] and seat.notices(job) == []
+
+
+def test_a_held_offer_the_firm_was_told_of_is_entered_without_a_second_email(tmp_path, monkeypatch, capsys):
+    """Both readers gave the figure and not one day, so the firm was told to check the letter."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "h1", "Offer", carrier_email(OFFER, 5))
+    old = _offer("h1")
+    first, _dry = seat.run([listed(old), listed({**old, "date": "2026-10-06"})], capsys)
+    assert seat.sb.writes == [] and len(seat.notices(first)) == 1
+    _save(seat, "n1", "Offer status", carrier_email("Please call me about Dana Example.", 7), 7)
+    job, _dry = seat.run(both(old), capsys)
+    assert len(_rows(seat)) == 1 and seat.notices(job) == []
+
+
+# -- an email read only for being saved near an offer ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kept_by_firm", [False, True])
+def test_an_offer_in_an_email_passed_by_its_name_is_entered_or_the_firm_told(
+    tmp_path, monkeypatch, capsys, kept_by_firm
+):
+    """FALSIFIER: give a passed email to the readers as a paper already judged, and an offer made only in it is seen
+    and dropped, and one that could not be entered is told to nobody at the firm."""
+    seat = _seat(tmp_path, monkeypatch)
+    if kept_by_firm:
+        seat.sb.tabs[M1][0] |= {"rows": {0: {"row": 0, "offer_amount": "9000"}}, "details": "Ours."}
+    _save(seat, "e1", "CLM-0042 Dana Example", carrier_email(OFFER, 5), 5)
+    seat.run(both(), capsys)
+    _save(seat, "d1", "Demand response", docx("Re: Dana Example\nPlease call."), 6, ext=".docx")
+    job, _dry = seat.run(both(_offer("e1")), capsys)
+    (notice,) = seat.notices(job)
+    assert notice["status"] == ("not_entered" if kept_by_firm else "entered") and "$15,000" in notice["text"]
+    assert len(seat.sb.writes) == (0 if kept_by_firm else 1)
+    # Read once: a later paper finds it among the earlier ones.
+    _save(seat, "d2", "Demand question", docx("Re: Dana Example\nPlease write."), 7, ext=".docx")
+    again = seat.submit()
+    seat.take(again)
+    plan = seat.plan(again, capsys)
+    assert plan["planned"] == ["d2"] and "e1" in [d["file_id"] for d in plan["earlier"]]
+
+
+def test_the_same_letter_saved_again_is_not_told_again(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][0] |= {"rows": {0: {"row": 0, "offer_amount": "9000"}}, "details": "Ours."}
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5), 5)
+    first, _dry = seat.run(both(_offer("o1")), capsys)
+    held = len(_held(seat))
+    _save(seat, "o2", "Offer copy", carrier_email(OFFER, 5), 8)
+    job, _dry = seat.run(
+        both({**_offer("o2"), "sources": [*_offer("o2")["sources"], *_offer("o1")["sources"]]}), capsys
+    )
+    assert len(seat.notices(first)) == 1 and seat.notices(job) == [] and len(_held(seat)) == held
+
+
+def test_an_email_near_an_offer_that_cannot_be_read_is_nobodys_alarm(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5), 5)
+    _save(seat, "x1", "Lunch Friday", b"", 5)
+    for n in range(4):
+        job, _dry = seat.run(both(*([_offer("o1")] if not n else [])), capsys, failed=("x1",) if n < 3 else ())
+        assert ["Lunch" in x["text"] for x in seat.notices(job)] == ([False] if not n else [])
+    assert _held(seat) == [] and "x1" not in state_mod.load(seat.state / state_mod.ATTEMPTS, {})
+
+
+def test_emails_saved_in_bulk_keep_no_offer_waiting_and_no_demand_from_the_readers(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "dem", "Demand letter", docx(DEMAND), 1, ext=".docx")
+    seat.run(both(), capsys)
+    for n in range(25):
+        _save(seat, f"m{n:02d}", f"Status {n}", carrier_email(f"note {n}", 5), 5)
+    seat.run(both(), capsys)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 6), 6)
+    seen: list[str] = []
+    for n in range(2):
+        job = seat.submit()
+        seat.take(job)
+        plan = seat.plan(job, capsys)
+        if not n:
+            assert "o1" in plan["planned"] and "dem" in [d["file_id"] for d in plan["earlier"]]
+        seen += plan["planned"]
+        assert seat.enter(job, seat.record(job, plan, both(*([_offer("o1", 6)] if not n else []))), capsys)[0] == 0
+    # The rest are read in the next run, each once.
+    assert sorted(seen) == sorted(["o1", *(f"m{n:02d}" for n in range(25))])

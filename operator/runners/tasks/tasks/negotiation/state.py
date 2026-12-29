@@ -39,6 +39,10 @@ RETRYING = "retrying.json"
 NOT_READ = "not-read.json"
 READ_KEPT = "read-kept.json"
 _HELD = "held:"
+#: On a hold of ``held.json``: its papers were read again beside a later document (``enter_outcomes``).
+LOOKED = "looked_again"
+#: On a hold: whether the firm heard of it too.
+FIRM_TOLD = "firm_told"
 
 
 def held_file(key: Any) -> str | None:
@@ -154,7 +158,9 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "FIRM_TOLD",
     "HANDLED",
+    "LOOKED",
     "NOT_READ",
     "QUIET",
     "READ_KEPT",
