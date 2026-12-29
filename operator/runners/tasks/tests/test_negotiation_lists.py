@@ -423,9 +423,7 @@ def test_a_tab_changed_before_the_confirm_is_read_again(tmp_path, monkeypatch, c
 
 
 @pytest.mark.parametrize("theirs", [False, True])
-def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once_and_without_an_email(
-    tmp_path, monkeypatch, capsys, theirs
-):
+def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once(tmp_path, monkeypatch, capsys, theirs):
     """FALSIFIER: "judged when it was new" without asking whether it was settled: a figure one run could not settle is
     dropped by every later one, both readers agreeing on it, and nobody is told. Whatever it was held for."""
     seat = _seat(tmp_path, monkeypatch)
@@ -444,7 +442,9 @@ def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once_and
     new = event([("n1", 0)], news, "counter_offer", 20000, "2026-10-07")
     job, _dry = seat.run(both(old, new), capsys)
     assert [r.get(amount[0]) for r in _rows(seat).values()][0] == amount[1] and len(_rows(seat)) == 2
-    assert [("$20,000" in n["text"]) for n in seat.notices(job)] == [True]
+    # Our own figure is no news to the firm; the other side's, which only SMD was told of, is.
+    texts = " ".join(n["text"] for n in seat.notices(job))
+    assert "$20,000" in texts and ("$15,000" in texts) == theirs and len(seat.notices(job)) == 1 + theirs
     # The firm takes the row off: it is not put back.
     del _rows(seat)[0]
     _save(seat, "n2", "Offer status", carrier_email("Please call me about Dana Example.", 8), 8)
@@ -474,3 +474,15 @@ def test_a_held_figure_a_person_has_since_entered_is_not_entered_again(tmp_path,
     old = event([("h1", 0)], words, "demand", None, "2026-10-05", limits=True, row=named)
     job, _dry = seat.run(both(old), capsys)
     assert len(_rows(seat)) == 1 and seat.sb.writes == [] and seat.notices(job) == []
+
+
+def test_a_held_offer_the_firm_was_told_of_is_entered_without_a_second_email(tmp_path, monkeypatch, capsys):
+    """Both readers gave the figure and not one day, so the firm was told to check the letter."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "h1", "Offer", carrier_email(OFFER, 5))
+    old = _offer("h1")
+    first, _dry = seat.run([listed(old), listed({**old, "date": "2026-10-06"})], capsys)
+    assert seat.sb.writes == [] and len(seat.notices(first)) == 1
+    _save(seat, "n1", "Offer status", carrier_email("Please call me about Dana Example.", 7), 7)
+    job, _dry = seat.run(both(old), capsys)
+    assert len(_rows(seat)) == 1 and seat.notices(job) == []
