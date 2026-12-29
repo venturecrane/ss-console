@@ -110,3 +110,24 @@ def test_a_known_only_store_reads_as_before(_spec_store):
         == "memos, responses to an Order to Show Cause and letters"
     )
     assert wording_rules_store.kinds_said([]) == ""
+
+
+@pytest.mark.parametrize("scope", ["salvage claims and their amendments", None])
+def test_a_rule_kept_as_it_was_said_is_read_and_no_code_selects_it_for_a_kind(_spec_store, scope):
+    """Which documents its words cover is judged by whoever makes one. One with no words for that is read too."""
+    assert wording_rules_store.AS_SAID not in wording_rules_store.KINDS
+    rule = _rule("s1", [wording_rules_store.AS_SAID], "Said words.")
+    _store(_spec_store, [{**rule, "scope": scope} if scope else rule, *KNOWN_RULES])
+    store = wording_rules_store.read(_spec_store)
+    assert store.status == wording_rules_store.OK and store.rules[0].get("scope") == scope
+    for kind in wording_rules_store.KINDS:
+        assert "s1" not in [r["rule_id"] for r in wording_rules_store.applicable(store.rules, kind)]
+
+
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [("salvage  claims\n", "salvage claims"), ("some_kind", "some kind"), ("w" * 80, "w" * 80)]
+    + [(bad, "") for bad in ("w" * 81, " ", "_", None, 7, ["salvage claims"])],
+)
+def test_the_words_for_which_documents_are_kept_on_one_line(said, kept):
+    assert wording_rules_store.scope_words(said) == kept

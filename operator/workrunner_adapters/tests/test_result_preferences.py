@@ -274,7 +274,7 @@ def test_a_record_whose_time_cannot_be_read_is_listed_as_of_now(
 ) -> None:
     """FALSIFIER: listed at epoch 0, the triage read it as two days old and dropped it unseen."""
     home = _home(tmp_path, SAYS)
-    _check(home, SAYS, kind="medical_chronology")
+    _check(home, SAYS, kind="x" * 81)
     real = Path.stat
 
     def stat(self: Path, *a: object, **k: object):
@@ -323,12 +323,14 @@ def test_one_the_document_deliverables_system_did_not_get_kept_is_listed(tmp_pat
     assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_kept"]]
 
 
-def test_a_check_that_breaks_is_listed_and_clears_a_stale_drop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_check_that_breaks_is_listed_beside_what_was_dropped_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     home = _home(tmp_path, SAYS)
-    _check(home, SAYS, kind="medical_chronology")
+    _check(home, SAYS, kind="x" * 81)
     monkeypatch.setattr(rp, "_their_texts", lambda *_: (_ for _ in ()).throw(LookupError("broken")))
-    rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS, "kind": KIND}]})
-    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_checked"]]
+    rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS_TOO, "kind": KIND}]})
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_kept"], [home.name, "not_checked"]]
     assert not list(home.glob(".*.tmp"))
 
 
@@ -355,7 +357,8 @@ def test_too_long_is_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> N
     assert [n["what"] for n in _check(home, long.strip(), "")[1]] == [rp.SIZE, rp.NOT_THEIR_WORDS]
     assert _check(home, more, kind="letter") == ([{"quote": more, "kind": "letter", "about": "wording",
                                                    "signer": SIGNER}], [])  # a kind the row never laid: kept  # fmt: skip
-    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]  # the lead can fix these: never listed
+    codes = [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]]
+    assert codes == [[home.name, "not_kept"]] * 2  # whether the lead put them right or took them out, nobody else says
 
 
 def test_five_are_kept_and_a_sixth_is_dropped_and_listed(tmp_path: Path) -> None:
@@ -369,14 +372,37 @@ def test_five_are_kept_and_a_sixth_is_dropped_and_listed(tmp_path: Path) -> None
     )
 
 
-def test_a_kind_the_store_cannot_hold_is_a_note_and_a_listed_line(tmp_path: Path) -> None:
+def test_a_sentence_dropped_stays_listed_when_it_is_taken_out_of_the_result(tmp_path: Path) -> None:
+    """FALSIFIER (2026-12-23): the sentence was dropped, taken out of the result and the result checked again, and the
+    record of it was replaced with an empty one, so nobody knew it had not been kept."""
     home = _home(tmp_path, SAYS)
-    kept, notes = _check(home, SAYS, kind="medical_chronology", form="new_document")
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_STORE_KIND]
-    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_store_kind"]]
-    assert SAYS not in "\n".join(rp.listed(tmp_path))  # ids and codes only
-    _check(home, SAYS)  # a later check of the row that keeps it clears the line
-    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+    kept, notes = _check(home, SAYS, "Words they never wrote.", kind="x" * 81, form="new_document")
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_KIND, rp.NOT_KIND]
+    want = [[home.name, "not_kept"], [home.name, "not_kept"]]
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == want
+    record = home / rp.DROPPED
+    before = record.stat().st_mtime_ns
+    for result in ({"form": "new_document"}, {"form": "new_document", "preferences": []}):
+        assert rp.checked(home, result) == [] and [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == want
+    assert record.stat().st_mtime_ns == before  # its time is when it was dropped: the triage ages it by that
+    assert SAYS not in record.read_text() and "x" * 81 not in record.read_text()  # places, codes and a mark only
+    _check(home, SAYS)  # the same sentence, kept now, is no longer one that was not
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_kept"]]
+
+
+def test_a_record_of_an_older_release_is_kept_beside_a_new_drop(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    (home / rp.DROPPED).write_text(json.dumps([{"answer": 1, "code": "not_kept"}]))
+    _check(home, SAYS, kind="")
+    assert len(json.loads((home / rp.DROPPED).read_text())) == 2
+
+
+def test_a_sentence_for_this_matter_alone_is_not_kept_and_is_listed(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    entry = {"quote": SAYS, "kind": KIND, "one_matter": True}
+    notes = rp.checked(home, {"form": "revision", "preferences": [entry]})
+    assert [n["what"] for n in notes] == [rp.ONE_MATTER] and json.loads((home / rp.KEPT).read_text()) == []
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_kept"]]
 
 
 def test_the_most_kept_matches_the_seats_rules_per_attorney_and_kind() -> None:
@@ -554,35 +580,47 @@ def test_a_kind_is_kept_as_the_stores_kind(tmp_path: Path, slot: str, named: str
     assert notes == [] and [k["kind"] for k in kept] == [kept_as]
 
 
-@pytest.mark.parametrize("kind", ["medical_chronology", "negotiation_offers", "sonnet"])
-def test_a_kind_the_store_cannot_hold_is_a_note_even_when_its_library_was_laid(tmp_path: Path, kind: str) -> None:
-    from jobs import wording_rules_store
-
+@pytest.mark.parametrize(
+    ("named", "kept_as"),
+    [
+        ("salvage  claims\nand their amendments", "salvage claims and their amendments"),
+        ("Letters to Harbor Authority", "Letters to Harbor Authority"),
+        ("medical_chronology", "medical chronology"),
+        ("w" * 80, "w" * 80),
+    ],
+)
+def test_words_for_which_documents_go_to_the_seat_as_given(tmp_path: Path, named: str, kept_as: str) -> None:
+    """FALSIFIER (2026-12-23): any documents but the store's ten kinds were refused, and the sentence with them."""
     home = _home(tmp_path, SAYS)
-    (home / "library" / kind / "examples").mkdir(parents=True)
-    assert kind not in wording_rules_store.KINDS
-    kept, notes = _check(home, SAYS, kind=kind)
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_STORE_KIND]
+    kept, notes = _check(home, SAYS, kind=named)
+    assert notes == [] and [k["kind"] for k in kept] == [kept_as]
+    calls: list = []
+    rp.after_delivery(_seat([], calls), home, "owed-1")
+    assert [body["kind"] for _, body in calls] == [kept_as]
 
 
-def test_every_kind_kept_is_one_the_root_store_holds_for_every_library_slot_a_row_can_lay() -> None:
+@pytest.mark.parametrize("kind", ["", "  ", "_", "w" * 81])
+def test_no_words_or_too_many_for_which_documents_are_a_note(tmp_path: Path, kind: str) -> None:
+    kept, notes = _check(_home(tmp_path, SAYS), SAYS, kind=kind)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_KIND]
+
+
+def test_every_library_slot_a_row_can_lay_is_kept_as_a_kind_of_the_root_store() -> None:
     from jobs import wording_rules_store
     from workrunner_adapters.seat_job import KIND_OF
 
-    for name in [*KIND_OF, *KIND_OF.values(), "demand_letter.pre_suit", "medical_chronology", "litigation_status"]:
-        assert rp.canonical(name) in ("", *wording_rules_store.KINDS)
-    assert {rp.canonical(c) for c in KIND_OF} <= set(wording_rules_store.KINDS)
+    assert {rp.canonical(c) for c in [*KIND_OF, *KIND_OF.values()]} <= set(wording_rules_store.KINDS)
 
 
 @pytest.mark.parametrize(
     ("name", "kept_as"),
     [("legal_memo", "memo"), ("Discovery Responses", "discovery_response"), ("demand_letter.pre_suit", "demand_letter"),
-     ("discovery_response.1", "discovery_response"), ("legal_memo.2.3", "memo"), ("sonnet.1", "")],
+     ("discovery_response.1", "discovery_response"), ("legal_memo.2.3", "memo")],
 )  # fmt: skip
 def test_a_kind_is_kept_only_as_the_kind_its_rules_are_read_by(name: str, kept_as: str) -> None:
     """FALSIFIER (rev-4): two maps; a folder's suffixed name was kept under a kind its rules were never read by."""
     assert rp.canonical(name) == kept_as
-    assert firm_rules.kind_of("_".join(name.lower().split()))[0] == (kept_as or "sonnet")
+    assert firm_rules.kind_of("_".join(name.lower().split()))[0] == kept_as
 
 
 def test_a_layout_sentence_carries_its_about(tmp_path: Path) -> None:

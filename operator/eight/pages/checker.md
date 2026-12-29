@@ -64,7 +64,8 @@ Rules:
   started from, one paragraph at a time: what it says that the work does not is
   in the Worker's note under "Left out", with a reason this matter's file or the
   request bears out. One that is not is WRONG.
-- For question 4: go through rules.txt one rule at a time.
+- For question 4: go through rules.txt one rule at a time. One marked "said for"
+  is followed only where those words cover this document: judge that yourself.
 - A reply that asks the client a question, or mentions our tools or a check,
   is WRONG.
 - If there is a `person.txt`, how the person who asked likes to be worked with:
@@ -75,12 +76,16 @@ Rules:
   one under "preferences" in the hand-back as one text, its pieces joined in
   order, beside the person's email. It is right if by itself it says what they
   asked to last, and cannot be read as the opposite ("Use em dashes." from a list
-  headed "Never:"). One asked for this one time only is not. Above the VERDICT
+  headed "Never:"), and its "kind" says the documents they meant, all of them
+  and no others: read the whole conversation for that, since the sentence may
+  name none. One asked for this one time only is not, and neither is one for
+  this matter only. Above the VERDICT
   line, on a line of its own, write the place in the list, counted from 1, of each
   that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
-  those are recorded, so write it afresh each time the work comes back. A reply
-  that says a rule was set up when its preference is not right is WRONG, as any
-  untrue sentence is.
+  those are recorded, so write it afresh each time the work comes back.
+- A reply that says in any words that something will be done in later documents
+  is WRONG. The sentence about a rule that is kept is added when the reply is
+  sent, so its absence is no finding.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note
