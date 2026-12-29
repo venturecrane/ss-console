@@ -1,8 +1,8 @@
 """A lasting instruction an attorney gives in an ordinary email, kept as they said it for the documents they said it of.
 
 The act end to end on the real parts: the workspace's own ask (``preference_record``), the real root intake and applier
-into a store on disk, the reply (``handover_return.deliver``), and the rules as the workspace's Library lays them for a
-document. Every person, matter, kind and sentence is invented.
+into a store on disk, and the rules as the workspace's Library lays them for a document. Nothing here is said to the
+attorney. Every person, matter, kind and sentence is invented.
 """
 
 from __future__ import annotations
@@ -22,13 +22,12 @@ import test_reply_binding as rb
 import test_rule_record_by_smd as smd
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, ID2, UNDO, Desk, roster  # noqa: F401 - the roster is an autouse fixture
-from workspace_broker import preference_record, rule_said, rule_undo
+from workspace_broker import preference_record, rule_record_verbs, rule_said, rule_undo
 
 NAME, OTHER = "Avery Quill", "Blake Orr"
 VENUE = "In every salvage claim, plead venue before the parties."
 WHERE = "salvage claims"
 MEMO = "Memos to me should open with the short answer."
-FROM_NOW = "Got it. From now on"
 
 
 class Workspace:
@@ -38,18 +37,50 @@ class Workspace:
         self.desk = desk
 
     def request(self, *lines: str, imid: str = rb.IMID, kind: str = "pleading_draft") -> str:
+        self.first = lines
         self.desk.email(ATTORNEY, "Hi,", *lines, "Thanks", imid=imid)
+        return self.handed(imid, rb.GRAPH_ID, kind)
+
+    def handed(self, imid: str, graph_id: str, kind: str = "pleading_draft") -> str:
         owed = self.desk.hand(imid, kind)
         conn = sqlite3.connect(self.desk.db)
         with conn:
             claim = rb._iso(rb.NOW + timedelta(minutes=5))
-            conn.execute("UPDATE smd_owed SET request_graph_id=?, claimed_at=? WHERE id=?", (rb.GRAPH_ID, claim, owed))
+            conn.execute("UPDATE smd_owed SET request_graph_id=?, claimed_at=? WHERE id=?", (graph_id, claim, owed))
         conn.close()
         return owed
 
     def keep(self, owed: str, quote: str, kind: str, **over) -> dict:
         ask = {"action": "preference_record", "owed_id": owed, "quote": quote, "kind": kind, "signer": NAME, **over}
         return smd._root(self.desk.broker, **ask)
+
+    def later(self, monkeypatch, *lines: str) -> str:
+        """The request of a third email in the thread, after the first (``request``) and the one that took it back:
+        each email is read by its own id."""
+        with sqlite3.connect(self.desk.db) as conn:  # the second email's own id: the fake mailbox holds one
+            conn.execute("UPDATE rule_said SET graph_id = 'G2' WHERE what = 'undone'")
+        conn.close()
+        real, first = rule_record_verbs._evidence, "\n".join(self.first)
+        bodies = {rb.GRAPH_ID: (rb.IMID, first), "G3": ("<CAthird@mail.firm.example>", "\n".join(lines))}
+
+        def evidence(broker, sender, message_id):
+            email, _own = real(broker, sender, rb.GRAPH_ID)
+            return {**email, "internet_message_id": bodies[message_id][0], "graph_message_id": message_id}, bodies[
+                message_id
+            ][1]
+
+        monkeypatch.setattr(rule_record_verbs, "_evidence", evidence)
+        monkeypatch.setattr(preference_record, "_theirs", lambda *_: (ATTORNEY, ["G3", rb.GRAPH_ID]))
+        return self.handed("<CAthird@mail.firm.example>", "G3")
+
+    def take_back(self, rule_id: str) -> None:
+        self.desk.email(ATTORNEY, UNDO, imid=ID2)
+        assert self.desk.undo(rule_id)["accepted"] is True
+        self.desk.install()
+        assert rule_id not in self.desk.store()
+
+    def rules(self) -> list[tuple[list[str], str | None]]:
+        return sorted((r["doc_kinds"], r.get("scope")) for r in self.desk.store().values())
 
     def laid(self, tmp_path: Path, kind: str, name: str = NAME) -> str:
         """``rules.txt`` for a document of ``kind`` that ``name`` signs."""
@@ -68,7 +99,7 @@ def ws(seat):
     return Workspace(Desk(seat))
 
 
-def test_two_instructions_in_one_email_are_kept_as_her_own_followed_and_said_once(ws, tmp_path) -> None:
+def test_two_instructions_in_one_email_are_kept_as_her_own_and_followed(ws, tmp_path) -> None:
     """The failure of 2026-12-23, in invented words: a rule for a kind outside the ten was refused, and promised."""
     owed = ws.request("Please draft the claim for the barge.", VENUE, MEMO, "Send it to me when it is ready.")
     first, second = ws.keep(owed, VENUE, WHERE), ws.keep(owed, MEMO, "memo")
@@ -76,17 +107,11 @@ def test_two_instructions_in_one_email_are_kept_as_her_own_followed_and_said_onc
     ws.desk.install()
     rule = ws.desk.store()[first["proposal_id"]]
     assert (rule["doc_kinds"], rule["scope"], rule["attorney"], rule["text"]) == (["as_said"], WHERE, NAME, VENUE)
-    text = ws.desk.deliver(owed)["text"]
-    say = f'{FROM_NOW}, in your own documents, for {WHERE}: "{VENUE[:-1]}". {rule_said.CORRECT_ME}'
-    assert text.count(say) == 1 and text.count(FROM_NOW) == 2 and "for your memos" in text, text
-    ws.desk.deliver(owed)
-    assert ws.desk.text(owed) == text
+    assert ws.desk.deliver(owed)["text"] == "Hi Pat,\n\nThe letter is filed.", "nothing of it is said"
     for kind in ("a_claim_nobody_listed", "memo"):  # her next document of any kind: she is shown for which it was said
         mine = ws.laid(tmp_path, kind)
         assert f"({NAME}'s own, " in mine and f"(said for: {WHERE}; only those documents) {VENUE}" in mine
         assert VENUE not in ws.laid(tmp_path, kind, OTHER)
-    later = ws.request("Now the one for the tug.", imid="<CAlater@mail.firm.example>")
-    assert FROM_NOW not in ws.desk.deliver(later)["text"], "said once, on the reply to the email it was in"
 
 
 def test_a_sentence_that_names_no_document_is_kept_for_those_the_thread_is_about(ws) -> None:
@@ -94,7 +119,7 @@ def test_a_sentence_that_names_no_document_is_kept_for_those_the_thread_is_about
     owed = ws.request("This claim is close.", says)
     assert ws.keep(owed, says, WHERE)["accepted"] is True
     ws.desk.install()
-    assert f"for {WHERE}: " in ws.desk.deliver(owed)["text"], "she is told the words, and can correct them"
+    assert ws.rules() == [(["as_said"], WHERE)]
 
 
 def test_a_layout_rule_for_other_documents_is_kept_and_code_lays_none_of_it(ws, tmp_path) -> None:
@@ -108,87 +133,117 @@ def test_a_layout_rule_for_other_documents_is_kept_and_code_lays_none_of_it(ws, 
     [rule] = [r for r in laid if r["rule_id"] == kept["proposal_id"]]
     assert rule["compiled"] == [] and says in " ".join(c["text"] for c in rule["prose"])
     assert "(said for: motions to compel; " in ws.laid(tmp_path, "motion_to_compel")
-    assert "for motions to compel: " in ws.desk.deliver(owed)["text"]
 
 
-def test_a_rule_not_in_force_when_the_reply_goes_is_not_promised(ws) -> None:
+def test_asked_twice_it_is_one_rule(ws) -> None:
     owed = ws.request(VENUE)
-    assert ws.keep(owed, VENUE, WHERE)["accepted"] is True
-    assert FROM_NOW not in ws.desk.deliver(owed)["text"]
-
-
-def test_asked_twice_it_is_one_rule_said_once_and_a_lost_note_is_made_good(ws) -> None:
-    """The Coordinator killed after the seat kept the rule asks again; or the seat itself died before the note."""
-    owed = ws.request(VENUE)
-    kept = ws.keep(owed, VENUE, WHERE)
-    conn = sqlite3.connect(ws.desk.db)
-    with conn:
-        conn.execute("DELETE FROM rule_said")
-    conn.close()
-    again = ws.keep(owed, VENUE, WHERE)
-    assert (again["already_recorded"], again["proposal_id"]) == (True, kept["proposal_id"])
-    ws.desk.install()
-    assert ws.keep(owed, VENUE, WHERE)["already_recorded"] is True and len(ws.desk.store()) == 1
-    assert ws.desk.deliver(owed)["text"].count(FROM_NOW) == 1
-
-
-def test_a_note_that_cannot_be_kept_loses_neither_the_rule_nor_the_answer(ws, monkeypatch) -> None:
-    def broken(*_a, **_k):
-        raise sqlite3.OperationalError("database is locked")
-
-    owed = ws.request(VENUE)
-    monkeypatch.setattr(rule_said, "note", broken)
-    assert ws.keep(owed, VENUE, WHERE)["accepted"] is True
+    kept = ws.keep(owed, VENUE, WHERE)["proposal_id"]
+    for _on_its_way_then_installed in range(2):
+        again = ws.keep(owed, VENUE, WHERE.upper())
+        assert (again["already_recorded"], again["proposal_id"]) == (True, kept)
+        ws.desk.install()
+    assert len(ws.desk.store()) == 1
 
 
 @pytest.mark.parametrize("installed", [True, False])
 @pytest.mark.parametrize("kind", ["every pleading", "memo", "demand_letter"])
-def test_one_sentence_of_one_email_is_one_rule_under_whatever_words(ws, installed: bool, kind: str) -> None:
-    """FALSIFIER: matched by its kind, the same sentence was a second rule beside the first, on its way or not."""
+def test_a_sentence_already_kept_is_not_said_to_be_kept_for_other_documents(ws, installed: bool, kind: str) -> None:
+    """One sentence of one email is one rule. FALSIFIER: it answered "kept", nothing changed, and nobody heard."""
     owed = ws.request(VENUE)
     kept = ws.keep(owed, VENUE, WHERE)["proposal_id"]
     if installed:
         ws.desk.install()
-    again = ws.keep(owed, VENUE, kind)
-    assert (again["already_recorded"], again["proposal_id"]) == (True, kept)
+    got = ws.keep(owed, VENUE, kind)
+    assert (got["accepted"], got["technical"]) == (False, False) and f"rule {kept} is already" in got["reason"], got
+    ws.desk.install()
+    assert ws.rules() == [(["as_said"], WHERE)]
+
+
+@pytest.mark.parametrize(("kind", "kept"), [("memo", True), ("letter", True), ("demand_letter", False), (WHERE, False)])
+def test_the_operators_own_rule_for_the_sentence_answers_for_the_documents_it_covers(ws, kind: str, kept: bool) -> None:
+    owed = ws.request(VENUE)
+    theirs = ws.desk.state(VENUE, "memo", "letter")["proposal_id"]
+    ws.desk.install()
+    got = ws.keep(owed, VENUE, kind)
+    assert (got["accepted"], got.get("proposal_id")) == ((True, theirs) if kept else (False, None)), got
+    assert list(ws.desk.store()) == [theirs]
+
+
+TEN, OTHERS = "memo", "every pleading"
+
+
+@pytest.mark.parametrize(("first", "second"), [(TEN, TEN), (WHERE, WHERE), (TEN, "demand_letter"), (WHERE, OTHERS)])
+def test_words_taken_back_and_stated_again_in_a_later_email_are_kept(ws, monkeypatch, first, second) -> None:
+    """FALSIFIER: every email of theirs in the thread was looked at, so "please bring that back" was refused."""
+    old = ws.keep(ws.request(VENUE), VENUE, first)["proposal_id"]
+    ws.desk.install()
+    ws.take_back(old)
+    owed = ws.later(monkeypatch, "Please bring that back.", VENUE)
+    got = ws.keep(owed, VENUE, second)
+    assert got["accepted"] is True and got["proposal_id"] != old, got
+    ws.desk.install()
+    assert ws.rules() == [(["as_said"], second) if second in (WHERE, OTHERS) else ([second], None)]
+    assert ws.keep(owed, VENUE, second)["proposal_id"] == got["proposal_id"], "asked again: the same one"
+
+
+@pytest.mark.parametrize("first", [TEN, WHERE])
+def test_the_words_are_kept_for_what_they_were_said_for_when_only_the_documents_are_corrected(
+    ws, monkeypatch, first
+) -> None:
+    """ "No, that is for all pleadings": the sentence stands in the first email only."""
+    kept = ws.keep(ws.request(VENUE), VENUE, first)["proposal_id"]
+    ws.desk.install()
+    owed = ws.later(monkeypatch, "No, that is for all pleadings.")
+    got = ws.keep(owed, VENUE, "all pleadings")
+    assert (got["accepted"], got["technical"]) == (False, False) and kept in got["reason"], got
+    assert list(ws.desk.store()) == [kept]
+
+
+@pytest.mark.parametrize(("first", "second"), [(TEN, "demand_letter"), (WHERE, OTHERS), (TEN, WHERE)])
+def test_the_same_words_in_a_later_email_for_other_documents_are_a_second_rule(ws, monkeypatch, first, second) -> None:
+    """FALSIFIER: the recorder kept one person's words once, whatever the documents, and refused the second."""
+    kept = ws.keep(ws.request(VENUE), VENUE, first)["proposal_id"]
+    ws.desk.install()
+    owed = ws.later(monkeypatch, "For these too:", VENUE)
+    got = ws.keep(owed, VENUE, second)
+    assert got["accepted"] is True and got["proposal_id"] != kept, got
+    ws.desk.install()
+    assert len(ws.desk.store()) == 2
+
+
+@pytest.mark.parametrize("kind", [TEN, WHERE])
+def test_words_said_again_while_their_rule_is_being_removed_are_not_called_kept(ws, monkeypatch, kind) -> None:
+    """FALSIFIER: "already recorded" was answered for the rule on its way out."""
+    old = ws.keep(ws.request(VENUE), VENUE, kind)["proposal_id"]
+    ws.desk.install()
+    ws.desk.email(ATTORNEY, UNDO, imid=ID2)
+    ws.desk.undo(old)
+    owed = ws.later(monkeypatch, "Please bring that back.", VENUE)
+    assert ws.keep(owed, VENUE, kind)["accepted"] is False
 
 
 @pytest.mark.parametrize("kind", [WHERE, "every pleading", "memo"])
-def test_a_sentence_taken_back_cannot_return_under_other_words(ws, kind: str) -> None:
+def test_an_email_handled_late_does_not_bring_back_what_was_taken_back_since(ws, kind: str) -> None:
     owed = ws.request(VENUE)
     kept = ws.keep(owed, VENUE, WHERE)["proposal_id"]
     ws.desk.install()
     ws.desk.email(ATTORNEY, UNDO, imid=ID2)
     listed = smd._agent(ws.desk.broker, action="rule_undo_list", sender=ATTORNEY)["rules"]
     assert [(r["id"], r["for"], r["whose"]) for r in listed] == [(kept, WHERE, rule_undo.MINE)]
-    ws.desk.undo(kept)
-    ws.desk.install()
-    assert ws.desk.store() == {} and ws.desk.undo(kept)["accepted"] is True
+    ws.take_back(kept)
     ws.desk.email(ATTORNEY, "Hi,", VENUE, "Thanks")
     got = ws.keep(owed, VENUE, kind)
     assert got["accepted"] is False and "took these words back" in got["reason"], got
-    assert FROM_NOW not in ws.desk.deliver(owed)["text"]
-
-
-def test_the_same_words_said_again_for_other_documents_promise_nothing(ws) -> None:
-    """The recorder keeps one person's words once (``rule_record_verbs._existing``): said again in a later email for
-    other documents they are refused, so the reply is silent and the workspace records them as not kept."""
-    assert rule_said.reach({"doc_kinds": ["as_said"], "scope": "Salvage  claims"}) == rule_said.reach(
-        {"doc_kinds": ["as_said"], "scope": "salvage claims"}
-    )
-    ws.keep(ws.request(VENUE), VENUE, WHERE)
     ws.desk.install()
-    with sqlite3.connect(ws.desk.db) as conn:
-        conn.execute("UPDATE rule_said SET graph_id = 'earlier'")  # the fake mailbox holds one email, under one id
-    conn.close()
-    again = ws.request(VENUE, imid=ID2)
-    assert ws.keep(again, VENUE, WHERE.upper())["already_recorded"] is True, "the same words for which documents"
-    other = ws.request(VENUE, imid="<CAthird@mail.firm.example>")
-    with sqlite3.connect(ws.desk.db) as conn:
-        conn.execute("UPDATE rule_said SET graph_id = 'earlier'")
-    conn.close()
-    assert ws.keep(other, VENUE, "letters to a harbor master")["accepted"] is False
-    assert FROM_NOW not in ws.desk.deliver(other)["text"]
+    assert ws.desk.store() == {}
+
+
+def test_two_rules_in_the_same_words_are_told_apart_by_the_documents_said() -> None:
+    """ "No longer applies" is said of the one taken back while the other stands. The words are compared in one case."""
+    one, same, other = (
+        {"doc_kinds": ["as_said"], "scope": w} for w in ("Salvage  claims", "salvage claims", "letters")
+    )
+    assert rule_said.reach(one) == rule_said.reach(same) != rule_said.reach(other)
 
 
 def test_a_kind_the_store_names_is_kept_and_rendered_as_it_always_was(ws) -> None:
@@ -234,7 +289,10 @@ def test_the_cap_is_counted_for_each_attorney_and_the_documents_said(ws, monkeyp
     assert ws.keep(owed, lines[2], "letters to a harbor master")["accepted"] is True
 
 
-@pytest.mark.parametrize("kind", ["", "  ", "w" * 81, None, "_"])
+BAD = ["", "  ", "w" * 81, None, "_", "\u200b", "?!", "a\x00b", "claims\x1b", "\u202eabc", "claims \ud83d"]
+
+
+@pytest.mark.parametrize("kind", BAD)
 def test_no_words_for_which_documents_or_too_many_keep_nothing(ws, kind) -> None:
     got = ws.keep(ws.request(VENUE), VENUE, kind)
     assert got["accepted"] is False and got["technical"] is False

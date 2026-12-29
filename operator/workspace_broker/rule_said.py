@@ -75,15 +75,11 @@ def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> s
     """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words. ``me``: the
     roster's name for the person the sentence is said to."""
     kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
-    own = "your" if attorney == me else f"{attorney}'s"
     to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
-    if wording_rules_store.AS_SAID in kinds:
-        whose = f"in {own} own documents, for" if attorney else "for everyone here, for"
-        whose = f"{whose} {documents(subject)}{to}"
-    elif attorney:
+    if attorney:
         whole = set(kinds) >= set(wording_rules_store.KINDS)
-        what = "documents" if whole else documents(subject)
-        whose = f"for {own} {what}{to}"
+        what = "documents" if whole else wording_rules_store.kinds_said(kinds)
+        whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
     else:
         whose = f"for {_every(kinds)}{to}, for everyone here"
     return f'Got it. From now on, {whose}: "{quoted(text)}". {CORRECT_ME}'

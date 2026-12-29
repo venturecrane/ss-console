@@ -673,7 +673,7 @@ def test_long_words_are_cut_and_the_sentence_still_fits_the_replys_check() -> No
 @pytest.fixture
 def prefer(desk, monkeypatch):
     """The workspace's own record of a sentence in Avery's emails, for demand letters."""
-    monkeypatch.setattr(preference_record, "_row", lambda *a: {"request_ref": rb.IMID})
+    monkeypatch.setattr(preference_record, "_row", lambda *a: {})
     monkeypatch.setattr(preference_record, "_theirs", lambda *a: (ATTORNEY, [rb.GRAPH_ID]))
     ask = {"owed_id": "01J0000000000000000000000A", "kind": "demand_letter", "signer": "Avery Quill"}
     return lambda quote: preference_record.record_verb(desk.broker, "", {**ask, "quote": quote}, 0, 0)
