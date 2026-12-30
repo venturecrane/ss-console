@@ -3,7 +3,7 @@
 
 WHY (the Captain, 2026-12-14: stalled work must not "just sit"). A job the
 workspace could not finish, or a hand-over it could not finish, leaves one task
-file in the workspace's ``~/inbox`` (bin/ops-workrunner-run ``hand_work_task``),
+file in the workspace's ``~/inbox`` (bin/ops-coordinator-run ``hand_work_task``),
 which a person's ``ops <client>`` session takes (bin/ops-start renames it
 ``task-<stamp>-<pid>.md``) and answers in ``~/outbox`` under the same name.
 Nothing scheduled may open that session, and nothing told anyone a task was

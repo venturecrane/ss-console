@@ -1,18 +1,20 @@
-# /etc/sudoers.d/smd-finisher (Dockerfile; checked with visudo -cf at build).
-# The walled user's sudo rules (docs/runbooks/operator/finisher.md; the user is
-# named for the drafting finisher, removed 2026-12-12, with its wrapper):
-#  * ops proves, as that user, the walls the work runner's agent relies on
-#    (bin/finisher-walls, run by bin/ops-selftest), keeping nothing from its
+# /etc/sudoers.d/smd-walled (Dockerfile; checked with visudo -cf at build).
+# The walled user's sudo rules (docs/runbooks/operator/finisher.md; the user was
+# named finisher until 2026-12-30):
+#  * ops proves, as that user, the walls the walled agent relies on
+#    (bin/walls, run by bin/ops-selftest), keeping nothing from its
 #    environment;
-#  * ops starts one work run of the work runner's agent (bin/workrunner-agent):
+#  * ops starts one run of the walled agent (bin/walled-agent):
 #    the wrapper copies the run's inputs from /home/ops/workrunner/ into the
-#    walled user's job dir and runs the agent AS that user on one of SMD's Claude
-#    subscription accounts, reading that account's token itself; it keeps
-#    nothing from ops's environment (no API key reaches it) and checks every
-#    argument itself.
-Cmnd_Alias FINISHER_WALLS = /opt/ops/bin/finisher-walls
-Defaults!FINISHER_WALLS env_reset
-ops ALL=(finisher) NOPASSWD: FINISHER_WALLS
-Cmnd_Alias WORKRUNNER_AGENT = /opt/ops/bin/workrunner-agent *
-Defaults!WORKRUNNER_AGENT env_reset
-ops ALL=(root) NOPASSWD: WORKRUNNER_AGENT
+#    walled user's job dir and runs the agent AS that user on the client's own
+#    key, or on SMD's own Machine on one of its accounts, reading that credential
+#    itself; it keeps nothing from ops's environment (no API key reaches it) and
+#    checks every argument itself.
+# sudo matches a command by the path as it is typed, so each old name, a link to
+# the same root-owned file, has its own entry until every caller types the new one.
+Cmnd_Alias WALLS = /opt/ops/bin/walls, /opt/ops/bin/finisher-walls
+Defaults!WALLS env_reset
+ops ALL=(walled) NOPASSWD: WALLS
+Cmnd_Alias WALLED_AGENT = /opt/ops/bin/walled-agent *, /opt/ops/bin/workrunner-agent *
+Defaults!WALLED_AGENT env_reset
+ops ALL=(root) NOPASSWD: WALLED_AGENT

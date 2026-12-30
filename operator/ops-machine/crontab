@@ -1,5 +1,6 @@
-# smd-ops ops user's schedule. Installed to /home/ops/.crontab (on the volume)
-# and loaded at every boot by the entrypoint.
+# smd-ops's schedule. The image's copy is the schedule: the entrypoint writes
+# ~/.crontab whole from it at every boot (bin/ops-schedule), so change it here.
+# To stop one line: ops-schedule off <the script's name>.
 PATH=/home/ops/.venvs/ops/bin:/home/ops/bin:/home/ops/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
 HOME=/home/ops
 TZ=America/Phoenix
@@ -13,13 +14,10 @@ TZ=America/Phoenix
 # are agent memory, not transcripts, and a backup that loses its old files is
 # no backup: they are not expired.
 23 3 * * * find /home/ops/archive -mindepth 3 -path '/home/ops/archive/*/transcripts/*' ! -path '*/memory/*' -type f -mtime +30 -print -delete | wc -l | sed 's/^/expired transcripts: /' >> /home/ops/logs/transcript-expiry.log 2>&1; find /home/ops/archive -mindepth 3 -path '/home/ops/archive/*/transcripts/*' -type d -empty -delete 2>/dev/null
-# Move a Claude session stuck at its account's usage limit to the other account
-# (bin/ops-claude-failover; the entrypoint also adds this line to a volume crontab that lacks it).
+# Move a Claude session stuck at its account's usage limit to the other account.
 * * * * * /opt/ops/bin/ops-claude-failover >> /home/ops/logs/claude-failover.log 2>&1
-# Start the work runner for each job waiting on a seat, on a workspace that
-# switched the job's kind on, and mail each held one (bin/ops-finisher-tick,
-# which writes its own log). Every 2 minutes, so a job held behind another on
-# its matter starts soon after that one ends. This line is the one home of the
-# schedule: the entrypoint copies it from the image into the volume crontab,
-# replacing any older line for the tick. No model runs here.
-*/2 * * * * /opt/ops/bin/ops-finisher-tick
+# Start each job waiting on a seat, on a workspace that switched the job's kind
+# on, and mail each held one (bin/ops-coordinator-tick, which writes its own
+# log). Every 2 minutes, so a job held behind another on its matter starts soon
+# after that one ends. No model runs here.
+*/2 * * * * /opt/ops/bin/ops-coordinator-tick

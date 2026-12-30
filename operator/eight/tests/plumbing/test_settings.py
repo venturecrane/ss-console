@@ -116,7 +116,7 @@ def test_every_firms_settings_are_whole_and_right() -> None:
 
 
 def silent(monitor: dict[str, Any]) -> list[str]:
-    """What bin/ops-monitor would end on without a word, before the eight components are asked."""
+    """What bin/ops-supervisor would end on without a word, before the eight components are asked."""
     out = [] if isinstance(monitor.get("model"), str) and monitor["model"].strip() else ["model"]
     return out + ([] if monitor.get("eight") == take.STANDALONE else ["eight"])
 
@@ -131,8 +131,8 @@ def test_the_firms_requests_reach_the_eight_components() -> None:
 
 
 def unread(monitor: dict[str, Any]) -> list[str]:
-    """The keys no program asks for: ``conf <key>`` in bin/ops-monitor, or a ``.get`` of the ``monitor`` block."""
-    tick = (cost.OPERATOR / "ops-machine" / "bin" / "ops-monitor").read_text(encoding="utf-8")
+    """The keys no program asks for: ``conf <key>`` in bin/ops-supervisor, or a ``.get`` of the ``monitor`` block."""
+    tick = (cost.OPERATOR / "ops-machine" / "bin" / "ops-supervisor").read_text(encoding="utf-8")
     asked = set(re.findall(r"\$\(conf (\w+)\)", tick))
     for at in ("eight", "workrunner_adapters"):
         for path in (cost.OPERATOR / at).rglob("*.py"):

@@ -10,12 +10,12 @@
  *  - finisher/candidates.py reads only workspaces with `workrunner.enabled_kinds`,
  *    and an unreadable seat is a line (its work-runner branches are tested in
  *    operator/ops-machine/finisher/tests/);
- *  - bin/ops-finisher-claim claims once (O_EXCL), expires, caps at two
+ *  - bin/ops-coordinator-take claims once (O_EXCL), expires, caps at two
  *    attempts, honours the disk floor, starts the Document Deliverables System, keeps the
  *    one-at-a-time groups, and reports held claims once;
- *  - bin/finisher-walls prints a PASS or FAIL line per wall and fails off the
+ *  - bin/walls prints a PASS or FAIL line per wall and fails off the
  *    finisher user;
- *  - bin/ops-finisher-tick wakes a stopped workspace, hands each candidate to
+ *  - bin/ops-coordinator-tick wakes a stopped workspace, hands each candidate to
  *    the claim as a work-runner start, and mails a held claim once through
  *    ops-triage's sender.
  */
@@ -40,8 +40,9 @@ const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const OPS = join(REPO_ROOT, 'operator', 'ops-machine')
 const BIN = join(OPS, 'bin')
 const CANDIDATES = join(OPS, 'finisher', 'candidates.py')
-const CLAIM = join(BIN, 'ops-finisher-claim')
-const WALLS = join(BIN, 'finisher-walls')
+const CLAIM = join(BIN, 'ops-coordinator-take')
+const WALLS = join(BIN, 'walls')
+const RUN = join(OPS, 'run')
 
 const dirs: string[] = []
 const holders: ChildProcess[] = []
@@ -183,7 +184,7 @@ const launched = (home: string) =>
 const WALL = 25200
 const EXPIRY = WALL + 900 + 30 + 1200 + 60
 
-describe('ops-finisher-claim', () => {
+describe('ops-coordinator-take', () => {
   it('a claim is never expired while its attempt can still be alive', () => {
     // MUTATION: GRACE=900 (the old value) and the claim is taken again mid-filing.
     const h = claimHome()
@@ -513,24 +514,42 @@ describe('ops-finisher-claim', () => {
   })
 })
 
-describe('finisher-walls', () => {
-  it('prints a PASS or FAIL line per wall, and fails when it does not run as finisher', () => {
-    // MUTATION: drop the user check and walls proven as ops would pass as the finisher's.
+describe('walls', () => {
+  it('prints a PASS or FAIL line per wall, and fails when it does not run as walled', () => {
+    // MUTATION: drop the user check and walls proven as ops would pass as the walled user's.
     const root = tmp('fin-walls-')
-    mkdirSync(join(root, 'home', 'finisher', 'jobs'), { recursive: true })
+    mkdirSync(join(root, 'home', 'walled', 'jobs'), { recursive: true })
     const r = spawnSync('bash', [WALLS], {
       encoding: 'utf8',
-      env: { PATH: '/usr/bin:/bin', HOME: root, FINISHER_WALLS_ROOT: root },
+      env: { PATH: '/usr/bin:/bin', HOME: root, WALLS_ROOT: root },
     })
     const lines = r.stdout.trim().split('\n')
     expect(lines.length).toBeGreaterThan(1)
     for (const l of lines) expect(l).toMatch(/^(PASS|FAIL) finisher: /)
-    expect(r.stdout).toMatch(/^FAIL finisher: runs as \S+, not finisher$/m)
+    expect(r.stdout).toMatch(/^FAIL finisher: runs as \S+, not walled$/m)
+    expect(r.stdout).toMatch(/^PASS finisher: its old home is gone$/m)
     expect(r.status).not.toBe(0)
   })
 })
 
-describe('ops-finisher-tick', () => {
+describe("the walled user's old home", () => {
+  // MUTATION: drop the check and an image that links /home/finisher to the new home passes its own walls.
+  it('fails the walls when a folder or a dangling link is there', () => {
+    for (const link of [false, true]) {
+      const root = tmp('fin-old-home-')
+      mkdirSync(join(root, 'home'))
+      if (link) symlinkSync('walled', join(root, 'home', 'finisher'))
+      else mkdirSync(join(root, 'home', 'finisher'))
+      const r = spawnSync('bash', [WALLS], {
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', HOME: root, WALLS_ROOT: root },
+      })
+      expect(r.stdout).toMatch(/^FAIL finisher: \/home\/finisher is still there$/m)
+    }
+  })
+})
+
+describe('ops-coordinator-tick', () => {
   /**
    * A fake smd-ops home: ss-env runs candidates (canned output) and the mail
    * send; fly reports the workspace stopped until `machine start`, then
@@ -579,7 +598,7 @@ describe('ops-finisher-tick', () => {
     writeFileSync(
       join(home, 'bin', 'ss-env'),
       `#!/bin/bash
-if [ "$1" = python3 ] && [ "\${2##*/}" = candidates.py ]; then cat "$HOME/cands.txt"; exit 0; fi
+if [ "\${1##*/}" = run ] && [ "$2" = candidates ]; then cat "$HOME/cands.txt"; exit 0; fi
 if [ "$1" = python3 ] && [ "$2" = - ]; then cat >/dev/null; printf '%s\\n' "$3" >> "$HOME/sent"; cp "$4" "$HOME/sent-body"; exit ${opts.mailOk === false ? 1 : 0}; fi
 exit 99
 `
@@ -591,7 +610,7 @@ echo "$*" >> "$HOME/fly.log"
 ${tokenGate}hang() { [[ "$cmd" == *finisher-awake ]] || trap '' TERM; echo $$ >> "$HOME/bg-pids"; while :; do sleep 1; done; }
 cmd="\${@: -1}"
 hangs=${JSON.stringify(opts.hangs ?? '')}
-[ -n "$hangs" ] && [[ "$*" == *"$hangs"* && "$*" != *"ops-finisher-claim start"* ]] && hang
+[ -n "$hangs" ] && [[ "$*" == *"$hangs"* && "$*" != *"ops-coordinator-take start"* ]] && hang
 case "$1 $2" in
   "machine list") ${listBody} ;;
   "machine start") touch "$HOME/started"
@@ -600,17 +619,17 @@ case "$1 $2" in
   "ssh console") cmd="\${@: -1}"
     case "$cmd" in
       "echo finisher-awake") echo finisher-awake ;;
-      *"ops-finisher-claim start"*)
+      *"ops-coordinator-take start"*)
         # With ~/workspace, the workspace's real claim answers (its own home, nothing launched).
         if [ -d "$HOME/workspace" ]; then
-          set -- env HOME="$HOME/workspace" OPS_FINISHER_LAUNCH="$HOME/launch" OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" \${cmd#/opt/ops/bin/ops-finisher-claim }
+          set -- env HOME="$HOME/workspace" OPS_FINISHER_LAUNCH="$HOME/launch" OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" \${cmd#/opt/ops/bin/ops-coordinator-take }
           [ -z "$hangs" ] && exec "$@"
           # A hung start has still run on the workspace, out of the reach of the bound on this side: only its answer is lost.
           python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "$@" </dev/null >/dev/null 2>&1 &
           hang
         else echo "STARTED \${cmd##*start }"; fi ;;
-      *"ops-finisher-claim report"*) cat "$HOME/report.txt" ;;
-      *"ops-finisher-claim ack"*) echo "$cmd" >> "$HOME/acked" ;;
+      *"ops-coordinator-take report"*) cat "$HOME/report.txt" ;;
+      *"ops-coordinator-take ack"*) echo "$cmd" >> "$HOME/acked" ;;
     esac ;;
 esac
 `
@@ -621,7 +640,7 @@ esac
     )
     for (const f of ['bin/ss-env', 'fakebin/fly', 'launch']) chmodSync(join(home, f), 0o755)
     // ops-triage --mail sends through ss-env; the tick finds it beside itself.
-    for (const s of ['ops-finisher-tick', 'ops-checkout-lib.sh', 'ops-triage'])
+    for (const s of ['ops-coordinator-tick', 'ops-checkout-lib.sh', 'ops-triage'])
       symlinkSync(join(BIN, s), join(home, 'opsbin', s))
     const env: Record<string, string> = {}
     if (!opts.cleanEnv)
@@ -639,6 +658,7 @@ esac
       OPS_WORKSPACES_JSON: join(home, 'ws.json'),
       // Not the repo the test runs in: the tick brings OPS_REPO's checkout to origin's main.
       OPS_REPO: join(home, 'repo'),
+      OPS_RUN: RUN,
       OPS_FINISHER_SLEEP: '0',
       ...(opts.hangs ? { OPS_FLY_SECONDS: '5', OPS_FLY_PROBE_SECONDS: '1' } : {}),
     })
@@ -648,7 +668,7 @@ esac
   }
   function run(opts: TickOpts) {
     const t = setup(opts)
-    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick'), ...(opts.args ?? [])], {
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick'), ...(opts.args ?? [])], {
       env: t.env,
       stdio: 'pipe',
     })
@@ -688,7 +708,7 @@ esac
     })
     holders.push(holder)
     await new Promise<void>((resolve) => holder.stdout.once('data', () => resolve()))
-    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick')], {
       env: t.env,
       stdio: 'pipe',
     })
@@ -702,8 +722,8 @@ esac
 
   // MUTATION: call fly without bin/ops-bounded and each of these never ends.
   it.each([
-    ['orphans', 'ops-finisher-claim orphans'],
-    ['report', 'ops-finisher-claim report'],
+    ['orphans', 'ops-coordinator-take orphans'],
+    ['report', 'ops-coordinator-take report'],
     ['the Machine list', 'machine list'],
     ['the wake probe', 'echo finisher-awake'],
   ])(
@@ -718,7 +738,7 @@ esac
       expect(t.read('fly.log')).toContain(hangs)
       for (const pid of t.read('bg-pids').trim().split('\n'))
         expect(() => process.kill(Number(pid), 0)).toThrow() // nothing left behind, though it ignored TERM
-      const stuck = spawnSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick'), '--stuck'], {
+      const stuck = spawnSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick'), '--stuck'], {
         env: t.env,
         encoding: 'utf8',
       })
@@ -732,10 +752,10 @@ esac
     const cands =
       `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n` +
       `CAND\tacme-law\tops-acme-law\t${TASK_B}\tmemo\tworkrunner_queued\n`
-    const t = setup({ cands, report: '', started: true, hangs: 'ops-finisher-claim start' })
+    const t = setup({ cands, report: '', started: true, hangs: 'ops-coordinator-take start' })
     mkdirSync(join(t.home, 'workspace'))
     const tick = (env = t.env) =>
-      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], { env, stdio: 'pipe' })
+      execFileSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick')], { env, stdio: 'pipe' })
     tick()
     await until(() => t.read('launched') !== '') // claimed and launched, though nothing was heard
     expect(t.read('launched')).toMatch(new RegExp(`^${TASK_A} .*\\n$`))
@@ -762,7 +782,7 @@ esac
     })
     writeFileSync(join(t.home, 'spawn-child'), '')
     const tick = () =>
-      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+      execFileSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick')], {
         env: t.env,
         stdio: 'pipe',
       })
@@ -822,7 +842,7 @@ esac
 
   it('--probe lists each enabled workspace under a cron environment, FAIL when fly fails', () => {
     const ok = setup({ cands: '', report: '', tokenInFile: true, cleanEnv: true })
-    const pass = spawnSync('bash', [join(ok.home, 'opsbin', 'ops-finisher-tick'), '--probe'], {
+    const pass = spawnSync('bash', [join(ok.home, 'opsbin', 'ops-coordinator-tick'), '--probe'], {
       env: ok.env,
       encoding: 'utf8',
     })
@@ -832,7 +852,7 @@ esac
     expect(ok.read('fly.log')).not.toContain('ssh console')
 
     const bad = setup({ cands: '', report: '', cleanEnv: true, list: 'fail' })
-    const fail = spawnSync('bash', [join(bad.home, 'opsbin', 'ops-finisher-tick'), '--probe'], {
+    const fail = spawnSync('bash', [join(bad.home, 'opsbin', 'ops-coordinator-tick'), '--probe'], {
       env: bad.env,
       encoding: 'utf8',
     })
@@ -847,7 +867,7 @@ esac
     const ws = workspaces([]) as { workspaces: Record<string, Record<string, unknown>> }
     ws.workspaces['acme-law'].finisher = { enabled_kinds: ['memo'] }
     writeFileSync(join(old.home, 'ws.json'), JSON.stringify(ws))
-    const none = spawnSync('bash', [join(old.home, 'opsbin', 'ops-finisher-tick'), '--probe'], {
+    const none = spawnSync('bash', [join(old.home, 'opsbin', 'ops-coordinator-tick'), '--probe'], {
       env: old.env,
       encoding: 'utf8',
     })
@@ -862,7 +882,7 @@ esac
     })
     const fly = t.read('fly.log')
     expect(fly).toContain('machine start m1 -a ops-acme-law')
-    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${TASK_A} memo workrunner`)
+    expect(fly).toContain(`/opt/ops/bin/ops-coordinator-take start ${TASK_A} memo workrunner`)
     expect(t.log).toContain(`acme-law ${TASK_A} memo (workrunner_queued): STARTED`)
   })
 
@@ -871,7 +891,7 @@ esac
       cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo; rm -rf /\tx\n`,
       report: '',
     })
-    expect(t.read('fly.log')).not.toContain('ops-finisher-claim start')
+    expect(t.read('fly.log')).not.toContain('ops-coordinator-take start')
     expect(t.log).toContain('refused a malformed candidate line')
   })
 
@@ -880,13 +900,14 @@ esac
     // Not woken for a report: it reads only a running workspace.
     expect(t.read('sent')).toBe('')
     writeFileSync(join(t.home, 'started'), '')
-    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick')], {
       env: {
         ...process.env,
         HOME: t.home,
         PATH: `${join(t.home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
         OPS_WORKSPACES_JSON: join(t.home, 'ws.json'),
         OPS_REPO: join(t.home, 'repo'),
+        OPS_RUN: RUN,
         OPS_FINISHER_SLEEP: '0',
       },
       stdio: 'pipe',
@@ -897,7 +918,7 @@ esac
     const body = t.read('sent-body')
     expect(body).toContain(`Job: ${TASK_B}`)
     expect(body).toContain('Why it held: refused_twice:old_not_found')
-    expect(t.read('acked')).toContain(`ops-finisher-claim ack ${TASK_B}`)
+    expect(t.read('acked')).toContain(`ops-coordinator-take ack ${TASK_B}`)
   })
 
   it.each(['finisher_partial', 'filing_in_flight', 'sent_unanswered'])(
@@ -910,7 +931,7 @@ esac
       expect(body).toContain('drafting_job_finish_resume')
       expect(body).not.toContain("SMD's to finish by hand")
       // The finisher's pending claims, and the settle that ended them, are gone.
-      expect(t.read('fly.log')).not.toContain('ops-finisher-claim settle')
+      expect(t.read('fly.log')).not.toContain('ops-coordinator-take settle')
     }
   )
 
@@ -938,8 +959,8 @@ esac
       report: '',
     })
     const fly = t.read('fly.log')
-    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${TASK_A} as_asked workrunner -`)
-    expect(fly).toMatch(new RegExp(`ops-finisher-claim start ${TASK_B} memo workrunner(?! )`))
+    expect(fly).toContain(`/opt/ops/bin/ops-coordinator-take start ${TASK_A} as_asked workrunner -`)
+    expect(fly).toMatch(new RegExp(`ops-coordinator-take start ${TASK_B} memo workrunner(?! )`))
   })
 
   it("two requests on different matters start in the same pass; a second on the first one's matter waits", () => {
@@ -955,7 +976,7 @@ esac
       report: '',
     })
     mkdirSync(join(t.home, 'workspace'))
-    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-coordinator-tick')], {
       env: t.env,
       stdio: 'pipe',
     })
@@ -965,36 +986,5 @@ esac
     expect(log).toContain(
       `acme-law ${TASK_C} as_asked (handover): WAIT ${TASK_C} documents ${TASK_A}`
     )
-  })
-
-  it("the tick's schedule has one home: smd-ops's crontab, which the entrypoint copies into the volume", () => {
-    // MUTATION: write a schedule into the entrypoint again and a volume keeps the old every-10-minutes line;
-    // put the line back to every 10 minutes and a held request waits up to 10 minutes after the one ahead.
-    // The entrypoint's own rewrite, run with the image's real crontab on an old volume crontab: the old line
-    // replaced by the image's, every 2 minutes, and nothing else touched.
-    const cron = readFileSync(join(OPS, 'crontab'), 'utf8')
-    const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
-    const from = entry.indexOf('tick_line=$(')
-    const body = entry.slice(from, entry.indexOf('\n    fi\n', from) + '\n    fi\n'.length)
-    const rewrite = (volume: string): string => {
-      const d = tmp('fin-cron-')
-      writeFileSync(join(d, 'image-crontab'), cron)
-      writeFileSync(join(d, '.crontab'), volume)
-      const script = body
-        .replaceAll('/opt/ops/crontab', join(d, 'image-crontab'))
-        .replace(/^\s*chown .*$/gm, '')
-      execFileSync('bash', ['-c', `HOME_DIR=${d}\n${script}`])
-      return readFileSync(join(d, '.crontab'), 'utf8')
-    }
-    const failover = '# keep\n* * * * * /opt/ops/bin/ops-claude-failover\n'
-    expect(rewrite(`${failover}*/10 * * * * /opt/ops/bin/ops-finisher-tick\n`)).toBe(
-      `${failover}*/2 * * * * /opt/ops/bin/ops-finisher-tick\n`
-    )
-    // A volume with no tick line at all gets the image's.
-    expect(rewrite(failover).split('\n')).toContain('*/2 * * * * /opt/ops/bin/ops-finisher-tick')
-    // MUTATION: count only a live line as present and a reboot undoes the emergency stop.
-    // The tick commented out (finisher.md "Stop it") stays commented across the rewrite, byte for byte.
-    const stopped = `${failover}#*/10 * * * * /opt/ops/bin/ops-finisher-tick\n`
-    expect(rewrite(stopped)).toBe(stopped)
   })
 })

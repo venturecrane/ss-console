@@ -14,7 +14,7 @@
 set -uo pipefail
 # `ops-triage --mail <subject> <body file>`: send one email through this
 # script's own sender (send_email, below) and do nothing else: no window, no
-# heartbeat, no agent. bin/ops-finisher-tick mails a held finisher job this way,
+# heartbeat, no agent. bin/ops-coordinator-tick mails a held finisher job this way,
 # so the Machine keeps one sender.
 if [ "${1:-}" = --mail ]; then
   [ $# -eq 3 ] && [ -f "$3" ] || { echo "usage: ops-triage --mail <subject> <body file>" >&2; exit 2; }
@@ -39,7 +39,7 @@ ping_hc() {
   else curl -fsS -m 10 --retry 3 "$HC$1" >/dev/null 2>&1 || true; fi
 }
 
-# One triage at a time, as bin/ops-finisher-tick: a run still handing a replay
+# One triage at a time, as bin/ops-coordinator-tick: a run still handing a replay
 # over or waiting on its agent must not overlap the next hour (r38 P2), which
 # would read and rewrite the same miss queue. The lock is held by
 # bin/ops-lock-run, which runs this script again under it, and by nothing this
@@ -110,10 +110,10 @@ elif [ "$size_fail" != "$(cat "$STATE/workspace-size-reported" 2>/dev/null)" ]; 
   fi
 fi
 
-# The work runner's tick (bin/ops-finisher-tick, every 2 minutes) stuck on its lock: no job waiting on a seat is
+# The work runner's tick (bin/ops-coordinator-tick, every 2 minutes) stuck on its lock: no job waiting on a seat is
 # started while it is, and until 2026-12-16 only its own log said so. Mailed once per stuck tick (its pid and when it
 # began); a send that fails is tried again next hour. Nothing is stopped from here (TRIAGE.md).
-if tick_stuck=$("$here/ops-finisher-tick" --stuck); then
+if tick_stuck=$("$here/ops-coordinator-tick" --stuck); then
   tick_key=$(printf '%s' "$tick_stuck" | sed 's/ ([0-9]* minutes).*//')
   echo "finisher tick stuck: $tick_stuck"
   if [ "$tick_key" != "$(cat "$STATE/finisher-tick-stuck-reported" 2>/dev/null)" ]; then

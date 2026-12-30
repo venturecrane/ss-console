@@ -11,8 +11,8 @@
 # A case's document class is kept in one place, whatever made it: miss.json's
 # `kind`. `save` takes it from the seat (kind=, as ops-triage passes it); `lay`
 # requires it (--class) and `class` stamps it on a folder already there. Both
-# refuse a class no pack kind does (workrunner_adapters/case_class.py: the seat
-# job's own table and the pack's kind folders, a revision's mark allowed).
+# refuse a class no pack kind does (the checkout's launcher, ops-machine/run
+# case-class: the seat job's own table and the pack's kind folders, a revision's mark allowed).
 #
 # A case is ~/cases/<lane>/<job>/: miss.json (the signature and release:
 # codes only), and, when given, job/ (a copy of the job dir with its recorded
@@ -24,12 +24,11 @@
 #
 # Prints one line, codes only: SAVED / CLASSED / DROPPED. Exit: 0 done, 2 bad
 # arguments (a class that is not a seat document class included).
-# Test seams: OPS_CASES (default ~/cases), OPS_REPO, OPS_JOBS_PY.
+# Test seams: OPS_CASES (default ~/cases), OPS_REPO, OPS_RUN, OPS_PY.
 set -uo pipefail
 CASES="${OPS_CASES:-$HOME/cases}"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
-PY="${OPS_JOBS_PY:-}"
-[ -n "$PY" ] || { [ -x "$REPO/operator/runners/jobs/.venv/bin/python" ] && PY="$REPO/operator/runners/jobs/.venv/bin/python" || PY=python3; }
+RUN="${OPS_RUN:-$REPO/operator/ops-machine/run}"
 TOKEN='^[a-z][a-z0-9_.:+-]{0,79}$'
 LANE='^[a-z][a-z0-9_]{0,31}$'
 CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
@@ -70,9 +69,10 @@ save() {
   echo "SAVED $lane $case_id job=$has_job final=$has_final"
 }
 
-# The class is checked and written by the one module that owns it (case_class.py).
+# The class is checked and written by the one program that owns it, in the checkout.
 stamp() {
-  (cd "$REPO/operator" && PYTHONPATH=.:runners/jobs "$PY" -m workrunner_adapters.case_class stamp "$1" "$2")
+  [ -x "$RUN" ] || { echo "ops-case-save: no launcher at $RUN (the checkout is older than this image)" >&2; return 1; }
+  OPS_REPO="$REPO" "$RUN" case-class stamp "$1" "$2"
 }
 
 lay() {

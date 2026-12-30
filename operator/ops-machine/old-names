@@ -1,0 +1,7 @@
+ops-finisher-tick ops-coordinator-tick
+ops-finisher-claim ops-coordinator-take
+ops-workrunner-run ops-coordinator-run
+workrunner-agent walled-agent
+finisher-walls walls
+ops-monitor ops-supervisor
+ops-jobs-venv ops-tasks-venv

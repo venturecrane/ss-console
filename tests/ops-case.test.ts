@@ -37,7 +37,7 @@ function env(): { cases: string; vars: Record<string, string> } {
   const vars: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env))
     if (v !== undefined && !k.startsWith('GIT_')) vars[k] = v
-  Object.assign(vars, { OPS_CASES: join(root, 'cases'), OPS_REPO: REPO_ROOT, OPS_JOBS_PY: PY })
+  Object.assign(vars, { OPS_CASES: join(root, 'cases'), OPS_REPO: REPO_ROOT, OPS_PY: PY })
   return { cases: join(root, 'cases'), vars }
 }
 

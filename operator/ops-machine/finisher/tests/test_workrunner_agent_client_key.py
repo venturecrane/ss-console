@@ -27,7 +27,7 @@ from typing import Any
 
 import pytest
 
-AGENT = Path(__file__).resolve().parents[2] / "bin" / "workrunner-agent"
+AGENT = Path(__file__).resolve().parents[2] / "bin" / "walled-agent"
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from workrunner_adapters.accounts import METERED, WallAccounts  # noqa: E402 - imported after the sys.path line above, which makes the runner importable
 
@@ -70,9 +70,7 @@ def wall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(agent, "ORDER", str(home / ".claude-account-order"))
     monkeypatch.setattr(agent, "OPS_WORK", f"{work}/")
     monkeypatch.setattr(agent, "JOBS", str(tmp / "jobs"))
-    monkeypatch.setattr(
-        agent.pwd, "getpwnam", lambda name: me if name in ("finisher", "ops", me.pw_name) else real(name)
-    )
+    monkeypatch.setattr(agent.pwd, "getpwnam", lambda name: me if name in ("walled", "ops", me.pw_name) else real(name))
     monkeypatch.setattr(agent.os, "geteuid", lambda: 0)
     monkeypatch.setattr(agent.os.path, "ismount", lambda path: True)
     ran: list[tuple[list[str], dict[str, Any]]] = []
@@ -109,7 +107,7 @@ def test_the_agent_runs_on_the_client_key_under_the_budget_and_never_a_token(
     assert rc == 0, out
     ((argv, kw),) = wall["ran"]
     env = kw["env"]
-    assert kw["user"] == "finisher" and argv[0] == "/usr/bin/timeout"
+    assert kw["user"] == "walled" and argv[0] == "/usr/bin/timeout"
     assert env["ANTHROPIC_API_KEY"] == KEY
     assert not any("OAUTH" in k or k == "ANTHROPIC_AUTH_TOKEN" for k in env)
     assert not any(t in env.values() for t in [*TOKENS.values(), "tok-in-ops-env"])
@@ -162,7 +160,7 @@ def test_a_linked_secrets_file_is_never_read_so_no_key_is_taken_from_it(
     assert _main(wall, monkeypatch, capsys, "--accounts") == (0, "B A\n")  # SMD's own Machine's answer
 
 
-def _said(source: str, result: str = "WR_OK") -> str:
+def _said(source: str, result: str = "WR_OK_1\nWR_OK_2") -> str:
     init = {"type": "system", "subtype": "init", "apiKeySource": source}
     return f"{json.dumps(init)}\n{json.dumps({'type': 'result', 'is_error': False, 'result': result})}\n"
 
@@ -180,7 +178,7 @@ def test_the_key_canary_passes_only_when_the_agent_says_it_ran_on_the_key(
         (_said("none"), "not the client's key"),  # it ran on a login or a token
         (_said("/login managed key"), "not the client's key"),
         (_said("ANTHROPIC_API_KEY", "ImportError: docx"), "did not run the no-network python"),
-        (_said("ANTHROPIC_API_KEY", "WR_OK " + KEY), "held a credential"),
+        (_said("ANTHROPIC_API_KEY", "WR_OK_1 WR_OK_2 " + KEY), "held a credential"),
     ):
         act["said"] = said
         ok, why = agent.key_canary(KEY)
@@ -199,7 +197,7 @@ def test_a_pass_on_the_subscription_never_counts_for_the_client_key(
     monkeypatch.setattr(agent, "MARK_UID", os.getuid())
 
     def wall_checks(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
-        if argv[:4] == ["runuser", "-u", "finisher", "--"]:
+        if argv[:4] == ["runuser", "-u", "walled", "--"]:
             if "curl" in argv:
                 return subprocess.CompletedProcess(argv, 126, stdout="", stderr="offline: curl is not allowed")
             return subprocess.CompletedProcess(argv, 0, stdout="NET_CLOSED DOCX_OK", stderr="")
