@@ -31,7 +31,8 @@ LANE = "negotiation"
 
 
 class Unreadable(Exception):
-    """The file is there but gives no text (an empty file, a format with no reader, a locked PDF)."""
+    """The file gives no text: an empty file, a format with no reader, a locked PDF, or one Smokeball will not serve
+    or does not hold (``fetch``)."""
 
 
 class _Missing(Exception):
@@ -40,13 +41,17 @@ class _Missing(Exception):
 
 def fetch(seat: Any, mid: str, f: dict[str, Any], scratch: Path) -> Path:
     """The file's bytes as the firm has them now, fetched by id (a content duplicate resolves to its
-    original). A fetch that fails now is ``Transient``: the same command again goes on."""
+    original). A fetch that fails now is ``Transient``: the same command again goes on. One Smokeball answers for good
+    (``matter/pull.retryable``) is ``Unreadable``: asking again would stop every matter's run at this one file."""
     mdir = scratch / "m" / mid
     try:
         matter_pull.fetch_all(seat, mid, [matter_pull.target(f)], mdir, lambda m: print(m, file=sys.stderr))
     except Exception as exc:
         raise Transient(f"a document could not be fetched now ({type(exc).__name__})") from exc
-    path = matter_pull.resolve({r["id"]: r for r in read_jsonl(mdir / "pulled.jsonl")}, str(f["id"]))
+    rows = {r["id"]: r for r in read_jsonl(mdir / "pulled.jsonl")}
+    path, row = matter_pull.resolve(rows, str(f["id"])), rows.get(str(f["id"])) or {}
+    if path is None and not row.get("ok") and not matter_pull.retryable(row):
+        raise Unreadable("not_available")
     if path is None:
         raise Transient(f"document {f['id']} could not be fetched now")
     return path
