@@ -191,7 +191,7 @@ def _place(request: Request, run: Run, again: bool, whole: bool, settings: Setti
 def _free(request: Request, run: Run, again: bool, covered: bool) -> str:
     if not covered:  # no exact split of an agent that did both, so its cost is SMD's
         return INCLUDED
-    if request.follows_delivery and request.change != NEW_CHANGE:
+    if request.change == CORRECTION or (request.follows_delivery and request.change != NEW_CHANGE):
         return CORRECTION
     if run.step in FREE_STEPS:
         return FIX
@@ -243,7 +243,6 @@ class Totals:
     uncounted: dict[str, int] = field(default_factory=dict)
     open: list[str] = field(default_factory=list)
     #: Runs at a step nobody classified, and runs known only at their limit: neither is billed.
-    unknown_steps: list[str] = field(default_factory=list)
     unpriced: list[str] = field(default_factory=list)
     #: The runs with no step that no opening amount covers.
     no_step: list[str] = field(default_factory=list)
@@ -293,8 +292,6 @@ def _add(t: Totals, request: Request, run: Run, where: str, why: str, *, covered
         t.no_step += [] if covered else [called]
     elif where == FREE:
         t.free[why] = t.free.get(why, 0.0) + run.usd
-        if why == UNKNOWN_STEP:
-            t.unknown_steps.append(called)
     else:
         kind = t.by_document.setdefault(request.document_type, {BILLED: 0.0, UNDERWAY: 0.0, "requests": set()})
         kind[where] += run.usd
@@ -407,7 +404,6 @@ def report(t: Totals, window: Window, opening: Mapping[str, Any] | None = None) 
         "by_model": _table(t.by_model),
         "counts": dict(t.counts),
         "requests_without_a_count": dict(t.uncounted),
-        "steps_not_classified": sorted(t.unknown_steps),
         "runs_without_a_price": sorted(t.unpriced),
     }
 

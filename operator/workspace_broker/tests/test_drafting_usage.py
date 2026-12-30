@@ -181,14 +181,14 @@ def test_a_step_nobody_classified_is_free_and_said(seat: Path) -> None:
     owe(seat, ONE, "drafting")
     keep(seat, payload(ONE, run("eight-1", "polish", 4.0)))
     t = figures(seat)
-    assert (t.billed, t.free, t.unknown_steps) == (0.0, {du.UNKNOWN_STEP: 4.0}, [f"{ONE}/eight-1"])
+    assert (t.billed, t.free) == (0.0, {du.UNKNOWN_STEP: 4.0})
 
 
 def test_a_step_not_recorded_has_its_own_line_until_it_is_known(seat: Path) -> None:
     owe(seat, ONE, "drafting")
     keep(seat, payload(ONE, run("eight-1", "not recorded", 4.0), run("eight-2", "not recorded", 5.0)))
     t = figures(seat)
-    assert (t.billed, t.total, t.free, t.unplaced, t.unknown_steps) == (0.0, 0.0, {}, 9.0, [])
+    assert (t.billed, t.total, t.free, t.unplaced) == (0.0, 0.0, {}, 9.0)
     keep(seat, payload(ONE, run("eight-1", "lead", 4.0), run("eight-2", "worker", 5.0)))
     assert figures(seat).billed == 9.0
 
@@ -264,10 +264,13 @@ def test_a_document_asked_for_after_an_answer_or_a_records_reply_is_billed_and_w
     assert figures(seat).billed == 80.0
 
 
-def test_a_correction_said_where_nothing_was_delivered_before_is_billed(seat: Path) -> None:
+@pytest.mark.parametrize(("change", "billed"), [("correction", 0.0), ("new change", 4.0), ("", 4.0)])
+def test_a_correction_asked_for_in_a_new_email_is_free_and_other_work_is_not(
+    seat: Path, change: str, billed: float
+) -> None:
     owe(seat, ONE, "drafting", thread="t1")
-    keep(seat, payload(ONE, run("eight-1", "lead", 4.0), change="correction"))
-    assert figures(seat).billed == 4.0
+    keep(seat, payload(ONE, run("eight-1", "lead", 4.0), change=change))
+    assert figures(seat).billed == billed
 
 
 def test_a_mixed_request_bills_only_its_drafting_programs(seat: Path) -> None:

@@ -15,11 +15,11 @@ Do this:
    its id, with what is to be made for it. Two tasks can be the same ask, noted
    twice: plan it once, under either id.
    Where `thread` says we already delivered a document of ours in this
-   conversation, read what was asked before and what we sent, and always write
-   one line of its own, whatever this email asks for: `CHANGE: correction` only
-   when what we sent did not do what had been asked, or had a fact wrong;
-   `CHANGE: new change` when they want something else or more, or a document we
-   had not made in this conversation; `CHANGE: unclear` when you cannot tell.
+   conversation, or files on this work, read what was asked before and what we
+   sent, and always write one line of its own, whatever this email asks for:
+   `CHANGE: correction` only when what we sent did not do what had been asked, or
+   had a fact wrong; `CHANGE: new change` when they want something else or more,
+   or a document we had not made before; `CHANGE: unclear` when you cannot tell.
 2. If nothing is being asked for, or it was already answered, say so and stop.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
