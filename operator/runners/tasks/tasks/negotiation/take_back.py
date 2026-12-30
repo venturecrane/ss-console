@@ -28,7 +28,8 @@ write, so they can be put back. No row moves up: the watch, the readers and the 
 goes after the last filled row.
 
 NOT ENTERED AGAIN. The paper is past its matter's cursor, and an event resting only on papers saved earlier is
-entered by no run (``enter_outcomes``). A NEW paper on the wrong matter that states the same offer can enter it.
+entered by no run (``enter_outcomes``). A NEW paper that states the same amount and date for the same plaintiff is not
+entered either: the entry kept here stops it, and SMD is told once (``enter_outcomes``).
 """
 
 from __future__ import annotations
