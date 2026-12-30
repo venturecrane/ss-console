@@ -137,6 +137,13 @@ describe('records is delivery of documents, never a question about them (tie-bre
     )
   })
 
+  it("a legal question from the firm's own people goes to the workspace, an outsider's to the attorney", () => {
+    expect(router).toMatch(
+      /- \*\*Legal-substance question\*\* [^\n]*From a colleague, an attorney included: the look-into sentence in place of that question[^\n]*no word on whose judgment it is[^\n]*From anyone else: acknowledge, defer to the attorney/
+    )
+    expect(router).not.toMatch(/legal question is deferred to the attorney, never answered/)
+  })
+
   it('the rubric carries tie-break 15 and the outside-party and caseload-review lines', () => {
     expect(rubric).toMatch(/^15\. \*\*Matter records versus general, drafting and the rest\.\*\*/m)
     expect(rubric).toMatch(
