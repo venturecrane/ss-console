@@ -1,11 +1,9 @@
 {
   "_readme": [
-    "The allowance window, agreed across THREE implementations (ss#2618).",
-    "Consumers: operator/workspace_broker/cycle_window.py (seat),",
-    "src/lib/admin/medchron-jobs-read.ts (console), and the laptop pipeline in the",
-    "private engagements repo (tools/medchron/limits.py), which vendors a COPY of",
-    "this file and pins its sha256 the way tests/customer-yaml-parity-contract.ts",
-    "pins the validator parity table.",
+    "The allowance window, agreed across TWO implementations (ss#2618):",
+    "operator/workspace_broker/cycle_window.py (seat) and",
+    "src/lib/admin/cycle-window.ts (console). Each side's test pins this file's",
+    "sha256. A third, the laptop pipeline, was retired and archived 2026-12-30.",
     "",
     "Expectations here are HAND-AUTHORED from Stripe's documented anchor rule, not",
     "generated from any implementation. A table generated from the code it checks",

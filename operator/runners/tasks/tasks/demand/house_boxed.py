@@ -1,8 +1,8 @@
-"""Render a demand in the firm's CRABTREE layout (``layout: crabtree``).
+"""Render a demand in the firm's BOXED layout (``layout: boxed``).
 
 On 2026-11-10 Craig Ashton sent the firm two letters as "best practice" for
 the Operator to learn from; the firm's office manager relayed that every demand
-the Operator writes should look like the first, the S. Crabtree letter (a
+the Operator writes should look like the first (a
 time-limited policy-limits demand, built on Doug Mead's Word template and
 finished by Craig). That letter is this layout:
 
@@ -215,7 +215,7 @@ def long_date(d: date) -> str:
 
 
 # ---- the writer -------------------------------------------------------------------
-class CrabtreeWriter(HouseWriter):
+class BoxedWriter(HouseWriter):
     def __init__(self, reference: Path) -> None:
         super().__init__(reference, KINDS)
         self.base = {k: _flags(v) for k, v in self.proto.items()}
@@ -324,7 +324,7 @@ def _fill(text: str, ctx: dict[str, str]) -> str:
     return text
 
 
-def _header(w: CrabtreeWriter, front: dict[str, str], variant: dict[str, Any], figure: int | None) -> None:
+def _header(w: BoxedWriter, front: dict[str, str], variant: dict[str, Any], figure: int | None) -> None:
     letter = _parse_date(front["date"])
     if letter is None:
         raise RenderError(f"the letter's date {front['date']!r} is not a date (Month D, YYYY)")
@@ -357,7 +357,7 @@ def _header(w: CrabtreeWriter, front: dict[str, str], variant: dict[str, Any], f
 class _Body:
     """The letter body, line by line, into the writer."""
 
-    def __init__(self, w: CrabtreeWriter, sign: dict[str, str], headings: list[str] | None = None) -> None:
+    def __init__(self, w: BoxedWriter, sign: dict[str, str], headings: list[str] | None = None) -> None:
         self.w, self.sig = w, sign
         #: A section title is written in its authored form when it is one.
         self.canon = {fold_dashes(h): h for h in headings or []}
@@ -513,7 +513,7 @@ def render(
     signature line prints (the attorney's own short form), else ``signer``."""
     front, body, notes = parse(md, FRONT_KEYS)
     body = place_figure(body, figure)
-    w = CrabtreeWriter(reference)
+    w = BoxedWriter(reference)
     w.slots({"sf_office": str(variant["sf_office"])})
     _header(w, front, variant, figure)
     client = client_label or front["client"]

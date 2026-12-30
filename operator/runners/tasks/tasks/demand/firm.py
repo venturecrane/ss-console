@@ -81,6 +81,9 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None] = {
         "doc_extensions": ("list[str]", True),
         "exclude_folder_patterns": ("list[str]", True),
         "exclude_name_patterns": ("list[str]", False),
+        # One exact file name each, as the sha256 of the name in lower case
+        # (UTF-8): a name that holds a client's is excluded without writing it.
+        "exclude_name_sha256": ("list[str]", False),
     },
     "premise": {
         # {class: [regex]} scanned against document names and email subjects.
@@ -171,7 +174,7 @@ OPTIONAL_VARIANT_KEYS = {
     "lead_heading": "str",
     "footer_markers": "list[str]",
     "required_leads": "list[str]",
-    # The crabtree layout (house_crabtree.py, the firm's S. Crabtree letter of
+    # The boxed layout (house_boxed.py, the firm's best-practice letter of
     # 2026-11-10): its sign-off, the banner box's policy-limits title and
     # statute line, the C.C.P. 999.1 box (title, label lines and the deadline
     # line, each with {date} / {expires} / {days} slots), the letterhead's San
@@ -190,7 +193,7 @@ OPTIONAL_VARIANT_KEYS = {
 #: What each non-house layout must author.
 LAYOUT_REQUIRED = {
     "numbered": ("lead_heading", "footer_markers"),
-    "crabtree": (
+    "boxed": (
         "lead_heading",
         "footer_markers",
         "valediction",
@@ -205,14 +208,19 @@ LAYOUT_REQUIRED = {
 #: one independent call per page or chunk; the drafting stages read each
 #: other's output and the audit's cache design needs live calls.
 BATCHABLE_STAGES = ("vision", "digest", "condense")
-LAYOUTS = ("house", "numbered", "crabtree")
+LAYOUTS = ("house", "numbered", "boxed")
+#: THE ONE PLACE a layout's former name is still accepted: ``boxed`` had another
+#: until 2026-12-30, held here as its sha256. Only a firm's saved
+#: ``demand-firm.yaml`` may still say it, and only for one release: once every
+#: firm's file says ``boxed``, delete this map and ``layout_name``.
+FORMER_LAYOUTS = {"cbecfdcdcafed9d48ca44a465cb9b7ae563eade3808a66fc004f32dfc9d99146": "boxed"}
 VARIANTS = ("pre_suit", "litigation")
 ATTORNEY_KEYS = ("signer", "title", "initials")
 #: ``format``: the name of an entry in the optional ``formats`` section. Absent,
 #: the attorney's demands take the firm's default format (``variants``).
-#: ``bar_number``: printed after the name in the crabtree signature block when
+#: ``bar_number``: printed after the name in the boxed signature block when
 #: no attorney roster is installed (an installed roster's bar number wins).
-#: ``script``: the name the crabtree script signature line prints, when it is
+#: ``script``: the name the boxed script signature line prints, when it is
 #: not the signer (the roster's letters name wins when one is installed).
 OPTIONAL_ATTORNEY_KEYS = ("format", "bar_number", "script")
 #: Optional top-level sections: present or absent, never misspelled.
@@ -221,6 +229,26 @@ OPTIONAL_SECTIONS = ("formats",)
 
 class DemandConfigError(FirmConfigError):
     """The demand inputs are missing, malformed, or do not match their pins."""
+
+
+def layout_name(saved: Any) -> Any:
+    """The present name of a layout a settings file names; anything else as it is."""
+    if not isinstance(saved, str):
+        return saved
+    return FORMER_LAYOUTS.get(hashlib.sha256(saved.encode("utf-8")).hexdigest(), saved)
+
+
+def _present_layouts(data: dict[str, Any]) -> dict[str, Any]:
+    """A valid file's settings with every variant's layout under its present
+    name, so no reader of a loaded firm ever meets a former one."""
+
+    def variants(body: dict[str, Any]) -> dict[str, Any]:
+        return {n: {**v, "layout": layout_name(v["layout"])} if "layout" in v else v for n, v in body.items()}
+
+    out = {**data, "variants": variants(data["variants"])}
+    if "formats" in data:
+        out["formats"] = {name: variants(body) for name, body in data["formats"].items()}
+    return out
 
 
 def _type_ok(value: Any, kind: str) -> bool:
@@ -308,6 +336,11 @@ def _semantics(data: dict[str, Any]) -> list[str]:
             re.compile(p)
         except re.error as exc:
             out.append(f"selection: invalid regex {p!r} ({exc})")
+    out += [
+        f"selection.exclude_name_sha256: {h!r} is not a 64-hex sha256"
+        for h in data["selection"].get("exclude_name_sha256") or []
+        if not re.fullmatch(r"[0-9a-f]{64}", h)
+    ]
     out += _variants(data)
     out += [f"inputs.{k}: required" for k in INPUT_KEYS if k not in data["inputs"]]
     for key, entry in data["inputs"].items():
@@ -336,7 +369,7 @@ def _variant_problems(where: str, v: Any, inputs: dict[str, Any]) -> list[str]:
     kinds = {**VARIANT_KEYS, **OPTIONAL_VARIANT_KEYS}
     out += [f"{where}.{k}: expected {kinds[k]}" for k in v if not _type_ok(v[k], kinds[k])]
     out += [f"{where}.{k}: names no entry in inputs" for k in ("skeleton", "house_reference") if v[k] not in inputs]
-    layout = v.get("layout", "house")
+    layout = layout_name(v.get("layout", "house"))
     if layout not in LAYOUTS:
         out.append(f"{where}.layout: expected one of {list(LAYOUTS)}")
     else:
@@ -480,7 +513,7 @@ FIRM_FILE: FirmFile[DemandFirm] = FirmFile(
     name=CONFIG_NAME,
     error=DemandConfigError,
     validate=lambda data, _path: validate(data),
-    build=lambda root, data: DemandFirm(root=root, data=data),
+    build=lambda root, data: DemandFirm(root=root, data=_present_layouts(data)),
     missing="{path} not found (set {env} or deliver vaults/<slug>/demand/); no built-in firm",
     check=lambda root, data: check_pins(root, data),
 )

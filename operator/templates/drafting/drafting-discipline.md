@@ -55,7 +55,7 @@ match). Three rules, each learned live in the 2026-07-29 rehearsal:
 **Provenance.** This discipline and the ten gates below are evidence-derived, not
 speculative: each one traces to a graded defect or confirmed strength from the
 2026-07-28 drafting prove-out
-(`venturecrane/engagements:operator/customers/ashton-price/prove-out/EVIDENCE.md`,
+(archive: `ashton-price/prove-out/EVIDENCE.md`,
 findings ledger IDs cited per gate). The discipline text itself is the proven
 Part I prompt from that campaign — 28 artifacts, adversarially graded, zero
 fabrications under a planted-trap test. Do not reword it casually; it is a tested
