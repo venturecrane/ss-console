@@ -223,6 +223,29 @@ describe('(c) a typo in exposure_keys fails config validation', () => {
     expect(result.errors.map((e) => e.code)).toContain('InvalidActionCeiling')
   })
 
+  /** A real routine list with one routine's saving at `level`, checked. */
+  const savingAt = (level: string) => {
+    const raw = gridYaml()
+    const rows = raw.rows as { enforcement?: { exposure_keys?: Record<string, string> } }[]
+    const at = rows.findIndex((r) => r.enforcement?.exposure_keys?.internal_write)
+    rows[at].enforcement!.exposure_keys!.internal_write = level
+    return { at, result: validateRoutineGrid(raw) }
+  }
+
+  it('reads the older saving level as the one that took its place', () => {
+    const { at, result } = savingAt('draft_for_review')
+    if (!result.ok) throw new Error(JSON.stringify(result.errors))
+    expect(result.value.rows[at].enforcement.exposure_keys.internal_write).toBe('autonomous')
+  })
+
+  it('rejects confirm for saving', () => {
+    const { result } = savingAt('confirm')
+    if (result.ok) throw new Error('accepted')
+    expect(result.errors.map((e) => e.message)).toEqual([
+      expect.stringContaining('write handles_it (autonomous), or refused'),
+    ])
+  })
+
   it('the live shipped grids still validate (the guard constrains, it does not break them)', () => {
     expect(validateRoutineGrid(gridYaml()).ok).toBe(true)
     const pilot = parseYaml(

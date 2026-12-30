@@ -64,6 +64,7 @@ from shared import (  # noqa: F401
     matter_gate,
     read_volume,
     search_egress,
+    seat_config,
     send_anchor,
     spec_gate,
     turn_principal,
@@ -136,7 +137,7 @@ logger = logging.getLogger(__name__)
 
 
 class Ceiling(str, enum.Enum):
-    """The content classes per ADR 0035 / ADR 0056 / ADR 0071."""
+    """The levels of ``shared.seat_config.LEVELS``, by name (ADR 0035 / ADR 0056 / ADR 0071)."""
 
     AUTONOMOUS = "autonomous"
     CONFIRM = "confirm"  # external_send: execute after an explicit current-turn approval (ADR 0071)
@@ -144,18 +145,8 @@ class Ceiling(str, enum.Enum):
     REFUSED = "refused"
 
 
-# Restrictiveness ordering: higher number == more restrictive. Used to combine a
-# configured value with a vertical-pack floor (a floor can only narrow).
-_RESTRICTIVENESS: dict[Ceiling, int] = {
-    Ceiling.AUTONOMOUS: 0,
-    Ceiling.CONFIRM: 1,
-    Ceiling.DRAFT_FOR_REVIEW: 2,
-    Ceiling.REFUSED: 3,
-}
-
-
 def _most_restrictive(a: Ceiling, b: Ceiling) -> Ceiling:
-    return a if _RESTRICTIVENESS[a] >= _RESTRICTIVENESS[b] else b
+    return max(a, b, key=lambda level: seat_config.LEVELS.index(level.value))
 
 
 def resolve_ceiling(
@@ -479,29 +470,11 @@ def _enforce_resolved(
     if action == ActionClass.INTERNAL_WRITE:
         if effective == Ceiling.AUTONOMOUS:
             return _allow("autonomous internal write", action)
-        if effective == Ceiling.DRAFT_FOR_REVIEW:
-            # An internal write at draft_for_review is ALLOWED and EXECUTES —
-            # unlike an external_send draft, which is withheld. The reason string
-            # said "routed to draft folder", and that was not a description of
-            # anything this branch does: nothing here inspects the tool, chooses
-            # a folder, or diverts a call. It reads as a routing decision because
-            # of where it sits next to the send path.
-            #
-            # It cost a reading. On 2026-08-21 the ledger row for the
-            # ``mcp_smokeball_create_memo`` that landed on a real matter in the
-            # firm's production Smokeball carried
-            # ``trust_decision=draft, trust_reason="internal write routed to
-            # draft folder"`` — a live write to the system of record, described
-            # in the audit journal as a draft (ss-console#2511). An auditor
-            # scanning for writes would have skipped it. ``audit_action`` stays
-            # ``draft`` because that is the ceiling's own vocabulary and other
-            # surfaces join on it; the human-readable reason now says what
-            # happened.
-            return EnforcementDecision(
-                allowed=True,
-                reason="internal write executed under draft_for_review ceiling",
-                audit_action="draft",
-                action_class=action,
+        if effective != Ceiling.REFUSED:
+            return _refuse(
+                f"internal_write refused: saving has no level {effective.value}; "
+                "the settings must say autonomous or refused",
+                action,
             )
         return _refuse(
             "internal_write refused: no authored exposure (fail-closed, ADR 0056)", action

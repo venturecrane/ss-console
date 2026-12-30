@@ -59,8 +59,6 @@ differences:
     why: the lab domain in place of the firm's, plus the two AgentMail stand-ins it does not cover
   - path: scope.admins
     why: the same three-admin shape, on stand-ins
-  - path: scope.rule_requests_to
-    why: the office-manager stand-in
   - path: scope.staff_send_as
     why: the lab staff mailbox, which holds Exchange Send As for the lab operator mailbox
   - path: scope.device_senders

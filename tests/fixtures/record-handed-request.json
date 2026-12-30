@@ -1,0 +1,40 @@
+{
+  "entries": [
+    {
+      "id": "entry-0",
+      "ts": "2026-12-30T18:00:00.000Z",
+      "action": "TASK_STARTED",
+      "actor": "workspace-broker",
+      "actorRole": "broker",
+      "skill": "document-drafter",
+      "matterRef": "0a1b2c3d-1111-4222-8333-444455556666"
+    },
+    {
+      "id": "entry-1",
+      "ts": "2026-12-30T18:00:00.000Z",
+      "action": "TASK_FILED",
+      "actor": "workspace-broker",
+      "actorRole": "broker",
+      "skill": "document-drafter",
+      "matterRef": "0a1b2c3d-1111-4222-8333-444455556666"
+    },
+    {
+      "id": "entry-2",
+      "ts": "2026-12-30T18:00:00.000Z",
+      "action": "CONFIRM_SEND_INTENT",
+      "actor": "operator",
+      "actorRole": "agent",
+      "skill": null,
+      "matterRef": null
+    },
+    {
+      "id": "entry-3",
+      "ts": "2026-12-30T18:00:00.000Z",
+      "action": "CONFIRM_SEND_DISPATCHED",
+      "actor": "operator",
+      "actorRole": "agent",
+      "skill": null,
+      "matterRef": null
+    }
+  ]
+}

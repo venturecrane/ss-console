@@ -3,6 +3,7 @@ import {
   resolveSkillCells,
   ceilingLabel,
   actionClassLabel,
+  levelsOffered,
   type GovernanceSkill,
   type GovernanceCell,
 } from '../../lib/admin/governance'
@@ -26,7 +27,6 @@ interface Props {
 }
 
 const { skill, vertical, exposure, personaSlug, formAction } = Astro.props
-const CEILING_OPTIONS = ['autonomous', 'draft_for_review', 'refused'] as const
 
 function effectiveText(cell: GovernanceCell): string {
   return cell.status === 'fail_closed'
@@ -106,7 +106,7 @@ function effectiveClass(cell: GovernanceCell): string {
                     disabled={cell.actionClass === 'read'}
                     class="rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-border)] bg-white px-2 py-1 text-xs"
                   >
-                    {CEILING_OPTIONS.map((opt) => (
+                    {levelsOffered(cell.actionClass).map((opt) => (
                       <option value={opt} selected={cell.authored === opt}>
                         {ceilingLabel(opt)}
                       </option>

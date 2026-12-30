@@ -92,6 +92,7 @@ export {
   SETTINGS_NAMES,
   canonicalSettings,
   canonicalSettingsPath,
+  inOldWords,
   settingsNameConflicts,
   usesNewSettingsNames,
   type SettingsNameConflict,

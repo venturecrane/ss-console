@@ -169,6 +169,28 @@ def _translated(tmp: Path, spelled: str) -> dict[str, bytes]:
 
 
 @live
+def test_a_file_that_still_prepares_a_save_runs_as_one_that_makes_it(path: Path, tmp_path: Path, monkeypatch) -> None:
+    """The word a forgotten seat's file may hold, set and limit, in both spellings: it boots, tells the Operator the
+    same, and saves at the gate and outside it. FALSIFIER: empty ``older_levels`` and every one of these fails."""
+    monkeypatch.setenv("SMD_SPEC_ROOT", str(tmp_path / "no-specs"))
+    source = tmp_path / "customer.yaml"
+    now, older = words.saving_at(path, "autonomous"), words.saving_at(path, "draft_for_review")
+    want = _translated(tmp_path, words.text(now))
+    for n, doc in enumerate((older, words.in_new_words(older))):
+        assert "internal_write: autonomous" not in words.text(doc)
+        source.write_text(words.text(doc), encoding="utf-8")
+        assert validate_customer_yaml(source) == []
+        assert _translated(tmp_path, words.text(doc)) == want
+        for who in [p["slug"] for p in now["personas"]]:
+            env = {"HERMES_ACTIVE_PROFILE": who, "SMD_CUSTOMER_SLUG": now["customer_id"]}
+            folder = tmp_path / f"{n}-{who}"
+            folder.mkdir()
+            seat = parity.Seat(folder, monkeypatch, parity.Case("", "", text=words.text(doc), gateway=env))
+            seat._env(env)
+            assert seat.reader(env) == parity.OK and seat.gate_allows()
+
+
+@live
 def test_hermes_is_configured_byte_for_byte_alike(path: Path, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("SMD_SPEC_ROOT", str(tmp_path / "no-specs"))
     old, new = (_translated(tmp_path, spelled) for spelled in words.pair(path))
@@ -242,9 +264,13 @@ def test_a_bad_level_is_refused_as_often_in_the_new_words(path: Path, tmp_path: 
             counts.append(len(validate_customer_yaml(source)))
         return counts
 
-    sound = errors("draft_for_review", "draft_for_review")
+    sound = errors("autonomous", "autonomous")
     assert sound == [0, 0]
-    for level, limit in (("bogus", None), ("autonomous", "draft_for_review")):  # no such level; a level above the limit
+    for level, limit in (
+        ("bogus", None),
+        ("confirm", None),
+        ("draft_for_review", "refused"),
+    ):  # none, not one saving has, too high
         old, new = errors(level, limit)
         assert old == new > 0, (level, limit)
 

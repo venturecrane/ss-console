@@ -250,11 +250,10 @@ not show it, surface the failure; never assert an unconfirmed write.
 
 Per ADR 0035 there are no imposed defaults; permissions are the firm's to set. This
 skill produces an internal staged artifact and internal calendar/task/log writes; it has
-**no external send** and does not file or serve. Its cautious authored posture is
-`draft_for_review`: the package is staged for the attorney, and the gated document writes
-(placing a cover or a component into the matter) are surfaced for confirm. The firm can
-raise the internal-write permission
-(`customer.yaml` `entitlements`) as it chooses. The no-drafting floor, the
+**no external send** and does not file or serve. The package is staged for the attorney, and
+the gated document writes (placing a cover or a component into the matter) are surfaced for
+confirm. That confirm is a step of this skill, not a permission level: it holds whatever the
+firm set for saving into its systems (`internal_write`). The no-drafting floor, the
 no-invented-format rule, the no-invented-hearing-date rule, and the tentative-ruling
 fail-closed rule are **not** permissions to raise; they hold at every level.
 

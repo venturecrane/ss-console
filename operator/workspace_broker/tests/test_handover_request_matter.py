@@ -11,6 +11,7 @@ import sqlite3
 import pytest
 
 from workspace_broker import handover, handover_return, handover_settle, task_intake, work_kinds
+from workspace_broker.tests.test_reply_binding import ledger_at
 
 MATTER = "0d0d0d0d-2222-4333-8444-555555555555"
 OTHER = "0e0e0e0e-2222-4333-8444-555555555555"
@@ -27,7 +28,7 @@ def db(tmp_path, monkeypatch):
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
     THREADS.clear()
     monkeypatch.setattr(task_intake, "_threads", lambda _b: lambda ref: frozenset({THREADS.get(ref, "conv-1")}))
-    return str(tmp_path / "audit.db")
+    return ledger_at(tmp_path)
 
 
 def _ask(db: str, ref: str, *, matter: str = MATTER, klass: str = "memo", found: dict | None = None) -> dict:

@@ -56,7 +56,7 @@ def _own_case_turns(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytes
 @pytest.fixture(scope="session")
 def _a_seats_settings(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("seat") / "customer.yaml"
-    exposure = {"exposure": {"internal_write": "draft_for_review"}}
+    exposure = {"exposure": {"internal_write": "autonomous"}}
     personas = [{"slug": "operator", "status": "active", "entitlements": exposure}]
     path.write_text(yaml.safe_dump({"customer_id": "example-seat", "personas": personas}), encoding="utf-8")
     return path

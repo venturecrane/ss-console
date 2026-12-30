@@ -6,9 +6,10 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync, readdirSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { join, resolve } from 'path'
 import { parse as parseYaml } from 'yaml'
+import { seatSlugs } from '../scripts/lib/seat-inventory'
 import { validate } from '../src/lib/operator/customer-yaml'
 import type { Persona } from '../src/lib/operator/customer-yaml/types'
 import {
@@ -54,20 +55,21 @@ const compile = (actionClass: string, level: string, levels = live()) =>
 const codeOf = (result: ReturnType<typeof compile>) =>
   result.kind === 'rejected' ? result.rejection.code : result.kind
 
+it('a change the seat stored at the older saving level shows as what it does', () => {
+  expect(live({ internal_write: 'draft_for_review' }).exposure.internal_write).toBe('autonomous')
+})
+
 describe('the level a routine runs at', () => {
   it('a routine with no kind to send under stands at its agreed level wherever it may write', () => {
-    // `draft_for_review` on internal_write EXECUTES the write (the overlay's
-    // _enforce_resolved), so it caps nothing; refused and unset are no level.
+    // Refused and unset are no level.
     const fixed = grid.rows.filter((r) => sendActionClassOf(r) === null)
     expect(fixed.some((r) => r.start_tier !== 'surfaces_it')).toBe(true)
-    const writing = (write?: 'autonomous' | 'draft_for_review' | 'refused'): LiveExposure => ({
+    const writing = (write?: 'autonomous' | 'refused'): LiveExposure => ({
       ...live(),
       exposure: write ? { internal_write: write } : {},
     })
     for (const row of fixed) {
-      const held = resolveRoutineLevel(row, writing('draft_for_review')).level
-      expect(held, row.routine).not.toBeNull()
-      expect(resolveRoutineLevel(row, writing('autonomous')).level).toBe(held)
+      expect(resolveRoutineLevel(row, writing('autonomous')).level, row.routine).not.toBeNull()
       expect(resolveRoutineLevel(row, writing('refused')).level).toBeNull()
       expect(resolveRoutineLevel(row, writing()).level).toBeNull()
     }
@@ -214,9 +216,7 @@ function oldWay(row: RoutineGridRow, tier: string) {
 }
 
 describe('naming the kind permits exactly what naming the routine did', () => {
-  const slugs = readdirSync(CUSTOMERS).filter((s) =>
-    existsSync(join(CUSTOMERS, s, 'customer.yaml'))
-  )
+  const slugs = seatSlugs(CUSTOMERS)
 
   it('covers more than one seat', () => expect(slugs.length).toBeGreaterThan(1))
 

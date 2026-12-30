@@ -21,12 +21,12 @@ _CEILING_SOUL_LINE: dict[str, str] = {
     "refused": "do not perform this action at all",
 }
 
-#: Saving into the client's own systems happens at either level (the trust gate runs
-#: it at both), so both say so: "prepare a draft; a person executes it" was untrue here.
+#: Saving into the client's own systems: no send, so the generic sentence's "leave a draft" does not fit.
 _SAVING_SOUL_LINE = (
     "write into the systems of the people you work for when a skill or a person's "
     "request calls for it, and only then. The write takes effect the moment you make "
-    "it; nobody reviews it first"
+    "it; nobody reviews it first. Where a skill has a person confirm before a write, "
+    "that is a step of the skill: get the confirmation first, whatever this level is"
 )
 
 # Per-(action, ceiling) overrides where the generic ceiling sentence would send
@@ -38,7 +38,6 @@ _SAVING_SOUL_LINE = (
 # so nothing was ever proposed and a "yes" had nothing to bind to.
 _ACTION_CEILING_SOUL_LINE: dict[tuple[str, str], str] = {
     ("internal_write", "autonomous"): _SAVING_SOUL_LINE,
-    ("internal_write", "draft_for_review"): _SAVING_SOUL_LINE,
     ("commitment", "confirm"): (
         "CALL the tool as soon as an Operator administrator asks for the act; do "
         "not ask for permission in your own words first. The gate withholds the "
