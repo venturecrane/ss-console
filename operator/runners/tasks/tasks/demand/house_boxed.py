@@ -15,7 +15,7 @@ finished by Craig). That letter is this layout:
 * a red banner box: the demand's title, the statute line, and the expiry over
   two lines. Code writes it, never the model: a POLICY-LIMITS title and the
   statute line, or, when the request named a figure (``terms.demand_figure``),
-  "$75,000 DEMAND - SEVENTY-FIVE THOUSAND DOLLARS" and no statute line;
+  "$40,000 DEMAND - FORTY THOUSAND DOLLARS" and no statute line;
 * "Dear ...:", the centered PREAMBLE heading and the blue C.C.P. 999.1 box
   (the letter's date and its deadline, both code-written);
 * the preamble's lettered sub-sections, then the Roman-numbered sections
@@ -30,7 +30,7 @@ finished by Craig). That letter is this layout:
 
 The demand figure: the letter's DEMAND section writes the token
 ``[DEMAND FIGURE]`` where the amount goes, and the renderer writes "FULL
-AVAILABLE POLICY LIMITS" or the figure ("$75,000.00") in its place. A letter
+AVAILABLE POLICY LIMITS" or the figure ("$40,000.00") in its place. A letter
 with no token is refused: the amount is code's, so a letter that wrote its
 own could contradict the banner.
 
@@ -484,7 +484,7 @@ def place_figure(body: str, figure: int | None) -> str:
 
 def figure_text(figure: int | None) -> str:
     """How the letter's DEMAND section writes the amount: ``FULL AVAILABLE
-    POLICY LIMITS`` or ``$75,000.00`` (the firm writes the cents)."""
+    POLICY LIMITS`` or ``$40,000.00`` (the firm writes the cents)."""
     if figure is None:
         return POLICY_LIMITS
     dollars, cents = divmod(int(figure), 100)
