@@ -20,6 +20,7 @@ SAVES = {
     "drafting_add_to_request": ((), "drafting_job_add_to_request"),
     "library_setup_submit": (({},), "library_setup_submit"),
     "library_setup_choose": (({},), "library_setup_choose"),
+    "drafting_usage": (("drafting_usage_approve", {}), "drafting_usage_approve"),
     "litigation_submit": (({},), "litigation_job_submit"),
     "staff_reassign": (("staff_reassign_go", {}), "staff_reassign_go"),
     "records_submit": (({},), "records_job_submit"),

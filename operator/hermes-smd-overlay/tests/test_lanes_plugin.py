@@ -566,6 +566,7 @@ def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_tas
         **plugin.TOOLS,
         **plugin.demand.TOOLS,
         **plugin.drafting.TOOLS,
+        **plugin.drafting_usage.TOOLS,
         **plugin.library_setup.TOOLS,
         **plugin.litigation.TOOLS,
         **plugin.negotiation.TOOLS,

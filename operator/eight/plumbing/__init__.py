@@ -69,6 +69,8 @@ OPS: dict[str, Op] = {
     "handover_deliver": Op("record", ONCE, {"delivered": bool, "already": bool, "reply": str}, "record", "deliver"),
     # After the reply only
     "handover_prefer": Op("owed_id quote kind signer about?", ONCE, {"accepted": bool}, "record", "prefer"),
+    # What each request cost so far (workrunner_adapters/usage_report.py), again and again. The answer's lists are ids
+    "usage_report": Op("requests", ONCE, {"kept": list, "unknown": list, "refused": list}, "record", "usage-report"),
     # THE CLIENT'S SYSTEM, READ. words: 1-120 characters. matters: number id title caption status
     "cases": Op("words", READ, {"more": bool, "matters": list}, "connector", "cases"),
     # files: id name ext size folderId updated modified created folder. No hash. name is WITHOUT the extension; a few
@@ -108,8 +110,11 @@ OPS: dict[str, Op] = {
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.
+AWAITING = "awaiting_approval"  # the firm's yes to drafting past its cost limit: nothing begun or said, SMD not told
 #: The client has the Operator paused, or the seat's limit refuses saves, or one of the two cannot be read: held till over.
-PAUSED = frozenset({"seat_paused", "seat_stop_unread", "seat_not_permitted", "seat_limit_unread", "seat_held"})
+PAUSED = frozenset(
+    {"seat_paused", "seat_stop_unread", "seat_not_permitted", "seat_limit_unread", "seat_held", AWAITING}
+)
 #: Nothing was sent: safe to ask again, a write too. Look here BEFORE UNREACHABLE, whose first word one shares.
 NOTHING_SENT = PAUSED | {"seat_unreachable:nothing_placed", "record_not_placed"}
 #: The seat cannot be reached now, each perhaps with ``:cause`` after it. A WRITE MAY HAVE HAPPENED.

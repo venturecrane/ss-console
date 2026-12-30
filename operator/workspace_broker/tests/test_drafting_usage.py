@@ -314,10 +314,10 @@ def test_an_approval_holds_in_its_own_cycle_only_and_once_an_email(seat: Path) -
     assert not store.record_approval(db, now, 9000.0, email_id="<a@firm.example>", **given)
     assert store.record_approval(db, now, 1100.0, email_id="<b@firm.example>", **given)
     assert (figures(seat).in_force, figures(seat, "2027-02-20").in_force) == (1250.0, 1000.0)
-    assert store.claim_email(db, now, du.CAP_EMAIL, 1000.0, at=AT)
-    assert not store.claim_email(db, now, du.CAP_EMAIL, 1000.0, at=AT)
-    assert store.claim_email(db, now, du.CAP_EMAIL, 1250.0, at=AT)
-    assert store.claim_email(db, later, du.CAP_EMAIL, 1000.0, at=AT)
+    assert store.claim_email(db, now, du.CAP_EMAIL, 1000.0, 2000.0, at=AT)
+    assert not store.claim_email(db, now, du.CAP_EMAIL, 1000.0, 2000.0, at=AT)
+    assert store.claim_email(db, now, du.CAP_EMAIL, 1250.0, 2000.0, at=AT)
+    assert store.claim_email(db, later, du.CAP_EMAIL, 1000.0, 2000.0, at=AT)
 
 
 # ---- the document's type -----------------------------------------------------------------------------------

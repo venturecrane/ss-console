@@ -15,9 +15,12 @@ import re
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from eight.plumbing.thread import whole
+from tasks.budget import BudgetError, Pricing  # pyright: ignore[reportMissingImports] - the task runner
+from tasks.ledger import usage_dict  # pyright: ignore[reportMissingImports] - the task runner
 
 LIMIT, RUNS = "cap_usd", "worker-runs"
 #: What a request may cost where the firm's settings name no ``limit_usd``: today's (handover_job.py ``DEFAULT_CAP_USD``).
@@ -160,14 +163,17 @@ def reserve(home: Path, kind: str, share: float, least: float = 0.0, most: float
 
 
 def settle_agent(result: Path, session: str, projects: Path | None = None) -> None:
-    """A killed agent's run settled from its transcript; with none it stays counted at all it was given."""
-    if (usd := transcript_usd(session, projects)) is not None and 0 <= usd < math.inf:
-        whole(result, json.dumps({"total_cost_usd": round(usd, 6)}) + "\n")
+    """A killed agent's run settled from its transcript, by model as a run that ended says it (``modelUsage``); with
+    none it stays counted at all it was given."""
+    usd = transcript_usd(session, projects)
+    if usd is not None and 0 <= (total := sum(usd.values())) < math.inf:
+        split = {model: {"costUSD": round(x, 6)} for model, x in usd.items()}
+        whole(result, json.dumps({"total_cost_usd": round(total, 6), "modelUsage": split}) + "\n")
 
 
-def transcript_usd(session: str, projects: Path | None = None) -> float | None:
-    """What a session cost, by its own transcript and those of the agents it started. None when there is no transcript,
-    or it used a model without a price: that is never nothing."""
+def transcript_usd(session: str, projects: Path | None = None) -> dict[str, float] | None:
+    """What a session cost by model, by its own transcript and those of the agents it started. None when there is no
+    transcript, or it used a model without a price: that is never nothing."""
     at = projects or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     found = [*at.glob(f"*/{session}.jsonl"), *at.glob(f"*/{session}/subagents/*.jsonl")]
     used: dict[str, tuple[str, dict[str, Any]]] = {}  # a message comes over several lines, its last one whole
@@ -180,23 +186,11 @@ def transcript_usd(session: str, projects: Path | None = None) -> float | None:
                 continue
             if usage and model != "<synthetic>":
                 used[str(message.get("id") or f"{path}:{n}")] = (model, usage)
+    out: dict[str, float] = {}
     try:
-        card = json.loads(PRICES.read_text(encoding="utf-8"))
-        return sum(_price(card, model, usage) for model, usage in used.values()) if found else None
-    except (KeyError, ValueError, TypeError, AttributeError):
+        price = Pricing.load(PRICES).price_row
+        for model, u in used.values():
+            out[model] = out.get(model, 0.0) + price({"model": model, **usage_dict(SimpleNamespace(**u))})
+    except (BudgetError, KeyError, ValueError, TypeError, AttributeError):
         return None
-
-
-def _price(card: dict[str, Any], model: str, usage: dict[str, Any]) -> float:
-    """One message in dollars. The card is in cents a million; a dated model name is priced as the name it begins with."""
-    times = card["_meta"]["multipliers"]
-    names = [m for m in card["models"] if model.startswith(m)]
-    if not names:
-        raise KeyError(model)
-    rate = card["models"][max(names, key=len)]
-    hour = int((usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0)
-    tokens = int(usage.get("input_tokens") or 0) + hour * (times["cache_write_1h"] - times["cache_write_5m"])
-    tokens += int(usage.get("cache_creation_input_tokens") or 0) * times["cache_write_5m"]
-    tokens += int(usage.get("cache_read_input_tokens") or 0) * rate.get("cache_read_multiplier", times["cache_read"])
-    out = int(usage.get("output_tokens") or 0) * rate["output_per_million_cents"]
-    return (tokens * rate["input_per_million_cents"] + out) / 100_000_000
+    return out if found else None

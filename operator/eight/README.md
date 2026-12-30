@@ -41,7 +41,9 @@ words without the papers.
 
 Code, not an agent. One record per request. Takes the request from the Operator
 Agent, starts the Lead, and passes work from each role to the next in the order
-below. Holds the cost limit. Saves the finished work and sends the reply. If
+below. Holds the cost limit, which is each request's own; a client's agreed amount
+for drafting in a billing cycle (`drafting_cost_limit` in its settings) is kept by
+the seat, and is being built. Saves the finished work and sends the reply. If
 the request cannot be finished it says so to SMD; it never leaves a request
 silent.
 

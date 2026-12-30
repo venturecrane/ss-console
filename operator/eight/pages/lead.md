@@ -14,6 +14,11 @@ Do this:
    request's tasks, each with an id and a matter: put every one in the plan by
    its id, with what is to be made for it. Two tasks can be the same ask, noted
    twice: plan it once, under either id.
+   Where `thread` says files were already delivered on this work and this email
+   asks for a change to one, read what was asked before and what we sent, and
+   write one line of its own: `CHANGE: correction` when what we sent did not do
+   what had been asked, or had a fact wrong; `CHANGE: new change` when it did,
+   and they want something else or more; `CHANGE: unclear` when you cannot tell.
 2. If nothing is being asked for, or it was already answered, say so and stop.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
@@ -37,6 +42,11 @@ Do this:
 Write the plan as plain numbered lines. If the Library says the firm standard is
 from another person's paper, name that person in the plan, and say that the
 caption, signature block and personal details are the signer's.
+
+What drafting costs, what has been spent and the client's cost limit are the
+Operator's own to answer, from its record. Never give an amount. Where the email
+asks for that beside other work, leave it out of the plan and the reply: the
+Operator answers it itself, in an email of its own.
 
 Do not ask the client anything. If the request can be read more than one way,
 take the likeliest reading and say in the plan what you assumed. If part of it

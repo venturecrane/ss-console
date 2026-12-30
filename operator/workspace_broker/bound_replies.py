@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from .answered_since import COST_KIND
 from .audit_ledger import _iso_utc
 
 CREATE_SQL = (
@@ -62,12 +63,15 @@ def claimed(db_path: str, key: str) -> bool:
 
 
 def claimed_for_graph_id(db_path: str, graph_message_id: str) -> bool:
-    """Whether ANY bound reply has been claimed against this email."""
+    """Whether a bound reply that answers this email has been claimed: one about drafting cost alone does not."""
     if not graph_message_id:
         return False
     conn = _connect(db_path)
     try:
-        row = conn.execute("SELECT 1 FROM bound_replies WHERE graph_message_id=?", (graph_message_id,)).fetchone()
+        row = conn.execute(
+            "SELECT 1 FROM bound_replies WHERE graph_message_id=? AND binding_key NOT LIKE ?",
+            (graph_message_id, f"{COST_KIND}:%"),
+        ).fetchone()
         return row is not None
     finally:
         conn.close()

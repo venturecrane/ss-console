@@ -97,6 +97,7 @@ ACTS_FOR_THE_FIRM = frozenset(
         "staff_reassign",
         "staff_reassign_move",
         # Rules, settings, reminders and requests the firm asked for.
+        "drafting_cost_approve",
         "establish_propose",
         "establish_stage_document",
         "establish_submit",

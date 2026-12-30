@@ -10,11 +10,12 @@ its thread, never filed beside it, and never that code closes the row.
 The source of truth is the mailbox (:func:`in_mailbox`): every message the Operator's mailbox sent in the row's
 email conversation after the claim counts, by whatever path it went (a hand reply, a reply sent before this
 check existed and so recorded without the email it answered, one reply covering two emails of the thread).
-Two kinds never count, each known by the sent message's own ids:
+Three kinds never count, each known by the sent message's own ids:
 
 * the Operator's "Let me look into that" promise (a ``REPLY_SENT`` row stamped ``could_not`` ``looking_into``,
   its ``sent_message_id``): that reply is what opened a could_not_reply row, not an answer;
-* the row's own delivery reply (a bound reply whose binding is ``handover_job:<row>:...``).
+* the row's own delivery reply (a bound reply whose binding is ``handover_job:<row>:...``);
+* a reply about drafting cost to an email that asks for more (:data:`COST_KIND`): the rest is still owed.
 
 Before the mailbox is read the audit log is (:func:`since_claim`): a reply the seat recorded against an email of
 the row's conversation answers at once, with no Graph call. A reply it does not find there is looked for in the
@@ -38,6 +39,8 @@ PROMISE = "looking_into"
 BOUND_VERB = "msgraph_reply_bound"
 #: The reply-binding kind of a hand-over row's own delivery reply (handover_return ``deliver``).
 OWN_KIND = "handover_job"
+#: The binding of a reply that answers only an email's question about drafting cost (drafting_usage_verbs.py).
+COST_KIND = "drafting_usage"
 
 
 def _ids(row: Any) -> set[str]:
@@ -71,7 +74,7 @@ def answer(action_type: str, meta: dict[str, Any], row: Any, emails: frozenset[s
         return bool({str(meta.get("in_reply_to") or ""), str(meta.get("message_id") or "")} & emails)
     if action_type != "CONFIRM_SEND_DISPATCHED" or meta.get("verb") != BOUND_VERB or meta.get("outcome") != "sent":
         return False
-    if str(meta.get("reply_binding") or "").startswith(f"{OWN_KIND}:{row['id']}:"):
+    if str(meta.get("reply_binding") or "").startswith((f"{OWN_KIND}:{row['id']}:", f"{COST_KIND}:")):
         return False
     conversation = _conversation(row)
     return str(meta.get("in_reply_to") or "") in emails or bool(
@@ -102,9 +105,9 @@ def since_claim(conn: sqlite3.Connection, row: Any) -> bool:
 
 
 def ignored(conn: sqlite3.Connection, row: Any) -> frozenset[str]:
-    """The ids of sent messages that never answer ``row``: the Operator's look-into promises and the row's own
-    delivery reply (module doc), as the audit log recorded them since the row opened."""
-    own = f"{OWN_KIND}:{row['id']}:"
+    """The ids of sent messages that never answer ``row``: the Operator's look-into promises, the row's own delivery
+    reply and a reply about drafting cost alone (module doc), as the audit log recorded them since the row opened."""
+    own = (f"{OWN_KIND}:{row['id']}:", f"{COST_KIND}:")
     found: set[str] = set()
     for action_type, raw in conn.execute(
         "SELECT action_type, metadata FROM audit_log WHERE ts >= ? AND action_type IN "

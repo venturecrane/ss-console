@@ -167,6 +167,13 @@ GOOD: dict[str, Any] = {
     "business_hours": {"timezone": "America/Denver", "start": "08:00", "end": "17:00"},
     "digest": {"home_matter_id": "matter-0001"},
     "limits": {"mode": "proceed"},
+    "drafting_cost_limit": {
+        "per_cycle_usd": 1000,
+        "tell_at_usd": 800,
+        "ask_step_usd": 200,
+        "work_kinds": ["medchron", "demand", "drafting"],
+        "copy_to": ["second@example.com"],
+    },
     "matter_file_delivery": {"recipients": ["principal@example.com"]},
     "records_orders": {"authorization": "e_auth", "pre_approved_custodian_fee": 15},
     "routine_names": {"statute-watch": "Synthetic watch"},

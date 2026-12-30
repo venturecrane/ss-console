@@ -66,6 +66,7 @@ WRITES = {
     "handover_deliver": {"reply"},
     **dict.fromkeys(("handover_stage", "handover_answered", "handover_prefer"), {"finish"}),
     "handover_matter": {"files"},
+    "usage_report": set(),  # workrunner_adapters/usage_report.py alone, a program of the firm's settings
 }
 
 
@@ -103,6 +104,7 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         "handover_attach": ("record", "attach"),
         "handover_deliver": ("record", "deliver"),
         "handover_prefer": ("record", "prefer"),
+        "usage_report": ("record", "usage-report"),
         "cases": ("connector", "cases"),
         **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
     }
@@ -141,7 +143,7 @@ def test_todays_door_takes_what_the_contract_says() -> None:
     held = {
         op: o
         for op, o in OPS.items()
-        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage"}
+        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage", "usage_report"}
     }
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}
     assert {op for op, o in held.items() if o.read} <= today.READS | {"matter_folders"}

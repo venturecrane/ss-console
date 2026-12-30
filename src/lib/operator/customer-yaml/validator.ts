@@ -82,6 +82,7 @@ import { checkGoogleAuth } from './sections-google-auth'
 import { checkAuthority } from './sections-authority'
 import { checkRelationship } from './sections-relationship'
 import { checkLogicInCode } from './sections-logic-in-code'
+import { checkDraftingCostLimit } from './sections-drafting-cost-limit'
 import type { AuthorityPosture } from '../authority'
 import type { CredentialCustody } from '../credential-custody'
 
@@ -282,6 +283,7 @@ interface ParsedSections {
   mcpConnector: ReturnType<typeof checkMcpConnector>
   relationship: ReturnType<typeof checkRelationship>
   logicInCode: ReturnType<typeof checkLogicInCode>
+  draftingCostLimit: ReturnType<typeof checkDraftingCostLimit>
   people: ReturnType<typeof checkPeople>
   spaces: ReturnType<typeof checkSpaces>
 }
@@ -360,6 +362,7 @@ function validateSections(
     mcpConnector,
     relationship: checkRelationship(root, errors),
     logicInCode: checkLogicInCode(root, errors),
+    draftingCostLimit: checkDraftingCostLimit(root, errors),
   }
 }
 
@@ -401,6 +404,7 @@ function assembleCustomerYaml(root: Record<string, unknown>, p: ParsedSections):
     mcp_connector: p.mcpConnector,
     relationship: p.relationship,
     ...(p.logicInCode !== null ? { logic_in_code: p.logicInCode } : {}),
+    ...(p.draftingCostLimit !== null ? { drafting_cost_limit: p.draftingCostLimit } : {}),
     ...(p.people !== null ? { people: p.people } : {}),
     ...(p.spaces !== null ? { spaces: p.spaces } : {}),
   }

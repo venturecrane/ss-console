@@ -82,6 +82,7 @@ interface Setup {
   ages?: Record<string, number> // pid -> seconds running; a process not named has run for hours
   inbox?: string[]
   heldRows?: string[] // rows a person's folder holds
+  stopped?: Record<string, string> // row -> the word its record says it stopped with
 }
 
 function run(s: Setup): { out: string; stopRequested: boolean } {
@@ -108,6 +109,11 @@ function run(s: Setup): { out: string; stopRequested: boolean } {
   for (const name of s.inbox ?? []) writeFileSync(join(home, 'inbox', name), 'task')
   for (const row of s.heldRows ?? [])
     mkdirSync(join(home, 'work', 'x', 'seat', row), { recursive: true })
+  for (const [row, word] of Object.entries(s.stopped ?? {})) {
+    const record = join(home, 'state', 'monitor', 'eight', row)
+    mkdirSync(record, { recursive: true })
+    writeFileSync(join(record, 'state.json'), JSON.stringify({ stopped: word }, null, 1))
+  }
   writeFileSync(join(root, 'uptime'), `${s.uptimeSec ?? 10 * 24 * 3600}.42 1234.5\n`)
   const mode = s.tmux ?? 'ok'
   writeFileSync(
@@ -270,6 +276,16 @@ describe('ops-idle-stop', () => {
       heldRows: ['ROWA'],
     })
     expect(r.stopRequested).toBe(true)
+  })
+
+  it('a request waiting for the firm to approve more drafting does not; one its seat paused does', () => {
+    const inbox = ['monitor-20270101T000000-1-ROWA.md']
+    expect(run({ ...quiet, inbox, stopped: { ROWA: 'awaiting_approval' } }).stopRequested).toBe(
+      true
+    )
+    const paused = run({ ...quiet, inbox, stopped: { ROWA: 'seat_paused' } })
+    expect(paused.out).toContain('busy: firm request open ROWA')
+    expect(paused.stopRequested).toBe(false)
   })
 
   it('a live lock is busy, as before', () => {

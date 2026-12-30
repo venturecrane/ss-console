@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from bin.lib import work_health as wh
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_owed as owed_wh
+from bin.lib import work_health_waiting
 from bin.lib import work_health_proof as proof
 from bin.lib import work_health_sources as src
 
@@ -283,3 +284,16 @@ def test_a_row_from_a_seat_that_serves_no_claim_column_is_never_flagged() -> Non
     del row["claimed_at"]
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     assert it.kind == owed_wh.KIND
+
+
+def test_a_request_the_firm_has_not_approved_yet_is_nobodys_miss_and_nobodys_reminder() -> None:
+    """Held five hours at the firm's drafting cost limit. FALSIFIER: drop the hold and it is a MISS saying nothing is
+    working on it, with SMD sent to look at a workspace that has nothing to do."""
+    row = _handed_stop(300, hold_at="2026-11-19T12:00:00.000Z")
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+    assert it.kind == owed_wh.KIND_AWAITING and it.page is None and it.todo.startswith("Nothing: ")
+    assert "waits for the firm to approve" in it.what and "MISS" not in it.what
+    assert it.kind not in work_health_waiting.WAITING_KINDS
+    released = {**row, "hold_at": ""}
+    (miss,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [released], "owed_jobs": []})
+    assert miss.kind == owed_wh.KIND_NOT_STARTED

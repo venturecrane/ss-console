@@ -1,6 +1,10 @@
 """What each request's paid runs cost, read from its files on the workspace and sent to the firm's seat.
 
+    python -m workrunner_adapters.usage_report --seat-app A --repo R [--home ~]
     python -m workrunner_adapters.usage_report --dry [--since YYYY-MM-DD] [--home ~]
+
+The first is the firm's ``eight.report`` in workspaces.json: every look of the Supervisor and every Coordinator starts it
+as it ends (operator/eight/plumbing/ready_made.py ``report``), and neither waits for it.
 
 The seat keeps the firm's drafting costs and every rule about them (``workspace_broker/drafting_usage.py``); this
 program only reads. For every request whose files are still here (``~/workrunner/<row>``) it builds one payload:
@@ -8,19 +12,23 @@ program only reads. For every request whose files are still here (``~/workrunner
     {"request": id, "begun_at": utc, "ended": "" | how, "delivered": bool, "form": str, "change": str,
      "kinds": [the Library's kind of each document made], "counts": {files, duplicates, pages, scanned_pages},
      "runs": [{"run": "recipe-2", "step": str, "usd": x, "basis": reported | metered | limit,
-               "models": {model: usd}, "at": utc it was started, "resumes": first run of the same work | ""}]}
+               "models": {model: usd}, "at": utc it was started, "resumes": first run of the same work | "",
+               "work_kind": the kind of work a ready-made run does, its entry's in workspaces.json | ""}]}
 
 Ids, figures and code words only: never a name, a file's name or a document's words.
 
 A RUN'S COST is what its result says (``reported``); for a chronology recipe whose own runner state is still here, what
 that shows was paid (``metered``), since one killed outright is settled at more; and for a run that left no result, or
 was settled at its whole limit, that limit (``limit``), which the seat never bills. A run with no result yet, of a
-request that is still open, is left out until it has one. Its STEP comes from the record's ``steps``; before that map
-was kept, and for a run it does not name, it is "not recorded".
+request that is still open, is left out until it has one. Its STEP comes from the record's ``steps``, and for a run not
+yet written there it is the step the open request is at; a request begun before that map was kept has "not recorded".
+
+A request that no paid run was begun for is not told while it is open: the seat takes one it is told of as begun, and
+one that waits for the firm's yes to its cost is not.
 
 SENDING (:func:`send`). Every request whose payload is not the one the seat last took goes in one call; what was taken
 is kept as hashes in ``~/state/monitor/usage-sent.json``, beside the requests' records. A call that is missed is made
-up by the next. ``--dry`` prints the payloads and needs no seat.
+up by the next, and SMD is told once when none got through for six hours. ``--dry`` prints the payloads and needs no seat.
 """
 
 from __future__ import annotations
@@ -35,15 +43,16 @@ import re
 import sqlite3
 import sys
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from eight.plumbing import cost, ops, ready_made, seat
 from eight.plumbing.thread import ROW_ID, read_json, whole
-from eight.record import Place, Record
+from eight.record import Place, Record, page
 from workrunner_adapters import prepare_reads, row_recipe, side_run
-from workrunner_adapters.lead_spend import PRICING
+from workrunner_adapters.lead_spend import by_model
 
 NOT_RECORDED = "not recorded"
 REPORTED, METERED, LIMIT = "reported", "metered", "limit"
@@ -51,7 +60,7 @@ SENT, LOCK = "usage-sent.json", "usage-sent.lock"
 #: What an older seat answers to a call it does not have (``tasks.handover_seat``): not yet, not a fault.
 NOT_YET = "usage"
 #: SMD is told once changes have gone unsent this long.
-OVERDUE_S = 6 * 3600.0
+OVERDUE_S, OVERDUE_CODE = 6 * 3600.0, "usage_not_reported"
 
 _RUN = re.compile(r"([a-z][a-z0-9_]*)-(\d+)\.(?:given|json)")
 #: The run whose cost its own runner keeps, and the ones that settle a run killed outright at its whole limit.
@@ -89,23 +98,6 @@ def _said_by(result: Path) -> dict[str, float]:
                 out[model] = out.get(model, 0.0) + float(use["costUSD"])
         except (ValueError, KeyError, TypeError, AttributeError):
             return {}
-    return out
-
-
-def _priced(ledgers: Iterable[Path]) -> dict[str, float]:
-    """What the calls in these usage ledgers cost, by model; {} when one of them has no price."""
-    from tasks.budget import BudgetError, Pricing  # pyright: ignore[reportMissingImports] - the task runner
-
-    pricing, out = Pricing.load(PRICING), dict[str, float]()
-    for path in ledgers:
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                row = json.loads(line)
-                out[row["model"]] = out.get(row["model"], 0.0) + pricing.price_row(row)
-            except BudgetError:
-                return {}
-            except (ValueError, KeyError, TypeError):
-                continue  # a line cut short, or one of no call
     return out
 
 
@@ -172,22 +164,25 @@ def _models(home: Path, kind: str, run: str) -> dict[str, float]:
     else:
         one = {"prepare": side / prepare_reads.WORK / "usage-ledger.jsonl", "verify": runs / "verify-usage.jsonl"}
         found = [p for p in (one.get(kind),) if p and p.is_file()]
-    return _priced(found)
+    return by_model(found)
 
 
-def runs_of(home: Path, steps: dict[str, Any], is_open: bool) -> list[Payload]:
+def runs_of(home: Path, steps: dict[str, Any], is_open: bool, now: str = "",
+            does: dict[str, str] | None = None) -> list[Payload]:  # fmt: skip
+    """``now``: the step of a run ``steps`` does not name. ``does``: the kind of work of each ready-made run."""
     at = home / prepare_reads.RUNS
     named = {(m[1], int(m[2])) for p in (at.iterdir() if at.is_dir() else ()) if (m := _RUN.fullmatch(p.name))}
     out = []
     for kind, n in sorted(named):
         run = f"{kind}-{n}"
-        if (cost := _cost(home, kind, run, is_open)) is None:
+        if (paid := _cost(home, kind, run, is_open)) is None:
             continue
-        usd, basis = round(cost[0], 6), cost[1]
+        usd, basis = round(paid[0], 6), paid[1]
         began = next(p for p in (at / f"{run}.given", at / f"{run}.json") if p.exists()).stat().st_mtime
         resumes = _resumed(home, run)[0] if kind == RECIPE else ""
-        out.append({"run": run, "step": str(steps.get(run) or NOT_RECORDED), "usd": usd, "basis": basis,
-                    "models": _split(_models(home, kind, run), usd), "at": _utc(began), "resumes": resumes})  # fmt: skip
+        out.append({"run": run, "step": str(steps.get(run) or now or NOT_RECORDED), "usd": usd, "basis": basis,
+                    "models": _split(_models(home, kind, run), usd), "at": _utc(began), "resumes": resumes,
+                    "work_kind": (does or {}).get(kind, "")})  # fmt: skip
     return out
 
 
@@ -219,15 +214,25 @@ def counts_of(home: Path) -> dict[str, int | None]:
     return out
 
 
+def kinds_of_work(place: Place) -> dict[str, str]:
+    """The kind of work each of the firm's ready-made runs does, by the run's name."""
+    entries = ready_made.declared(cost.settings(place.repo, place.seat_app))
+    return {name: str(entry.get("work_kind") or "") for name, entry in entries.items()}
+
+
 def payload_of(place: Place, row: str) -> Payload | None:
-    """One request as the seat keeps it; None when it has neither a record nor a paid run."""
+    """One request as the seat keeps it; None when it has neither a record nor a paid run, or has not begun."""
     rec = Record(place, row)  # reads its state, and takes nothing
     recorded = (rec.dir / "state.json").is_file()
     if not recorded and not (rec.home / prepare_reads.RUNS).is_dir():
         return None
     delivered, state = rec.home / "delivered.json", rec.state
     ended = str(state.get("ended") or "") if recorded else "no record"
-    runs = runs_of(rec.home, state.get("steps") or {}, is_open=not ended and not delivered.is_file())
+    is_open, steps = not ended and not delivered.is_file(), state.get("steps")
+    if is_open and not any((rec.home / prepare_reads.RUNS).glob("*-*.*")):
+        return None  # not begun, or its seat holds it for the firm's yes
+    now = str(state.get("step") or "") if is_open and steps is not None else ""
+    runs = runs_of(rec.home, steps or {}, is_open, now, kinds_of_work(place))
     result = rec.result()
     files = [f for f in result.get("files") or [] if isinstance(f, dict)]
     begun = float(state["opened"]) if recorded else (rec.home / prepare_reads.RUNS).stat().st_mtime
@@ -279,7 +284,7 @@ def digest(payload: Payload) -> str:
 
 def send(place: Place, call: Callable[[list[Payload]], dict[str, Any]], now: float | None = None) -> str:
     """Every changed request in one ``call``, and what came of it in a word: ``nothing_new``, ``sent <n>``, ``not_yet``
-    (an older seat), ``unsent`` (it will be made up), ``overdue`` (unsent for :data:`OVERDUE_S`) or ``another`` (one is
+    (an older seat), ``unsent`` (it will be made up), ``overdue`` (unsent for :data:`OVERDUE_S`, said once) or ``another`` (one is
     being sent: two at once could leave the seat with the older of two payloads). ``call`` is the seat's answer:
     ``{"ok", "kept", "unknown", "refused"}``, ids each. Never raises for a seat that cannot be reached."""
     at = place.home / "state" / "monitor"
@@ -309,9 +314,10 @@ def _send(place: Place, kept_at: Path, call: Callable[[list[Payload]], dict[str,
     if not got.get("ok"):
         if got.get("error") == NOT_YET:
             return "not_yet"
-        since = waiting or now
-        whole(kept_at, json.dumps({"sent": sent, "unsent_since": since}, sort_keys=True))
-        return "overdue" if now - since >= OVERDUE_S else "unsent"
+        since, told = waiting or now, bool(waiting and kept.get("told"))
+        late = now - since >= OVERDUE_S
+        whole(kept_at, json.dumps({"sent": sent, "unsent_since": since, "told": late}, sort_keys=True))
+        return "overdue" if late and not told else "unsent"
     # A request the seat does not know, or whose payload it refuses, is answered: sent again only when it changes.
     here = {row: old for row, old in sent.items() if (place.home / "workrunner" / row).is_dir()}
     whole(kept_at, json.dumps({"sent": here | new, "unsent_since": None}, sort_keys=True))
@@ -322,13 +328,22 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.usage_report")
     ap.add_argument("--dry", action="store_true", help="print the payloads and send nothing")
     ap.add_argument("--since", default="", help="only requests changed since this day (UTC), YYYY-MM-DD")
+    ap.add_argument("--seat-app", default="", help="the firm's seat, hermes-<slug>; needed to send")
+    ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     ap.add_argument("--home", type=Path, default=Path(os.path.expanduser("~")))
     a = ap.parse_args(argv)
+    place = Place(a.repo, a.seat_app, "", a.home)
     if not a.dry:
-        print("USAGE not sent: the seat has no usage_report call yet; use --dry", file=sys.stderr)
-        return 2
+        if not a.seat_app:
+            print("USAGE not sent: --seat-app names the seat to send to; --dry sends nothing", file=sys.stderr)
+            return 2
+        said = send(place, lambda found: ops.usage_report(seat.open_seat(a.seat_app, a.repo, a.home), requests=found))
+        if said == "overdue":
+            page(f"monitor {OVERDUE_CODE}")
+        if said not in ("nothing_new", "not_yet", "another"):
+            print(f"USAGE {said}")
+        return 0
     since = datetime.fromisoformat(a.since).replace(tzinfo=timezone.utc).timestamp() if a.since else 0.0
-    place = Place(Path(__file__).resolve().parents[2], "", "", a.home)
     print(json.dumps({"requests": payloads(place, since)}, indent=1))
     return 0
 

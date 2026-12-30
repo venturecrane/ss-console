@@ -14,7 +14,7 @@ import pytest
 
 from eight import changes, coordinator, finish
 from eight.record import Place
-from workrunner_adapters import row_recipe, usage_report
+from workrunner_adapters import lead_spend, row_recipe, usage_report
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_store as store
 
@@ -81,7 +81,7 @@ def agent(usd: float, **models: float) -> dict[str, Any]:
 
 def priced(files: Files) -> tuple[str, str]:
     """Two models of the price card, the second at another rate."""
-    card = json.loads(usage_report.PRICING.read_text())["models"]
+    card = json.loads(lead_spend.PRICING.read_text())["models"]
     first = next(iter(card))
     other = next(m for m in card if card[m]["input_per_million_cents"] != card[first]["input_per_million_cents"])
     return first, other
@@ -95,7 +95,7 @@ def test_an_agents_run_is_told_with_its_own_split_and_its_step(files: Files) -> 
     files.ran("eight-1", 5.0, agent(3.0, model_a=2.0, model_b=1.0))
     assert files.payload()["runs"] == [
         {"run": "eight-1", "step": "lead", "usd": 3.0, "basis": "reported", "models": {"model-a": 2.0, "model-b": 1.0},
-         "at": "2027-01-15T08:00:00Z", "resumes": ""}]  # fmt: skip
+         "at": "2027-01-15T08:00:00Z", "resumes": "", "work_kind": ""}]  # fmt: skip
 
 
 def test_a_run_no_record_names_says_so(files: Files) -> None:
@@ -165,11 +165,62 @@ def test_programs_share_their_ledger_and_an_unpriced_call_splits_nothing(files: 
     assert files.one("verify-1")["models"] == {"not recorded": 3.0}
 
 
+def test_a_run_not_yet_on_the_record_is_the_open_step_s_and_never_that_of_a_request_begun_before(files: Files) -> None:
+    """FALSIFIER: go by the open step alone, and every run of a request already underway is told as the last step's."""
+    files.ran("eight-1", 5.0, agent(1.0))
+    files.ran("eight-2", 5.0, agent(1.0))
+    files.record(step="worker", steps={"eight-1": "lead"})
+    assert [r["step"] for r in files.payload()["runs"]] == ["lead", "worker"]
+    files.record(step="worker", steps={"eight-1": "lead"}, ended="filed")
+    assert [r["step"] for r in files.payload()["runs"]] == ["lead", "not recorded"]
+    files.record(step="worker")
+    assert [r["step"] for r in files.payload()["runs"]] == ["not recorded"] * 2
+
+
+def test_a_ready_made_run_says_its_kind_of_work(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
+    entry = {"name": "recipe", "work_kind": "medchron"}
+    monkeypatch.setattr(usage_report.cost, "settings", lambda *_a: {"ready_made": [entry, {"name": "prepare"}]})
+    files.record()
+    for run in ("eight-1", "prepare-1", "recipe-1"):
+        files.ran(run, 5.0, {"total_cost_usd": 1.0})
+    assert {r["run"]: r["work_kind"] for r in files.payload()["runs"]} == {
+        "eight-1": "", "prepare-1": "", "recipe-1": "medchron"}  # fmt: skip
+
+
+def test_a_chronology_run_keeps_its_split_by_model_after_its_ledger_goes(
+    files: Files, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(row_recipe, "spent_usd", lambda _home, reserved: 30.0)
+    first, second = priced(files)
+    files.record()
+    files.ran("recipe-1", 90.0)
+    ledger = files.paid("recipe-1", 30_000_000).parent / "usage-ledger.jsonl"
+    files.calls(ledger, first, second)
+    before = files.one("recipe-1")["models"]
+    row_recipe._close(files.home, files.runs / "recipe-1.json", "done here", died=False)
+    assert not ledger.exists()
+    run = files.one("recipe-1")
+    assert (run["usd"], run["basis"]) == (30.0, "reported") and run["models"] == pytest.approx(before, abs=1e-5)
+
+
+@pytest.mark.parametrize("ledger", ["{cut", '{"model": "no-such-model", "in": 1, "out": 1}\n', b"\xff\xfe"])
+def test_a_split_that_cannot_be_read_never_keeps_a_run_from_being_settled(
+    files: Files, monkeypatch: pytest.MonkeyPatch, ledger: Any
+) -> None:
+    monkeypatch.setattr(row_recipe, "spent_usd", lambda _home, reserved: 30.0)
+    files.ran("recipe-1", 90.0)
+    path = files.paid("recipe-1", 30_000_000).parent / "usage-ledger.jsonl"
+    path.write_bytes(ledger if isinstance(ledger, bytes) else ledger.encode())
+    row_recipe._close(files.home, files.runs / "recipe-1.json", "done here", died=False)
+    assert json.loads((files.runs / "recipe-1.json").read_text()) == {"total_cost_usd": 30.0}
+
+
 # ---- one request -------------------------------------------------------------------------------------------
 
 
 def test_the_counts_come_from_the_manifest_and_the_prepared_index(files: Files) -> None:
     files.record()
+    files.ran("eight-1", 5.0)
     assert set(files.payload()["counts"].values()) == {None}
     page = {"has_text_layer": True}
     manifest = {"files": [{"pages": [page, {"has_text_layer": False}]}, {"pages": [page]}], "duplicates": [{}]}
@@ -178,6 +229,42 @@ def test_the_counts_come_from_the_manifest_and_the_prepared_index(files: Files) 
     read = [{"read": [1, 2]}, {"read": [1]}, {"read": [1, 2], "duplicate_of": "x"}, {"read": []}]
     files.put(files.home / "prepared" / "index.json", {"files": read})
     assert files.payload()["counts"] == {"files": 2, "duplicates": 1, "pages": 3, "scanned_pages": 1}
+
+
+def test_scanned_pages_are_told_while_the_request_runs_and_kept_by_the_seat_after(files: Files, tmp_path: Path) -> None:
+    """The manifest goes with the matter's files at delivery. FALSIFIER: report only when the request has ended."""
+    files.record()
+    files.ran("eight-1", 5.0)
+    files.put(
+        files.side / "records" / "manifest.json", {"files": [{"pages": [{"has_text_layer": False}]}], "duplicates": []}
+    )
+    db = tmp_path / "audit.db"
+    conn = store.connect(db)
+    with conn:
+        conn.execute(
+            "INSERT INTO smd_owed (id, created_at, kind, request_ref, envelope_json, claimed_at) "
+            "VALUES (?, '2027-01-15T07:59:00Z', 'job_request', '<a@firm.example>', ?, '2027-01-15T08:00:00Z')",
+            (ROW, json.dumps({"lane": "drafting"})),
+        )
+
+    def call(requests: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"ok": True, **store.keep(db, requests, library_kinds=[], at="2027-01-15T09:01:00Z")}
+
+    assert usage_report.send(files.place, call) == "sent 1"
+    (files.side / "records" / "manifest.json").unlink()
+    files.record(ended="filed")
+    assert files.payload()["counts"]["scanned_pages"] is None and usage_report.send(files.place, call) == "sent 1"
+    assert conn.execute("SELECT scanned_pages FROM drafting_usage_requests").fetchone()[0] == 1
+    conn.close()
+
+
+def test_a_request_nothing_was_begun_for_is_not_told_until_it_ends(files: Files) -> None:
+    """The seat takes a request it is told of as begun, and a begun one never waits. FALSIFIER: tell it of one its seat
+    holds for the firm's yes, and the next read lets it through."""
+    files.record(stopped="awaiting_approval")
+    assert usage_report.payloads(files.place) == [] and usage_report.send(files.place, Seat()) == "nothing_new"
+    files.record(ended="closed:nothing_asked")
+    assert [p["runs"] for p in usage_report.payloads(files.place)] == [[]]
 
 
 def test_nothing_of_the_client_is_in_a_payload(files: Files) -> None:
@@ -193,6 +280,7 @@ def test_nothing_of_the_client_is_in_a_payload(files: Files) -> None:
 
 def test_one_request_that_does_not_read_keeps_no_other_back(files: Files, capsys: pytest.CaptureFixture[str]) -> None:
     files.record()
+    files.ran("eight-1", 5.0)
     other = Files(files.root, OTHER)
     other.record(steps=["not a map"])
     other.ran("eight-1", 1.0, agent(1.0))
@@ -203,6 +291,7 @@ def test_one_request_that_does_not_read_keeps_no_other_back(files: Files, capsys
 
 def test_the_dry_command_prints_what_changed_since(files: Files, capsys: pytest.CaptureFixture[str]) -> None:
     files.ran("eight-1", 5.0)
+    files.record(ended="filed")
     assert usage_report.main(["--dry", "--home", str(files.root)]) == 0
     assert [p["request"] for p in json.loads(capsys.readouterr().out)["requests"]] == [ROW]
     assert usage_report.main(["--dry", "--home", str(files.root), "--since", "2027-01-16"]) == 0
@@ -228,6 +317,8 @@ def test_only_what_changed_goes_and_in_one_call(files: Files) -> None:
     other, seat = Files(files.root, OTHER), Seat()
     files.record()
     other.record()
+    files.ran("eight-1", 5.0)
+    other.ran("eight-1", 5.0)
     assert usage_report.send(files.place, seat) == "sent 2"
     assert usage_report.send(files.place, seat) == "nothing_new"
     files.ran("eight-1", 5.0, agent(3.0))
@@ -238,23 +329,28 @@ def test_only_what_changed_goes_and_in_one_call(files: Files) -> None:
 @pytest.mark.parametrize("answer", [{"raises": True}, {"ok": False, "error": "database_busy"}])
 def test_a_missed_call_is_made_up_and_a_long_silence_is_said(files: Files, answer: dict[str, Any]) -> None:
     files.record()
+    files.ran("eight-1", 5.0)
     away, hours = Seat(**answer), 3600.0
     assert usage_report.send(files.place, away, now=0.0 + hours) == "unsent"
     assert usage_report.send(files.place, away, now=6 * hours) == "unsent"
     assert usage_report.send(files.place, away, now=7 * hours) == "overdue"
+    assert usage_report.send(files.place, away, now=7.1 * hours) == "unsent"  # said once
     assert usage_report.send(files.place, Seat(), now=8 * hours) == "sent 1"
     files.record(ended="filed")
     assert usage_report.send(files.place, away, now=20 * hours) == "unsent"
+    assert usage_report.send(files.place, away, now=26 * hours) == "overdue"  # and again for the next silence
 
 
 def test_a_seat_without_the_call_is_not_yet_and_never_overdue(files: Files) -> None:
     files.record()
+    files.ran("eight-1", 5.0)
     old = Seat(ok=False, error="usage")
     assert [usage_report.send(files.place, old, now=n * 1e6) for n in (1, 2, 3)] == ["not_yet"] * 3
 
 
 def test_two_never_send_at_once(files: Files) -> None:
     files.record()
+    files.ran("eight-1", 5.0)
     inner: list[str] = []
 
     def call(_requests: list[dict[str, Any]]) -> dict[str, Any]:
@@ -262,6 +358,44 @@ def test_two_never_send_at_once(files: Files) -> None:
         return {"ok": True}
 
     assert usage_report.send(files.place, call) == "sent 1" and inner == ["another"]
+
+
+class Far:
+    """The seat the command opens."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer, self.asked = answer, list[tuple[str, dict[str, Any]]]()
+
+    def call(self, op: str, **args: Any) -> Any:
+        self.asked.append((op, args))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        ({"ok": True, "kept": [ROW], "unknown": [], "refused": []}, "USAGE sent 1\n"),
+        ({"ok": False, "error": "usage"}, ""),  # an older seat, which is silent
+        ({"ok": True}, "USAGE unsent\n"),
+        (RuntimeError("a rehearsal"), "USAGE unsent\n"),
+    ],
+)
+def test_the_firms_command_sends_and_never_fails(files: Files, monkeypatch: pytest.MonkeyPatch,
+                                                 capsys: pytest.CaptureFixture[str], answer: Any, said: str) -> None:  # fmt: skip
+    files.record()
+    files.ran("eight-1", 5.0, agent(3.0))
+    far, paged = Far(answer), list[str]()
+    monkeypatch.setattr(usage_report.seat, "open_seat", lambda *_a: far)
+    monkeypatch.setattr(usage_report, "page", paged.append)
+    line = ["--seat-app", "hermes-one", "--home", str(files.root)]
+    assert usage_report.main(line) == 0 and capsys.readouterr().out == said and paged == []
+    assert [(op, [p["request"] for p in a["requests"]]) for op, a in far.asked] == [("usage_report", [ROW])]
+    if said.endswith("unsent\n"):
+        kept = files.root / "state/monitor" / usage_report.SENT
+        kept.write_text(json.dumps({"sent": {}, "unsent_since": BEGAN - 1e9}))
+        assert [usage_report.main(line), usage_report.main(line)] == [0, 0] and paged == ["monitor usage_not_reported"]
 
 
 # ---- the whole path, and the steps -------------------------------------------------------------------------
@@ -274,7 +408,11 @@ def test_from_a_requests_files_to_the_invoice(files: Files, capsys: pytest.Captu
     files.ran("recipe-1", 50.0, {"total_cost_usd": 20.0}, minute=2)
     files.put(files.home / "delivered.json", {"owed_id": ROW})
     db, settings = files.root / "audit.db", files.root / "customer.yaml"
-    settings.write_text("drafting_cost_limit: {per_cycle_usd: 100, tell_at_usd: 80, ask_step_usd: 50, work_kinds: [medchron]}\n")  # fmt: skip
+    anchor = {"name": "medical-chronology-maintainer", "settings": {"chronology_package_cycle_anchor_day": 15}}
+    limit = {"per_cycle_usd": 100, "tell_at_usd": 80, "ask_step_usd": 50, "work_kinds": ["medchron"]}
+    settings.write_text(
+        json.dumps({"personas": [{"slug": "operator", "skills": [anchor]}], "drafting_cost_limit": limit})
+    )
     conn = store.connect(db)
     with conn:
         conn.execute(
@@ -331,7 +469,7 @@ def walks(root: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Walk]:
         def says(_rec: Any, _route: Any, step: str, _told: str, walk: Walk = walk) -> str:
             walk.names.add(step)
             if step.startswith("lead"):
-                return "LEAD: PLAN"
+                return "CHANGE: new change\nLEAD: PLAN"
             if step.startswith("verdict"):
                 return walk.pick("VERDICT: RIGHT", "VERDICT: WRONG")
             return walk.pick("VERDICT: RIGHT", "VERDICT: WRONG", "Not sure.") if step.startswith(("ch", "co")) else "Done"  # fmt: skip

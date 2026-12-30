@@ -99,7 +99,7 @@ from .note_ledger import NoteLedger
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 from .recipient_policy import normalize_address, reply_refusal, sender_key
 from .reply_scheduled import scheduled_recipient_ok as _scheduled_recipient_ok
-from .thread_answered import after_finish, since_request
+from .thread_answered import after_finish, answered_after, since_request
 from .transmit_verbs import dispatch_transmit
 
 KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
@@ -440,7 +440,7 @@ def _verify_bare_message(ops: MsGraphOps, db_path: str, found: dict[str, Any], n
     why = _inbound_turn_did_not_reply(db_path, found["graph_message_id"], since)
     if why:
         raise BindingRefused(why)
-    if msgraph_lookup.sent_in_conversation_since(ops, found["conversation_id"], found["received_at"]):
+    if answered_after(ops, db_path, found["conversation_id"], found["received_at"]):
         raise BindingRefused("that email has already been answered from this mailbox")
     return key
 
@@ -607,12 +607,14 @@ def reply_verb(
     broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
     """Verify again, claim at the POST, reply through the audited transmit."""
-    ops = _ops(broker)
-    payload = request.get("payload")
-    if not isinstance(payload, dict):
+    if not isinstance(request.get("payload"), dict):
         raise ValueError(f"{action} requires a 'payload' object")
-    raw = request.get("binding")
-    v = _verified_or_audited(broker, raw, "send")
+    return send_verified(broker, action, request, _verified_or_audited(broker, request.get("binding"), "send"))
+
+
+def send_verified(broker: BrokerContext, action: str, request: dict[str, Any], v: Verified) -> dict[str, Any]:
+    """The reply of a binding that was just verified, sent once under ``v.key``."""
+    ops, payload, raw = _ops(broker), request["payload"], request.get("binding")
     reply_text.check_send(broker, v.kind, v.row, payload, partial(_audit, broker, raw=raw, v=v))
     db_path = str(broker.audit_db_path)
     session_id = str(request.get("session_id") or "").strip()
@@ -777,5 +779,6 @@ __all__ = [
     "job_ledger",
     "reply_verb",
     "scheduled_subject",
+    "send_verified",
     "verify",
 ]

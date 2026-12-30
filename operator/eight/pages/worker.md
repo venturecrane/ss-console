@@ -128,6 +128,7 @@ One JSON file. New documents:
       "path": "<full path>",
       "name": "<name to save it under>",
       "folder_name": "<folder>",
+      "kind": "<the Library's kind this document is>",
       "task": "<its id>"
     }
   ],
@@ -136,7 +137,7 @@ One JSON file. New documents:
 ```
 
 - A new version of a document already on the matter is "form": "revision", and
-  its file `{"path": "<full path>", "file_id": "<its id>", "task": "<its id>"}`,
+  its file `{"path": "<full path>", "file_id": "<its id>", "kind": "<its kind>", "task": "<its id>"}`,
   made in your own copy of the one `fetch` gave you, never in that one itself.
 - A reply with no new document is "form": "answer" and no files. Nothing made at
   all is new_document with no files, never answer.

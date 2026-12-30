@@ -2928,6 +2928,12 @@ def test_the_proof_vocabulary_matches_the_broker_list():
         "ending_unrecorded",
         "served_owed",
         "smd_owed",
+        "drafting_limit_unread",
+        "usage_unpriced",
+        "usage_step_unknown",
+        "usage_not_reported",
+        "drafting_email_failed",
+        "drafting_held_late",
     }
     assert hb.DELIVERY_PROOF_WORK_KINDS == {
         "medchron",

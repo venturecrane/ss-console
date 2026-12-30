@@ -434,6 +434,8 @@ def test_firm_filing_rules_apply_live() -> None:
     assert live_writable("combined_post_intake.medical_folder")
     assert live_writable("matter_file_delivery.recipients")
     assert live_writable("matter_file_delivery.review_first")
+    assert live_writable("drafting_cost_limit")
+    assert live_writable("drafting_cost_limit.per_cycle_usd")
     # The prefix is the block, not a substring: a sibling key is not admitted.
     assert not live_writable("vendor_invoice_intake_extra")
 

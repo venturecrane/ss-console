@@ -10,8 +10,7 @@ and what is free, the total, the amount in force, when new drafting waits, which
 * NOT RECORDED: a run whose step no record names has its own line. A run known only at its limit is never billed.
 * A request belongs whole to the cycle it began in. Its cycle is the firm's one billing cycle (``cycle_window``).
 
-    python3 -m workspace_broker.drafting_usage --cycle 2027-01-20
-    python3 -m workspace_broker.drafting_usage --cycle 2027-01-20 --opening 120.50 --through 2027-01-31 --who W --why Y
+    python3 -m workspace_broker.drafting_usage --cycle 2027-01-20 [--opening 120.50 --through 2027-01-31 --who W --why Y]
     python3 -m workspace_broker.drafting_usage --waive <request id> --who W --why Y
 """
 
@@ -30,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import seat_config, seat_layout
-from .cycle_window import AnchorInvalid, Window, cycle_window
+from .cycle_window import ANCHOR_KEY, Window, cycle_window
 from .medchron_ledger import cycle_from_customer_yaml
 from .participant_fence import SMD_DOMAINS
 from .recipient_policy import domain_of, normalize_address
@@ -181,8 +180,11 @@ def _load(path: str | Path) -> dict[str, Any]:
 
 
 def cycle_of(at: str, customer_yaml: str | Path) -> Window:
-    """The firm's billing cycle ``at`` (UTC) falls in. Raises ``AnchorInvalid``."""
-    return cycle_window(at, *cycle_from_customer_yaml(customer_yaml))
+    """The firm's billing cycle ``at`` (UTC) falls in. With no cycle day the bill would silently follow the month."""
+    day, first = cycle_from_customer_yaml(customer_yaml)
+    if day is None:
+        raise LimitUnread(f"no {ANCHOR_KEY} is set, so the billing cycle is not known")
+    return cycle_window(at, day, first)
 
 
 # ---- what is billed ----------------------------------------------------------------------------------------
@@ -488,7 +490,7 @@ def main(argv: list[str] | None = None) -> int:
             store.enter_opening(a.db, window, a.opening, through=a.through, who=a.who, why=a.why, at=now)
         t, opening = store.cycle_totals(a.db, window, settings)
         print(json.dumps(report(t, window, opening), indent=1))
-    except (LimitUnread, AnchorInvalid, ValueError, sqlite3.Error) as exc:
+    except (ValueError, sqlite3.Error) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
     return 0

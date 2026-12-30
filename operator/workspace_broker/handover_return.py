@@ -266,10 +266,12 @@ def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
     return row
 
 
-def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's."""
+def read_row(db_path: str, owed_id: str, claim: bool = True) -> dict[str, Any]:
+    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's. One that
+    waits for the firm (``drafting_usage_hold.row``) stays unclaimed: nothing of it has begun."""
     read_open(db_path, owed_id)
-    handover_settle.claim(db_path, owed_id)
+    if claim:
+        handover_settle.claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
     guess = env.pop("matter", {}) if _inferred(env) else {}
@@ -491,8 +493,6 @@ def open_stop(
     the stop is SMD's alone, the job filed something, the email's hand-over already ended (one per email: a
     could-not is final), or the row could not be written. True when the email's row is open with the
     workspace, new or already (no second hand-over for one request)."""
-    from . import smd_owed
-
     if kind == handover.GENERAL_KIND or not _KIND.match(kind) or not _ULID.match(job_id):
         return False
     try:
@@ -614,22 +614,20 @@ def _answer(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
+    from . import drafting_usage_hold, handover_mail
+
     db = _db(broker)
     if action == "handover_row":
         owed = str(request.get("owed_id") or "")
         if broker.msgraph is not None:
-            from . import handover_mail
-
             try:
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: handover_settle.row_answer(broker.msgraph, read_row(db, owed)))
+        return _answer(lambda: handover_settle.row_answer(broker.msgraph, drafting_usage_hold.row(broker, db, owed)))
     if action == "handover_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}
-        from . import handover_mail
-
         ops = broker.msgraph
         return _answer(lambda: handover_mail.mail(db, ops, str(request.get("owed_id") or "")))
     if action == "handover_deliver":

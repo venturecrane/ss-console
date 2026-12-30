@@ -28,7 +28,7 @@ from .cycle_window import Window
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_usage_requests ("
-    "request_id TEXT PRIMARY KEY, work_kinds TEXT NOT NULL, begun_at TEXT NOT NULL, hold_at TEXT, "
+    "request_id TEXT PRIMARY KEY, work_kinds TEXT NOT NULL, begun_at TEXT NOT NULL, "
     "delivered INTEGER NOT NULL DEFAULT 0, form TEXT NOT NULL DEFAULT '', document_type TEXT NOT NULL, "
     "change TEXT NOT NULL DEFAULT '', files INTEGER, duplicates INTEGER, pages INTEGER, scanned_pages INTEGER, "
     "waived_by TEXT NOT NULL DEFAULT '', waived_why TEXT NOT NULL DEFAULT '', waived_at TEXT, "
@@ -40,7 +40,7 @@ CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_usage_events ("
     "n INTEGER PRIMARY KEY, cycle_start TEXT NOT NULL, what TEXT NOT NULL, usd REAL NOT NULL, at TEXT NOT NULL, "
     "who TEXT NOT NULL DEFAULT '', words TEXT NOT NULL DEFAULT '', through TEXT NOT NULL DEFAULT '', "
-    "email_id TEXT NOT NULL DEFAULT '', conversation_id TEXT NOT NULL DEFAULT '')",
+    "email_id TEXT NOT NULL DEFAULT '', conversation_id TEXT NOT NULL DEFAULT '', asked_usd REAL)",
     # One approval an email, and one email of a kind for each amount in force in a cycle.
     "CREATE UNIQUE INDEX IF NOT EXISTS drafting_usage_one_approval ON drafting_usage_events (email_id) "
     "WHERE what = 'approval'",
@@ -328,13 +328,16 @@ def record_approval(
         return done.rowcount == 1
 
 
-def claim_email(db_path: str | Path, window: Window, what: str, in_force: float, *, at: str) -> bool:
-    """Taken just before an email is sent; False when it was taken before, and then it is never sent again."""
+def claim_email(
+    db_path: str | Path, window: Window, what: str, in_force: float, asked_usd: float | None, *, at: str
+) -> bool:
+    """Taken just before an email is sent, with the amount it asks for; False when it was taken before, and then it is
+    never sent again."""
     if what not in (rules.CAP_EMAIL, rules.WARNING_EMAIL):
         raise ValueError(what)
     with closing(connect(db_path)) as conn, conn:
         done = conn.execute(
-            "INSERT OR IGNORE INTO drafting_usage_events (cycle_start, what, usd, at) VALUES (?,?,?,?)",
-            (window.start, what, in_force, at),
+            "INSERT OR IGNORE INTO drafting_usage_events (cycle_start, what, usd, asked_usd, at) VALUES (?,?,?,?,?)",
+            (window.start, what, in_force, asked_usd, at),
         )
         return done.rowcount == 1

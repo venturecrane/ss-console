@@ -641,6 +641,8 @@ def answers(row: dict) -> Optional[str]:
     writes REPLY_SENT; a reply the broker sends itself (the firm's workspace's, a job's, an SMD note) has only the
     broker's CONFIRM_SEND_DISPATCHED. The seat's request cards read the same two (overlay ``shared/request_answers``)."""
     md, action = meta(row), row.get("action_type")
+    if str(md.get("reply_binding") or "").startswith("drafting_usage:"):
+        return None  # about drafting cost alone, to an email that asks for more: the rest is still owed
     if action == "REPLY_SENT" or (action == "CONFIRM_SEND_DISPATCHED" and md.get("outcome") == "sent"):
         to = md.get("in_reply_to")
         return to if isinstance(to, str) and to else None

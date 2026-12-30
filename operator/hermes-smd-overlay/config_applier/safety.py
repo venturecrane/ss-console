@@ -244,10 +244,16 @@ _LIVE_WRITABLE_PREFIXES: tuple[str, ...] = (
     # A&P otherwise needed a machine restart to reach the seat).
     "matter_file_delivery",
     # The seat's limits setting (ss workspace_broker/task_measures.py, Captain
-    # 2026-12-08). The broker reads its boot-time copy, so it reaches the meter on
-    # the next boot; listed so a change to it never rejects a live diff it is
-    # bundled with (the 2026-07-14 grain bug).
+    # 2026-12-08). The broker opens this same file on each use, so a live write is
+    # complete on its own.
     "limits",
+    # What a firm agreed to pay for drafting in a billing cycle. The broker reads
+    # it (ss workspace_broker/drafting_usage.py) from the live file this applier
+    # writes, on each use, so a changed amount is complete on its own. Turning the
+    # block on is NOT: the gateway picks the two email tools when it starts
+    # (hermes-smd-lanes ``register``), so publish the block, then restart the
+    # gateway once in a quiet moment, or drafting waits for a yes nothing can take.
+    "drafting_cost_limit",
 )
 
 # Rebuild-class paths that must NEVER apply live, even if a future allow-list

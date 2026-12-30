@@ -14,14 +14,14 @@ import pytest
 from bin.lib import work_health_workspace_eight as triage
 from eight import record
 from eight.finish import Route
-from eight.plumbing import PAUSED
+from eight.plumbing import AWAITING, PAUSED
 from eight.tests.plumbing.fake_seat import ROW
 from eight.tests.stand import Stand
 from eight.tests.stand import stand as own
 from eight.tests.test_seat_pause_lot_c import Door, Looks, door, smd_told
 
 __all__ = ["door", "own"]  # the fixtures
-NAMED = sorted(PAUSED - {"seat_held"})
+NAMED = sorted(PAUSED - {"seat_held", AWAITING})  # the last is in test_awaiting_approval.py
 CLIENTS = "seat_paused"
 
 
