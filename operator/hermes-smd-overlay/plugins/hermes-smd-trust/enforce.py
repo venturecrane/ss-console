@@ -470,6 +470,12 @@ def _enforce_resolved(
     if action == ActionClass.INTERNAL_WRITE:
         if effective == Ceiling.AUTONOMOUS:
             return _allow("autonomous internal write", action)
+        if effective != Ceiling.REFUSED:
+            return _refuse(
+                f"internal_write refused: saving has no level {effective.value}; "
+                "the settings must say autonomous or refused",
+                action,
+            )
         return _refuse(
             "internal_write refused: no authored exposure (fail-closed, ADR 0056)", action
         )
