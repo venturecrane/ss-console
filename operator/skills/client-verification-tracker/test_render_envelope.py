@@ -434,3 +434,10 @@ def test_held_matter_numbers_reach_the_provenance_handoff(tmp_path, monkeypatch,
     capsys.readouterr()
     record = json.loads((tmp_path / ".smd" / "pre_run" / "client-verification-tracker.json").read_text())
     assert {"matterNumber": "2026-PI-104", "dates": ["2026-08-29"]} in record["records"]
+
+
+def test_a_failure_note_that_cannot_be_written_is_tried_once(tmp_path, monkeypatch):
+    tries = []
+    monkeypatch.setattr(envelope._H, "write_dispatch_envelope", lambda *a: tries.append(a) and False)
+    assert envelope.write_failure_note_envelope(reason="x", customer_yaml_path=str(_yaml(tmp_path))) == {}
+    assert len(tries) == 1

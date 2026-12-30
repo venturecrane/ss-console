@@ -24,7 +24,6 @@ describe('logic_in_code', () => {
     const { parsed, errors } = check({
       printed_source_check: 'enforce',
       post_record_derivation: 'observe',
-      conflict_fence: 'enforce',
       fixed_wording: 'observe',
       status_from_events: 'enforce',
     })
@@ -32,21 +31,20 @@ describe('logic_in_code', () => {
     expect(parsed).toEqual({
       printed_source_check: 'enforce',
       post_record_derivation: 'observe',
-      conflict_fence: 'enforce',
       fixed_wording: 'observe',
       status_from_events: 'enforce',
     })
   })
 
   it('treats a key with no value as absent, as the readers do', () => {
-    const { parsed, errors } = check({ conflict_fence: null })
+    const { parsed, errors } = check({ fixed_wording: null })
     expect(errors).toEqual([])
     expect(parsed).toEqual({})
   })
 
   it.each(['off', 'Observe', true, 1, ['observe']])('refuses the value %j', (value) => {
-    const { errors } = check({ conflict_fence: value })
-    expect(errors.map((e) => e.path)).toEqual(['logic_in_code.conflict_fence'])
+    const { errors } = check({ fixed_wording: value })
+    expect(errors.map((e) => e.path)).toEqual(['logic_in_code.fixed_wording'])
   })
 
   it('refuses a misspelled switch, which would otherwise read as observe', () => {

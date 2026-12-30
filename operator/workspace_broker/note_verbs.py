@@ -53,8 +53,8 @@ date in the note is then vouched for by the email OR by one of those texts,
 and by nothing else: never the matter's other files. The preview judges the
 texts as given, so the note is checked before anything is filed; the shas are
 bound into the digest; and ``note_send`` refuses unless every sha is on a
-``DELIVERY_PROVEN`` row of a job whose request is in the answered email's
-thread (``note_filed.unproven``), so only a document actually filed for this
+delivery made for a request in the answered email's thread, a seat job's or a
+handed-over request's (``note_filed.unproven``), so only a document actually filed for this
 thread, and recorded, ever vouches. A note with no ``filed`` is judged exactly
 as before.
 
@@ -229,7 +229,7 @@ def _filed_of(raw: Any) -> list[dict[str, str]]:
 
 
 def _unproven(broker: BrokerContext, shas: list[str], thread: str) -> list[str]:
-    """The shas no delivery proof of a job in ``thread`` carries (``note_filed``)."""
+    """The shas no delivery for a request in ``thread`` carries (``note_filed``)."""
     if not shas:
         return []
     return note_filed.unproven(broker.audit_db_path, shas, thread, note_filed.mailbox_thread(_ops(broker)))

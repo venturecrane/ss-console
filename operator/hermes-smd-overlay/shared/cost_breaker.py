@@ -531,6 +531,16 @@ def read_level(path: str | None = None) -> str | None:
     return read_stop_state(path).level
 
 
+def sending_held(path: str | None = None) -> bool:
+    """Whether the seat may send nothing now: it is paused or stopped, or cannot say.
+
+    For code that sends with no tool call, which the trust plugin's pause wall
+    never sees. A stop file that cannot be read holds, as it does for the ops
+    workspace; a seat with no stop file yet has never been stopped.
+    """
+    return read_level(path) in (StickyStopLevel.HARD_STOP.value, "unknown")
+
+
 async def run_boot_probe() -> tuple[bool, str]:
     """Negative-fire self-probe (ADR 0062 §6, ss-console #1701): prove the
     breaker actually HALTS. In a throwaway db, record spend far past a 1-cent
@@ -616,5 +626,6 @@ __all__ = [
     "read_level",
     "read_stop_state",
     "run_boot_probe",
+    "sending_held",
     "thresholds_from_config",
 ]

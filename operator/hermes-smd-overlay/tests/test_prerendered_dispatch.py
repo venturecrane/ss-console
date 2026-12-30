@@ -333,6 +333,18 @@ def test_both_refused_yields_the_failure_instruction(monkeypatch, tmp_path):
     assert written == []
 
 
+def test_a_paused_seat_sends_no_skeleton_and_records_nothing(monkeypatch, tmp_path):
+    _routine(monkeypatch)
+    _write_envelope(tmp_path)
+    written = _appends_recorder(monkeypatch)
+    monkeypatch.setattr(send_dispatch.cost_breaker, "sending_held", lambda: True)
+    sender = _Sender([DispatchResult(sent=True, message_id="m")])
+    send_dispatch.set_sender(sender)
+    note = prerendered_dispatch.dispatch_prerendered(SESSION)
+    assert "paused" in note and "Do not compose, resend, or record" in note
+    assert sender.calls == [] and written == []
+
+
 def test_withheld_for_approval_is_a_disposition_not_a_failure(monkeypatch, tmp_path):
     _routine(monkeypatch)
     _write_envelope(tmp_path)

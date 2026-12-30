@@ -227,11 +227,12 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             name += path.suffix
         if not fid and not any(save._key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
-        data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes(), new=not fid)
+        task = attach.task_of(on, f, name, wrong)
+        saved = name if Path(name).suffix else path.name
+        data, codes = strip.clean(saved, path.read_bytes(), not fid, on.get(task, ""))
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
-        task = attach.task_of(on, f, name, wrong)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
         at |= {"task": task, "matter_id": on.get(task, "")}
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}

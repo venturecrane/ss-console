@@ -514,6 +514,8 @@ def run(cfg: dict, *, clock=lambda: datetime.now(timezone.utc), dry: bool = Fals
         except OSError:
             sys.stderr.write("[pre_run] post-intake-daily-list: cursor not written\n")
         return _quiet("nothing_to_list", counts, dry=dry)
+    if _H.sending_held():  # before the list is written down as sent
+        return _quiet("seat_paused", counts, dry=dry)
     ref = list_ref(root, _local(now, zone).date())
     body, skeleton_body = render(listing), skeleton(listing)
     stamp = _iso(clock())

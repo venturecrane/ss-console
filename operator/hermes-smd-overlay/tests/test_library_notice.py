@@ -39,7 +39,14 @@ from textwrap import dedent
 import pytest
 import yaml
 
-from shared import library_notice, person_digest, prerendered_dispatch, record_store, training
+from shared import (
+    cost_breaker,
+    library_notice,
+    person_digest,
+    prerendered_dispatch,
+    record_store,
+    training,
+)
 from shared.customer_config import CustomerConfig
 from shared.person_prefs import person_slug
 from tests.test_rep_desk import desk  # noqa: F401 - the desk seat fixture, reused
@@ -307,6 +314,20 @@ def test_the_marks_are_restored_when_the_envelope_cannot_be_written(seat, monkey
     verdict = library_notice.run(_cfg(), NOW, skill_dir=v1)
     assert verdict["status"] == "envelope_write_failed" and verdict["wakeAgent"] is True
     assert not _mark_path(seat, A).exists() and not _mark_path(seat, ADMIN).exists()
+
+
+def test_a_pause_moves_no_mark_and_the_notice_goes_after_the_resume(seat, monkeypatch) -> None:
+    v1 = _skill(seat["tmp"] / "v1", LINE_1)
+    _mark_path(seat, A).parent.mkdir(parents=True, exist_ok=True)
+    _mark_path(seat, A).write_text("not a mark")
+    monkeypatch.setattr(cost_breaker, "sending_held", lambda: True)
+    verdict = library_notice.run(_cfg(), NOW, skill_dir=v1)
+    assert (verdict["status"], verdict["wakeAgent"]) == ("seat_paused", False)
+    assert _envelope(seat) is None and not _mark_path(seat, ADMIN).exists()
+    assert _mark_path(seat, A).read_text() == "not a mark"
+    monkeypatch.setattr(cost_breaker, "sending_held", lambda: False)
+    assert library_notice.run(_cfg(), NOW, skill_dir=v1)["status"] == "notice_ready"
+    assert ADMIN in _bodies(_envelope(seat))
 
 
 def test_ten_a_day_and_the_rest_the_next_day(seat) -> None:

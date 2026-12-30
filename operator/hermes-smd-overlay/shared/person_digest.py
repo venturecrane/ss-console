@@ -58,7 +58,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from shared import pre_run_handoff, record_store, reminders
+from shared import cost_breaker, pre_run_handoff, record_store, reminders
 
 logger = logging.getLogger(__name__)
 
@@ -361,6 +361,9 @@ def run(
     verdict: dict[str, Any] = {"status": p.status, **p.counts()}
     if p.status != "digest_ready" or dry:
         return {"wakeAgent": False, **verdict, **({"dry_run": True} if dry else {})}
+    if cost_breaker.sending_held():
+        # Before any mark: the next run after the resume sends what is due.
+        return {"wakeAgent": False, **verdict, "status": "seat_paused"}
     store = reminders.reminder_store(cfg) or ""
     today = reminders.local_now(reminders.seat_zone(cfg), moment).date().isoformat()
     marked = [d for d in p.chunk if write_mark(store, d.person, today, cfg)]

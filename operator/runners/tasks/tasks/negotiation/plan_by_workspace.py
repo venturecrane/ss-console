@@ -43,11 +43,10 @@ import argparse
 import functools
 import json
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
-from .. import workspace_plan, workspace_take, workspace_write
+from .. import retention, workspace_plan, workspace_take, workspace_write
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..workspace_write import Transient
@@ -87,7 +86,7 @@ def read(
         with pace.bounding():
             seat = open_seat(lane)
             firm = pace.step("open", lambda: firm_of(env, seat))
-            with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
+            with retention.workspace_scratch(lane, f"plan-{job_id}") as tmp:
                 v = view_mod.job_view(lane, env, seat, Path(tmp), ck, pace)
     except Exception as exc:
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
@@ -115,7 +114,7 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
     env = view_mod.env_of_seat(lane)
     seat = open_seat(lane)
     firm = firm_of(env, seat)
-    with tempfile.TemporaryDirectory(prefix="ws-plan-given-", dir=lane.run_dir) as tmp:
+    with retention.workspace_scratch(lane, "plan-given") as tmp:
         v = view_mod.given_view(lane, env, seat, Path(tmp), ids)
     return view_mod.to_json(v, firm)
 

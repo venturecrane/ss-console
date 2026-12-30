@@ -9,9 +9,15 @@ matters, files and words only (``negotiation_ws_kit``); the sentinel below stand
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
+import time
+from pathlib import Path
 from typing import Any
 
+import pytest
 from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 
 from records_contract import progress_lines as progress_vocab
@@ -263,3 +269,36 @@ def test_the_lanes_wipe_runs_the_checkpoint_sweep(tmp_path, monkeypatch, capsys)
     (ck / "started").write_text("0")
     seat.lane.wipe_expired()
     assert not ck.exists() and seat.row(job)["state"] == "running"
+
+
+_KILLED = """
+import os, signal, sys
+from pathlib import Path
+from types import SimpleNamespace
+from tasks import retention
+with retention.workspace_scratch(SimpleNamespace(run_dir=Path(sys.argv[1])), sys.argv[2]) as tmp:
+    (Path(tmp) / "letter.txt").write_text("a client's letter")
+    os.kill(os.getpid(), getattr(signal, sys.argv[3]))
+"""
+
+
+@pytest.mark.parametrize(
+    ("what", "sig"), [("plan-01J", "SIGTERM"), ("plan-given", "SIGKILL"), ("enter-hold-check", "SIGKILL")]
+)
+def test_the_lanes_wipe_removes_the_documents_a_killed_workspace_call_left(tmp_path, monkeypatch, what, sig):
+    """A call that is killed never removes its own folder, and the run dir is on the volume (12 found 2026-12-29)."""
+    seat = _firm(tmp_path, monkeypatch, matters=1)
+    run_dir = Path(seat.lane.run_dir)
+    kept = run_dir / "wsnotes"  # not a workspace call's folder
+    kept.mkdir()
+    argv = [sys.executable, "-c", _KILLED, str(run_dir), what, sig]
+    assert subprocess.run(argv, check=False).returncode < 0  # noqa: S603 - this file's own program
+    (left,) = run_dir.glob("ws-*")
+    assert (left / "letter.txt").is_file()
+    seat.lane.wipe_expired()  # it may be a call still running: a young folder stays
+    assert left.is_dir()
+    old = time.time() - retention.PLAN_CHECKPOINT_MAX_AGE_S - 60
+    os.utime(left, (old, old))
+    os.utime(kept, (old, old))
+    seat.lane.wipe_expired()
+    assert not left.exists() and kept.is_dir()

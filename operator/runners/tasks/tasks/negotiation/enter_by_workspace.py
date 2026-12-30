@@ -26,11 +26,10 @@ from __future__ import annotations
 import json
 import re
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
-from .. import hand_delivery, workspace_take, workspace_write
+from .. import hand_delivery, retention, workspace_take, workspace_write
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..workspace_write import Changed, Transient
@@ -84,7 +83,7 @@ def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
         if lane is None:
             raise Refused(f"this seat runs no {BINDING.noun} lane")
         fields = enter_record.parse({**rec, "job": name} if isinstance(rec, dict) else rec, name, {})
-        with tempfile.TemporaryDirectory(prefix=f"ws-enter-{name}-", dir=lane.run_dir) as tmp:
+        with retention.workspace_scratch(lane, f"enter-{name}") as tmp:
             plan = enter_plan.dry_given(lane, fields, Path(tmp))
     except Changed as exc:
         print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))

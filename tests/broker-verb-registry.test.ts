@@ -141,6 +141,8 @@ const EXPECTED_VERBS = [
   'handover_answered',
   // The workspace sets the matter on a row that has none; root checks the number against the seat's connector.
   'handover_matter',
+  // A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handover_correct.py).
+  'handover_correct',
   'handover_stop_open',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and

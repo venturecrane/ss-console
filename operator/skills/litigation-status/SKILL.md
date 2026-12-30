@@ -216,8 +216,9 @@ for this seat.
 
 1. **Read the scope** from the sender's own words: every case, the sender's own files,
    the attorneys named, the paralegals named, or both. When the email names someone and
-   you cannot tell whether it asks for a list at all, reply asking in one sentence and
-   submit nothing.
+   you cannot tell whether it asks for a list at all, submit nothing and write "Let me
+   look into that. I'll reply in this thread." as its own paragraph in its place; answer
+   the rest of the email as usual. Never ask.
    **What the list shows.** When the email names the things it wants on the list, and they
    are the complaint, service or answers and nothing about discovery, pass `columns: court`
    with those exact words in `columns_words`; otherwise leave it out, and the list has
@@ -225,10 +226,9 @@ for this seat.
    **A request can arrive in two emails.** The quotes you pass must be in the email whose
    turn submits it. So when the email naming the columns also
    says whose files (or names no one and means the firm), submit from that email's turn.
-   When its own words leave whose files genuinely unclear, ask in one sentence whose
-   files and submit nothing; then submit from the answering email
-   ("every litigated file I'm tagged on" is `mine: true`). That list carries every
-   column, the ones first asked for among them. Never submit the same ask twice.
+   When its own words leave whose files genuinely unclear, submit nothing and write that
+   same sentence; never ask whose. "Every litigated file I'm tagged on" is `mine: true`.
+   Never submit the same ask twice.
 2. **Submit** with `litigation_job_submit`, passing `report` (and, for any but the status list, the exact
    words that ask for it in `report_words`), `mine: true` when the email asks for
    the sender's own files, `attorneys` (a list of names) only when the email names
