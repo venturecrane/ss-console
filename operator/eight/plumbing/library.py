@@ -13,7 +13,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
-from tasks.wording_rules_store import KINDS, NAMED_IN_RULE
+from tasks.wording_rules_store import KINDS, NAMED_IN_RULE, OPERATOR_EMAILS
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
@@ -181,7 +181,7 @@ def _clauses(rule: Any, reach: str) -> list[str]:
 
 def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[list[str], list[dict[str, Any]]]:
     """``dest``: the firm's rules for the kind, the person's own, then both's for other kinds, each clause on its own
-    line to be checked alone. Never another person's: a layout rule's owner and kinds are its wording rule's."""
+    line. Never another person's, nor one for our emails: a layout rule's owner and kinds are its wording rule's."""
     kept, unread, owner = [], {}, {}
     for reach, name, rel in (("doc_kinds", "wording", WORDING), ("doc_classes", "layout", LAYOUT)):
         try:
@@ -196,8 +196,8 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
             of = rule if name == "wording" else owner.get(rid, {})
             if rule is not of and (said == _clauses(of, "doc_kinds") or not of and "wording" in unread):
                 continue  # the same words in both files, once; or perhaps another person's: not shown, the reading said
-            if (who := of.get("attorney")) is None or _fold(who) == (whose.key or None):
-                kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
+            kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
+            if kinds != [OPERATOR_EMAILS] and (not (who := of.get("attorney")) or _fold(who) == whose.key):
                 here = kind.partition(".")[0] in kinds or NAMED_IN_RULE in kinds or all(k in kinds for k in KINDS)
                 kept.append((int(bool(who)) if here else 2, str(of.get("at") or ""), name, said, rule, of, kinds))
     none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]

@@ -21,6 +21,7 @@ from tasks import seat_layout
 from tasks.matter import pull
 from tasks.proof.readback import remote_sha
 from tasks.seat import normalize_file
+from tasks.wording_rules_store import OPERATOR_EMAILS, WORDING_REL
 
 if TYPE_CHECKING:
     from eight.plumbing.seat import RealSeat
@@ -104,7 +105,8 @@ def working_notes(seat: RealSeat, names: list[str]) -> Answer:
 
 def person_ways(seat: RealSeat, address: str) -> Answer:
     """As the agent user, whose database it is: root never opens it."""
-    return seat.connector("person_ways", "/opt/data/agent-state.db", address)
+    rules = f"{CONFIG}/specs/{WORDING_REL}"
+    return seat.connector("person_ways", "/opt/data/agent-state.db", address, rules, OPERATOR_EMAILS)
 
 
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:

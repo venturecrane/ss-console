@@ -13,7 +13,15 @@ import json
 
 import pytest
 
-from shared import heartbeat, reply_could_not, rule_reading, smd_owed, stated_rules, turn_says
+from shared import (
+    heartbeat,
+    reply_could_not,
+    rule_reading,
+    smd_owed,
+    stated_rules,
+    turn_says,
+    wording_rules_store,
+)
 from tests.test_rules_by_hand import MSG, SENDER, SESSION, seat  # noqa: F401 - the fixture
 
 #: A made-up firm's drafting request that also states three standing rules (the shape of 2026-12-08).
@@ -224,6 +232,48 @@ def test_how_to_work_with_the_person_goes_to_their_preferences(stated, monkeypat
     monkeypatch.setattr(stated_rules, "peer_memory_enabled", lambda: False)
     _say(mod, short, **how)
     assert len(_records(state)) == 1
+
+
+OUR_EMAILS = "When you email us, start each new topic in a new paragraph."
+
+
+@pytest.mark.parametrize("admin", [True, False])
+def test_a_rule_for_our_emails_to_everyone_is_recorded_as_one(stated, admin):
+    """FALSIFIER: the broker had no home for it, and they were told it was not set up."""
+    mod, state = stated
+    how = {"about": stated_rules.ABOUT_EMAILS, "doc_kinds": [], "whose": "everyone"}
+    assert _say(mod, OUR_EMAILS, admin=admin, message=OUR_EMAILS, **how) == {"say": SAY}
+    [sent] = _records(state)
+    want = {**how, "doc_kinds": [wording_rules_store.OPERATOR_EMAILS], "text": [OUR_EMAILS]}
+    assert {k: sent[k] for k in want} == want
+    [(_text, declared)] = state["read"]
+    shown = rule_reading.message([OUR_EMAILS], OUR_EMAILS, declared)
+    assert "the Operator's emails to everyone here" in shown and "email thread" not in shown
+
+
+def test_how_our_emails_to_one_person_read_is_that_persons_preference(stated):
+    mod, state = stated
+    short = "Keep your replies to me short."
+    out = _say(mod, short, message=short, about=stated_rules.ABOUT_EMAILS, whose="sender")
+    assert "record_peer_preference" in out["instruction"] and _records(state) == []
+
+
+@pytest.mark.parametrize("status", ["none", "ok", "unusable"])
+def test_the_turn_is_told_the_rules_for_our_emails_only_when_there_are_any(
+    stated, monkeypatch, tmp_path, status
+):
+    """FALSIFIER: kept, and never read by the turn that writes the next reply."""
+    mod, _state = stated
+    monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path))
+    rules = [
+        {"text": OUR_EMAILS, "doc_kinds": [wording_rules_store.OPERATOR_EMAILS]},
+        {"text": "Number the pages.", "doc_kinds": ["memo"]},
+    ]
+    store = wording_rules_store.Store(status, rules if status == "ok" else [])
+    monkeypatch.setattr(wording_rules_store, "read", lambda _root: store)
+    told = mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message="Thanks.")
+    assert (OUR_EMAILS in told["context"]) is (status == "ok")
+    assert "Number the pages." not in told["context"]
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,7 @@
 """The two tools for standing rules (``shared.stated_rules``): ``establish_propose``, which records one, and ``establish_undo``, which takes one back.
 
 THE OPERATOR AGENT READS THE MEANING and declares it in the fields; the broker checks what is declared, and the
-sentence for the reply says back what was recorded. The examples of what is and is not a rule about documents are here
+sentence for the reply says back what was recorded. The examples of what is and is not a rule are here
 and nowhere else.
 
 ``establish_undo`` is offered by the turn's own note, which lists the rules this sender may take back, and only when
@@ -35,14 +35,20 @@ PROPOSE_SCHEMA: dict[str, Any] = {
         },
         "about": {
             "type": "string",
-            "enum": ["wording", "layout", stated_rules.ABOUT_PERSON, "something_else"],
+            "enum": [
+                "wording",
+                "layout",
+                stated_rules.ABOUT_EMAILS,
+                stated_rules.ABOUT_PERSON,
+                "something_else",
+            ],
             "description": (
                 "What the sentence is about. 'wording': what the client's documents say and how. "
                 "'layout': how they look on the page (order, headings, tables, fonts). "
-                f"'{stated_rules.ABOUT_PERSON}': how you work with this person themselves, such as "
-                "how your replies to them read ('keep your replies to me short'). "
-                "'something_else': anything else that is not how a document is written, such as "
-                "copying someone ('cc me on every demand "
+                f"'{stated_rules.ABOUT_EMAILS}': how the emails you write to people here read, "
+                "their paragraphs and order included ('when you email us, ...'). "
+                f"'{stated_rules.ABOUT_PERSON}': how else you work with this person themselves. "
+                "'something_else': anything else, such as copying someone ('cc me on every demand "
                 "letter'), approval or permission ('nothing goes out until I have seen it', 'you "
                 "can file these without asking'), and sending, saving, naming or holding documents "
                 "('put them in the Drafts folder', 'hold the letters until Friday'), even when the "
@@ -61,7 +67,8 @@ PROPOSE_SCHEMA: dict[str, Any] = {
                 f"'{wording_rules_store.NAMED_IN_RULE}' is for a kind not on this list, when the "
                 "words in `quote` name it ('every complaint should ...'), alone or beside kinds "
                 "that are; never for one that is. Empty when "
-                "they do not say and it is plainly the work this thread is about."
+                "they do not say and it is plainly the work this thread is about, and for "
+                f"'{stated_rules.ABOUT_EMAILS}'."
             ),
         },
         "whose": {
@@ -71,7 +78,9 @@ PROPOSE_SCHEMA: dict[str, Any] = {
                 "'the ones with my name on them', 'in my briefs'. Another attorney's full name when "
                 "they say it is for that attorney's documents. 'everyone' for all others: 'all our "
                 "demand letters', or no word of whose, even where they call the case, the client or "
-                "one letter theirs."
+                "one letter theirs. For your emails: 'sender' when they mean those to them alone "
+                "('keep your replies to me short'), 'everyone' for those to everyone here ('us', "
+                "'the office', 'a firm rule')."
             ),
         },
         "reader": {
@@ -88,11 +97,11 @@ PROPOSE_SCHEMA: dict[str, Any] = {
 }
 
 PROPOSE_DESCRIPTION = (
-    "Record a standing rule: how the person wants documents written from now on, not only this "
-    "once. Call it once per rule. Read what they mean and declare it in the fields: code only "
-    "checks that it is allowed. It returns the one sentence your reply carries, which says back "
-    "what was recorded, so a wrong reading is seen and taken back. Never ask them which documents "
-    "or whose."
+    "Record a standing rule: how the person wants documents, or your emails to people here, "
+    "written from now on, not only this once. Call it once per rule. Read what they mean and "
+    "declare it in the fields: code only checks that it is allowed. It returns the one sentence "
+    "your reply carries, which says back what was recorded, so a wrong reading is seen and taken "
+    "back. Never ask them which documents or whose."
 )
 
 _UNDO_SCHEMA: dict[str, Any] = {
@@ -118,8 +127,8 @@ _UNDO_SCHEMA: dict[str, Any] = {
 }
 
 _UNDO_DESCRIPTION = (
-    "Take back a standing rule about how documents are written, when the person says in this email, "
-    "in any words, that they want it gone. It returns the one sentence your reply carries about it. "
+    "Take back a standing rule when the person says in this email, in any words, that they want "
+    "it gone. It returns the one sentence your reply carries about it. "
     "It is only for the standing rules listed in this turn's note: never for undoing work on a "
     "document, a filing or a message, and never on a guess."
 )
