@@ -52,6 +52,7 @@ from typing import Any, Callable, Optional
 
 from bin.lib import seam_pull
 from bin.lib import work_health_paused as paused_wh
+from bin.lib.seat_names import owed_tasks
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
 from workspace_broker.smd_owed import INTERNAL_KINDS  # the owed kinds that are SMD's own task
 
@@ -277,7 +278,7 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
     if not isinstance(page, dict) or page.get("unavailable"):
         return None
     owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
-    tasks = [r for r in page.get("owed_jobs") or [] if isinstance(r, dict)]
+    tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
     return {"owed": owed, "owed_jobs": tasks}
 
 

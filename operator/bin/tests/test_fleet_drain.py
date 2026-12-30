@@ -136,6 +136,14 @@ def test_a_paused_task_is_idle_only_for_the_fingerprint_it_paused_under() -> Non
     assert drain.drain_for(both, LANES, {"drafting": FP_B}, _judge({"drafting": FP_B})) == {}
 
 
+def test_a_paused_task_said_in_the_newer_names_is_the_same_task() -> None:
+    # FALSIFIER: read only job_id and lane, and a renamed seat's paused task can never be judged: no release lands.
+    said = [{"task_id": "job-1", "work_kind": "drafting", "fingerprint": FP_A}]
+    old = [{"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}]
+    new, known = (drain.paused_tasks(_facts(lanes=[_beat(running=None, paused_for_release=r)])) for r in (said, old))
+    assert new == known == (old, [])
+
+
 def test_a_paused_task_record_that_cannot_be_read_is_busy() -> None:
     for record in ([{"job_id": "j", "lane": "drafting"}], {"job_id": "j"}):
         facts = _facts(lanes=[_beat(running=None, paused_for_release=record)])

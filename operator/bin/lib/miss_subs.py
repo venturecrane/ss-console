@@ -53,13 +53,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 from bin.lib.miss_signature import Miss, Registry, clean
+from bin.lib.seat_names import heard_reason
 
 _TAIL = "; last output:"
 _REASON_HEAD = re.compile(r"\A[a-z][a-z0-9_.-]{0,47}")
 _PREFIXES = ("refused: ", "proof run: ")
 _ARTICLES = frozenset({"a", "an", "the"})
 _REFUSED = re.compile(r"\brefused on our side: ([a-z][a-z0-9_]{0,47})\b")
-_ADDITION = re.compile(r"\bjob \S+ had ended\b")
+_ADDITION = re.compile(r"\b(?:job|task) \S+ had ended\b")
 _STOP_WHY = re.compile(r"\Astopped_by_smd:\s*(?:by [^:]{0,120}:\s*)?(.*?)(?:; spend unknown.*)?\Z", re.S)
 OURS_WINDOW = timedelta(minutes=30)
 HAND_CODE_EVENTS = frozenset({"stop", "held"})
@@ -70,7 +71,7 @@ def reason_code(reason: Any) -> str:
     (``runners/tasks/tasks/run_record.code_of``, a test pins the two): the
     leading token after a ``refused: `` or ``proof run: `` prefix, ``uncoded``
     when there is none or it is an article (``the runner exited ...``)."""
-    text = str(reason or "").strip().lower()
+    text = heard_reason(str(reason or "").strip().lower())
     for prefix in _PREFIXES:
         if text.startswith(prefix):
             text = text[len(prefix) :]
@@ -83,7 +84,7 @@ def words_sub(reg: Registry, code: str, reason: str) -> str:
     """The sub the reason's fixed words name (the registry's ``words``), or ""
     when none or more than one do, or ``words_none`` matches. A stage's last
     output after ``; last output:`` is never read."""
-    text = (reason or "").split(_TAIL, 1)[0].lower()
+    text = heard_reason((reason or "").split(_TAIL, 1)[0].lower())
     none = reg.words_none.get(code)
     if none is not None and none.search(text):
         return ""

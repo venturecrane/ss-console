@@ -110,6 +110,7 @@ OPERATOR = Path(__file__).resolve().parents[2]
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
 
+from bin.lib.seat_names import heard_reason  # noqa: E402 - the path is set just above
 from bin.lib.work_kinds import current_action  # noqa: E402 - the path is set just above
 
 #: A job still waiting this long after its last state row is the work runner's to take.
@@ -331,7 +332,7 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
                 "old_route": False,
             },
         )
-        reason = md["reason"] if isinstance(md.get("reason"), str) else ""
+        reason = heard_reason(md.get("reason"))
         if m.group(1) == lane.waiting and lane.first in md and "state" not in md:
             job["submitted"] = True
         if md.get("redo_of"):

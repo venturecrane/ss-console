@@ -355,6 +355,14 @@ def test_an_install_that_hangs_is_stopped_and_the_tick_goes_on(tmp_path: Path) -
     assert "(exit 124)" in _log(made)
 
 
+def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_has() -> None:
+    """The runs' folder is ``jobs`` until the workspace is renamed, then ``tasks``. FALSIFIER: drop either."""
+    deny = json.loads((BIN.parent / "finisher" / "settings.json").read_text())["permissions"]["deny"]
+    for act in ("Write", "Edit"):
+        for folder in ("jobs", "tasks"):
+            assert f"{act}(//home/finisher/{folder}/.config-*/**)" in deny
+
+
 def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only() -> None:
     """By operator/eight/settings.json. FALSIFIER: drop the deny of eight.save, or of the
     adapters, and an agent can save and reply by itself beside the one finish."""

@@ -67,7 +67,13 @@ REPLY_VERBS = frozenset({"msgraph_reply", "agentmail_reply", "msgraph_reply_boun
 #: cannot import the rule (``work_kinds.current_action``).
 _TASK_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
 _TASK_KIND = {"DEMAND": "demand_job", "MEDCHRON": "medchron_job", "DRAFTING": "drafting_job"}
-TASK_TABLE = {"demand_job": "demand_jobs", "medchron_job": "medchron_jobs", "drafting_job": "drafting_jobs"}
+#: Each kind's table by the name a renamed seat gives it, then the older one. Where a seat has both, one is a view
+#: of the other, so the first found holds every row.
+TASK_TABLE = {
+    "demand_job": ("demand_tasks", "demand_jobs"),
+    "medchron_job": ("medchron_tasks", "medchron_jobs"),
+    "drafting_job": ("drafting_tasks", "drafting_jobs"),
+}
 _RULE_TAG = re.compile(r"\[rule ([0-9a-f]{6,32})\]")
 _OPS_TAG = re.compile(r"\[ops ([0-9a-f]{6,32})\]")
 _WAKE_WINDOW = timedelta(seconds=180)
@@ -155,6 +161,13 @@ def _table(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
         return []
 
 
+def _task_rows(conn: sqlite3.Connection, names: tuple[str, ...]) -> list[sqlite3.Row]:
+    for name in names:
+        if _table(conn, f"SELECT 1 FROM sqlite_master WHERE name = '{name}'"):  # noqa: S608 - names come from the closed TASK_TABLE map, never input
+            return _table(conn, f"SELECT id, requester, request_ref FROM {name}")  # noqa: S608 - names come from the closed TASK_TABLE map, never input
+    return []
+
+
 def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
     conn.row_factory = sqlite3.Row
     sends: list[Send] = []
@@ -192,11 +205,7 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
             events.append((when, _TASK_KIND[at.split("_", 1)[0]], meta["job_id"]))
         elif at == "INBOUND_RECEIVED" and isinstance(meta.get("vendor_message_id"), str):
             inbound.append((when, meta["vendor_message_id"]))
-    jobs = {
-        (kind, str(r["id"])): dict(r)
-        for kind, table in TASK_TABLE.items()
-        for r in _table(conn, f"SELECT id, requester, request_ref FROM {table}")  # noqa: S608 - table names come from the closed JOB_TABLE map, never input
-    }
+    jobs = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}
     # The proposal rows the sweep has since deleted live on in their own audit
     # rows (who asked, by id); the table's row wins where it still exists.
     proposed = _table(

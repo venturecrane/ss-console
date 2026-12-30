@@ -26,7 +26,7 @@ export interface HeartbeatBody {
   sticky_stop_reason?: unknown
   sticky_stop_condition?: unknown
   scheduler_ok?: unknown
-  scheduler_job_count?: unknown
+  scheduler_routine_count?: unknown
   scheduler_max_overdue_seconds?: unknown
   connector_check_ok?: unknown
   connectors?: unknown
@@ -619,7 +619,7 @@ export function parseSpec(value: unknown): string | null {
 export function parseObservability(body: HeartbeatBody) {
   return {
     schedulerOk: parseSchedulerOk(body.scheduler_ok),
-    schedulerRoutineCount: parseNonNegInt(body.scheduler_job_count),
+    schedulerRoutineCount: parseNonNegInt(body.scheduler_routine_count),
     schedulerMaxOverdueSeconds: parseNonNegInt(body.scheduler_max_overdue_seconds),
     connectorCheckOk: parseSchedulerOk(body.connector_check_ok),
     connectorsJson: parseConnectorsJson(body.connectors),
