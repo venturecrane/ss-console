@@ -248,6 +248,9 @@ def test_saving_says_what_the_gate_does_at_that_level(level):
     saving, sending = (ln for ln in text.splitlines() if ln.startswith("- **"))
     assert "takes effect the moment you make it" in saving
     assert "draft;" not in saving and "act on your own" not in saving
+    # A level lets the write run; it never stands in for a person a skill has confirm first.
+    assert "get the confirmation first, whatever this level is" in saving
+    assert "get the confirmation first" not in sending
     assert ("a person reviews and sends" in sending) == (level == "draft_for_review")
 
 

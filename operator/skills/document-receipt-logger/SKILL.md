@@ -66,7 +66,7 @@ Per `references/algorithm.md`:
 
 ## Permissions
 
-**Resolve + propose + draft autonomous; the file move and receipt write are gated (`draft_for_review`).**
+**Resolve, propose and draft run on their own. A person confirms before the file move and the receipt write, whatever the firm set for saving into its systems.**
 
 The agent MAY: read inbound message + attachment metadata; resolve sender→matter via Smokeball; propose a filing location; draft the receipt memo.
 
