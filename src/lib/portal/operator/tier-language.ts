@@ -13,10 +13,15 @@ import type { RoutineTier } from '../../operator/routine-grid'
 
 /** What a change records as its starting point when nobody had set a level. */
 export const NOT_SET = 'not_set'
+/** What it records when the seat could not be asked which level was in force. */
+export const NOT_KNOWN = 'not_known'
 
 /** Every stored spelling of a level. The three routine words are in past Record rows. */
-const LEVEL_PHRASE: Readonly<Record<ExposureCeiling | RoutineTier | typeof NOT_SET, string>> = {
+const LEVEL_PHRASE: Readonly<
+  Record<ExposureCeiling | RoutineTier | typeof NOT_SET | typeof NOT_KNOWN, string>
+> = {
   [NOT_SET]: 'Not set',
+  [NOT_KNOWN]: 'Not known',
   refused: 'Surfaces it',
   'flag-only': 'Surfaces it',
   draft_for_review: 'Prepares it',

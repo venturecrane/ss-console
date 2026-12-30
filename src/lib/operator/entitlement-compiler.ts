@@ -52,6 +52,8 @@ export interface LiveExposure {
   exposure: Readonly<Record<string, Ceiling>>
   /** The most the seat accepts for a kind; absent means `refused`. */
   bounds: Readonly<Record<string, Ceiling>>
+  /** False when the seat did not answer, so `exposure` is only what is on file. */
+  confirmed: boolean
 }
 
 interface AuthoredPersona {
@@ -69,22 +71,23 @@ const mostRestrictive = (levels: readonly Ceiling[]): Ceiling =>
  * A persona's levels: the settings file, with the seat's saved changes on top.
  * A saved change above its bound is narrowed to it, as the seat itself does
  * (`effective_exposure`), so a page never shows more than is enforced.
+ * `null` for the saved changes says the seat could not be asked for them.
  */
 export function levelsOf(
   persona: AuthoredPersona | null,
-  overrides: Readonly<Record<string, string>> = {}
+  overrides: Readonly<Record<string, string>> | null = {}
 ): LiveExposure {
   const exposure: Record<string, Ceiling> = {}
   const bounds: Record<string, Ceiling> = {}
   for (const kind of EXPOSURE_ACTION_CLASSES) {
     const authored = persona?.entitlements.exposure?.[kind]
     const bound = persona?.entitlements.exposure_ceiling?.[kind] ?? authored ?? 'refused'
-    const saved = overrides[kind]
+    const saved = overrides?.[kind]
     const level = isCeiling(saved) ? mostRestrictive([saved, bound]) : authored
     bounds[kind] = bound
     if (level) exposure[kind] = level
   }
-  return { personaSlug: persona?.slug ?? '', exposure, bounds }
+  return { personaSlug: persona?.slug ?? '', exposure, bounds, confirmed: overrides !== null }
 }
 
 /** True when a grid key names a kind of action the seat can hold a level for. */
@@ -237,7 +240,8 @@ export function compileLevelChange(
   if (!isCeiling(level)) return reject('invalid_level', `"${level}" is not a level`)
   // Unset and refused are the same answer at the seat, so neither is a change from the other.
   const from = kind.level ?? 'refused'
-  if (level === from) return { kind: 'noop' }
+  // The level on file is no reason to skip a change the seat may need: it may hold a saved one.
+  if (level === from && live.confirmed) return { kind: 'noop' }
   if (restrictiveness(level) < restrictiveness(kind.limit)) {
     return reject('above_limit', `${actionClass} may go no further than ${kind.limit}`)
   }

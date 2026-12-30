@@ -103,6 +103,7 @@ describe('(a) a grid key absent from the honored vocabulary is loud, not silentl
       personaSlug: 'operator',
       exposure: { internal_write: 'autonomous' },
       bounds: {},
+      confirmed: true,
     }
 
     const bad = resolveRoutineLevel(typoRow(), stripped)

@@ -117,7 +117,8 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
 /**
  * The live levels a change is compiled against: the level the client is moving
  * FROM is the enforced one. When the seat did not answer they are the authored
- * ones, which is safe, because the set is absolute and the Machine re-clamps.
+ * ones, which is safe: the set is absolute, the Machine re-clamps, and a pick
+ * that matches the file is still sent, since the seat may hold another level.
  * Null refuses the change: no grid, a grid whose persona the config does not
  * carry, or a seat enforcing overrides under a name the grid does not know
  * (ss#2314), where the level we would compile from is fiction.

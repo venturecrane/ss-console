@@ -199,6 +199,15 @@ describe('applyLevelChange', () => {
     expect(await listPermissionChanges(db, 'ashton-price')).toHaveLength(0)
   })
 
+  it('a pick that matches the file is still sent when the seat did not say its level', async () => {
+    mockGate()
+    const unread = { grid: grid(), live: { ...live(), confirmed: false } }
+    const outcome = await applyLevelChange(db, ENV, unread, inputFor(KIND, 'draft_for_review'))
+    expect(outcome.kind).toBe('applied')
+    const [row] = await listPermissionChanges(db, 'ashton-price')
+    expect(row).toMatchObject({ from_tier: 'not_known', to_tier: 'draft_for_review' })
+  })
+
   it.each([400, 401, 409])('a refusal (%i) ends abandoned and is never listed', async (status) => {
     mockGate(status, { error: 'rejected', detail: 'exceeds the authored ceiling' })
     const outcome = await applyLevelChange(db, ENV, deps(), inputFor(KIND, 'autonomous'))

@@ -45,7 +45,7 @@ import type { RoutineGrid } from '../../operator/routine-grid'
 import { deriveRuntimeReadKey } from '../../operator/runtime-read-transport'
 import { resolveCustomerFlyApp } from '../../operator/fly-app-registry'
 import type { CustomerConfigRow } from '../customer-config'
-import { NOT_SET } from './tier-language'
+import { NOT_KNOWN, NOT_SET } from './tier-language'
 
 export interface PermissionGateEnv {
   OPERATOR_MCP_WEBHOOK_SECRET?: string
@@ -176,7 +176,8 @@ export function unacknowledgedChanges(
 async function recordSubmitted(
   db: D1Database,
   input: LevelChangeInput,
-  change: LevelChange
+  change: LevelChange,
+  confirmed: boolean
 ): Promise<string> {
   const id = crypto.randomUUID()
   await db
@@ -190,7 +191,7 @@ async function recordSubmitted(
       input.entityId,
       input.customerSlug,
       change.actionClass,
-      change.from ?? NOT_SET,
+      confirmed ? (change.from ?? NOT_SET) : NOT_KNOWN,
       change.to,
       JSON.stringify([change]),
       input.actor.userId,
@@ -232,7 +233,7 @@ export async function applyLevelChange(
   if (compiled.kind !== 'change') return compiled
   const { change } = compiled
 
-  const changeId = await recordSubmitted(db, input, change)
+  const changeId = await recordSubmitted(db, input, change, deps.live.confirmed)
   let refusal: string | null = null
   try {
     await setEntitlementOnMachine(env, input.customerSlug, {
@@ -369,7 +370,7 @@ export async function readLiveLevels(
   if (!grid) return null
   const persona = config.personas.find((p) => p.slug === grid.persona) ?? null
   const read = await readLiveOverrides(env, customerSlug, grid.persona)
-  const live = levelsOf(persona, read.status === 'ok' ? read.overrides : {})
+  const live = levelsOf(persona, read.status === 'ok' ? read.overrides : null)
   if (read.status === 'ok') {
     try {
       await settleTaken(db, customerSlug, live)
