@@ -283,3 +283,10 @@ def test_a_row_from_a_seat_that_serves_no_claim_column_is_never_flagged() -> Non
     del row["claimed_at"]
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     assert it.kind == owed_wh.KIND
+
+
+def test_the_seats_finished_requests_reach_the_hourly_check() -> None:
+    """An older seat names none: read as none, never as a failed read."""
+    page = {"entries": [], "finished": {"m-done": "2026-12-30T23:00:00.000Z"}}
+    assert owed_wh.read_open_owed(SEAT, _Seam(page))["finished"] == page["finished"]
+    assert owed_wh.read_open_owed(SEAT, _Seam({"entries": []}))["finished"] == {}

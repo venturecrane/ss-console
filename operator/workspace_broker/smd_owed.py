@@ -219,7 +219,7 @@ FINISHED_DAYS = 30
 _FINISHED_SQL = (
     "SELECT o.request_ref, MAX(o.closed_at) FROM smd_owed o JOIN handover_deliveries d ON d.owed_id = o.id "
     "WHERE o.closed_at >= ? AND o.request_ref != '' "
-    "AND (d.reply_sent_at IS NOT NULL OR (d.text = '' AND d.attach_json = '[]')) GROUP BY o.request_ref"
+    "AND (d.reply_sent_at IS NOT NULL OR (o.closed_why != 'handover_delivered' AND d.text = '')) GROUP BY o.request_ref"
 )
 
 VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")

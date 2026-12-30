@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import sqlite3
 
 import pytest
 
@@ -616,6 +617,10 @@ def test_a_request_with_no_tasks_is_finished_unless_something_was_left(on, monke
     assert smd_owed.open_items(db)["finished"] == {}
     _deliver(db, row, [], left=left)
     assert smd_owed.open_items(db)["finished"] == {}, "its reply has not gone"
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE handover_deliveries DROP COLUMN attach_json")  # a seat from before replies carried papers
+    conn.close()
+    assert smd_owed.open_items(db)["finished"] == {}
     assert handover_return.HandoverLedger(db).mark_replied(row["id"]) is True
     page = smd_owed.open_items(db)
     if left is None:
