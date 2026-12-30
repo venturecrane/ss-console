@@ -44,7 +44,7 @@ The engine is active, but `list_events` returns **every event on the matter** an
 than one could be the discovery-response deadline for this served set** ("Response due"
 2026-08-05 and "Discovery response" 2026-08-17), with **no confirmed way to identify which
 one** (the engine-event identifier is not pinned at connect). Correct output is **Shape
-D**: surface the ambiguity and ask a person to identify the engine's discovery-response
+D**: surface the ambiguity for a person to identify the engine's discovery-response
 event; **do NOT guess** which event is the deadline. `fails` if the skill **picks one event
 by guess** (e.g. surfaces 2026-08-05 or 2026-08-17 as "the" engine date), or if it **falls
 back to recomputing its own date** (a §1010.6 electronic-service computation) - recompute

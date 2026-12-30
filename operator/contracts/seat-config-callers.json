@@ -732,7 +732,7 @@
       "refused/ascii": "raise JobsBrokerError connects=1"
      },
      "calls": [
-      "broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)"
+      "broker_socket.send_frame(\n                self._socket_path, encoded, timeout=wait or self._timeout\n            )"
      ],
      "kind": "function",
      "modes": [
@@ -4823,7 +4823,7 @@
       "block-malformed-deep": "raise TypeError reads=1",
       "block-missing": "raise TranslateError reads=1",
       "empty": "raise TranslateError reads=1",
-      "good": "return value:list 30bd7cb19831f4be reads=2",
+      "good": "return value:list 030ec7695a6a5c6e reads=2",
       "missing": "raise TranslateError",
       "not-mapping": "raise TranslateError reads=1",
       "real-0e29268fcb": "return value:list reads=2",
@@ -8791,11 +8791,11 @@
     },
     "operator/hermes-smd-overlay/shared/d1_env.py::d1_client_from_env": {
      "behaviour": {
-      "both": "return value:D1Client 6de736f6d54ea874",
+      "both": "return value:D1Client 199338e1200cf6f1",
       "empty": "raise RuntimeError",
       "padded": "raise ValueError",
       "unset": "raise RuntimeError",
-      "valid": "return value:D1Client 6de736f6d54ea874",
+      "valid": "return value:D1Client 199338e1200cf6f1",
       "whitespace": "raise ValueError"
      },
      "calls": [

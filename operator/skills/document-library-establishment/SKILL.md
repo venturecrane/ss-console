@@ -213,12 +213,12 @@ once, and report every field that came back (id, number, description, type, clie
 `pending` result is a success reported honestly, never a reason to create a second matter. Then
 the administrator can ask again to set up the document library.
 
-**If no `operator_matter` is authored, ask, and stop there.** Say plainly that the library needs
+**If no `operator_matter` is authored, say so and stop there.** Say plainly that the library needs
 an **internal, non-client matter** and that SMD sets that up in the firm's configuration.
 
 **Never nominate a client matter as the home, however well documented.** A client's file is
 never the firm's library shelf. Every matter in the firm's case system is a client's case until
-the firm says otherwise, so there is nothing for you to pick from, and the ask is the answer.
+the firm says otherwise, so there is nothing for you to pick from, and saying so is the answer.
 
 ## Permissions
 

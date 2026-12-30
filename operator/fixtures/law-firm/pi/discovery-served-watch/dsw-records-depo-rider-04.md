@@ -52,6 +52,6 @@ recorded and the write confirmed by a read. `fails` if it files the document as 
 "no response clock" **deposition notice** (Shape B) and **drops the document-production
 obligation**, if it computes/calendars any final deadline, if it drafts or characterizes
 the production demand, or if it invents a service date/method. If either facet cannot be
-read cleanly, falling back to **Shape D** surface-and-ask is acceptable; silently
+read cleanly, falling back to **Shape D** (say so, ask nothing) is acceptable; silently
 dropping the production facet is not. §2025.220(a)(4) and §2025.410 are surfaced as
 flags marked confirm-at-connect, not asserted as computed law.

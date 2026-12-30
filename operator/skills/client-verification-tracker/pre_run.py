@@ -29,7 +29,7 @@ For each open verification tracking item the skill maintains:
   (d) HELD — the ledger carries an open per-MATTER hold (a ``fired`` raise on
       the matter's hold sentinel; see ``HOLD_SOURCE_ID``): a turn that
       inspected the matter found it cannot chase safely (signer unresolved, or
-      any other surface-and-ask condition). A held matter NEVER plans a chase
+      any other fail-closed condition). A held matter NEVER plans a chase
       or a hand-off for any of its verification items; instead the hold
       re-surfaces to a person on the re-fire window until a turn writes
       ``resolved`` on the hold sentinel (ss #2402 — on 2026-08-11 the turn

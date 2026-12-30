@@ -5,10 +5,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { APIContext } from 'astro'
-import type { TierChangeOutcome } from '../src/lib/portal/operator/permission-change'
+import type { LevelChangeOutcome } from '../src/lib/portal/operator/permission-change'
 import { resolveSettingsBanner } from '../src/lib/portal/operator/settings-page'
 
-const applyTierChange = vi.hoisted(() => vi.fn())
+const applyLevelChange = vi.hoisted(() => vi.fn())
 const captureError = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/lib/observability/sentry', () => ({ captureError }))
@@ -32,17 +32,17 @@ vi.mock('../src/lib/portal/operator/domain-surface', () => ({
   resolveDomainSurfaceMode: () => 'operable',
 }))
 vi.mock('../src/lib/portal/operator/permission-change', () => ({
-  applyTierChange,
+  applyLevelChange,
   readLiveLevels: async () => ({ live: { personaSlug: 'p' }, status: 'unconfigured' }),
 }))
 
 import { POST } from '../src/pages/api/portal/products/operator/[instance]/entitlement'
 
-async function bannerFor(outcome: TierChangeOutcome) {
-  applyTierChange.mockResolvedValue(outcome)
+async function bannerFor(outcome: LevelChangeOutcome) {
+  applyLevelChange.mockResolvedValue(outcome)
   const request = new Request('https://portal.test/x', {
     method: 'POST',
-    body: new URLSearchParams({ routine: 'r', targetTier: 't', reason: 'why' }),
+    body: new URLSearchParams({ actionClass: 'k', level: 'l', reason: 'why' }),
   })
   const response = await POST({
     params: { instance: 'seat' },

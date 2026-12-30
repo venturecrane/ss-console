@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 from bin.tests import settings_words as words
+from shared import exposure_override
 from shared import seat_config as sc
 
 WRONG: list[Any] = [None, [], {}, "a word", 7, True, ["a", {"b": 1}], {"a": ["b"]}, [None, [], 3], {1: {2: 3}}]
@@ -33,7 +34,17 @@ def test_the_embedded_table_is_the_contract() -> None:
     assert [(k["at"], k["new"], k["old"]) for k in words.CONTRACT["keys"]] == list(sc.SETTING_KEYS)
     values = [(v["at"], bool(v.get("each_value")), v["map"]) for v in words.CONTRACT["values"]]
     assert values == list(sc.SETTING_VALUES)
-    assert set(words.CONTRACT) == {"version", "keys", "values"}
+    assert set(words.CONTRACT) == {"version", "scale", "keys", "values"}
+
+
+def test_the_scale_is_the_seats_order_and_the_settings_words() -> None:
+    """The console reads ``scale``; the seat enforces its own ranking of the same four values."""
+    scale = words.CONTRACT["scale"]
+    ranked = sorted(exposure_override.RESTRICTIVENESS, key=exposure_override.RESTRICTIVENESS.__getitem__, reverse=True)
+    assert [level["value"] for level in scale] == ranked
+    word_for = {level["word"]: level["value"] for level in scale}
+    levels = [v["map"] for v in words.CONTRACT["values"] if v.get("each_value")]
+    assert levels and all(m.items() <= word_for.items() for m in levels)
 
 
 @pytest.mark.parametrize("path", words.EVERY, ids=_id)

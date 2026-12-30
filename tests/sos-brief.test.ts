@@ -3,6 +3,8 @@
  * that a source which could not be read never looks like one with nothing in it.
  * Every slug and date here is invented.
  */
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
 import * as sos from '../.claude/hooks/lib/sos-brief.mjs'
@@ -69,6 +71,15 @@ it('[review] names each rule past its date, not one due today', () => {
     '    review: 2026-12-14',
   ].join('\n')
   expect(sos.reviewLine(doc, TODAY)).toContain('past due: early late.')
+})
+
+it('[law] shows from the day the court-date check is due, and says so when the date is gone', () => {
+  const file = readFileSync('operator/runners/tasks/tasks/litigation/courtdays.py', 'utf8')
+  expect(sos.lawLine(file, TODAY)).toBe('')
+  expect(sos.lawLine('LAW_CHECK_DUE = "2030-02-01"\n', '2030-02-01')).toContain(
+    'check due 2030-02-01.'
+  )
+  expect(() => sos.lawLine('nothing here', TODAY)).toThrow('LAW_CHECK_DUE')
 })
 
 it('[deps] counts open updates and dates the oldest', () => {

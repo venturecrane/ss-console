@@ -1027,12 +1027,12 @@ def test_a_letter_whose_read_back_failed_is_never_reported_as_filed(
     _reply_lines_pass(block)
 
 
-def test_no_agency_anywhere_files_nothing_and_asks(
+def test_no_agency_anywhere_files_nothing_and_says_so(
     police_seat: Path, documents: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     record, out, _t = _police(monkeypatch)
     assert out["status"] == "needs_agency" and record.uploads == []
-    assert out["reply_block"].startswith("Needs a word from you: which agency took the report?")
+    assert out["reply_block"].startswith("Not made: the police report request. I could not tell which agency took")
     _reply_lines_pass(out["reply_block"])
 
 

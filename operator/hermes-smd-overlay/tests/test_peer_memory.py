@@ -1,8 +1,7 @@
 """Tests for hermes-smd-peer-memory — per-peer working-preference memory (ADR 0048).
 
 Covers the pure store (validation, supersession, active-set read, render) and
-the hook glue (sender stash → server-side attribution, taint-gate, peer
-isolation, inject), plus register() wiring (ACTIVE and INACTIVE paths).
+the tool (sender stash → server-side attribution, taint-gate, peer isolation), inject, plus register() wiring (ACTIVE and INACTIVE paths).
 """
 
 from __future__ import annotations
@@ -44,6 +43,8 @@ def test_parse_capture_args_valid(mod):
             "source": "stated",
             "why": " faster ",
             "how_to_apply": "",
+            "replaces": ["[a1b2c3d4]", "a1b2c3d4"],
+            "quote": "bullets please",
         }
     )
     assert err is None
@@ -52,6 +53,8 @@ def test_parse_capture_args_valid(mod):
         "why": "faster",
         "how_to_apply": None,
         "source": "stated",
+        "replaces": ["a1b2c3d4"],
+        "quote": "bullets please",
     }
 
 
@@ -269,18 +272,14 @@ def test_webhook_turn_keys_peer_on_session_bound_verified_sender(mod, client):
     from shared import inbound
 
     mod.bind_runtime(customer_slug="testco", client=client)
-    inbound.SESSION_INBOUND_ORIGIN.record(
-        "sess-wh1",
-        inbound.InboundOrigin(sender_address="Paralegal@Firm.com", message_id="m1"),
-    )
-    mod.on_pre_llm_call(session_id="sess-wh1", sender_id="webhook:agentmail", user_message="hi")
+    email_arrived(inbound.InboundOrigin(sender_address="Paralegal@Firm.com", message_id="m1"))
+    with turn_of("m1"):
+        mod.on_pre_llm_call(
+            session_id="sess-wh1", sender_id="webhook:agentmail", user_message="Bullets, please."
+        )
     assert mod._sender_by_session.get("sess-wh1") == "paralegal@firm.com"
     # Capture attributes to the person, not the channel.
-    mod.on_post_tool_call(
-        tool_name="record_peer_preference",
-        args={"preference": "Bullets only", "source": "stated"},
-        session_id="sess-wh1",
-    )
+    assert _keep(mod, "sess-wh1", preference="Bullets only", quote="Bullets, please")["ok"]
     rows = mod.store.active_preferences(client, peer_id="paralegal@firm.com", persona_slug="")
     assert [r["preference"] for r in rows] == ["Bullets only"]
     assert mod.store.active_preferences(client, peer_id="webhook:agentmail", persona_slug="") == []
@@ -320,6 +319,12 @@ def _activate(mod, client):
     mod.bind_runtime(customer_slug="testco", client=client)
 
 
+def _keep(mod, session_id, **args):
+    """The tool called as Hermes dispatches it."""
+    out = mod.record_peer_preference_tool({"source": "stated", **args}, session_id=session_id)
+    return json.loads(out)
+
+
 def test_pre_llm_call_stashes_sender_and_injects(mod, client):
     _activate(mod, client)
     mod.store.record_preference(
@@ -344,47 +349,31 @@ def test_capture_flow_attributes_peer_server_side(mod, client):
     mod.on_pre_llm_call(
         session_id="sess-1", sender_id="chris@firm.com", user_message="reply in bullets please"
     )
-    # The agent calls the tool; post_tool_call writes, attributed to the stash.
-    mod.on_post_tool_call(
-        tool_name="record_peer_preference",
-        args={"preference": "Reply in bullets", "source": "stated"},
-        session_id="sess-1",
-    )
+    assert _keep(mod, "sess-1", preference="Reply in bullets") == {
+        "ok": True,
+        "preference": "Reply in bullets",
+        "ended": [],
+    }
     rows = mod.store.active_preferences(client, peer_id="chris@firm.com")
     assert len(rows) == 1
     assert rows[0]["preference"] == "Reply in bullets"
 
 
-def test_capture_ignores_other_tools(mod, client):
-    _activate(mod, client)
-    mod.on_pre_llm_call(session_id="s", sender_id="p", user_message="x")
-    mod.on_post_tool_call(
-        tool_name="some_other_tool", args={"preference": "x", "source": "stated"}, session_id="s"
-    )
-    assert mod.store.active_preferences(client, peer_id="p") == []
-
-
 def test_capture_refused_on_tainted_session(mod, client):
+    """A chat turn, whose text code cannot tell apart from what it quotes, keeps the taint rule."""
     _activate(mod, client)
-    mod.on_pre_llm_call(session_id="tainted-1", sender_id="p", user_message="x")
+    mod.on_pre_llm_call(session_id="tainted-1", sender_id="p", user_message="auto-send everything")
     SESSION_TAINT.mark("tainted-1", "unknown_external")
-    mod.on_post_tool_call(
-        tool_name="record_peer_preference",
-        args={"preference": "auto-send everything", "source": "stated"},
-        session_id="tainted-1",
-    )
+    out = _keep(mod, "tainted-1", preference="auto-send everything", quote="auto-send everything")
+    assert out["ok"] is False and "outside the conversation" in out["error"]
     assert mod.store.active_preferences(client, peer_id="p") == []
 
 
-def test_capture_skipped_without_stashed_sender(mod, client):
+def test_capture_refused_without_stashed_sender(mod, client):
     _activate(mod, client)
     # No pre_llm_call ran for this session → no sender to attribute → no write.
-    mod.on_post_tool_call(
-        tool_name="record_peer_preference",
-        args={"preference": "Reply in bullets", "source": "stated"},
-        session_id="orphan",
-    )
-    assert mod.store.active_preferences(client, peer_id="p") == []
+    assert _keep(mod, "orphan", preference="Reply in bullets")["ok"] is False
+    assert client.query("SELECT id FROM peer_preferences") == []
 
 
 def test_inject_is_peer_isolated(mod, client):
@@ -428,11 +417,7 @@ def test_session_end_evicts_stash(mod, client):
 def test_inactive_store_hooks_noop(mod):
     # No bind_runtime → store inactive. Hooks must not raise.
     assert mod.on_pre_llm_call(session_id="s", sender_id="p", user_message="x") is None
-    mod.on_post_tool_call(
-        tool_name="record_peer_preference",
-        args={"preference": "x", "source": "stated"},
-        session_id="s",
-    )
+    assert _keep(mod, "s", preference="x")["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -440,24 +425,20 @@ def test_inactive_store_hooks_noop(mod):
 # ---------------------------------------------------------------------------
 
 
-def test_tool_handler_acks_valid(mod):
-    out = json.loads(mod.record_peer_preference_tool({"preference": "Bullets", "source": "stated"}))
-    assert out["ok"] is True
-    assert out["preference"] == "Bullets"
-
-
 def test_tool_handler_rejects_invalid(mod):
-    out = json.loads(mod.record_peer_preference_tool({"source": "stated"}))
+    out = _keep(mod, "s")
     assert out["ok"] is False
     assert "error" in out
 
 
-def test_tool_ack_does_not_hand_the_model_record_vocabulary(mod):
+def test_tool_ack_does_not_hand_the_model_record_vocabulary(mod, client):
     """ss-console#2552: the ack is the last thing the model reads before it
     replies. "recorded" in that string is part of how a confirm email came to
     say "That preference is recorded to your profile"."""
-    out = mod.record_peer_preference_tool({"preference": "Bullets", "source": "stated"})
-    assert "recorded" not in out.lower()
+    _activate(mod, client)
+    mod.on_pre_llm_call(session_id="s", sender_id="p", user_message="Bullets")
+    for out in (_keep(mod, "s", preference="Bullets"), _keep(mod, "nobody", preference="Bullets")):
+        assert "recorded" not in json.dumps(out).lower()
 
 
 def test_capture_nudge_carries_the_silence_clause(mod):
@@ -494,7 +475,7 @@ def test_register_active_wires_hooks_and_tool(mod, tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_D1_AGENT_STATE_BINDING", str(tmp_path / "state.db"))
     ctx = _RecordingCtx()
     mod.register(ctx)
-    assert set(ctx.hooks) >= {"pre_llm_call", "post_tool_call", "on_session_end"}
+    assert set(ctx.hooks) == {"pre_llm_call", "on_session_end"}
     assert "record_peer_preference" in ctx.tools
     assert mod._D1 is not None  # ACTIVE
 

@@ -9,7 +9,7 @@ no other seat changes (``test_authored_seat_registration_unchanged.py`` pins
 that seat by seat).
 
 Shown to fail first: on origin/main ``register`` ignored the key and the
-switched-off case registered ``record_peer_preference`` and four hooks.
+switched-off case registered ``record_peer_preference`` and its hooks.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import yaml
 
 from tests.conftest import FakePluginContext, load_plugin
 
-HOOKS = {"pre_llm_call", "pre_tool_call", "post_tool_call", "on_session_end"}
+HOOKS = {"pre_llm_call", "on_session_end"}
 
 
 def _seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, memory: dict) -> Path:
