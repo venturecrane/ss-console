@@ -53,7 +53,6 @@ from smokeball_connector.layout_sections import ROWS
 
 from .. import arrivals
 from . import notice as notice_mod, quotes, rows as rows_mod, scan as scan_mod, state as state_mod, votes
-from .select import select
 from .votes import ACCEPTANCE, Agreed, Papers, Question
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -254,8 +253,7 @@ def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers) -> bool:
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
     """One of its papers is an earlier offer-named one: the firm heard of the event when that paper was new, which
     an email there only for being saved near an offer never was (``select.near``)."""
-    old = [d for f, _n in sources if (d := p.docs.get(f)) and f not in p.new]
-    return any(select({"name": d.name, "ext": d.ext}) for d in old)
+    return any(p.judged(f) for f, _n in sources)
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,

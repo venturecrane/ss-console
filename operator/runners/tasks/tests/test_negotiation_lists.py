@@ -540,3 +540,22 @@ def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_fi
     job, _dry = seat.run(both(_offer("o1", "e1")), capsys)
     (notice,) = seat.notices(job)
     assert notice["status"] == "not_entered" and "$15,000" in notice["text"]
+
+
+def test_an_offer_the_readers_give_only_from_its_nearby_email_is_smds_to_look_at(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: drop it as judged earlier, and a real offer is entered nowhere and told to no one."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    _near(seat, "e1", carrier_email(OFFER, 5))
+    job, _dry = seat.run(both(_offer("e1")), capsys)
+    assert seat.notices(job) == []
+    (held,) = _held(seat)
+    assert votes.ONLY_BESIDE in held["reason"] and held["cents"] == 1_500_000
+
+
+def test_an_offer_on_the_tab_is_not_asked_about_again_for_a_nearby_email(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, [{"row": 0, "offer_amount": "15000", "offer_date": "2026-10-05"}])
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    _near(seat, "e1", carrier_email(OFFER, 5))
+    seat.run(both(_offer("e1", row=1)), capsys)
+    assert _held(seat) == []

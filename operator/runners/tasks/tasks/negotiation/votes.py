@@ -17,8 +17,9 @@ give is one. Silence needs ``VOTES`` readers too, each setting the same thing as
 (``SILENT``); a figure called a mere mention is silent only when a row or an agreed event holds its amount. A
 question about a mention is SMD's once per matter, side and amount (``Question.mention``).
 
-What rests only on papers saved EARLIER is neither entered nor asked about: they were judged when new. An event
-needs a new document among its sources.
+What rests on papers saved EARLIER, none new, is neither entered nor asked about: they were judged when new. An event
+needs a new document among its sources. One resting only on emails there for being saved near an offer (``select.near``)
+is a question for SMD: nobody ever judged those (``Papers.beside``).
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from typing import Any
 
 from . import messages as msgs, quotes
 from .rows import real_date, same_amount
+from .select import select
 
 #: How many readers read each matter, and how many must give the identical entry. The two numbers live here
 #: alone: the plan tells the workspace the first, and the record must hold that many lists.
@@ -66,6 +68,7 @@ UNSENT_VERSIONS = "the file holds different versions of the firm's demand and no
 SECOND_HAND = "only a quoted copy or an answer shows it was sent, and another figure of ours has its amount or day"
 OWN_ANSWER = "a reader says the firm itself wrote the paper that is called the other side's answer"
 NOT_AGREED = "the readers do not agree on it"
+ONLY_BESIDE = "the readers found it only in an email saved near an offer, not in the offer's own paper"
 
 Source = tuple[str, int]
 
@@ -84,6 +87,15 @@ class Papers:
     def at(self, s: Source) -> msgs.Message | None:
         ms = self.messages.get(s[0]) or []
         return ms[s[1]] if 0 <= s[1] < len(ms) else None
+
+    def judged(self, fid: str) -> bool:
+        """An earlier offer-named paper: a run read it when it was new."""
+        d = self.docs.get(fid)
+        return d is not None and fid not in self.new and select({"name": d.name, "ext": d.ext})
+
+    def beside(self, sources: list[Source]) -> bool:
+        """Every one of them is an email there only for being saved near an offer."""
+        return bool(sources) and all(f in self.docs and f not in self.new and not self.judged(f) for f, _n in sources)
 
 
 @dataclass(frozen=True)
@@ -413,8 +425,9 @@ def _set_aside(asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p
 
 
 def _fresh(sources: list[Source], p: Papers) -> bool:
-    """Whether any of them is a document new in this run (none named, or one no paper is, is told as new)."""
-    return not sources or any(f in p.new or f not in p.docs for f, _n in sources)
+    """Whether any of them is a document new in this run (none named, or one no paper is, is told as new), or none
+    was ever judged."""
+    return not sources or any(f in p.new or f not in p.docs for f, _n in sources) or p.beside(sources)
 
 
 def _alike(a: Question, b: Question) -> bool:
@@ -458,6 +471,10 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     firms = {s for x in said for s in sources_of(x)[:1]}
     agreed = [replace(a, barred=_in_the_way(a, entries, firms, p)) for a in agreed]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
+    for a in agreed:
+        if p.beside(a.sources) and (e := a.entries[0]).said["row"] is None:
+            questions.append(Question([ONLY_BESIDE], a.sources, e.cents, e.said, date=e.said["date"]))
+    questions = [replace(q, firm=False) if p.beside(q.sources) else q for q in questions]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 
 
