@@ -462,7 +462,7 @@ def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
     live = arrivals.manifest_of(m.files)
     rows = [{"id": fid, "modified": stamp} for fid, stamp in live.items() if fid not in kept]
     rows += [{"id": fid, "modified": base[fid]} for fid in sorted(kept) if fid in base]
-    files = {fid: sorted({*pm.before(fid), *pm.sent.get(fid, [])}) for fid in sorted(pm.kept)}
+    files = {fid: sorted({*pm.before(fid), *pm.sent.get(fid, [])}) for fid in sorted(pm.kept | past_cap)}
     return {
         "matter": pm.matter,
         "groups": pm.groups,

@@ -1,4 +1,4 @@
-"""Which newly saved documents the negotiation watch reads at once: an offer-related
+"""Which newly saved documents the negotiation watch reads without a first look: an offer-related
 file NAME, in a format it can read. Every other newly saved EMAIL is looked at
 first (``look``), and one that moves money between the sides is read next run.
 The emails saved near a paper to read (``near``) go with it as background, for

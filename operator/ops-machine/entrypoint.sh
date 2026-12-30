@@ -45,7 +45,7 @@ echo 'export PATH="/opt/ops/bin:$PATH"  # smd: claude shim first' >> "$HOME_DIR/
 #    runs Claude itself on that key and on nothing else (the Captain,
 #    2026-12-11: "yes, move the workspace to API billing"), and hands this file
 #    to Claude's Bash tool (CLAUDE_ENV_FILE), so the tools it runs get the same
-#    key and the seat token. The walled agent (bin/workrunner-agent) reads the
+#    key and the seat token. The walled agent (bin/walled-agent) reads the
 #    key from here too, as root.
 if [ -n "${OPS_WORKSPACE:-}" ]; then
   printf '%s\n' "$OPS_WORKSPACE" > /etc/smd-ops-workspace
@@ -61,19 +61,18 @@ if [ -n "${OPS_WORKSPACE:-}" ]; then
   chown ops:ops "$HOME_DIR/.ops-secrets"
   grep -q ops-secrets "$HOME_DIR/.bashrc" || echo '[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"' >> "$HOME_DIR/.bashrc"
   install -d -o ops -g ops -m 0700 "$HOME_DIR/work" "$HOME_DIR/work/medchron" "$HOME_DIR/work/filereview" "$HOME_DIR/ledger"
-  [ -f "$HOME_DIR/.crontab" ] || install -o ops -g ops -m 0600 /opt/ops/crontab-workspace "$HOME_DIR/.crontab"
-  # The walled user the work runner's agent runs as (bin/workrunner-agent; the
-  # user is named for the drafting finisher, removed 2026-12-12). Its job dir is
+  # The walled user the agent runs as (bin/walled-agent). Its job dir is
   # a bind mount of a directory on this volume, so the matter text it reads
   # stays on the encrypted volume while that user still cannot enter /home/ops.
-  # A failed mount is logged and the self-test fails on it (bin/finisher-walls
-  # checks mountpoint); the boot goes on. ~/finisher/claims holds the work
-  # runner's claims (bin/ops-finisher-claim).
-  if id finisher >/dev/null 2>&1; then
-    install -d -o finisher -g finisher -m 0700 "$HOME_DIR/finisher-jobs"
+  # A failed mount is logged and the self-test fails on it (bin/walls
+  # checks mountpoint); the boot goes on. ~/finisher/claims holds the
+  # claims (bin/ops-coordinator-take). Both folders keep the names they have on
+  # the volume; the user was named finisher until 2026-12-30, with this same uid.
+  if id walled >/dev/null 2>&1; then
+    install -d -o walled -g walled -m 0700 "$HOME_DIR/finisher-jobs"
     install -d -o ops -g ops -m 0700 "$HOME_DIR/finisher" "$HOME_DIR/finisher/claims"
-    mountpoint -q /home/finisher/jobs || mount --bind "$HOME_DIR/finisher-jobs" /home/finisher/jobs \
-      || echo "finisher: bind mount of $HOME_DIR/finisher-jobs failed; the work runner's agent is not on the volume"
+    mountpoint -q /home/walled/jobs || mount --bind "$HOME_DIR/finisher-jobs" /home/walled/jobs \
+      || echo "walled: bind mount of $HOME_DIR/finisher-jobs failed; the walled agent is not on the volume"
   fi
   # Claude's auto-mode rules for this workspace (bin/ops-workspace-automode,
   # 2026-11-24): without them the classifier refused every hand answer on the
@@ -120,53 +119,15 @@ else
   rm -f "$HOME_DIR/.claude-oauth"
 fi
 
-# The ops user's crontab is kept on the volume and re-installed each boot. The
-# limit watcher (bin/ops-claude-failover) is added to it here, on every Machine
-# (smd-ops and each workspace), so a volume whose crontab predates it gets it.
-if [ -f "$HOME_DIR/.crontab" ] || [ -n "${OPS_WORKSPACE:-}" ]; then
-  touch "$HOME_DIR/.crontab"; chown ops:ops "$HOME_DIR/.crontab"
-  grep -q ops-claude-failover "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
-# Move a Claude session stuck at its account's usage limit to the other account.
-* * * * * /opt/ops/bin/ops-claude-failover >> /home/ops/logs/claude-failover.log 2>&1
-EOF
-  # The stall watch (bin/ops-task-nudge) runs on client workspaces only, and a
-  # workspace's crontab is copied from the image on its first boot only, so a
-  # volume made before the watch existed gets the line here.
-  if [ -n "${OPS_WORKSPACE:-}" ]; then
-    grep -q ops-task-nudge "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
-# Tell a handed-off task's session that stopped at its prompt with no outcome to carry on.
-*/5 * * * * /opt/ops/bin/ops-task-nudge >> /home/ops/logs/task-nudge.log 2>&1
-EOF
-    grep -q ops-monitor "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
-# Keep the monitor agent running while a firm job request waits for it.
-*/5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1
-EOF
-    grep -q ops-library-keeper "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
-# Keep the firm's Document Library stocked with each attorney's own finished papers (off unless switched on).
-23 * * * * /opt/ops/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1
-EOF
-  else
-    # smd-ops only: the tick (bin/ops-finisher-tick) wakes client workspaces
-    # from here; a client workspace never runs it. Its line is the image's copy
-    # of operator/ops-machine/crontab's, the one home of its schedule: a volume
-    # crontab with no tick line at all gets it, and one with another live line
-    # for it (the every-10-minutes line before 2026-12-15) has that line
-    # replaced. A tick line commented out is the emergency stop
-    # (docs/runbooks/operator/finisher.md "Stop it"): it counts as present and
-    # the file is left as it is, so the stop holds across a reboot.
-    tick_line=$(grep -E '^[^#]*ops-finisher-tick' /opt/ops/crontab 2>/dev/null | head -1)
-    if [ -n "$tick_line" ] && ! grep -qxF "$tick_line" "$HOME_DIR/.crontab"; then
-      if grep -qE '^[^#]*ops-finisher-tick' "$HOME_DIR/.crontab"; then
-        awk -v l="$tick_line" '/^[^#]*ops-finisher-tick/ { if (!d) print l; d = 1; next } { print }' \
-          "$HOME_DIR/.crontab" > "$HOME_DIR/.crontab.new" && mv -f "$HOME_DIR/.crontab.new" "$HOME_DIR/.crontab"
-      elif ! grep -q ops-finisher-tick "$HOME_DIR/.crontab"; then
-        printf '%s\n%s\n' "# Start the work runner for a job waiting on a seat (docs/runbooks/operator/finisher.md)." \
-          "$tick_line" >> "$HOME_DIR/.crontab"
-      fi
-      chown ops:ops "$HOME_DIR/.crontab"
-    fi
-  fi
-  crontab -u ops "$HOME_DIR/.crontab"
+# The schedule, whole, from the image (bin/ops-schedule): ~/.crontab is written from it at every boot and loaded.
+# What a person stopped stays stopped (~/schedules-off, and a line commented out in the crontab it replaces). As ops,
+# with nothing of this process's environment. A failure is logged and the boot goes on with the crontab there was: a
+# Machine with no schedule never stops when idle and takes no request, so the self-test fails on it.
+rc=0
+runuser -u ops -- env -i HOME="$HOME_DIR" PATH=/opt/ops/bin:/usr/bin:/bin /opt/ops/bin/ops-schedule install || rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "!!! ops-schedule did not install this image's schedule (exit $rc); loading the crontab there was" >&2
+  [ ! -f "$HOME_DIR/.crontab" ] || crontab -u ops "$HOME_DIR/.crontab" || echo "!!! and that crontab did not load" >&2
 fi
 service cron start >/dev/null
 

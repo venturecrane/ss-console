@@ -207,6 +207,7 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
         ("/usr/local/bin/claude --print --max-budget-usd 2 hello", True),
         ("/opt/ops/bin/ops-job python3 -m workrunner_adapters.some_job", True),
         ("bash /opt/ops/bin/ops-workrunner-run 12", True),
+        ("/bin/bash /opt/ops/bin/ops-coordinator-run 12 1", True),
     ],
 )
 def test_only_the_firms_own_work_makes_the_reader_yield(world: W.World, line: str, work: bool) -> None:

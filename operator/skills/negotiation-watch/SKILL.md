@@ -71,7 +71,7 @@ then enters each one and records each notice.
 2. **Chooses what to read.** Every email newly saved, and offer documents by
    name. A file whose name says offer, demand,
    998, tender, counter, settle, accept, evaluation or policy limits, saved as a
-   PDF, Word document or email, is read at once. Every other new email is first
+   PDF, Word document or email, needs no first look. Every other new email is first
    looked at for one question: does anything in it make, answer, accept, refuse or
    carry out a money position between the two sides? When it may, it is read in the
    next slot like an offer letter; when it does not, it is let go. A slot looks at
@@ -80,6 +80,7 @@ then enters each one and records each notice.
    times with no answer is read. **Coverage gap:** a scan,
    PDF or Word file saved under a generic name (for example "Scan_0042.pdf") is
    never read as new, so an offer made only there is neither entered nor announced.
+   A slot reads 60 papers at most, the oldest saved first; the rest are read next.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
    a time, for every matter with a new document, the new documents, the matter's other
    offer papers saved in the last 60 days and the emails saved within an hour of a new one (20 at most, none of them new) and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
