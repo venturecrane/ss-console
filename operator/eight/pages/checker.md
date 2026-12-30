@@ -60,6 +60,14 @@ Rules:
 - The line of an act that waits for a go-ahead is added when the reply is sent,
   so its absence is no finding. Code lists each ACT the Worker marked done under
   "acts_done", whose line is not sent: one the file does not show done is WRONG.
+- Code lists each paper that was fetched and has pages nobody read (NOT READ).
+  Look at those pages of each paper the work or the Worker's note rests on,
+  and of each other whose name says it may bear on the work. What they show
+  that the work has wrong, or that the reader needs and is not told, is WRONG.
+  A paper only sent on: look just enough to see it is the one asked for.
+- What the Worker's note holds under "Tell the reader" is in the reply, though
+  nobody asked. One left out is WRONG, and so is one you met yourself that would
+  change what the reader does next on the matter.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG. Go through each paper the work
   started from, one paragraph at a time: what it says that the work does not is
