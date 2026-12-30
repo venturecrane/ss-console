@@ -2,7 +2,7 @@
 next try, and each try stopped cleanly before the workspace's wait runs out.
 
 WHY (2026-12-14). The plan read (``plan_by_workspace <job>``) lists every open matter's files, reads the tabs
-of each matter with new files and fetches up to 20 documents, one Smokeball call after another, each of which
+of each matter with new files and fetches up to ``scan.MAX_DOCS`` documents, one Smokeball call after another, each of which
 may sleep out a rate limit. Its work grows with the firm, and it ran past the seat call's 870 s bound three
 tries in a row: each try started again from nothing, was killed mid-call, and printed nothing anyone could
 read, so nobody could say which part was slow.
