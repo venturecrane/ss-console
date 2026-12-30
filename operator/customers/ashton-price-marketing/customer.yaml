@@ -75,7 +75,7 @@ personas:
       exposure:
         # Every piece is a draft for the firm's approver: a pending WordPress
         # post, or an email to the administrators. Nothing publishes.
-        internal_write: autonomous
+        internal_write: draft_for_review
         external_send: draft_for_review
         # Sends to a ROSTERED address only (scope.inbound_allow_from: Christa
         # and SMD). The scheduled drafts (slate, blog, social, YouTube, Business
@@ -87,7 +87,7 @@ personas:
         # deliberately no exposure_ceiling entry for it.
         commitment: confirm
       exposure_ceiling:
-        internal_write: autonomous
+        internal_write: draft_for_review
         external_send: draft_for_review
         external_send_internal: autonomous
     skills:
