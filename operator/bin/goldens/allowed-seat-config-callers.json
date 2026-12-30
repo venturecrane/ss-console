@@ -17,6 +17,10 @@
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.block-missing",
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.empty",
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.good",
-    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.not-mapping"
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.not-mapping",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml.observed_keys",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/validate.py::validate_customer_yaml.observed_keys",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_validate_and_parse.observed_keys",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys"
   ]
 }
