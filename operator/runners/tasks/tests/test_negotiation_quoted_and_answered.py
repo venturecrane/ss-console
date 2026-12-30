@@ -12,7 +12,7 @@ from negotiation_ws_kit import M1, Seat, aside, both, docx, eml, event, multi
 
 from tasks import arrivals
 from tasks.negotiation import state as state_mod, votes
-from tasks.negotiation.enter_outcomes import ANSWERED_TWICE
+from tasks.negotiation.votes import SECOND_HAND
 
 FIRM, CARRIER = "Pat Lawyer <pat@firmlaw.example>", "Casey Adjuster <casey@carrier.example>"
 LEE = "Lee Clerk <lee@firmlaw.example>"
@@ -53,9 +53,9 @@ def _reasons(seat: Seat) -> list[str]:
 # -- quoted, with its own header --------------------------------------------------------------------------------
 
 
-def _quoted(*at: tuple[str, int], date: str = "2026-10-05", **more: Any) -> dict[str, Any]:
+def _quoted(*at: tuple[str, int], date: str = "2026-10-05", amount: int = 250000, **more: Any) -> dict[str, Any]:
     sent = {"by": "email", "file": at[0][0], "message": at[0][1], "words": "casey@carrier.example"}
-    return event(list(at), DEMAND, "demand", 250000, date, **{"sent": sent, **more})
+    return event(list(at), more.pop("said", DEMAND), "demand", amount, date, **{"sent": sent, **more})
 
 
 def test_a_demand_quoted_twice_in_one_chain_is_one_row_dated_by_its_own_header(tmp_path, monkeypatch, capsys):
@@ -70,7 +70,8 @@ def test_a_demand_quoted_twice_in_one_chain_is_one_row_dated_by_its_own_header(t
 
 def test_a_quoted_header_with_names_and_no_addresses_shows_the_sending(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
-    head = ("From: Pat Lawyer", "To: Casey Adjuster", "Date: Mon, 5 Oct 2026 09:00:00 -0700")
+    seat.sb.staff.append(("Lee", "Clerk"))
+    head = ("From: Pat Lawyer", "To: Casey Adjuster", "Cc: Lee Clerk", "Date: Mon, 5 Oct 2026 09:00:00 -0700")
     _save(seat, "c1", _mail(CARRIER, FIRM, 20, f"We are reviewing it.{_block(*head)}"))
     sent = {"by": "email", "file": "c1", "message": 1, "words": "Casey Adjuster"}
     seat.run(both(_quoted(("c1", 1), sent=sent)), capsys)
@@ -85,14 +86,18 @@ def test_a_quoted_header_with_names_and_no_addresses_shows_the_sending(tmp_path,
         ((HEAD[0], HEAD[1].replace("5,", "7,"), HEAD[2]), "not in its messages"),  # another day than the readers give
         ((HEAD[0], HEAD[1], f"To: {LEE}"), "contradicts the side"),  # inside the firm
         ((f"From: {CARRIER}", HEAD[1], HEAD[2]), "contradicts the side"),
+        (("From:", HEAD[1], HEAD[2]), "does not show the firm sending it"),
+        (("From: Pat Lawyer", HEAD[1], "To: Lee Clerk"), "does not show the firm sending it"),
+        (("From: Pat Lawyer", HEAD[1], "To: Clerk, Lee", "Cc: Example Law Group LLP"), "does not show the firm"),
     ],
 )
 def test_a_quoted_header_that_does_not_show_the_sending_enters_nothing_and_smd_hears(
     tmp_path, monkeypatch, capsys, head, why
 ):
     seat = _seat(tmp_path, monkeypatch)
+    seat.sb.staff.append(("Lee", "Clerk"))
     _save(seat, "c1", _mail(FIRM, LEE, 19, f"Please save this.{_block(*head)}"))
-    sent = {"by": "email", "file": "c1", "message": 1, "words": "pat@firmlaw.example"}
+    sent = {"by": "email", "file": "c1", "message": 1, "words": "dated: "}
     seat.run(both(_quoted(("c1", 1), sent=sent)), capsys)
     (reason,) = _reasons(seat)
     assert _demands(seat) == [] and why in reason
@@ -142,38 +147,73 @@ def test_a_demand_saved_before_its_answer_is_entered_when_the_answer_comes(tmp_p
     assert _demands(seat) == [("250000", "2026-10-05")] and seat.client.alerts == []
 
 
-def test_an_undated_demand_takes_the_day_the_answering_letter_gives_it(tmp_path, monkeypatch, capsys):
-    """The answer is a letter enclosed in an email, and the demand's day is only in the words that answer it."""
+def _enclosed(day: int, letter: str, sender: str = CARRIER, to: str = FIRM) -> bytes:
+    return multi(sender, to, datetime(2026, 10, day, 17, tzinfo=timezone.utc), "Please see attached.", letter)
+
+
+def test_a_letter_enclosed_in_the_other_sides_email_answers(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
-    words = "Your demand of October 5, 2026 is rejected."
-    _save(seat, "d1", _letter(""), ext=".docx")
-    when = datetime(2026, 10, 20, 17, tzinfo=timezone.utc)
-    _save(seat, "a1", multi(CARRIER, FIRM, when, "Please see attached.", f"October 19, 2026\nDana Example\n{words}"))
-    seat.run(both(_answered(words=words, message=1)), capsys)
+    _save(seat, "d1", _letter(), ext=".docx")
+    _save(seat, "a1", _enclosed(20, f"October 19, 2026\nDana Example\n{ANSWER}"))
+    seat.run(both(_answered(message=1)), capsys)
     assert _demands(seat) == [("250000", "2026-10-05")] and seat.client.alerts == []
 
 
+OTHERS, WORDS, EARLY, NO_DAY = (
+    "no message of the other side's",
+    "not in that message",
+    "not dated on or after",
+    ("does not print that day itself"),
+)
+RECEIVED = "Your demand, received October 7, 2026, is rejected."
+UNSIGNED = f"Dana Example\n{ANSWER}"
+
+
+def _said(words: str, day: str = "2026-10-05", printed: str = "October 5, 2026", **more: Any) -> dict[str, Any]:
+    return {"words": words, "date": day, "date_words": printed, **more}
+
+
 @pytest.mark.parametrize(
-    ("letter", "reply", "wrong", "why"),
+    ("letter", "reply", "ext", "said", "why"),
     [
-        ("October 5, 2026", _mail(CARRIER, FIRM, 20, "We have your file."), {}, "not in that message"),
-        ("October 5, 2026", _mail(FIRM, CARRIER, 20, ANSWER), {}, "names no message of the other side's"),
-        ("October 5, 2026", _mail(CARRIER, FIRM, 2, ANSWER), {}, "dated before"),
-        ("", _mail(CARRIER, FIRM, 20, ANSWER), {}, "no paper prints its day"),
-        ("", _mail(CARRIER, FIRM, 20, ANSWER), {"date": "2026-10-20", "date_words": "2026-10-20"}, "no paper prints"),
-        ("", _mail(CARRIER, FIRM, 20, f"On October 20, 2026 {ANSWER}"),
-         {"date": "2026-10-20", "date_words": "October 20, 2026", "words": f"On October 20, 2026 {ANSWER}"},
-         "no paper prints"),
-        ("October 5, 2026", _mail(CARRIER, FIRM, 20, ANSWER), {"words": "We have"}, "not in that message"),
+        # what it says
+        ("October 5, 2026", _mail(CARRIER, FIRM, 20, "We have your file."), ".eml", _said(ANSWER), WORDS),
+        ("October 5, 2026", _mail(CARRIER, FIRM, 20, ANSWER), ".eml", _said("We have"), WORDS),
+        # who wrote it, and to whom
+        ("October 5, 2026", _mail(FIRM, CARRIER, 20, ANSWER), ".eml", _said(ANSWER), OTHERS),
+        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block("From: Lee Clerk", HEAD[1], "To: Pat Lawyer", body=ANSWER)),
+         ".eml", _said(ANSWER, message=1), OTHERS),
+        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block("From: Clerk, Lee M.", HEAD[1], "To: Pat", body=ANSWER)),
+         ".eml", _said(ANSWER, message=1), OTHERS),
+        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block("From:", HEAD[1], HEAD[2], body=ANSWER)),
+         ".eml", _said(ANSWER, message=1), OTHERS),
+        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block(f"From: {CARRIER}", HEAD[1], "To:", body=ANSWER)),
+         ".eml", _said(ANSWER, message=1), OTHERS),
+        ("October 5, 2026", docx(UNSIGNED), ".docx", _said(ANSWER), OTHERS),
+        ("October 5, 2026", _enclosed(20, UNSIGNED, FIRM, LEE), ".eml", _said(ANSWER, message=1), OTHERS),
+        # when
+        ("October 5, 2026", _mail(CARRIER, FIRM, 2, ANSWER), ".eml", _said(ANSWER), EARLY),
+        ("October 5, 2026", _enclosed(2, UNSIGNED), ".eml", _said(ANSWER, message=1), EARLY),
+        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block(f"From: {CARRIER}", "Sent: yesterday", HEAD[2], body=ANSWER)),
+         ".eml", _said(ANSWER, message=1), EARLY),
+        # a day only the answer gives, the letter printing none, or another
+        ("October 5, 2026", _mail(CARRIER, FIRM, 20, RECEIVED), ".eml",
+         _said(RECEIVED, "2026-10-07", "October 7, 2026"), NO_DAY),
+        ("", _mail(CARRIER, FIRM, 20, ANSWER), ".eml", _said(ANSWER), NO_DAY),
+        ("", _mail(CARRIER, FIRM, 20, ANSWER), ".eml", _said(ANSWER, "2026-10-20", "2026-10-20"), NO_DAY),
+        ("", _mail(CARRIER, FIRM, 20, RECEIVED), ".eml", _said(RECEIVED, "2026-10-07", "October 7, 2026"), NO_DAY),
+        ("", _enclosed(20, f"October 19, 2026\nDana Example\n{ANSWER}"), ".eml",
+         _said(f"October 19, 2026 Dana Example {ANSWER}", "2026-10-19", "October 19, 2026", message=1), NO_DAY),
     ],
 )  # fmt: skip
 def test_an_answer_the_papers_do_not_show_enters_nothing_and_smd_hears(
-    tmp_path, monkeypatch, capsys, letter, reply, wrong, why
+    tmp_path, monkeypatch, capsys, letter, reply, ext, said, why
 ):
     seat = _seat(tmp_path, monkeypatch)
+    seat.sb.staff.append(("Lee", "Clerk"))
     _save(seat, "d1", _letter(letter), ext=".docx")
-    _save(seat, "a1", reply)
-    seat.run(both(_answered(**wrong)), capsys)
+    _save(seat, "a1", reply, ext=ext)
+    seat.run(both(_answered(**said)), capsys)
     (reason,) = _reasons(seat)
     assert _demands(seat) == [] and why in reason
 
@@ -185,22 +225,62 @@ def test_the_demand_itself_is_never_its_own_answer(tmp_path, monkeypatch, capsys
     assert _demands(seat) == [] and len(_reasons(seat)) == 1
 
 
-def test_an_answered_demand_whose_amount_the_tab_holds_on_another_day_is_smds(tmp_path, monkeypatch, capsys):
-    """Both readers miss the row, which is dated the day the demand went out and not the day it prints."""
-    seat = _seat(tmp_path, monkeypatch, {"row": 0, "demand_amount": "250000", "demand_date": "2026-10-06"})
+# -- nothing of ours in the way of a figure shown at second hand -----------------------------------------------------
+
+
+OTHER_FIGURE = "Dana Example demands $225,000 to resolve this claim."
+
+
+@pytest.mark.parametrize("by", ["quoted", "answered"])
+@pytest.mark.parametrize(
+    ("amount", "day", "enters"),
+    [
+        ("250000", "2026-10-02", False),  # the same amount, on another day
+        ("225000", "2026-10-05", False),  # another amount, on the same day: a copy that was altered
+        (None, "2026-10-05", False),  # that day, with no amount
+        ("225000", "2026-09-05", True),  # another demand
+    ],
+)
+def test_a_row_of_ours_with_its_amount_or_its_day_is_in_its_way(tmp_path, monkeypatch, capsys, by, amount, day, enters):
+    """Both readers miss the row."""
+    seat = _seat(tmp_path, monkeypatch, {"row": 0, "demand_amount": amount, "demand_date": day})
     _save(seat, "d1", _letter(), ext=".docx")
-    _save(seat, "a1", _mail(CARRIER, FIRM, 20, ANSWER))
-    seat.run(both(_answered()), capsys)
-    assert seat.sb.writes == [] and _reasons(seat) == [ANSWERED_TWICE]
+    _save(seat, "a1", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(*HEAD)}"))
+    seat.run(both(_answered() if by == "answered" else _quoted(("a1", 1))), capsys)
+    assert (len(seat.sb.writes), _reasons(seat)) == ((1, []) if enters else (0, [SECOND_HAND]))
 
 
-def test_one_demand_shown_by_its_email_and_by_an_answer_is_one_row(tmp_path, monkeypatch, capsys):
-    """Both readers list it twice, on the day it was sent and on the day its letter prints."""
+def test_their_figure_of_that_amount_or_day_is_not_in_its_way(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, {"row": 0, "offer_amount": "250000", "offer_date": "2026-10-05"})
+    _save(seat, "a1", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(*HEAD)}"))
+    offer = "Sample Mutual offers $15,000 to settle for Dana Example."
+    _save(seat, "o1", _mail(CARRIER, FIRM, 5, offer), 5)
+    seat.run(both(_quoted(("a1", 1)), event([("o1", 0)], offer, "offer", 15000, "2026-10-05")), capsys)
+    assert len(_demands(seat)) == 3 and seat.client.alerts == []
+
+
+@pytest.mark.parametrize(
+    ("day", "body", "amount"),
+    [("October 6, 2026 12:30 AM", DEMAND, 250000), ("October 5, 2026 9:00 AM", OTHER_FIGURE, 225000)],
+)
+def test_a_quoted_copy_unlike_our_own_saved_email_never_makes_a_second_row(
+    tmp_path, monkeypatch, capsys, day, body, amount
+):
+    """The copy's clock is a day on, or its figure was altered; both readers list it as another demand."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "c1", _mail(FIRM, CARRIER, 5, DEMAND))
+    _save(seat, "c2", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(HEAD[0], f'Sent: {day}', HEAD[2], body=body)}"))
+    copy = _quoted(("c2", 1), date=f"2026-10-0{day[8]}", said=body, amount=amount)
+    seat.run(both(_quoted(("c1", 0)), copy), capsys)
+    assert _demands(seat) == [("250000", "2026-10-05")] and _reasons(seat) == [SECOND_HAND]
+
+
+def test_two_second_hand_proofs_of_one_amount_on_two_days_enter_neither(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "d1", _letter(), ext=".docx")
     _save(seat, "a1", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(HEAD[0], 'Sent: October 6, 2026', HEAD[2])}"))
     seat.run(both(_answered(), _quoted(("a1", 1), date="2026-10-06")), capsys)
-    assert _demands(seat) == [("250000", "2026-10-06")] and _reasons(seat) == [ANSWERED_TWICE]
+    assert _demands(seat) == [] and _reasons(seat) == [SECOND_HAND] * 2
 
 
 # -- only mentioned ------------------------------------------------------------------------------------------------------
@@ -229,3 +309,30 @@ def test_a_mention_of_a_figure_the_tab_holds_or_with_no_figure_is_silent(tmp_pat
     said = [aside([("m1", 0)], "second_hand", amount, firm=True) for amount in (250000, None)]
     seat.run(both(asides=said), capsys)
     assert seat.sb.writes == [] and seat.client.alerts == []
+
+
+def test_only_an_earlier_mention_of_the_same_sides_figure_keeps_a_mention_from_smd(tmp_path, monkeypatch, capsys):
+    """An acceptance with a condition, then their offer mentioned, then our demand: one amount, three things."""
+    seat = _seat(tmp_path, monkeypatch)
+    papers = [
+        (CARRIER, "Subject to approval we accept $100,000.", "conditional_acceptance"),
+        (CARRIER, "Our $100,000 offer of last week stands.", "not_on_tab"),
+        (FIRM, "Our $100,000 demand to your driver stands.", "second_hand"),
+    ]
+    for n, (who, body, why) in enumerate(papers):
+        to = FIRM if who == CARRIER else CARRIER
+        _save(seat, f"m{n}", _mail(who, to, 8 + n, f"{body} Dana Example."), 8 + n)
+        seat.run(both(asides=[aside([(f"m{n}", 0)], why, 100000, firm=who == FIRM)]), capsys)
+        assert len(_reasons(seat)) == n + 1
+    _save(seat, "m9", _mail(CARRIER, FIRM, 12, "Our $100,000 offer still stands. Dana Example."), 12)
+    seat.run(both(asides=[aside([("m9", 0)], "not_on_tab", 100000)]), capsys)
+    assert len(_reasons(seat)) == 3
+
+
+def test_both_sides_mentions_of_one_amount_in_one_run_are_two_things(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "m1", _mail(CARRIER, FIRM, 12, "Our $100,000 offer stands. Dana Example."), 12)
+    _save(seat, "m2", _mail(FIRM, CARRIER, 13, "Our $100,000 demand stands. Dana Example."), 13)
+    said = [aside([("m1", 0)], "not_on_tab", 100000), aside([("m2", 0)], "not_on_tab", 100000, firm=True)]
+    seat.run(both(asides=said), capsys)
+    assert len(_reasons(seat)) == 2

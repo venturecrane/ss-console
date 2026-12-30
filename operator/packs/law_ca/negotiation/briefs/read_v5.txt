@@ -70,9 +70,9 @@ print or fax stamp, or the day of a message that only mentions, quotes or answer
   its date;
 - with neither, {"by": "answered", "doc": 2, "message": 0, "words": "..."}: the words of the paying side's own
   message (never a mediator's or lienholder's) that answer this very demand, not another figure or version. "date"
-  is then the day the demand prints, else the day those words give it.
+  is then the day the demand itself prints.
 With none of these, set it aside as "not_sent" ("via email" on the letter itself shows nothing),
-or as "cannot_tell" when it was answered but no day is printed, or its quoted header lacks who, to whom or when.
+or as "cannot_tell" when it was answered but prints no day, or its quoted header lacks who, to whom or when.
 "about_words": copied from the document: the client named as claimant or insured, or a claim number. When
 about.json lists other matters for the client, the name alone is not enough.
 "tab": the number of the plaintiff's tab it is for, from about.json; "all" when it is for all plaintiffs

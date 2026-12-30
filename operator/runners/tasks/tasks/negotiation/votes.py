@@ -10,12 +10,12 @@ MEANS, and which papers show one event. Code never pairs, merges or guesses that
   text: an entry needs a printed amount and date, and ``VOTES`` readers.
 * IT COUNTS. An event is AGREED when ``VOTES`` readers give an entry with the identical tab, side,
   offer-or-acceptance, amount (or none), date, and row (or none). A list that gives the same entry twice does
-  not vote on it.
+  not vote on it. One shown sent only at second hand has nothing of ours in its way as well (``_in_the_way``).
 
 Everything else is a QUESTION for a person, and one reader is enough to raise one: an entry the others do not
 give is one. Silence needs ``VOTES`` readers too, each setting the same thing aside for the same harmless reason
 (``SILENT``); a figure called a mere mention is silent only when a row or an agreed event holds its amount. A
-question about a mention is SMD's once per matter and amount (``Question.mention``).
+question about a mention is SMD's once per matter, side and amount (``Question.mention``).
 
 What rests only on papers saved EARLIER is neither entered nor asked about: they were judged when new. An event
 needs a new document among its sources.
@@ -24,7 +24,7 @@ needs a new document among its sources.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from . import messages as msgs, quotes
@@ -63,6 +63,7 @@ WHY = {
     "cannot_tell": "the papers do not settle it",
 }
 UNSENT_VERSIONS = "the file holds different versions of the firm's demand and nothing shows which was sent"
+SECOND_HAND = "only a quoted copy or an answer shows it was sent, and another figure of ours has its amount or day"
 NOT_AGREED = "the readers do not agree on it"
 
 Source = tuple[str, int]
@@ -109,6 +110,8 @@ class Agreed:
     """An event enough readers gave identically: their entries, the first one's words leading."""
 
     entries: list[Entry]
+    #: Why it is not entered as a new row, or "" (``_in_the_way``).
+    barred: str = ""
 
     @property
     def sources(self) -> list[Source]:
@@ -218,29 +221,26 @@ def _dated(e: dict[str, Any], near: list[Source], p: Papers) -> bool:
     return False
 
 
+def _addressed(m: msgs.Message) -> bool:
+    """The message's header shows who wrote it and to whom; a letter has none."""
+    return bool(m.sender.strip() and m.to.strip())
+
+
 def _unanswered(e: dict[str, Any], p: Papers) -> str:
     """Why the entry does not show the other side answering the firm's figure, or "". Its day is the one the figure's
-    own message prints, or the words of the answer: never the answer's own day, which is not the figure's."""
+    own message prints. An enclosed letter is its email's: that email's header shows who wrote it and when."""
     sent, first = e["sent"], sources_of(e)[0]
     at = (sent["file"], sent["message"])
     m, made = p.at(at), p.at(first)
-    if m is None or made is None or at == first or p.firm.only(m.sender):
+    by = p.at((at[0], 0)) if m is not None and m.form == msgs.ATTACHMENT else m
+    if m is None or by is None or made is None or at == first or not _addressed(by) or p.firm.wrote(by.sender):
         return "the reader names no message of the other side's that answers the firm's figure"
     if not quotes.in_body(sent["words"], p.docs[at[0]], m, quotes.MIN_QUOTE):
         return "the words quoted for the answer are not in that message"
-    if m.sent and m.sent < e["date"]:
-        return "that answer is dated before the firm's figure"
-    if made.sent:
-        return "" if made.sent == e["date"] else "the date is not the one in the email's own header"
-    if quotes.in_body(e["date_words"], p.docs[first[0]], made):
-        return ""
-    given = quotes.squash(e["date_words"]) in quotes.squash(sent["words"]) and m.sent != e["date"]
-    return "" if given else "the other side answered it, and no paper prints its day"
-
-
-def by_answer(a: Agreed) -> bool:
-    """Only an answer shows the firm's figure went out: its day may not be the day it was sent."""
-    return all((e.said["sent"] or {}).get("by") == ANSWERED for e in a.entries)
+    if (by.sent or "") < e["date"]:
+        return "that answer is not dated on or after the firm's figure"
+    printed = made.sent == e["date"] if made.sent else quotes.in_body(e["date_words"], p.docs[first[0]], made)
+    return "" if printed else "the other side answered it, and it does not print that day itself"
 
 
 def _unsent(e: dict[str, Any], p: Papers) -> str:
@@ -255,7 +255,7 @@ def _unsent(e: dict[str, Any], p: Papers) -> str:
     doc = p.docs[sent["file"]]
     if not (quotes.in_header(sent["words"], m) or quotes.in_body(sent["words"], doc, m)):
         return "the words quoted for the sending are not in that email"
-    if p.firm.other(m.sender) or p.firm.only(m.to) or not m.to.strip():
+    if not _addressed(m) or p.firm.other(m.sender) or p.firm.wrote(m.to):
         return "that email's header does not show the firm sending it outside the firm"
     return "" if m.sent == e["date"] else "that email was not sent on the date given"
 
@@ -278,6 +278,24 @@ def _day(e: dict[str, Any], p: Papers) -> str:
     if not _dated(e, near, p):
         return "the words quoted for the date are not in its messages"
     return _unsent(e, p) if e["side"] == "ours" else ""
+
+
+def _second_hand(e: Entry) -> bool:
+    """Only a copy quoted in another message, or the other side's answer, shows the firm's figure went out."""
+    sent = e.said["sent"] or {}
+    return sent.get("by") == ANSWERED or (sent.get("by") == "email" and sent["message"] > 0)
+
+
+def _in_the_way(a: Agreed, agreed: list[Agreed], p: Papers) -> str:
+    """Why an event of the firm's that no reader proves first hand is not entered, or "": it may be another copy of
+    one already there, so nothing else of the firm's may have its amount or its day."""
+    e = a.entries[0]
+    if e.said["side"] != "ours" or not all(_second_hand(x) for x in a.entries):
+        return ""
+    rows, day = tab_of(e.key[0] if e.key else 1, p).get("rows") or [], e.said["date"]
+    others = [x.entries[0] for x in agreed if x is not a and x.entries[0].said["side"] == "ours"]
+    held = any(same_amount(r, "ours", e.cents) or str(r.get("demand_date") or "")[:10] == day for r in rows)
+    return SECOND_HAND if held or any(x.cents == e.cents or x.said["date"] == day for x in others) else ""
 
 
 def tab_of(tab: Any, p: Papers) -> dict[str, Any]:
@@ -334,7 +352,8 @@ def _not_entered(left: list[Entry], p: Papers) -> list[Question]:
 
 
 def _known(cents: int, agreed: list[Agreed], p: Papers) -> bool:
-    """An agreed event, or a row of the matter's tabs, holds this amount."""
+    """An agreed event, or a row of the matter's tabs, holds this amount, on either side: a set-aside says who wrote
+    the paper, not whose figure it mentions."""
     rows = (r for t in p.tabs for r in t.get("rows") or [])
     return any(a.entries[0].cents == cents for a in agreed) or any(
         same_amount(r, side, cents) for r in rows for side in KINDS
@@ -387,7 +406,7 @@ def _alike(a: Question, b: Question) -> bool:
     are told apart."""
     apart = a.firm and b.firm and a.tab != b.tab
     at = bool(set(a.sources) & set(b.sources)) or not (a.sources or b.sources)
-    at = at or (a.mention and b.mention)
+    at = at or (a.mention and b.mention and a.said["side"] == b.said["side"])
     return a.cents == b.cents and at and not apart
 
 
@@ -419,6 +438,7 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     carried = {id(e) for a in agreed for e in a.entries}
     left = [e for e in entries if id(e) not in carried]
     questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
+    agreed = [replace(a, barred=_in_the_way(a, agreed, p)) for a in agreed]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 
@@ -431,7 +451,6 @@ __all__ = [
     "Agreed",
     "Papers",
     "Question",
-    "by_answer",
     "cents_of",
     "settle",
     "tab_of",
