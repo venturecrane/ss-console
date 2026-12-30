@@ -268,3 +268,11 @@ def reader(monkeypatch) -> StubReader:
     stub = StubReader()
     monkeypatch.setattr(reply_reader, "read", stub.read)
     return stub
+
+
+def offered(names) -> set[str]:
+    """What registering ``names`` puts on the menu: each, and a renamed one under its earlier name too
+    (shared/older_names.py, until step F)."""
+    from shared.older_names import older_name
+
+    return {*names, *map(older_name, names)}
