@@ -1613,8 +1613,8 @@ def _persona_config(
         # ss-console#2145, CONFIG half. Webhook turns fall back to Hermes'
         # `hermes-webhook` composite — web_search/web_extract/vision_analyze/
         # clarify, no `file` toolset — so `read_file` is absent on exactly the
-        # platform inbound email arrives on, and the trust plugin's spec
-        # read-mark can never be set there. Name the safe toolsets explicitly
+        # platform inbound email arrives on, and the firm's voice
+        # spec could not be read there. Name the safe toolsets explicitly
         # (an explicit list REPLACES the default composite, so dropping them
         # would trade read_file for the four tools webhook turns already had)
         # plus the overlay's one-tool read-only toolset. The name is inert
@@ -1697,7 +1697,7 @@ def _persona_config(
     # The couples role has no shell, no code, no subagent and no file-write
     # tools (ADR 0090 R2): a private fact can then reach only the space-fenced
     # tools, never a written path, a command or a child agent that no fence
-    # sees. read_file stays (the email surface needs it for the spec read-mark)
+    # sees. read_file stays (the email surface needs it for the voice spec)
     # and is fenced to skills, specs and own spillover by the record-store path
     # fence (shared/couples_surface.py).
     if _seat_role(customer) == _COUPLES_ROLE:

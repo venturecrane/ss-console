@@ -177,8 +177,8 @@ def dispatch(
     the anchor or the lane names them; SMD and outside recipients are unchanged.
 
     ``templated`` says the body is a FIXED template this repo authored, not
-    prose a model composed. It reaches ``shared.spec_gate`` and skips exactly
-    one branch there (see ``check_spec_gate``); every other gate runs unchanged.
+    prose a model composed. The output checklist does not scan
+    such a body; every other gate runs unchanged.
 
     Exception-safety is load-bearing rather than tidy: two of the three callers
     are hooks and the third is a daemon thread, and a raise from any of them

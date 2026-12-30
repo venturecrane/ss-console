@@ -94,12 +94,12 @@ def test_statute_blocks_regardless_of_captions() -> None:
 def test_tier1_markers_unaffected() -> None:
     captions = _register_with_captions(CAPTION_READ).captions()
     d = evaluate(
-        "Alvarez v. Draper update — verification outstanding.",
+        "Alvarez v. Draper update, results guaranteed.",
         None,
         "law-firm",
         allowed_case_names=captions,
     )
-    assert not d.allowed  # em dash is a Tier-1 marker; captions never relax it
+    assert not d.allowed  # a guarantee is a Tier-1 marker; captions never relax it
 
 
 def test_empty_register_means_no_exemption() -> None:

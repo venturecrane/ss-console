@@ -17,6 +17,8 @@ related-issue: Operator task #21 (overlay PR venturecrane/hermes-smd-overlay#22,
 
 > **Amendment (2026-07-13).** [ADR 0072](./0072-recipient-aware-proactive-send.md) split external send into two classes: `external_send` (outside recipients) and `external_send_internal` (rostered internal staff). Post-0072 this content-sensitivity floor pins the **outside** class (`external_send`) **only** — internal alerts are deliberately **not** content-floored, because an internal alert must carry its money/matter context to be useful. This ADR predates the split and reads as if the floor applies to all external send; the live behavior narrows it to the outside class.
 
+> **Amendment (2026-12-30).** The floor holds only outside mail nobody reviews: an outside recipient, on a send no person approves first. A reply to a colleague is never held for money or contract words, including on a turn that read outside content, and a send a person approved is not held again. Made-up dollar figures are a separate check (ADR 0028) and still hold every message.
+
 ## Context
 
 ADR 0025 made autonomous external send a **configurable per-action ceiling**: a

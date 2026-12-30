@@ -8,7 +8,6 @@ when the broker cannot say.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -130,33 +129,3 @@ def test_the_trust_plugin_applies_the_wall_before_any_tool(tmp_path, monkeypatch
     monkeypatch.setenv(gi.SOCKET_ENV, _broker(tmp_path, {"ok": True, "caller_is_gateway": False}))
     result = trust.on_pre_tool_call(tool_name="read_file", args={"path": "/tmp/x"}, session_id="s")
     assert result == {"action": "block", "message": gi.BLOCK_MESSAGE}
-
-
-def test_staff_spec_not_read_refusal_names_the_path(tmp_path, monkeypatch):
-    """The spec gate's own message (staff class), not only the voice gate's."""
-    from shared import spec_gate, spec_manifest
-
-    body = "Write like Christa.\n"
-    rel = "classes/staff/voice.md"
-    (tmp_path / rel).parent.mkdir(parents=True)
-    (tmp_path / rel).write_text(body)
-    (tmp_path / "manifest.json").write_text(
-        json.dumps(
-            {
-                "schema_version": 1,
-                "customer": "x",
-                "source_digest": "d",
-                "specs": {
-                    rel: {
-                        "class": "staff",
-                        "property": "voice",
-                        "sha256": hashlib.sha256(body.encode()).hexdigest(),
-                        "bytes": len(body),
-                    }
-                },
-            }
-        )
-    )
-    monkeypatch.setenv(spec_manifest.SPEC_DIR_ENV, str(tmp_path))
-    message = spec_gate._draft_message("staff", "spec_not_read")
-    assert f"read_file at {tmp_path / rel}" in message

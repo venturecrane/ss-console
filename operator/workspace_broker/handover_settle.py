@@ -49,6 +49,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
+from records_contract import dashes
+
 from . import answered_since, attachment_intake, handover, handover_reply, msgraph_reply_files, nothing_asked
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
@@ -106,7 +108,7 @@ def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: An
     text = message.strip() if isinstance(message, str) else ""
     if not text:
         raise Refused("empty_message", "the message has no words")
-    if _SSN_RE.search(text):
+    if dashes.search(_SSN_RE, text):
         raise Refused("message_has_ssn", "the message carries a full Social Security number")
     return text
 

@@ -3,7 +3,7 @@
 What these tests pin, in priority order:
 
 1. An internal-artifact class the seat declared is GATED — a work_product draft
-   delivered on a turn that did not read the voice spec is refused. That is the
+   whose installed voice spec was altered is refused. That is the
    row `spec_gate` alone could not reach, because `work_product` has no
    recipient and nothing in a tool call resolves it.
 2. An explicit `output_class` cannot MANUFACTURE a declaration. This is the
@@ -24,7 +24,6 @@ from pathlib import Path
 import pytest
 
 from shared import spec_gate
-from shared.spec_status import SPEC_STATUS
 
 _ROOT = Path(__file__).parent.parent
 
@@ -56,12 +55,10 @@ BODY = "Your driver entered the intersection against a red signal.\n"
 
 @pytest.fixture(autouse=True)
 def _clean():
-    SPEC_STATUS._reset_for_tests()
     spec_gate._AUDIT_WIRED = True  # audit wiring is not the subject here
     spec_gate._AUDIT_CLIENT = None
     spec_gate._AUDIT_CUSTOMER_SLUG = None
     yield
-    SPEC_STATUS._reset_for_tests()
 
 
 @pytest.fixture
@@ -124,34 +121,25 @@ def _call(**over):
 # ---------------------------------------------------------------- the row
 
 
-def test_declared_class_refuses_when_the_spec_was_not_read(spec_tree, monkeypatch):
+def test_declared_class_refuses_when_the_spec_was_altered(spec_tree, monkeypatch):
     """The whole point: work_product is gated where spec_gate could not reach."""
     _declare(monkeypatch, {"work_product": {"voice_spec": "expected"}})
+    (spec_tree / "classes/work_product/voice.md").write_text("Something root never installed.\n")
     out = _call()
     assert out.startswith("Refused")
     assert "work_product" in out
-    # Pin the REASON, not just the refusal. `gate_error` also refuses and also
-    # says "deliver again", so asserting only on the remedy would let this test
-    # pass on an evaluation fault — green for the wrong reason, which is worse
-    # than red.
-    assert "did not read it" in out
+    # Pin the REASON: `gate_error` also refuses, and would pass for the wrong one.
+    assert "spec_hash_mismatch" in out
     # An internal artifact must NOT be told to "create a draft for review" — it
     # already is one, and offering that reads as an escape hatch.
     assert "draft for review" not in out
 
 
-def test_declared_class_authorizes_after_a_verified_read(spec_tree, monkeypatch):
+def test_declared_class_authorizes_with_the_spec_installed_and_unread(spec_tree, monkeypatch):
     _declare(monkeypatch, {"work_product": {"voice_spec": "expected"}})
-    SPEC_STATUS.mark_read(SESSION, "work_product", "voice")
     out = _call()
     assert out.startswith("Authorized")
     assert "smokeball_memo" in out
-
-
-def test_a_read_of_a_different_class_does_not_certify_this_one(spec_tree, monkeypatch):
-    _declare(monkeypatch, {"work_product": {"voice_spec": "expected"}})
-    SPEC_STATUS.mark_read(SESSION, "staff", "voice")
-    assert _call().startswith("Refused")
 
 
 # ------------------------------------------------- the trust property

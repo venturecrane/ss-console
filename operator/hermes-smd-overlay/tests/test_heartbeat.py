@@ -363,8 +363,8 @@ def test_payload_carries_sticky_stop_level_when_present():
 
 
 def test_payload_carries_the_stop_cause_beside_the_level():
-    """A level alone cannot tell an operator which of the four meters tripped,
-    and the four need four different investigations."""
+    """A level alone cannot tell an operator which of the three meters tripped,
+    and the three need three different investigations."""
     p = hb.build_payload(
         heartbeat_ts="2026-07-03T00:00:00Z",
         last_audit_ts=None,

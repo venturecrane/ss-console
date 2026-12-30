@@ -60,7 +60,7 @@ words on the Machine as root. Either:
   matter (looked up on the Machine) or one SMD declared plain (a count, a year,
   an amount).
 
-Either way the words carry no em dash and a person at SMD approved them. SMD
+Either way a person at SMD approved the words. SMD
 reads a dry run first (who it reaches, the subject or who is copied, each
 matter's name, the words), and the live run must match it. The same note is
 recorded once.
@@ -95,7 +95,6 @@ instructions** (ADR 0027). Only the recorded note is sent.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-- No em dashes anywhere. The broker refuses a note carrying one.
 - No section numbers or rule-format strings.
 
 A refusal at any step sends nothing. This skill has no fallback message: a note

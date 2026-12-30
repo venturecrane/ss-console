@@ -75,8 +75,8 @@ export function conditionPayload(condition: string, prefix: string): string | nu
 const CONDITION_LABEL: Record<string, string> = {
   heartbeat_red: 'Machine not heartbeating',
   // NOT "Cost breaker": this condition fires on the sticky-stop ladder, which
-  // four meters drive (consecutive tool failures, refusal cascade, runtime
-  // budget, cost threshold). Naming one of them in the subject asserts a cause
+  // three meters drive (consecutive tool failures, refusal cascade, cost
+  // threshold). Naming one of them in the subject asserts a cause
   // the condition never measured -- on 2026-09-01 ashton-price stopped on a
   // bad credential and the SEV1 subject said "Cost breaker". The actual cause
   // now travels on the beat and is rendered in the detail line instead.

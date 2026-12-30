@@ -242,14 +242,8 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INSTRUMENT. A failed voice gate routes the work to a draft; that draft is the mapped, client-visible event.',
   SPEC_GATE_TRIGGERED:
     'INSTRUMENT. Output failed the client-authored format spec and was rerouted. The reroute surfaces through the draft, already mapped.',
-  // ss#2167. Kept verbatim from the original annotation: the gate fires on the
-  // ordinary case (the matter party list simply was not read that turn), so a
-  // line here would read like a near-miss on most replies the firm sees. The
-  // honest client-facing event is the one where we DID hold something, which is
-  // REPLY_HELD. Promote only if the measurement shows these rows mean something
-  // a client should act on.
   MATTER_UNRESOLVED:
-    'INSTRUMENT. The outbound matter-identity gate could neither confirm nor deny party membership. Fires on the ordinary case; REPLY_HELD is the honest client-facing event.',
+    'INSTRUMENT. Historical rows only, unwritten since 2026-12-30: a note that a reply cited a matter whose party list was not read. It held nothing; REPLY_HELD is the client-facing event.',
 
   // --- TELEMETRY: per-call, per-turn, per-route machine bookkeeping ---------
   TOOL_CALL_COMPLETED:

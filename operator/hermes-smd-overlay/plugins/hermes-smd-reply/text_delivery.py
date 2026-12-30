@@ -26,9 +26,8 @@ the relay's single decision (``_relay_draft``: roster, recipient lock, shared
 reply on a couples seat, the fabrication / banned-marker gate, the content
 floor, the output checklist, the matter gate, the rate limit, the broker reply
 verb, the audit row). The text it is handed is already the voice-transformed
-response (Hermes runs ``transform_llm_output`` before ``post_llm_call``); the
-one change made to it is :func:`scrub`'s punctuation fix, because no model is
-left to redraft it. A hold or refusal is paged (``seat_text_reply_held``): the
+response (Hermes runs ``transform_llm_output`` before ``post_llm_call``), and
+the gate fixes its dashes as it does any draft's. A hold or refusal is paged (``seat_text_reply_held``): the
 turn is over, so nobody else would learn the person heard nothing.
 
 WHEN IT SENDS NOTHING. Every one of these is a test:
@@ -53,7 +52,6 @@ At most once per inbound message, whatever fires twice.
 
 from __future__ import annotations
 
-import re
 import threading
 from collections import OrderedDict
 from typing import Any
@@ -129,26 +127,6 @@ class DeliveredOnce:
             self._ids.clear()
 
 
-_EXCLAMATION = re.compile(r"!(?!=)")
-_EM_DASH = re.compile(r"\s*—\s*")
-
-
-def scrub(text: str) -> str:
-    """Fix the two punctuation marks the output checklist refuses and a model
-    corrects on redraft: an exclamation mark becomes a period, an em dash a
-    comma. No word is added, removed or reordered.
-
-    WHY HERE AND NOT FOR A DRAFT. A drafted reply the checklist holds is told to
-    the model in the same turn (``transform_tool_result``), and the model fixes
-    it. This text is delivered after the turn ended: there is no model left to
-    tell, so a hold on "Sure!" would be the very silence this module exists to
-    end (the live 03:12Z text opened with it). Every other checklist rule, and
-    every safety floor, still runs on the result and still holds it."""
-    if not isinstance(text, str):
-        return ""
-    return _EM_DASH.sub(", ", _EXCLAMATION.sub(".", text))
-
-
 def draft_args(sender: str, text: str) -> dict[str, Any]:
     """The ``create_draft`` arguments the model would have written.
 
@@ -165,5 +143,4 @@ __all__ = [
     "DeliveredOnce",
     "TurnSends",
     "draft_args",
-    "scrub",
 ]

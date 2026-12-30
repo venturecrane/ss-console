@@ -324,6 +324,18 @@ RELAY: tuple[Case, ...] = (
         "provenance_raises", "condition", provenance__register_for=_err("RuntimeError", "register")
     ),
     case(
+        "facts_marker_unfilled",
+        "condition",
+        knobs={
+            "args": {
+                "to": ["greg@whitfield.example"],
+                "subject": "Re: New matter",
+                "text": "Here is what I found. [[FILE FACTS]]",
+                "html": "",
+            }
+        },
+    ),
+    case(
         "facts_clean",
         "condition",
         _file_facts=_FACTS,
@@ -557,10 +569,9 @@ WALL: tuple[Case, ...] = (
         "multi_matter",
         "guard",
         matter_gate__multi_matter_session=_MULTI,
-        matter_gate__multi_matter_mode="block",
     ),
     case(
-        "mismatch_withheld_annotated",
+        "mismatch_withheld",
         "guard",
         enforce=_DRAFT,
         matter_gate__evaluate=_MISMATCH,
@@ -648,12 +659,6 @@ WALL: tuple[Case, ...] = (
         "condition",
         matter_gate__evaluate=_MISMATCH,
         matter_gate__mode="report",
-    ),
-    case(
-        "multi_report_mode",
-        "condition",
-        matter_gate__multi_matter_session=_MULTI,
-        matter_gate__multi_matter_mode="report",
     ),
     case(
         "multi_not_allowed", "condition", enforce=_DRAFT, matter_gate__multi_matter_session=_MULTI

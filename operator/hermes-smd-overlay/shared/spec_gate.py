@@ -1,8 +1,10 @@
 """Authored-spec live gate (ss ADR 0083, ss-console #2084).
 
-Closes the loop the spec loader opens. Delivery puts a pointer to the seat's
-authored spec in the model's context; ``shared.spec_status`` records whether the
-model followed it; this gate is what makes not-following-it cost something.
+Holds a class of output to the spec its firm authored: the installed spec must be
+the one root recorded, and an authored format must be met by the actual text.
+Whether the session READ the voice spec is not asked (Captain, 2026-12-30): that
+refusal stopped good mail and never caught a mistake. The skill's pointer still
+tells the model to read it.
 
 Binding — three conditions, ALL required
 ----------------------------------------
@@ -59,7 +61,7 @@ customer corpus, so it exists from day one, and it is also the highest-volume
 class by a wide margin. That is why this gate covers ``external_send_internal``,
 which the ADR 0028 voice gate deliberately does not: that gate protects the
 principal's voice from leaving the firm un-reviewed, while this one enforces that
-an authored spec was consulted at all.
+the authored spec is intact and its format met.
 
 INTERNAL ARTIFACTS RESOLVE NOWHERE, and that is why ``output_class`` exists
 -------------------------------------------------------------------------
@@ -107,7 +109,6 @@ from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
 from shared.audit_contract import INSERT_SQL as _INSERT_SQL
 from shared.audit_status import NoAuditWarner
 from shared.customer_config import CustomerConfig
-from shared.spec_status import SPEC_STATUS
 
 logger = logging.getLogger(__name__)
 
@@ -116,18 +117,11 @@ logger = logging.getLogger(__name__)
 _EXPECTED = "expected"
 
 #: Fail reasons, carried into the audit row and the operator-facing message.
-_REASON_SPEC_NOT_READ = "spec_not_read"
 _REASON_GATE_ERROR = "gate_error"
-#: The output does not have the shape the customer authored. Distinct from
-#: `spec_not_read` on purpose: that one means the model never looked, this one
-#: means it looked and produced something else, and the fixes differ.
+#: The output does not have the shape the customer authored.
 _REASON_FORMAT_VIOLATION = "format_violation"
-#: Declared, and affirmatively never installed — a BROKEN CONTROL. Named apart
-#: from `spec_not_read` because the remedy differs absolutely: not-read is the
-#: model's to fix by reading, and no_spec cannot be fixed by the model at all.
-#: Telling an agent to "read the spec named in your pointer" when no such spec
-#: exists is an instruction that cannot be followed, which is what six days of
-#: refusals looked like from inside the seat (ss-console #2228).
+#: Declared, and affirmatively never installed — a BROKEN CONTROL, which
+#: the model cannot fix (ss-console #2228).
 _REASON_NO_SPEC = "no_spec"
 #: This process cannot see the spec tree, so it can prove nothing. NEVER folded
 #: into `no_spec`: absence of evidence would otherwise unlock a send.
@@ -365,13 +359,13 @@ def _emit_spec_gate_audit(
 
 # Classes with no recipient. Their refusal cannot say "create a draft for review"
 # — the artifact already IS a draft, and offering that as the remedy would send
-# the model looking for an escape hatch instead of reading the spec.
+# the model looking for an escape hatch instead of stopping.
 _INTERNAL_ARTIFACT_CLASSES = frozenset({"work_product", "record"})
 
 #: Payload key marking a body as a FIXED TEMPLATE this repo authored, not prose
 #: a model composed (ss-console#2546). Set by the out-of-turn dispatcher in
-#: ``plugins/hermes-smd-trust`` and read here through ``check_spec_gate``'s
-#: ``templated`` argument. It is a per-payload key rather than a module flag
+#: ``plugins/hermes-smd-trust``; the output checklist does not scan such a body.
+#: It is a per-payload key rather than a module flag
 #: deliberately: a sweeper thread and a live turn can both be in flight, and a
 #: flag would let one turn's posture leak into another's.
 TEMPLATED_BODY_ARG = "_smd_templated_body"
@@ -441,50 +435,8 @@ def _broken_control_message(output_class: str, props: list[str]) -> str:
     )
 
 
-def spec_location(output_class: str, prop: str = "voice") -> str | None:
-    """The installed path of ``output_class``'s ``prop`` spec, or ``None``.
-
-    A spec_not_read refusal used to say only "read the spec named in your skill's
-    authored-spec pointer". A turn that loaded no skill (a webhook reply) has no
-    pointer, so on ashton-price 2026-09-22..24 the model guessed paths under its
-    profile home, got File not found three times, and the staff send was refused
-    each time with the guide sitting at ``/var/lib/smd-config/specs/classes/
-    staff/voice.md``. Same manifest source the pointer stamp and the read register
-    use, so the path named here is the path whose read clears the gate.
-    """
-    try:
-        directory = spec_manifest.spec_dir()
-        if directory is None:
-            return None
-        for entry in spec_manifest.entries_for_class(output_class, directory):
-            if entry.prop == prop:
-                return str(entry.path_under(directory))
-    except Exception:  # noqa: BLE001 — a refusal message must never fail to render
-        logger.debug("spec_gate: spec_location failed", exc_info=True)
-    return None
-
-
-def spec_read_instruction(output_class: str, prop: str = "voice") -> str:
-    """How to read the spec: the exact path when known, else the pointer."""
-    path = spec_location(output_class, prop)
-    if path:
-        return f"Read it now with read_file at {path}"
-    return "Read the spec named in your skill's authored-spec pointer"
-
-
 def _draft_message(output_class: str, reason: str) -> str:
     internal = output_class in _INTERNAL_ARTIFACT_CLASSES
-    if reason == _REASON_SPEC_NOT_READ:
-        read = spec_read_instruction(output_class)
-        remedy = (
-            f"{read}, compose against it, and deliver again."
-            if internal
-            else f"{read}, compose against it, then send — or create a draft for review."
-        )
-        return (
-            f"Refused: this seat declares an authored voice spec for the '{output_class}' "
-            f"output class, and this turn did not read it. {remedy} (ss ADR 0083)"
-        )
     if internal:
         return (
             f"Refused: the authored-spec gate could not certify this '{output_class}' "
@@ -497,6 +449,50 @@ def _draft_message(output_class: str, reason: str) -> str:
     )
 
 
+#: The control states that refuse for every class, and the reason each is recorded under.
+_REFUSED_STATES: MappingProxyType[str, str] = MappingProxyType(
+    {_STATE_TAMPERED: _REASON_SPEC_HASH_MISMATCH, _STATE_UNPROVABLE: _REASON_SPEC_UNPROVABLE}
+)
+
+
+def _format_refusal(
+    *, tool_name: str, output_class: str, body: str | None, session_id: str, tool_call_id: str
+) -> dict | None:
+    """Refuse a body that breaks the class's installed format, or that cannot be read.
+
+    ``None`` is INDETERMINATE and refuses, as the content floor does on the same
+    value: coercing it to "" skipped the check for every unrecognised arg shape."""
+    if body is None:
+        return _refuse(
+            tool_name=tool_name,
+            output_class=output_class,
+            reason=_REASON_BODY_INDETERMINATE,
+            session_id=session_id,
+            tool_call_id=tool_call_id,
+        )
+    violations = _format_violations(output_class, body)
+    if not violations:
+        return None
+    from shared import format_check
+
+    _emit_spec_gate_audit(
+        tool_name=tool_name,
+        output_class=output_class,
+        reason=_REASON_FORMAT_VIOLATION,
+        session_id=session_id,
+        tool_call_id=tool_call_id,
+        detail=format_check.rule_names(violations),
+    )
+    return {
+        "action": "block",
+        "message": (
+            f"Refused: this output does not have the shape the firm authored "
+            f"for the '{output_class}' class — {format_check.describe(violations)}. Fix the "
+            "shape and send again, or create a draft for review. (ss ADR 0083 §3)"
+        ),
+    }
+
+
 def check_spec_gate(
     *,
     tool_name: str,
@@ -505,9 +501,8 @@ def check_spec_gate(
     tool_call_id: str = "",
     body: str | None = "",
     output_class: str | None = None,
-    templated: bool = False,
 ) -> dict | None:
-    """Gate an output on having read its class's authored spec.
+    """Gate an output on its class's authored spec: intact, and its format met.
 
     ``body`` is the composed text, or ``None`` meaning INDETERMINATE — the same
     contract ``enforce._extract_send_body`` states and the content floor honours.
@@ -522,18 +517,6 @@ def check_spec_gate(
     safe: an explicit class selects which authored declaration is consulted and
     can only ever make the check stricter.
 
-    ``templated`` says the body is a fixed template from this repo rather than
-    prose a model composed (ss-console#2546). It skips EXACTLY ONE branch: the
-    voice branch's "was the spec read this session" test, which asks whether the
-    model consulted the firm's voice before writing, a question with no meaning
-    about bytes the model did not write, and one that would otherwise refuse
-    every deterministic notification on a seat that declares a voice spec.
-    Nothing else is skipped: a tampered or unprovable spec still refuses, a
-    missing one is still a broken control, and every FORMAT assertion still runs
-    against the template's actual text. It also grants nothing to the session:
-    a model-composed send later in the same turn, with no spec read, is refused
-    exactly as it was before.
-
     Returns a block directive to refuse, or ``None`` to let the output proceed.
     """
     output_class = output_class or resolve_output_class(action_class_value)
@@ -541,109 +524,42 @@ def check_spec_gate(
         return None
 
     try:
-        voice_bound = _spec_expected(output_class)
-        format_bound = _declared(output_class, "format")
-        if not voice_bound and not format_bound:
-            return None  # not bound for this class on this seat
-
-        # A control that IS installed binds exactly as it always did. Only a
-        # control that was never installed takes the broken-control path at the
-        # end, and a missing voice spec never excuses a real format violation.
+        # Format first: it is checked against the actual text, where voice is only
+        # checked for being the spec root installed.
+        bound = [
+            prop
+            for prop, declared in (
+                ("format", _declared(output_class, "format")),
+                ("voice", _spec_expected(output_class)),
+            )
+            if declared
+        ]
+        # A control that IS installed binds. One never installed takes the
+        # broken-control path at the end, and a missing voice spec never excuses a
+        # real format violation.
         broken: list[str] = []
-
-        # FORMAT FIRST, and it is checked against the actual text. Voice asks
-        # whether the model consulted its spec; format asks whether the thing it
-        # produced has the authored shape. ADR 0083 §3: format is binary where
-        # voice is probabilistic, so this is the half that can be decided rather
-        # than graded — and a shape honoured only most of the time is worse than
-        # one never promised, because the reader stops trusting all of it.
-        if format_bound:
-            format_state = _control_state(output_class, "format")
-            if format_state in (_STATE_TAMPERED, _STATE_UNPROVABLE):
+        for prop in bound:
+            state = _control_state(output_class, prop)
+            if state in _REFUSED_STATES:
                 return _refuse(
                     tool_name=tool_name,
                     output_class=output_class,
-                    reason=(
-                        _REASON_SPEC_HASH_MISMATCH
-                        if format_state == _STATE_TAMPERED
-                        else _REASON_SPEC_UNPROVABLE
-                    ),
+                    reason=_REFUSED_STATES[state],
                     session_id=session_id,
                     tool_call_id=tool_call_id,
                 )
-            if format_state == _STATE_MISSING:
-                broken.append("format")
-            elif body is None:
-                # INDETERMINATE, and it fails the way the content floor fails on
-                # this exact value: an autonomous send whose body this gate
-                # cannot read must not be certified as carrying the authored
-                # shape. Coercing it to "" (as this gate used to) silently
-                # skipped the check for every tool whose arg shape is
-                # unrecognised.
-                return _refuse(
+            if state == _STATE_MISSING:
+                broken.append(prop)
+            elif prop == "format":
+                refusal = _format_refusal(
                     tool_name=tool_name,
                     output_class=output_class,
-                    reason=_REASON_BODY_INDETERMINATE,
+                    body=body,
                     session_id=session_id,
                     tool_call_id=tool_call_id,
                 )
-            else:
-                violations = _format_violations(output_class, body)
-                if violations:
-                    from shared import format_check
-
-                    detail = format_check.describe(violations)
-                    _emit_spec_gate_audit(
-                        tool_name=tool_name,
-                        output_class=output_class,
-                        reason=_REASON_FORMAT_VIOLATION,
-                        session_id=session_id,
-                        tool_call_id=tool_call_id,
-                        detail=format_check.rule_names(violations),
-                    )
-                    return {
-                        "action": "block",
-                        "message": (
-                            f"Refused: this output does not have the shape the firm authored "
-                            f"for the '{output_class}' class — {detail}. Fix the shape and send "
-                            "again, or create a draft for review. (ss ADR 0083 §3)"
-                        ),
-                    }
-
-        if voice_bound:
-            voice_state = _control_state(output_class, "voice")
-            if voice_state in (_STATE_TAMPERED, _STATE_UNPROVABLE):
-                return _refuse(
-                    tool_name=tool_name,
-                    output_class=output_class,
-                    reason=(
-                        _REASON_SPEC_HASH_MISMATCH
-                        if voice_state == _STATE_TAMPERED
-                        else _REASON_SPEC_UNPROVABLE
-                    ),
-                    session_id=session_id,
-                    tool_call_id=tool_call_id,
-                )
-            if voice_state == _STATE_MISSING:
-                broken.append("voice")
-            elif templated:
-                # ss-console#2546. The one branch a fixed template is exempt
-                # from, and only this one. The spec IS installed and IS
-                # hash-verified (both checked above); what cannot be asked is
-                # whether the model read it, because the model did not write
-                # this body. Marking the spec read instead would have been the
-                # tempting fix and is the one this deliberately avoids: it would
-                # leave the session holding a read it never performed, and the
-                # next model-composed send would sail through the gate.
-                pass
-            elif not SPEC_STATUS.was_read(session_id, output_class, "voice"):
-                return _refuse(
-                    tool_name=tool_name,
-                    output_class=output_class,
-                    reason=_REASON_SPEC_NOT_READ,
-                    session_id=session_id,
-                    tool_call_id=tool_call_id,
-                )
+                if refusal is not None:
+                    return refusal
 
         if not broken:
             return None

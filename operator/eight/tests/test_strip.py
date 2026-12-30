@@ -50,6 +50,7 @@ def test_a_clean_file_keeps_its_words_and_our_name_in_its_properties_goes() -> N
         "123-</w:t></w:r><w:r><w:t>45-6789",  # one number over two runs
         "123<w:noBreakHyphen/>45<w:noBreakHyphen/>6789",
         "123\u201145\u20116789",
+        "123\u201445\u20146789",
     ],
 )
 def test_a_full_number_in_a_word_file_stops_it(body: str) -> None:

@@ -37,7 +37,7 @@ one, which is the precise confusion ``output_classes:`` was added to end.
 THE MANIFEST IS ROOT-COMPUTED, AND IS THE COMMIT POINT. ``manifest.json`` is
 written LAST, atomically, after every body has landed. Its hashes are computed
 by THIS process over the bytes it wrote — never copied from the source document
-— because the manifest is what the runtime read-mark verifies against, and a
+— because the manifest is what the send gates verify against, and a
 manifest that merely echoed the source's claims would verify the source against
 itself. A reader that catches the window between new bodies and the new manifest
 sees a hash mismatch and fails closed, which is the safe direction.
@@ -51,8 +51,8 @@ then a ``## Adjustments`` block, oldest first — because the model reads a file
 not a vault entry, and a rule it cannot see is a rule that is not in effect. A
 property may carry either or both; adjustments alone is the ordinary state of a
 firm that has said how its letters should read without ever handing over a
-corpus. The manifest hash is computed over the RENDERED bytes, so the read mark,
-the spec gate, and the stamp need to know nothing about any of this.
+corpus. The manifest hash is computed over the RENDERED bytes, so the spec
+gate and the stamp need to know nothing about any of this.
 """
 
 from __future__ import annotations
@@ -601,9 +601,9 @@ def _harden_ancestors(spec_dir: Path, leaf: Path) -> None:
     `vfy_01KYWVR8PBBEP85W3F5SSNC9FD`). Everything downstream looked right —
     ``classes/staff`` 0755, ``voice.md`` 0644, the manifest naming it with a
     matching digest, the applier logging ``APPLIED`` — while ``classes/`` sat
-    at 0750 and the agent got ``Permission denied`` on the read. The gate's
-    pass condition is a VERIFIED READ this turn, so the failure mode was: every
-    ``staff`` autonomous send downgraded to draft, permanently, with a fully
+    at 0750 and the agent got ``Permission denied`` on the read. The gate
+    needs the spec readable, so the failure mode was: every ``staff``
+    autonomous send downgraded to draft, permanently, with a fully
     healthy-looking spec tree and no error anywhere. Exactly the shape that
     survives a code review, because each individual line is correct.
 
@@ -684,7 +684,7 @@ def _install(
             "class": spec.output_class,
             "property": spec.prop,
             # Computed HERE, over the bytes this process wrote — never copied
-            # from the source document. The runtime read-mark verifies against
+            # from the source document. The send gates verify against
             # this value, so echoing the source's claim would verify the source
             # against itself.
             "sha256": sha256(spec.body),

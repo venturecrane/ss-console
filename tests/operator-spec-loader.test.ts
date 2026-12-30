@@ -42,8 +42,8 @@ describe('Operator entrypoint — authored-spec tree delivery', () => {
   })
 
   it('owns the spec dir root:root with 0755 dirs and 0644 files', () => {
-    // The asymmetry IS the security property: the agent must read these (an
-    // unread spec fails its send gate) and must never write them.
+    // The asymmetry IS the security property: the agent must read these (the
+    // skill pointer names them) and must never write them.
     expect(CODE).toMatch(/chown root:root "\$\{SPEC_DIR\}"/)
     expect(CODE).toMatch(/chmod 0755 "\$\{SPEC_DIR\}"/)
     expect(CODE).toMatch(/find "\$\{SPEC_DIR\}" -type d -exec chmod 0755/)
@@ -117,7 +117,7 @@ describe('Operator contracts — SMD_SPEC_DIR is declared', () => {
     expect(entry, 'SMD_SPEC_DIR must be declared').toBeTruthy()
     expect(entry.stage).toBe('agent')
     // The headline env invariant: a var the agent reads may never be stripped.
-    // The trust plugin's read-mark and translate.py's pointer stamp both read it.
+    // The trust plugin's send gates and translate.py's pointer stamp both read it.
     expect(entry.agent_env).toBe('held')
     expect(entry.custody).toBe('infra')
   })
@@ -128,9 +128,9 @@ describe('Operator contracts — the spec controls are registered', () => {
     readFileSync(resolve('operator/contracts/runtime-controls.yaml'), 'utf8')
   ) as { controls: Record<string, Record<string, string>> }
 
-  it('registers the spec applier and the read mark', () => {
+  it('registers the spec applier and the spec gate', () => {
     expect(registry.controls['spec_applier']).toBeTruthy()
-    expect(registry.controls['spec_read_mark']).toBeTruthy()
+    expect(registry.controls['spec_gate']).toBeTruthy()
   })
 
   it('declares an honest status with an owner and a tracking item', () => {
@@ -143,14 +143,12 @@ describe('Operator contracts — the spec controls are registered', () => {
     // that a published spec arrives, that a rejected one is refused, or that
     // the tree survives a restart.
     //
-    // spec_read_mark is ENFORCED as of 2026-08-10, on an observation nobody
-    // wanted: it fired on every autonomous staff send on pilot-smokeball from
-    // 08-04 to 08-09 (SPEC_GATE_TRIGGERED, reason spec_not_read, output_class
-    // staff — ss#2228, vfy_01KZP6JY5481272X5GZZDW5XT7). Six days of a control
-    // working exactly as written, doing the wrong thing.
+    // spec_gate is unprobed too: what it was once seen to refuse on a seat, an
+    // unread voice spec, it no longer refuses (2026-12-30), and nobody has yet
+    // watched its other refusals fire there.
     const expected: Record<string, string> = {
       spec_applier: 'unprobed',
-      spec_read_mark: 'enforced',
+      spec_gate: 'unprobed',
     }
     for (const [name, status] of Object.entries(expected)) {
       const entry = registry.controls[name]

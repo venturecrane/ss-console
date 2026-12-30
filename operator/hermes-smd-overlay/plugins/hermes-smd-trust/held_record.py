@@ -32,9 +32,6 @@ gate, and its fail-closed catch-all. It has no ``EnforcementDecision`` in hand,
 so ``refused_after_wall`` supersedes the register's record for the call with a
 refusal that keeps its ceiling fields and session resolution, and
 ``catch_all_block`` does the same with a reason that names the catch-all.
-Either way the register keeps the `` | ``-joined notes the superseded record
-carried (``TrustDecisionRegister.record``), such as the matter gate's report-mode
-``MULTI_MATTER_SESSION`` note.
 A fault before the wall decided anything leaves no record to supersede; the
 catch-all then records a fresh refusal, so the row says refuse, not none
 (``tests/test_pre_hook_blocks_recorded.py``).

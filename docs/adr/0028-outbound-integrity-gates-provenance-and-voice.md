@@ -16,6 +16,8 @@ related-note: note_01KSS3TCTKWYVF6EZ04482X389, note_01KSTYSNC9CYPKYFJZ3TJ7F6RM
 
 ---
 
+> **Amendment (2026-12-30).** A dash is no longer a marker, and a dash, an exclamation mark or capitals never refuses an email or a file note. A plain spaced dash in a message's own prose is fixed before the scan; everything else goes as written. Every other marker, the citation tier and the identifier gate are unchanged.
+
 ## Context
 
 Two functions, one shared defect.
