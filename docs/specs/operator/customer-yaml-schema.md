@@ -43,7 +43,7 @@ google_auth: # OPTIONAL; Google Workspace through the workspace broker (ADR 0045
 # ---- people with portal access (REQUIRED) ----
 users:
   - email: <string>
-    role: <enum> # principal | staff | compliance (see dashboard-roles.md)
+    role: <enum> # administrator (older spelling: principal) | staff (see dashboard-roles.md)
     full_name: <string>
     voice_profile_id: <slug> # OPTIONAL; still validated (unique slug), read by nothing since the voice transform was removed 2026-11-07
 

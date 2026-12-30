@@ -125,7 +125,7 @@ describe('GET /api/portal/documents/[...key]', () => {
     expect(await (await call(revisioned)).text()).toBe('signed')
   })
 
-  it('an executed Operator agreement is authorized by its own row and a principal or compliance role, never by prefix', async () => {
+  it('an executed Operator agreement is authorized by its own row and an administrator role, never by prefix', async () => {
     const key = `${ORG}/engagements/${ENG}/docs/agreement.pdf`
     await storage.bucket.put(key, 'agreement')
     await db

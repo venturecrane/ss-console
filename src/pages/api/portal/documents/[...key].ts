@@ -17,8 +17,7 @@ import { errorResponse } from '../../../../lib/api/helpers'
  * - Resolves entity via getPortalClient() (users.entity_id)
  * - Verifies the R2 key belongs to this client's org/engagement
  * - Executed Operator agreements (ss#2641) authorize on their D1 row rather
- *   than a prefix guess, and additionally require a principal/compliance
- *   role, matching the Compliance surface that links them
+ *   than a prefix guess, and additionally require an administrator, matching the Compliance surface that links them
  * - Prevents path traversal by checking key prefix
  *
  * Content-Disposition:

@@ -18,9 +18,8 @@ import {
  *
  * Enforcement chain, in order:
  *   1. resolveOperatorAccess — Clerk session, entity binding, live Operator
- *      subscription, and role membership. Allowed roles are `principal` (the
- *      role the signed agreements call a Named Administrator) and `compliance`
- *      (the firm's reviewer, where separation of duties is in use). `staff`
+ *      subscription, and role membership. Administrators only (stored as
+ *      `principal`; the signed agreements say Named Administrator). `staff`
  *      cannot reach this route.
  *   2. `ref` is required. There is no whole-ledger form here on purpose: an
  *      unscoped pull is the evidence-packet path, which carries the
@@ -40,8 +39,6 @@ import {
  * from "the Operator did nothing against this reference", which is the exact
  * misreading this whole path exists to prevent.
  */
-
-const ALLOWED_ROLES = ['principal', 'compliance'] as const
 
 /** ISO date (`2026-08-13`) or full ISO timestamp. Anything else is rejected
  * rather than coerced: a silently-dropped bound would narrow or widen a
@@ -78,19 +75,15 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
   if (instance === '') return bad('Not found', 404)
 
   const access = await resolveOperatorAccess(env.DB, locals, {
-    allowedRoles: [...ALLOWED_ROLES],
+    allowedRoles: ['principal'],
     customerSlug: instance,
   })
   if (access.kind === 'redirect') return bad('Forbidden', 403)
-
-  const permitted = access.roles.some((r) => (ALLOWED_ROLES as readonly string[]).includes(r))
-  if (!permitted) return bad('Forbidden', 403)
 
   const parsed = parseQuery(url.searchParams)
   if (!parsed.ok) return bad(parsed.message)
   const { ref, from, to } = parsed
 
-  const actorRole = access.roles.includes('principal') ? 'principal' : 'compliance'
   const record = await loadObjectAuditRecord(
     {
       db: env.DB,
@@ -101,7 +94,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       actorUserId: access.user.id,
     },
     instance,
-    { actor: access.user.id, actorRole },
+    { actor: access.user.id, actorRole: 'principal' },
     { ref, from, to }
   )
 
@@ -125,7 +118,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       action_type: 'compliance_record_exported',
       actor_user_id: access.user.id,
       actor_email: access.user.email,
-      actor_role: actorRole,
+      actor_role: 'principal',
       source: 'portal',
       target: ref,
       status: 'applied',

@@ -607,7 +607,7 @@ const LIST_INDEX_ALLOWLIST: string[] = [
   // `products/operator/index.astro` is the Operator dashboard
   // landing (one customer per render), not a list of products. The
   // small `.map(roles, …)` inside the sidebar renders a bullet list of
-  // granted role names (principal / staff / compliance) — text
+  // granted role names (administrator / staff) — text
   // items inside a chrome card, not a list-row card surface.
   resolve('src/pages/portal/products/operator/index.astro'),
   // `products/operator/[instance]/calendar/index.astro` is the Operator

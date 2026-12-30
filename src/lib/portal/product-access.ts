@@ -9,14 +9,15 @@
  *      provisioning → active → paused → cancelled.
  *
  *   2. `product_roles(user_id, entity_id, product_slug, role)` — is
- *      this specific user granted a role inside the product? AI
- *      Employee vocabulary: `principal | operator | compliance`.
- *      Future products bring their own vocabularies.
+ *      this specific user granted a role inside the product? The roles
+ *      are CLIENT_ROLES (operator/client-rbac.ts).
  *
  * Both layers must pass for the product surface to render. Anything
  * less degrades to the appropriate empty state per
  * docs/style/empty-state-pattern.md (no fabrication).
  */
+
+import { isClientRole, type ClientRole } from './operator/client-rbac'
 
 export interface SubscriptionRow {
   id: string
@@ -45,7 +46,7 @@ export interface SubscriptionRow {
 
 export interface ProductAccess {
   subscription: SubscriptionRow
-  roles: string[]
+  roles: ClientRole[]
 }
 
 /**
@@ -114,14 +115,16 @@ export async function listActiveSubscriptionsForEntity(
 /**
  * Return the list of active (non-revoked) roles this user holds on this
  * (entity, product) tuple. Empty array means the user has no access
- * inside the product even if the customer has a subscription.
+ * inside the product even if the customer has a subscription. A stored role
+ * that is not a client role (an old `compliance` grant) is left out, so it
+ * grants nothing on any page.
  */
 export async function listProductRoles(
   db: D1Database,
   userId: string,
   entityId: string,
   productSlug: string
-): Promise<string[]> {
+): Promise<ClientRole[]> {
   const result = await db
     .prepare(
       `SELECT role FROM product_roles
@@ -131,7 +134,7 @@ export async function listProductRoles(
     )
     .bind(userId, entityId, productSlug)
     .all<{ role: string }>()
-  return (result.results ?? []).map((r) => r.role)
+  return (result.results ?? []).map((r) => r.role).filter(isClientRole)
 }
 
 /**

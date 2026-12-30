@@ -67,7 +67,7 @@ Access gate (principal-only via `resolveProductAccess()`):
 - Active Operator subscription on the entity
 - Caller holds the `principal` role on (user, entity, 'operator')
 
-Operators and compliance users redirect to the Operator landing page.
+Staff redirect to the Operator landing page.
 The page does not render a half-locked view; the role gate is binary.
 
 ### States the page renders

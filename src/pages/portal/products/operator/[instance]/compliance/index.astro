@@ -1,9 +1,6 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
-import {
-  resolveOperatorAccess,
-  OPERATOR_LANDING_PATH,
-} from '../../../../../../lib/portal/operator-access'
+import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
 import {
   resolveComplianceView,
   formatRetentionWindow,
@@ -21,35 +18,28 @@ import { formatShortDate } from '../../../../../../lib/portal/formatters'
  *
  * URL: portal.smd.services/portal/products/operator/compliance
  *
- * Per issue #895 + docs/specs/operator/dashboard-roles.md. This is
- * the dedicated separation-of-duties surface for the `compliance` role:
- * audit log entry, evidence packet generation entry, and a read-only
- * view of the firm's audit retention posture. Operator-facing
- * workflow surfaces are intentionally absent; the compliance
- * reviewer's job is the firm's history and posture, not day-to-day
- * workflow.
+ * Per issue #895 + docs/specs/operator/dashboard-roles.md. For the
+ * client's administrators: audit log entry, evidence packet entry, and a
+ * read-only view of the firm's audit retention posture. Day-to-day
+ * workflow surfaces are intentionally absent.
  *
  * Access gate:
  *   - Clerk session (middleware)
  *   - Local entity bound to the active Clerk organization
  *   - Active Operator subscription on this customer
- *   - Caller holds principal OR compliance role (operators redirect)
+ *   - Caller is an administrator (stored as `principal`; staff redirect)
  *
  * Opt-in gate (`compliance_enabled` on customer.yaml):
  *   - When false (the default), this view renders an explicit empty
- *     state explaining the firm hasn't opted in. RBAC on the existing
- *     audit surface is unaffected — compliance-role users can still
- *     view the governance log directly at /portal/products/operator/activity
- *     even when this dedicated view is disabled. The view is the
+ *     state explaining the firm hasn't opted in. The activity log at
+ *     /portal/products/operator/activity is unaffected. The view is the
  *     surface, not the gate; the gate is product_roles.
  *   - When true, the controls render.
  *
  * Retention posture:
- *   - Read-only. Mutation lives in principal-only Settings (audit
- *     retention is a memory.retention.* field on customer.yaml, and
- *     customer.yaml lives in git). This view shows what is currently
- *     in effect so compliance reviewers can confirm the firm's
- *     posture without principal credentials.
+ *   - Read-only. Audit retention is a memory.retention.* field on
+ *     customer.yaml, which lives in git. This view shows what is
+ *     currently in effect.
  *   - Today the value displayed is the per-vertical default since the
  *     `memory.retention.audit_log_days` override is not yet projected
  *     into customer_configs. When that projection lands, the resolver
@@ -67,7 +57,7 @@ import { formatShortDate } from '../../../../../../lib/portal/formatters'
  *     purpose. `compliance_enabled` is the opt-in for THIS dashboard, and
  *     §4.5 is owed to every firm on the agreement, so gating the record
  *     behind the dashboard's opt-in would withhold a contractual surface
- *     from any firm that has not stood up a separate reviewer.
+ *     from any firm that has not switched the dashboard on.
  *
  * Full evidence packet:
  *   - Stays SMD-run (`operator/bin/generate-evidence-packet.sh`). The
@@ -88,18 +78,13 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'compliance'],
+  allowedRoles: ['principal'],
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {
   return Astro.redirect(access.to)
 }
-const { client, roles } = access
-
-const hasComplianceViewRole = roles.includes('principal') || roles.includes('compliance')
-if (!hasComplianceViewRole) {
-  return Astro.redirect(OPERATOR_LANDING_PATH)
-}
+const { client } = access
 
 const config = access.config
 const complianceEnabled = config?.compliance_enabled ?? false
@@ -120,10 +105,7 @@ const view = resolveComplianceView({
   // no fabrication. When the projection lands, swap this for
   // config?.memory_retention?.audit_log_days ?? null.
   auditLogDaysOverride: null,
-  callerRoles: roles,
 })
-
-const isPrincipalOnly = roles.includes('principal') && !roles.includes('compliance')
 
 // Executed agreements (ss#2641). Read OUTSIDE the compliance_enabled branch on
 // purpose, and rendered outside it below: `compliance_enabled` is the opt-in
@@ -186,21 +168,6 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
   {
     view.enabled && (
       <div class="mt-8 flex flex-col gap-8">
-        {isPrincipalOnly && (
-          <section
-            aria-label="Administrator read-only notice"
-            class="border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)] p-5 md:p-6"
-          >
-            <p class="font-mono text-label uppercase tracking-[0.14em] font-bold text-[color:var(--ss-color-text-primary)]">
-              Read-only view
-            </p>
-            <p class="mt-2 text-sm text-[color:var(--ss-color-text-secondary)]">
-              This is the same dashboard your compliance reviewer sees. Retention controls are
-              configured in Settings.
-            </p>
-          </section>
-        )}
-
         <section
           aria-label="The Record"
           class="border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)]"
@@ -320,8 +287,8 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
             </p>
             <p class="mt-4 text-sm text-[color:var(--ss-color-text-secondary)]">
               A packet is assembled and signed by SMD on request, because the redaction check and
-              the signing key are part of producing it. Ask your administrator to request one. To
-              verify a packet you already hold, see{' '}
+              the signing key are part of producing it. To ask for one, use Request a change on the
+              Activity page. To verify a packet you already hold, see{' '}
               <a
                 href="https://smd.services/trust"
                 class="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ss-color-action)] focus-visible:ring-offset-2 rounded"

@@ -13,11 +13,7 @@ import PortalPageHead from '../../../../../../components/portal/PortalPageHead.a
 import Field from '../../../../../../components/portal/form/Field.astro'
 import TextInput from '../../../../../../components/portal/form/TextInput.astro'
 import SubmitButton from '../../../../../../components/portal/form/SubmitButton.astro'
-import {
-  CLIENT_ROLES,
-  OFFERED_CLIENT_ROLES,
-  clientRoleLabel,
-} from '../../../../../../lib/portal/operator/client-rbac'
+import { CLIENT_ROLES, clientRoleLabel } from '../../../../../../lib/portal/operator/client-rbac'
 import { env } from 'cloudflare:workers'
 
 /**
@@ -28,8 +24,8 @@ import { env } from 'cloudflare:workers'
  * Lists every local user who has at least one non-revoked role in
  * product_roles for this customer's Operator subscription, and lets
  * the principal grant/revoke roles on each member. Renders name, email,
- * last login, and per-row Grant/Revoke buttons for each of the three
- * Operator roles (principal | operator | compliance).
+ * last login, and per-row Grant/Revoke buttons for each client role
+ * (administrator, stored as `principal`, and staff).
  *
  * Access gate:
  *   - Clerk session (middleware)
@@ -266,9 +262,7 @@ const banner = status ? (STATUS_BANNERS[status] ?? null) : null
                   </div>
 
                   <div class="flex flex-wrap gap-2 md:justify-end">
-                    {CLIENT_ROLES.filter(
-                      (role) => OFFERED_CLIENT_ROLES.includes(role) || activeRoles.has(role)
-                    ).map((role) => {
+                    {CLIENT_ROLES.map((role) => {
                       const isActive = activeRoles.has(role)
                       return (
                         <form

@@ -12,19 +12,14 @@
  * returns true.
  */
 
-const ALLOWED_OPERATOR_ROLES = ['principal', 'staff', 'compliance'] as const
-export type OperatorRole = (typeof ALLOWED_OPERATOR_ROLES)[number]
-
-export function isOperatorRole(value: unknown): value is OperatorRole {
-  return typeof value === 'string' && (ALLOWED_OPERATOR_ROLES as readonly string[]).includes(value)
-}
+import type { ClientRole } from './operator/client-rbac'
 
 export interface GrantArgs {
   orgId: string
   userId: string
   entityId: string
   productSlug: string
-  role: string
+  role: ClientRole
   grantedBy: string
 }
 
@@ -32,7 +27,7 @@ export interface RevokeArgs {
   userId: string
   entityId: string
   productSlug: string
-  role: string
+  role: ClientRole
 }
 
 /**

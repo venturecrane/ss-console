@@ -56,12 +56,12 @@ the original's name exactly, because the firm named that document.
 
 from __future__ import annotations
 
-import hashlib
 import re
 from typing import Any
 
 from .client import DownloadTooLarge, SmokeballApiError
 from .library import _entry_folder_id, _listing, _walk_folders, list_matter_files, name_matches
+from .paper_on_file import full_name, sha
 from .readback import (
     HASH_LIMIT_BYTES,
     MISMATCH,
@@ -143,12 +143,6 @@ def _record_matter(meta: dict[str, Any]) -> str:
     return str(meta.get("matterId") or "")
 
 
-def _full_name(meta: dict[str, Any]) -> str:
-    """The name as the firm sees it: Smokeball keeps the extension apart
-    (``library.name_matches``)."""
-    return f"{meta.get('name') or ''}{meta.get('fileExtension') or ''}"
-
-
 def _source(client: Any, matter_id: str, file_id: str) -> dict[str, Any]:
     """One file, read through the matter's own path, or a refusal."""
     try:
@@ -181,12 +175,8 @@ def _preflight(client: Any, matter_id: Any, file_ids: Any, folder_id: Any) -> tu
     return matter_id, folder_id, folder, sources
 
 
-def _sha(blob: bytes) -> str:
-    return hashlib.sha256(bytes(blob)).hexdigest()
-
-
 def _row(file_id: str, meta: dict[str, Any], result: str, **extra: Any) -> dict[str, Any]:
-    return {"fileId": file_id, "name": _full_name(meta), "result": result, **extra}
+    return {"fileId": file_id, "name": full_name(meta), "result": result, **extra}
 
 
 def _summarize(action: str, matter_id: str, folder_id: str, folder: dict, rows: list[dict]) -> dict[str, Any]:
@@ -228,7 +218,7 @@ def _with_proof(row: dict[str, Any], proven: dict[str, Any]) -> dict[str, Any]:
 def _held(fid: str, meta: dict, twin_id: str, why: str) -> dict[str, Any]:
     """Nothing filed for this file: a same-named file in the folder stands in
     the way and could not be settled. A mismatch, so SMD is paged."""
-    detail = f"a file named {_full_name(meta)!r} is already in the folder (id {twin_id}) and {why}; nothing was filed"
+    detail = f"a file named {full_name(meta)!r} is already in the folder (id {twin_id}) and {why}; nothing was filed"
     return _row(fid, meta, "not_copied", twinFileId=twin_id, status=MISMATCH, readback_detail=detail)
 
 
@@ -237,7 +227,7 @@ def _complete_earlier_copy(
 ) -> dict[str, Any]:
     """An empty same-named file in the folder is an earlier copy whose bytes
     never landed: the bytes go into it as a new version, never beside it."""
-    name = _full_name(meta)
+    name = full_name(meta)
     try:
         current = client.get(f"/matters/{matter_id}/documents/files/{twin_id}")
         version = str((current if isinstance(current, dict) else {}).get("versionId") or "")
@@ -246,7 +236,7 @@ def _complete_earlier_copy(
         )
     except Exception as exc:  # noqa: BLE001 - any failure leaves the empty twin as it was; reported, never filed beside
         return _held(fid, meta, twin_id, f"is empty and could not be completed ({type(exc).__name__})")
-    row = _row(fid, meta, "copied", newFileId=twin_id, completedEarlierCopy=True, sha256=_sha(blob))
+    row = _row(fid, meta, "copied", newFileId=twin_id, completedEarlierCopy=True, sha256=sha(blob))
     return _with_proof(row, verdict({}, prove_file(client, matter_id, twin_id, blob)))
 
 
@@ -254,16 +244,16 @@ def _against_twins(
     client: Any, matter_id: str, folder_id: str, fid: str, meta: dict, twins: list, blob: bytes
 ) -> dict[str, Any] | None:
     """The row a same-named file in the folder decides, or None to file a new copy."""
-    want = _sha(blob)
+    want = sha(blob)
     for twin in twins:
-        if not name_matches(twin, _full_name(meta)) or _size(twin) not in (None, 0, len(blob)):
+        if not name_matches(twin, full_name(meta)) or _size(twin) not in (None, 0, len(blob)):
             continue
         twin_id = str(twin.get("id") or twin.get("fileId") or "")
         try:
             twin_blob = bytes(client.download_file(matter_id, twin_id)[1])
         except Exception as exc:  # noqa: BLE001 - an unreadable twin cannot be ruled out as a duplicate
             return _held(fid, meta, twin_id, f"could not be read to rule out a duplicate ({type(exc).__name__})")
-        if _sha(twin_blob) == want:
+        if sha(twin_blob) == want:
             return _row(fid, meta, "already_copied", newFileId=twin_id, sha256=want)
         if not twin_blob:
             return _complete_earlier_copy(client, matter_id, folder_id, fid, meta, twin_id, blob)
@@ -292,10 +282,10 @@ def _copy_one(
     decided = _against_twins(client, matter_id, folder_id, fid, meta, twins, blob)
     if decided is not None:
         return decided
-    filed = file_and_prove(client, matter_id, _full_name(meta), blob, folder_id=folder_id)
+    filed = file_and_prove(client, matter_id, full_name(meta), blob, folder_id=folder_id)
     # newFileId stays on the row whatever the read-back says: a link_not_visible
     # copy may still land, and SMD checks it by this id rather than filing again.
-    return _with_proof(_row(fid, meta, "copied", newFileId=filed.get("fileId"), sha256=_sha(blob)), filed)
+    return _with_proof(_row(fid, meta, "copied", newFileId=filed.get("fileId"), sha256=sha(blob)), filed)
 
 
 def copy_files_to_folder(
@@ -324,26 +314,26 @@ def _prove_moved(client: Any, matter_id: str, fid: str, folder_id: str, name: st
     if not moved:
         why = f"; last read error {error}" if error else ""
         return {"status": NOT_VISIBLE, "readback_detail": f"the file still does not read in the folder{why}"}
-    if _full_name(meta) != name:
-        return {"status": MISMATCH, "readback_detail": f"the file reads as {_full_name(meta)!r}, not {name!r}"}
+    if full_name(meta) != name:
+        return {"status": MISMATCH, "readback_detail": f"the file reads as {full_name(meta)!r}, not {name!r}"}
     if before is None:
         return {"readback": "confirmed", "readback_detail": "read back in the folder by id (over the hash limit)"}
     _info, blob = client.download_file(matter_id, fid)
-    after = _sha(blob)
+    after = sha(blob)
     if after != before:
         return {"status": MISMATCH, "readback_detail": "the file's bytes changed across the move"}
     return {"readback": "confirmed", "readbackSha256": after}
 
 
 def _move_one(client: Any, matter_id: str, folder_id: str, fid: str, meta: dict) -> dict:
-    name = _full_name(meta)
+    name = full_name(meta)
     if _entry_folder_id(meta) == folder_id:
         return _row(fid, meta, "already_in_folder")
     size = _size(meta)
     before = None
     if size is None or size <= HASH_LIMIT_BYTES:
         try:
-            before = _sha(client.download_file(matter_id, fid)[1])
+            before = sha(client.download_file(matter_id, fid)[1])
         except DownloadTooLarge:
             before = None  # too large to hash: proven by id and name, and the row says so
     client.move_file(matter_id, fid, folder_id, file_name=name)

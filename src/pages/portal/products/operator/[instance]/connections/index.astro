@@ -1,6 +1,7 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../../../lib/portal/operator/client-rbac'
 import { buildConnectionRows } from '../../../../../../lib/portal/operator/connections'
 import { resolveOperatorScope } from '../../../../../../lib/portal/operator/facets/scope/scope'
 import { personaSendAsAddress } from '../../../../../../lib/portal/customer-config'
@@ -29,7 +30,7 @@ import { readChangeRequestFlash } from '../../../../../../lib/portal/operator/ch
  *   - Operable (switch on, principal): adds OAuth re-authorize and the
  *     write-only static-secret field per connector (ConnectionRowCard).
  *
- * Read access is all three roles (a firm may see what it is connected to);
+ * Read access is both roles (a firm may see what it is connected to);
  * the operable controls are principal-only (the secret endpoint re-checks
  * principal + the connectors switch server-side — never client-only hiding).
  *
@@ -44,7 +45,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {

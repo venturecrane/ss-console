@@ -113,3 +113,13 @@ def _readback_never_sleeps(monkeypatch: pytest.MonkeyPatch) -> None:
     # The render's in-memory record of what it read (draft_sources.py) is per
     # process; no test inherits another test's readings.
     draft_sources.forget()
+
+
+@pytest.fixture(autouse=True)
+def _no_paper_remembered_from_another_test() -> None:
+    """The papers this process filed (paper_on_file.py) are remembered per process."""
+    try:
+        from smokeball_connector import paper_on_file
+    except ImportError:  # the goldens job lays these tests over the merge base
+        return
+    paper_on_file.forget()

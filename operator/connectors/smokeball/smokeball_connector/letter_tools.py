@@ -31,7 +31,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from . import letter_pages, outcome_ledger, readback, vision
+from . import letter_pages, outcome_ledger, paper_on_file, readback, vision
 from .attachment_source import fetch_bytes
 from .extract import METHOD_PYPDF, METHOD_VISION, METHOD_VISION_CACHED
 from .letter_pages import FILED_DOCS, FILED_PAGES, SCANNED_PAGES, PageReadError
@@ -354,8 +354,10 @@ def file_attachment_pages_to_matter(
     3 already went somewhere.
 
     Returns ``status``: ``filed`` (the range was cut and uploaded; ``fileId``,
-    ``fileName``, ``pages`` and ``fromScan`` say what) or ``refused``
-    (``reason`` says why and NOTHING was created). The tool reads the filed
+    ``fileName``, ``pages`` and ``fromScan`` say what), ``already_on_file``
+    (these exact pages are already a document on this matter, so nothing was
+    uploaded; ``message`` says which and where, and it counts as filed) or
+    ``refused`` (``reason`` says why and NOTHING was created). The tool reads the filed
     document back itself (by id, size and sha256; ``readback: "confirmed"``);
     do not re-read to confirm it. When that read-back fails ``status`` is
     ``link_not_visible`` or ``readback_mismatch``: SMD is alerted, and the
@@ -503,6 +505,15 @@ def _file_pages(
     except ResolutionRefused as exc:  # a concurrent turn spent it between the checks
         FILED_PAGES.release(want_sha, first, last)
         return _refused(str(exc))
+    # The page claim above is this process's memory; the matter's own files are
+    # what a restart cannot forget (paper_on_file.py). The claim is kept on a hit.
+    looked = paper_on_file.look(_client(), matter, cut, safe_name, folder.get("id"))
+    if looked.found:
+        there = paper_on_file.answer(_client(), matter, looked.found, folder.get("id"), firm_folder=True)
+        scanned = SCANNED_PAGES.any_in(want_sha, first, last)
+        _remember(row, there["fileId"], there["fileName"], blob, from_scan=scanned)
+        pages = {"first": first, "last": last}
+        return {**there, "created": False, "matter_id": matter, "pages": pages, "fromScan": scanned}
     try:
         result = _client().add_file(matter, safe_name, cut, folder_id=folder.get("id"))
     except Exception as exc:  # noqa: BLE001 - the upload raises a wide family
@@ -528,7 +539,7 @@ def _file_pages(
         "byteLength": len(cut),
         "file": result,
     }
-    return readback.verdict(out, proof)
+    return looked.noted(readback.verdict(out, proof))
 
 
 def _folder_for(matter: str, kind: str) -> dict[str, Any]:

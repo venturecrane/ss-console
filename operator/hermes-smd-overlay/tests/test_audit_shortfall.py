@@ -181,6 +181,21 @@ def test_a_successful_filing_stamps_its_pages(emit):
     assert _CLIENT not in client.rows()[-1]["metadata"]
 
 
+def test_pages_already_on_the_matter_count_and_are_no_shortfall(emit):
+    """The same bundle worked again a day later: nothing is uploaded, nothing is lost."""
+    md = _emit(
+        emit,
+        FakeD1Client(),
+        tool=_FILE,
+        args=_filing_args(9, 11),
+        result=_enveloped(
+            {"status": "already_on_file", "uploaded": False, "created": False, "fileId": "f1"}
+        ),
+    )
+    assert md["outcome"] == "ok"
+    assert md["bundle_sha256"] == _BUNDLE and md["bundle_pages_filed"] == [[9, 11]]
+
+
 def test_a_refused_filing_stamps_no_pages(emit):
     md = _emit(
         emit,

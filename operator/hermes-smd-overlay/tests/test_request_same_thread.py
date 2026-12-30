@@ -15,6 +15,7 @@ already done on the matter) is not tested at $0: no model runs. Every value is i
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import sqlite3
 import sys
@@ -187,7 +188,7 @@ def world(tmp_path, monkeypatch):
 
     def turn(ref: str, words: str, *calls: tuple[str, dict]) -> list[dict]:
         """One email's turn: the lanes' real tools, called as the model would, in order."""
-        origin = inbound.InboundOrigin(sender_address=ASKER, message_id=f"AAMk{abs(hash(ref))}=",
+        origin = inbound.InboundOrigin(sender_address=ASKER, message_id=f"AAMk{hashlib.sha256(ref.encode()).hexdigest()[:16]}=",
                                        internet_message_id=ref, reply_text=words, subject="Invented")  # fmt: skip
         for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
             monkeypatch.setattr(mod, "_origin", lambda *a, **k: origin, raising=False)

@@ -16,8 +16,8 @@
  * alongside fully-onboarded ones.
  *
  * What this does NOT do: it does not grant product roles to invitees
- * before they sign in. Product roles (principal / operator /
- * compliance) are stored in `product_roles` keyed by local users.id,
+ * before they sign in. Product roles (administrator /
+ * staff) are stored in `product_roles` keyed by local users.id,
  * which doesn't exist until the JIT bridge creates the row. Granting
  * roles pre-sign-in is a future slice (carried in the invite's
  * private_metadata, applied by a Clerk webhook on first sign-in).

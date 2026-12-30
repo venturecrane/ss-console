@@ -10,12 +10,12 @@ import {
 } from '../src/lib/operator/authority'
 
 describe('client-rbac: role vocabulary', () => {
-  it('exposes exactly principal | staff | compliance (no legacy operator)', () => {
-    expect([...CLIENT_ROLES]).toEqual(['principal', 'staff', 'compliance'])
+  it('has two roles, administrator (stored as principal) and staff', () => {
+    expect([...CLIENT_ROLES]).toEqual(['principal', 'staff'])
     expect(isClientRole('operator')).toBe(false)
     expect(isClientRole('staff')).toBe(true)
     expect(isClientRole('principal')).toBe(true)
-    expect(isClientRole('compliance')).toBe(true)
+    expect(isClientRole('compliance')).toBe(false)
     expect(isClientRole('captain')).toBe(false)
   })
 })
@@ -47,18 +47,6 @@ describe('client-rbac: staff operates only runtime + observability', () => {
   })
 })
 
-describe('client-rbac: compliance operates only the compliance domain (evidence export)', () => {
-  it('permits compliance', () => {
-    expect(clientRolePermits(['compliance'], 'compliance')).toBe(true)
-  })
-  it('does NOT permit any other switchable domain (read-only by definition)', () => {
-    for (const domain of SWITCHABLE_AUTHORITY_DOMAINS) {
-      if (domain === 'compliance') continue
-      expect(clientRolePermits(['compliance'], domain)).toBe(false)
-    }
-  })
-})
-
 describe('client-rbac: composition and fail-closed behavior', () => {
   it('SMD-only domains (provisioning, cost) are never client-operable for any role', () => {
     for (const role of CLIENT_ROLES) {
@@ -69,16 +57,18 @@ describe('client-rbac: composition and fail-closed behavior', () => {
   })
 
   it('multiple roles union their operability', () => {
-    // staff cannot operate compliance; compliance cannot operate runtime;
-    // holding both grants both.
-    expect(clientRolePermits(['staff', 'compliance'], 'compliance')).toBe(true)
-    expect(clientRolePermits(['staff', 'compliance'], 'runtime')).toBe(true)
+    expect(clientRolePermits(['staff', 'principal'], 'compliance')).toBe(true)
+    expect(clientRolePermits(['staff', 'principal'], 'runtime')).toBe(true)
   })
 
-  it('unknown role strings contribute nothing', () => {
-    expect(clientRolePermits(['operator'], 'runtime')).toBe(false)
-    expect(clientRolePermits([''], 'runtime')).toBe(false)
-    expect(clientRolePermits([], 'runtime')).toBe(false)
+  it('an unknown or old role contributes nothing on any domain', () => {
+    for (const domain of SWITCHABLE_AUTHORITY_DOMAINS) {
+      for (const roles of [['compliance'], ['operator'], [''], []]) {
+        expect(clientRolePermits(roles, domain)).toBe(false)
+      }
+    }
+    // Held beside staff, the old role adds nothing to what staff may do.
+    expect(clientRolePermits(['staff', 'compliance'], 'compliance')).toBe(false)
   })
 
   it('unknown / non-switchable domains are never operable', () => {

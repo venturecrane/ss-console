@@ -34,6 +34,8 @@ vi.mock('../src/lib/portal/session', () => ({
 
 import { getPortalClient } from '../src/lib/portal/session'
 import { resolveOperatorAccess } from '../src/lib/portal/operator-access'
+import { listProductRoles } from '../src/lib/portal/product-access'
+import { CLIENT_ROLES } from '../src/lib/portal/operator/client-rbac'
 
 const migrationsDir = resolve(process.cwd(), 'migrations')
 
@@ -245,20 +247,19 @@ describe('resolveOperatorAccess', () => {
     }
   })
 
-  it("redirects to landing when caller's role isn't in allowedRoles (compliance hitting drafts)", async () => {
+  it("redirects to landing when caller's role isn't in allowedRoles (staff on an administrator page)", async () => {
     await seedEntity(db)
-    await seedUser(db, USER_ID, 'compliance@firm.com')
+    await seedUser(db, USER_ID, 'staff@firm.com')
     await seedSubscription(db, 'active')
-    await grantRole(db, USER_ID, 'compliance')
+    await grantRole(db, USER_ID, 'staff')
     vi.mocked(getPortalClient).mockResolvedValue({
-      user: mockUser(USER_ID, 'compliance@firm.com'),
+      user: mockUser(USER_ID, 'staff@firm.com'),
       client: mockClient(),
     })
 
-    // Drafts allows operator | principal only — compliance must be redirected
     const result = await resolveOperatorAccess(db, fakeLocals, {
       customerSlug: SLUG,
-      allowedRoles: ['staff', 'principal'],
+      allowedRoles: ['principal'],
     })
 
     expect(result.kind).toBe('redirect')
@@ -362,34 +363,34 @@ describe('resolveOperatorAccess', () => {
     }
   })
 
-  it('audit-surface configuration allows all three role vocabularies', async () => {
-    await seedEntity(db)
-    await seedUser(db, USER_ID, 'compliance@firm.com')
-    await seedSubscription(db, 'active')
-    await grantRole(db, USER_ID, 'compliance')
-    vi.mocked(getPortalClient).mockResolvedValue({
-      user: mockUser(USER_ID, 'compliance@firm.com'),
-      client: mockClient(),
-    })
+  it.each(['compliance', 'operator', 'superuser'])(
+    'an old or unknown stored role (%s) grants nothing, even where every client role is admitted',
+    async (role) => {
+      await seedEntity(db)
+      await seedUser(db, USER_ID, 'old-role@firm.com')
+      await seedSubscription(db, 'active')
+      await grantRole(db, USER_ID, role)
+      vi.mocked(getPortalClient).mockResolvedValue({
+        user: mockUser(USER_ID, 'old-role@firm.com'),
+        client: mockClient(),
+      })
 
-    // Audit accepts principal | operator | compliance
-    const result = await resolveOperatorAccess(db, fakeLocals, {
-      customerSlug: SLUG,
-      allowedRoles: ['principal', 'staff', 'compliance'],
-    })
-
-    expect(result.kind).toBe('allowed')
-    if (result.kind === 'allowed') {
-      expect(result.roles).toEqual(['compliance'])
+      // The pages that only ask "does this person hold any role" read this.
+      expect(await listProductRoles(db, USER_ID, ENTITY_ID, PRODUCT_SLUG)).toEqual([])
+      const result = await resolveOperatorAccess(db, fakeLocals, {
+        customerSlug: SLUG,
+        allowedRoles: CLIENT_ROLES,
+      })
+      expect(result.kind).toBe('redirect')
     }
-  })
+  )
 
   it('returns all of the caller’s granted roles, not just the matched one', async () => {
     await seedEntity(db)
     await seedUser(db, USER_ID, 'wearsmanyhats@firm.com')
     await seedSubscription(db, 'active')
     await grantRole(db, USER_ID, 'principal')
-    await grantRole(db, USER_ID, 'compliance')
+    await grantRole(db, USER_ID, 'staff')
     vi.mocked(getPortalClient).mockResolvedValue({
       user: mockUser(USER_ID, 'wearsmanyhats@firm.com'),
       client: mockClient(),
@@ -402,7 +403,7 @@ describe('resolveOperatorAccess', () => {
 
     expect(result.kind).toBe('allowed')
     if (result.kind === 'allowed') {
-      expect(result.roles).toEqual(expect.arrayContaining(['principal', 'compliance']))
+      expect(result.roles).toEqual(expect.arrayContaining(['principal', 'staff']))
       expect(result.roles).toHaveLength(2)
     }
   })

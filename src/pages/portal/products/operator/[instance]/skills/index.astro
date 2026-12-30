@@ -1,6 +1,7 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../../../lib/portal/operator/client-rbac'
 import { resolveOperatorSkills } from '../../../../../../lib/portal/operator/facets/skills/skills'
 import PortalPageHead from '../../../../../../components/portal/PortalPageHead.astro'
 import DomainSurface from '../../../../../../components/portal/operator/DomainSurface.astro'
@@ -17,7 +18,7 @@ import { readChangeRequestFlash } from '../../../../../../lib/portal/operator/ch
  *
  * URL: portal.smd.services/portal/products/operator/<instance>/skills
  *
- * Read for all account roles (principal / staff / compliance), matching
+ * Read for both client roles (administrators and staff), matching
  * Configure's read posture. The one forward action is "Request a change" via the
  * same <DomainSurface> (configuration domain) mechanism Configure uses — never
  * the legacy enable/disable toggle, whose state the projection can't back.
@@ -32,7 +33,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {

@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Callable
 
-from . import letter_pages, logic_gate, logic_in_code, outcome_ledger
+from . import letter_pages, logic_gate, logic_in_code, outcome_ledger, paper_on_file
 from .attachment_source import fetch_bytes
 from .client import SmokeballApiError, SmokeballWriteError
 from .extract import MECHANICAL_METHODS, METHOD_XLSX_OPERATOR
@@ -386,6 +386,12 @@ def _file_invoice(client: Any, matter_id: str, file_name: str, blob: bytes, cfg:
     note = None
     if cfg.folder_name and folder_id is None:
         note = f"folder {cfg.folder_name!r} was not found on this matter, so the file went to the matter root"
+    looked = paper_on_file.look(client, matter_id, blob, file_name, folder_id)
+    if looked.found:
+        there = paper_on_file.answer(client, matter_id, looked.found, folder_id, firm_folder=True)
+        where = (there["folder"] or {}).get("id")
+        proof = {"ok": True, "detail": there["message"]}
+        return {"filed": True, "fileId": there["fileId"], "folderId": where, "note": there["message"], "proof": proof}
     try:
         result = client.add_file(matter_id, file_name, blob, folder_id=folder_id)
     except Exception as exc:  # noqa: BLE001 - the expense already exists; the failure is reported, never raised

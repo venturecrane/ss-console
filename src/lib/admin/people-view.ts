@@ -3,7 +3,7 @@
  * (`/admin/operator/[customer]/people`) — design §5.7.
  *
  * Lists a client's own users and their client-internal Operator roles
- * (principal / staff / compliance — the role vocabulary the client portal owns
+ * (administrator, stored as `principal`, and staff — the role vocabulary the client portal owns
  * in src/lib/portal/operator/client-rbac.ts, imported read-only here).
  *
  * Scope (deliberate, this PR): READ-ONLY. The design lets SMD add/remove client
@@ -14,7 +14,12 @@
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
-import { CLIENT_ROLE_LABELS, isClientRole, type ClientRole } from '../portal/operator/client-rbac'
+import {
+  CLIENT_ROLE_LABELS,
+  CLIENT_ROLES,
+  isClientRole,
+  type ClientRole,
+} from '../portal/operator/client-rbac'
 
 export const OPERATOR_PRODUCT_SLUG = 'operator'
 
@@ -22,7 +27,7 @@ export interface OperatorUser {
   user_id: string
   email: string
   name: string | null
-  /** Active operator roles, in the canonical order principal → staff → compliance. */
+  /** Active operator roles, in CLIENT_ROLES order. */
   roles: ClientRole[]
 }
 
@@ -33,13 +38,10 @@ interface RoleUserRow {
   role: string
 }
 
-const ROLE_ORDER: Record<ClientRole, number> = { principal: 0, staff: 1, compliance: 2 }
-
 /**
  * List every user who holds at least one active (non-revoked) Operator role on
  * this client, with their roles grouped. One batched read of product_roles
- * joined to users; SMD-side, scoped to one entity. Unknown role strings (a role
- * added to the schema but not to client-rbac yet) are dropped from display
+ * joined to users; SMD-side, scoped to one entity. Unknown role strings are dropped from display
  * rather than guessed.
  */
 export async function listOperatorUsers(db: D1Database, entityId: string): Promise<OperatorUser[]> {
@@ -70,7 +72,7 @@ export async function listOperatorUsers(db: D1Database, entityId: string): Promi
     }
   }
   const users = [...byUser.values()]
-  for (const u of users) u.roles.sort((a, b) => ROLE_ORDER[a] - ROLE_ORDER[b])
+  for (const u of users) u.roles.sort((a, b) => CLIENT_ROLES.indexOf(a) - CLIENT_ROLES.indexOf(b))
   return users
 }
 
@@ -95,11 +97,6 @@ export function roleBadge(role: ClientRole): RoleBadge {
       return {
         label: CLIENT_ROLE_LABELS.staff,
         classes: `${BADGE_STRUCTURE} bg-[color:var(--ss-color-complete)] text-white`,
-      }
-    case 'compliance':
-      return {
-        label: CLIENT_ROLE_LABELS.compliance,
-        classes: `${BADGE_STRUCTURE} bg-[color:var(--ss-color-attention)] text-white`,
       }
   }
 }
