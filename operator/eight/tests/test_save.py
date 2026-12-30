@@ -138,6 +138,24 @@ def test_one_of_several_lost_on_the_way_is_sent_the_next_time_and_the_others_are
     assert [w["op"] for w in at.seat.writes(landed=True)].count("send_file") == 3
 
 
+def test_two_folders_whose_names_look_alike_each_get_their_own_file(at: Home) -> None:
+    folders(at.seat, a=("Drafts", ""), b=("DRAFTS", ""))
+    at.new("A.pdf", b"words a", folder="Drafts").new("B.pdf", b"words b", folder="DRAFTS").go()
+    held = {f["name"]: f["folder"] for f in at.seat.files()}
+    assert (held["A.pdf"], held["B.pdf"]) == ("a", "b")
+
+
+@pytest.mark.parametrize("copy_first", [True, False])
+def test_a_copy_of_the_new_version_asked_for_beside_it_is_a_file_of_its_own(at: Home, copy_first: bool) -> None:
+    if copy_first:
+        at.new("Final copy.docx", b"their words and ours")
+    at.version()
+    if not copy_first:
+        at.new("Final copy.docx", b"their words and ours")
+    saved = at.go()
+    assert len({f["file_id"] for f in saved}) == 2 == len(at.seat.files()) and saved == at.go()
+
+
 def test_the_same_bytes_twice_are_one_file(at: Home) -> None:
     at.seat.late_files = 1
     one, two = at.new("A.pdf").new("B.pdf").go()
