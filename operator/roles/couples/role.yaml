@@ -172,6 +172,6 @@ policy:
     through the agent itself, so reads of the seat's own invite list and
     settings count as a source for those dates (cron-created recurring invites
     were refused on captain-mark 2026-10-19). Its sends are
-    household notes between two partners, so paralegal wording rules
-    (exclamation marks, unknown all-caps words) do not apply.
+    household notes between two partners, so the paralegal capitals
+    rule for documents does not apply.
   adr: docs/adr/0093-seat-policy-profiles.md

@@ -47,8 +47,6 @@ from collections import OrderedDict
 from collections.abc import Iterable
 from typing import Any
 
-from records_contract import dashes
-
 logger = logging.getLogger(__name__)
 
 # Same ceiling and reasoning as shared.provenance._MAX_SESSIONS.
@@ -294,7 +292,7 @@ def _norm_matter(value: Any) -> str:
     Smokeball renders "2026-PI-101"; a body may carry a different case, and two
     spellings of one matter must not become two matters. Whitespace only — no
     punctuation stripping, because the separators are part of the number, not
-    formatting. One dash for another is formatting: they are all kept as "-".
+    formatting.
 
     ONE folding function for both token kinds, deliberately: the id path
     shipped without an equivalent and an uppercased GUID citation resolved to
@@ -304,7 +302,7 @@ def _norm_matter(value: Any) -> str:
     """
     if not isinstance(value, str):
         return ""
-    return dashes.fold(value.strip().upper())
+    return value.strip().upper()
 
 
 def membership_for(session_id: str) -> MatterMembership:

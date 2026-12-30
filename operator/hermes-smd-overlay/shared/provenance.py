@@ -769,10 +769,8 @@ def harvest_captions(text: str) -> list[str]:
         CASE_NAME_RE,
         CASE_NAME_VERSUS_RE,
         canonical_caption,
-        plain_names,
     )
 
-    text = plain_names(text)
     out: list[str] = []
     matches = list(CASE_NAME_RE.finditer(text)) + list(CASE_NAME_VERSUS_RE.finditer(text))
     for m in matches:

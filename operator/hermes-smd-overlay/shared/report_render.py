@@ -334,9 +334,9 @@ def render_plain(text: str) -> str:
     return "\n".join(out).rstrip("\n") + ("\n" if text.endswith("\n") else "")
 
 
-#: A spaced em dash between two plain lower-case words, the one dash a comma can
+#: A spaced em dash between two plain lower-case words of two letters or more, the one dash a comma can
 #: stand for. A name has a capital; a measured range has a figure before its unit.
-_PLAIN_DASH = re.compile(r"(?<!\d )\b([a-z]+) — (?=[a-z]+\b)")
+_PLAIN_DASH = re.compile(r"(?<!\d )\b([a-z]{2,}) — (?=[a-z]{2,}\b)")
 #: A quote mark, code mark or html: from the first in a message to the last,
 #: the words may be someone else's. An apostrophe inside a word is not one.
 _QUOTING = re.compile(r"[\"“”„«»‹›‘‚`<>]|(?<!\w)['’]|['’](?!\w)")

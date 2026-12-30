@@ -74,6 +74,7 @@ What is actually true, and what the safety argument should rest on:
 
 from __future__ import annotations
 
+import html
 import logging
 import os
 import re
@@ -191,8 +192,9 @@ _BODY_KEYS: tuple[str, ...] = (
 
 
 def body_from_args(args: dict | None) -> str:
-    """Every scannable field of a send, concatenated — a matter cited only in an
-    html body must be as visible as one in the plaintext."""
+    """Every scannable field of a send, concatenated, html entities read as the
+    characters a reader sees — a matter cited only in an html body must be as
+    visible as one in the plaintext."""
     if not isinstance(args, dict):
         return ""
     parts: list[str] = []
@@ -203,7 +205,7 @@ def body_from_args(args: dict | None) -> str:
         text = value if isinstance(value, str) else str(value)
         if text.strip():
             parts.append(text)
-    return "\n".join(parts)
+    return html.unescape("\n".join(parts))
 
 
 def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:

@@ -1,8 +1,8 @@
-"""One home for the ways a person or a program writes a hyphen (2026-12-30).
+"""One home for the ways a person or a program writes the hyphens of a number (2026-12-30).
 
-A case number, a date or a Social Security number is the same value whichever dash joins its parts, so every check that
-looks for one reads the text through here, on the seat, in the broker and in the workspace. Only for looking: the text
-that is sent or saved is never changed. Standard library only: every interpreter that checks text runs this file.
+A case number, a date in digits or a Social Security number is the same value whichever dash joins its parts, so the
+checks that look for one read the text through here, on the seat, in the broker and in the workspace. Only for looking:
+the text that is sent or saved is never changed. Standard library only: every interpreter that checks text runs this file.
 """
 
 from __future__ import annotations
@@ -12,27 +12,23 @@ from collections.abc import Iterator
 
 #: Hyphen, non-breaking hyphen, figure dash, en dash, em dash, horizontal bar, minus, small em, small, full-width.
 DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
-_PLAIN = str.maketrans(dict.fromkeys(DASHES, "-"))
-
-
-def fold(text: str) -> str:
-    """``text`` with every dash as "-", one character for one, so an offset in it is an offset in ``text``."""
-    return text.translate(_PLAIN)
+#: A space beside a dash, or after a figure: words side by side, not one number.
+_SPACED = re.compile(r"\s-|-\s|\d\s+\S")
 
 
 def finditer(pattern: re.Pattern[str], text: str) -> Iterator[re.Match[str]]:
-    """Every match of ``pattern`` in ``text`` as written, then those only its folded reading has. Both readings, because
-    a dash after a value also ends it: "2026-03-04\u2014moved" is a date, and folded alone it would read as part of one."""
-    seen = set()
-    for match in pattern.finditer(text):
-        seen.add(match.span())
-        yield match
-    if (plain := fold(text)) != text:
-        yield from (m for m in pattern.finditer(plain) if m.span() not in seen)
+    """Every match of ``pattern`` in ``text`` as written, then the numbers one kind of dash joins throughout, read as
+    hyphens. The two trade places, so a value of mixed dashes ("A\u20142026-01-04") is what it is: two things side by
+    side. One character for one, so a span is a span of ``text``."""
+    yield from pattern.finditer(text)
+    for dash in sorted(set(DASHES).intersection(text)):
+        for match in pattern.finditer(text.translate({ord(dash): "-", ord("-"): dash})):
+            if "-" in match[0] and not _SPACED.search(match[0]):
+                yield match
 
 
 def search(pattern: re.Pattern[str], text: str) -> re.Match[str] | None:
     return next(finditer(pattern, text), None)
 
 
-__all__ = ["DASHES", "finditer", "fold", "search"]
+__all__ = ["DASHES", "finditer", "search"]

@@ -68,6 +68,7 @@ def test_a_dash_in_our_own_prose_becomes_a_comma(text: str, fixed: str) -> None:
         "Open 9 a.m. — noon.",
         "A well—known clerk—the older one.",
         "the filing –– or none – at all",
+        "Exhibits a — c are in, and plan b — signed.",
         # one dash that cannot be fixed keeps its partner
         "The brief — by Reyes — is filed.",
         "— call the clerk",

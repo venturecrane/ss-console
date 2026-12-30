@@ -152,9 +152,6 @@ _CASE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# The year after a month and a day. A dash may stand before it ("March 14 - 2026"),
-# and then only a year of this century or the last, so a street number is not one.
-_YEAR = r"(?:,?\s+\d{4}|\s*-\s*(?:19|20)\d{2})\b"
 # Dates — numeric, ISO, and month-name forms.
 _DATE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b"),
@@ -177,13 +174,13 @@ _DATE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:January|February|March|April|May|June|July|August|September|"
         r"October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|"
-        r"Nov|Dec)\.?(?:\s+|\s*-\s*)\d{1,2}(?:st|nd|rd|th)?" + _YEAR,
+        r"Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b\d{1,2}(?:st|nd|rd|th)?(?:\s+|-)(?:January|February|March|April|May|June"
+        r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June"
         r"|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun"
-        r"|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?" + _YEAR,
+        r"|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{4}\b",
         re.IGNORECASE,
     ),
 )
@@ -320,8 +317,6 @@ def _canon_date(raw: str) -> str | None:
     """
     s = re.sub(r"\s+", " ", raw.strip()).rstrip(".")
     s = s.replace(".", "")  # "Jun." -> "Jun"
-    if re.search(r"[A-Za-z]", s):
-        s = re.sub(r"\s*-\s*", " ", s)  # "March 14 - 2026"
     # Strip ordinal day suffixes ("5th" -> "5") BEFORE strptime: the extraction
     # patterns accept them (#2171), strptime does not — and stripping here is
     # what makes a read "August 5, 2026" verify a written "August 5th, 2026"
@@ -387,8 +382,8 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
     register through structured metadata via :meth:`ProvenanceRegister.add_name`,
     not by scanning blobs.
 
-    Every kind joined by a hyphen is read whichever dash joins it (``dashes``), in
-    a draft and in a read alike, so one spelling verifies the other.
+    A number joined by any one dash is read as the same number (``dashes``), in a
+    draft and in a read alike, so one spelling verifies the other.
     """
     hits: list[IdentifierHit] = []
     if not isinstance(text, str) or not text:

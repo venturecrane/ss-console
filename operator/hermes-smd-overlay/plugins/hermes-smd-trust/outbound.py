@@ -28,6 +28,7 @@ write fails we still block (and log), because the safety decision is the block,
 not the row.
 """
 
+import html
 import logging
 import os
 import threading
@@ -292,15 +293,11 @@ def _extract_body(args: dict | None) -> str | None:
         value = args[key]
         if value is None:
             continue
-        if isinstance(value, str):
-            if value.strip():
-                return value
-            seen_empty = True
-            continue
-        # Non-string body content — coerce so the markers/citation scan runs.
-        coerced = str(value)
-        if coerced.strip():
-            return coerced
+        # Non-string body content is coerced so the markers/citation scan runs.
+        text = value if isinstance(value, str) else str(value)
+        if text.strip():
+            return html.unescape(text)
+        seen_empty = seen_empty or isinstance(value, str)
     # Present-but-empty body on a draft tool: treat as no usable body so the
     # caller fails closed rather than scanning "" and passing.
     return "" if seen_empty else None
@@ -396,7 +393,7 @@ def _extract_draft_scan_text(args: dict | None) -> str:
             text = "\n".join(leaves)
         if text.strip():
             parts.append(text)
-    return "\n".join(parts)
+    return html.unescape("\n".join(parts))
 
 
 # ---------------------------------------------------------------------------
@@ -1203,7 +1200,7 @@ def _extract_send_body(args: dict | None) -> str:
         text = value if isinstance(value, str) else str(value)
         if text.strip():
             parts.append(text)
-    return "\n".join(parts)
+    return html.unescape("\n".join(parts))
 
 
 def check_outbound_send(

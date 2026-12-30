@@ -1,7 +1,8 @@
-"""A value joined by any dash is the same value to every check (2026-12-30).
+"""A number joined by any one dash is the same number to every check (2026-12-30).
 
 Until the dash rule went, an em dash anywhere refused the whole message, and so hid
 that the checks for case numbers, dates and Social Security numbers knew only "-".
+A dash with a space beside it, or between words, is punctuation and joins nothing.
 """
 
 from __future__ import annotations
@@ -10,15 +11,12 @@ import pytest
 from records_contract.dashes import DASHES
 
 from shared import (
-    citation_filter,
     matter_binding,
     matter_gate,
     output_checklist,
-    provenance,
-    search_egress,
 )
 from shared.identifier_filter import IdKind, ProvenanceRegister, check
-from shared.policy_profile import recurring_month_days
+from tests.conftest import load_plugin
 
 JOINED = {
     "a matter number": ("The matter is 2026{d}PI{d}104 now.", IdKind.CASE_NUMBER),
@@ -28,10 +26,6 @@ JOINED = {
     "an A-number": ("Her file is A{d}123{d}456{d}789.", IdKind.A_NUMBER),
     "a date, year first": ("The hearing is 2026{d}03{d}04.", IdKind.DATE),
     "a date, month first": ("The hearing is 3{d}4{d}2026.", IdKind.DATE),
-    "a month, dashed": ("The hearing is March{d}14{d}2026.", IdKind.DATE),
-    "a month, dash before the year": ("The hearing is March 14 {d} 2026.", IdKind.DATE),
-    "a month, dash before the day": ("The hearing is March {d} 14, 2026.", IdKind.DATE),
-    "a day, dashed": ("The hearing is 14{d}Mar{d}2026.", IdKind.DATE),
 }
 ALL = "-" + DASHES
 
@@ -109,15 +103,6 @@ def test_the_non_party_check_sees_the_matter(dash: str) -> None:
         assert verdict.should_withhold
         verdict = matter_gate.evaluate(session_id=sid, body=body, recipients={"party@example.com"})
         assert not verdict.should_withhold
-    assert search_egress.KIND_MATTER in search_egress.screen_kinds(sid, f"2026{dash}PI{dash}104")
-
-
-@pytest.mark.parametrize("dash", ALL)
-def test_a_firm_number_kept_with_a_dash_is_found_by_any(dash: str) -> None:
-    membership = matter_binding.membership_for(f"kept-{ord(dash)}")
-    membership.add_alias(f"AB{dash}77{dash}X", "m-9")
-    (cited,) = matter_gate.cited_matters("About AB\u201377-X.", membership.known_numbers())
-    assert membership.resolve(cited) == "m-9"
 
 
 @pytest.mark.parametrize("dash", ALL)
@@ -127,7 +112,6 @@ def test_a_firm_number_kept_with_a_dash_is_found_by_any(dash: str) -> None:
         ("Booked for 2026{d}10{d}23T19:00:00Z.", "iso_timestamp"),
         ("It is 4f3a2b1c{d}1234{d}4abc{d}9def{d}1234567890ab.", "internal_id"),
         ("Reply ACK{d}7F3K2Q to close it.", "internal_id"),
-        ("The window is 16:30{d}17:00.", "bare_clock"),
     ],
 )
 def test_the_local_time_and_internal_id_rules(text: str, rule: str, dash: str) -> None:
@@ -135,29 +119,53 @@ def test_the_local_time_and_internal_id_rules(text: str, rule: str, dash: str) -
     assert [v.rule for v in broken] == [rule]
 
 
-@pytest.mark.parametrize("dash", ALL)
-def test_a_time_range_and_a_page_range_are_neither(dash: str) -> None:
-    for text in (f"Come at 2:30{dash}4:00 p.m.", f"See Smith Depo. 22:14{dash}23:20."):
-        assert output_checklist.check(text, output_checklist.STAFF_SEND) == []
+MONTHS_AND_NAMES = [
+    "Responses are due January 5{d}2026-PI-104.",
+    "He came June 3{d}2000 pages of bills.",
+    "He hit it March 14{d}2019 Honda.",
+    "The matter{d}2026-PI-104{d}is open.",
+    "2026-PI-104{d}Demand letter.",
+    "He was treated for it{d}2019-2023{d}at the clinic.",
+    "See Exhibit A{d}2026-03-04.",
+    "Unit A{d}602 555 1212.",
+]
 
 
-@pytest.mark.parametrize("dash", ALL)
-def test_a_caption_with_a_joined_name(dash: str) -> None:
-    for caption in ("Alvarez v. Draper{d}Cobb", "Smith{d}Jones v. Doe"):
-        read = provenance.harvest_captions(f"Re: {caption.format(d=dash)}")
-        for other in ALL:
-            body = f"About {caption.format(d=other)}."
-            assert not citation_filter.contains_citation(body, read)
-            part = ["alvarez v. draper", "jones v. doe"]
-            assert citation_filter.contains_citation(body, part)
+@pytest.mark.parametrize("dash", [*DASHES, *(f" {d} " for d in ALL)])
+@pytest.mark.parametrize("text", MONTHS_AND_NAMES)
+def test_a_dash_between_two_things_makes_no_new_number(text: str, dash: str) -> None:
+    """FALSIFIER: fold every dash to a hyphen, as the first version did."""
+    read = "Matter 2026-PI-104, 2026-03-04."
+    assert _kinds(text.format(d=dash), read) == set()
 
 
-def test_a_dash_after_a_caption_does_not_join_it() -> None:
-    allowed = ["alvarez v. draper"]
-    for body in ("Alvarez v. Draper \u2014 The trial", "Alvarez v. Draper\u2014the trial"):
-        assert not citation_filter.contains_citation(body, allowed)
+def test_two_kinds_of_dash_are_not_one_number() -> None:
+    for body in ("Exhibit A\u20142026-01-04-1", "it\u20142019\u20132023", "12\u201414-26 Main"):
+        assert _kinds(body) == set()
 
 
-@pytest.mark.parametrize("dash", ALL)
-def test_a_yearly_date_is_read_whichever_dash_joins_it(dash: str) -> None:
-    assert recurring_month_days(f"date: 06{dash}14") == {"06-14"}
+ENTITIES = ("-", "&#45;", "&ndash;", "&mdash;", "&#8212;", "&#x2014;", "&#8209;", "&minus;")
+
+
+@pytest.mark.parametrize("entity", ENTITIES)
+def test_html_is_checked_as_the_reader_sees_it(entity: str) -> None:
+    """Every reading of a message's body, and the message itself is left as written."""
+    outbound = load_plugin("hermes-smd-trust").outbound
+    relay = load_plugin("hermes-smd-reply").relay
+    page = f"<p>It is 2026{entity}PI{entity}104, 123{entity}45{entity}6789.</p>"
+    args = {"text": "Hi.", "html": page}
+    for read in (
+        outbound._extract_send_body(args),
+        outbound._extract_draft_scan_text(args),
+        outbound._extract_body({"html": page}) or "",
+        relay.draft_body(args)[0],
+        matter_gate.body_from_args(args),
+    ):
+        assert _kinds(read) == {IdKind.CASE_NUMBER, IdKind.SSN}
+        assert matter_gate.cited_matters(read) == {"2026-PI-104"}
+    assert args["html"] == page == relay.draft_body(args)[2]
+
+
+def test_html_is_decoded_once() -> None:
+    """What a reader sees as "&mdash;" stays those characters."""
+    assert matter_gate.body_from_args({"html": "2026&amp;mdash;PI"}) == "2026&mdash;PI"

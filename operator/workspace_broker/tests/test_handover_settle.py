@@ -136,7 +136,7 @@ def test_a_document_delivery_carries_the_message_in_place_of_the_fixed_sentence(
         ("answer", [], "   \n ", "empty_message"),
         ("answer", [], "", "empty_message"),
         ("answer", [], "Her number is 123-45-6789 on the intake form.", "message_has_ssn"),
-        ("answer", [], "Her number is 123\u201445\u20136789 on the intake form.", "message_has_ssn"),
+        ("answer", [], "Her number is 123\u201445\u20146789 on the intake form.", "message_has_ssn"),
         ("new_document", [], "Filed.", "nothing_filed"),
         ("answer", FILED, "Filed.", "unworded"),
         ("a_letter", FILED, "Filed.", "unworded"),
