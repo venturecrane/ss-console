@@ -417,3 +417,51 @@ def test_a_stated_preference_reaches_the_broker_with_only_its_five_fields(tmp_pa
     handover_seat.run(["prefer", str(path)], request)
     keys = ("owed_id", "quote", "kind", "signer")
     assert calls == [{"action": "preference_record", **{k: record[k] for k in keys}, "about": "layout"}]
+
+
+# -- a correction SMD saved after the delivery ---------------------------------------------------------
+
+NEW = {"file_id": "fi-1", "bytes": 11, "sha256": "d" * 64}
+
+
+def _corrected(tmp_path, held: dict, read, files=(NEW,)):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"owed_id": OWED, "files": list(files)}))
+    calls: list[dict] = []
+
+    def request(payload: dict) -> dict:
+        calls.append(payload)
+        return held if payload.get("look") else {"ok": True, "recorded": 1}
+
+    return handover_seat.run(["correct", str(path)], request, lambda: read), calls
+
+
+def test_a_correction_is_read_back_on_its_own_tasks_matter_then_recorded(tmp_path) -> None:
+    """The matter is the one the delivery's entry names a task on. FALSIFIER: read the row's first matter."""
+    tasks = [{"id": "t-1", "matter_id": "m-1"}, {"id": "t-2", "matter_id": "m-2"}]
+    row = {"envelope": {"tasks": []}, "tasks": tasks, "matter_id": "m-1"}
+    held = {"ok": True, "row": row, "files": [{**FILE, "task": "t-2"}]}
+    read: list[tuple[str, str]] = []
+    out, calls = _corrected(tmp_path, held, lambda m, f: read.append((m, f)) or "d" * 64)
+    assert out == {"ok": True, "recorded": 1} and read == [("m-2", "fi-1")]
+    ask = {"action": "handover_correct", "owed_id": OWED, "files": [NEW]}
+    assert calls == [{**ask, "look": True}, ask]
+
+
+@pytest.mark.parametrize("there", ["b" * 64, None])
+def test_a_correction_not_on_the_matter_at_its_sha_refuses_and_changes_nothing(tmp_path, there) -> None:
+    """FALSIFIER: share ``deliver``'s ending and a delivered row is ended could-not and paged."""
+    out, calls = _corrected(tmp_path, {**ROW, "files": [FILE]}, lambda m, f: there)
+    assert out == {"ok": False, "error": "unproven_on_matter"}
+    assert [c["action"] for c in calls] == ["handover_correct"] and calls[0]["look"] is True
+
+
+def test_a_correction_the_broker_refuses_or_whose_matter_is_unread_records_nothing(tmp_path) -> None:
+    out, calls = _corrected(tmp_path, {"ok": False, "error": "not_in_delivery"}, lambda m, f: "d" * 64)
+    assert out["error"] == "not_in_delivery" and len(calls) == 1
+
+    def down(_m, _f):
+        raise OSError("no answer")
+
+    out, calls = _corrected(tmp_path, {**ROW, "files": [FILE]}, down)
+    assert out == {"ok": False, "error": "no_matter_read"} and len(calls) == 1

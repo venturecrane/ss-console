@@ -278,6 +278,8 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. Proven delivery: a job whose delivery could not be proven (its review held it, its read-back failed, or the requester reply was not seen in Sent Items). It pages SMD to act; the job itself shows on this feed through its own held or failed line.',
   DELIVERY_PROVEN:
     'INTERNAL. Proven delivery: the evidence a delivered job rests on (files re-read by id, size and hash; the review status and its cost). The delivery shows on this feed through its own delivered line.',
+  DELIVERY_CORRECTED:
+    'INTERNAL. SMD recorded that a file a request delivered was corrected on the matter, by file id and hash, so a later note and the next request use the corrected one. The save itself shows through its own Smokeball write row.',
   HAND_FILING_NONE:
     'INTERNAL. SMD recorded that a drafting job it stopped gets no hand filing (withdrawn, answered by email, or redone by the Operator as a new job). A record for SMD; the job shows on this feed through its own line.',
   // Invite-code enrollment (ADR 0106): guide seats only, which are SMD's own.

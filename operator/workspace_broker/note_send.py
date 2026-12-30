@@ -23,8 +23,9 @@ repeat waits behind the first call and reads what that call settled.
    must equal its digest: what is recorded and sent is what the caller read,
    also for a row recorded earlier and never sent (critique fix 4).
 3. A new row only: the documents cited as filed must be recorded as filed in
-   this thread (``note_filed``), and a reply in the thread of a drafting job
-   SMD stopped must wait until its hand filing is recorded
+   this thread (``note_filed``; the dry run asks it too, ``filed_wait``), and a
+   reply in the thread of a drafting job SMD stopped must wait until its hand
+   filing is recorded
    (``note_hand_filing``; a check it cannot make refuses). Then one row, with
    the caller's ``origin`` and the confirmed digest, and one
    ``NOTE_TASK_RECORDED``. A row recorded earlier whose ``origin`` names
@@ -139,18 +140,28 @@ def _from_outcome(row: dict[str, Any], settled: tuple[str, bool | None], fresh: 
     return _answer("unknown", row, why="a send was attempted and its outcome is not known; it is never resent")
 
 
-def _gates(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:
-    """A new row's filing checks: (code, why) when it must wait, else None."""
-    thread = str(p.get("conversation_id") or "")
+def _unfiled(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:
+    """(code, why) when a document the note cites as filed is not recorded as
+    filed in the answered thread, else None: the live run's refusal, and what
+    the dry run says of it."""
     try:
-        unfiled = note_verbs._unproven(broker, list(p.get("filed") or []), thread)
+        unfiled = note_verbs._unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
     except note_filed.ThreadUnreadable as exc:
         return "filed_unreadable", exc.reason()
     if unfiled:
         return "filed_unrecorded", (
-            f"{len(unfiled)} document(s) the note cites as filed are not recorded as filed for a job in this "
-            "email's thread; file and record them first. Nothing was recorded"
+            f"{len(unfiled)} document(s) the note cites are not recorded as filed for a request in this email's "
+            "thread; file and record them first. One SMD corrected: note_by_hand --corrected <row id> --file "
+            "<file id>=<copy> records it (smd-note.md). Nothing was recorded"
         )
+    return None
+
+
+def _gates(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:
+    """A new row's filing checks: (code, why) when it must wait, else None."""
+    thread = str(p.get("conversation_id") or "")
+    if (waits := _unfiled(broker, p)) is not None:
+        return waits
     if p["mode"] != "reply":
         return None
     try:
@@ -268,16 +279,19 @@ def send_verb(
 def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     """What ``note_preview`` adds when the caller previews for ``note_send``
     (``send: true``): the row these words were recorded as and its outcome,
-    and, for a reply, whether the thread waits on a hand filing. The preview
-    is not refused for either: the caller reads them, and ``note_send`` decides."""
+    and, for a reply not recorded yet, whether a document it cites as filed would
+    be refused (``filed_wait``) and whether the thread waits on a hand filing. The
+    preview is not refused for any: the caller reads them, and ``note_send`` decides."""
     row = note_verbs.ledger(broker).find_row(p["request_ref"], p["text"], note_verbs._ledger_subject(p))
     settled = _settled(broker, row) if row else None
     out: dict[str, Any] = {
         "job_id": (row or {}).get("id") or "",
         "sent": settled[0] if settled else None,
         "hand_filing": None,
+        "filed_wait": None,
     }
     if p["mode"] == "reply" and row is None:
+        out["filed_wait"] = waits[1] if (waits := _unfiled(broker, p)) else None
         try:
             ops = note_verbs._ops(broker)
             task = note_hand_filing.waiting(

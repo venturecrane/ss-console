@@ -355,3 +355,39 @@ def test_a_send_is_asked_once_and_the_reads_again_on_a_dropped_connection() -> N
 
     assert "note_send" not in READS and {"note_preview", "note_scan", "note_recent", "note_matters"} <= READS
     assert all(hasattr(RealSeat, f"op_{op}") for op in ("note_preview", "note_send", "note_recent", "note_matters"))
+
+
+def test_the_dry_run_says_the_live_run_would_be_refused(tmp_path: Path, capsys) -> None:
+    held = {**PREVIEW, "filed": ["a" * 64], "filed_wait": "1 document(s) the note cites are not recorded as filed"}
+    assert _run(tmp_path, FakeSeat(note_preview=[{"ok": True, "reply": held}]), GRAPH, "--dry-run") == 0
+    assert "THE LIVE RUN WOULD BE REFUSED NOW: 1 document(s)" in capsys.readouterr().out
+
+
+ROW_ID = "01JHANDOVER000000000000000"
+
+
+def _correct(seat: FakeSeat, *files: str) -> int:
+    named = [x for f in files for x in ("--file", f)]
+    return note_by_hand.main(["--seat-app", "hermes-firm", "--corrected", ROW_ID, *named], call=seat)
+
+
+def test_corrected_files_are_recorded_by_their_ids_and_the_copies_own_bytes(tmp_path: Path, capsys) -> None:
+    copies = []
+    for n in (1, 2):
+        (tmp_path / f"{n} = final.docx").write_bytes(b"x" * n)
+        copies.append({"file_id": f"F-{n}", "bytes": n, "sha256": hashlib.sha256(b"x" * n).hexdigest()})
+    seat = FakeSeat(handover_correct=[{"ok": True, "recorded": 1}])
+    assert _correct(seat, *(f"F-{n}={tmp_path}/{n} = final.docx" for n in (1, 2))) == 0
+    assert seat.calls == [("handover_correct", {"owed_id": ROW_ID, "files": copies})]
+    assert "1 corrected, 1 already recorded" in capsys.readouterr().out
+
+
+def test_a_correction_refused_or_misnamed_says_why(tmp_path: Path, capsys) -> None:
+    copy = tmp_path / "a.docx"
+    copy.write_bytes(b"a")
+    assert _correct(FakeSeat(handover_correct=[{"ok": False, "error": "unproven_on_matter"}]), f"F-1={copy}") == 2
+    said = capsys.readouterr().err
+    assert "not on the matter as this copy is, or could not be read there just now" in said and "run it again" in said
+    for bad in ([], [str(copy)], [f"F-1={tmp_path}/none.docx"]):
+        seat = FakeSeat()
+        assert _correct(seat, *bad) == 2 and seat.calls == []
