@@ -5,8 +5,9 @@ lead could only write back or end it as a failure that pages SMD. The lead may n
 the words ask for anything is the lead's judgment. The seat never reads them for meaning; it refuses unless, in its
 own record and the Operator's mailbox, every one of these is so:
 
-* the row is an email nothing answered (reason ``no_reply``), never one the seat took as a job or promised to look
-  into (``a_request``);
+* the row is an email nothing answered (``no_reply``), or one the Operator only said it would look into (2026-12-30:
+  "Yes that's fine." answered with "Let me look into that"), which says nothing of the email; never one it said it
+  could not do, or that has a task on it (``a_request``, :func:`a_request`);
 * the Operator had already written in that thread (``no_earlier_message``), and its latest message before the email
   asked nothing in its own words: "Yes." or "The 14th." to a question of ours is an answer to act on
   (``answers_our_question``);
@@ -26,6 +27,7 @@ Codes only (Law 15).
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from typing import Any
@@ -94,13 +96,22 @@ def questions(words: str, subject: str, our_subjects: list[str]) -> bool:
     return asks(words) or (own_subject and asks(subject))
 
 
+def a_request(reason: str, code: str, env: Any) -> bool:
+    """Whether the seat's own record of the row (its reason, its refusal code, its envelope) says a thing was asked."""
+    from . import answered_since, handover
+
+    look_into = reason == handover.COULD_NOT_REPLY and code == answered_since.PROMISE
+    tasked = isinstance(env, dict) and any(env.get(k) for k in (handover.TASKS, "submitted", "lane"))
+    return tasked or not (reason == handover.NO_REPLY or look_into)
+
+
 def refusal(row: Any, ops: Any) -> str:
     """Why the open ``row`` may not close as nothing asked ("" when it may). Raises when the mailbox cannot be read,
     or does not say what the email carries or says: could not look is never "nothing there"."""
-    from . import handover, handover_mail
+    from . import handover_mail
     from .firm_answer import own_list
 
-    if str(row["reason"] or "") != handover.NO_REPLY:
+    if a_request(str(row["reason"] or ""), str(row["refusal_code"] or ""), json.loads(row["envelope_json"] or "{}")):
         return A_REQUEST
     conversation, graph_id = str(row["conversation_id"] or ""), str(row["request_graph_id"] or "")
     if not conversation or not graph_id:
@@ -143,6 +154,7 @@ __all__ = [
     "NO_EARLIER",
     "NO_WORDS",
     "OUR_QUESTION",
+    "a_request",
     "asks",
     "questions",
     "refusal",

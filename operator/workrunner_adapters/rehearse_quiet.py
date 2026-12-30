@@ -11,11 +11,12 @@ NOTHING_ASKED = "nothing_asked"
 def _refusal(seat: Any) -> str:
     """The row's reason, a message of ours before its email and whether the last asked anything, the email's files, a
     question mark in its words."""
-    from workspace_broker import handover, nothing_asked
+    from workspace_broker import nothing_asked
 
     email = seat.mail["request"]
     at = str(email.get("received_at") or "")
-    if str(seat.row().get("reason") or "") != handover.NO_REPLY:
+    row = seat.row()
+    if nothing_asked.a_request(str(row.get("reason") or ""), str(row.get("refusal_code") or ""), row.get("envelope")):
         return nothing_asked.A_REQUEST
     ours = [m for m in seat.visible() if not seat._firm(m) and str(m.get("received_at")) < at]
     if not ours:
