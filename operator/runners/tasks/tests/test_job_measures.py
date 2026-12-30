@@ -86,7 +86,7 @@ class _Broker:
         return {}
 
 
-class _Lane(daemon.Daemon):
+class _WorkKind(daemon.Daemon):
     LANE = "drafting"
 
     def _write_job(self, job_id: str) -> Path:
@@ -100,13 +100,13 @@ def _run(
     tmp_path: Path, monkeypatch, stamp: dict[str, Any], kept: dict[str, Any] | None
 ) -> tuple[_Broker, dict[str, str]]:
     broker = _Broker()
-    work_kind = _Lane(run_dir=tmp_path, broker=broker, runner_cmd=["runner"], customer_slug="example")
+    work_kind = _WorkKind(run_dir=tmp_path, broker=broker, runner_cmd=["runner"], customer_slug="example")
     jd = work_kind.job_dir("J1")
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps({"job_id": "J1", **stamp}))
     seen: dict[str, str] = {}
 
-    def child(_lane, _job, _argv, *, cwd, env, log, pidfile, preexec):
+    def child(_work_kind, _job, _argv, *, cwd, env, log, pidfile, preexec):
         seen.update(env)
         if kept is not None:  # the child's paid session kept its limits as they stood
             Path(env[limits_mod.FILE_ENV]).write_text(json.dumps(kept))

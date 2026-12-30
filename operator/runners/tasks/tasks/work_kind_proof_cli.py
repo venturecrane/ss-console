@@ -43,11 +43,11 @@ from . import work_kinds, work_kind_proof, proof_run, seat_layout
 
 DEFAULT_RUN_DIR = seat_layout.TASKS_RUN
 #: Each daemon lane's queue under the run dir (the entrypoints' exports).
-QUEUES = dict(work_kinds.LANE_QUEUE_DIR)
+QUEUES = dict(work_kinds.KIND_QUEUE_DIR)
 
 
 #: Each daemon lane's job dirs (a finished job's envelope, kept 72 h).
-JOBS = dict(work_kinds.LANE_JOBS_DIR)
+JOBS = dict(work_kinds.KIND_TASKS_DIR)
 
 
 def _work_kind_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str | None:

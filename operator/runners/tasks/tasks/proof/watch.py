@@ -45,7 +45,7 @@ REALERT_SECONDS = 23 * 3600.0
 #: ``<lane>_job`` for every lane in operator/contracts/work-kinds.yaml. An
 #: SMD note is sent by the broker itself (``workspace_broker/note_send.py``); a
 #: request for papers of a matter's file runs no job at all.
-REPLY_KIND = dict(work_kinds.LANE_JOB_KIND)
+REPLY_KIND = dict(work_kinds.KIND_TASK_KIND)
 #: A reason that begins with one of these is already a proof failure the
 #: runner named; the daemon pages it under the same code.
 _REASON_CODES = ("review_held", "readback_mismatch", "readback_unproven")
@@ -267,10 +267,10 @@ def wake_owed(d: Any, state: str, reason: Any) -> bool:
 
 def held_reply_refused(d: Any) -> bool:
     """Whether the broker refuses every reply on a held job of this lane: its
-    kind is in ``work_kinds.SILENT_STOP_JOB_KINDS``, the list the broker's
+    kind is in ``work_kinds.SILENT_STOP_TASK_KINDS``, the list the broker's
     ``stop_note.SILENT_KINDS`` is (the firm hears nothing of a stop, SMD is
     paged by the hold's own alert or ``task_notes.tell``; Captain, 2026-11-06)."""
-    return REPLY_KIND.get(d.LANE) in work_kinds.SILENT_STOP_JOB_KINDS
+    return REPLY_KIND.get(d.LANE) in work_kinds.SILENT_STOP_TASK_KINDS
 
 
 def arm_reply_watch(d: Any, job_id: str) -> None:

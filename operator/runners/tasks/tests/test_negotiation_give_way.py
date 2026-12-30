@@ -58,9 +58,9 @@ class Watch(Seat):
         return self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
 
     def taken(self, day: int) -> str:
-        job = self.fire(day)["job_id"]
-        self.take(job)
-        return job
+        task = self.fire(day)["job_id"]
+        self.take(task)
+        return task
 
     def owed(self) -> list[dict]:
         conn = sqlite3.connect(self.tmp / "audit.db")
@@ -318,7 +318,7 @@ def test_a_delivered_answer_lost_in_the_seats_finish_sends_every_email_once(seat
     seat.lane._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.notices(old)) == 2 and emails(seat, old) == []
 
-    def away(_lane):
+    def away(_work_kind):
         raise workspace_write.Transient("the client system is away")
 
     monkeypatch.setattr(enter_apply.plan_by_workspace, "open_seat", away)  # what is left needs nothing from it
@@ -411,7 +411,7 @@ def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release
         held[1].set()
         other.join()
     with monkeypatch.context() as m:
-        m.setattr(quiesce, "active", lambda _lane: True)
+        m.setattr(quiesce, "active", lambda _work_kind: True)
         seat.lane._later_slot_came()
         assert len(seat.sb.writes) == 1
     seat.lane._later_slot_came()
@@ -439,7 +439,7 @@ def test_the_seat_and_the_broker_name_the_three_reasons_alike():
     assert enter_apply.FINISH == negotiation_ledger.FINISH
 
 
-def test_the_lanes_tick_does_what_a_later_slot_left_it(seat, monkeypatch):
+def test_the_work_kinds_tick_does_what_a_later_slot_left_it(seat, monkeypatch):
     came = []
     monkeypatch.setattr(seat.lane, "_later_slot_came", lambda: came.append(1))
     seat.lane.tick()

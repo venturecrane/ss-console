@@ -85,7 +85,7 @@ _DOMAIN = re.compile(r"^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a
 _SEED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _MATTER_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
-CREATE_JOBS_SQL = (
+CREATE_TASKS_SQL = (
     "CREATE TABLE IF NOT EXISTS negotiation_tasks ("
     "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, "
     "trigger TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, "
@@ -100,7 +100,7 @@ CREATE_NOTICES_SQL = (
     "reply_sent_at TEXT, reply_key TEXT, wake_failed INTEGER NOT NULL DEFAULT 0)"
 )
 CREATE_SQLS = (
-    CREATE_JOBS_SQL,
+    CREATE_TASKS_SQL,
     "CREATE INDEX IF NOT EXISTS idx_negotiation_tasks_created ON negotiation_tasks(created_at)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_negotiation_tasks_request_ref ON negotiation_tasks(request_ref)",
     CREATE_NOTICES_SQL,
@@ -373,7 +373,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         self._write_queue(task_id, queue_record(env, task_id))
         return task_id
 
-    def read_job(self, job_id: str) -> dict[str, Any] | None:
+    def read_task(self, job_id: str) -> dict[str, Any] | None:
         return super().read(job_id)
 
     def read_notice(self, notice_id: str) -> dict[str, Any] | None:
@@ -387,7 +387,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     def read(self, ident: str) -> dict[str, Any] | None:
         """A job row, or a notice in the job-row shape the reply binding reads
         (``notice`` true, ``state`` delivered, ``trigger`` scheduled)."""
-        task = self.read_job(ident)
+        task = self.read_task(ident)
         if task is not None:
             return {**task, "notice": False}
         n = self.read_notice(ident)
@@ -448,7 +448,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
 
     def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """A lost wake for an id that names no job (a notice's)."""
-        if set(fields) == {"wake"} and self.read_job(job_id) is None:
+        if set(fields) == {"wake"} and self.read_task(job_id) is None:
             return self._record_wake(job_id, fields["wake"])
         return None
 
@@ -506,7 +506,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         args = (_iso_utc(), key, ident, key)
         conn = self._connect()
         try:
-            if self.read_job(ident) is not None:
+            if self.read_task(ident) is not None:
                 cur = conn.execute(
                     "UPDATE negotiation_tasks SET reply_sent_at=?, reply_key=? WHERE id=? AND (reply_key IS NULL "
                     "OR reply_key != ?) AND NOT (reply_key IS NULL AND reply_sent_at IS NOT NULL)",

@@ -347,7 +347,7 @@ class NegotiationVerbs:
         reason = str(request.get("reason") or "").strip()
         if not task_id or not reason:
             raise ValueError("negotiation_job_resume requires job_id and a reason")
-        row = self._db.read_job(task_id)
+        row = self._db.read_task(task_id)
         if row is None:
             raise ValueError(f"no such job {task_id}")
         if row["state"] != "failed":

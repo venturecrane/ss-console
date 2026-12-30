@@ -1,5 +1,5 @@
 """The chronology lane's seat for the workspace-route tests: the REAL chronology
-lane (built by its own ``build_lane``) against the REAL broker over its socket
+lane (built by its own ``build_work_kind``) against the REAL broker over its socket
 (the host matrix's seat, ``host_matrix_kit.py``), and the verbs a test drives on
 it (submit, resume, SMD's hand delivery, a resubmit).
 

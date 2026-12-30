@@ -158,8 +158,8 @@ def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -
 
 
 def test_each_email_is_its_own_request_by_the_work_kinds_declared_property_not_its_name(db, monkeypatch) -> None:
-    assert "drafting" not in work_kinds.REPLY_TO_ASKER_ONLY_LANES and "records" in work_kinds.REPLY_TO_ASKER_ONLY_LANES
-    monkeypatch.setattr(work_kinds, "REPLY_TO_ASKER_ONLY_LANES", ("drafting",))
+    assert "drafting" not in work_kinds.REPLY_TO_ASKER_ONLY_KINDS and "records" in work_kinds.REPLY_TO_ASKER_ONLY_KINDS
+    monkeypatch.setattr(work_kinds, "REPLY_TO_ASKER_ONLY_KINDS", ("drafting",))
     _ask(db, "<req-Q1@firm.example>")
     _ask(db, "<req-Q2@firm.example>")
     assert len(_rows(db)) == 2

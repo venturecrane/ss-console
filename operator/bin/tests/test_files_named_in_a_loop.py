@@ -17,7 +17,7 @@ RUN = r"""
 set -euo pipefail
 . "$1/templates/_work-kinds.generated.sh"
 BIN_DIR="$1/bin"
-lane_on() { :; }
+kind_on() { :; }
 say() {
   case "$1" in
     /app/*) awk -v to="$1" -v root="$OPERATOR" '$1 == "COPY" && $3 == to { print root "/../" $2; found = 1 }

@@ -159,7 +159,7 @@ def _start_paused(tmp_path: Path, make: Any) -> tuple[Any, Any, str, list[str]]:
     armed = {"done": False}
 
     def poll() -> None:  # the fleet writes its marker once the child is running
-        if not armed["done"] and (work_kind.run_dir / work_kinds.LANE_CHILD_PID[work_kind.LANE]).exists():
+        if not armed["done"] and (work_kind.run_dir / work_kinds.KIND_CHILD_PID[work_kind.LANE]).exists():
             armed["done"] = True
             _marker(work_kind, {work_kind.LANE: FP})
         real()
@@ -231,7 +231,7 @@ def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_pat
     real = work_kind.poll_requests
 
     def poll() -> None:
-        if (work_kind.run_dir / work_kinds.LANE_CHILD_PID[work_kind.LANE]).exists():
+        if (work_kind.run_dir / work_kinds.KIND_CHILD_PID[work_kind.LANE]).exists():
             _marker(work_kind, {"medchron": "ffff"} if why == "mismatch" else None)
         real()
 
@@ -243,7 +243,7 @@ def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_pat
 
 
 # ---- run_child itself, with a small lane ----------------------------------------------------
-class _Lane:
+class _WorkKind:
     """What run_child reads of a lane, and nothing else."""
 
     LANE = "medchron"
@@ -271,7 +271,7 @@ class _Lane:
         stop.wait()
 
 
-def _run(tmp_path: Path, lane: _Lane, mode: str) -> tuple[int, Path]:
+def _run(tmp_path: Path, lane: _WorkKind, mode: str) -> tuple[int, Path]:
     jd = tmp_path / "jobs" / "J1"
     jd.mkdir(parents=True)
     script = tmp_path / "rc" / "child.py"
@@ -287,7 +287,7 @@ def _run(tmp_path: Path, lane: _Lane, mode: str) -> tuple[int, Path]:
 
 
 def test_the_request_is_written_once_while_the_drain_stands(tmp_path, monkeypatch):
-    work_kind = _Lane(tmp_path)
+    work_kind = _WorkKind(tmp_path)
     _marker(work_kind, {"medchron": FP})
     writes: list[Path] = []
     real = child_mod.request_stop
@@ -298,7 +298,7 @@ def test_the_request_is_written_once_while_the_drain_stands(tmp_path, monkeypatc
 
 
 def test_a_drain_that_goes_before_the_child_took_it_is_withdrawn(tmp_path):
-    work_kind = _Lane(tmp_path)
+    work_kind = _WorkKind(tmp_path)
     _marker(work_kind, {"medchron": FP})
     work_kind.on_poll = lambda n: (work_kind.run_dir / quiesce.NAME).unlink(missing_ok=True) if n == 1 else None
     code, jd = _run(tmp_path, work_kind, "late")
@@ -309,7 +309,7 @@ def test_a_drain_that_goes_before_the_child_took_it_is_withdrawn(tmp_path):
 def test_a_drain_starts_no_terminate_timer_and_a_later_machine_stop_times_from_itself(tmp_path):
     """FALSIFIER: sharing ``requested_at`` with the drain would terminate the
     child the moment the Machine stop arrived (the drain is older than the budget)."""
-    work_kind = _Lane(tmp_path)
+    work_kind = _WorkKind(tmp_path)
     work_kind.drain_seconds = 1.0
     _marker(work_kind, {"medchron": FP})
     stop_at = time.monotonic() + 2.5
@@ -323,7 +323,7 @@ def test_a_drain_starts_no_terminate_timer_and_a_later_machine_stop_times_from_i
 
 
 def test_a_machine_stop_keeps_its_request_when_the_drain_goes(tmp_path):
-    work_kind = _Lane(tmp_path)
+    work_kind = _WorkKind(tmp_path)
     work_kind.drain_seconds = 30.0
     _marker(work_kind, {"medchron": FP})
 
@@ -340,7 +340,7 @@ def test_a_machine_stop_keeps_its_request_when_the_drain_goes(tmp_path):
 
 def test_a_withdrawn_drain_is_forgotten_so_a_later_machine_stop_is_no_pause(tmp_path):
     """FALSIFIER: kept, ``settle`` recorded a Machine stop's 76 as a release pause."""
-    work_kind = _Lane(tmp_path)
+    work_kind = _WorkKind(tmp_path)
     work_kind.drain_seconds = 30.0
     _marker(work_kind, {"medchron": FP})
 
@@ -421,7 +421,7 @@ def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
 
 
 def test_a_withdrawal_that_cannot_unlink_leaves_the_child_running(tmp_path, monkeypatch):
-    work_kind = _Lane(tmp_path)
+    work_kind = _WorkKind(tmp_path)
     work_kind.release_drains["J1"] = FP
     jd = tmp_path / "J1"
     jd.mkdir()

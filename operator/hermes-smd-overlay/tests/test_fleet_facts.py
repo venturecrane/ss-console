@@ -20,7 +20,7 @@ from shared import heartbeat as hb
 NOW = 1_800_000_000.0
 
 
-def _lane(run_dir, name, **fields):
+def _work_kind(run_dir, name, **fields):
     doc = {"last_poll_at": NOW - 5, "running": None, "queued": 0, "wakes_pending": 0}
     doc.update(fields)
     (run_dir / f"{name}.json").write_text(json.dumps(doc))
@@ -63,16 +63,16 @@ def test_no_work_kind_files_means_zero_not_unknown(tmp_path):
 
 
 def test_sums_across_work_kinds_and_normalizes_running(tmp_path):
-    _lane(tmp_path, "heartbeat", running="job-1", queued=2, wakes_pending=1)
-    _lane(tmp_path, "demand-heartbeat", running=None, queued=1)
-    _lane(tmp_path, "negotiation-heartbeat", running=["a", "b"], wakes_pending=3)
-    _lane(tmp_path, "note-heartbeat", running=4)
+    _work_kind(tmp_path, "heartbeat", running="job-1", queued=2, wakes_pending=1)
+    _work_kind(tmp_path, "demand-heartbeat", running=None, queued=1)
+    _work_kind(tmp_path, "negotiation-heartbeat", running=["a", "b"], wakes_pending=3)
+    _work_kind(tmp_path, "note-heartbeat", running=4)
     assert _counts(tmp_path) == ff.WorkKindCounts(1 + 0 + 2 + 4, 3, 4)
 
 
 def test_stale_work_kind_makes_every_sum_unknown(tmp_path):
-    _lane(tmp_path, "heartbeat", running="job-1", queued=2)
-    _lane(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.WORK_KIND_STALE_SECONDS - 1)
+    _work_kind(tmp_path, "heartbeat", running="job-1", queued=2)
+    _work_kind(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.WORK_KIND_STALE_SECONDS - 1)
     assert _counts(tmp_path) == ff.WorkKindCounts(None, None, None)
 
 
@@ -93,7 +93,7 @@ def test_malformed_work_kind_is_unknown(tmp_path, body):
 
 
 def test_malformed_field_makes_that_sum_unknown(tmp_path):
-    _lane(tmp_path, "heartbeat", queued=-1, running=True)
+    _work_kind(tmp_path, "heartbeat", queued=-1, running=True)
     counts = _counts(tmp_path)
     assert counts.queued is None and counts.running is None
     assert counts.wakes_pending == 0
@@ -113,7 +113,7 @@ def test_read_fleet_facts_composes(tmp_path):
     ver.write_text("v7\n")
     run = tmp_path / "run"
     run.mkdir()
-    _lane(run, "heartbeat", running="j", queued=1, wakes_pending=0)
+    _work_kind(run, "heartbeat", running="j", queued=1, wakes_pending=0)
     facts = ff.read_fleet_facts(
         env={"FLY_IMAGE_REF": "img"},
         config_path=cfg,

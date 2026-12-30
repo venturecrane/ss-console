@@ -87,7 +87,7 @@ def test_the_drafting_acknowledgment_end_to_end(mod: Any, monkeypatch) -> None: 
         def drafting_submit(self, envelope):
             return {"ok": True, "accepted": True, "job_id": "01J0", "matter_number": "4417"}
 
-    monkeypatch.setattr(drafting, "JobsBrokerClient", lambda: _Broker())
+    monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Broker())
     origin = _email()
     result = drafting.drafting_job_submit(
         {"matter_id": "m-1", "matter_number": "4417", "document_class": "discovery_response"},
@@ -192,15 +192,15 @@ def test_a_two_ask_email_with_the_broker_down_answers_the_other_ask_only(
 ) -> None:
     """ "Draft the mediation brief for 4410, and what's the trial date?" with the
     broker down: the trial date goes out, and no acknowledgment of the brief."""
-    from shared.tasks_client import JobsBrokerError
+    from shared.tasks_client import TasksBrokerError
 
     drafting = load_plugin("hermes-smd-lanes").drafting
 
     class _Down:
         def drafting_submit(self, envelope):
-            raise JobsBrokerError("socket closed")
+            raise TasksBrokerError("socket closed")
 
-    monkeypatch.setattr(drafting, "JobsBrokerClient", lambda: _Down())
+    monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Down())
     origin = _email("Draft the mediation brief for 4410, and what's the trial date?")
     raw = drafting.drafting_job_submit(
         {"matter_id": "m-1", "matter_number": "4410", "document_class": "mediation_brief"},

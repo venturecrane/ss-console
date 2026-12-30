@@ -604,7 +604,7 @@ def _seat2() -> LitSeat:
     return LitSeat({M1: _docs(), M2: _m2_docs()})
 
 
-def _run_job(tmp_path: Path, name: str, seat: LitSeat, client: Any, **kw: Any) -> Discovery12Run:
+def _run_task(tmp_path: Path, name: str, seat: LitSeat, client: Any, **kw: Any) -> Discovery12Run:
     return Discovery12Run(make_job(tmp_path / name, report="discovery12"), **{**_kw(tmp_path, seat, client), **kw})
 
 
@@ -619,11 +619,11 @@ def _m2_docs() -> list[tuple[str, str, bytes, str]]:
 def test_a_second_identical_list_reads_nothing_and_prints_the_same_breakdown(tmp_path):
     from tasks.litigation.discovery12 import carry
 
-    r1 = _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
+    r1 = _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
     assert r1.run().verdict == "delivered"
     assert carry.load(tmp_path / "state", M1) is not None
     c2 = Scripted12()
-    r2 = _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), c2)
+    r2 = _run_task(tmp_path, "job2", LitSeat({M1: _docs()}), c2)
     v = r2.run()
     assert v.verdict == "delivered", v.reason
     assert _asked(c2) == [] and _ledger(r2) == []
@@ -636,20 +636,20 @@ def test_the_second_list_reads_again_when_reuse_is_taken_away(tmp_path, monkeypa
     """The instrument can fail: with reuse refused, the same second list reads."""
     from tasks.litigation.discovery12 import carry
 
-    assert _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
     from tasks.litigation.discovery12 import reuse
 
     monkeypatch.setattr(carry, "reusable", lambda *a, **k: None)
     monkeypatch.setattr(reuse, "place", lambda *a, **k: [])  # and each chunk's own reuse (2026-12-11)
     c2 = Scripted12()
-    assert _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), c2).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job2", LitSeat({M1: _docs()}), c2).run().verdict == "delivered"
     assert _asked(c2)
 
 
 def test_a_new_paper_reads_only_its_case(tmp_path):
     from litigation_testkit import M2
 
-    assert _run_job(tmp_path, "job1", _seat2(), Scripted12()).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job1", _seat2(), Scripted12()).run().verdict == "delivered"
     rfa = (
         "f-r1",
         "Special Interrogatories Set One.pdf",
@@ -658,7 +658,7 @@ def test_a_new_paper_reads_only_its_case(tmp_path):
     )
     seat = LitSeat({M1: [*_docs(), rfa], M2: _m2_docs()})
     c2 = Scripted12()
-    v = _run_job(tmp_path, "job2", seat, c2).run()
+    v = _run_task(tmp_path, "job2", seat, c2).run()
     assert v.verdict == "delivered", v.reason
     asked = _asked(c2)
     assert asked and all(cid.startswith(M1) for cid in asked)
@@ -668,13 +668,13 @@ def test_a_new_paper_reads_only_its_case(tmp_path):
 def test_a_later_day_alone_reads_nothing_and_full_reads_everything(tmp_path):
     """Today's date is not part of the key (the prompt carries it), and an
     email that ages out without contributing a paper changes nothing."""
-    assert _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
     later = TODAY + dt.timedelta(days=400)
     c2 = Scripted12()
-    v = _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), c2, today=lambda: later).run()
+    v = _run_task(tmp_path, "job2", LitSeat({M1: _docs()}), c2, today=lambda: later).run()
     assert v.verdict == "delivered" and _asked(c2) == []
     c3 = Scripted12()
-    assert _run_job(tmp_path, "job3", LitSeat({M1: _docs()}), c3, full=True).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job3", LitSeat({M1: _docs()}), c3, full=True).run().verdict == "delivered"
     assert _asked(c3)
 
 
@@ -766,7 +766,7 @@ def test_a_proof_and_a_held_list_save_nothing(tmp_path):
     ).run()
     assert carry.load(tmp_path / "state", M1) is None
     wrong = Scripted12(fn=lambda n: frogs_result(n, served="2026-03-09"))
-    assert _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), wrong).run().verdict == "held"
+    assert _run_task(tmp_path, "job2", LitSeat({M1: _docs()}), wrong).run().verdict == "held"
     assert carry.load(tmp_path / "state", M1) is None
 
 
@@ -776,10 +776,10 @@ def test_a_declined_case_is_not_saved_and_is_read_on_the_next_list(tmp_path):
     from tasks.litigation.discovery12 import carry
 
     c1 = Scripted12(refuse=lambda cid, system: cid.startswith(M2) and "last check before" in system)
-    assert _run_job(tmp_path, "job1", _seat2(), c1).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job1", _seat2(), c1).run().verdict == "delivered"
     assert carry.load(tmp_path / "state", M1) is not None and carry.load(tmp_path / "state", M2) is None
     c2 = Scripted12()
-    assert _run_job(tmp_path, "job2", _seat2(), c2).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job2", _seat2(), c2).run().verdict == "delivered"
     asked = _asked(c2)
     assert asked and all(cid.startswith(M2) for cid in asked)
 
@@ -787,7 +787,7 @@ def test_a_declined_case_is_not_saved_and_is_read_on_the_next_list(tmp_path):
 def test_the_seed_saves_corrected_records_and_names_every_one_it_leaves_out(tmp_path):
     from tasks.litigation.discovery12 import carry
 
-    r1 = _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
+    r1 = _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
     assert r1.run().verdict == "delivered"
     carry.purge(tmp_path / "state", M1)
     good = json.loads((r1.data / "final.json").read_text())[0]
@@ -801,13 +801,13 @@ def test_the_seed_saves_corrected_records_and_names_every_one_it_leaves_out(tmp_
     out = carry.seed(r1, [{**good, "provenance": "hand read 10-30"}], "test", {"100001"})
     assert out["saved"] == ["100001"]
     c2 = Scripted12()
-    r2 = _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), c2)
+    r2 = _run_task(tmp_path, "job2", LitSeat({M1: _docs()}), c2)
     assert r2.run().verdict == "delivered" and _asked(c2) == []
     assert "Corrected by SMD" in json.dumps(json.loads((r2.data / "final-complete.json").read_text()))
 
 
 def test_the_reuse_check_rebuilds_reused_cases_and_spends_nothing(tmp_path):
-    assert _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
+    assert _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
     seat = _seat2()
     report = tmp_path / "check.json"
     c = Scripted12()
@@ -850,7 +850,7 @@ def test_a_correction_made_after_the_merge_stands_until_the_status_values_change
     from tasks.litigation.discovery12 import carry
 
     _prior(tmp_path, "2026-06-01")
-    r1 = _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
+    r1 = _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
     assert r1.run().verdict == "delivered"
     assert _rfps(r1), "the status list's set is merged in"
     finals = json.loads((r1.data / "final.json").read_text())
@@ -858,10 +858,10 @@ def test_a_correction_made_after_the_merge_stands_until_the_status_values_change
     completes[0]["sections"]["rfps"] = []  # SMD's after-merge correction
     carry.purge(tmp_path / "state", M1)
     assert carry.seed(r1, finals, "removed a contradicted status row", set(), completes)["saved"] == ["100001"]
-    r2 = _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), Scripted12())
+    r2 = _run_task(tmp_path, "job2", LitSeat({M1: _docs()}), Scripted12())
     assert r2.run().verdict == "delivered" and _rfps(r2) == []
     _prior(tmp_path, "2026-06-02")
-    r3 = _run_job(tmp_path, "job3", LitSeat({M1: _docs()}), Scripted12())
+    r3 = _run_task(tmp_path, "job3", LitSeat({M1: _docs()}), Scripted12())
     assert r3.run().verdict == "delivered" and _rfps(r3)
 
 
@@ -893,7 +893,7 @@ def test_the_printout_prints_a_defaulted_defendant_as_its_note_states(tmp_path):
     d = {"name": "Delta", "status": vocab.SERVED_NO_ANSWER, "served": {"date": "2017-10-01"},
          "answered": {"date": None, "source": None}, "flags": ["Default entered 2018-01-05."]}  # fmt: skip
     p.write_text(json.dumps({"defendants": [d], "discovery_propounded": [], "discovery_served_on_client": []}))
-    r = _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
+    r = _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
     f = {"matter_id": M1, "number": "100001", "title": "A v. B", "responsible": "Lee", "read": True}
     shown = r._status_values([f])
     assert shown[0]["defendants"][0]["status"] == vocab.DEFAULT
@@ -907,7 +907,7 @@ def test_the_seed_saves_a_corrected_record_with_an_em_dash_the_printer_cleans(tm
     em dash the printer writes as ", "; a real leak is still refused."""
     from tasks.litigation.discovery12 import carry
 
-    r1 = _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
+    r1 = _run_task(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12())
     assert r1.run().verdict == "delivered"
     carry.purge(tmp_path / "state", M1)
     good = json.loads((r1.data / "final.json").read_text())[0]

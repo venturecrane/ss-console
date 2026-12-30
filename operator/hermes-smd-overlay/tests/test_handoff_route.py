@@ -273,7 +273,7 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
             sent.update(envelope)
             return {"accepted": True, "job_id": "01J", "state": "submitted"}
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", _Client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", _Client)
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
     ctx = FakePluginContext()
     mod.register(ctx)
@@ -304,7 +304,7 @@ def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
             sent.update(envelope)
             return {"accepted": True, "job_id": "01J", "state": "submitted"}
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", _Client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", _Client)
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
     ctx = FakePluginContext()
     mod.register(ctx)

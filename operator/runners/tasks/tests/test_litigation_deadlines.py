@@ -317,9 +317,9 @@ def test_the_deadlines_report_is_its_own_work_kind_key() -> None:
 
 
 def _deadlines_work_kind(tmp_path: Path, script: str) -> Any:
-    from test_litigation_lane import _lane, _submit
+    from test_litigation_lane import _work_kind, _submit
 
-    work_kind, client = _lane(tmp_path, script=script)
+    work_kind, client = _work_kind(tmp_path, script=script)
     _submit(work_kind, client, report="deadlines", workbooks=["deadlines", "statute"], folder_name="Deadlines")
     return work_kind, client
 

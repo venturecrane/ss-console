@@ -38,13 +38,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from .work_kinds import SILENT_STOP_JOB_KINDS
+from .work_kinds import SILENT_STOP_TASK_KINDS
 
 #: The job kinds whose stopped states the requester is told nothing about.
 #: Litigation joined the same day (the Captain's same words), its held
 #: replies included: until then a held list was replied on in its hold
 #: class's fixed wording.
-SILENT_KINDS = frozenset(SILENT_STOP_JOB_KINDS)
+SILENT_KINDS = frozenset(SILENT_STOP_TASK_KINDS)
 
 #: A drafting hold whose cause is in the request or the file: SMD's page says
 #: so, because the firm would have been asked for it (``delivered_matter.drafting``).

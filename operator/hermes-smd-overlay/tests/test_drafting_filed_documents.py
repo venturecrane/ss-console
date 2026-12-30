@@ -80,7 +80,7 @@ def lanes(monkeypatch, tmp_path):
 
 
 def _use(mod, monkeypatch, broker) -> _Broker:
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: broker)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda **_: broker)
     return broker
 
 

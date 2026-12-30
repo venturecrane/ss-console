@@ -49,7 +49,7 @@ def _records(client: Any, jid: str) -> list[str]:
 
 
 def _drafting(tmp_path: Path) -> tuple[Any, Any, str, str]:
-    work_kind, client = drafting_t._lane(tmp_path)
+    work_kind, client = drafting_t._work_kind(tmp_path)
     jid = drafting_t._submit(work_kind, client)
     env = json.loads((work_kind.queue / f"{jid}.json").read_text())
     return work_kind, client, jid, work_kind_proof.lane_key("drafting", env)
@@ -68,7 +68,7 @@ def _prove(lane: Any, key: str) -> None:
 
 
 # ---- rule 1: the stop works on a queued and a held job ---------------------------------
-def test_stop_ends_a_task_held_for_its_work_kind_proof_and_it_never_runs(tmp_path, real_lane_gate, capsys):
+def test_stop_ends_a_task_held_for_its_work_kind_proof_and_it_never_runs(tmp_path, real_work_kind_gate, capsys):
     work_kind, client, jid, key = _drafting(tmp_path)
     _hold(work_kind, client, jid, key)
 
@@ -188,7 +188,7 @@ def test_the_work_kind_records_a_stop_beside_another_tasks_running_child(tmp_pat
     """The lane thread sits in one child's wait for as long as that job runs;
     a stop of a queued job must not wait for it."""
     monkeypatch.setenv(smd_stop.GRACE_ENV, "0.3")
-    work_kind, client = drafting_t._lane(tmp_path)
+    work_kind, client = drafting_t._work_kind(tmp_path)
     a = drafting_t._submit(work_kind, client, "01DRAFTJ0B000000000000000A")
     b = drafting_t._submit(work_kind, client, "01DRAFTJ0B000000000000000B")
     stop_t._spin(work_kind, tmp_path)
@@ -217,7 +217,7 @@ def test_the_work_kind_records_a_stop_beside_another_tasks_running_child(tmp_pat
 
 # ---- rule 2: an ended job's envelope never runs ---------------------------------------
 @pytest.mark.parametrize("ledger", ["failed", "delivered"])
-def test_claim_sets_aside_an_envelope_whose_ledger_row_ended(tmp_path, real_lane_gate, ledger, caplog):
+def test_claim_sets_aside_an_envelope_whose_ledger_row_ended(tmp_path, real_work_kind_gate, ledger, caplog):
     """The row was marked ended by hand while the envelope sat held; the lane
     is proven later. The hold must not release it into a run."""
     work_kind, client, jid, key = _drafting(tmp_path)
@@ -326,7 +326,7 @@ def test_smd_resume_of_a_held_task_still_runs(tmp_path, make):
     assert work_kind.claim_next() == jid
 
 
-def test_set_aside_envelopes_and_holds_are_pruned_after_the_terminal_window(tmp_path, real_lane_gate):
+def test_set_aside_envelopes_and_holds_are_pruned_after_the_terminal_window(tmp_path, real_work_kind_gate):
     """They hold a firm's request text: gone means gone. The window is the
     terminal workdir's (``wipe_hours``) and starts when the file is set aside."""
     from tasks import retention

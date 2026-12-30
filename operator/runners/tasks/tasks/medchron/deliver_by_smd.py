@@ -604,9 +604,9 @@ def main(argv: list[str] | None = None) -> int:
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
     for k, v in hand_delivery.daemon_env([n for n in names if not os.environ.get(n)]).items():
         os.environ[k] = v
-    from . import lane as lane_mod
+    from . import lane as kind_mod
 
-    d = lane_mod.build()
+    d = kind_mod.build()
     after = (
         "the daemon dispatches its DELIVER wake on its next tick and the Operator emails the requester"
         if a.notify

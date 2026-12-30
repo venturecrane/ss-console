@@ -116,7 +116,7 @@ ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index", "form")
 #: The roles a first draft's record must name one of: a Word draft, or a court form when that was all it made.
 DOCUMENT_ROLES = ("draft", "form")
 QUIET = hand_notify.NO_WAKE
-#: What the tool needs from the daemon's environment (`daemon.build`, `drafting_work_kind.build_lane`).
+#: What the tool needs from the daemon's environment (`daemon.build`, `drafting_work_kind.build_work_kind`).
 #: The rate card is one of them: without it a job's spend is priced from a path the seat does not
 #: have, and the record falls back to the row's own cents (seen on the firm seat, 2026-11-20).
 ENV = (
@@ -423,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
     for k, v in hand_delivery.daemon_env([n for n in names if not os.environ.get(n)]).items():
         os.environ[k] = v
-    d = drafting_work_kind.build_lane(daemon_mod.build())
+    d = drafting_work_kind.build_work_kind(daemon_mod.build())
     if a.no_hand_filing:
         return _run_none(d, a)
     if a.set_label:

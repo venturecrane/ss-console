@@ -153,7 +153,7 @@ class Desk:
         return {**got, "text": self.text(owed)}
 
     def text(self, owed: str) -> str:
-        return (handover_return.HandoverLedger(self.db).read(owed) or {}).get("text") or ""
+        return (handover_return.HandedLedger(self.db).read(owed) or {}).get("text") or ""
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@
 works with the switch on or off.
 
 No skill carries held wording since 2026-12-27: the broker refuses every held
-reply of the kinds that had any (``work_kinds.SILENT_STOP_JOB_KINDS``).
+reply of the kinds that had any (``work_kinds.SILENT_STOP_TASK_KINDS``).
 """
 
 from __future__ import annotations

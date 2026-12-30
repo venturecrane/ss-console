@@ -178,7 +178,7 @@ def test_a_raise_without_its_thread_number_or_dispatch_is_refused(drop: str) -> 
         _check([], row)
 
 
-def test_a_handover_is_never_repeated() -> None:
+def test_a_handed_request_is_never_repeated() -> None:
     rows = _ledger(_raise("named"))
     _check(rows, _raise("proposed", n=2))
     with pytest.raises(ValueError, match="never repeated"):

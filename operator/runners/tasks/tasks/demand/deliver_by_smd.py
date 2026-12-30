@@ -75,7 +75,7 @@ ROLES = ("demand", "gap_audit", "attorney_notes", "coverage_report")
 DEFAULT_ROLE = "demand"
 #: Another job in one of these states blocks the record (the ledger's one unfinished demand per matter).
 LIVE = frozenset({"submitted", "running"})
-#: What the tool needs from the daemon's environment (``daemon.build``, ``demand_work_kind.build_lane``),
+#: What the tool needs from the daemon's environment (``daemon.build``, ``demand_work_kind.build_work_kind``),
 #: and the Smokeball settings the read of the matter needs (``hand_notify.ENV_NAMES``).
 ENV = (
     daemon_mod.SOCKET_ENV,
@@ -313,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--filed-at is for --notify only")
     for k, v in hand_delivery.daemon_env([n for n in ENV if not os.environ.get(n)]).items():
         os.environ[k] = v
-    d = demand_work_kind.build_lane(daemon_mod.build())
+    d = demand_work_kind.build_work_kind(daemon_mod.build())
     after = (
         "the daemon dispatches its DELIVER wake on its next tick and the Operator sends its bound reply"
         if a.notify

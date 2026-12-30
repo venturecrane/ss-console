@@ -52,7 +52,7 @@ from typing import Any, Mapping
 
 from . import seat_config, seat_layout
 from .broker_context import CUSTOMER_YAML_ENV, BrokerContext
-from .work_kinds import JOB_LANES
+from .work_kinds import WORK_KINDS
 
 #: The customer.yaml key, its mode, and the one value that lifts the limits.
 KEY = "limits"
@@ -132,7 +132,7 @@ def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[st
     table = f"{lane}_tasks"
     ensure(conn, table)
     key = key_column(conn, table)
-    read = f"SELECT measures_json, limits_json FROM {table} WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
+    read = f"SELECT measures_json, limits_json FROM {table} WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (WORK_KINDS); every value is bound
     row = conn.execute(read, (job_id,)).fetchone()
     if row is None:
         return False
@@ -140,7 +140,7 @@ def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[st
     for old, new in ((row[0], measures), (row[1], limits)):
         base = json.loads(old) if old else {}
         merged.append(json.dumps({**base, **dict(new)}, sort_keys=True) if new else old)
-    update = f"UPDATE {table} SET measures_json = ?, limits_json = ? WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
+    update = f"UPDATE {table} SET measures_json = ?, limits_json = ? WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (WORK_KINDS); every value is bound
     conn.execute(update, (*merged, job_id))
     return True
 
@@ -150,7 +150,7 @@ def record_verb(
 ) -> dict[str, Any]:
     """``job_measures_record`` (root only: the runner daemon and the workspace route's seat call)."""
     work_kind, task_id = request.get("lane"), request.get("job_id")
-    if work_kind not in JOB_LANES:
+    if work_kind not in WORK_KINDS:
         raise ValueError(f"job_measures_record: unknown lane {work_kind!r}")
     if not isinstance(task_id, str) or not _TASK.match(task_id):
         raise ValueError("job_measures_record: a job id is required")
@@ -205,7 +205,7 @@ def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[di
     if not cols or not set(COLUMNS) <= cols:
         return []
     out, key = [], key_column(conn, table)
-    found = f"SELECT * FROM {table} WHERE substr(created_at, 1, 7) = ? ORDER BY created_at"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
+    found = f"SELECT * FROM {table} WHERE substr(created_at, 1, 7) = ? ORDER BY created_at"  # noqa: S608 - the table is a job lane's own (WORK_KINDS); every value is bound
     for r in conn.execute(found, (which,)):
         row = dict(r)
         measures = json.loads(row["measures_json"] or "{}")
@@ -231,7 +231,7 @@ def month(conn: sqlite3.Connection, which: str) -> dict[str, Any]:
     if not _MONTH.match(which):
         raise ValueError("month must be YYYY-MM")
     conn.row_factory = sqlite3.Row
-    tasks = [j for work_kind in JOB_LANES for j in _work_kind_tasks(conn, work_kind, which)]
+    tasks = [j for work_kind in WORK_KINDS for j in _work_kind_tasks(conn, work_kind, which)]
     totals: dict[str, dict[str, int]] = {}
     for j in tasks:
         t = totals.setdefault(

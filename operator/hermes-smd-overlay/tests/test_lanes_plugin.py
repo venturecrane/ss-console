@@ -13,7 +13,7 @@ import pytest
 
 from shared import capabilities, inbound, runtime_read
 from shared.action_classes import ActionClass, classify_tool
-from shared.tasks_client import SOCKET_ENV, JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import SOCKET_ENV, TasksBrokerClient, TasksBrokerError
 from tests.conftest import FakePluginContext, load_plugin, sent, write_seat_yaml
 
 
@@ -346,11 +346,11 @@ def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_task_id(broke
 
 
 def test_client_raises_on_a_broker_refusal_or_no_socket(broker, monkeypatch):
-    with pytest.raises(JobsBrokerError):
-        JobsBrokerClient()._request({"action": "medchron_job_record"})
+    with pytest.raises(TasksBrokerError):
+        TasksBrokerClient()._request({"action": "medchron_job_record"})
     monkeypatch.delenv(SOCKET_ENV)
-    with pytest.raises(JobsBrokerError):
-        JobsBrokerClient()
+    with pytest.raises(TasksBrokerError):
+        TasksBrokerClient()
 
 
 # -- runtime-read kind ---------------------------------------------------------
@@ -557,7 +557,7 @@ def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_tas
     """FALSIFIER: merge a new module's TOOLS into register() without adding it to
     LANE_TOOLS and that tool has no owner, so no seat can author it."""
     plugin = load_plugin("hermes-smd-lanes")
-    assert set(plugin.WORK_KIND_TOOLS) == set(capabilities.JOB_LANES)
+    assert set(plugin.WORK_KIND_TOOLS) == set(capabilities.WORK_KINDS)
     owners: dict[str, list[str]] = {}
     for work_kind, tools in plugin.WORK_KIND_TOOLS.items():
         for name in tools:

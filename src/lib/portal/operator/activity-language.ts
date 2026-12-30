@@ -33,7 +33,7 @@
  * module is the only client-facing renderer of an audit action.
  */
 
-import { LANE_SKILL, currentAction } from '../../operator/work-kinds.generated'
+import { KIND_SKILL, currentAction } from '../../operator/work-kinds.generated'
 import type { AuditEntry } from './audit'
 import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
 
@@ -379,7 +379,7 @@ const withSkill = (base: string) => (entry: AuditEntry) =>
 const wordsOfItsKind =
   (ending: string, general: string): SummaryBuilder =>
   (entry) => {
-    const kind = Object.entries(LANE_SKILL).find(([, skill]) => skill === entry.skill)?.[0]
+    const kind = Object.entries(KIND_SKILL).find(([, skill]) => skill === entry.skill)?.[0]
     const words = kind && wordingFor(`${kind.toUpperCase()}_TASK_${ending}`)
     return words ? words(entry) : general
   }

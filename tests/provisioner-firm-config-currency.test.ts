@@ -212,7 +212,7 @@ describe('firm config currency guard', () => {
 // 2026-10-23: the reverse gap. A lane's firm file on engagements main but MISSING
 // from a stale checkout made provisioning log "No <lane> firm inputs" and skip
 // staging with exit zero, so the seat deferred that lane's jobs forever (the
-// pilot's demand inputs, engagements#293). assert_lane_not_on_main runs on every
+// pilot's demand inputs, engagements#293). assert_kind_not_on_main runs on every
 // lane's no-inputs path and treats that state as cannot-evaluate.
 describe('a lane file on engagements main is never read as absent', () => {
   function runAbsent(
@@ -226,7 +226,7 @@ die() { echo "DIE: $*"; exit 3; }
 SLUG=acme
 MEDCHRON_FIRM_YAML="${join(clone, REL)}"
 ${block()}
-assert_lane_not_on_main "${REL}"
+assert_kind_not_on_main "${REL}"
 echo PASSED
 `
     try {

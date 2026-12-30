@@ -17,7 +17,7 @@
 #   check_script <id> <program>   an sh program that may contain any quoting
 #   check_idle <id> <cmd>         a lane-is-idle check: the image fails it at
 #                                 boot and WARNS hourly (a job may be running);
-#                                 its cmd (lane_idle_cmd) fails only under a
+#                                 its cmd (kind_idle_cmd) fails only under a
 #                                 live release marker, and its output on a
 #                                 pass is the note
 #   check_vendor <id> <cmd>       asks a vendor: the image fails it at boot and
@@ -35,7 +35,7 @@
 #   check_note <id> <text>        a check that is skipped by design: a pass
 #                                 carrying why
 #   check_broken <id> <text>      a check that cannot be evaluated: a failure
-#   lane_authored <lane>          does this seat author medchron | demand |
+#   kind_authored <lane>          does this seat author medchron | demand |
 #                                 drafting | litigation | marketing (the
 #                                 expectation source)
 # and the variables SEAT_ROOT (empty on a seat; a fixture tree in the tests),
@@ -61,7 +61,7 @@ seat_prog() {
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh" || return 1
 
-# lane_idle_cmd <child pidfile>: the ONE command every lane's idle check runs
+# kind_idle_cmd <child pidfile>: the ONE command every lane's idle check runs
 # (both transports). A job child at boot is a broken release only when a live
 # fleet release marker stands (the release holds that marker from before its
 # restart to its end, and the lanes claim and resume nothing under it). With no
@@ -74,12 +74,12 @@ seat_prog() {
 # this boot (not older than /proc/stat btime): a daemon SIGKILLed mid-job
 # leaves one behind, and that is neither a claim during a release (it would
 # roll a good release back) nor a silent pass (a dead job child would go
-# unseen). It exits LANE_IDLE_STALE_RC, which both transports record as a
+# unseen). It exits KIND_IDLE_STALE_RC, which both transports record as a
 # WARNING, at boot and hourly.
-LANE_IDLE_STALE_RC=3
-lane_idle_cmd() {
+KIND_IDLE_STALE_RC=3
+kind_idle_cmd() {
   local f="${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/$1" m="${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/quiesce"
-  printf '%s' "test -f ${f} || exit 0; p=\$(tr -dc 0-9 < ${f}); b=\$(sed -n \"s/^btime //p\" ${SEAT_ROOT}/proc/stat 2>/dev/null); if [ -z \"\$p\" ] || ! kill -0 \"\$p\" 2>/dev/null || { [ -n \"\$b\" ] && [ \"\$(stat -c %Y ${f})\" -lt \"\$b\" ]; }; then echo \"${f} names pid \${p:-none}, not a live job child of this boot: a stale pidfile (a daemon killed mid-job?)\"; exit ${LANE_IDLE_STALE_RC}; fi; u=\$(sed -n \"s/.*until.: *\\([0-9][0-9]*\\).*/\\1/p\" ${m} 2>/dev/null | head -n 1); if grep -q \"by.: .fleet:\" ${m} 2>/dev/null && [ \"\${u:-0}\" -gt \"\$(date +%s)\" ]; then echo \"${f} present while a live fleet release marker stands: a job was claimed during the release\"; exit 1; fi; echo \"${f} present, no live release marker: a job resumed after a restart, not a broken release\""
+  printf '%s' "test -f ${f} || exit 0; p=\$(tr -dc 0-9 < ${f}); b=\$(sed -n \"s/^btime //p\" ${SEAT_ROOT}/proc/stat 2>/dev/null); if [ -z \"\$p\" ] || ! kill -0 \"\$p\" 2>/dev/null || { [ -n \"\$b\" ] && [ \"\$(stat -c %Y ${f})\" -lt \"\$b\" ]; }; then echo \"${f} names pid \${p:-none}, not a live job child of this boot: a stale pidfile (a daemon killed mid-job?)\"; exit ${KIND_IDLE_STALE_RC}; fi; u=\$(sed -n \"s/.*until.: *\\([0-9][0-9]*\\).*/\\1/p\" ${m} 2>/dev/null | head -n 1); if grep -q \"by.: .fleet:\" ${m} 2>/dev/null && [ \"\${u:-0}\" -gt \"\$(date +%s)\" ]; then echo \"${f} present while a live fleet release marker stands: a job was claimed during the release\"; exit 1; fi; echo \"${f} present, no live release marker: a job resumed after a restart, not a broken release\""
 }
 
 # shellcheck disable=SC2016 # the check strings are evaluated on the Machine, not here
@@ -672,7 +672,7 @@ check_lever "for e in ${SEAT_ROOT}/proc/[0-9]*/environ; do if tr \"\\000\" \"\\n
 # The runner daemon is a root process that spends the firm's model budget on
 # its own schedule, so the checks here are the ones that would otherwise be
 # invisible: that its loop turns (tick freshness, the 11c idiom — not a pid),
-# that it claimed no job under a live release marker (lane_idle_cmd; the child pidfile the daemon
+# that it claimed no job under a live release marker (kind_idle_cmd; the child pidfile the daemon
 # writes for exactly this question; a `pgrep -f` would match its own sh -c
 # wrapper), that the memory controller the cap depends on is really there
 # (the heartbeat says which; `none` means jobs would run uncapped beside the
@@ -685,9 +685,9 @@ check_lever "for e in ${SEAT_ROOT}/proc/[0-9]*/environ; do if tr \"\\000\" \"\\n
 # `none`; loosen an install -d mode in entrypoint.sh and the stat reads it;
 # drop the chown of the firm config and the write test passes.
 check "jobs-uid-exists" "id -u jobs >/dev/null"
-if any_lane_runs; then
+if any_kind_runs; then
 check "jobs-daemon-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
-check_idle "jobs-daemon-idle" "$(lane_idle_cmd child.pid)"
+check_idle "jobs-daemon-idle" "$(kind_idle_cmd child.pid)"
 # cgroup2 on a unified guest, cgroup1 on Fly's hybrid layout (live-probed
 # 2026-08-31: v2 is mounted bare at /sys/fs/cgroup/unified with no
 # controllers; memory is on the v1 mount). `none` is the failure.
@@ -720,7 +720,7 @@ fi
 local _jv_tree="${SEAT_ROOT}${SMD_LAYOUT_TASKS_DATA}"
 local _jv_equal="f=${_jv_tree}/volume-epoch.state; b=\$(sed -n s/^files_before=//p \$f); a=\$(sed -n s/^files_after=//p \$f); [ -n \"\$b\" ] && [ \"\$b\" = \"\$a\" ] || { echo \"files_before=\$b files_after=\$a in \$f\" >&2; false; }"
 check "jobs-volume-old-tree-holds-no-files" "[ -z \"\$(find ${SEAT_ROOT}/opt/data/medchron ! -type d 2>/dev/null | head -n 1; test ! -O ${SEAT_ROOT}/opt/data/jobs/volume-epoch.state || echo moved)\" ]"
-if any_lane_runs; then
+if any_kind_runs; then
 check "jobs-volume-tree-present" "test -d ${_jv_tree} && ! test -L ${_jv_tree}"
 check "jobs-volume-run-dirs-bound" "d=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}; mountpoint -q \$d && [ \"\$(stat -c %d:%i \$d)\" = \"\$(stat -c %d:%i ${_jv_tree})\" ]"
 check "jobs-volume-move-counts-equal" "${_jv_equal}"
@@ -737,7 +737,7 @@ fi
 # FALSIFIER: move a declared dir, plant the volume customer.yaml, give one tree's
 # module another value, or start a process with JOBS_DATA_DIR elsewhere.
 check_file "seat-layout-live" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" "seat-layout-probe.py"
-if lane_runs medchron; then
+if kind_runs medchron; then
 check "jobs-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_QUEUE})\" = root:workspace-broker:770 ]"
 check "medchron-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/jobs)\" = root:jobs:710 ]"
 # ADR 0103: the jobs group is gid 995 on every seat and in the image, so a
@@ -747,18 +747,18 @@ fi
 # The demand lane (2026-10-06): its own thread in the same daemon, its own tick,
 # queue and job dirs. A lane thread that died leaves the chronology ticking and
 # this tick aging, which is the only way that death would be seen.
-if lane_runs demand; then
+if kind_runs demand; then
 check "demand-lane-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/demand-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
-check_idle "demand-lane-idle" "$(lane_idle_cmd demand-child.pid)"
+check_idle "demand-lane-idle" "$(kind_idle_cmd demand-child.pid)"
 check "demand-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_DEMAND_QUEUE})\" = root:workspace-broker:770 ]"
 check "demand-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/demand-jobs)\" = root:jobs:710 ]"
 fi
 # The drafting lane (2026-10-07): the daemon's third thread, the same four checks.
 # A seat that authors document-drafter runs it (ADR 0100); one with
 # no drafting inputs ticks and defers, so a silent tick is still a dead thread.
-if lane_runs drafting; then
+if kind_runs drafting; then
 check "drafting-lane-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/drafting-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
-check_idle "drafting-lane-idle" "$(lane_idle_cmd drafting-child.pid)"
+check_idle "drafting-lane-idle" "$(kind_idle_cmd drafting-child.pid)"
 check "drafting-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_DRAFTING_QUEUE})\" = root:workspace-broker:770 ]"
 check "drafting-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/drafting-jobs)\" = root:jobs:710 ]"
 fi
@@ -766,9 +766,9 @@ fi
 # four checks plus its state dir (client facts: the child's alone, 0700) and the
 # broker's copy of the firm config (present exactly when the runner's is, and
 # group workspace-broker read-only, never writable by it).
-if lane_runs litigation; then
+if kind_runs litigation; then
 check "litigation-lane-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
-check_idle "litigation-lane-idle" "$(lane_idle_cmd litigation-child.pid)"
+check_idle "litigation-lane-idle" "$(kind_idle_cmd litigation-child.pid)"
 check "litigation-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_LITIGATION_QUEUE})\" = root:workspace-broker:770 ]"
 check "litigation-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation-jobs)\" = root:jobs:710 ]"
 check "litigation-state-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation/state)\" = jobs:jobs:700 ]"
@@ -781,12 +781,12 @@ fi
 # reads through it, so each such lane checks it is there and the child's alone
 # (entrypoint-work-kinds.sh makes it). A lane whose store is missing pays for every
 # page again and looks healthy, which only this check would see.
-for _ps_lane in medchron demand drafting litigation negotiation; do
-  if lane_runs "${_ps_lane}"; then
-    check "${_ps_lane}-page-store-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_TEXTCACHE})\" = jobs:jobs:700 ]"
+for _ps_kind in medchron demand drafting litigation negotiation; do
+  if kind_runs "${_ps_kind}"; then
+    check "${_ps_kind}-page-store-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_TEXTCACHE})\" = jobs:jobs:700 ]"
   fi
 done
-unset _ps_lane
+unset _ps_kind
 # MEMORY BUDGET (2026-10-07). Every lane child runs under a memory cgroup cap,
 # and the gateway runs under none, so the caps must leave the gateway room: the
 # sum of every lane cgroup's limit must not exceed the authored machine memory
@@ -814,7 +814,7 @@ unset _ps_lane
 # only in the jobs bundle, so the probe's python is absent) and makes no lane
 # cgroup, so there is no cap to sum (ring 2's scott seat failed this on
 # rel-ab97b966, 2026-11-03).
-if any_lane_runs; then
+if any_kind_runs; then
 check_file "lane-memory-caps-leave-gateway-reserve" "${SEAT_ROOT}${SMD_LAYOUT_TASKS_PYTHON}" "work-kind-memory-caps-probe.py"
 else
 check_note "lane-memory-caps-leave-gateway-reserve" "this seat runs no job lane, so no lane cgroup takes memory from the gateway"
@@ -824,7 +824,7 @@ fi
 # heartbeat's firm_inputs) names that version. The two must agree and the version
 # must exist, or the fleet table says one thing while the lane runs another.
 # FALSIFIER: re-point a lane's symlink, delete its version, or delete the state.
-if any_lane_runs; then
+if any_kind_runs; then
 check_file "jobs-firm-inputs-current" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" "firm-inputs-current-probe.py"
 # The firm's attorney roster (2026-11-07, tasks.attorneys.agree): once installed it
 # wins over each lane's own attorney list, and any list that still says something
@@ -834,7 +834,7 @@ check_file "attorney-roster-agrees" "${SEAT_ROOT}${SMD_LAYOUT_TASKS_PYTHON}" "at
 fi
 # The negotiation watch (2026-10-09): its own daemon thread, the same checks,
 # and its state dir (file cursors: the child's alone, 0700).
-if lane_runs negotiation; then
+if kind_runs negotiation; then
 check "negotiation-lane-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/negotiation-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
 check "negotiation-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_NEGOTIATION_QUEUE})\" = root:workspace-broker:770 ]"
 check "negotiation-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/negotiation-jobs)\" = root:jobs:710 ]"
@@ -859,18 +859,18 @@ check "no-unsent-note-left" "! grep -lqs '\"pending\": true' ${SEAT_ROOT}${SMD_L
 # applies to the expectation source itself: "cannot evaluate" must never read
 # as "not expected".
 #
-# The expectation source is the binding's `lane_authored <lane>` (lane is one
+# The expectation source is the binding's `kind_authored <lane>` (lane is one
 # of medchron, demand, drafting, litigation). The laptop smoke asks the
 # engagements checkout (working tree or origin/main; boot-smoke-test.sh says
 # why both). The in-image self-test has no engagements checkout, so it asks
 # the live customer.yaml whether the lane's skill is enabled and, for medchron,
 # demand, drafting and litigation, narrows that by the boot fetch's recorded verdict
 # (/run/smd-kinds/<lane>.inputs): a clean `absent` vault listing is not
-# authored, an `unreachable` vault still is (selftest.sh lane_authored says
+# authored, an `unreachable` vault still is (selftest.sh kind_authored says
 # why). Where the two disagree on a seat, the release that records both
 # verdicts shows it.
 MEDCHRON_AUTHORED=0
-lane_authored medchron && MEDCHRON_AUTHORED=1
+kind_authored medchron && MEDCHRON_AUTHORED=1
 if [ "${MEDCHRON_AUTHORED}" = 1 ]; then
   # stat -L: the live path is a symlink to its version (firm_inputs_applier).
   check "medchron-firm-config-present" "[ \"\$(stat -L -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/medchron-firm.yaml)\" = root:jobs:640 ]"
@@ -905,7 +905,7 @@ fi
 # above holds on an inputs-less seat BY DESIGN. FALSIFIER: empty the vault
 # prefix (or break the fetch) and reboot a seat that authors the lane.
 for _lane in demand drafting litigation; do
-  if lane_authored "${_lane}"; then
+  if kind_authored "${_lane}"; then
     check "${_lane}-firm-inputs-present" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/${_lane}/${_lane}-firm.yaml)\" = root:jobs:640 ]"
   else
     check_note "${_lane}-firm-inputs-absent" "not authored for this seat; the ${_lane} lane defers jobs by design"
@@ -916,7 +916,7 @@ done
 # and the WordPress connector, both the hermes uid (entrypoint-marketing.sh).
 # FALSIFIER: empty vaults/<slug>/marketing/ and reboot, or drop the chown in
 # entrypoint-marketing.sh; the stat or the read/write probe fails.
-if lane_authored marketing; then
+if kind_authored marketing; then
   check "marketing-firm-inputs-present" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_MARKETING_REGISTERS})\" = root:hermes:640 ]"
   check "marketing-registers-agent-reads-cannot-write" "setpriv --reuid=hermes --regid=hermes --init-groups sh -c \"test -r ${SEAT_ROOT}${SMD_LAYOUT_MARKETING_REGISTERS} && ! test -w ${SEAT_ROOT}${SMD_LAYOUT_MARKETING_REGISTERS} && ! test -w ${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/marketing\""
 else

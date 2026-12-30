@@ -94,13 +94,13 @@ def test_queue_and_tasks_dirs_are_distinct() -> None:
 def test_every_demand_cgroup_work_kind_reads_the_authored_demand_cap(mod: ModuleType) -> None:
     # Every lane other than the chronology runs its child in the shared demand
     # cgroup; an authored ``demand`` cap must reach each one's own env.
-    assert mod.MEMORY_ENV in work_kind_memory.LANE_ENVS["demand"], (
-        f"{mod.__name__}.MEMORY_ENV ({mod.MEMORY_ENV}) is missing from work_kind_memory.LANE_ENVS['demand']"
+    assert mod.MEMORY_ENV in work_kind_memory.WORK_KIND_ENVS["demand"], (
+        f"{mod.__name__}.MEMORY_ENV ({mod.MEMORY_ENV}) is missing from work_kind_memory.WORK_KIND_ENVS['demand']"
     )
 
 
 def test_the_chronology_cap_is_its_own() -> None:
-    assert work_kind_memory.LANE_ENVS["medchron"] == (medchron_lane.MEMORY_MAX_ENV,)
+    assert work_kind_memory.WORK_KIND_ENVS["medchron"] == (medchron_lane.MEMORY_MAX_ENV,)
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
@@ -144,7 +144,9 @@ def test_every_work_kind_heartbeat_is_read_by_the_seat_fleet_facts(mod: ModuleTy
     # a lane it does not list runs jobs the console never sees.
     beat = _heartbeat(mod)
     src = (_OPERATOR / "hermes-smd-overlay" / "shared" / "fleet_facts.py").read_text(encoding="utf-8")
-    assert f'"{beat}",' in src, f"fleet_facts.LANE_HEARTBEATS does not read {beat!r} (lane {_work_kind_name(mod)!r})"
+    assert f'"{beat}",' in src, (
+        f"fleet_facts.WORK_KIND_HEARTBEATS does not read {beat!r} (lane {_work_kind_name(mod)!r})"
+    )
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
@@ -153,9 +155,9 @@ def test_every_work_kind_can_record_a_delivery_proof_under_its_reply_kind(mod: M
     # kind; the broker refuses a lane or kind it does not know.
     work_kind = _work_kind_name(mod)
     # The broker's delivery_proof.LANES and the overlay's heartbeat
-    # DELIVERY_PROOF_LANES are work_kinds.JOB_LANES, generated from
+    # DELIVERY_PROOF_LANES are work_kinds.WORK_KINDS, generated from
     # operator/contracts/work-kinds.yaml into each tree (each tree's
     # test_job_lane_lists.py holds its constant to it), so the lane must be declared.
-    assert work_kind in work_kinds.JOB_LANES, f"operator/contracts/work-kinds.yaml lacks {work_kind!r}"
+    assert work_kind in work_kinds.WORK_KINDS, f"operator/contracts/work-kinds.yaml lacks {work_kind!r}"
     broker = _OPERATOR / "workspace_broker" / "delivery_proof.py"
     assert watch.REPLY_KIND[work_kind] in _frozenset_literal(broker, "REPLY_KINDS")

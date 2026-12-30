@@ -22,7 +22,7 @@ from tasks import (
 )
 from tasks.proof import watch
 from test_lane_proof import Client
-from test_lane_runs_on_seat import JOB, _authored, _demand_work_kind, _lane, _submit
+from test_lane_runs_on_seat import JOB, _authored, _demand_work_kind, _work_kind, _submit
 
 COMMANDS = {
     "drafting": drafting_work_kind.drafting_runner_cmd(),
@@ -30,7 +30,7 @@ COMMANDS = {
     "negotiation": negotiation_work_kind.negotiation_runner_cmd(),
     "litigation": litigation_work_kind.litigation_runner_cmd(),
 }
-KEY = work_kinds.LANE_SKILL["demand"]
+KEY = work_kinds.KIND_SKILL["demand"]
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def pages(monkeypatch) -> list[tuple[str, str]]:
 
 
 @pytest.fixture
-def demand(tmp_path, real_lane_gate):
+def demand(tmp_path, real_work_kind_gate):
     client = Client()
     return _demand_work_kind(tmp_path, client), client
 
@@ -51,7 +51,7 @@ def demand(tmp_path, real_lane_gate):
 @pytest.mark.parametrize("lane", sorted(COMMANDS))
 def test_the_table_and_the_work_kinds_own_command_agree(lane):
     key = work_kind_proof.lane_key(lane, {})
-    d = _lane(COMMANDS[lane], LANE=lane)
+    d = _work_kind(COMMANDS[lane], LANE=lane)
     assert work_kind_proof.nothing_takes(d, {}) is work_kind_takers.nothing_takes(key)
     if key not in work_kind_takers.WORKSPACE_KEYS:
         assert work_kind_proof.runs_on_seat(d, {}) is not work_kind_takers.nothing_takes(key)
@@ -92,7 +92,7 @@ def test_an_unreadable_switch_file_pages_once_that_the_task_needs_a_hand_finish(
 def test_the_longest_key_keeps_every_word_of_the_page():
     """What the broker keeps of an alert is ``ALERT_MAX``: the longest class the declaration holds still says all."""
     proofs = work_kind_proof.Proofs(problems=["unreadable"])
-    longest = max((*work_kinds.LANE_SKILL.values(), "document-drafter.revise_discovery_response"), key=len)
+    longest = max((*work_kinds.KIND_SKILL.values(), "document-drafter.revise_discovery_response"), key=len)
     head = "submitted (waiting): "
     assert "does not release it" in (head + work_kind_proof.hand_finish_note(longest, proofs))[: task_notes.ALERT_MAX]
 

@@ -346,7 +346,7 @@ def _bump(kinds: dict[str, dict[str, Any]], kind: str, who: str | None) -> None:
 
 def aggregate(
     requests: Iterable[dict[str, Any]],
-    job_rows: Iterable[dict[str, Any]],
+    task_rows: Iterable[dict[str, Any]],
     events: Iterable[tuple[str, str]],
     tips: list[dict[str, str]],
 ) -> dict[str, Any]:
@@ -377,7 +377,7 @@ def aggregate(
     held: dict[str, int] = {}
     failed: dict[str, int] = {}
     classes: dict[str, int] = {}
-    for row in job_rows:
+    for row in task_rows:
         work_kind = str(row.get("lane") or "unknown")
         bucket = failed if row.get("state") == "failed" else held
         bucket[work_kind] = bucket.get(work_kind, 0) + 1

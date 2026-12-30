@@ -268,7 +268,7 @@ def manifest_of(files: list[dict[str, Any]]) -> dict[str, str]:
     return {str(f["id"]): stamp(f) for f in files if f.get("id") and not f.get("deleted")}
 
 
-def lane_dir(lane: str, data: str | Path | None = None) -> Path:
+def work_kind_dir(lane: str, data: str | Path | None = None) -> Path:
     if not _LANE.match(lane):
         raise ArrivalsError(f"lane name {lane!r} is not a plain lowercase identifier")
     root = Path(data) if data else Path(os.environ.get(DATA_ENV) or DEFAULT_DATA_DIR)
@@ -278,7 +278,7 @@ def lane_dir(lane: str, data: str | Path | None = None) -> Path:
 def _path(lane: str, matter_id: str, data: str | Path | None) -> Path:
     if not _MATTER.match(matter_id):
         raise ArrivalsError(f"matter id {matter_id!r} is not a plain identifier")
-    return lane_dir(lane, data) / "manifest" / f"{matter_id}.json"
+    return work_kind_dir(lane, data) / "manifest" / f"{matter_id}.json"
 
 
 def cursor(lane: str, matter_id: str, data: str | Path | None = None) -> dict[str, str] | None:

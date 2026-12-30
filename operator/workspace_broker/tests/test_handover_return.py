@@ -232,7 +232,7 @@ LEDGERS = {
     "medchron_tasks": ("medchron_ledger", "CREATE_SQL", "id"),
     "demand_tasks": ("demand_ledger", "CREATE_SQL", "id"),
     "litigation_tasks": ("litigation_ledger", "CREATE_SQL", "id"),
-    "negotiation_tasks": ("negotiation_ledger", "CREATE_JOBS_SQL", "id"),
+    "negotiation_tasks": ("negotiation_ledger", "CREATE_TASKS_SQL", "id"),
     "note_tasks": ("note_ledger", "CREATE_SQL", "id"),
 }
 

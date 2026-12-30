@@ -32,7 +32,7 @@ import test_deliver_by_smd as base
 
 from tasks.broker_client import BrokerError
 from tasks.medchron import deliver_by_smd as dbs
-from tasks.medchron import lane as lane_mod
+from tasks.medchron import lane as kind_mod
 
 JOB = base.JOB
 SHA = "b" * 64
@@ -96,7 +96,7 @@ def _rec(**over: Any) -> dict[str, Any]:
 def _main(d, monkeypatch, tmp_path, *args: str, record: dict | None = None) -> int:
     path = tmp_path / "record.json"
     path.write_text(json.dumps(record or RECORD))
-    monkeypatch.setattr(lane_mod, "build", lambda: d)
+    monkeypatch.setattr(kind_mod, "build", lambda: d)
     return dbs.main([JOB, str(path), "--by", dbs.WORKRUNNER, *args])
 
 
@@ -514,7 +514,7 @@ def _rows(life: Any) -> list[dict[str, Any]]:
 
 
 def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands_once(
-    tmp_path, monkeypatch, real_lane_gate
+    tmp_path, monkeypatch, real_work_kind_gate
 ):
     from lifecycle_matrix import _envelope, build, teardown
 

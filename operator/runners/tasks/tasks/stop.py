@@ -45,7 +45,7 @@ from .work_kind_proof_cli import QUEUES
 #: ``jobs`` property and ``run_child`` pidfile; the chronology's predate the
 #: other lanes and carry no prefix).
 LANES: dict[str, tuple[str, str]] = {
-    lane: (work_kinds.LANE_JOBS_DIR[lane], work_kinds.LANE_CHILD_PID[lane]) for lane in work_kinds.QUEUED_LANES
+    lane: (work_kinds.KIND_TASKS_DIR[lane], work_kinds.KIND_CHILD_PID[lane]) for lane in work_kinds.QUEUED_KINDS
 }
 DEFAULT_WAIT_SECONDS = 90.0
 POLL_SECONDS = 1.0

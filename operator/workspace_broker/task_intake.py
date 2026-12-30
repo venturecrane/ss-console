@@ -54,7 +54,7 @@ logger = logging.getLogger(__name__)
 #: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card
 #: (operator/contracts/work-kinds.yaml ``request_card``). A lane that also runs on a schedule is one of them: its
 #: scheduled submit is never the gateway's.
-LANES: dict[str, str] = {f"{lane}_job_submit": lane for lane in work_kinds.REQUEST_CARD_LANES}
+LANES: dict[str, str] = {f"{lane}_job_submit": lane for lane in work_kinds.REQUEST_CARD_KINDS}
 CODE = "handed_to_workspace"
 
 Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict[str, Any]]
@@ -298,7 +298,7 @@ def _add_task(conn: sqlite3.Connection, row: sqlite3.Row, ref: str, task: dict[s
         return True
     if row["taker"] != handover.TAKER_WORKSPACE or row["closed_at"] or row["staged_at"]:
         return False
-    if row["request_ref"] != ref and task["lane"] in work_kinds.REPLY_TO_ASKER_ONLY_LANES:
+    if row["request_ref"] != ref and task["lane"] in work_kinds.REPLY_TO_ASKER_ONLY_KINDS:
         return False
     tasks = [*held, task]
     if handover_tasks.read(tasks) is task:
@@ -399,7 +399,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
     the same lane, matter and document class, and only in the same email thread (``threads``: the row's
     ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
     before (no such row, no thread to compare, or the mailbox could not say). A lane whose reply goes to the person
-    who asked alone (``REPLY_TO_ASKER_ONLY_LANES``) adds no other email: the papers one person asked for would go to
+    who asked alone (``REPLY_TO_ASKER_ONLY_KINDS``) adds no other email: the papers one person asked for would go to
     another, and the one who asked would get nothing. An email already on a row never reaches here (:func:`_join`)."""
     matter = str((kept.get("matter") or {}).get("id") or "") or got.matter_number
     if not db_path:
@@ -416,7 +416,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
             conn.close()
     except sqlite3.Error:
         return False
-    if lane in work_kinds.REPLY_TO_ASKER_ONLY_LANES or not matter or threads is None:
+    if lane in work_kinds.REPLY_TO_ASKER_ONLY_KINDS or not matter or threads is None:
         return False
     mine: frozenset[str] | None = None
     for r in rows:
@@ -427,7 +427,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
             or r["kind"] != handover.KIND_JOB_REQUEST
             or r["document_class"] != got.document_class
             or env.get("lane") != lane
-            or any(t["lane"] in work_kinds.REPLY_TO_ASKER_ONLY_LANES for t in handover.tasks_of(env))
+            or any(t["lane"] in work_kinds.REPLY_TO_ASKER_ONLY_KINDS for t in handover.tasks_of(env))
             or not (isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or "")))
         ):
             continue

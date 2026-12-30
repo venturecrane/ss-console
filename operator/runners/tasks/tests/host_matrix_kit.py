@@ -1,5 +1,5 @@
 """The job host matrix: every lane host x every ending its code can reach,
-run through the REAL lane class (built by its own ``build_lane``), the REAL
+run through the REAL lane class (built by its own ``build_work_kind``), the REAL
 broker (``workspace_broker.server.Broker`` with every lane's verbs and
 ledgers, answering over a real unix socket through the runner's real
 ``BrokerClient``), the real ``child.run_child`` spawning a real process, and
@@ -271,7 +271,7 @@ def build_broker(seat: Seat) -> Any:
 
     from tasks import work_kinds
 
-    queues = {work_kind: seat.run_dir / work_kinds.LANE_QUEUE_DIR[work_kind] for work_kind in work_kinds.QUEUED_LANES}
+    queues = {work_kind: seat.run_dir / work_kinds.KIND_QUEUE_DIR[work_kind] for work_kind in work_kinds.QUEUED_KINDS}
     return build(seat.root, seat.audit_db, queues, slug=SLUG, socket_path=seat.socket_path)
 
 

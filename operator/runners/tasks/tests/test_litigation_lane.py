@@ -60,7 +60,7 @@ class FakeClient:
         raise AssertionError(f"the litigation lane speaks only litigation verbs, not {a}")
 
 
-def _lane(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[LitigationLane, FakeClient]:
+def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[LitigationLane, FakeClient]:
     run_dir = tmp_path / "run"
     q = run_dir / "litigation-queue"
     q.mkdir(parents=True)
@@ -90,7 +90,7 @@ def _submit(lane: LitigationLane, client: FakeClient, **extra) -> str:
 
 
 def test_the_work_kind_runs_a_task_and_records_the_counts(tmp_path):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     _submit(work_kind, client)
     assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
@@ -104,7 +104,7 @@ def test_the_work_kind_runs_a_task_and_records_the_counts(tmp_path):
 
 
 def test_the_wake_is_the_interface_text_with_counts_only(tmp_path):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     _submit(work_kind, client)
     work_kind.tick()
     task = work_kind._daemon_state(JOB)["wake"]["task"]
@@ -123,7 +123,7 @@ def test_the_wake_is_the_interface_text_with_counts_only(tmp_path):
 
 
 def test_a_held_task_wakes_with_the_stage_never_the_reason(tmp_path):
-    work_kind, client = _lane(tmp_path, script=HELD)
+    work_kind, client = _work_kind(tmp_path, script=HELD)
     _submit(work_kind, client)
     assert work_kind.tick() == "held"
     assert client.records[-1][2]["reason"].startswith("parity_hold: ")
@@ -131,8 +131,8 @@ def test_a_held_task_wakes_with_the_stage_never_the_reason(tmp_path):
     assert "Outcome: held." in task and "Reason: stopped at parity." in task and "Gamma" not in task
 
 
-def test_the_lane_waits_behind_a_live_demand_or_drafting_child(tmp_path):
-    work_kind, client = _lane(tmp_path)
+def test_the_work_kind_waits_behind_a_live_demand_or_drafting_child(tmp_path):
+    work_kind, client = _work_kind(tmp_path)
     _submit(work_kind, client)
     for name in ("demand-child.pid", "drafting-child.pid"):
         (work_kind.run_dir / name).write_text(str(os.getpid()))  # a live process
@@ -146,7 +146,7 @@ def test_the_lane_waits_behind_a_live_demand_or_drafting_child(tmp_path):
 
 
 def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_task(tmp_path, monkeypatch):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     """The child runs until the beat thread has rewritten the heartbeat three
     times, however slowly the host schedules it: a fixed-length child made the
     count depend on the host's speed (failed once in CI with 3 of 4)."""
@@ -168,7 +168,7 @@ def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_task(tmp_path, monkeyp
 
 
 def test_unusable_inputs_defer_once_then_fail_config_missing(tmp_path):
-    work_kind, client = _lane(tmp_path, inputs=False)
+    work_kind, client = _work_kind(tmp_path, inputs=False)
     _submit(work_kind, client)
     assert work_kind.tick() == "deferred" and client.records == []
     work_kind._write_state(JOB, retry_after=None)

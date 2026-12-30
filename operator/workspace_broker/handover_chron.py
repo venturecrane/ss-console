@@ -21,7 +21,7 @@ class Bad(ValueError):
 #: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``LANES``).
 LANE = "medchron"
 #: Who wrote the debit row in ``medchron_tasks``: a chronology delivered through a hand-over.
-HANDOVER_REQUESTER = "workspace-handover"
+HANDED_REQUESTER = "workspace-handover"
 
 
 def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
@@ -97,7 +97,7 @@ def debit(
             "delivered",
             matter,
             str(row["matter_number"] or ""),
-            HANDOVER_REQUESTER,
+            HANDED_REQUESTER,
             str(row["request_ref"] or ""),
             descriptor,
             descriptor,
@@ -118,4 +118,4 @@ def _ulid_new() -> str:
     return _ulid()
 
 
-__all__ = ["HANDOVER_REQUESTER", "LANE", "Bad", "debit", "pages", "task"]
+__all__ = ["HANDED_REQUESTER", "LANE", "Bad", "debit", "pages", "task"]

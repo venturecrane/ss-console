@@ -156,14 +156,14 @@ def test_the_re_consent_email_goes_to_exactly_one_address(seat: Path, roles: lis
     assert to == [f"person{next(n for n, r in enumerate(roles) if r != 'staff')}@example.com"]
 
 
-def _lane(seat: Path, lane: str = "marketing") -> subprocess.CompletedProcess[str]:
+def _work_kind(seat: Path, lane: str = "marketing") -> subprocess.CompletedProcess[str]:
     """The boot smoke's own function, with the smoke's own way of stopping."""
     script = f"""set -euo pipefail
 fail() {{ echo "FATAL: $*" >&2; exit 9; }}
-SMD_FIRM_INPUT_LANES="on off"; smd_lane_skill() {{ echo "$1-skill"; }}
+SMD_FIRM_INPUT_KINDS="on off"; smd_kind_skill() {{ echo "$1-skill"; }}
 OVERLAY_DIR={OPERATOR / "hermes-smd-overlay"}; CUSTOMER_YAML={seat}
-eval "$(sed -n '/^lane_skill_enabled() {{/,/^}}/p' {OPERATOR / "bin/boot-smoke-test.sh"})"
-if lane_skill_enabled {lane}; then echo enabled; else echo not-enabled; fi"""
+eval "$(sed -n '/^kind_skill_enabled() {{/,/^}}/p' {OPERATOR / "bin/boot-smoke-test.sh"})"
+if kind_skill_enabled {lane}; then echo enabled; else echo not-enabled; fi"""
     return _bash(seat, "-c", script)
 
 
@@ -171,9 +171,9 @@ def test_a_file_that_cannot_be_read_stops_every_script_with_the_file_and_the_rea
     seat.write_text(SEAT % ("shared-cpu-2x", "administrator"))
     assert "auth.smokeball.com/" in _connect(seat).stdout
     assert "boss@example.com" in _reauth(seat).stdout
-    assert [_lane(seat, name).stdout.strip() for name in ("on", "off")] == ["enabled", "not-enabled"]
+    assert [_work_kind(seat, name).stdout.strip() for name in ("on", "off")] == ["enabled", "not-enabled"]
     seat.write_text(BROKEN)
-    for script in (_connect, _reauth, _lane, _render):
+    for script in (_connect, _reauth, _work_kind, _render):
         done = script(seat)
         assert done.returncode, script.__name__
         assert str(seat) in done.stderr and "while parsing" in done.stderr, (script.__name__, done.stderr)

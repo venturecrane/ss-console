@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { CONCEPTS, conceptCensus, conceptRatchet } from '../scripts/sprawl/concepts'
-import { LANE_SKILL } from '../src/lib/operator/work-kinds.generated'
+import { KIND_SKILL } from '../src/lib/operator/work-kinds.generated'
 
 type File = { path: string; text: string }
 
@@ -28,7 +28,7 @@ describe('job-lane-lists', () => {
         path: 'a/case.sh',
         text: 'case "$1" in\n  medchron) x ;;\n  demand) x ;;\n  drafting) x ;;\n  litigation) x ;;\nesac',
       },
-      { path: 'a/bare.sh', text: '_ALL_LANES="medchron demand drafting litigation"' },
+      { path: 'a/bare.sh', text: '_ALL_KINDS="medchron demand drafting litigation"' },
     ]
     expect(found('job-lane-lists', files)).toEqual([
       'a/bare.sh',
@@ -55,7 +55,7 @@ describe('job-lane-lists', () => {
   it('takes its lanes from the declaration: every declared lane counts, ids that are not lanes do not', () => {
     // A list of the declared lanes counts whatever the declaration holds, so a lane added to
     // operator/contracts/work-kinds.yaml is counted with no edit to the census.
-    const declared = Object.keys(LANE_SKILL)
+    const declared = Object.keys(KIND_SKILL)
     const files = [
       { path: 'e/declared.py', text: `L = (${declared.map((l) => `"${l}"`).join(', ')})` },
       // library_setup is a drafting job kind and marketing a firm-input-only skill, not lanes.

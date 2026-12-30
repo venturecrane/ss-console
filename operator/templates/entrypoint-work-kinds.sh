@@ -4,7 +4,7 @@
 # the broker and the jobs daemon launch. It decides which lanes this seat
 # runs (ADR 0100) and builds only their tree: the chronology runner's firm config
 # and controls, the runner's run dir and bind mount, each authored lane's dirs.
-# Exports SMD_AUTHORED_LANES and lane_on for the entrypoint and the lane files.
+# Exports SMD_AUTHORED_LANES and kind_on for the entrypoint and the lane files.
 # Reads AUDIT_BIND_DB, CONFIG_DIR, LIVE_CUSTOMER_YAML, JOBS_DATA_DIR, CUSTOMER_SLUG,
 # R2_* and _seed_endpoint from the entrypoint.
 # shellcheck shell=bash
@@ -35,16 +35,16 @@ setpriv --reuid=workspace-broker --regid=workspace-broker --init-groups --no-new
 # inherits it, the gateway included, and seat-probe rebuilds the gateway's env by
 # word-splitting; a space-separated value broke every probe on smd-staging
 # (2026-10-31). tests/operator-entrypoint.test.ts pins the separator.
-_ALL_LANES="medchron,demand,drafting,litigation,negotiation"
+_ALL_KINDS="medchron,demand,drafting,litigation,negotiation"
 if _lanes="$(${SMD_LAYOUT_HERMES_PYTHON} -I -m shared.capabilities lanes "${LIVE_CUSTOMER_YAML}")"; then
   SMD_AUTHORED_LANES="$(printf '%s' "${_lanes}" | paste -sd, -)"
 else
-  SMD_AUTHORED_LANES="${_ALL_LANES}"
-  log "WARN: could not read authored lanes; booting every lane (${_ALL_LANES})"
+  SMD_AUTHORED_LANES="${_ALL_KINDS}"
+  log "WARN: could not read authored lanes; booting every lane (${_ALL_KINDS})"
 fi
 export SMD_AUTHORED_LANES
 log "authored job lanes: ${SMD_AUTHORED_LANES:-none}"
-lane_on() { case ",${SMD_AUTHORED_LANES}," in *",$1,"*) return 0 ;; esac; return 1; }
+kind_on() { case ",${SMD_AUTHORED_LANES}," in *",$1,"*) return 0 ;; esac; return 1; }
 # Every lane's broker env is passed on below whether or not the lane booted; an
 # empty queue dir makes its verbs answer fail-closed (medchron_verbs.py build).
 SMD_MEDCHRON_QUEUE_DIR="" SMD_DEMAND_QUEUE_DIR="" SMD_DRAFTING_QUEUE_DIR="" SMD_LITIGATION_QUEUE_DIR=""
@@ -187,7 +187,7 @@ if [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}"
   fi
 fi
 unset -f _jv_files _jv_held
-unset _rd _smd_jobs_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_state
+unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_state
 # <<< jobs-volume
 # The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):
 # every page a lane paid a model to read, kept by file sha, page and method so no
@@ -205,7 +205,7 @@ if [ -n "${SMD_AUTHORED_LANES//,/}" ]; then
   export JOBS_TEXTCACHE_DIR="${JOBS_RUN_DIR}/litigation/textcache"
   export JOBS_LITIGATION_TEXTCACHE_DIR="${JOBS_TEXTCACHE_DIR}"
 fi
-if lane_on medchron; then
+if kind_on medchron; then
 install -d -o root -g workspace-broker -m 0770 "${JOBS_DATA_DIR}/queue"
 # jobs/: root-owned, group jobs EXECUTE-ONLY (0710) — the driver child
 # must traverse it to reach its own job dir (live-caught 2026-08-31: 0700
@@ -229,7 +229,7 @@ fi
 # controls measures nothing).
 MEDCHRON_CONTROLS_DIR="${JOBS_DATA_DIR}/controls"
 rm -rf "${MEDCHRON_CONTROLS_DIR}.r2.tmp"
-if ! lane_on medchron; then
+if ! kind_on medchron; then
   :
 elif AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" \
      AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?}" \
@@ -264,25 +264,25 @@ fi
 # The chronology's firm config (declared above), fetched here so the bundle's
 # validator judges it before the swap. Every name it uses is defined above.
 rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/medchron.inputs"
-if lane_on medchron; then
-  _lane_inputs_legacy "${MEDCHRON_FIRM_CONFIG}" || log "WARN: could not convert ${MEDCHRON_FIRM_CONFIG} to a versioned copy"
-  _lane_inputs_label "vaults/${CUSTOMER_SLUG}/medchron-firm.yaml"
+if kind_on medchron; then
+  _kind_inputs_legacy "${MEDCHRON_FIRM_CONFIG}" || log "WARN: could not convert ${MEDCHRON_FIRM_CONFIG} to a versioned copy"
+  _kind_inputs_label "vaults/${CUSTOMER_SLUG}/medchron-firm.yaml"
 fi
-if ! lane_on medchron; then
+if ! kind_on medchron; then
   log "medchron lane not authored; medchron-firm.yaml not fetched"
 elif _r2 s3 cp --only-show-errors "${_vault}medchron-firm.yaml" "${MEDCHRON_FIRM_CONFIG}.r2.tmp" 2>/dev/null; then
   # Versioned (medchron-firm.v<etag8>.yaml) and validated by tasks.medchron.config
   # before the symlink swap; a refused copy keeps the live one and says so.
-  _record_lane_inputs_state medchron fetched || true
-  _adopt_lane_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp" || true
+  _record_kind_inputs_state medchron fetched || true
+  _adopt_kind_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp" || true
 elif [ -f "${MEDCHRON_FIRM_CONFIG}" ]; then
-  _record_lane_inputs_state medchron kept || true
+  _record_kind_inputs_state medchron kept || true
   log "WARN: R2 fetch of medchron-firm.yaml failed; keeping the existing root-owned copy"
 elif ! _r2 s3 ls "${_vault}medchron-firm.yaml" >/dev/null 2>&1 && _r2 s3 ls "${_vault}" >/dev/null 2>&1; then
-  _record_lane_inputs_state medchron absent || true
+  _record_kind_inputs_state medchron absent || true
   log "No medchron-firm.yaml in the vault for ${CUSTOMER_SLUG}; the chronology runner will refuse jobs"
 else
-  _record_lane_inputs_state medchron unreachable || true
+  _record_kind_inputs_state medchron unreachable || true
   log "WARN: medchron-firm.yaml could not be fetched and the vault could not be read cleanly; the chronology runner will refuse jobs"
 fi
 rm -f "${MEDCHRON_FIRM_CONFIG}.r2.tmp" 2>/dev/null || true

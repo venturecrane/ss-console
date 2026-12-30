@@ -25,7 +25,7 @@
  *
  * 2026-12-27: the LITIGATION page is silent on a hold too. The broker has
  * refused a held litigation reply since 2026-11-06
- * (`workspace_broker/work_kinds.py` SILENT_STOP_JOB_KINDS), so its wording left
+ * (`workspace_broker/work_kinds.py` SILENT_STOP_TASK_KINDS), so its wording left
  * the page, and `rerouted_to_update`, written by nothing any more, left the
  * chronology's.
  *

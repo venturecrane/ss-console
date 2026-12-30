@@ -25,7 +25,7 @@ import {
   countRatchet,
   isTestPath,
 } from './analyze'
-import { LANE_SKILL } from '../../src/lib/operator/work-kinds.generated'
+import { KIND_SKILL } from '../../src/lib/operator/work-kinds.generated'
 import { parsesCustomerYaml } from './customer-yaml-reads'
 
 /** End-to-end test harnesses (operator/hermes-smd-overlay/tests_e2e/), which isTestPath does not
@@ -73,7 +73,7 @@ function matching(files: SourceFile[], test: (code: string[]) => boolean): strin
 /** The job lanes and the skill that authors each, from the one declaration
  * (operator/contracts/work-kinds.yaml, projected into the console by
  * operator/bin/gen-work-kinds.py), so a lane added there is counted here with no edit. */
-const LANE_SKILLS: Record<string, string> = { ...LANE_SKILL }
+const LANE_SKILLS: Record<string, string> = { ...KIND_SKILL }
 const LANES = Object.keys(LANE_SKILLS)
 
 const LANE_SET = new Set(LANES)

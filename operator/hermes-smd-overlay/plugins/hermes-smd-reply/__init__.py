@@ -543,7 +543,7 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
     # names the job, so the daemon's reply watch can page on the hold itself
     # instead of twenty minutes later on the absence of a send. The session id
     # alone is hermes' own and cannot be traced back to the wake.
-    wake = binding.TURN_SOURCES.wake_job(_current_session_id())
+    wake = binding.TURN_SOURCES.wake_task(_current_session_id())
     task = {"wake_kind": wake[0], "wake_job_id": wake[1]} if wake else {}
     _emit_reply_event(
         action_type="REPLY_HELD",

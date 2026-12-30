@@ -59,12 +59,12 @@ class _Capture:
     submit = demand_submit = drafting_submit = records_submit = litigation_submit = _took
 
 
-def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
+def _work_kinds(lanes) -> dict[str, tuple[object, str, dict]]:
     """Lane -> (the module the tool calls its client from, the tool's name, the model's own arguments)."""
     return {
         "medchron": (
             lanes,
-            "_medchron_job_submit",
+            "_medchron_task_submit",
             {"client_name": "Dana Example", "surname": "Example", "matter_number": NUMBER},
         ),  # fmt: skip
         "demand": (lanes.demand, "demand_job_submit", {"matter_number": NUMBER}),
@@ -81,7 +81,7 @@ def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
 def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
     """The envelope the lane's real tool builds for this invented email."""
     work_kinds = load_plugin("hermes-smd-lanes")
-    module, tool, args = _lanes(work_kinds)[lane]
+    module, tool, args = _work_kinds(work_kinds)[lane]
     client = _Capture()
     for mod in (
         work_kinds,
@@ -90,7 +90,7 @@ def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
         work_kinds.records,
         work_kinds.litigation,
     ):
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda *a, **k: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *a, **k: ORIGIN, raising=False)
     getattr(module, tool)(dict(args), session_id="mail-turn-intake")
     (envelope,) = client.envelopes

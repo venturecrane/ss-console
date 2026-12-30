@@ -400,7 +400,7 @@ print(json.dumps(out))
 def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
     import test_drafting_lane as dl
 
-    work_kind, client = dl._lane(tmp_path, script=SERVED_RUNNER)
+    work_kind, client = dl._work_kind(tmp_path, script=SERVED_RUNNER)
     dl._submit(work_kind, client)
     assert work_kind.tick() == "delivered"
     sets_ = client.records[-1][2]["delivery"]["served_sets"]
@@ -548,7 +548,7 @@ def test_smds_page_for_a_stop_before_spend_says_what_to_do_and_counts_the_frozen
     import test_job_notes as tjn
     from tasks import task_notes
 
-    work_kind, client = tjn._lane(tmp_path)
+    work_kind, client = tjn._work_kind(tmp_path)
     jid = tjn.JOB
     tjn.dl._submit(work_kind, client, jid)
     (work_kind.jobs / jid).mkdir(parents=True, exist_ok=True)

@@ -26,7 +26,7 @@ from tasks.litigation import workspace_task as litigation_job
 from workspace_broker import work_kind_take, negotiation_verbs
 from workspace_broker.tests import test_litigation_verbs as lv
 
-pytestmark = pytest.mark.usefixtures("real_lane_gate")
+pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
 CANDIDATES = Path(__file__).resolve().parents[3] / "ops-machine" / "finisher" / "candidates.py"
 STOPS = ["HARD_STOP", "unreadable"]
 

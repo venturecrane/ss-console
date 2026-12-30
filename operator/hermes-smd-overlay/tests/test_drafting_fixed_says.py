@@ -32,7 +32,7 @@ def _submit(monkeypatch, answer: dict, **args: Any) -> dict:
         def drafting_submit(self, envelope):
             return answer
 
-    monkeypatch.setattr(drafting, "JobsBrokerClient", lambda: _Broker())
+    monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Broker())
     call = {"matter_id": "m-1", "matter_number": "4417", "document_class": "memo", **args}
     return json.loads(drafting.drafting_job_submit(call, session_id=SESSION))
 

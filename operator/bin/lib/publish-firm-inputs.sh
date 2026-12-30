@@ -79,13 +79,13 @@ done
 
 [[ "${SLUG}" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]] || _usage "not a seat slug: ${SLUG}"
 [[ "${LANE}" =~ ^[a-z][a-z0-9_]*$ ]] || _usage "not a lane: ${LANE}"
-if _listed "${LANE}" "${SMD_FIRM_INPUT_DIR_LANES}"; then MARKER="${LANE}-firm.yaml"
+if _listed "${LANE}" "${SMD_FIRM_INPUT_DIR_KINDS}"; then MARKER="${LANE}-firm.yaml"
 elif [ "${LANE}" = "attorneys" ] && _listed "${LANE}" "${SMD_FIRM_INPUT_EXTRAS}"; then MARKER="attorneys.json"
-elif [ "${LANE}" = "medchron" ] && _listed "${LANE}" "${SMD_FIRM_INPUT_FILE_LANES}"; then MARKER="firm.yaml"
+elif [ "${LANE}" = "medchron" ] && _listed "${LANE}" "${SMD_FIRM_INPUT_FILE_KINDS}"; then MARKER="firm.yaml"
 else _usage "not a lane: ${LANE}"
 fi
 # The directory key spaces a publish may write: every directory lane, and the extras.
-KEY_LANES="$(printf '%s' "${SMD_FIRM_INPUT_DIR_LANES} ${SMD_FIRM_INPUT_EXTRAS}" | tr ' ' '|')"
+KEY_KINDS="$(printf '%s' "${SMD_FIRM_INPUT_DIR_KINDS} ${SMD_FIRM_INPUT_EXTRAS}" | tr ' ' '|')"
 [ -d "${SRC}" ] || _usage "no such directory: ${SRC}"
 [ -f "${SRC}/${MARKER}" ] || _usage "no ${MARKER} in ${SRC}"
 [ -d "${RUNNER}" ] || _usage "no runner checkout at ${RUNNER}"
@@ -231,7 +231,7 @@ else
     rel="${f#"${STAGE}"/}"
     _included "${rel}" || continue
     key="${PREFIX}${rel}"
-    if [[ ! "${key}" =~ ^vaults/${SLUG}/(${KEY_LANES})/[A-Za-z0-9._/-]+$ || "/${rel}/" == */../* ]]; then
+    if [[ ! "${key}" =~ ^vaults/${SLUG}/(${KEY_KINDS})/[A-Za-z0-9._/-]+$ || "/${rel}/" == */../* ]]; then
       _say "refusing to write R2 key outside vaults/${SLUG}/${LANE}/: ${key}"
       keys_ok=0
     fi

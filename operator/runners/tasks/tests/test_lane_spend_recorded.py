@@ -54,7 +54,7 @@ def _tuple_cents(client: Any) -> int | None:
 def _demand(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_demand_lane as t
 
-    work_kind, client = t._lane(tmp_path)
+    work_kind, client = t._work_kind(tmp_path)
     t._submit(work_kind, client)
     return work_kind, lambda: _tuple_cents(client)
 
@@ -62,7 +62,7 @@ def _demand(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | N
 def _drafting(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_drafting_lane as t
 
-    work_kind, client = t._lane(tmp_path)
+    work_kind, client = t._work_kind(tmp_path)
     t._submit(work_kind, client)
     return work_kind, lambda: _tuple_cents(client)
 
@@ -70,7 +70,7 @@ def _drafting(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int |
 def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_litigation_lane as t
 
-    work_kind, client = t._lane(tmp_path)
+    work_kind, client = t._work_kind(tmp_path)
     t._submit(work_kind, client)
     return work_kind, lambda: _tuple_cents(client)
 
@@ -78,7 +78,7 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_negotiation_lane as t
 
-    work_kind, client = t._lane(tmp_path, [])
+    work_kind, client = t._work_kind(tmp_path, [])
     return work_kind, lambda: _tuple_cents(client)
 
 

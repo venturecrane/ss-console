@@ -223,7 +223,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     // The verdict is recorded like every lane's inputs, so the self-test can tell a
     // cleanly empty vault (a note) from an unreachable one (a failure).
     for (const verdict of ['fetched', 'kept', 'absent', 'unreachable']) {
-      expect(BOOT_CODE).toMatch(new RegExp(`_record_lane_inputs_state medchron ${verdict}`))
+      expect(BOOT_CODE).toMatch(new RegExp(`_record_kind_inputs_state medchron ${verdict}`))
     }
     expect(BOOT_CODE).toMatch(/chown root:jobs "\$\{MEDCHRON_FIRM_CONFIG\}"/)
     expect(BOOT_CODE).toMatch(/chmod 0640 "\$\{MEDCHRON_FIRM_CONFIG\}"/)
@@ -267,11 +267,11 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   // env, and seat-probe (which rebuilds that env by word-splitting) broke on
   // smd-staging. FALSIFIER: join with spaces again and these fail.
   it('exports the authored-lane list with commas, never spaces', () => {
-    expect(LANES_CODE).toMatch(/_ALL_LANES="[a-z,]+"/)
+    expect(LANES_CODE).toMatch(/_ALL_KINDS="[a-z,]+"/)
     expect(LANES_CODE).toMatch(
       /SMD_AUTHORED_LANES="\$\(printf '%s' "\$\{_lanes\}" \| paste -sd, -\)"/
     )
-    expect(LANES_CODE).toMatch(/lane_on\(\) \{ case ",\$\{SMD_AUTHORED_LANES\}," in \*",\$1,"\*\)/)
+    expect(LANES_CODE).toMatch(/kind_on\(\) \{ case ",\$\{SMD_AUTHORED_LANES\}," in \*",\$1,"\*\)/)
   })
 
   it('launches the daemon from its own venv under an import-gated respawn loop, before the exec-drop', () => {
@@ -1060,9 +1060,9 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     it(`the ${lane} fragment adopts through the versioned helper, never rm -rf + mv`, () => {
       const f = LANE_CODE(lane)
       const V = `"\${${env}}"`
-      expect(f).toContain(`_lane_inputs_begin ${lane} ${V}`)
-      expect(f).toContain(`_adopt_lane_inputs ${lane} ${V} "\${${env}}.r2.tmp"`)
-      expect(f.indexOf('_lane_inputs_begin')).toBeLessThan(f.indexOf('if _fetch_lane_inputs'))
+      expect(f).toContain(`_kind_inputs_begin ${lane} ${V}`)
+      expect(f).toContain(`_adopt_kind_inputs ${lane} ${V} "\${${env}}.r2.tmp"`)
+      expect(f.indexOf('_kind_inputs_begin')).toBeLessThan(f.indexOf('if _fetch_kind_inputs'))
       expect(f).not.toContain(`rm -rf ${V}\n`)
       expect(f).not.toContain(`mv "\${${env}}.r2.tmp" ${V}`)
     })
@@ -1071,7 +1071,7 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
   it('the chronology config is adopted after the bundle mounts, through the same helper', () => {
     const lanes = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
     const adopt = lanes.indexOf(
-      '_adopt_lane_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp"'
+      '_adopt_kind_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp"'
     )
     expect(adopt).toBeGreaterThan(lanes.indexOf('. /app/entrypoint-bundles.sh'))
     expect(lanes).not.toContain('mv -f "${MEDCHRON_FIRM_CONFIG}.r2.tmp" "${MEDCHRON_FIRM_CONFIG}"')
@@ -1119,9 +1119,9 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
       'R2_BUCKET_CONFIG=b CUSTOMER_SLUG=pilot R2_ACCESS_KEY_ID=k R2_SECRET_ACCESS_KEY=s _seed_endpoint=http://e',
       `. "${HELPER}"`,
       `DIR="${w.root}/config/litigation"`,
-      '_lane_inputs_begin litigation "${DIR}"',
-      'if _fetch_lane_inputs litigation "${DIR}" litigation-firm.yaml; then',
-      '  _adopt_lane_inputs litigation "${DIR}" "${DIR}.r2.tmp" || true',
+      '_kind_inputs_begin litigation "${DIR}"',
+      'if _fetch_kind_inputs litigation "${DIR}" litigation-firm.yaml; then',
+      '  _adopt_kind_inputs litigation "${DIR}" "${DIR}.r2.tmp" || true',
       'fi',
     ].join('\n')
     // nosemgrep: javascript.lang.security.audit.dangerous-spawn-shell.dangerous-spawn-shell - a test running the repo's own shell helper on a temp dir it made; no outside input

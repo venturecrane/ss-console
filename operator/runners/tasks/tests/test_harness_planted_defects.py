@@ -32,7 +32,7 @@ def _want(cell: str) -> Any:
     return json.loads((GOLDENS / (cell.replace("/", "__") + ".json")).read_text(encoding="utf-8"))
 
 
-def test_an_empty_or_swapped_secret_in_the_child_env_fails_the_golden(tmp_path, monkeypatch, real_lane_gate):
+def test_an_empty_or_swapped_secret_in_the_child_env_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
     """FALSIFIER for M2: a lane host hands its child an empty Smokeball key and
     the Anthropic key in its place; with secrets masked to presence both looked
     right. (The chronology host was the vehicle until its child was removed,
@@ -85,7 +85,7 @@ def test_the_golden_broker_is_built_by_broker_init(tmp_path, monkeypatch):
     assert str(b.medchron._db.queue_dir) == str(tmp_path / "q")
 
 
-def test_a_broker_month_from_the_wall_clock_fails_the_golden(tmp_path, monkeypatch, real_lane_gate):
+def test_a_broker_month_from_the_wall_clock_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
     """FALSIFIER for the dropped month normaliser: the seat clock's month is
     pinned, so a month read anywhere else differs."""
     import datetime as dt
@@ -120,7 +120,7 @@ def test_a_direct_verb_answering_a_different_value_fails_the_wire(tmp_path, monk
     assert got["medchron_job_list"] != read()["direct"]["medchron_job_list"]
 
 
-def test_a_cell_whose_live_wire_changed_fails_against_its_row(tmp_path, monkeypatch, real_lane_gate):
+def test_a_cell_whose_live_wire_changed_fails_against_its_row(tmp_path, monkeypatch, real_work_kind_gate):
     """FALSIFIER for M4: the cell's own traffic is checked, not its golden file."""
     steps = _got(tmp_path, monkeypatch, "litigation/delivered")
     assert check_cell("litigation/delivered", steps) == []

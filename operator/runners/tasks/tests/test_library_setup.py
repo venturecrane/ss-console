@@ -465,7 +465,7 @@ class Broker:
         raise AssertionError(f"a library setup job speaks only the drafting job's status and record, not {a}")
 
 
-def _lane(tmp_path: Path, outcome: str) -> tuple[DraftingLane, Broker]:
+def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingLane, Broker]:
     run_dir = tmp_path / "run"
     q = run_dir / "drafting-queue"
     q.mkdir(parents=True)
@@ -505,7 +505,7 @@ def _queue(lane: DraftingLane, broker: Broker, live: bool, job_id: str = "01SETU
 
 
 def test_dark_the_work_kind_records_observed_and_wakes_no_one(tmp_path):
-    work_kind, broker = _lane(tmp_path, "observed")
+    work_kind, broker = _work_kind(tmp_path, "observed")
     jid = _queue(work_kind, broker, live=False)
     assert work_kind.tick() == "observed"
     assert [s for _j, s, _f in broker.records] == ["running", "observed"]
@@ -517,7 +517,7 @@ def test_dark_the_work_kind_records_observed_and_wakes_no_one(tmp_path):
 
 
 def test_live_the_work_kind_records_delivered_and_wakes_deliver_mode_with_ids_only(tmp_path):
-    work_kind, broker = _lane(tmp_path, "delivered")
+    work_kind, broker = _work_kind(tmp_path, "delivered")
     jid = _queue(work_kind, broker, live=True)
     assert work_kind.tick() == "delivered"
     task = work_kind._daemon_state(jid)["wake"]["task"]
@@ -526,7 +526,7 @@ def test_live_the_work_kind_records_delivered_and_wakes_deliver_mode_with_ids_on
 
 
 def test_a_runner_with_no_verdict_is_failed_and_pages_smd(tmp_path, monkeypatch):
-    work_kind, broker = _lane(tmp_path, "delivered")
+    work_kind, broker = _work_kind(tmp_path, "delivered")
     (tmp_path / "runner.py").write_text("import sys\nsys.exit(3)\n")
     told = []
     monkeypatch.setattr("tasks.library_setup_work_kind.task_notes.tell", lambda *a, **k: told.append(k["why"]))
@@ -541,7 +541,7 @@ def test_the_child_is_the_work_kinds_runner_with_library_setup_for_draft():
 
 
 def test_a_dark_setup_is_admitted_without_a_proof_and_a_live_one_has_its_own_key(tmp_path):
-    work_kind, broker = _lane(tmp_path, "observed")  # the real DraftingLane, never a look-alike
+    work_kind, broker = _work_kind(tmp_path, "observed")  # the real DraftingLane, never a look-alike
     env = tmp_path / "e.json"
     env.write_text(json.dumps({"kind": "library_setup", "live": False}))
     assert real_admits(work_kind, "01X", env, {"state": "submitted"}) is True

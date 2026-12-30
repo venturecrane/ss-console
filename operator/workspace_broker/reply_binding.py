@@ -288,9 +288,9 @@ def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
     if kind == "drafting_job":
         return _drafting_ledger(broker)
     if kind == "handover_job":
-        from .handover_return import HandoverLedger  # handover_return imports nothing of this module
+        from .handover_return import HandedLedger  # handover_return imports nothing of this module
 
-        return HandoverLedger(str(broker.audit_db_path))
+        return HandedLedger(str(broker.audit_db_path))
     if kind == "demand_job":
         return _demand_ledger(broker)
     raise ValueError(f"{kind} has no ledger that marks its reply")
@@ -482,7 +482,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         )
         if answered:
             raise _task_refused(answered, "thread_answered")
-        if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handover_answered(db_path, imid):
+        if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handed_answered(db_path, imid):
             # Nothing had answered the email, so the workspace answered all of it while the job still ran.
             raise _task_refused(
                 f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "

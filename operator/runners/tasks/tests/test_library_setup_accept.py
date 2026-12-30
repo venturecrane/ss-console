@@ -576,7 +576,7 @@ class Broker:
         return self.answers.pop(0) if self.answers else {"ok": True, "status": "pending"}
 
 
-def _lane(tmp_path, broker):
+def _work_kind(tmp_path, broker):
     from tasks.drafting_work_kind import DraftingBroker, DraftingLane
 
     clock = iter(range(0, 100_000, 60))
@@ -601,7 +601,7 @@ def _handed(tmp_path, answers, monkeypatch):
                "fixed_strings": [], "replaces": None}  # fmt: skip
     broker = Broker(answers)
     monkeypatch.setattr(H, "SLEEP", lambda _s: None)
-    return H.hand_over(_lane(tmp_path, broker), "01J", tmp_path, verdict), broker
+    return H.hand_over(_work_kind(tmp_path, broker), "01J", tmp_path, verdict), broker
 
 
 @pytest.mark.parametrize(

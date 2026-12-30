@@ -440,6 +440,9 @@ def rename_words(work: Path) -> None:
     command = ["uv", "run", "--no-project", "--python", "3.13", str(tool)]
     if run([*command, "--check"], REPO, check=False) == 0:
         index(work.parent)
+        constants = tool.with_name("constants.py")  # what the generators make, and the shell's own names
+        if constants.is_file():
+            run([*command[:-1], str(constants), "--apply"], work.parent)
         run([*command, "--apply"], work.parent)
 
 

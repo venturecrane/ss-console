@@ -302,8 +302,8 @@ vendor_inconclusive() {
   return 0
 }
 
-# A lane-is-idle check that found a stale pidfile (seat-checks.sh lane_idle_cmd,
-# LANE_IDLE_STALE_RC) is a WARNING, as in the image: the Machine prints this mark
+# A lane-is-idle check that found a stale pidfile (seat-checks.sh kind_idle_cmd,
+# KIND_IDLE_STALE_RC) is a WARNING, as in the image: the Machine prints this mark
 # for it, because ssh carries no exit code through ssh_run's wrapper.
 IDLE_STALE_MARK="SMD_IDLE_STALE"
 idle_stale() {
@@ -455,7 +455,7 @@ check_script() { ssh_exec_script "$@"; }
 # Over ssh a busy lane and a vendor probe are judged like any check: the laptop
 # smoke runs at provision and release, which are boot runs.
 check_idle() {
-  ssh_check "$1" "$2" "( $2 ); smd_rc=\$?; [ \$smd_rc -ne ${LANE_IDLE_STALE_RC} ] || echo ${IDLE_STALE_MARK}; exit \$smd_rc"
+  ssh_check "$1" "$2" "( $2 ); smd_rc=\$?; [ \$smd_rc -ne ${KIND_IDLE_STALE_RC} ] || echo ${IDLE_STALE_MARK}; exit \$smd_rc"
 }
 check_vendor() { ssh_exec_vendor "$@"; }
 check_vendor_strict() { ssh_exec_vendor "$@"; }
@@ -545,37 +545,37 @@ authored() {
 # that drives it, the expectation the in-image self-test uses (selftest.sh
 # lane_skill). Without it this smoke pass-skipped a seat that offered demand
 # letters with no demand inputs (pilot-smokeball, 2026-10-23); the image failed it.
-lane_authored() {
+kind_authored() {
   if [ "$1" = medchron ]; then
     authored "operator/customers/${SLUG}/medchron/firm.yaml" && return 0
   else
     authored "operator/customers/${SLUG}/$1/$1-firm.yaml" && return 0
   fi
-  lane_skill_enabled "$1"
+  kind_skill_enabled "$1"
 }
-# lane_runs <lane> (ADR 0100): this checkout's customer.yaml authors the lane, so the
+# kind_runs <lane> (ADR 0100): this checkout's customer.yaml authors the lane, so the
 # image booted its thread. The same predicate the entrypoint uses. Cannot evaluate
 # reads as runs.
-running_lanes() {
+running_kinds() {
   PYTHONPATH="${OVERLAY_DIR}" uv run --quiet --no-project --with pyyaml python3 -m shared.capabilities lanes "${CUSTOMER_YAML}" 2>/dev/null
 }
-lane_runs() {
+kind_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
   local out
-  out="$(running_lanes)" || return 0
+  out="$(running_kinds)" || return 0
   grep -qxF "$1" <<<"${out}"
 }
-any_lane_runs() {
+any_kind_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
   local out
-  out="$(running_lanes)" || return 0
+  out="$(running_kinds)" || return 0
   [ -n "${out}" ]
 }
-lane_skill_enabled() {
+kind_skill_enabled() {
   local skill
   # A firm-input lane's skill (operator/contracts/work-kinds.yaml), or marketing's.
-  case " ${SMD_FIRM_INPUT_LANES} marketing " in *" $1 "*) ;; *) return 1 ;; esac
-  if [ "$1" = marketing ]; then skill=marketing-request-router; else skill="$(smd_lane_skill "$1")"; fi
+  case " ${SMD_FIRM_INPUT_KINDS} marketing " in *" $1 "*) ;; *) return 1 ;; esac
+  if [ "$1" = marketing ]; then skill=marketing-request-router; else skill="$(smd_kind_skill "$1")"; fi
   # No customer.yaml reads as authored. One that cannot be read stops the smoke, with the
   # reason: it says neither that the skill is enabled nor that it is not.
   [ -f "${CUSTOMER_YAML}" ] || return 0

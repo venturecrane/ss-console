@@ -326,7 +326,7 @@ def test_a_write_that_fails_part_way_exits_3_not_a_traceback(seat, monkeypatch, 
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
@@ -355,7 +355,7 @@ def test_the_chronology_keeps_its_own_order(seat):
     the ledger before its proof; only the drafting plan sets proof_first."""
     calls: list[str] = []
 
-    class _Lane:
+    class _WorkKind:
         LANE = "medchron"
 
         class broker:
@@ -374,10 +374,10 @@ def test_the_chronology_keeps_its_own_order(seat):
             calls.append("state")
 
     plan = {"job_id": "J", "records": [("running", {}), ("delivered", {})], "proof": {"action": "proof"}, "state": {}}
-    dbs.hand_delivery.apply(_Lane(), plan)
+    dbs.hand_delivery.apply(_WorkKind(), plan)
     assert calls == ["record:running", "record:delivered", "proof", "state"]
     calls.clear()
-    dbs.hand_delivery.apply(_Lane(), {**plan, "proof_first": True})
+    dbs.hand_delivery.apply(_WorkKind(), {**plan, "proof_first": True})
     assert calls == ["proof", "record:running", "record:delivered", "state"]
 
 
@@ -529,7 +529,7 @@ def test_dry_run_prints_the_digest_and_the_live_run_must_repeat_it(seat, monkeyp
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     plan = json.loads(out[: out.rindex("}") + 1])
@@ -591,7 +591,7 @@ def test_quiet_is_still_accepted_and_still_no_wake(seat, monkeypatch, capsys, tm
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     assert dbs.main([jid, str(rec), "--by", "pat", "--quiet", "--dry-run"]) == 0
     out = capsys.readouterr().out

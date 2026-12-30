@@ -1,7 +1,7 @@
 """A request nothing answered goes to the firm's workspace (reason ``no_reply``), seat side.
 
 ``workspace_broker/handover.py`` (``KIND_NO_REPLY``), ``smd_owed.hand_over_no_reply`` and the late-reply guard
-in ``handover_return.HandoverLedger``. Every value is invented.
+in ``handover_return.HandedLedger``. Every value is invented.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def test_any_reply_since_the_request_arrived_refuses_the_workspaces_answer(ledge
                 (rows[ref]["id"], "2999-01-01T00:00:00.000Z", "answer", "[]", "An invented answer."),
             )
     conn.close()
-    book = handover_return.HandoverLedger(db)
+    book = handover_return.HandedLedger(db)
     no_reply, could_not = book.read(rows[REQUEST]["id"]), book.read(rows[OTHER]["id"])
     assert no_reply is not None and could_not is not None
     assert no_reply["since_request"] is True and could_not["since_request"] is False

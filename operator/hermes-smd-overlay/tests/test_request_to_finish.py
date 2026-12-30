@@ -153,7 +153,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
     """The lane's real tool's envelope through the broker's intake: the row's id."""
     from tests import test_job_intake_envelopes as t
 
-    real = t._lanes
+    real = t._work_kinds
 
     def with_matter(lanes):
         out = real(lanes)
@@ -161,7 +161,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
         out[lane] = (module, tool, {**args, "matter_id": MATTER_ID, **extra})
         return out
 
-    monkeypatch.setattr(t, "_lanes", with_matter)
+    monkeypatch.setattr(t, "_work_kinds", with_matter)
     envelope = _envelope(lane, monkeypatch)
 
     def work_kind_handler(_b, _a, _r, _p, _u):

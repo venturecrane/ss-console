@@ -42,7 +42,7 @@ def _layout() -> dict[str, str]:
     return {k: str(ROOT) + v for k, v in vars(seat_layout).items() if isinstance(v, str) and v.startswith("/")}
 
 
-def _first(at: dict[str, str], *names: str) -> str:
+def _first(at: dict[str, Any], *names: str) -> Any:
     return next(at[n] for n in names if n in at)
 
 
@@ -67,7 +67,9 @@ def _queues() -> dict[str, Path]:
 
     at = _layout()
     run = Path(_first(at, "TASKS_RUN", "JOBS_RUN"))
-    return {kind: run / work_kinds.LANE_QUEUE_DIR[kind] for kind in work_kinds.QUEUED_LANES}
+    names = vars(work_kinds)  # the constants' names moved on 2026-12-30; the released version has the older ones
+    folders = _first(names, "KIND_QUEUE_DIR", "LANE_QUEUE_DIR")
+    return {kind: run / folders[kind] for kind in _first(names, "QUEUED_KINDS", "QUEUED_LANES")}
 
 
 def _environment(at: dict[str, str]) -> None:
@@ -125,7 +127,7 @@ def _wire(at: dict[str, str], broker: Any, smokeball: Any) -> None:
     )
     seat = Seat.__new__(Seat)
     seat.sb = smokeball
-    plan_by_workspace.open_seat = lambda _lane: smokeball
+    plan_by_workspace.open_seat = lambda _work_kind: smokeball
     seat_view.bind_layout = lambda _seat, _design: smokeball
     scan.arrivals.open_matters = lambda _seat, _statuses: [dict(m) for m in smokeball.matters.values()]
     doc_text.fetch = seat._fetch

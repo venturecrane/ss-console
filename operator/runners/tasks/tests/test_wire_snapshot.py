@@ -84,7 +84,7 @@ def direct(tmp_path: Path, monkeypatch: Any) -> dict[str, list[dict[str, Any]]]:
 
     monkeypatch.setenv("SMD_MATTER_FILE_REVIEW_DIR", str(tmp_path / "review"))
     queues = {
-        work_kind: tmp_path / "run" / work_kinds.LANE_QUEUE_DIR[work_kind] for work_kind in work_kinds.QUEUED_LANES
+        work_kind: tmp_path / "run" / work_kinds.KIND_QUEUE_DIR[work_kind] for work_kind in work_kinds.QUEUED_KINDS
     }
     b = build_broker(tmp_path, tmp_path / "audit" / "audit.db", queues)
     # The matrix's own seat clock, so a verb that answers a month answers the same one every day

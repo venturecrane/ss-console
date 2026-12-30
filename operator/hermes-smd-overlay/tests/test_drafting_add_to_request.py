@@ -120,7 +120,7 @@ def seat(monkeypatch, tmp_path):
     )
     mod = load_plugin("hermes-smd-lanes").drafting
     client = _Client()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda **_: client)
     _clear()
     yield mod, client
     _clear()
@@ -337,7 +337,7 @@ def test_a_delivered_draft_that_cannot_be_read_falls_back_to_the_models_submit(
     client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
 
     def down(_task_id=None):
-        raise mod.JobsBrokerError("down")
+        raise mod.TasksBrokerError("down")
 
     monkeypatch.setattr(client, "drafting_status", down)
     _indexed()
@@ -443,9 +443,9 @@ def test_a_broker_that_does_not_answer_says_not_added(seat, monkeypatch) -> None
 
     class _Down:
         def drafting_add_to_request(self, **_):
-            raise mod.JobsBrokerError("down")
+            raise mod.TasksBrokerError("down")
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: _Down())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda **_: _Down())
     out = _ask(mod)
     assert out["result"] == "not_confirmed" and out["say"] == LOOK_INTO
 

@@ -585,9 +585,9 @@ def main(argv: list[str] | None = None) -> int:
     c_ap.add_argument("--dry-run", action="store_true")
     sub.add_parser("approved", help="print the pages SMD approved past the allowance for a job").add_argument("job_id")
     a = ap.parse_args(argv)
-    from . import lane as lane_mod
+    from . import lane as kind_mod
 
-    d = lane_mod.build()
+    d = kind_mod.build()
     if a.cmd == "credit":
         return _main_credit(d, a)
     if a.cmd == "approved":

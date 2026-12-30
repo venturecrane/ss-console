@@ -118,17 +118,17 @@ NEXT_SUBMIT = "drafting_job_submit"
 def submit_delivered(
     added: dict[str, Any],
     resp: dict[str, Any],
-    job_of: Callable[[str], dict[str, Any] | None],
+    task_of: Callable[[str], dict[str, Any] | None],
     submit: Callable[[dict[str, Any]], str],
 ) -> dict[str, Any]:
     """An addition to a draft that had ended delivered, submitted by code:
-    ``job_of(job_id)`` is the broker's status row (None when unreadable) and
+    ``task_of(job_id)`` is the broker's status row (None when unreadable) and
     ``submit(args)`` the drafting submit. The submit's answer is the reply's;
     ``added`` (``next``) is returned unchanged when the job cannot be read or
     the submit gave nothing to say."""
     if added.get("next") != NEXT_SUBMIT or resp.get("email_kind") not in (None, ASK):
         return added  # not a named response or series: the model decides, as before
-    task = job_of(str(resp.get("job_id") or "").strip())
+    task = task_of(str(resp.get("job_id") or "").strip())
     if not isinstance(task, dict) or task.get("state") != "delivered":
         return added
     args = {k: str(task.get(k) or "") for k in ("matter_id", "matter_number", "document_class")}

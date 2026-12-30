@@ -48,9 +48,9 @@ export JOBS_LITIGATION_TEXTCACHE_DIR="${JOBS_RUN_DIR}/litigation/textcache"
 # copy kept on a failed fetch, deferred litigation jobs when there is none.
 export JOBS_LITIGATION_INPUTS="${CONFIG_DIR}/litigation"
 # Versioned and validated before the swap (entrypoint-fetch-inputs.sh says how).
-_lane_inputs_begin litigation "${JOBS_LITIGATION_INPUTS}"
-if _fetch_lane_inputs litigation "${JOBS_LITIGATION_INPUTS}" litigation-firm.yaml; then
-  _adopt_lane_inputs litigation "${JOBS_LITIGATION_INPUTS}" "${JOBS_LITIGATION_INPUTS}.r2.tmp" || true
+_kind_inputs_begin litigation "${JOBS_LITIGATION_INPUTS}"
+if _fetch_kind_inputs litigation "${JOBS_LITIGATION_INPUTS}" litigation-firm.yaml; then
+  _adopt_kind_inputs litigation "${JOBS_LITIGATION_INPUTS}" "${JOBS_LITIGATION_INPUTS}.r2.tmp" || true
 elif [ -f "${JOBS_LITIGATION_INPUTS}/litigation-firm.yaml" ]; then
   log "WARN: R2 fetch of the litigation firm inputs failed (${_FETCH_INPUTS_STATE}); keeping the existing root-owned copy"
 elif [ "${_FETCH_INPUTS_STATE}" = absent ]; then
@@ -59,7 +59,7 @@ else
   log "ERROR: the litigation firm inputs could not be fetched from the vault for ${CUSTOMER_SLUG} and this seat has no copy; the litigation lane will defer litigation jobs until a restart fetches them"
 fi
 if [ -d "${JOBS_LITIGATION_INPUTS}" ]; then
-  _own_lane_inputs "${JOBS_LITIGATION_INPUTS}/"
+  _own_kind_inputs "${JOBS_LITIGATION_INPUTS}/"
 fi
 
 # The broker's copy of the firm config: the same bytes, group workspace-broker,

@@ -74,11 +74,11 @@ def _try(seat: Seat, job: str, budget: float | None, capsys) -> tuple[int, dict[
 def test_a_plan_read_out_of_budget_mid_scan_resumes_on_the_next_try_and_finishes(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch)
     clock = Clock(seat, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
+    task = seat.submit()
+    seat.take(task)
     tries, kept = [], -1
     for _ in range(10):
-        code, out, _err = _try(seat, job, 2.5, capsys)
+        code, out, _err = _try(seat, task, 2.5, capsys)
         tries.append(code)
         if code == workspace_plan.DONE:
             break
@@ -102,18 +102,18 @@ def test_a_plan_read_out_of_budget_mid_scan_resumes_on_the_next_try_and_finishes
 def test_a_resumed_plan_is_entered_and_its_checkpoint_goes_with_the_delivery(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=2)
     Clock(seat, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
-    code, out, _ = _try(seat, job, 1.5, capsys)
+    task = seat.submit()
+    seat.take(task)
+    code, out, _ = _try(seat, task, 1.5, capsys)
     assert code == workspace_plan.RETRY and out["resume"]
-    code, plan, _ = _try(seat, job, 1.5, capsys)
+    code, plan, _ = _try(seat, task, 1.5, capsys)
     assert code == workspace_plan.DONE, plan
-    ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
+    ck = seat.lane.job_dir(task) / plan_budget.CHECKPOINT
     assert ck.is_dir()
     rec = seat.record(
-        job, plan, both(*(event([(f"f{n}", 0)], OFFER, "offer", 15000, f"2026-10-{n:02d}") for n in (1, 2)))
+        task, plan, both(*(event([(f"f{n}", 0)], OFFER, "offer", 15000, f"2026-10-{n:02d}") for n in (1, 2)))
     )
-    code, done = seat.enter(job, rec, capsys)
+    code, done = seat.enter(task, rec, capsys)
     assert code == 0, done
     assert seat.sb.tabs[_mid(1)][0]["rows"][0]["offer_amount"] == "15000"
     assert not ck.exists()
@@ -123,64 +123,64 @@ def test_the_writer_reads_fresh_what_its_same_run_check_rests_on(tmp_path, monke
     """The writer reads the listings back from the checkpoint, but a planned matter's tab changed since the
     plan is read fresh: nothing written, it reads again."""
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    job = seat.submit()
-    seat.take(job)
-    code, plan, _ = _try(seat, job, None, capsys)
+    task = seat.submit()
+    seat.take(task)
+    code, plan, _ = _try(seat, task, None, capsys)
     assert code == workspace_plan.DONE
     seat.sb.tabs[_mid(1)][0]["rows"][3] = {"demand_amount": "50000", "demand_date": "2026-09-30"}
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
-    code, out = seat.enter(job, rec, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    code, out = seat.enter(task, rec, capsys)
     assert code == 5 and out.get("changed"), out
 
 
-def test_the_checkpoint_is_removed_when_the_job_ends_or_is_given_back(tmp_path, monkeypatch, capsys):
+def test_the_checkpoint_is_removed_when_the_task_ends_or_is_given_back(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    job = seat.submit()
-    seat.take(job)
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
-    ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
+    task = seat.submit()
+    seat.take(task)
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
+    ck = seat.lane.job_dir(task) / plan_budget.CHECKPOINT
     assert ck.is_dir() and any(ck.glob("*/*.json"))
-    wj.release(seat.lane, job, by="workrunner")
+    wj.release(seat.lane, task, by="workrunner")
     assert not ck.exists()
-    seat.take(job)
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE and ck.is_dir()
-    wj.end(seat.lane, job, by="workrunner", code="no_capacity")
+    seat.take(task)
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE and ck.is_dir()
+    wj.end(seat.lane, task, by="workrunner", code="no_capacity")
     assert not ck.exists()
 
 
 def test_a_stale_checkpoint_is_read_fresh(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=2)
     clock = Clock(seat, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
-    stamp = seat.lane.job_dir(job) / plan_budget.CHECKPOINT / "started"
+    task = seat.submit()
+    seat.take(task)
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
+    stamp = seat.lane.job_dir(task) / plan_budget.CHECKPOINT / "started"
     stamp.write_text(str(float(stamp.read_text()) - plan_budget.MAX_AGE_S - 1))
     clock.listed.clear()
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
     assert len(clock.listed) == 2  # listed again, not read back
 
 
-def test_a_dry_read_and_a_waiting_job_keep_nothing(tmp_path, monkeypatch, capsys):
+def test_a_dry_read_and_a_waiting_task_keep_nothing(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    job = seat.submit()  # waiting: no job dir yet
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
-    assert not seat.lane.job_dir(job).exists()
-    seat.take(job)
-    code = workspace_plan.run(seat.lane, job, pbw.reader_for(None, dry=True), by="workrunner", dry=True)
+    task = seat.submit()  # waiting: no job dir yet
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
+    assert not seat.lane.job_dir(task).exists()
+    seat.take(task)
+    code = workspace_plan.run(seat.lane, task, pbw.reader_for(None, dry=True), by="workrunner", dry=True)
     capsys.readouterr()
     assert code == workspace_plan.DONE
-    assert not (seat.lane.job_dir(job) / plan_budget.CHECKPOINT).exists()
+    assert not (seat.lane.job_dir(task) / plan_budget.CHECKPOINT).exists()
 
 
 def test_progress_lines_carry_counts_and_seconds_and_never_a_clients_words(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=3)
     Clock(seat, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
+    task = seat.submit()
+    seat.take(task)
     errs = []
     for _ in range(6):
-        code, _out, err = _try(seat, job, 1.5, capsys)
+        code, _out, err = _try(seat, task, 1.5, capsys)
         errs.append(err)
         if code == workspace_plan.DONE:
             break
@@ -198,8 +198,8 @@ def test_a_rate_limit_cut_at_the_deadline_is_never_kept_as_knowing_nobody(tmp_pa
     from smokeball_connector import client as sb_client
 
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    job = seat.submit()
-    seat.take(job)
+    task = seat.submit()
+    seat.take(task)
     inner = seat.sb.get
 
     def cut(path: str, **kw: Any) -> Any:
@@ -209,10 +209,10 @@ def test_a_rate_limit_cut_at_the_deadline_is_never_kept_as_knowing_nobody(tmp_pa
         return inner(path, **kw)
 
     monkeypatch.setattr(seat.sb, "get", cut)
-    code, out, _ = _try(seat, job, 600, capsys)
+    code, out, _ = _try(seat, task, 600, capsys)
     assert code == workspace_plan.RETRY and out["resume"], out
     monkeypatch.setattr(seat.sb, "get", inner)
-    code, plan, _ = _try(seat, job, 600, capsys)
+    code, plan, _ = _try(seat, task, 600, capsys)
     assert code == workspace_plan.DONE
     assert plan["matters"][0]["known"] == {
         "other_parties": ["Sample Mutual"],
@@ -231,11 +231,11 @@ def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_r
         seat.sb.add_file(f"i{n}", "Intake", b"intake", "2026-09-01T00:00:00Z", mid=_mid(n), ext=".pdf")
         arrivals.commit("negotiation", _mid(n), seat.sb.list_files(_mid(n)), data=seat.state)
     Clock(seat, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
+    task = seat.submit()
+    seat.take(task)
     codes = []
     for _ in range(4):
-        code, out, _ = _try(seat, job, 1.5, capsys)
+        code, out, _ = _try(seat, task, 1.5, capsys)
         codes.append(code)
         if code == workspace_plan.DONE:
             break
@@ -244,31 +244,31 @@ def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_r
     assert out["skipped"] == 0, out
 
 
-def test_a_taken_job_never_ended_loses_its_checkpoint_to_the_hourly_wipe(tmp_path, monkeypatch, capsys):
+def test_a_taken_task_never_ended_loses_its_checkpoint_to_the_hourly_wipe(tmp_path, monkeypatch, capsys):
     """Review of #4645: the 2 h age was read only when the same job read again, so a job never ended or given
     back kept its document texts and contacts indefinitely. The lane's wipe removes it whatever the state."""
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    job = seat.submit()
-    seat.take(job)
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
-    ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
+    task = seat.submit()
+    seat.take(task)
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
+    ck = seat.lane.job_dir(task) / plan_budget.CHECKPOINT
     began = float((ck / "started").read_text())
     assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + 60) == [] and ck.is_dir()
     seat.lane.wipe_expired()  # the lane's own hourly wipe: a young checkpoint stays, the job is untouched
     assert ck.is_dir()
-    assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + plan_budget.MAX_AGE_S + 1) == [job]
-    assert not ck.exists() and seat.lane.job_dir(job).is_dir() and seat.row(job)["state"] == "running"
+    assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + plan_budget.MAX_AGE_S + 1) == [task]
+    assert not ck.exists() and seat.lane.job_dir(task).is_dir() and seat.row(task)["state"] == "running"
 
 
-def test_the_lanes_wipe_runs_the_checkpoint_sweep(tmp_path, monkeypatch, capsys):
+def test_the_work_kinds_wipe_runs_the_checkpoint_sweep(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    job = seat.submit()
-    seat.take(job)
-    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
-    ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
+    task = seat.submit()
+    seat.take(task)
+    assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
+    ck = seat.lane.job_dir(task) / plan_budget.CHECKPOINT
     (ck / "started").write_text("0")
     seat.lane.wipe_expired()
-    assert not ck.exists() and seat.row(job)["state"] == "running"
+    assert not ck.exists() and seat.row(task)["state"] == "running"
 
 
 _KILLED = """
@@ -285,7 +285,7 @@ with retention.workspace_scratch(SimpleNamespace(run_dir=Path(sys.argv[1])), sys
 @pytest.mark.parametrize(
     ("what", "sig"), [("plan-01J", "SIGTERM"), ("plan-given", "SIGKILL"), ("enter-hold-check", "SIGKILL")]
 )
-def test_the_lanes_wipe_removes_the_documents_a_killed_workspace_call_left(tmp_path, monkeypatch, what, sig):
+def test_the_work_kinds_wipe_removes_the_documents_a_killed_workspace_call_left(tmp_path, monkeypatch, what, sig):
     """A call that is killed never removes its own folder, and the run dir is on the volume (12 found 2026-12-29)."""
     seat = _firm(tmp_path, monkeypatch, matters=1)
     run_dir = Path(seat.lane.run_dir)

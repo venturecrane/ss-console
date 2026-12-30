@@ -82,7 +82,7 @@ def work_kind_rows(
 
 def kind_of(lane: str, job_class: object) -> str | None:
     """The job's lane-proof key, or None when its row does not say which."""
-    skill = work_kinds.LANE_SKILL.get(lane)
+    skill = work_kinds.KIND_SKILL.get(lane)
     if skill is None or lane not in KIND_SQL or not isinstance(job_class, str):
         return None
     if lane == "litigation":

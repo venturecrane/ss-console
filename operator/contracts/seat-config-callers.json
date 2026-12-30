@@ -720,28 +720,28 @@
       ]
      }
     },
-    "operator/hermes-smd-overlay/shared/tasks_client.py::JobsBrokerClient._request": {
+    "operator/hermes-smd-overlay/shared/tasks_client.py::TasksBrokerClient._request": {
      "behaviour": {
-      "empty-reply/ascii": "raise JobsBrokerError connects=1",
-      "fault-after-send/ascii": "raise JobsBrokerError connects=1",
-      "no-socket/ascii": "raise JobsBrokerError connects=1",
-      "non-json/ascii": "raise JobsBrokerError connects=1",
-      "not-ok/ascii": "raise JobsBrokerError connects=1",
+      "empty-reply/ascii": "raise TasksBrokerError connects=1",
+      "fault-after-send/ascii": "raise TasksBrokerError connects=1",
+      "no-socket/ascii": "raise TasksBrokerError connects=1",
+      "non-json/ascii": "raise TasksBrokerError connects=1",
+      "not-ok/ascii": "raise TasksBrokerError connects=1",
       "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
       "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise JobsBrokerError connects=1"
+      "refused/ascii": "raise TasksBrokerError connects=1"
      },
      "calls": [
       "broker_socket.send_frame(\n                self._socket_path, encoded, timeout=wait or self._timeout\n            )"
      ],
      "kind": "function",
      "modes": [
-      "raises-JobsBrokerError-on-empty-reply",
-      "raises-JobsBrokerError-on-fault-after-send",
-      "raises-JobsBrokerError-on-no-socket",
-      "raises-JobsBrokerError-on-non-json",
-      "raises-JobsBrokerError-on-not-ok",
-      "raises-JobsBrokerError-on-refused",
+      "raises-TasksBrokerError-on-empty-reply",
+      "raises-TasksBrokerError-on-fault-after-send",
+      "raises-TasksBrokerError-on-no-socket",
+      "raises-TasksBrokerError-on-non-json",
+      "raises-TasksBrokerError-on-not-ok",
+      "raises-TasksBrokerError-on-refused",
       "wire-utf8"
      ],
      "status": "executable",
@@ -1935,7 +1935,7 @@
      "status": "executable",
      "tree": "adapter"
     },
-    "operator/bin/boot-smoke-test.sh::lane_skill_enabled:on": {
+    "operator/bin/boot-smoke-test.sh::kind_skill_enabled:on": {
      "behaviour": {
       "block-malformed": "return value:str d7a5e915306d21dc reads=1",
       "block-malformed-deep": "return value:str d7a5e915306d21dc reads=1",

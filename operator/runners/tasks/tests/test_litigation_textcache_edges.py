@@ -156,11 +156,11 @@ def test_a_cache_that_cannot_write_is_recorded_in_the_task_state(tmp_path, monke
 
 
 def test_the_work_kind_hands_the_child_the_cache_dir(tmp_path):
-    from test_litigation_lane import _lane
+    from test_litigation_lane import _work_kind
 
     from tasks.litigation_work_kind import TEXTCACHE_ENV
 
-    work_kind, _client = _lane(tmp_path)
+    work_kind, _client = _work_kind(tmp_path)
     work_kind.textcache_dir = str(tmp_path / "cache")
     assert work_kind._child_env("J1", tmp_path)[TEXTCACHE_ENV] == str(tmp_path / "cache")
 

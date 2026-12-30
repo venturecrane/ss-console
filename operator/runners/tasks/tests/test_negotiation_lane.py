@@ -47,14 +47,14 @@ class FakeClient:
         raise AssertionError(f"the negotiation lane speaks only negotiation verbs, not {a}")
 
 
-def _lane(tmp_path: Path, notices: list, notice_ids=(), script: str | None = None):
+def _work_kind(tmp_path: Path, notices: list, notice_ids=(), script: str | None = None):
     run_dir = tmp_path / "run"
     q = run_dir / "negotiation-queue"
     q.mkdir(parents=True)
     client = FakeClient(notice_ids)
     p = tmp_path / "runner.py"
     p.write_text(script or DELIVERED.replace("NOTICES", json.dumps(notices)))
-    lane = NegotiationLane(
+    work_kind = NegotiationLane(
         run_dir=run_dir,
         broker=NegotiationBroker(client),
         runner_cmd=[sys.executable, str(p)],
@@ -68,21 +68,21 @@ def _lane(tmp_path: Path, notices: list, notice_ids=(), script: str | None = Non
     )
     client.rows[JOB] = {"state": "queued"}
     (q / f"{JOB}.json").write_text(json.dumps({"kind": "negotiation", "trigger": "scheduled"}))
-    return lane, client
+    return work_kind, client
 
 
-def test_each_new_offer_gets_its_own_wake_and_the_job_none(tmp_path):
+def test_each_new_offer_gets_its_own_wake_and_the_task_none(tmp_path):
     notices = [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}] * 2
-    lane, client = _lane(tmp_path, notices, [N1, N2])
-    assert lane.tick() == "delivered"
+    work_kind, client = _work_kind(tmp_path, notices, [N1, N2])
+    assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
     assert len(client.records[-1][2]["notices"]) == 2
-    assert "wake" not in lane._daemon_state(JOB)
+    assert "wake" not in work_kind._daemon_state(JOB)
     for nid in (N1, N2):
-        st = lane._daemon_state(nid)
+        st = work_kind._daemon_state(nid)
         assert st["state"] == "delivered" and st["wake"]["pending"] is True
         assert st["wake"]["task"] == wake_task(nid, "notice")
-    assert lane._wakes_pending() == [N1, N2] and lane._in_progress() == []
+    assert work_kind._wakes_pending() == [N1, N2] and work_kind._in_progress() == []
 
 
 def test_the_wake_text_carries_no_matter_fact(tmp_path):
@@ -97,24 +97,24 @@ def test_the_wake_text_carries_no_matter_fact(tmp_path):
 
 
 def test_a_run_with_nothing_new_wakes_nobody(tmp_path):
-    lane, _ = _lane(tmp_path, [])
-    assert lane.tick() == "delivered"
-    assert lane._wakes_pending() == []
+    work_kind, _ = _work_kind(tmp_path, [])
+    assert work_kind.tick() == "delivered"
+    assert work_kind._wakes_pending() == []
 
 
-def test_a_failed_job_wakes_once_on_its_own_id(tmp_path):
-    lane, client = _lane(tmp_path, [], script="print('no verdict here')")
-    assert lane.tick() == "failed"
+def test_a_failed_task_wakes_once_on_its_own_id(tmp_path):
+    work_kind, client = _work_kind(tmp_path, [], script="print('no verdict here')")
+    assert work_kind.tick() == "failed"
     assert client.records[-1][1] == "failed" and client.records[-1][2]["notices"] == []
-    task = lane._daemon_state(JOB)["wake"]["task"]
+    task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert "Outcome: failed." in task and f"negotiation job {JOB}" in task
 
 
-def test_the_lane_waits_behind_a_live_demand_or_drafting_child(tmp_path):
-    lane, client = _lane(tmp_path, [])
+def test_the_work_kind_waits_behind_a_live_demand_or_drafting_child(tmp_path):
+    work_kind, client = _work_kind(tmp_path, [])
     for name in ("demand-child.pid", "drafting-child.pid"):
-        (lane.run_dir / name).write_text(str(os.getpid()))
-        assert lane.tick() == "waiting" and client.records == []
-        lane._write_state(JOB, retry_after=None)
-        (lane.run_dir / name).unlink()
-    assert lane.tick() == "delivered"
+        (work_kind.run_dir / name).write_text(str(os.getpid()))
+        assert work_kind.tick() == "waiting" and client.records == []
+        work_kind._write_state(JOB, retry_after=None)
+        (work_kind.run_dir / name).unlink()
+    assert work_kind.tick() == "delivered"

@@ -191,11 +191,11 @@ class Daemon(BackOff):
     # -- paths -------------------------------------------------------------
     @property
     def queue(self) -> Path:
-        return self.run_dir / work_kinds.LANE_QUEUE_DIR.get(self.LANE, f"{self.LANE}-queue")
+        return self.run_dir / work_kinds.KIND_QUEUE_DIR.get(self.LANE, f"{self.LANE}-queue")
 
     @property
     def jobs(self) -> Path:
-        return self.run_dir / work_kinds.LANE_JOBS_DIR.get(self.LANE, f"{self.LANE}-jobs")
+        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.LANE, f"{self.LANE}-jobs")
 
     @property
     def _log(self) -> logging.Logger:
@@ -341,7 +341,7 @@ class Daemon(BackOff):
                 cwd=jd,
                 env=child_env,
                 log=log,
-                pidfile=self.run_dir / work_kinds.LANE_CHILD_PID[self.LANE],
+                pidfile=self.run_dir / work_kinds.KIND_CHILD_PID[self.LANE],
                 preexec=self._cgroup_preexec(),
             )
         self.jobs_run += 1
@@ -690,7 +690,7 @@ def _require(name: str) -> str:
 
 def build() -> Daemon:
     """The seat's shared settings every lane is built from (each lane's
-    ``build_lane``). It runs nothing itself: it has no lane, so no queue, no
+    ``build_work_kind``). It runs nothing itself: it has no lane, so no queue, no
     child and no beat; ``runner_cmd`` and ``memory_max`` are each lane's own."""
     run_dir = Path(os.environ.get(seat_env.RUN_DIR_ENV) or DEFAULT_RUN_DIR)
     return Daemon(

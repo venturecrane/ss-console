@@ -3,7 +3,7 @@ of a kind not proven on this seat waits and is noted once; a proof run is the
 lane's real pipeline with nothing written and nothing recorded; ``accept`` of a
 passed proof releases the waiting job, which then runs exactly as before.
 
-Every test here runs the REAL gate (the ``real_lane_gate`` fixture opts out of
+Every test here runs the REAL gate (the ``real_work_kind_gate`` fixture opts out of
 conftest's every-lane-proven default)."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from demand_testkit import task_doc, make_inputs
 from tasks import work_kind_proof, work_kind_proof_cli, proof_mode, proof_run, verdict
 from tasks.demand_work_kind import DemandBroker, DemandLane
 
-pytestmark = pytest.mark.usefixtures("real_lane_gate")
+pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
 
 VFY = "vfy_01M4TZKFAKAC8KYD9Q7HB0S4AB"
 
@@ -411,7 +411,7 @@ def test_a_litigation_proof_reads_the_runners_one_object_verdict(honest, status,
     recorded ``failed``, "the runner wrote no dry_run verdict", stages [], 0 cents,
     because the harness read verdict.json as a LIST only. The falsifier: a runner
     whose one object says ``delivered`` in a proof run still fails."""
-    from test_litigation_lane import _lane as lit_work_kind, _submit as lit_submit
+    from test_litigation_lane import _work_kind as lit_work_kind, _submit as lit_submit
 
     d, client = lit_work_kind(tmp_path, script=LIT_RUNNER % {"honest": honest})
     _authored(d.run_dir, {})

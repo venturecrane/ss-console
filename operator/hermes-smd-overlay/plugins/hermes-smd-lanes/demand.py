@@ -23,7 +23,7 @@ import logging
 from typing import Any
 
 from shared import inbound, whole_email, work_kind_proofs
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from . import allowance
 
@@ -137,8 +137,8 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
         "deliverables": list(wanted) if isinstance(wanted, list) else wanted,
     }
     try:
-        resp = JobsBrokerClient().demand_submit(envelope)
-    except JobsBrokerError as exc:
+        resp = TasksBrokerClient().demand_submit(envelope)
+    except TasksBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
     passed = handed(resp, origin)
     if passed is not None:
@@ -166,7 +166,7 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
 
 def demand_job_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip() or None
-    resp = JobsBrokerClient().demand_status(task_id)
+    resp = TasksBrokerClient().demand_status(task_id)
     if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
     task = resp.get("job")
@@ -190,7 +190,7 @@ def demand_job_status(args: dict[str, Any], **_: Any) -> str:
 
 
 def demand_allowance(args: dict[str, Any], **_: Any) -> str:
-    client = JobsBrokerClient()
+    client = TasksBrokerClient()
     resp = client.demand_allowance()
     out = allowance.shaped(resp, ("unit", "cycle", "allowance", "used", "remaining", "authored"))
     if args.get("include_recent_jobs"):

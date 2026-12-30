@@ -63,9 +63,9 @@ def test_a_demand_quoted_twice_in_one_chain_is_one_row_dated_by_its_own_header(t
     chain = _block(f"From: {CARRIER}", "Sent: October 12, 2026", f"To: {FIRM}", body="Noted.") + _block(*HEAD)
     _save(seat, "c1", _mail(FIRM, LEE, 19, f"Please save this.{chain}"))
     _save(seat, "c2", _mail(CARRIER, FIRM, 20, f"Following up.{_block(*HEAD)}"))
-    job, _dry = seat.run(both(_quoted(("c1", 2), ("c2", 1))), capsys)
+    task, _dry = seat.run(both(_quoted(("c1", 2), ("c2", 1))), capsys)
     assert _demands(seat) == [("250000", "2026-10-05")]
-    assert seat.notices(job) == [] and seat.client.alerts == []
+    assert seat.notices(task) == [] and seat.client.alerts == []
 
 
 @pytest.mark.parametrize("to", ["Casey Adjuster", "Casey Adjuster, Lee Clerk", "Casey Adjuster; Lee Clerk"])
@@ -134,9 +134,9 @@ def test_a_demand_the_other_side_answers_is_entered_on_the_day_it_prints(tmp_pat
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "d1", _letter(), ext=".docx")
     _save(seat, "a1", _mail(CARRIER, FIRM, 20, ANSWER))
-    job, _dry = seat.run(both(_answered()), capsys)
+    task, _dry = seat.run(both(_answered()), capsys)
     assert _demands(seat) == [("250000", "2026-10-05")]
-    assert seat.notices(job) == [] and seat.client.alerts == []
+    assert seat.notices(task) == [] and seat.client.alerts == []
 
 
 def test_a_demand_saved_before_its_answer_is_entered_when_the_answer_comes(tmp_path, monkeypatch, capsys):

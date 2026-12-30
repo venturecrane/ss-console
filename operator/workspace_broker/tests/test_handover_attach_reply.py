@@ -326,7 +326,7 @@ def test_an_older_seats_delivery_table_gains_the_papers_column(tmp_path, spool) 
     assert _reply(broker, owed)["outcome"] == "sent" and len(box.went) == 1
 
 
-#: The delivery's reply as the code before papers read it (its ``HandoverLedger.read``): these columns and no others.
+#: The delivery's reply as the code before papers read it (its ``HandedLedger.read``): these columns and no others.
 OLD_READ = (
     "SELECT form, text, files_json, delivered_at, reply_sent_at, reply_key FROM handover_deliveries WHERE owed_id = ?"
 )
@@ -342,10 +342,10 @@ def test_a_seat_gone_back_to_code_without_papers_has_no_words_to_send(tmp_path, 
     old = dict(conn.execute(OLD_READ, (owed,)).fetchone())
     conn.close()
     assert old["text"] == ""
-    now = handover_return.HandoverLedger.read
+    now = handover_return.HandedLedger.read
     with monkeypatch.context() as back:
         back.setattr(
-            handover_return.HandoverLedger,
+            handover_return.HandedLedger,
             "read",
             lambda self, oid: {k: v for k, v in {**now(self, oid), **old}.items() if k != "attach"},
         )

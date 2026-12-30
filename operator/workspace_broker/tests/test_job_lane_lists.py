@@ -17,11 +17,11 @@ from workspace_broker import delivery_proof, fixed_wording, help_signals, reply_
 from workspace_broker import work_kinds as jl
 
 #: The lanes whose completion wakes a turn (the lanes a wake word names).
-_WAKE_WORK_KINDS = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_JOB_KIND.values()}
+_WAKE_WORK_KINDS = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_TASK_KIND.values()}
 
 
 def test_every_work_kind_writes_a_delivery_proof_row() -> None:
-    assert delivery_proof.LANES == frozenset(jl.JOB_LANES)
+    assert delivery_proof.LANES == frozenset(jl.WORK_KINDS)
 
 
 def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> None:
@@ -30,20 +30,20 @@ def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> N
         for kind, work_kind in fixed_wording.KIND_WORK_KIND.items()
         if kind not in reply_binding.CODE_ONLY_KINDS
     }
-    assert woken == {jl.LANE_JOB_KIND[work_kind]: work_kind for work_kind in _WAKE_WORK_KINDS}
+    assert woken == {jl.KIND_TASK_KIND[work_kind]: work_kind for work_kind in _WAKE_WORK_KINDS}
     assert fixed_wording.KIND_WORK_KIND["handover_job"] == "handover"
 
 
 def test_reply_binding_names_every_waking_kind() -> None:
     # A code-only kind binds with no wake (its reply is the broker's job_note_send, handover_return.py).
-    assert set(reply_binding._NOUN) == set(jl.WAKE_WORD_JOB_KIND.values()) | reply_binding.CODE_ONLY_KINDS
+    assert set(reply_binding._NOUN) == set(jl.WAKE_WORD_TASK_KIND.values()) | reply_binding.CODE_ONLY_KINDS
     # Every waking kind's ledger carries the reply mark (the chronology's since
     # 2026-11-13: records and medchron had no reply-once mark; a reply could go
     # out twice).
     assert (
-        reply_binding._LEDGER_MARKED_KINDS == frozenset(jl.WAKE_WORD_JOB_KIND.values()) | reply_binding.CODE_ONLY_KINDS
+        reply_binding._LEDGER_MARKED_KINDS == frozenset(jl.WAKE_WORD_TASK_KIND.values()) | reply_binding.CODE_ONLY_KINDS
     )
 
 
 def test_the_help_review_reads_every_queued_work_kind_and_library_setup() -> None:
-    assert set(help_signals.LANES) == set(jl.QUEUED_LANES) | {"library_setup"}
+    assert set(help_signals.LANES) == set(jl.QUEUED_KINDS) | {"library_setup"}

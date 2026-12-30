@@ -41,7 +41,7 @@ CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health
 #: The audit action_type prefix of each job lane, as the broker writes it
 #: (``operator/workspace_broker/<lane>_ledger.py`` AUDIT_TYPE); the
 #: ``audit_prefix`` column of operator/contracts/work-kinds.yaml.
-WORK_KIND_PREFIXES = dict(work_kinds.AUDIT_PREFIX_LANE)
+WORK_KIND_PREFIXES = dict(work_kinds.AUDIT_PREFIX_KIND)
 #: Leading reason tokens a person writes when ending a job on purpose.
 #: ``stopped_by_smd`` is written only by SMD's stop command
 #: (``operator/runners/tasks/tasks/smd_stop.py``), which records who stopped the
@@ -475,7 +475,7 @@ def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optio
     few thousand pages, and was listed stuck after 30 minutes while the lane
     was doing exactly what it should."""
     since = job.last[0]
-    waits = (job.lane, *work_kinds.LANE_WAITS_FOR.get(job.lane, ()))
+    waits = (job.lane, *work_kinds.KIND_WAITS_FOR.get(job.lane, ()))
     for other in jobs:
         if other is job or other.lane not in waits:
             continue
