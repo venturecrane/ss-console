@@ -179,3 +179,5 @@ People never learn how to write to the Operator. No message tells them which wor
 Unchanged: an administrator's go-ahead before a held act (a calendar deletion, a records order, a commitment), operations requests to SMD, and the possession check for establishing a voice.
 
 The key `scope.rule_requests_to` and the switch `logic_in_code.rules_by_hand` stay accepted in client files until every seat runs an image that ignores them, because an older image given a file without the switch goes back to emailing administrators.
+
+Removed 2026-12-29: the client's seat runs an image that ignores both. `logic_in_code.rules_by_hand` is now an unknown switch and refused. `scope.rule_requests_to` is out of the validator and the live files, and stays only in the files of `pilot-smokeball` (stopped on an older image) and `ashton-price-marketing` (not provisioned), where the validator ignores it as it does any scope key it does not know.

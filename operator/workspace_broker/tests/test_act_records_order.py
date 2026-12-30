@@ -33,7 +33,7 @@ personas:
   - slug: operator
     entitlements:
       exposure:
-        internal_write: draft_for_review
+        internal_write: autonomous
         commitment: confirm
 """
 

@@ -41,7 +41,7 @@ def limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str], No
         whole = yaml.safe_dump({"customer_id": "example-seat", "personas": [persona]})
         path.write_text("personas: [" if level == "unreadable" else whole)
 
-    put("draft_for_review")
+    put("autonomous")
     return put
 
 
@@ -75,7 +75,7 @@ def test_an_entry_the_limit_holds_is_told_to_nobody_and_made_once_when_it_allows
     assert (code, said["retry"], said["code"]) == (PARTWAY, True, WORD[how])
     assert len(tab.tab.writes) == after and tab.notices(task) == [] and tab.row(task)["state"] == "running"
     lower_after(tab, -1, lambda: None)
-    limit("draft_for_review")
+    limit("autonomous")
     assert tab.enter(task, rec, capsys, dry=dry)[0] == DONE
     assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2
     assert "$18,500" in tab.tab.values[DETAILS_KEY]
@@ -118,14 +118,14 @@ def test_a_limit_lowered_inside_the_seats_own_finish_keeps_the_slots_ask(
     task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     lower_after(tab, 1, lambda: limit(how))
     assert tab.enter(task, rec, capsys, dry=dry)[0] == PARTWAY
-    limit("draft_for_review")
+    limit("autonomous")
     monkeypatch.delenv(write_record.ACTOR_ENV)
     assert tab.fire(8)["accepted"] is False
     lower_after(tab, 3, lambda: limit(how))  # after the first offer's summary and the second's row
     tab.lane._later_slot_came()
     assert tab.row(task)["reason"] == enter_apply.FINISH and tab.notices(task) == []
     assert len(tab.tab.writes) == 3
-    limit("draft_for_review")
+    limit("autonomous")
     tab.lane._later_slot_came()
     assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, task)) == 2 and len(queued(tab)) == 1
 

@@ -70,7 +70,6 @@ ACCEPTED_VERTICALS = {
 # values for a persona exposure entry — the ADR 0035 content classes plus the
 # ADR 0071 `confirm` (send after an explicit in-turn approval) ceiling. Kept
 # aligned with the console.
-ACCEPTED_CEILINGS = {"autonomous", "confirm", "draft_for_review", "refused"}
 
 # SOURCE OF TRUTH: ss-console ACCEPTED_ACTION_CLASSES (types.ts), minus ``read``.
 # ADR 0056: exposure is authored PER action class; ``read`` is never customer-
@@ -640,16 +639,6 @@ def _validate_send_identity(raw: Any, path: str, errors: list[str]) -> None:
         _err(f"{path}.address: must be a non-empty string", errors)
 
 
-# Restrictiveness ordering for the exposure/exposure_ceiling coherence check.
-# Mirrors the trust plugin's _RESTRICTIVENESS (higher == more restrictive).
-_CEILING_RESTRICTIVENESS = {
-    "autonomous": 0,
-    "confirm": 1,
-    "draft_for_review": 2,
-    "refused": 3,
-}
-
-
 def _validate_exposure_map(
     exposure: Any, path: str, errors: list[str], *, field: str
 ) -> dict[str, str]:
@@ -673,8 +662,14 @@ def _validate_exposure_map(
                 f"{ep}: {field} key must be one of {sorted(AUTHORED_EXPOSURE_ACTION_CLASSES)}",
                 errors,
             )
-        elif value not in ACCEPTED_CEILINGS:
-            _err(f"{ep}: must be one of {sorted(ACCEPTED_CEILINGS)}", errors)
+        elif value not in seat_config.LEVELS:
+            _err(f"{ep}: must be one of {sorted(seat_config.LEVELS)}", errors)
+        elif key == seat_config.SAVING and value not in seat_config.SAVING_LEVELS:
+            _err(
+                f"{ep}: saving into the client's systems is done or not done, never prepared "
+                "or asked about first; write handles_it (autonomous), or refused to stop it",
+                errors,
+            )
         elif key == STAFF_SEND_AS_CLASS and field == "exposure_ceiling":
             _err(
                 f"{ep}: external_send_as_staff has no exposure_ceiling; the runtime "
@@ -744,7 +739,7 @@ def _validate_entitlements(raw: Any, path: str, errors: list[str]) -> None:
     for key, bound in ceiling.items():
         authored = exposure.get(key)
         if authored is not None and (
-            _CEILING_RESTRICTIVENESS[authored] < _CEILING_RESTRICTIVENESS[bound]
+            seat_config.LEVELS.index(authored) < seat_config.LEVELS.index(bound)
         ):
             _err(
                 f"{path}.exposure.{key}: authored value {authored!r} exceeds its own "
@@ -1744,7 +1739,6 @@ def _validate_retired_fields(cfg: dict[str, Any], errors: list[str]) -> None:
 
 __all__ = [
     "ACCEPTED_BACKEND_PREFIXES",
-    "ACCEPTED_CEILINGS",
     "ACCEPTED_SEND_PROVIDERS",
     "ACCEPTED_VERTICALS",
     "AUTHORED_EXPOSURE_ACTION_CLASSES",

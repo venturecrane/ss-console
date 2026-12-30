@@ -6,7 +6,7 @@
  *   persona_slug — the persona owning the skill
  *   skill_name   — the skill row this change was made from
  *   action_class — the exposure action class
- *   level        — 'autonomous' | 'draft_for_review' | 'refused'
+ *   level        — one the page offers for that class (levelsOffered)
  *
  * Routes through the frozen applyCeilingChange: floor-checked against the
  * vertical floor (a raise above the floor is rejected) and recorded to the
@@ -24,7 +24,11 @@
 import type { APIContext, APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { resolveEntityIdBySlug } from '../../../../../lib/admin/operator-overview'
-import { readGovernanceConfig, resolveCell } from '../../../../../lib/admin/governance'
+import {
+  levelsOffered,
+  readGovernanceConfig,
+  resolveCell,
+} from '../../../../../lib/admin/governance'
 import {
   applyExposureChange,
   isCeiling,
@@ -69,11 +73,15 @@ function parseForm(form: FormData): { error: string } | { parsed: ParsedForm } {
   if (rawActionClass === 'read') {
     return { error: 'invalid_action_class' }
   }
+  const actionClass = rawActionClass as ActionClass
+  if (!levelsOffered(actionClass).includes(level)) {
+    return { error: 'invalid_level' }
+  }
   return {
     parsed: {
       personaSlug: optionalString(form.get('persona_slug')),
       skillName,
-      actionClass: rawActionClass as ActionClass,
+      actionClass,
       level,
     },
   }

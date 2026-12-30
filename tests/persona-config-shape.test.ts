@@ -106,6 +106,16 @@ describe('personas_json read-side check: drift is refused and named', () => {
     })
   }
 
+  it('reads a row projected with the older saving level as one that saves', () => {
+    const older = { internal_write: 'draft_for_review', external_send: 'draft_for_review' }
+    const row = { ...valid, entitlements: { exposure: older, exposure_ceiling: older } }
+    const now = { internal_write: 'autonomous', external_send: 'draft_for_review' }
+    expect(readPersonaConfigs([row])[0].entitlements).toEqual({
+      exposure: now,
+      exposure_ceiling: now,
+    })
+  })
+
   it('skips an exposure key this build does not know rather than refusing the row', () => {
     const newer = { ...valid, entitlements: { exposure: { future_class: 'confirm' } } }
     expect(readPersonaConfigs([newer])[0].entitlements.exposure).toEqual({})

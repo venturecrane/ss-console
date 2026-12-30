@@ -1,6 +1,31 @@
 {
-  "_why": "Dotted paths that may differ from contracts/seat-config-callers.json (every customer.yaml reader, broker socket client and slug read, run), keyed seat-config-callers. A row is concepts.<concept>.rows.<file>::<function>. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. bin/goldens/golden-integrity.py says when an entry is needed and when it is stale. This change: the Operator's sentence about saving says that a person's confirmation a skill asks for still comes first; which settings are read is unchanged.",
+  "_why": "Dotted paths that may differ from contracts/seat-config-callers.json (every customer.yaml reader, broker socket client and slug read, run), keyed seat-config-callers. A row is concepts.<concept>.rows.<file>::<function>. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. bin/goldens/golden-integrity.py says when an entry is needed and when it is stale. This change: a save set at draft_for_review is read as autonomous (older_levels in contracts/client-settings-names.yaml), and the capture's sound document says it that way: every reader that hands back that document, or part of it, hands back the new level. No reader refuses what it took before.",
   "seat-config-callers": [
-    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml.behaviour.good"
+    "concepts.customer-yaml.rows.operator/bin/check-agentmail-lists.py::load_config.behaviour.good",
+    "concepts.customer-yaml.rows.operator/bin/lib/boot_harness/fixture.py::derive.behaviour.good",
+    "concepts.customer-yaml.rows.operator/bin/lib/decommission.py::_load_customer_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/bin/reconcile-wakes.py::load_customer_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/bin/rehearse-card.py::load.behaviour.good",
+    "concepts.customer-yaml.rows.operator/bin/seat-readiness.py::load_customer.behaviour.good",
+    "concepts.customer-yaml.rows.operator/bin/work-health.py::customer_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/connectors/smokeball/smokeball_connector/form_letter_facts.py::_load_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_load_current.behaviour.good",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_validate_and_parse.behaviour.good",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py::_seat_doc.behaviour.good",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/shared/capabilities.py::read.behaviour.good",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/shared/customer_config.py::CustomerConfig.from_volume.behaviour.good",
+    "concepts.customer-yaml.rows.operator/rehearsal/drivers.py::load_seat_config.behaviour.good",
+    "concepts.customer-yaml.rows.operator/templates/ensure-disabled-skills.py::_load_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/templates/ensure-operator-identity.py::_load_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/templates/skill_helpers.py::read_customer_yaml.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/establishment_acts.py::ActProposals._seat_config.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/litigation_intake.py::_load.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/mailbox_keeper_verbs.py::_seat_doc.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/msgraph_reply_files.py::_config.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/negotiation_intake.py::_load.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/recipient_policy.py::_load.behaviour.block-missing",
+    "concepts.customer-yaml.rows.operator/workspace_broker/recipient_policy.py::_load.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/records_verbs.py::_load.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/send_as_acts.py::_seat.behaviour.good"
   ]
 }

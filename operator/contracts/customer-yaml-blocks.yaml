@@ -497,8 +497,8 @@ top_level:
       runner reads status_from_events through the connector's copy in its own venv.
       library_examples (the root library writer, establish_intake/library_accept.py) is the
       exception to the unreadable rule: only an exact enforce accepts a firm example.
-      rules_by_hand and paper_revise are read by nothing and set on no seat; they stay
-      accepted until every seat runs a config without them.
+      paper_revise is read by nothing and set on no seat; it stays accepted until every
+      seat runs a config without it.
   gmail_push:
     status: inert
     materializer: src/lib/operator/customer-yaml/sections-gmail-push.ts (validation only)

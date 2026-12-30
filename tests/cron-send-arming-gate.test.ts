@@ -19,13 +19,14 @@
  * the UNDECLARED. The falsifier at the bottom proves the gate can fire at all,
  * because a check that cannot fail measures nothing.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 
+import { seatSlugs } from '../scripts/lib/seat-inventory'
 import { validate } from '../src/lib/operator/customer-yaml'
 import {
   CHASE_SIGNATURE_SKILLS,
@@ -57,10 +58,8 @@ interface Seat {
 /** Every authored seat's cron rows, through the CANONICAL validator. */
 function authoredSeats(): Seat[] {
   const seats: Seat[] = []
-  for (const entry of readdirSync(CUSTOMERS_DIR).sort()) {
-    if (entry.startsWith('_') || entry.startsWith('.')) continue
+  for (const entry of seatSlugs(CUSTOMERS_DIR)) {
     const path = join(CUSTOMERS_DIR, entry, 'customer.yaml')
-    if (!existsSync(path)) continue
     const result = validate(parseYaml(readFileSync(path, 'utf8')))
     // A seat the canonical validator refuses cannot be evaluated, and
     // cannot-evaluate must never read as permitted.

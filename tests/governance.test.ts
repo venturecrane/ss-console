@@ -20,7 +20,12 @@ import {
 import path from 'node:path'
 import { POST } from '../src/pages/api/admin/operator/[customer]/governance'
 import { env as testEnv } from 'cloudflare:workers'
-import { readGovernanceConfig, resolveCell, resolveSkillCells } from '../src/lib/admin/governance'
+import {
+  levelsOffered,
+  readGovernanceConfig,
+  resolveCell,
+  resolveSkillCells,
+} from '../src/lib/admin/governance'
 import { VERTICAL_FLOORS } from '../src/lib/operator/vertical-floors'
 import type { ActionClass } from '../src/lib/operator/customer-yaml/types'
 import { getCustomerConfig } from '../src/lib/portal/customer-config'
@@ -116,7 +121,7 @@ describe('resolveCell — the ADR-0035 keystone', () => {
   })
 
   it('resolveSkillCells covers all ten action classes', () => {
-    const cells = resolveSkillCells(exposure({ internal_write: 'draft_for_review' }), null)
+    const cells = resolveSkillCells(exposure({ internal_write: 'autonomous' }), null)
     expect(cells.map((c) => c.actionClass)).toEqual([
       'read',
       'internal_write',
@@ -250,7 +255,9 @@ describe('readGovernanceConfig', () => {
             slug: 'marcus',
             status: 'active',
             name: 'Marcus',
-            entitlements: { exposure: { external_send: 'draft_for_review' } },
+            entitlements: {
+              exposure: { external_send: 'draft_for_review', internal_write: 'draft_for_review' },
+            },
             skills: [
               {
                 name: 'inbox-triage',
@@ -266,7 +273,11 @@ describe('readGovernanceConfig', () => {
     expect(res.ok).toBe(true)
     if (!res.ok) return
     expect(res.vertical).toBe('law-firm')
-    expect(res.personas[0].exposure).toEqual({ external_send: 'draft_for_review' })
+    // The older saving level, in a row projected before it went, reads as what it does.
+    expect(res.personas[0].exposure).toEqual({
+      external_send: 'draft_for_review',
+      internal_write: 'autonomous',
+    })
     expect(res.personas[0].skills[0].initiation).toEqual({
       manual: true,
       scheduled: false,
@@ -315,6 +326,24 @@ describe('POST /api/admin/operator/[customer]/governance', () => {
       .run()
     for (const k of Object.keys(testEnv)) delete (testEnv as unknown as Record<string, unknown>)[k]
     Object.assign(testEnv, { DB: db })
+  })
+
+  it('takes only a level the page offers for that kind of action', async () => {
+    await seedConfig(null)
+    const post = async (action_class: string, level: string) =>
+      locationOf(
+        await POST(
+          buildCtx({
+            session: adminSession(),
+            slug: SLUG,
+            form: { persona_slug: 'marcus', skill_name: 'inbox-triage', action_class, level },
+          })
+        )
+      ).split('status=')[1]
+    expect(levelsOffered('internal_write')).toEqual(['autonomous', 'refused'])
+    expect(await post('internal_write', 'draft_for_review')).toBe('invalid_level')
+    expect(await post('internal_write', 'refused')).toBe('saved')
+    expect(await post('external_send', 'draft_for_review')).toBe('saved')
   })
 
   it('rejects a non-admin session', async () => {
