@@ -64,7 +64,7 @@ declare namespace Cloudflare {
      */
     PORTAL_BASE_URL?: string
     /**
-     * Canonical absolute URL for the admin console, e.g.
+     * Canonical absolute URL for the admin portal, e.g.
      * `https://admin.smd.services`. Required for OAuth redirect URIs
      * and outbound admin links. Unlike PORTAL_BASE_URL, this does NOT
      * fall back to APP_BASE_URL — silent fallback would emit the wrong

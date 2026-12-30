@@ -90,7 +90,7 @@ A component noun is not a deliverable. A component can be complete while the fea
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Build the entitlement control" | "A Named Administrator at the client firm can raise a routine's level and lower it back, and the Operator's next action honors the new level." |
 | "Add the pause API"             | "A principal can pause a routine from the portal and the next scheduled run does not fire."                                                    |
-| "Wire up webhook ingestion"     | "A countersignature lands and the engagement's status changes on the client's portal without anyone touching the admin console."               |
+| "Wire up webhook ingestion"     | "A countersignature lands and the engagement's status changes on the client's portal without anyone touching the admin portal."               |
 
 If you cannot write the sentence without naming a component, you do not yet know what the work is for. Ask.
 
