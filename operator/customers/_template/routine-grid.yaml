@@ -13,12 +13,15 @@
 # seat's skills and records how each tier is made real in config + enforcement.
 # Lifecycle (define, change, add, retire): docs/runbooks/operator/routine-lifecycle.md.
 #
-# TIER VOCABULARY (closed set): flag-only | prepare-and-route | auto-handle.
-#   flag-only         the Operator surfaces the item and takes no further action
-#   prepare-and-route the Operator prepares the work and routes it to a person
-#   auto-handle       the routine runs with no per-item human step, within the caps
-# A `start_verbatim` that is not one of those three names is prose the source
-# wrote, so the row MUST carry a `start_tier_note` quoting the phrase its mapping
+# TIER VOCABULARY: `start_tier` and `ceiling_tier` hold one of the scale's four
+# words, least to most (`scale` in operator/contracts/client-settings-names.yaml).
+#   surfaces_it  the Operator surfaces the item and takes no further action
+#   prepares_it  the Operator prepares the work and routes it to a person
+#   asks_first   the Operator has it ready and does it when a person says yes
+#   handles_it   the routine runs with no per-item human step, within the caps
+# A `start_verbatim` that does not simply name one of them ("Prepares it", or an
+# older agreement's "Prepare-and-route") is prose the source wrote, so the row
+# MUST carry a `start_tier_note` quoting the phrase its mapping
 # rests on. The parser refuses the row without one: `start_tier` is what the
 # client's portal renders as the routine's level.
 
@@ -33,8 +36,8 @@ rows:
   - routine: '[The routine name, in the words the firm uses]'
     letter_section: '[THE SECTION HEADING THE SOURCE USES]'
     skills: ['[skill-slug]']
-    start_tier: flag-only
-    ceiling_tier: flag-only
+    start_tier: surfaces_it
+    ceiling_tier: surfaces_it
     start_verbatim: 'Flag-only'
     ceiling_verbatim: 'Flag-only (only surfaces)'
     enforcement:

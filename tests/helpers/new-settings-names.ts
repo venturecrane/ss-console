@@ -10,6 +10,8 @@ import { parse as parseYaml } from 'yaml'
 
 interface Contract {
   version: number
+  /** The permission scale, held to its own embedded copy in tests/permission-scale.test.ts. */
+  scale: { word: string; value: string; older: string[] }[]
   keys: { at: string; new: string; old: string }[]
   values: { at: string; each_value?: boolean; map: Record<string, string> }[]
 }

@@ -71,15 +71,16 @@ Each client's Operator runs on its own **seat**: one isolated machine with its o
 
 ## What a client's Operator does day to day
 
-**Routines.** Most of its work is a list of routines agreed with the client, each with a trigger (a schedule, an incoming email, a change in a client system) and a level. The agreement's list is the routine grid (`operator/customers/<slug>/routine-grid.yaml`). Each routine runs at one of three levels (ADR 0075):
+**Routines.** Most of its work is a list of routines agreed with the client, each with a trigger (a schedule, an incoming email, a change in a client system) and a level. The agreement's list is the routine grid (`operator/customers/<slug>/routine-grid.yaml`). Each routine runs at a level on the one permission scale (ADR 0075):
 
-| Level (internal name) | What the client sees it called | What it means |
+| Level | As the list stores it | What it means |
 |---|---|---|
-| flag-only | "Surfaces it" | It reads and tells someone; it changes nothing |
-| prepare-and-route | "Prepares it" | It drafts the work for a person to check and send |
-| auto-handle | "Handles it" | It does the work on its own |
+| "Surfaces it" | `surfaces_it` | It reads and tells someone; it changes nothing |
+| "Prepares it" | `prepares_it` | It drafts the work for a person to check and send |
+| "Asks first" | `asks_first` | It does the work once a person says yes; no routine is set there today |
+| "Handles it" | `handles_it` | It does the work on its own |
 
-The client-facing words come from `src/lib/portal/operator/tier-language.ts`; the internal names never appear on a client page. A routine has no level of its own to change: its level is the one set for the kind of action it sends under, so routines that share a kind move together. A kind of action can also stand at "Asks first" (it does it once a person says yes). Said accurately, "Surfaces it" is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call. Some routines are fixed at one level by the agreement, and some kinds of work never auto-handle ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator), section 2).
+The client sees the first column (`src/lib/portal/operator/tier-language.ts`). An agreement, or an older list, may still say flag-only, prepare-and-route and auto-handle for the first, second and fourth. A routine has no level of its own to change: its level is the one set for the kind of action it sends under, so routines that share a kind move together. Said accurately, "Surfaces it" is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call. Some routines are fixed at one level by the agreement, and some kinds of work are never set to Handles it ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator), section 2).
 
 **Requests by email.** People the client has authorized can email their Operator and ask for things. It answers if the request is within what it is allowed to do. For every such request, the seat sends SMD a **request card**: what was asked and how it was answered, or an alarm if nothing answered within 30 minutes ([Glossary](/admin/playbook/glossary), [The Administrator's Week](/admin/playbook/administrators-week)).
 

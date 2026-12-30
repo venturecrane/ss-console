@@ -227,7 +227,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Permissions.** What the client allows the Operator to do. Our product sets and enforces them. Access level and permissions must both allow an act, and the tighter one wins. Unset means no. If nobody has set a permission, the answer is no. The settings store them as `entitlements`.
 
-**the permission scale: Surfaces it, Prepares it, Asks first, Handles it.** One scale for everything it does. Surfaces it: tells you about it. Prepares it: gets it ready for you. Asks first: does it once you say yes. Handles it: does it. The client portal shows this one scale, set per kind of action, and a routine shows the level of the kind it depends on. The stored words are still two sets (see **routine level** and **draft-for-review and confirm**).
+**the permission scale: Surfaces it, Prepares it, Asks first, Handles it.** One scale for everything it does. Surfaces it: tells you about it. Prepares it: gets it ready for you. Asks first: does it once you say yes. Handles it: does it. The client portal shows this one scale, set per kind of action, and a routine shows the level of the kind it depends on. A routine list uses the same four words, or an older spelling that is read as one of them; the settings the Operator's machine enforces still use older ones for them (see **draft-for-review and confirm**).
 
 ### Work: what does it do?
 
@@ -314,7 +314,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **sticky stop / HARD_STOP / cost stop.** The seat's automated circuit breaker. It moves from `OK` to `HARD_STOP` on recorded conditions such as cost spend or repeated tool failures, and the stopped seat stays stopped until someone investigates and uses the **Clear stop** form in the admin portal. A stop caused by spending is a cost stop, and only the Captain clears it (ADR 0062; `docs/runbooks/operator/sticky-stop-clear.md`).
 
-**routine level: flag-only, prepare-and-route, auto-handle.** How far one routine may go, in the three stored words the agreement's list uses. On the permission scale they are Surfaces it, Prepares it and Handles it; Asks first has no stored routine word. A routine's level in force is the level of the kind of action it sends under. Flag-only reads and tells someone; prepare-and-route drafts for a person to send; auto-handle acts on its own. Anything touching deadlines or money, or sending to opposing counsel or a court, never auto-handles (ADR 0075). Flag-only is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
+**routine level.** How far one routine may go, on the permission scale. An agreement may use the older words: flag-only is Surfaces it, prepare-and-route is Prepares it and auto-handle is Handles it. A routine's level in force is the level of the kind of action it sends under. Anything touching deadlines or money, or sending to opposing counsel or a court, is never set to Handles it (ADR 0075). Surfaces it is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
 
 **draft-for-review and confirm.** Two settings for an outside email. Under draft-for-review the Operator drafts and a person at the client sends it themselves; under confirm the Operator asks a person yes or no in the same conversation and, on a yes, sends it itself (ADR 0071).
 
