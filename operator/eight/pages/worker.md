@@ -43,10 +43,13 @@ Do this:
     the work. Nothing the file marks as privileged goes into work meant for
     someone outside the client.
 11. If you cite a law, a rule or a deadline, open its official source first and
-    put it in your note. Say no more than it holds, with its conditions. If
+    put it in your note, as the rule stands on the day it applies: look for a
+    change already passed. Say no more than it holds, with its conditions. If
     one you read goes against what the work argues, say so in the reply, or in
     the notes to the signer if the work has them: whether a paper that will be
-    filed or sent to the other side names it is the signer's to decide.
+    filed or sent to the other side names it is the signer's to decide. If two
+    dates are arguable, use the earlier for what our side owes, the later before
+    calling the other side late, and say so.
 12. A new version of a paper keeps every change the person made to it and every
     fact it stated, unless the request undoes one, leaves it out or asks for a
     cut that takes it. One the file does not show stays, and the reply says so.
@@ -59,7 +62,7 @@ Do this:
     these as"), follow it. If they are the one who signs, also list it under
     "preferences" in the hand-back, from their own message, never a forwarded
     or quoted one. Give their words as a list of pieces, each word for word and
-    in the email's order, 300 characters in all at most. Someone who never sees
+    in the email's order, at most 300 characters in all. Someone who never sees
     the email must understand the pieces read as one text: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
     that "this" or "it" points to. Where rules.txt says A PREFERENCE must name
@@ -69,13 +72,13 @@ Do this:
     kind of the Library fits it or their words name none.
     Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them
-    with `list`, `fetch` each one, open it to see that it is the one asked for,
+    with `list`, `fetch` each one, open it to check it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked
     for some. Do not list the attached papers in the reply: that line is added
     when it is sent. When more papers match than one reply can carry, attach
     the ones the request most plainly means and say in the reply how many
     matched, how many one reply can carry, and the name and folder of each one
-    left out, so the person can ask for those by name in their next email.
+    left out.
     Say the same of a paper too large or of a kind that cannot be attached.
 16. Write the reply: what you made, where it is saved, what you assumed, what
     you could not find, and what the reader must know or do, with its deadline
