@@ -24,7 +24,7 @@ for each read_date d on an open matter:
                 source: "Smokeball court-rules engine",   # this skill never records "proposed by Operator"
             })
     else:  # provenance unknown (engine source tag not yet configured)
-        surface d and ask which provenance governs; never treat an engine date as settled
+        surface d and say its provenance is not known; never treat an engine date as settled
 ```
 
 The skill still computes **nothing**. It reads the engine's date, presents it unconfirmed, and on confirmation records who confirmed it and when. No confirmation memo is written before the attorney confirms, and the memo is bookkeeping only - this skill does not calendar.

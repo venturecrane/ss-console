@@ -7,6 +7,7 @@ import {
 } from '../src/lib/portal/operator/facets/work/work'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import path from 'node:path'
+import { levelsOf } from '../src/lib/operator/entitlement-compiler'
 import { SKILL_SUMMARIES } from '../src/lib/portal/operator/facets/skills/skill-summaries'
 import type {
   CustomerConfigRow,
@@ -17,8 +18,8 @@ import type {
   RoutineGrid,
   RoutineGridRow,
   RoutineGridEnforcement,
-  RoutineTier,
 } from '../src/lib/operator/routine-grid'
+import type { PermissionWord } from '../src/lib/operator/permission-scale'
 import type { SkillInitiation } from '../src/lib/operator/customer-yaml/types'
 
 /**
@@ -52,8 +53,8 @@ function row(p: Partial<RoutineGridRow> = {}): RoutineGridRow {
   // Ceiling defaults to the start tier (no graduation headroom) unless the
   // fixture sets it explicitly. Tiers are applied LAST so the computed defaults
   // win over the base literals, without duplicating keys across the spread.
-  const start_tier: RoutineTier = p.start_tier ?? 'flag-only'
-  const ceiling_tier: RoutineTier = p.ceiling_tier ?? start_tier
+  const start_tier: PermissionWord = p.start_tier ?? 'surfaces_it'
+  const ceiling_tier: PermissionWord = p.ceiling_tier ?? start_tier
   return {
     routine: 'A routine',
     letter_section: 'Section one',
@@ -81,7 +82,7 @@ function grid(rows: RoutineGridRow[]): RoutineGrid {
 /**
  * Grid-mode config. The grid persona carries `internal_write: autonomous`
  * because a dial-less routine's level is the lower of its authored tier and its
- * live writing ceiling (see resolveLiveTier): with no writing permission the row
+ * live writing ceiling (see resolveRoutineLevel): with no writing permission the row
  * correctly reads "not currently authorized", which is a different assertion
  * than the tier mapping these fixtures exercise.
  */
@@ -96,6 +97,15 @@ function gridConfig(rows: RoutineGridRow[]): CustomerConfigRow {
       },
     ],
   } as unknown as CustomerConfigRow
+}
+
+/** The live levels a page reads for `config`, with `saved` changes on the seat. */
+function levels(
+  config: CustomerConfigRow,
+  saved: Record<string, string> = {},
+  status: 'ok' | 'unavailable' = 'ok'
+) {
+  return { live: levelsOf(config.personas[0], saved), status }
 }
 
 // --- gridless-mode fixtures (mirror the skills resolver's inputs) -------------
@@ -171,9 +181,9 @@ describe('resolveOperatorWork — grid mode', () => {
   it('renders each tier as its locked plain sentence for the Today line', () => {
     const model = resolveOperatorWork(
       gridConfig([
-        row({ routine: 'a', start_tier: 'flag-only' }),
-        row({ routine: 'b', start_tier: 'prepare-and-route' }),
-        row({ routine: 'c', start_tier: 'auto-handle' }),
+        row({ routine: 'a', start_tier: 'surfaces_it' }),
+        row({ routine: 'b', start_tier: 'prepares_it' }),
+        row({ routine: 'c', start_tier: 'handles_it' }),
       ])
     )
     if (model.mode !== 'grid') throw new Error('expected grid mode')
@@ -186,8 +196,8 @@ describe('resolveOperatorWork — grid mode', () => {
     // override, so the two pages contradicted each other after a client change.
     const sendRow = row({
       routine: 'Client chase',
-      start_tier: 'prepare-and-route',
-      ceiling_tier: 'auto-handle',
+      start_tier: 'prepares_it',
+      ceiling_tier: 'handles_it',
       ceiling_verbatim: 'Auto-handle (once you are comfortable)',
       enforcement: enforcement({ exposure_keys: { external_send_client: 'draft_for_review' } }),
     })
@@ -197,30 +207,44 @@ describe('resolveOperatorWork — grid mode', () => {
         {
           slug: 'test-persona',
           status: 'active',
-          entitlements: { exposure: { external_send_client: 'draft_for_review' } },
+          entitlements: {
+            exposure: { external_send_client: 'draft_for_review' },
+            exposure_ceiling: { external_send_client: 'autonomous' },
+          },
         },
       ],
     } as unknown as CustomerConfigRow
 
-    const authored = resolveOperatorWork(config, { confirmed: true, overrides: {} })
+    const authored = resolveOperatorWork(config, levels(config))
     if (authored.mode !== 'grid') throw new Error('expected grid mode')
     expect(authored.sections[0].routines[0].todaySentence).toBe('Prepares it')
     expect(authored.sections[0].routines[0].canBecomeSentence).toBe('Handles it')
     expect(authored.sections[0].routines[0].levelUnconfirmed).toBe(false)
 
-    const raised = resolveOperatorWork(config, {
-      confirmed: true,
-      overrides: { external_send_client: 'autonomous' },
-    })
+    const raised = resolveOperatorWork(
+      config,
+      levels(config, { external_send_client: 'autonomous' })
+    )
     if (raised.mode !== 'grid') throw new Error('expected grid mode')
     // The client raised it: Duties says so, and there is no headroom left.
     expect(raised.sections[0].routines[0].todaySentence).toBe('Handles it')
     expect(raised.sections[0].routines[0].canBecomeSentence).toBeNull()
+
+    // The kinds list is the same reading, before and after.
+    const label = 'Email to your clients'
+    expect(authored.authority).toEqual([{ label, sentence: 'Prepares it' }])
+    expect(raised.authority).toEqual([{ label, sentence: 'Handles it' }])
+
+    // Turned down to refused, the routine still surfaces the work, and both say so.
+    const lowered = resolveOperatorWork(config, levels(config, { external_send_client: 'refused' }))
+    if (lowered.mode !== 'grid') throw new Error('expected grid mode')
+    expect(lowered.sections[0].routines[0].todaySentence).toBe('Surfaces it')
+    expect(lowered.authority).toEqual([{ label, sentence: 'Surfaces it' }])
   })
 
   it('marks each row unconfirmed when the Machine did not answer, and never invents a level', () => {
-    const config = gridConfig([row({ start_tier: 'auto-handle' })])
-    const unreached = resolveOperatorWork(config, { confirmed: false, overrides: {} })
+    const config = gridConfig([row({ start_tier: 'handles_it' })])
+    const unreached = resolveOperatorWork(config, levels(config, {}, 'unavailable'))
     if (unreached.mode !== 'grid') throw new Error('expected grid mode')
     expect(unreached.levelsConfirmed).toBe(false)
     expect(unreached.sections[0].routines[0].levelUnconfirmed).toBe(true)
@@ -234,10 +258,10 @@ describe('resolveOperatorWork — grid mode', () => {
 
   it('says a routine is not authorized when its writing permission is off', () => {
     const noWrite = {
-      routine_grid: grid([row({ routine: 'Chronology', start_tier: 'auto-handle' })]),
+      routine_grid: grid([row({ routine: 'Chronology', start_tier: 'handles_it' })]),
       personas: [{ slug: 'test-persona', status: 'active', entitlements: { exposure: {} } }],
     } as unknown as CustomerConfigRow
-    const model = resolveOperatorWork(noWrite, { confirmed: true, overrides: {} })
+    const model = resolveOperatorWork(noWrite, levels(noWrite))
     if (model.mode !== 'grid') throw new Error('expected grid mode')
     expect(model.sections[0].routines[0].todaySentence).toBe('Not currently authorized')
     expect(model.sections[0].routines[0].canBecomeSentence).toBeNull()
@@ -246,12 +270,12 @@ describe('resolveOperatorWork — grid mode', () => {
   it('shows the starting setting verbatim only when it says more than the tier name', () => {
     const model = resolveOperatorWork(
       gridConfig([
-        row({ routine: 'plain', start_tier: 'flag-only', start_verbatim: 'Flag-only' }),
+        row({ routine: 'plain', start_tier: 'surfaces_it', start_verbatim: 'Flag-only' }),
         row({
           routine: 'defined',
-          start_tier: 'auto-handle',
+          start_tier: 'handles_it',
           start_verbatim: 'On request (a run builds it, an update brings it current)',
-          start_tier_note: 'Normalizes to auto-handle: no per-item human step after the request.',
+          start_tier_note: 'Normalizes to handles_it: no per-item human step after the request.',
         }),
       ])
     )
@@ -265,8 +289,8 @@ describe('resolveOperatorWork — grid mode', () => {
     const model = resolveOperatorWork(
       gridConfig([
         row({
-          start_tier: 'prepare-and-route',
-          ceiling_tier: 'auto-handle',
+          start_tier: 'prepares_it',
+          ceiling_tier: 'handles_it',
           ceiling_verbatim: 'You may authorize sending on its own.',
         }),
       ])
@@ -282,8 +306,8 @@ describe('resolveOperatorWork — grid mode', () => {
     const model = resolveOperatorWork(
       gridConfig([
         row({
-          start_tier: 'flag-only',
-          ceiling_tier: 'flag-only',
+          start_tier: 'surfaces_it',
+          ceiling_tier: 'surfaces_it',
           ceiling_verbatim: 'It never acts on its own here.',
         }),
       ])
@@ -355,7 +379,7 @@ describe('resolveOperatorWork — gridless fallback', () => {
 })
 
 describe('authority view (console blueprint §4 — entitlements as one honest view)', () => {
-  it('renders the active persona exposure map as plain rows in stable action-class order', () => {
+  it('lists each permitted kind in the shared order, and never a refused one as a level', () => {
     const model = resolveOperatorWork(
       gridlessConfig([
         persona({
@@ -374,7 +398,6 @@ describe('authority view (console blueprint §4 — entitlements as one honest v
       { label: 'Writing inside your systems', sentence: 'Handles it' },
       { label: 'Sending outside the firm', sentence: 'Asks first' },
       { label: 'Email to your clients', sentence: 'Prepares it' },
-      { label: 'Deleting or changing records', sentence: 'Never' },
     ])
   })
 
@@ -419,8 +442,8 @@ describe('standing caps (banned_tools display map)', () => {
     routine: 'r',
     letter_section: 'S',
     skills: [],
-    start_tier: 'prepare-and-route',
-    ceiling_tier: 'prepare-and-route',
+    start_tier: 'prepares_it',
+    ceiling_tier: 'prepares_it',
     start_verbatim: 'x',
     ceiling_verbatim: 'x',
     enforcement: enforcement(banned),

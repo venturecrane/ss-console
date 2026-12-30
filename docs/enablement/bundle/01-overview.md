@@ -44,7 +44,7 @@ Sources: product library, how-the-operator-works.md, tasks.md and industry-packs
 ## Who controls it
 
 - The client writes the limits. For every kind of action the Operator can take, the client sets whether it acts on its own, asks first, drafts for a person to send, or may not do it at all. Where no limit is written, the action is refused.
-- In the Client portal the limits show as three plain settings per routine: "Surfaces it", "Prepares it for you", "Handles it". Each routine has a highest permission set in the agreement, and nobody, including SMD and the Operator, can raise a routine above it without changing the agreement.
+- In the Client portal the limits show as one plain scale, set for each kind of action: "Surfaces it", "Prepares it", "Asks first", "Handles it". Each kind lists the routines that depend on it, and they move together. Each routine has a highest permission set in the agreement, and nobody, including SMD and the Operator, can raise a routine above it without changing the agreement.
 - Some lines never move: the Operator does not move money, agreeing to something on the client's behalf and anything it cannot undo always wait for a person, and the Operator can never give itself more authority.
 - Every action is written to an audit record the Operator can read but cannot rewrite. Say "tamper-evident", never "tamper-proof".
 - The client can pause it from the Client portal at any time, or cut its access in the client's own systems.

@@ -19,7 +19,7 @@ class per email. The SKILL.md table summarizes these.
    REQUEST or REVISE mode.
 4. **Press release request.** Asks for a press release, a news release or an
    announcement for the wire. Routes to `press-release-draft`, which itself
-   asks for the facts and the approval statement when they are missing.
+   says so when the facts or the approval statement are missing.
 5. **Other draft request.** Asks for social posts (Facebook, Instagram, X),
    a YouTube title or description, a Business Profile post, a new or extra
    topic slate, or the analytics note. Routes to that channel's skill.

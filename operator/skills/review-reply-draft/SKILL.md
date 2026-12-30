@@ -136,7 +136,7 @@ A `create_draft` addressed only to the administrator who forwarded it, in the
 forward's thread:
 
 ```
-Here is a suggested reply to the <N>-star review from <display name>. Post it from the Business Profile when you are happy with it, or tell me what to change.
+Here is a suggested reply to the <N>-star review from <display name>. Post it from the Business Profile when you are happy with it. Reply with any change and I will make it.
 
 --- DRAFT review-reply ---
 <the reply>

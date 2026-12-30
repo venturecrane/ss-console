@@ -24,6 +24,7 @@
  * operator area flips to calm together.
  */
 import type { OperatorWorkModel } from '../../../../lib/portal/operator/facets/work/work'
+import { LEVELS_ON_FILE_NOTE } from '../../../../lib/portal/operator/tier-language'
 import OperatorAuthorityRows from './OperatorAuthorityRows.astro'
 import OperatorWorkRow from './OperatorWorkRow.astro'
 import InitiationChips from './InitiationChips.astro'
@@ -48,6 +49,11 @@ const { model } = Astro.props
         <p class="mb-4 font-body text-sm leading-snug text-[color:var(--color-text-secondary)]">
           Each kind of action your operator may take, and how much of it happens without a person.
         </p>
+        {model.mode === 'grid' && model.levelsConfirmed === false && (
+          <p class="mb-4 font-body text-sm font-semibold leading-snug text-[color:var(--color-text-primary)]">
+            {LEVELS_ON_FILE_NOTE}
+          </p>
+        )}
         <OperatorAuthorityRows rows={model.authority} />
       </div>
     </section>

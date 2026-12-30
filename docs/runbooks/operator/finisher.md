@@ -282,8 +282,8 @@ revoked for the work runner in `lane-proofs.yaml`.
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document, one matter a call: the new documents, its other offer-named files of the last 60 days
-  and its tabs as they stand. Each returns the finished list of the matter's
+  document, one matter a call: the new documents, its other offer-named files of the last 60 days,
+  the emails saved within an hour of a new one and its tabs as they stand. Each returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
   needs both readers to give the identical entry (`tasks/negotiation/votes.py`,
@@ -343,7 +343,10 @@ revoked for the work runner in `lane-proofs.yaml`.
   It prints the values that would go, the note, and the summary now and after.
   Read them first: a person's words added to the note or the summary can look
   like the Operator's own, and no check tells them apart, so if any of it is
-  a person's, do not confirm. The same command with `--confirm <digest>` in
+  a person's, do not confirm. A row that holds our figure and an offer under a
+  note naming only ours may be the Operator's (it paired them until 2026-12-29)
+  or have an offer a person typed: confirm only when the offer is in the letter
+  the note names, or in one saved with it. The same command with `--confirm <digest>` in
   place of `--dry-run` clears the row, reads it back and corrects the summary.
   It refuses a row whose note does not have the Operator's form, anything that
   changed since the dry run, and any take-back while a run is still entering

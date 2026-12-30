@@ -10,9 +10,9 @@
     {
       "adapterPath": "operator/adapter/namespace_assertion.py",
       "overlayPath": "shared/d1_client.py",
-      "syncNote": "The overlay ports only the NamespacedD1Executor analog; its voice plugin carries an inline R2 wrapper mirror. _SLUG_PATTERN is canonical in the adapter twin, whose comment names the write-side guards held to it. Comment-only edits need no twin change.",
+      "syncNote": "The overlay ports only the NamespacedD1Executor analog. _SLUG_PATTERN is canonical in the adapter twin, whose comment names the write-side guards held to it. The overlay's lock and execute_all serve its local sqlite file and have no twin.",
       "sha256": "1de2c18307b840757d9a469e6eb0e96648c18470cb1e798260d22e403c943738",
-      "overlaySha256": "4fc3347bb5765ffd345ea46926af3c81e59cd1be76b40bc4b54456f13dbb97a6"
+      "overlaySha256": "4f6bb26ca0e8bc9007cabd4ec9a77c82a61fe849ffa83c784a064e77487932aa"
     },
     {
       "adapterPath": "operator/adapter/d1_env.py",

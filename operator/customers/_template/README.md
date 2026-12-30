@@ -48,7 +48,7 @@ The seat's `seat.product` value names the offering whose commercial terms the se
 
 6. Author `routine-grid.yaml` from the letter that committed the routine matrix: each row's
    `routine`, `start_verbatim` and `ceiling_verbatim` verbatim, in the letter's order, with a
-   `start_tier_note` on any row whose starting setting is not a plain tier name. Validate it by
+   `start_tier_note` on any row whose starting setting does not name a level. Validate it by
    running the grid tests (`npx vitest run tests/routine-grid-projection.test.ts`).
 
 7. Provision the Machine with `operator/bin/provision-customer.sh {firm-slug}`.

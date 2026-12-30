@@ -61,8 +61,8 @@ without stating a date.)
 **Good - surfacing an unconfirmed convention:**
 
 > I have the Roe matter ready to set up, but I do not yet have your confirmed folder
-> and opening-task convention for a PI-auto matter. Here is the structure I would create;
-> confirm it is right before I write anything.
+> and opening-task convention for a PI-auto matter. Here is the structure I would create.
+> Nothing is written until the firm's convention is confirmed.
 
 **Good - flagging a government defendant on the SOL item:**
 

@@ -1,298 +1,260 @@
 /**
- * Routine-tier → enforcement compiler (#2003).
- *
- * Exercised against the LIVE ashton-price grid + customer.yaml (not fixtures):
- * the compiler's whole job is to be correct about this seat's committed
- * ceilings, so the client artifacts are the test inputs. Synthetic rows cover
- * the floor path (no vertical floor exists today, ADR 0073).
+ * The permission compiler (#2003): what may be picked for a kind of action, and
+ * the one change a pick becomes. Run against the live ashton-price grid and
+ * customer.yaml, because its whole job is to be right about a seat's authored
+ * limits; synthetic levels cover states no seat is in today.
  */
 
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
+import { existsSync, readFileSync, readdirSync } from 'fs'
+import { join, resolve } from 'path'
 import { parse as parseYaml } from 'yaml'
 import { validate } from '../src/lib/operator/customer-yaml'
+import type { Persona } from '../src/lib/operator/customer-yaml/types'
 import {
   validateRoutineGrid,
   type RoutineGrid,
   type RoutineGridRow,
 } from '../src/lib/operator/routine-grid'
 import {
-  compileTierChange,
-  liveTierOf,
-  resolveLiveTier,
-  selectableTiers,
+  compileLevelChange,
+  levelsOf,
+  permissionKinds,
+  requestFromRoutineForm,
+  resolveRoutineLevel,
   sendActionClassOf,
   type LiveExposure,
 } from '../src/lib/operator/entitlement-compiler'
 
-const AP = resolve('operator/customers/ashton-price')
+const CUSTOMERS = resolve('operator/customers')
+const read = (slug: string, file: string): unknown =>
+  parseYaml(readFileSync(join(CUSTOMERS, slug, file), 'utf-8'))
 
-function grid(): RoutineGrid {
-  const result = validateRoutineGrid(
-    parseYaml(readFileSync(resolve(AP, 'routine-grid.yaml'), 'utf-8'))
-  )
-  if (!result.ok) throw new Error(`grid invalid: ${JSON.stringify(result.errors)}`)
+function gridOf(slug: string): RoutineGrid | null {
+  if (!existsSync(join(CUSTOMERS, slug, 'routine-grid.yaml'))) return null
+  const result = validateRoutineGrid(read(slug, 'routine-grid.yaml'))
+  if (!result.ok) throw new Error(`${slug} grid invalid: ${JSON.stringify(result.errors)}`)
   return result.value
 }
 
-function liveExposure(): LiveExposure {
-  const raw = parseYaml(readFileSync(resolve(AP, 'customer.yaml'), 'utf-8')) as Record<
-    string,
-    unknown
-  >
-  const result = validate(raw)
-  if (!result.ok) throw new Error(`customer.yaml invalid: ${JSON.stringify(result.errors)}`)
-  const persona = result.value.personas.find((p) => p.slug === 'operator')
-  if (!persona) throw new Error('operator persona missing')
-  return {
-    personaSlug: persona.slug,
-    exposure: persona.entitlements.exposure,
-  }
+function personasOf(slug: string): Persona[] {
+  const result = validate(read(slug, 'customer.yaml'))
+  if (!result.ok) throw new Error(`${slug} invalid: ${JSON.stringify(result.errors)}`)
+  return result.value.personas
 }
 
-const rowNamed = (g: RoutineGrid, name: string): RoutineGridRow => {
-  const row = g.rows.find((r) => r.routine === name)
-  if (!row) throw new Error(`row "${name}" not in grid`)
-  return row
-}
+const grid = gridOf('ashton-price')!
+const operator = personasOf('ashton-price').find((p) => p.slug === grid.persona)!
+const live = (overrides: Record<string, string> = {}): LiveExposure => levelsOf(operator, overrides)
+const rowNamed = (name: string): RoutineGridRow => grid.rows.find((r) => r.routine === name)!
+const kindNamed = (kind: string, levels = live()) =>
+  permissionKinds(grid, levels, 'law-firm').find((k) => k.actionClass === kind)!
+const compile = (actionClass: string, level: string, levels = live()) =>
+  compileLevelChange(grid, levels, { actionClass, level, vertical: 'law-firm' })
+const codeOf = (result: ReturnType<typeof compile>) =>
+  result.kind === 'rejected' ? result.rejection.code : result.kind
 
-describe('send-class discovery + live tier', () => {
-  it('a flag-only row authors no send class (structural: no draft/send tool)', () => {
-    const row = rowNamed(grid(), 'Served discovery caught')
-    expect(sendActionClassOf(row)).toBeNull()
-    expect(liveTierOf(row, liveExposure())).toBe('flag-only')
+describe('the level a routine runs at', () => {
+  it('a routine with no kind to send under stands at its agreed level wherever it may write', () => {
+    // `draft_for_review` on internal_write EXECUTES the write (the overlay's
+    // _enforce_resolved), so it caps nothing; refused and unset are no level.
+    const fixed = grid.rows.filter((r) => sendActionClassOf(r) === null)
+    expect(fixed.some((r) => r.start_tier !== 'surfaces_it')).toBe(true)
+    const writing = (write?: 'autonomous' | 'draft_for_review' | 'refused'): LiveExposure => ({
+      ...live(),
+      exposure: write ? { internal_write: write } : {},
+    })
+    for (const row of fixed) {
+      const held = resolveRoutineLevel(row, writing('draft_for_review')).level
+      expect(held, row.routine).not.toBeNull()
+      expect(resolveRoutineLevel(row, writing('autonomous')).level).toBe(held)
+      expect(resolveRoutineLevel(row, writing('refused')).level).toBeNull()
+      expect(resolveRoutineLevel(row, writing()).level).toBeNull()
+    }
+    expect(resolveRoutineLevel(rowNamed('Medical chronology'), live()).level).toBe('autonomous')
   })
 
-  it('a dial-less row stands at its authored level wherever it may write, and is no level at all where it may not', () => {
-    // 2026-09-17, three readings of the same rows, in the order they happened.
-    // (1) Every row without a send class resolved to flag-only, so five
-    // prepare-and-route work-product routines and the internal-record
-    // chronology read as "Surfaces it" on a client page. (2) Returning the
-    // grid's authored tier unconditionally is the opposite error and worse: it
-    // would claim "Handles it" while the seat refused the write. (3) Capping
-    // the row whenever `internal_write` was not `autonomous` invented a middle
-    // state the gate does not have -- at the enforcement point an internal
-    // write either executes or is refused, and `draft_for_review` executes.
-    const g = grid()
-    const dialLess = g.rows.filter((r) => sendActionClassOf(r) === null)
+  it('comes from the live level of its kind, and an unset kind is not a level', () => {
+    const row = rowNamed('Client verification')
+    expect(resolveRoutineLevel(row, live()).level).toBe('draft_for_review')
+    for (const saved of ['refused', 'autonomous']) {
+      expect(resolveRoutineLevel(row, live({ external_send_client: saved })).level).toBe(saved)
+    }
+    expect(resolveRoutineLevel(row, { ...live(), exposure: {} }).level).toBeNull()
+  })
+
+  it('a saved level above the seat bound shows as the bound the seat enforces', () => {
+    expect(live({ external_send: 'autonomous' }).exposure.external_send).toBe('draft_for_review')
+    // A kind with no authored level and no limit is bounded at refused.
+    const bare = levelsOf(
+      { slug: 'operator', entitlements: { exposure: {} } },
+      { external_send_client: 'autonomous' }
+    )
+    expect(bare.exposure.external_send_client).toBe('refused')
+  })
+})
+
+describe('what an administrator may pick', () => {
+  it('five routines sit under the one kind that moves them, and every routine is counted once', () => {
+    expect(kindNamed('external_send').routines).toEqual([
+      'Separate statement',
+      'Meet-and-confer letter',
+      'Motion package',
+      "Minor's compromise packet",
+      'Trial binder',
+    ])
+    const moved = permissionKinds(grid, live(), 'law-firm').flatMap((k) => k.routines)
+    const fixed = grid.rows.filter((r) => sendActionClassOf(r) === null).map((r) => r.routine)
+    expect([...moved, ...fixed].sort()).toEqual(grid.rows.map((r) => r.routine).sort())
+  })
+
+  it('stops at the authored limit', () => {
+    expect(kindNamed('external_send').options).toEqual(['refused', 'draft_for_review'])
+    expect(kindNamed('external_send_client').options).toEqual([
+      'refused',
+      'draft_for_review',
+      'autonomous',
+    ])
+  })
+
+  it('stops at the tightest agreement among the routines it moves', () => {
+    const shared: RoutineGrid = {
+      ...grid,
+      rows: [
+        ...grid.rows,
+        {
+          ...rowNamed('Client verification'),
+          routine: 'Capped sibling',
+          ceiling_tier: 'prepares_it',
+        },
+      ],
+    }
+    const kind = permissionKinds(shared, live(), null).find(
+      (k) => k.actionClass === 'external_send_client'
+    )!
+    expect(kind.routines).toHaveLength(2)
+    expect(kind.limit).toBe('draft_for_review')
+  })
+
+  it('never offers Asks first, and refuses it even where the limit would allow it', () => {
+    for (const kind of permissionKinds(grid, live(), 'law-firm')) {
+      expect(kind.options).not.toContain('confirm')
+    }
+    expect(codeOf(compile('external_send_client', 'confirm'))).toBe('asks_first_unavailable')
+  })
+
+  it('offers exactly what the compiler accepts, for every kind at every level in force', () => {
+    const levels = ['refused', 'draft_for_review', 'confirm', 'autonomous'] as const
+    for (const { actionClass } of permissionKinds(grid, live(), 'law-firm')) {
+      for (const current of levels) {
+        const at = { ...live(), exposure: { ...live().exposure, [actionClass]: current } }
+        const { options } = kindNamed(actionClass, at)
+        for (const pick of levels) {
+          const accepted = compile(actionClass, pick, at).kind !== 'rejected'
+          expect(accepted, `${actionClass} ${current} to ${pick}`).toBe(
+            pick === current || options.includes(pick)
+          )
+        }
+      }
+    }
+  })
+})
+
+describe('compiling a pick', () => {
+  it('a raise and a lowering are each one change to one kind', () => {
+    expect(compile('external_send_client', 'autonomous')).toEqual({
+      kind: 'change',
+      change: {
+        personaSlug: 'operator',
+        actionClass: 'external_send_client',
+        from: 'draft_for_review',
+        to: 'autonomous',
+        direction: 'raise',
+      },
+    })
+    expect(compile('external_send', 'refused')).toMatchObject({
+      change: { from: 'draft_for_review', to: 'refused' },
+    })
+  })
+
+  it('unset and refused are the same answer, so neither is a change from the other', () => {
+    const unset = { ...live(), exposure: {} }
+    expect(compile('external_send_client', 'refused', unset).kind).toBe('noop')
+    expect(compile('external_send_client', 'draft_for_review', unset)).toMatchObject({
+      change: { from: null, to: 'draft_for_review' },
+    })
+  })
+
+  it('refuses everything else', () => {
+    expect(codeOf(compile('external_send', 'autonomous'))).toBe('above_limit')
+    expect(codeOf(compile('external_send_client', 'full'))).toBe('invalid_level')
+    expect(codeOf(compile('internal_write', 'refused'))).toBe('not_changeable')
+    expect(codeOf(compile('commitment', 'autonomous'))).toBe('not_changeable')
+    expect(codeOf(compile('external_send_cleint', 'refused'))).toBe('unknown_exposure_key')
     expect(
-      dialLess.filter((r) => r.start_tier !== 'flag-only').length,
-      'grid must carry dial-less rows above flag-only'
-    ).toBeGreaterThan(0)
+      codeOf(compile('external_send_client', 'refused', { ...live(), personaSlug: 'other' }))
+    ).toBe('persona_missing')
+  })
+})
 
-    const writing = (ceiling: string): LiveExposure => ({
-      personaSlug: 'operator',
-      exposure: { internal_write: ceiling },
-    })
+/**
+ * The rules before 2026-12-29, when a change named a routine: its send key, the
+ * value its new word stood for, and its own agreed ceiling as the only bound.
+ * One pick now does more: from `confirm`, "Prepares it" used to be read as no
+ * change, because the old words had none for Asks first. It is a real lowering.
+ */
+const OLD_TIERS = ['flag-only', 'prepare-and-route', 'auto-handle']
+const NOW_STORED = ['surfaces_it', 'prepares_it', 'handles_it']
+const OLD_VALUE = ['refused', 'draft_for_review', 'autonomous']
+function oldWay(row: RoutineGridRow, tier: string) {
+  const kind = sendActionClassOf(row)
+  const target = OLD_TIERS.indexOf(tier)
+  if (kind === null || target > NOW_STORED.indexOf(row.ceiling_tier)) return null
+  return { actionClass: kind, to: OLD_VALUE[target] }
+}
 
-    for (const row of dialLess) {
-      // Authorized to write on its own: the authored level stands.
-      expect(liveTierOf(row, writing('autonomous')), row.routine).toBe(row.start_tier)
-      // `draft_for_review` on internal_write EXECUTES the write (the overlay's
-      // _enforce_resolved; the 2026-08-21 create_memo that landed on a real
-      // matter while its audit row read "draft"), so the authored tier stands.
-      // A&P authors exactly this value, and capping it at prepare-and-route
-      // understated six of its routines on the client's page.
-      const held = resolveLiveTier(row, writing('draft_for_review'))
-      expect(held.notAuthorized, row.routine).toBe(false)
-      expect(held.tier, `${row.routine} writes under draft_for_review`).toBe(row.start_tier)
-      // Refused, and unauthored, are not levels at all.
-      for (const off of [writing('refused'), { personaSlug: 'operator', exposure: {} }]) {
-        expect(resolveLiveTier(row, off).notAuthorized, row.routine).toBe(true)
+describe('naming the kind permits exactly what naming the routine did', () => {
+  const slugs = readdirSync(CUSTOMERS).filter((s) =>
+    existsSync(join(CUSTOMERS, s, 'customer.yaml'))
+  )
+
+  it('covers more than one seat', () => expect(slugs.length).toBeGreaterThan(1))
+
+  it.each(slugs)('%s: every pick stores the same value for the same kind', (slug) => {
+    const own = gridOf(slug)
+    for (const persona of personasOf(slug)) {
+      // A seat with no grid has nothing to change; the firm's grid is laid over
+      // its levels so its limits are still exercised.
+      const seatGrid = own?.persona === persona.slug ? own : { ...grid, persona: persona.slug }
+      const levels = levelsOf(persona)
+      let compared = 0
+      for (const row of seatGrid.rows) {
+        for (const tier of OLD_TIERS) {
+          const old = oldWay(row, tier)
+          const request = requestFromRoutineForm(seatGrid, row.routine, tier)
+          const result =
+            request && compileLevelChange(seatGrid, levels, { ...request, vertical: null })
+          const where = `${slug}/${persona.slug}/${row.routine} to ${tier}`
+          if (old === null) {
+            // Refused before, refused now.
+            expect(result === null || result.kind === 'rejected', where).toBe(true)
+            continue
+          }
+          compared++
+          expect(request, where).toEqual({ actionClass: old.actionClass, level: old.to })
+          const current = levels.exposure[old.actionClass] ?? 'refused'
+          if (result!.kind === 'change') {
+            expect(result!.change, where).toMatchObject(old)
+          } else if (result!.kind === 'noop') {
+            expect(old.to, where).toBe(current)
+          } else {
+            // The one new refusal: a value the Machine itself would have refused.
+            expect(result!.rejection.code, where).toBe('above_limit')
+            expect(own, `${where}: a seat with its own grid loses no pick`).toBeNull()
+          }
+        }
       }
-      expect(selectableTiers(row), row.routine).toEqual([row.start_tier])
+      expect(compared).toBeGreaterThan(0)
     }
-
-    expect(liveTierOf(rowNamed(g, 'Medical chronology'), writing('autonomous'))).toBe('auto-handle')
-    // The seat's real value. The chronology is auto-handle here, not capped.
-    expect(liveTierOf(rowNamed(g, 'Medical chronology'), writing('draft_for_review'))).toBe(
-      'auto-handle'
-    )
-    expect(liveTierOf(rowNamed(g, 'Medical chronology'), liveExposure())).toBe('auto-handle')
-    const lowered = compileTierChange(g, liveExposure(), {
-      routine: 'Medical chronology',
-      targetTier: 'flag-only',
-      vertical: 'law-firm',
-    })
-    expect(lowered.ok).toBe(false)
-    if (!lowered.ok) expect(lowered.rejections.map((r) => r.code)).toContain('no_graduation_path')
-  })
-
-  it('a graduating row authors its own send class', () => {
-    const row = rowNamed(grid(), 'Client verification')
-    expect(sendActionClassOf(row)).toBe('external_send_client')
-  })
-
-  it('live tier derives from live config, never from the grid start_tier', () => {
-    const row = rowNamed(grid(), 'Client verification')
-    // The seat now authors external_send_client: draft_for_review, so live
-    // tier and the letter's start_tier agree. They are still computed
-    // independently — this build FOUND them disagreeing (the key was
-    // unauthored, so the routine sat at fail-closed flag-only while the
-    // letter said prepare-and-route). A seat whose key is removed drops to
-    // flag-only again, which is what the fail-closed assertion below pins.
-    expect(liveTierOf(row, liveExposure())).toBe('prepare-and-route')
-    expect(row.start_tier).toBe('prepare-and-route')
-
-    const stripped: LiveExposure = {
-      personaSlug: 'operator',
-      exposure: { internal_write: 'draft_for_review' },
-    }
-    expect(liveTierOf(row, stripped)).toBe('flag-only')
-
-    // An explicit `refused` value is the runtime dial's flag-only (the
-    // override store has no delete verb; deauthorize is expressed as refused).
-    // Found live by the ss#2003 probe: the page rendered prepare-and-route
-    // while the Machine correctly held refused.
-    const refusedOverride: LiveExposure = {
-      personaSlug: 'operator',
-      exposure: { ...liveExposure().exposure, [sendActionClassOf(row)!]: 'refused' },
-    }
-    expect(liveTierOf(row, refusedOverride)).toBe('flag-only')
-  })
-})
-
-describe('letter ceiling is non-raisable from this path', () => {
-  it('rejects a target above the committed ceiling', () => {
-    const g = grid()
-    const row = g.rows.find((r) => r.ceiling_tier === 'prepare-and-route' && sendActionClassOf(r))
-    expect(row, 'grid must carry a send-bearing row capped at prepare-and-route').toBeTruthy()
-    const result = compileTierChange(g, liveExposure(), {
-      routine: row!.routine,
-      targetTier: 'auto-handle',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.rejections.map((r) => r.code)).toContain('above_letter_ceiling')
-    expect(result.rejections[0].message).toContain('commitment change')
-  })
-
-  it('rejects any raise on a routine with no send class', () => {
-    const result = compileTierChange(grid(), liveExposure(), {
-      routine: 'Served discovery caught',
-      targetTier: 'prepare-and-route',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.rejections.map((r) => r.code)).toContain('no_graduation_path')
-  })
-
-  it('selectableTiers never offers a tier the compiler would reject', () => {
-    const g = grid()
-    const live = liveExposure()
-    for (const row of g.rows) {
-      for (const tier of selectableTiers(row)) {
-        const result = compileTierChange(g, live, {
-          routine: row.routine,
-          targetTier: tier,
-          vertical: 'law-firm',
-        })
-        expect(result.ok, `${row.routine} → ${tier} was offered but rejected`).toBe(true)
-      }
-    }
-  })
-})
-
-describe('compiled deltas', () => {
-  it('graduating a routine to its ceiling emits one exposure change', () => {
-    const g = grid()
-    const row = g.rows.find((r) => r.ceiling_tier === 'auto-handle' && sendActionClassOf(r))!
-    const result = compileTierChange(g, liveExposure(), {
-      routine: row.routine,
-      targetTier: 'auto-handle',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.delta.noop).toBe(false)
-    expect(result.delta.exposureChanges).toHaveLength(1)
-    const change = result.delta.exposureChanges[0]
-    expect(change.actionClass).toBe(sendActionClassOf(row))
-    expect(change.from).toBe('draft_for_review')
-    expect(change.to).toBe('autonomous')
-    expect(change.direction).toBe('raise')
-    expect(change.personaSlug).toBe('operator')
-  })
-
-  it('the seat now sits at the letter start tier for its graduating routines', () => {
-    const g = grid()
-    const live = liveExposure()
-    for (const row of g.rows) {
-      if (sendActionClassOf(row) === null) continue
-      expect(liveTierOf(row, live), `${row.routine} live tier`).toBe(row.start_tier)
-    }
-  })
-
-  it('a request already satisfied compiles to a no-op with no changes', () => {
-    const result = compileTierChange(grid(), liveExposure(), {
-      routine: 'Served discovery caught',
-      targetTier: 'flag-only',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.delta.noop).toBe(true)
-    expect(result.delta.exposureChanges).toEqual([])
-  })
-
-  it('lowering back to flag-only REMOVES the key (fail-closed, ADR 0035)', () => {
-    const g = grid()
-    const row = g.rows.find((r) => r.ceiling_tier === 'auto-handle' && sendActionClassOf(r))!
-    const sendClass = sendActionClassOf(row)!
-    // Simulate a seat that has already graduated this routine.
-    const graduated: LiveExposure = {
-      personaSlug: 'operator',
-      exposure: { internal_write: 'draft_for_review', [sendClass]: 'autonomous' },
-    }
-    const result = compileTierChange(g, graduated, {
-      routine: row.routine,
-      targetTier: 'flag-only',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    const change = result.delta.exposureChanges[0]
-    expect(result.delta.fromTier).toBe('auto-handle')
-    expect(change.from).toBe('autonomous')
-    expect(change.to).toBeNull()
-    expect(change.direction).toBe('deauthorize')
-  })
-})
-
-describe('input guards', () => {
-  it('rejects an unknown routine', () => {
-    const result = compileTierChange(grid(), liveExposure(), {
-      routine: 'Nonexistent routine',
-      targetTier: 'flag-only',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.rejections[0].code).toBe('unknown_routine')
-  })
-
-  it('rejects a tier outside the closed vocabulary', () => {
-    const result = compileTierChange(grid(), liveExposure(), {
-      routine: 'Client verification',
-      targetTier: 'full-autonomy',
-      vertical: 'law-firm',
-    })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.rejections[0].code).toBe('invalid_tier')
-  })
-
-  it('rejects when the live persona is not the grid persona', () => {
-    const result = compileTierChange(
-      grid(),
-      { personaSlug: 'someone-else', exposure: {} },
-      { routine: 'Client verification', targetTier: 'flag-only', vertical: 'law-firm' }
-    )
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.rejections.map((r) => r.code)).toContain('persona_missing')
   })
 })

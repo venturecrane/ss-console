@@ -906,9 +906,22 @@ class CustomerConfig:
         return dict(self._data)
 
 
+def peer_memory_enabled() -> bool:
+    """Whether this seat keeps per-person working preferences: False only when its
+    customer.yaml says ``memory.peer_memory_enabled: false``. A config that cannot
+    be read reads as on, as it was before the switch existed (the switch narrows;
+    an unreadable config is not an instruction to change a seat)."""
+    try:
+        memory = CustomerConfig.from_volume().raw.get("memory")
+    except Exception:  # noqa: BLE001 - unreadable keeps the default
+        return True
+    return not (isinstance(memory, dict) and memory.get("peer_memory_enabled") is False)
+
+
 __all__ = [
     "DEFAULT_VOLUME_PATH",
     "CustomerConfig",
     "CustomerConfigError",
     "CustomerConfigMissingError",
+    "peer_memory_enabled",
 ]

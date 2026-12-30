@@ -212,6 +212,20 @@ def test_what_the_agent_declares_reaches_the_broker_as_it_was_declared(stated, d
     assert {k: sent[k] for k in want} == want
 
 
+def test_how_to_work_with_the_person_goes_to_their_preferences(stated, monkeypatch):
+    """FALSIFIER: "keep your replies to me short" was refused as a rule, they were told so, and SMD was owed it."""
+    mod, state = stated
+    short = "Keep your replies to me short."
+    how = {"about": stated_rules.ABOUT_PERSON, "message": short}
+    out = _say(mod, short, **how)
+    assert set(out) == {"instruction"} and "record_peer_preference" in out["instruction"]
+    assert _records(state) == [] and state["owed"] == [] and state["read"] == [], "nothing paid for"
+    # A seat that keeps no preferences has no such tool: the broker answers, as for anything else.
+    monkeypatch.setattr(stated_rules, "peer_memory_enabled", lambda: False)
+    _say(mod, short, **how)
+    assert len(_records(state)) == 1
+
+
 @pytest.mark.parametrize(
     "rule",
     ["No em dashes.", "No contractions.", "1. Please put the date on the right in all memos."],

@@ -35,7 +35,7 @@ method).
 - Never state or imply the deadline is set, the response is due on a specific date, or
   the matter is on the clock unless that is an observed, confirmed fact.
 - Never assert a served date, method, or defendant that was not actually read/resolved.
-  If it could not be read, the voice is the surface-and-ask, not a filled-in guess.
+  If it could not be read, the voice says so and asks nothing, not a filled-in guess.
 - Never invent an InfoTrack status; the confirmation is what synced into the matter.
 
 ## Examples
@@ -62,11 +62,11 @@ method).
 > substituted service. These are two separate responsive-pleading clocks. Confirm each
 > defendant and served date; I have not merged them or calendared either.
 
-**Good - surface-and-ask (POS unreadable):**
+**Good - say so, ask nothing (POS unreadable):**
 
 > A proof of service synced onto the Ruiz matter, but the served-date line and the method
-> checkbox are blank or illegible, so I can't read when the defendant was served. Could
-> you check the served copy so the input is right? I have not set a date.
+> checkbox are blank or illegible, so I can't read when the defendant was served. The
+> served copy needs a check. I have not set a date.
 
 **Bad - asserts a final deadline (crosses the lane):**
 

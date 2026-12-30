@@ -1,54 +1,56 @@
 /**
- * The ONE client-language map for what the Operator is allowed to do.
- *
- * Two stored scales, one wording (Captain's vocabulary page, 2026-12-26: "one
- * scale for everything it does"). Routines store three values and kinds of
- * action store four; both read their phrase from PERMISSION_SCALE below. The
- * stored values are never renamed.
- *
- * Before 2026-09-17 three surfaces carried three copies: the one-pager's
- * Duties said "Handles it", Settings and the Activity feed said "Handles it end
- * to end", so the same routine read two ways on two pages. This module is the
- * only place the words live; every portal surface imports it.
- *
- * The reader is a colleague, not a technician: the internal tokens
- * (flag-only / prepare-and-route / auto-handle) never reach a client page.
+ * The ONE client-language map for what the Operator is allowed to do: the four
+ * levels of the product definition, and the kinds of action they apply to.
+ * Every portal surface reads its words here; the stored values never reach a page.
  */
 
-import type { ExposureCeiling } from '../../operator/customer-yaml/types'
-import type { RoutineTier } from '../../operator/routine-grid'
+import type { AuthoredExposureActionClass } from '../../operator/customer-yaml/types'
+import type { RoutineLevel } from '../../operator/entitlement-compiler'
+import { wordOfStored, type PermissionWord } from '../../operator/permission-scale'
 
-/** The four phrases, exactly as the vocabulary page gives them. */
-const PERMISSION_SCALE = {
-  surfaces: 'Surfaces it',
-  prepares: 'Prepares it',
-  asks: 'Asks first',
-  handles: 'Handles it',
-} as const
+/** What a change records as its starting point when nobody had set a level. */
+export const NOT_SET = 'not_set'
+/** What it records when the seat could not be asked which level was in force. */
+export const NOT_KNOWN = 'not_known'
 
-export const CLIENT_TIER_SENTENCE: Readonly<Record<RoutineTier, string>> = {
-  'flag-only': PERMISSION_SCALE.surfaces,
-  'prepare-and-route': PERMISSION_SCALE.prepares,
-  'auto-handle': PERMISSION_SCALE.handles,
+const LEVEL_PHRASE: Readonly<Record<PermissionWord, string>> = {
+  surfaces_it: 'Surfaces it',
+  prepares_it: 'Prepares it',
+  asks_first: 'Asks first',
+  handles_it: 'Handles it',
 }
 
-/** The same scale for a kind of action. `refused` is off the scale: the answer is no. */
-export const CLIENT_CEILING_SENTENCE: Readonly<Record<ExposureCeiling, string>> = {
-  autonomous: PERMISSION_SCALE.handles,
-  confirm: PERMISSION_SCALE.asks,
-  draft_for_review: PERMISSION_SCALE.prepares,
-  refused: 'Never',
+/** A stored level, in whatever spelling, as the client reads it; any other value shows as recorded. */
+export function levelPhrase(stored: string): string {
+  if (stored === NOT_SET) return 'Not set'
+  if (stored === NOT_KNOWN) return 'Not known'
+  const word = wordOfStored(stored)
+  return word === null ? stored : LEVEL_PHRASE[word]
 }
 
-/**
- * The agreement's own names for the three levels, as Schedule A-1 writes a
- * plain starting setting. A row whose `start_verbatim` is exactly one of these
- * adds nothing beyond the level sentence, so the Duties row does not repeat it;
- * any other starting setting ("On request (a run builds it, ...)") is the
- * routine's definition and renders verbatim.
- */
-export const AGREEMENT_TIER_NAME: Readonly<Record<RoutineTier, string>> = {
-  'flag-only': 'Flag-only',
-  'prepare-and-route': 'Prepare-and-route',
-  'auto-handle': 'Auto-handle',
+/** A routine's level, or the honest reason it has none. */
+export function routineLevelPhrase({ level, unknownActionClass }: RoutineLevel): string {
+  if (unknownActionClass !== null) return 'Needs our attention'
+  return level === null ? 'Not currently authorized' : levelPhrase(level)
 }
+
+const KIND_LABEL: Readonly<Record<AuthoredExposureActionClass, string>> = {
+  internal_write: 'Writing inside your systems',
+  external_send: 'Sending outside the firm',
+  external_send_internal: 'Email to your own team',
+  external_send_client: 'Email to your clients',
+  external_send_vendor: 'Email to your vendors',
+  external_send_as_staff: 'Email sent from a staff member, on their approval',
+  commitment: 'Making commitments for the firm',
+  destructive: 'Deleting or changing records',
+  code_execution: 'Running code',
+}
+
+/** A kind of action in the client's words; a routine's own name passes through. */
+export function kindLabel(kind: string): string {
+  return (KIND_LABEL as Readonly<Record<string, string>>)[kind] ?? kind
+}
+
+/** Said wherever levels are shown and the seat did not answer. */
+export const LEVELS_ON_FILE_NOTE =
+  'We could not reach the Operator to confirm its current levels. The levels below are the ones on file.'

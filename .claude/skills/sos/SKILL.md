@@ -26,7 +26,7 @@ description: Start of session for SMD Services — briefing, cadence, worktree b
 
 1. Call `crane_sos` MCP tool (returns formatted briefing).
 2. Call `crane_schedule(action: "planned-events", from: "{today}", to: "{today}", type: "planned")`.
-3. Run `.claude/bin/sos-brief`. It prints the `[owed]`, `[fixes]`, `[review]` and `[deps]` lines already composed; see "The status lines" below.
+3. Run `.claude/bin/sos-brief`. It prints the `[owed]`, `[fixes]`, `[review]`, `[law]` and `[deps]` lines already composed; see "The status lines" below.
 4. Make the calls in steps 1 to 3 together, in one message, from the directory the session opened in. The briefing writes nothing, so it needs no worktree: enter one after the Captain names the focus. Do not add checks of your own before the briefing is shown.
 5. Display briefing. Prepend the `sos-brief` lines as printed. Highlight any Resume block or P0 issues.
 6. If cadence items overdue, ask: "Execute any now, or skip?"
@@ -46,11 +46,12 @@ The stance does not live in this file, because this file is read once and `/clea
 
 ## The status lines
 
-`.claude/hooks/lib/sos-brief.mjs` reads all four sources at once and composes each line. Show them as printed. Until 2026-12-15 an agent ran and composed them by hand, and opening a session had reached five minutes.
+`.claude/hooks/lib/sos-brief.mjs` reads every source at once and composes each line. Show them as printed. Until 2026-12-15 an agent ran and composed them by hand, and opening a session had reached five minutes.
 
 - **`[owed]`** is the obligation register (ADR 0088, `docs/handbook/obligation-register.md`): what is ours, then what waits on the client or a vendor, then what is delivered. The rows it reads carry no `what` field and there must not be one, because this line lands in a session transcript and ss-console is a public repo. Reading the text is a separate deliberate act (`.claude/bin/register list`). SMD Services is itself a client here: our own seats roll up to `smd-services`.
 - **`[fixes]`** is what ops triage and the miss collector left on smd-ops. The Captain is deliberately not emailed about these (2026-11-02), so this line is the only place they surface. A recurred cause is a fix that did not hold and outranks the rest. A session with no other focus takes them, and clears a triage report it fixed or ruled out with `.claude/bin/ops-fixes done <name>`. A collector report is never cleared by hand: its fix's commit message carries `Miss-fixed: <signature>` and the collector closes it once the fix holds on the seat.
 - **`[review]`** is each rule whose review date has passed.
+- **`[law]`** shows once the yearly check of our California court dates is due.
 - **`[deps]`** is package updates nobody has merged.
 
 A line reading `could not be read` is shown as it is: unreachable must never look like none.
