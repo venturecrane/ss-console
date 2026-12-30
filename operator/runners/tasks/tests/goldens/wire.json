@@ -6807,6 +6807,27 @@
         }
       }
     ],
+    "handover_correct": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_correct"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_correct",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_deliver": [
       {
         "reply": {
@@ -8096,6 +8117,23 @@
       ]
     },
     "handover_answered": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_correct": {
       "replies": [
         {
           "error": "str",

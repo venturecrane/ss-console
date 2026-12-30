@@ -64,6 +64,7 @@ from . import (
     delivery_proof,
     firm_answer,
     handover,
+    handover_correct,
     handover_return,
     handover_settle,
     help_signals,
@@ -251,6 +252,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("handover_answered", _only(ROOT), handover_return.verb),
     # The workspace sets the matter on a row that has none, by the pair root read from the seat's connector.
     Verb("handover_matter", _only(ROOT), handover_settle.verb),
+    # A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handover_correct.py).
+    Verb("handover_correct", _only(ROOT), handover_correct.verb),
     # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
     Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
     Verb("firm_answer_file", _only(ROOT), firm_answer.verb),

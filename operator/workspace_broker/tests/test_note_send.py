@@ -431,6 +431,23 @@ def test_a_note_citing_documents_not_recorded_as_filed_here_records_nothing(tmp_
     assert again["outcome"] == "sent" and len(_posts(box)) == 1, again
 
 
+def test_the_dry_run_says_when_a_cited_document_would_be_refused(tmp_path: Path) -> None:
+    """The dry run asks the live run's own question. FALSIFIER: leave it out and the dry run reads as success."""
+    broker, box = nv._seat(tmp_path)
+
+    def wait() -> str | None:
+        out = nv._call(broker, "note_preview", **_req(nv.NOTE_FACTS, filed=nv.FILED), send=True)
+        assert out["accepted"] is True, out
+        return out["filed_wait"]
+
+    refused = _send(broker, text=nv.NOTE_FACTS, filed=nv.FILED)["why"]
+    assert wait() == refused and "--corrected" in refused and refused.endswith("Nothing was recorded")
+    nv._prove(broker, nv.SHA_A)
+    assert wait() is None
+    box.requests_fail = True
+    assert "mailbox could not say" in (wait() or "")
+
+
 # -- fix 8 and the HTML body -------------------------------------------------------------
 
 
