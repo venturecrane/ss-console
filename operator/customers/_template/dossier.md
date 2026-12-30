@@ -1,10 +1,10 @@
 # Engagement Dossier: [Firm Name]
 
-> **Context, never quotable.** Nothing in this file may appear in client-facing output. The dossier primes judgment, not copy. Sentinel phrases from this file are gated out of correspondence by `tests/forbidden-strings.test.ts`; when you add a new sensitive shorthand here, add its sentinel there in the same PR.
+> **Context, never quotable.** Nothing in this file may appear in client-facing output. The dossier primes judgment, not copy. Sentinel phrases from this file are gated out of client-facing text by `tests/forbidden-strings.test.ts`; when you add a new sensitive shorthand here, add its sentinel there in the same PR.
 
 **What this file is.** The single place an agent loads before touching this engagement: who the humans are, why the commercial terms are what they are, which documents the engagement answers to, and what the Captain knows that the repo otherwise would not. The read gate (`.claude/hooks/engagement-guard.mjs`, Law 2 of `docs/doctrine/agent-operating-doctrine.md`) blocks engagement writes until this file has been read this session.
 
-**Maintenance contract.** New correspondence, a new decision, or a new fact stated by the Captain updates this file in the same session. A dossier that lags its engagement is the failure it exists to prevent.
+**Maintenance contract.** A new email, a new decision, or a new fact stated by the Captain updates this file in the same session. A dossier that lags its engagement is the failure it exists to prevent.
 
 ## Relationship map
 
@@ -32,7 +32,7 @@
 
 ## Canonical documents
 
-[Which files this engagement answers to and their status. Mirror the correspondence README's canonical-vs-stale ledger; name the proposal the build is measured against, the scope-defining inbound letters, and the active plan. Point, do not duplicate.]
+[Which files this engagement answers to and their status. Name the proposal the build is measured against, the scope-defining inbound emails, and the active plan. Point, do not duplicate: read the email in the mailbox, cite its sender, date and subject, never save a copy.]
 
 ## Recorded absences
 
