@@ -25,8 +25,8 @@ A LABEL is a prefix of the sent line, never a rewrite: the first sentence (a
 task review line goes on to say why and what we suggest), without a trailing
 aside in parentheses ("(in 4 days)" is true only the day it was sent) and
 without its closing period, prefixed by the line's group heading when the line
-itself does not already start with it. A label that is empty, long, or carries
-a dash the firm's voice rules refuse is not a label, and its number renders bare.
+itself does not already start with it. A label that is empty or long is not a
+label, and its number renders bare.
 
 Best-effort throughout: a failed write or read loses a name, never a reply.
 """
@@ -58,12 +58,6 @@ MAX_LABEL = 200
 
 _NUMBERED_LINE = re.compile(r"^(\d{1,3})\.\s+(\S.*?)\s*$")
 _TRAILING_ASIDE = re.compile(r"\s*\([^()]*\)\s*$")
-# Dashes the outbound filter refuses: em and en. A spaced hyphen is NOT one of
-# them: firms title tasks "Serve responses - Chen", the original message carried
-# it through every send check, and refusing it left the pilot's first named
-# confirmation bare ("Leaving 1 as it is.", 2026-09-28). The frame this module
-# writes around a label still never uses one.
-_DASHES = ("—", "–")
 
 
 def _dir() -> Path:
@@ -83,7 +77,6 @@ def usable(label: object) -> bool:
         and len(label) <= MAX_LABEL
         and "\n" not in label
         and "\r" not in label
-        and not any(dash in label for dash in _DASHES)
     )
 
 

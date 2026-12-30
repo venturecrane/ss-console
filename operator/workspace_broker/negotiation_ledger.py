@@ -243,8 +243,6 @@ def _notices(raw: Any) -> list[dict[str, str]]:
             raise ValueError("each notice names its matter id, matter number and status")
         if not (isinstance(text, str) and text.strip() and len(text) <= MAX_NOTICE_TEXT):
             raise ValueError(f"each notice carries its message, 1 to {MAX_NOTICE_TEXT} characters")
-        if "—" in text:
-            raise ValueError("a notice's message carries no em dash")
         out.append({"matter_id": mid, "matter_number": number, "status": status, "text": text.strip()})
     return out
 

@@ -117,16 +117,19 @@ def test_bold_in_prose_fails_but_the_same_bold_in_a_report_passes():
 @pytest.mark.parametrize(
     ("body", "rule"),
     [
-        ("Call the client today!", "exclamation"),
-        ("Two items " + _EM + " both today.", "em_dash"),
-        ("Two items " + _EN + " both today.", "em_dash"),
         ("Bring the <b>binder</b>.", "html_tag"),
         ("Use `render` for it.", "emphasis_marks"),
         ("| Matter | Date |\n| 101 | Oct 7 |", "pipe_table"),
     ],
 )
-def test_markup_and_punctuation_a_paralegal_would_remove_fail(body: str, rule: str):
+def test_markup_a_paralegal_would_remove_fails(body: str, rule: str):
     assert _rules(body) == [rule]
+
+
+@pytest.mark.parametrize("surface", [oc.STAFF_SEND, oc.EVERY_OUTPUT, oc.EXTERNAL_REPLY, oc.MEMO])
+def test_punctuation_and_capitals_never_hold_an_email_or_a_file_note(surface: str):
+    """FALSIFIER: put any of the three style rules back on a send surface."""
+    assert _rules(f"IMPORTANT NEWS! Two items {_EM} both due, one {_EN} at noon.", surface) == []
 
 
 def test_the_fragment_is_quoted_in_the_detail_and_the_remedy_follows_the_reason():
@@ -154,22 +157,22 @@ def test_twenty_lines_is_within_the_ceiling():
 
 
 def test_a_caption_excuses_only_the_capitals_inside_it():
-    assert _rules("URGENT re Garcia v. Smith Trucking deadline") == ["caps_emphasis"]
-    assert _rules("Garcia v. SMITH TRUCKING deadline moved.") == []
+    assert _rules("URGENT re Garcia v. Smith Trucking deadline", oc.DOCX) == ["caps_emphasis"]
+    assert _rules("Garcia v. SMITH TRUCKING deadline moved.", oc.DOCX) == []
 
 
 def test_capitals_touching_a_hyphen_are_a_spelling():
-    assert _rules("The MEDI-CAL lien and the SROG-1 set are open.") == []
+    assert _rules("The MEDI-CAL lien and the SROG-1 set are open.", oc.DOCX) == []
 
 
 def test_urgent_in_capitals_is_refused_and_plaintiff_is_not():
     # Report-only until 2026-09-30: zero capitals rows on the pilot's notes and
     # staff sends since the gate shipped, and CRITICAL in a document that day.
-    assert _rules("URGENT: the Garcia file needs you.") == ["caps_emphasis"]
-    (refused,) = oc.refusing(oc.check("URGENT: the Garcia file needs you.", oc.STAFF_SEND))
+    assert _rules("URGENT: the Garcia file needs you.", oc.DOCX) == ["caps_emphasis"]
+    (refused,) = oc.refusing(oc.check("URGENT: the Garcia file needs you.", oc.DOCX))
     assert refused.rule == "caps_emphasis" and "URGENT" in refused.detail
     assert "caps_emphasis" not in oc.REPORT_ONLY_RULES
-    assert _rules("PLAINTIFF: the Garcia file needs you.") == []
+    assert _rules("PLAINTIFF: the Garcia file needs you.", oc.DOCX) == []
 
 
 def test_a_heading_line_is_layout_not_emphasis():
@@ -186,8 +189,8 @@ def test_a_quoted_record_title_keeps_the_firms_capitals():
     line = (
         'Delete the entry (2026-11-03 "Depo prep EDITED") and reply "yes, delete them" to proceed.'
     )
-    assert _rules(line) == []
-    assert _rules("Delete the entry EDITED today.") == ["caps_emphasis"]
+    assert _rules(line, oc.DOCX) == []
+    assert _rules("Delete the entry EDITED today.", oc.DOCX) == ["caps_emphasis"]
 
 
 FOLDER = "MEDICAL CHRONOLOGY - Jane Example 10-28-26 by Example Operator Agent"
@@ -198,22 +201,24 @@ def test_the_runners_folder_name_is_the_firms_spelling_not_emphasis():
     folder the runner created, unquoted, were held as shouting. FALSIFIER: on
     the old rule both of these refused on 'MEDICAL'."""
     note = f"Chronology run delivered in {FOLDER}: 4 files; 55 documents and 2048 pages read."
-    assert oc._caps(note, oc.MEMO) is None
-    assert _rules(f"The chronology is filed in {FOLDER} on the matter.") == []
+    assert oc._caps(note, oc.DOCX) is None
+    assert _rules(f"The chronology is filed in {FOLDER} on the matter.", oc.DOCX) == []
     # A second client's folder on the same line, and a client name the firm
     # spells in capitals, are both the folder's own text.
     two = f"Filed in {FOLDER} and in MEDICAL CHRONOLOGY - JOHN EXAMPLE-SMITH 10-28-26."
-    assert oc._caps(two, oc.MEMO) is None
+    assert oc._caps(two, oc.DOCX) is None
 
 
 def test_capitals_outside_the_folder_name_are_still_emphasis():
     """The pair's other half: the exemption is the folder's shape, nothing more."""
-    assert _rules("The MEDICAL CHRONOLOGY is ready for review.") == ["caps_emphasis"]
-    assert _rules("MEDICAL CHRONOLOGY - URGENT, call the adjuster today.") == ["caps_emphasis"]
-    (refused,) = oc.refusing(oc.check(f"URGENT: the chronology is in {FOLDER}.", oc.MEMO))
+    assert _rules("The MEDICAL CHRONOLOGY is ready for review.", oc.DOCX) == ["caps_emphasis"]
+    assert _rules("MEDICAL CHRONOLOGY - URGENT, call the adjuster today.", oc.DOCX) == [
+        "caps_emphasis"
+    ]
+    (refused,) = oc.refusing(oc.check(f"URGENT: the chronology is in {FOLDER}.", oc.DOCX))
     assert refused.rule == "caps_emphasis" and "URGENT" in refused.detail
     # The same line with a shout after the name: the name is spared, the shout is not.
-    assert oc._caps(f"Filed in {FOLDER}. Review it TODAY.", oc.MEMO).group(0) == "TODAY"
+    assert oc._caps(f"Filed in {FOLDER}. Review it TODAY.", oc.DOCX).group(0) == "TODAY"
 
 
 @pytest.mark.parametrize(
@@ -259,7 +264,7 @@ def test_shouting_beside_a_folder_a_path_mark_or_a_quote_is_refused(line):
     the word folder, beside ">", "\\" or " / ", or inside single or typographic
     quotes. The exemption was withdrawn. Each stays a refusal: only straight
     double quotes and the runner's folder name spare capitals."""
-    assert _rules(line) == ["caps_emphasis"]
+    assert _rules(line, oc.DOCX) == ["caps_emphasis"]
 
 
 def test_the_writing_rules_state_every_refusing_staff_rule_and_pass_the_gate():
@@ -270,23 +275,17 @@ def test_the_writing_rules_state_every_refusing_staff_rule_and_pass_the_gate():
     assert all(ocr.WRITER_LINES[rule] in lines for rule in rules)
     assert oc.refusing(oc.check("\n".join(lines), oc.STAFF_SEND)) == []
     household = ocr.writing_rules(oc.STAFF_SEND, oc.PROFILE_HOUSEHOLD)
-    assert ocr.WRITER_LINES["caps_emphasis"] not in household
-    assert ocr.WRITER_LINES["em_dash"] in household
     # A household seat is no firm: no firm, matter or client in its wording.
     words = " ".join(household).lower()
     assert "firm" not in words and "matter" not in words and "client" not in words
     assert oc.refusing(oc.check("\n".join(household), oc.STAFF_SEND, oc.PROFILE_HOUSEHOLD)) == []
-    # The caps line tells the truth about the gate: a folder name keeps its
-    # capitals only inside straight double quotes.
-    caps_line = ocr.WRITER_LINES["caps_emphasis"]
-    assert '"CLIENT DOCUMENTS"' in caps_line
-    assert oc._caps('Filed in "CLIENT DOCUMENTS".', oc.STAFF_SEND) is None
-    assert oc._caps("Filed in the CLIENT DOCUMENTS folder.", oc.STAFF_SEND) is not None
+    # House style is stated apart from the rules, and only to a firm's seat.
+    assert ocr.STYLE_LINE not in lines + household
 
 
-def test_not_captured_in_a_file_note_is_refused():
+def test_not_captured_in_a_document_is_refused():
     (refused,) = oc.refusing(
-        oc.check("Motions in limine deadline: NOT CAPTURED. Attorney to confirm.", oc.MEMO)
+        oc.check("Motions in limine deadline: NOT CAPTURED. Attorney to confirm.", oc.DOCX)
     )
     assert refused.rule == "caps_emphasis"
 
@@ -367,7 +366,7 @@ def test_an_external_reply_checks_ids_and_stamps_only():
 def test_rule_names_carry_no_fragment():
     violations = oc.check("Matter a1b2c3d4-1111-2222-3333-444455556666 at 16:30!", oc.STAFF_SEND)
     names = oc.rule_names(violations)
-    assert names == "bare_clock,exclamation,internal_id"
+    assert names == "bare_clock,internal_id"
     assert "16:30" not in names and "a1b2" not in names
 
 

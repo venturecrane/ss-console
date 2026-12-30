@@ -135,11 +135,9 @@ Discipline, in priority order:
    block names the file, its output class, and the sha256 the root-owned
    manifest recorded. Read that file. Then compose against it.
 
-   This is not advisory and it is not self-certified. Deliver through
-   `smd_deliver_draft`, naming the output class, and it refuses the delivery if
-   this turn did not read the spec — the mark is set only after the bytes are
-   verified against the root manifest, so a glance at a path that looks like a
-   spec certifies nothing.
+   This is not advisory. Deliver through `smd_deliver_draft`, naming the output
+   class: it refuses a draft that breaks the authored format, and any draft whose
+   installed spec is missing or no longer matches the root manifest.
 
    If the pointer block is absent, no spec is installed for your class and you
    write in the plain professional register of rule 7. Say which of the two you

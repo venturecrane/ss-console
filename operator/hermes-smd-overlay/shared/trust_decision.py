@@ -19,7 +19,7 @@ the agent did; none said what authorized it.
 Two plugins cannot import each other (the plugin directories are hyphenated and
 therefore not dotted module paths), so ``shared/`` is the only seam. Same
 producer/consumer split and the same process-singleton shape as
-``shared.pending_send``, ``shared.spec_status`` and ``shared.inbound.SESSION_TAINT``,
+``shared.pending_send`` and ``shared.inbound.SESSION_TAINT``,
 for the same reason. One tenant per Machine (AGENTS.md #5).
 
 This module holds PLAIN DATA — strings and bools, never ``ActionClass`` or
@@ -205,7 +205,6 @@ class TrustDecisionRegister:
         key = tool_call_id or ""
         if key:
             with self._lock:
-                decision = self._carry_notes(key, decision)
                 decision = self._carry_report(key, decision)
                 self._by_call[key] = (tool_name, decision)
                 self._by_call.move_to_end(key)
@@ -213,24 +212,6 @@ class TrustDecisionRegister:
                     gone, _entry = self._by_call.popitem(last=False)
                     self._reports.pop(gone, None)
         self._local.last = (key, tool_name, decision)
-
-    def _carry_notes(self, key: str, decision: TrustDecision) -> TrustDecision:
-        """Keep the notes of the record a refusal supersedes. Caller holds the lock.
-
-        A reason is the verdict's own words followed by `` | ``-joined notes,
-        such as the matter gate's report-mode ``MULTI_MATTER_SESSION`` or
-        ``MATTER_MISMATCH``. A gate that refuses a call the wall had allowed
-        records again under the same key (``held_record``), and the replacement
-        dropped those notes: the refusal does not unmake them. The superseded
-        verdict's own words (the first fragment) go; a note the refusal already
-        carries is not repeated."""
-        entry = self._by_call.get(key)
-        if decision.allowed or entry is None or entry[1].audit_action == AUDIT_REPORT:
-            return decision
-        notes = [n for n in entry[1].reason.split(" | ")[1:] if n not in decision.reason]
-        if not notes:
-            return decision
-        return replace(decision, reason=" | ".join([decision.reason, *notes]))
 
     def _carry_report(self, key: str, decision: TrustDecision) -> TrustDecision:
         """Remember a report for ``key``, or append a remembered one to the

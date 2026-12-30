@@ -62,7 +62,6 @@ _KNOWN_CONTROLS = {
     "sticky_stop_cost_cap",
     "sticky_stop_tool_failure",
     "sticky_stop_refusal_cascade",
-    "sticky_stop_time_budget",
 }
 
 

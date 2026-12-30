@@ -20,9 +20,10 @@ import pytest
 
 from tests.conftest import load_plugin
 
-#: The held note's folder sentence, as approved (no client names in it).
+#: The held note's folder sentence, as approved (no client names in it), with one
+#: folder in bold: markup is what the staff rules still judge.
 APPROVED = (
-    "Most of your matters have a folder named MEDICAL and only a few have MEDICAL RECORDS, "
+    "Most of your matters have a folder named **MEDICAL** and only a few have MEDICAL RECORDS, "
     "so I put each piece in the medical folder the matter already had.\n\nThanks,\n"
 )
 #: An internal id in the words is still held: that rule protects the firm, not style.
@@ -66,18 +67,18 @@ def _check(mod: Any, text: str, bound: Any) -> list[tuple[str, Any]]:
 
 def test_an_approved_note_naming_capitalised_folders_is_not_held(mod: Any) -> None:
     """FALSIFIER: drop the note test in ``relay_checks._checklist`` and this
-    holds for caps_emphasis, which is the 2:00 PM page."""
+    holds for its markup, as the 2:00 PM note was held for its capitals."""
     assert _check(mod, APPROVED, _bound(mod, "note_job")) == []
 
 
 def test_the_same_words_from_the_model_are_still_held(mod: Any) -> None:
     """The exemption is the note's, not the words': a job reply the model wrote
-    with the same capitals, or an unbound reply, still meets the staff rules."""
+    the same way, or an unbound reply, still meets the staff rules."""
     held = _check(mod, APPROVED, _bound(mod, "demand_job"))
-    assert held and "caps_emphasis" in held[0][1]
+    assert held and held[0][1] == "emphasis_marks"
     mod.holds.clear()
     held = _check(mod, APPROVED, None)
-    assert held and "caps_emphasis" in held[0][1]
+    assert held and held[0][1] == "emphasis_marks"
 
 
 def test_an_approved_note_still_meets_the_id_rule(mod: Any) -> None:

@@ -153,8 +153,8 @@
     },
     "INVARIANT_VIOLATION": {
       "side": "ss-console",
-      "producerFile": "operator/hermes-smd-overlay/shared/sticky_stop.py",
-      "note": "WARN/SOFT_STOP transition emits INVARIANT_VIOLATION; invariant_6 also routes here at runtime."
+      "producerFile": "operator/hermes-smd-overlay/shared/interactive_cost_meter.py",
+      "note": "a turn whose cost cannot be priced emits it; invariant_6 also routes here at runtime."
     },
     "INVARIANT_BOOT_CHECK_FAILED": {
       "side": "ss-console",
@@ -299,8 +299,8 @@
     },
     "MATTER_UNRESOLVED": {
       "side": "overlay",
-      "overlayProducer": "plugins/hermes-smd-reply (post_tool_call, ss#2167)",
-      "reason": "emitted on the customer Machine when the outbound matter-identity gate runs on a reply and can neither confirm nor deny that the recipient is a party to the cited matter, because the matter's party list was never read that turn. Recorded rather than held: get_matter fires on 8 of 86 reply turns (vfy_01KZRRWG2WZKTRNZQRDEX494GZ), so holding on unresolved would withhold correct client replies at an unmeasured rate; these rows are that measurement."
+      "overlayProducer": "none since 2026-12-30: named plugins/hermes-smd-reply, which wrote it when a reply cited a matter whose party list was never read that turn (ss#2167); the note held nothing and was removed",
+      "reason": "kept in the vocabulary so a historical row still reads; no seat process writes it."
     },
     "REPLY_FAILED": {
       "side": "overlay",

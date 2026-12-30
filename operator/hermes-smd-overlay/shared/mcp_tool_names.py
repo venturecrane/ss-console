@@ -16,7 +16,7 @@ matter, could not reach its own mailbox, and told the firm "all connector
 tools are failing closed" (observed on hermes-pilot-smokeball 2026-08-20,
 crane_verify vfy_01M0E9XW8MBR2G1P9XK81K5B34). The same rename would silently
 un-match the destructive-tool ban list, the matter-binding content-read set,
-the outbound send/draft sets, and the spec-read marks — every table keyed by
+and the outbound send/draft sets — every table keyed by
 tool name.
 
 THE FIX IS A TRANSLATION AT THE BOUNDARY, NOT A SECOND VOCABULARY. The overlay

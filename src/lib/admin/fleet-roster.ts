@@ -232,7 +232,7 @@ export interface SchedulerSignal {
   /** ss#2488 part 2: the part-1 supervisor's state word, or NULL. */
   gatewaySupervisorState?: string | null
   /**
-   * Migration 0112: which of the ladder's four meters tripped the stop. Lives
+   * Migration 0112: which of the ladder's three meters tripped the stop. Lives
    * on the signal bag rather than beside `stickyStopLevel` because a sixth
    * positional parameter trips the arity ceiling -- and this IS a signal read
    * off the same fleet_status row as everything else here.

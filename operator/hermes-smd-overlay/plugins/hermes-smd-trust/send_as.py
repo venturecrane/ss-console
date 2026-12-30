@@ -196,7 +196,7 @@ def _run_gates(
 
     Returns ``(block, matters)``: a block directive when any gate withholds,
     else ``None`` and the matters the body cites. ``scan_args`` may be mutated by
-    the staff-class dash normalizer, and the caller proposes what was scanned.
+    the dash fix, and the caller proposes what was scanned.
     """
     # Fabrication markers, citations, money, and the identifier-provenance gate
     # (send surface: no empty-register carve). One call, the same one an
@@ -224,7 +224,7 @@ def _run_gates(
             [],
         )
     multi = matter_gate.multi_matter_session(session_id)
-    if multi and matter_gate.multi_matter_mode() == "block":
+    if multi:
         return (
             _block(
                 "Refused: this session read content from "

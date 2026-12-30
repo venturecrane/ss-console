@@ -180,7 +180,7 @@ def sent_metadata(
         # For a device redirect: which device wrote in. Absent otherwise.
         **_plugin._reply_recipient(origin)[1],
         "recipient_class": recipient_class.value if recipient_class else "unclassified",
-        "content_floor_applied": not internal,
+        "content_floor_applied": recipient_class is not _plugin.RecipientClass.INTERNAL,
         "adapter": adapter,
         "in_reply_to": origin.message_id,
         "inbox_id": origin.inbox_id,

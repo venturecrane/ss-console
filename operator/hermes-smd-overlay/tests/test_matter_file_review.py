@@ -212,7 +212,7 @@ def _discards(mod, monkeypatch) -> list[str]:
 
 
 def test_lane_a_released_reply_discards_the_drafts_it_superseded(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
-    """The A&P shape of November 2026: the checklist held a reply (capitals), the Operator
+    """The A&P shape of November 2026: the checklist held a reply, the Operator
     redrafted, and the redraft waited for SMD's review. Once the review sends
     it, the held draft and the sent one leave the mailbox's Drafts folder.
     FALSIFIER: before the fix the release discarded nothing."""
@@ -221,7 +221,7 @@ def test_lane_a_released_reply_discards_the_drafts_it_superseded(lane, monkeypat
     _review_first_seat(mod)
     _email()
     _stage_call(mod, spool, [("R.pdf", _pdf(1))])
-    held = _graph_draft(mod, "draft-held", "PLEASE NOTE: the records are attached.", "d1")
+    held = _graph_draft(mod, "draft-held", "The records came in at 16:30 and are attached.", "d1")
     assert held and "output_checklist" in held and rev.rows() == []
     notice = _graph_draft(mod, "draft-redraft", "The records are attached.", "d2")
     assert sent == [] and "matter_files_review" in notice

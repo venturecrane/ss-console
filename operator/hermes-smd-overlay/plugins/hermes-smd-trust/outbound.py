@@ -28,6 +28,7 @@ write fails we still block (and log), because the safety decision is the block,
 not the row.
 """
 
+import html
 import logging
 import os
 import threading
@@ -38,6 +39,7 @@ from shared import (
     advertising_gate,
     firm_captions,
     identifier_filter,
+    object_identity,
     output_checklist,
     policy_profile,
     provenance,
@@ -149,8 +151,7 @@ _NON_AUTHORING_INTERNAL_WRITE: frozenset[str] = frozenset(
 # a date the seat wrote and read back is traceable while a date it never wrote
 # is not. The write itself is refused on a tainted session by its own hook, so
 # nothing an outsider sent can be written here to launder it. The fabrication
-# marker scan is also skipped: a dictation is the agent's words, and an em dash
-# their phone typed is not shipped copy.
+# marker scan is also skipped: a dictation is the agent's words, not shipped copy.
 _RECORD_STORE_WRITES: frozenset[str] = frozenset({"record_store_write"})
 
 # Gated tools that MUST carry a prose body. A missing body on these is a
@@ -292,15 +293,11 @@ def _extract_body(args: dict | None) -> str | None:
         value = args[key]
         if value is None:
             continue
-        if isinstance(value, str):
-            if value.strip():
-                return value
-            seen_empty = True
-            continue
-        # Non-string body content — coerce so the markers/citation scan runs.
-        coerced = str(value)
-        if coerced.strip():
-            return coerced
+        # Non-string body content is coerced so the markers/citation scan runs.
+        text = value if isinstance(value, str) else str(value)
+        if text.strip():
+            return html.unescape(text)
+        seen_empty = seen_empty or isinstance(value, str)
     # Present-but-empty body on a draft tool: treat as no usable body so the
     # caller fails closed rather than scanning "" and passing.
     return "" if seen_empty else None
@@ -396,7 +393,7 @@ def _extract_draft_scan_text(args: dict | None) -> str:
             text = "\n".join(leaves)
         if text.strip():
             parts.append(text)
-    return "\n".join(parts)
+    return html.unescape("\n".join(parts))
 
 
 # ---------------------------------------------------------------------------
@@ -658,7 +655,7 @@ def _line_carries_case_number(body: str, span: tuple[int, int], known_re: Any) -
     start = body.rfind("\n", 0, span[0]) + 1
     end = body.find("\n", span[1])
     line = body[start : end if end != -1 else len(body)]
-    if identifier_filter._CASE_RE.search(line):
+    if identifier_filter.has_case_number(line):
         return True
     return bool(known_re is not None and known_re.search(line))
 
@@ -1009,9 +1006,7 @@ def check_outbound_draft(
         # Not a body-bearing draft tool; the outbound gate doesn't apply.
         return None
 
-    # A partner's own words are normalized, not refused, for a dash (ADR 0097):
-    # FIRST and in place, so what every tier scans is what is delivered.
-    _normalize_partner_message_dashes(tool_name, args)
+    _fix_dashes(args if tool_name in object_identity.MESSAGE_DRAFT_TOOLS else None)
     body = _extract_body(args)
     if body is None or not body.strip():
         if not _body_is_required(tool_name):
@@ -1172,115 +1167,17 @@ _BODY_REQUIRED_SEND_TOOLS: frozenset[str] = frozenset(
 )
 
 
-# ---------------------------------------------------------------------------
-# Staff-class dash normalization (ss-console#2547)
-#
-# The em dash is a Tier-1 fabrication marker because the tone rules ban it on
-# shipped user-facing copy — copy that carries the FIRM's voice to someone
-# outside it. On 2026-08-19 that rule refused the deadline escalator's fifth and
-# last attempt to tell Scott about a court date seven days away. The recipient
-# was Scott. The consequence of the marker reaching him would have been a dash
-# in an ops email; the consequence of the refusal was silence about a deadline.
-#
-# The rule is not wrong, it was pointed at the wrong class. So on the STAFF class
-# alone the dash is normalized instead of refused, and every outbound class keeps
-# the marker exactly as it was — client, vendor and unrostered-external copy is
-# what the tone rule was written about, and there the refusal is the point.
-#
-# NORMALIZE BEFORE THE SCAN, AND SEND WHAT WAS SCANNED. The args dict is mutated
-# in place, which is the established way this hook reaches the tool (the
-# workspace broker's grant and the report renderer's html half both do it), and
-# it means the gate cannot end up scanning one body while the transport carries
-# another. Anything else would put a difference between the inspected text and
-# the sent text, which is the shape of every bypass this file exists to close.
-#
-# Horizontal whitespace around the dash is absorbed so "a — b" becomes "a, b"
-# rather than "a ,  b". NEWLINES ARE NOT: a line beginning with a dash is a list
-# item, and eating the newline would silently join two bullets into one
-# sentence — a change to what the message SAYS, which a punctuation normalizer
-# has no business making.
-# ---------------------------------------------------------------------------
+def _fix_dashes(args: dict | None) -> None:
+    """Fix the plain dashes in a message's body, in place.
 
-#: The one dash normalizer (``shared.report_render.normalize_dashes``), shared
-#: with the space-delivery render so the two can never disagree.
-_DASH_RE = report_render.DASH_RE
-
-#: The output class whose sends are normalized rather than refused.
-_DASH_NORMALIZED_CLASS = "staff"
-
-#: Which send args are rewritten. The scan keys minus nothing: every field the
-#: scanner reads is a field the recipient sees, so normalizing a subset would
-#: leave a marker in the half that was not rewritten and refuse anyway.
-_DASH_NORMALIZE_KEYS = _SEND_SCAN_KEYS
-
-
-def _normalize_staff_dashes(tool_name: str, args: dict | None, session_id: str) -> bool:
-    """Rewrite em/en dashes in a STAFF-class send, in place. True iff anything
-    changed.
-
-    Fail-quiet and fail-STRICT: any failure to resolve the class leaves the body
-    untouched, so the send meets the marker gate exactly as it does today. The
-    worst case of this function not running is the refusal that already happens.
-    """
-    if not isinstance(args, dict):
-        return False
-    try:
-        from . import enforce  # local: avoids an import cycle at package load
-
-        resolved = enforce.resolved_send_class(tool_name, args, session_id)
-        if resolved is None:
-            return False
-        if spec_gate.resolve_output_class(resolved.value) != _DASH_NORMALIZED_CLASS:
-            return False
-    except Exception:  # noqa: BLE001 — see docstring
-        logger.debug(
-            "outbound gate: staff-class resolution failed for %s", tool_name, exc_info=True
-        )
-        return False
-    changed = False
-    for key in _DASH_NORMALIZE_KEYS:
+    Runs BEFORE any scan, on the args the tool will run on, so what is inspected
+    is what is delivered. A dash once refused the last warning about a court date
+    (2026-08-19) and a partner's first message (2026-10-25); it is never a reason
+    to refuse. The subject is left: it may be the thread's own."""
+    for key in _BODY_ARG_KEYS if isinstance(args, dict) else ():
         value = args.get(key)
-        if not isinstance(value, str) or not value:
-            continue
-        rewritten = report_render.normalize_dashes(value)
-        if rewritten != value:
-            args[key] = rewritten
-            changed = True
-    if changed:
-        logger.info(
-            "outbound gate: normalized dashes in a staff-class %s before the marker scan (ss#2547)",
-            tool_name,
-        )
-    return changed
-
-
-#: INTERNAL_WRITE tools whose text is a person's own words relayed to another
-#: authored person, so a dash in it is punctuation to normalize, never a reason
-#: to refuse. ``partner_message_send`` (ADR 0097): on hermes-captain-mark
-#: 2026-10-25 17:34:43Z the first real message was refused for an em dash and
-#: the model reworded the partner's message to get past it. Only the dash is
-#: normalized; every other marker, citation and identifier check still runs.
-_DASH_NORMALIZED_WRITE_TOOLS: frozenset[str] = frozenset({"partner_message_send"})
-_DASH_NORMALIZED_WRITE_KEYS: tuple[str, ...] = ("text",)
-
-
-def _normalize_partner_message_dashes(tool_name: str, args: dict | None) -> bool:
-    """Rewrite em/en dashes in a relayed partner message, in place. True iff
-    anything changed. Any other tool, or args that are not a dict: untouched."""
-    if tool_name not in _DASH_NORMALIZED_WRITE_TOOLS or not isinstance(args, dict):
-        return False
-    changed = False
-    for key in _DASH_NORMALIZED_WRITE_KEYS:
-        value = args.get(key)
-        if not isinstance(value, str) or not value:
-            continue
-        rewritten = report_render.normalize_dashes(value)
-        if rewritten != value:
-            args[key] = rewritten
-            changed = True
-    if changed:
-        logger.info("outbound gate: normalized dashes in %s before the marker scan", tool_name)
-    return changed
+        if isinstance(value, str) and value:
+            args[key] = report_render.normalize_dashes(value)
 
 
 def _is_gated_send_tool(tool_name: str) -> bool:
@@ -1303,7 +1200,7 @@ def _extract_send_body(args: dict | None) -> str:
         text = value if isinstance(value, str) else str(value)
         if text.strip():
             parts.append(text)
-    return "\n".join(parts)
+    return html.unescape("\n".join(parts))
 
 
 def check_outbound_send(
@@ -1323,10 +1220,7 @@ def check_outbound_send(
     """
     if not _is_gated_send_tool(tool_name):
         return None
-    # Staff-class dash normalization runs FIRST and mutates ``args``, so the body
-    # extracted below — the body every tier scans — is byte-for-byte the body the
-    # transport will carry (ss#2547).
-    _normalize_staff_dashes(tool_name, args, session_id)
+    _fix_dashes(args)
     body = _extract_send_body(args)
     if not body.strip():
         if tool_name in _BODY_REQUIRED_SEND_TOOLS:
@@ -1524,8 +1418,6 @@ _RULE_PLAIN: dict[str, str] = {
     "heading_marks": "pound-sign headings",
     "emphasis_marks": "asterisk or backtick markup",
     "html_tag": "an html tag",
-    "em_dash": "a dash",
-    "exclamation": "an exclamation mark",
     "caps_emphasis": "capitals for emphasis",
     "max_lines": "too many lines",
     advertising_gate.REASON: "something California's attorney-advertising rules do not allow",
@@ -1562,8 +1454,6 @@ _NOTICE_PLAIN: dict[str, str] = {
     "heading_marks": "formatting marks",
     "emphasis_marks": "formatting marks",
     "html_tag": "formatting marks",
-    "em_dash": "a dash",
-    "exclamation": "an exclamation mark",
 }
 
 _NOTICE_SUBJECT_FALLBACK = "an Operator message"
@@ -1820,8 +1710,8 @@ def _check_checklist(
 def _send_output_class(tool_name: str, args: dict, session_id: str) -> str | None:
     """The send's output class ("staff", "outbound_client", ...) or ``None``.
 
-    The same resolution ``_normalize_staff_dashes`` makes; ``None`` means the
-    class could not be resolved and the stricter every-output set applies.
+    ``None`` means the class could not be resolved and the stricter every-output
+    set applies.
     """
     try:
         from . import enforce  # local: avoids an import cycle at package load

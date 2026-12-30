@@ -15,7 +15,7 @@ one-generation recovery copies and are never installed.
 
 WHY A SEPARATE MANIFEST. ``preferences-manifest.json`` sits beside the spec
 ``manifest.json`` rather than inside it because the spec manifest is an
-ENFORCEMENT surface — the spec gate and the read-mark parse it, and its
+ENFORCEMENT surface — the spec and voice gates parse it, and its
 ``source_digest`` is the establishment intake's converge signal for firm
 installs. Folding preference state into it would change the meaning of that
 digest under every existing consumer. Preferences are DELIVERY-refinement (no

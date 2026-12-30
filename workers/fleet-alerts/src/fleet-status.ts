@@ -18,7 +18,7 @@ export interface FleetStatusRow {
   last_heartbeat_ts: string | null
   sticky_stop_level: string | null
   /**
-   * The cause behind the level (migration 0112, overlay#341). Four meters
+   * The cause behind the level (migration 0112, overlay#341). Three meters
    * drive the sticky-stop ladder and each needs a different investigation, so
    * the level alone cannot say what happened. Null on a seat still running a
    * pre-cause overlay, which is a legitimate state, not a fault.

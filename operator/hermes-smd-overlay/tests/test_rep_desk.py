@@ -472,7 +472,9 @@ def test_the_review_date_table(words: str, expected: str | None) -> None:
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
-        ("Call Acme — re pilot!", "Call Acme, re pilot."),
+        ("call the buyer — then file it!", "Call the buyer, then file it!"),
+        ("Call Smith–Jones re pages 3–11", "Call Smith–Jones re pages 3–11"),
+        ("Email Reyes — Ortiz - the pair", "Email Reyes — Ortiz - the pair"),
         ("send the $12,000 quote", "Send the 12,000 dollars quote"),
         ("budget is $2.5m", "Budget is 2.5 million dollars"),
     ],

@@ -15,6 +15,7 @@ recipient-lock and roster-membership authorization.
 
 from __future__ import annotations
 
+import html as html_lib
 import json
 import logging
 import threading
@@ -130,7 +131,8 @@ def draft_body(args: Any) -> tuple[str, str, str]:
 
     ``scan_text`` is what the content + fabrication floors inspect: the subject
     and the plain-text body joined, falling back to the HTML body when no plain
-    text was authored — broadest signal, safest scan. ``send_text`` /
+    text was authored, with html entities read as the characters a reader sees —
+    broadest signal, safest scan. ``send_text`` /
     ``send_html`` are the reply body actually transmitted (the subject is NOT
     sent — a reply threads under "Re: …"). An empty ``scan_text`` is left empty
     on purpose: the floors fail CLOSED on an uninspectable body, and the caller
@@ -163,7 +165,7 @@ def draft_body(args: Any) -> tuple[str, str, str]:
     # Scan subject + text + html UNCONDITIONALLY (EFF-01): a fabricated citation
     # in an html body must not slip past because a benign subject/text is present.
     parts = [p for p in (subject, text, html) if p.strip()]
-    scan_text = "\n".join(parts)
+    scan_text = html_lib.unescape("\n".join(parts))
     return scan_text, text, html
 
 

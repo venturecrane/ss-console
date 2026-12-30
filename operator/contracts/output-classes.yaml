@@ -180,7 +180,7 @@ classes:
         set's typography. Consistency IS the feature; an output that honors a
         requested shape most of the time is worse than one that never claimed
         to, because the reader stops trusting it and re-reads everything.
-    gates: [content_floor, fabrication_markers]
+    gates: [fabrication_markers]
     delivery:
       internal_only: false
       seams: [email_send, email_draft, smokeball_memo, local_file, session_output]

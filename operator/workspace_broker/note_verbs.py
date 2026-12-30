@@ -69,7 +69,7 @@ corroborate against, its checks are:
 
 * ``to`` is a Named Administrator (``scope.admins``) AND listed in the seat's
   ``scope.note_recipients`` (read live from the yaml, ``note_recipients.py``);
-* the subject is one line, 1 to 200 characters, no em dash;
+* the subject is one line, 1 to 200 characters;
 * every bare digit run in the words (``note_identifiers.new_message_scan``) is
   either a Smokeball matter in the caller's ``matters`` list or a number in its
   ``plain_numbers`` list (a count, a year, a dollar figure);
@@ -111,7 +111,6 @@ MAX_SUBJECT = 200
 MAX_MATTERS = 20
 RECIPIENTS_KEY = "scheduled_recipients"
 _RUN = re.compile(r"^\d{3,10}$")
-EM_DASH = "—"
 #: The reply matcher's slots (``fixed_wording.SLOT_NAME``, ``SLOT_FILE``): an
 #: approved note carrying one would let the send's word check accept other words
 #: in its place, so a note never carries them (critique fix 8, 2026-12-09).
@@ -157,8 +156,6 @@ def _text_checks(text: Any, approved_by: Any) -> tuple[str, str]:
         raise NoteRefused("the note has no text; nothing was recorded")
     if len(text) > MAX_TEXT:
         raise NoteRefused(f"the note is {len(text)} characters; a note is at most {MAX_TEXT}")
-    if EM_DASH in text:
-        raise NoteRefused("the note contains an em dash; this seat's mail carries none. Rewrite it without one")
     slots = [s for s in TEMPLATE_SLOTS if s in text]
     if slots:
         raise NoteRefused(
@@ -192,8 +189,6 @@ def _subject_check(subject: Any) -> str:
     subject = subject.strip()
     if len(subject) > MAX_SUBJECT or "\n" in subject or "\r" in subject:
         raise NoteRefused(f"the subject must be one line of at most {MAX_SUBJECT} characters")
-    if EM_DASH in subject:
-        raise NoteRefused("the subject contains an em dash; this seat's mail carries none. Rewrite it without one")
     return subject
 
 

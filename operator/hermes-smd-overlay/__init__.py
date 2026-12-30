@@ -102,7 +102,7 @@ def _canonicalizing_callback(callback: Any) -> Any:
     Hermes v0.19 renamed MCP tools ``mcp_<server>_<tool>`` ->
     ``mcp__<server>__<tool>``; the overlay's policy tables (trust classes, the
     destructive ban list, matter-binding content reads, outbound send/draft
-    sets, spec-read marks) are keyed on the former and fail CLOSED on an
+    sets) are keyed on the former and fail CLOSED on an
     unknown name, so without this translation every connector tool is refused
     on a v0.19+ seat (observed live, ss-console#2444). See
     ``shared/mcp_tool_names`` for the full account.

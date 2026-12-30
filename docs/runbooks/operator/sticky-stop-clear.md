@@ -11,8 +11,7 @@ it. This runbook is that pointer.
 The seat's automated circuit breaker (ADR 0062; `operator/hermes-smd-overlay/shared/sticky_stop.py`,
 the one copy, which the gateway imports). Two states, `OK -> HARD_STOP`, set by recorded
 conditions - cost spend, consecutive tool failures, refusal cascades - or by a
-client admin's pause from the portal; the time budget is recorded but never
-stops a seat (`operator/contracts/runtime-controls.yaml`, the
+client admin's pause from the portal (`operator/contracts/runtime-controls.yaml`, the
 `sticky_stop_*` rows). State is one row per `(customer, persona)` in
 `/opt/data/smd/sticky_stop.db` on the seat's volume; it survives reprovision by
 design. At HARD_STOP the trust plugin blocks every tool call, the gate 503s

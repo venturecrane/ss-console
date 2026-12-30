@@ -357,6 +357,14 @@ def body_and_facts(
     facts, facts_hold, model_words, args = _facts(session_id, origin, args)
 
     scan_text, send_text, send_html = relay.draft_body(args)
+    if facts is None and matter_file_facts.MARKER in send_text + send_html:
+        # Nothing was searched or attached this turn, so nothing fills the marker
+        # and the person would read it as written.
+        detail = f"the reply carries {matter_file_facts.MARKER} and this turn found no file. Take it out."
+        _plugin._held(
+            spec_gate.REASON_OUTPUT_CHECKLIST, origin, rules="facts_marker", _detail=detail
+        )
+        return None
     # 5a. A tool wrote a fixed sentence this turn: the body must carry it, as a block.
     say = _TURN_SAYS.get(session_id, origin.message_id)
     if say is not None and say_held(say, origin, send_text, send_html, reply_to):
@@ -558,7 +566,7 @@ def _facts(session_id: str, origin: Any, args: dict[str, Any]) -> tuple[Any, str
     if facts is not None:
         facts_hold = facts.hold
         # On a hold no block is written, but the marker still comes out: left
-        # in, its capitals bounce the reply to a redraft that cannot fix it.
+        # in, it holds the reply for a redraft that cannot fix it.
         args = matter_file_facts.insert(args, matter_file_facts.EMPTY if facts_hold else facts)
         if not facts_hold:
             extra = matter_file_facts.unstated(facts, model_words)
@@ -603,27 +611,25 @@ def _content_floor(
             "hermes-smd-reply: recipient classification raised; keeping the content floor"
         )
         recipient_class = None
-    internal = recipient_class is _plugin.RecipientClass.INTERNAL
-    if bound is not None and internal and _plugin._session_tainted(session_id):
-        # A bound turn that ingested outside content (a wake carrying a
-        # document's words, a cron that read the mailbox) gets the content
-        # floor even for a colleague: the recipient is pinned, but the
-        # body may carry what the turn read, and no inbound fence wrapped it.
-        internal = False
+    colleague = recipient_class is _plugin.RecipientClass.INTERNAL
     allowed_captions, allowed_money = _provenance(session_id, origin)
     gate = relay.gate_body(
         # A stated rule's sentence quotes the person's own words back, and 5a has held the reply to it.
         rules_by_hand.without_quoted(scan_text, session_id, origin.message_id),
         vertical=vertical,
         cohort=_plugin._CUSTOMER_SLUG,
-        internal_recipient=internal,
+        internal_recipient=colleague,
         allowed_case_names=allowed_captions,
         allowed_money=allowed_money,
     )
     if not gate.allowed:
         _plugin._held(gate.reason, origin, categories=list(gate.categories))
         return None
-    return recipient_class, internal
+    # A bound turn that ingested outside content keeps the outside treatment in the
+    # steps after this one (checklist set, reply rate). The money and contract words
+    # are not one of them: they hold only outside mail nobody reviews (Captain, 2026-12-30).
+    tainted = bound is not None and colleague and _plugin._session_tainted(session_id)
+    return recipient_class, colleague and not tainted
 
 
 def _provenance(session_id: str, origin: Any) -> tuple[Any, Any]:
@@ -747,8 +753,8 @@ def _checklist(
     #
     # An SMD note's words were approved as written and the binding refuses any
     # other wording (fixed_wording), so it meets the outside set, ids and times
-    # only: the style rules judge a model's prose (2026-11-17, an approved note
-    # naming the firm's own capitalised folder names was held at the send). Read
+    # only: the other rules judge a model's prose (2026-11-17, an approved note
+    # was held at the send for how it was written). Read
     # from the binding's request without a call, so the recorded decision keeps
     # its shape.
     if bound is not None and ("kind", "note_job") in bound.request:
@@ -925,23 +931,4 @@ def _matter_gate(
             _matter_ref=cited_matter_ref,
         )
         return True, cited_matter_ref
-    if matter_verdict.status == "unresolved" and matter_verdict.matters:
-        # Recorded, NOT held (Captain call, 2026-08-11). A reply citing a
-        # matter whose party list this turn never read is the common case
-        # today — get_matter fires on 8 of 86 reply turns — so holding it
-        # would withhold correct client replies at a rate nobody has
-        # measured, and a control that blocks correct work gets removed
-        # rather than fixed. This row is that measurement.
-        _plugin._emit_reply_event(
-            action_type="MATTER_UNRESOLVED",
-            metadata={
-                "recipient": reply_to,
-                "message_id": origin.message_id,
-                **_plugin._reply_recipient(origin)[1],
-                "matters": list(matter_verdict.matters),
-                "detail": matter_verdict.reason,
-            },
-            session_id=session_id,
-            matter_ref=cited_matter_ref,
-        )
     return False, cited_matter_ref

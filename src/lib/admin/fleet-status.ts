@@ -51,7 +51,7 @@ export interface FleetStatusRow {
   /** Sticky-stop ladder level from the Machine (ADR 0062); NULL = not reported. */
   sticky_stop_level: string | null
   /**
-   * WHY the ladder tripped (migration 0112, overlay#341). Four meters drive it
+   * WHY the ladder tripped (migration 0112, overlay#341). Three meters drive it
    * and each needs a different response, so the Captain deciding whether to
    * clear a stop needs the cause, not just the level. NULL on a seat still
    * running a pre-cause overlay, which is a legitimate state, not a fault.

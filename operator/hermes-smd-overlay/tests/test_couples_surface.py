@@ -21,13 +21,8 @@ from pathlib import Path
 import pytest
 
 from shared import couples_surface, spec_manifest, webhook_read_surface
-from shared.spec_status import SPEC_STATUS
 from tests.conftest import load_plugin
 from tests.test_space_translate import PEOPLE, VALID_YAML, _config
-
-sys.path.insert(0, str(Path(__file__).parent.parent / "plugins" / "hermes-smd-trust"))
-
-import spec_read  # noqa: E402
 
 #: The toolsets at the pinned Hermes ref that matter here (toolsets.py:100-146),
 #: plus the two the overlay creates at runtime.
@@ -175,9 +170,7 @@ def fenced(tmp_path, monkeypatch):
     store = tmp_path / "couples" / "checkin"
     store.mkdir(parents=True)
     (store / "answer-2026-10-20-p1.md").write_text("---\nowner: p1\n---\nprivate\n")
-    SPEC_STATUS._reset_for_tests()
     yield {"fence": plugin.path_fence, "store": store, "spec": spec_dir / rel, "tmp": tmp_path}
-    SPEC_STATUS._reset_for_tests()
 
 
 def test_partner_bs_email_turn_cannot_read_a_p1_record_by_path(fenced):
@@ -200,15 +193,13 @@ def test_nothing_else_on_the_volume_is_readable(fenced, path):
     )
 
 
-def test_the_spec_read_mark_still_sets(fenced):
+def test_the_installed_spec_is_readable(fenced):
     """The reason read_file is on the email surface at all."""
     args = {"path": str(fenced["spec"])}
     assert (
         fenced["fence"].check("read_file", args, [str(fenced["store"])], {"session_id": "b"})
         is None
     )
-    spec_read.observe_read("read_file", args, "b")
-    assert SPEC_STATUS.was_read("b", "staff", "voice")
 
 
 @pytest.mark.parametrize("tool", ["write_file", "patch", "terminal", "execute_code"])

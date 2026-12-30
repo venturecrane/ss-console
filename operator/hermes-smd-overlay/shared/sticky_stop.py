@@ -11,7 +11,7 @@ they survive context compaction, restart, and skill reload. That invariant
 covers the OPERATOR-INITIATED pause path — a human pinning a stop. This
 module covers the SYSTEM-INITIATED path: the substrate noticing the agent
 is misbehaving (looping on a failing tool, refusing on every call, burning
-budget, exceeding wall-clock time) and pinning a stop on its behalf before
+budget) and pinning a stop on its behalf before
 a runaway loop can land work nobody asked for.
 
 The two paths share a sticky-stop persistence layer (this module's
@@ -58,9 +58,6 @@ Design rules:
   existing closed-set vocabulary (ACCEPTED_ACTION_TYPES):
 
     - HARD_STOP entry     -> action_type=AGENT_STOPPED
-    - a recorded overrun  -> action_type=INVARIANT_VIOLATION (no state change;
-                             today only the time budget, which has no
-                             HARD_STOP threshold of its own)
     - clear()             -> action_type=AGENT_RESUMED
 
   The transition detail (from_state, to_state, condition_triggered,
@@ -100,9 +97,7 @@ Module shape:
     )
 
 The state machine has no async wakeup of its own. It transitions in
-response to caller-driven events. Time-budget enforcement is therefore
-a poll: callers feed `record_runtime_seconds()` per turn or per minute,
-and the machine compares against the configured budget.
+response to caller-driven events.
 """
 
 from __future__ import annotations
@@ -128,7 +123,7 @@ log = logging.getLogger("aie.sticky_stop")
 # own plain-data record and a one-method sink Protocol; each runtime supplies
 # an adapter that maps the record onto its native audit writer. action_type
 # stays inside the audit log's closed-set vocabulary (AGENT_STOPPED /
-# INVARIANT_VIOLATION / AGENT_RESUMED).
+# AGENT_RESUMED).
 
 
 @dataclass(frozen=True)
@@ -216,12 +211,11 @@ def _level_from_stored(raw: str) -> StickyStopLevel:
 
 
 class StickyStopCondition(str, enum.Enum):
-    """The four conditions that drive transitions. Stored in metadata so the
+    """The conditions that drive transitions. Stored in metadata so the
     compliance-evidence packet can bucket transitions by cause."""
 
     CONSECUTIVE_TOOL_FAILURES = "consecutive_tool_failures"
     REFUSAL_CASCADE = "refusal_cascade"
-    TIME_BUDGET_EXCEEDED = "time_budget_exceeded"
     COST_THRESHOLD = "cost_threshold"
     CAPTAIN_CLEAR = "captain_clear"
 
@@ -243,22 +237,6 @@ class StickyStopThresholds:
     # Refusal-cascade counts within refusal_window_seconds.
     refusal_hard_stop: int = 20
     refusal_window_seconds: int = 1800  # 30 minutes
-
-    # Wall-clock seconds for a single run.
-    #
-    # THE ONE METER THE COLLAPSE FORCED A CHOICE ON. Its only outcome was
-    # SOFT_STOP -- it had no hard threshold -- so with SOFT_STOP gone it either
-    # stops nothing or starts halting seats. It stops nothing, which is
-    # PRECISELY what it did before: SOFT_STOP restricted nothing, so a run over
-    # budget has never once been interrupted. Promoting it to HARD_STOP would
-    # be a silent tightening that could halt a client mid-run (a medical
-    # chronology legitimately runs past an hour), and that is a risk-posture
-    # change for the Captain to make deliberately, not a side effect of
-    # deleting two unused words.
-    #
-    # The overrun is still RECORDED (reason + condition + an audit row); it
-    # simply no longer pretends to be a state. Captain decision 2026-09-02.
-    time_budget_seconds: int = 3600  # 1 hour
 
     # Daily $ cap on LLM costs. cost_hard_stop_pct is a percentage of
     # cost_daily_cents; the warn/soft percentages went with their states.
@@ -630,55 +608,6 @@ class StickyStopMachine:
             },
         )
 
-    async def record_runtime_seconds(
-        self,
-        *,
-        customer: str,
-        persona: str,
-        seconds: float,
-    ) -> StickyStopState:
-        """Record observed wall-clock runtime for a single agent run.
-
-        An overrun is RECORDED and changes no state. This is the one meter the
-        two-state collapse forced a choice on: SOFT_STOP was its only outcome
-        and it had no HARD_STOP threshold, so with SOFT_STOP gone it either
-        stops nothing or starts halting seats.
-
-        It stops nothing, which is exactly what it did before -- SOFT_STOP
-        restricted nothing, so no over-budget run has ever been interrupted.
-        Promoting it would be a silent tightening that could halt a client
-        mid-run (a medical chronology legitimately passes an hour), and that is
-        a deliberate Captain call, not a side effect of deleting two unused
-        words. What changes is honesty: the overrun is now visibly an
-        observation instead of a state that looked like protection.
-
-        The audit row still lands (INVARIANT_VIOLATION with the observed and
-        budgeted seconds), so the evidence a future decision would need is
-        being collected either way.
-        """
-        state = await self.get_state(customer, persona)
-        if seconds <= self._thresholds.time_budget_seconds:
-            return state
-        return await self._commit_transition(
-            current=state,
-            # No `replace(...)`: the row is unchanged. Writing `reason` and
-            # `condition` here would leave a time-budget cause sitting beside
-            # whatever level the seat is actually at -- the exact stale pairing
-            # the cause fields were added to prevent.
-            next_state=state,
-            condition=StickyStopCondition.TIME_BUDGET_EXCEEDED,
-            transitioned=False,
-            observation=True,
-            skill_name=None,
-            extra_metadata={
-                "observed_seconds": seconds,
-                "budget_seconds": self._thresholds.time_budget_seconds,
-                # Named in the row so a reader is not left inferring why a
-                # recorded overrun did not move the level.
-                "level_unchanged_by_design": True,
-            },
-        )
-
     async def record_cost_cents(
         self,
         *,
@@ -880,29 +809,10 @@ class StickyStopMachine:
         transitioned: bool,
         skill_name: str | None,
         extra_metadata: dict,
-        observation: bool = False,
     ) -> StickyStopState:
         await self._store.put(next_state)
-        if not transitioned and not observation:
+        if not transitioned:
             return next_state
-
-        # `observation` is a meter firing WITHOUT a state change: the substrate
-        # noticed something worth recording that it has deliberately chosen not
-        # to act on (today, only a time-budget overrun -- see
-        # record_runtime_seconds). Before the two-state collapse this evidence
-        # arrived as a real OK -> SOFT_STOP transition; dropping the row with
-        # the state would have deleted the only proof the budget was ever
-        # exceeded, which is exactly the evidence a later decision to enforce
-        # it would need.
-        #
-        # Pick the action_type that best fits the audit-log closed-set
-        # vocabulary (ACCEPTED_ACTION_TYPES). HARD_STOP -> AGENT_STOPPED;
-        # everything else -> INVARIANT_VIOLATION (the substrate noticed
-        # something wrong before it became unsafe).
-        if next_state.level == StickyStopLevel.HARD_STOP and not observation:
-            action_type = "AGENT_STOPPED"
-        else:
-            action_type = "INVARIANT_VIOLATION"
 
         metadata: dict = {
             "sticky_stop_transition": transitioned,
@@ -917,7 +827,7 @@ class StickyStopMachine:
 
         await self._audit.write(
             StickyStopAuditRecord(
-                action_type=action_type,
+                action_type="AGENT_STOPPED",
                 actor="agent",
                 actor_role="agent",
                 skill_name=skill_name,

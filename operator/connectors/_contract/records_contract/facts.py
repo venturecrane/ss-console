@@ -134,7 +134,7 @@ EMPTY = Facts("", "")
 
 def _tame(value: Any, known: frozenset[str] = KNOWN_CAPS) -> str:
     """Text from a record, made fit for a staff reply: one line, no emphasis
-    marks, no dashes the checklist refuses, and printed capitals in title case."""
+    marks, plain hyphens for dashes, and printed capitals in title case."""
     text = " ".join(str(value or "").split())[:_TEXT_CHARS]
     text = text.replace("—", "-").replace("–", "-").replace("!", ".")
     text = re.sub(r"[*_`#|<>]", "", text)

@@ -334,10 +334,15 @@ def render_plain(text: str) -> str:
     return "\n".join(out).rstrip("\n") + ("\n" if text.endswith("\n") else "")
 
 
-#: An em or en dash with its horizontal whitespace. NEWLINES ARE NOT absorbed: a
-#: line beginning with a dash is a list item, and joining two bullets changes
-#: what the message says (ss#2547; the staff-send normalizer in the trust gate).
-DASH_RE = re.compile(r"[ \t]*[—–][ \t]*")
+#: A spaced em dash between two plain lower-case words of two letters or more, the one dash a comma can
+#: stand for. A name has a capital; a measured range has a figure before its unit.
+_PLAIN_DASH = re.compile(r"(?<!\d )\b([a-z]{2,}) — (?=[a-z]{2,}\b)")
+#: A quote mark, code mark or html: from the first in a message to the last,
+#: the words may be someone else's. An apostrophe inside a word is not one.
+_QUOTING = re.compile(r"[\"“”„«»‹›‘‚`<>]|(?<!\w)['’]|['’](?!\w)")
+#: A link, a path, an html entity, or a file name (a period running on into a word).
+_LINK_OR_FILE = re.compile(r"[/\\@&]|\S\.(?=\w*[A-Za-z])\w{2}")
+_PARAGRAPH = re.compile(r"(\n[ \t\r]*\n)")
 
 # Underscore emphasis (``__bold__``, ``_em_``), never inside a word, so a
 # snake_case name or a file name keeps its underscores.
@@ -346,8 +351,21 @@ _RE_UNDER_EM = re.compile(r"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])")
 
 
 def normalize_dashes(text: str) -> str:
-    """``a — b`` becomes ``a, b``: the one dash normalizer every send path uses."""
-    return DASH_RE.sub(", ", text)
+    """``a — b`` becomes ``a, b`` in a message's own plain prose.
+
+    A paragraph is changed only when every em dash in it is the plain kind and
+    it holds nothing copied: no quotation, link or file name. Anything else
+    keeps its dash, which is always safe: nothing refuses a message for one."""
+    quoting = [m.start() for m in _QUOTING.finditer(text)]
+    out, at = [], 0
+    for part in _PARAGRAPH.split(text):
+        end = at + len(part)
+        fixed = _PLAIN_DASH.sub(r"\1, ", part)
+        in_quotes = bool(quoting) and quoting[0] < end and quoting[-1] >= at
+        keep = "—" in fixed or in_quotes or _LINK_OR_FILE.search(part)
+        out.append(part if keep else fixed)
+        at = end
+    return "".join(out)
 
 
 def render_message_plain(text: str) -> str:
@@ -357,8 +375,7 @@ def render_message_plain(text: str) -> str:
     underscore emphasis markers, then :func:`normalize_dashes`. For a send whose
     text is a model's final response with no chance to retry (a routine's email,
     ``shared.space_delivery``): the caller scans AND sends the result, so the
-    inspected text and the delivered text are the same bytes. Subtractive except
-    the dash, which becomes a comma.
+    inspected text and the delivered text are the same bytes.
     """
     out = render_plain(text)
     out = _RE_UNDER_BOLD.sub(r"\1", out)

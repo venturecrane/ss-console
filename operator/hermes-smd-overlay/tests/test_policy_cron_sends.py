@@ -193,6 +193,20 @@ def test_the_render_subtracts_markers_and_normalizes_dashes() -> None:
     from shared import report_render
 
     rendered = report_render.render_message_plain(
-        "**Plans** — market, __then__ _lunch_ at `noon`; file_name_v2 stays."
+        "**the plans** — market, __then__ _lunch_ at `noon`; file_name_v2 stays."
     )
-    assert rendered == "Plans, market, then lunch at noon; file_name_v2 stays."
+    assert rendered == "the plans, market, then lunch at noon; file_name_v2 stays."
+
+
+def test_a_routine_emails_ranges_names_and_quotes_keep_their_dashes() -> None:
+    """A comma there changes what the person reads: "pages 3, 11" is two pages.
+
+    FALSIFIER: turn every dash into a comma again."""
+    from shared import report_render
+
+    for line in (
+        "Produced pages 3–11 and bills for 2024–2026.",
+        "The Reyes–Marsh lease — Unit 4 — is up.",
+        'She wrote "we leave Friday — not before" in reply.',
+    ):
+        assert report_render.render_message_plain(line) == line

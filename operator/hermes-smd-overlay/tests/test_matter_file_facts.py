@@ -191,13 +191,6 @@ def test_a_result_of_another_schema_version_renders_nothing_and_holds(version, p
     assert "not the version this seat renders" in block.hold
 
 
-def test_the_marker_holds_a_reply_on_an_overlay_that_renders_no_facts() -> None:
-    """An overlay without this module sends the model's words as written; the
-    skill's marker is capitals, so that overlay's checklist holds it."""
-    found = output_checklist.check(f"Here you go.\n\n{facts.MARKER}\n", output_checklist.STAFF_SEND)
-    assert any(v.rule == "caps_emphasis" for v in output_checklist.refusing(found))
-
-
 # ---- the guard on the model's own words --------------------------------------
 
 

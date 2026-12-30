@@ -70,9 +70,7 @@ def test_block_carries_the_pointer_and_hash(installed_specs):
 
 def test_block_carries_no_em_dash(installed_specs):
     """This block is stamped into every SKILL.md the model reads, and the
-    outbound fabrication filter refuses any draft with an em dash. Modeling the
-    banned character in the model's own instructions is how pilot-smokeball's
-    escalator had every memo refused once on 2026-09-22."""
+    model writes the way its instructions do. House style is no em dash."""
     assert "—" not in spec_stamp.render_pointer_block()
 
 

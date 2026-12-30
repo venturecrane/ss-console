@@ -364,7 +364,7 @@ vars:
       control). Never client-authorable — integrity controls do not appear in
       customer.yaml. BLOCK here means a proven cross-matter send is downgraded
       to a human draft; it never refuses outright, and an UNRESOLVED membership
-      is reported rather than enforced.
+      holds nothing.
   SMD_READ_VOLUME_GATE_MODE:
     discovery: static
     stage: agent
@@ -395,13 +395,13 @@ vars:
       different control from SMD_MATTER_GATE_MODE beside it: that one governs
       whether a proven cross-matter CITATION withholds a send, this one governs
       whether a session may read a SECOND matter's content at all. Values: off |
-      report | block. Unset or unrecognized = block (fail-closed). BLOCK refuses
+      block (report, retired 2026-12-30, reads as off). Unset or unrecognized =
+      block (fail-closed). BLOCK refuses
       the second memo/document read outright, so a draft carrying two clients'
       facts is never composed — the send-time controls beside it all fire after
       composition, by which point the mixed draft is already in a paralegal's
       queue, and a firm finding it there is the event the engagement does not
-      survive whether or not it was sent. REPORT keeps the send-time annotation
-      without the read fence. Metadata reads (get_matter, list_matters,
+      survive whether or not it was sent. Metadata reads (get_matter, list_matters,
       list_tasks) are never fenced, which is what makes the refusal affordable.
       Never client-authorable — integrity controls do not appear in
       customer.yaml.
@@ -492,7 +492,7 @@ vars:
       agent uid by construction: read_file is unfenced and does not taint, so an
       agent-WRITABLE spec would be a persistent, untainted, self-authored
       prompt-injection channel surviving restarts. Consumed by the trust
-      plugin's read-mark (verifies a spec read against root's manifest) and by
+      plugin's spec and voice gates (verify a spec against root's manifest) and by
       bootstrap/translate.py (renders the per-profile SKILL.md pointer stamp).
       Unset ⇒ no installed spec tree ⇒ nothing verifiable, which every caller
       reads as fail-closed, never as a pass.
