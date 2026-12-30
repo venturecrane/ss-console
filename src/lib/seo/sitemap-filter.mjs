@@ -2,7 +2,7 @@
  * Sitemap inclusion filter for @astrojs/sitemap (wired in astro.config.mjs).
  *
  * The integration enumerates every non-dynamic route in src/pages, including
- * the admin console, client portal, auth, dev/design scaffolding, and
+ * the admin portal, client portal, auth, dev/design scaffolding, and
  * flag-gated pages that 404 in production. Only the public marketing surface
  * belongs in the sitemap; everything else wastes crawl budget and publishes
  * internal route names.

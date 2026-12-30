@@ -45,7 +45,7 @@ const SURFACES = [
 ]
 
 /**
- * Not prospect-facing: the admin console, the client portal, the API routes,
+ * Not prospect-facing: the admin portal, the client portal, the API routes,
  * and the dev-only previews (not served in production).
  */
 const EXCLUDED = /^src\/pages\/(admin|portal|api|dev|design-preview)\//

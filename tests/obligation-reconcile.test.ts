@@ -712,7 +712,7 @@ describe('findings never carry client text', () => {
   // public Actions log AND into a `gh issue create` body in
   // venturecrane/ss-console -- a PUBLIC repo. `what` names a real firm's real
   // backlog. The ALERT summary keeps it, because that path is Resend to
-  // team@smd.services and the admin console. The findings list must not.
+  // team@smd.services and the admin portal. The findings list must not.
   // Interpolating row.what into either finding line fails these.
   const secret = 'Reconcile the synthetic widget ledger for the fixture firm'
 

@@ -134,7 +134,7 @@ export async function ensureLocalUser(
   }
 
   // Stored VERBATIM, not normalized. This is Clerk's verified primary address
-  // — the trust anchor — and it is what the admin console displays. The lookup
+  // — the trust anchor — and it is what the admin portal displays. The lookup
   // above folds case; the record keeps the IdP's spelling. See the second rule
   // in src/lib/identity/email.ts for why those are deliberately separate.
   const id = crypto.randomUUID()

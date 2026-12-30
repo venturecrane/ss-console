@@ -281,7 +281,7 @@ describe('auth: after-sign-in surface selection (host-aware dual-role dispatch)'
 })
 
 describe('auth: portal products stay decoupled (no cross-surface links)', () => {
-  // The admin console and the client portal are two separate products that
+  // The admin portal and the client portal are two separate products that
   // happen to share a login credential. Neither should link into the other
   // (Captain decision 2026-06-10 — "Amazon doesn't put a Costco button in its
   // header"). Each is navigated to and operated independently; the host-aware
@@ -292,7 +292,7 @@ describe('auth: portal products stay decoupled (no cross-surface links)', () => 
     expect(source).not.toContain('Operator (client view)')
   })
 
-  it('portal header does not link into the admin console', () => {
+  it('portal header does not link into the admin portal', () => {
     const source = readFileSync(resolve('src/components/portal/PortalHeader.astro'), 'utf-8')
     expect(source).not.toContain('buildAdminUrl')
     expect(source).not.toContain('Admin console')
