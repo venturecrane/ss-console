@@ -32,7 +32,7 @@ import json
 import sqlite3
 from typing import Any
 
-#: The ``could_not`` stamp of a reply that promised an answer; it is never the answer.
+#: The ``could_not`` stamp of a reply that promised an answer: sent after the claim, it is not somebody else's answer.
 PROMISE = "looking_into"
 #: The broker's own bound-reply verb (``reply_binding.reply_verb``).
 BOUND_VERB = "msgraph_reply_bound"
@@ -102,7 +102,7 @@ def since_claim(conn: sqlite3.Connection, row: Any) -> bool:
 
 
 def ignored(conn: sqlite3.Connection, row: Any) -> frozenset[str]:
-    """The ids of sent messages that never answer ``row``: the Operator's look-into promises and the row's own
+    """The ids of sent messages that do not stop ``row``'s finish: the Operator's look-into promises and the row's own
     delivery reply (module doc), as the audit log recorded them since the row opened."""
     own = f"{OWN_KIND}:{row['id']}:"
     found: set[str] = set()
