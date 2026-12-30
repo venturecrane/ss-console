@@ -292,7 +292,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply client-wide rules, establish its voice, and change what it may do, by kind of action. In configuration these people are `scope.admins` (ADR 0085). A rule about how documents are written needs no administrator: anyone on the client's staff states it in their own words, the Operator says it back, does it, and they take it back the same way; an administrator can take back anyone's. Corrections and permissions are still an administrator's.
 
-**hosted agent.** Retired name for the Operator bought online: a published-price personal agent subscription bought at `/agent` and set up by SMD from the online-purchase preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. The stored value `hosted-agent` survives as a `subscriptions.product_slug` and a `seat.product` value, read as an Operator.
+**hosted agent.** Retired name for the Operator bought online: a published-price personal agent subscription bought at `/agent` and set up by SMD from the online-purchase preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. Its rows carry the product slug `operator-online` (migration 0160); the old value survives only as a `seat.product` value, read as an Operator.
 
 **heartbeat.** The status report each seat posts to `POST /api/internal/heartbeat` about every 60 seconds. The console upserts it into `fleet_status`, and the `ss-fleet-alerts` pager pages when it goes stale (ADR 0023; `src/pages/api/internal/heartbeat.ts`).
 
