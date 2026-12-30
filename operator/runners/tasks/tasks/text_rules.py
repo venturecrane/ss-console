@@ -19,7 +19,7 @@ The system's own words
 
 Document readers (the litigation status job and the negotiation watch)
     :class:`ExtractFailure`, :func:`paged`, :func:`docx_text`,
-    :func:`html_text`, :func:`doc_text` and the constants they use. Each lane
+    :func:`html_text`, :func:`part_text`, :func:`doc_text`, :func:`reading` and the constants they use. Each lane
     keeps its own email walk; the PDF reading, the page rules, the prompt and
     the Word form are each lane's row in ``matter/policy`` (wave 5), named here
     under the names these readers always used.
@@ -30,11 +30,14 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Callable
 
 from .matter import policy as _policy
-from .matter.word import docx_text as docx_text
+from .matter import word as _word
 
 # ---- the chronology's text ----------------------------------------------------
 #: Where a chronology entry starts: a line that opens with MM/DD/YYYY, alone or
@@ -83,6 +86,23 @@ def paged(texts: list[str]) -> str:
     return "\n".join(f"{PAGE_MARK.format(n=i)}\n{t.strip()}" for i, t in enumerate(texts, 1))
 
 
+@contextmanager
+def reading(kind: str) -> Iterator[None]:
+    """A file its reader cannot open is one unreadable file, whatever the reader raises: a Word file locked with a
+    password is no zip, and the error it raised ended the whole run (2026-12-29)."""
+    try:
+        yield
+    except ExtractFailure:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every way a file can be broken is the same answer
+        raise ExtractFailure(f"{kind}_unreadable: {type(exc).__name__}") from None
+
+
+def docx_text(data: bytes) -> str:
+    with reading("docx"):
+        return _word.docx_text(data)
+
+
 def html_text(raw: bytes | str) -> str:
     from bs4 import BeautifulSoup
 
@@ -90,6 +110,16 @@ def html_text(raw: bytes | str) -> str:
     for tag in soup(["script", "style"]):
         tag.decompose()
     return "\n".join(line.strip() for line in soup.get_text("\n").splitlines() if line.strip())
+
+
+def part_text(part: EmailMessage) -> str:
+    """An email part's own words. One naming a character set Python does not know is read all the same, a character it
+    cannot place shown as such: its figures and dates are plain characters in every set."""
+    try:
+        return str(part.get_content())
+    except LookupError:
+        payload = part.get_payload(decode=True)
+        return payload.decode("utf-8", "replace") if isinstance(payload, bytes) else ""
 
 
 def doc_text(path: Path) -> str:
@@ -121,4 +151,6 @@ __all__ = [
     "docx_text",
     "html_text",
     "paged",
+    "part_text",
+    "reading",
 ]

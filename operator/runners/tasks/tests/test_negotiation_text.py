@@ -4,10 +4,12 @@ a scan sent to vision, and a failure that is never an empty document."""
 from __future__ import annotations
 
 import io
+import zipfile
 from email.message import EmailMessage
 
 import pytest
 
+from tasks.litigation import extract as litigation
 from tasks.negotiation import messages as msgs, text as T
 from jobs_testkit import make_pdf
 
@@ -198,3 +200,39 @@ def test_the_readers_are_shown_each_emails_subject_line():
     shown = msgs.render(msgs.split(text, ".eml")).splitlines()
     assert shown[0].endswith("| dated: 2026-10-05 | subject: Claim EX-0001 ===")
     assert any(ln.endswith("| dated: 2026-10-02 | subject: Dana Example ===") for ln in shown)
+
+
+def _zip(name: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(name, "x")
+    return buf.getvalue()
+
+
+BROKEN_WORD = {"locked with a password": b"\xd0\xcf\x11\xe0" + b"\0" * 600, "a zip that is no letter": _zip("a.txt"),
+               "cut short": _letter_with_edges(None, "Running", "Foot")[:900]}  # fmt: skip
+
+
+@pytest.mark.parametrize("reader", [T, litigation], ids=["offers", "litigation"])
+@pytest.mark.parametrize("why", BROKEN_WORD)
+def test_an_email_with_a_word_file_that_will_not_open_keeps_its_own_words(tmp_path, reader, why):
+    p = tmp_path / "re claim.eml"
+    p.write_bytes(_mail("Wed, 7 Oct 2026 10:00:00 -0700", ("Letter.docx", "application/msword", BROKEN_WORD[why], {})))
+    text = reader.text_of(p, ".eml", None)[0]
+    assert "Please see attached." in text and "[ATTACHMENT] Letter.docx\n[attachment could not be read: docx_un" in text
+    alone = tmp_path / "Offer.docx"
+    alone.write_bytes(BROKEN_WORD[why])
+    with pytest.raises(T.ExtractFailure, match="docx_unreadable"):
+        reader.text_of(alone, ".docx", None)
+
+
+@pytest.mark.parametrize("reader", [T, litigation], ids=["offers", "litigation"])
+@pytest.mark.parametrize("charset", ["iso-8859-8-i", "cp-850", "default_charset"])
+@pytest.mark.parametrize("kind", ["plain", "html"])
+def test_an_email_in_a_character_set_python_does_not_know_is_read(tmp_path, reader, charset, kind):
+    p = tmp_path / "offer.eml"
+    body = "We offer $12,500 \xe0 titre." if kind == "plain" else "<p>We offer $12,500 \xe0 titre.</p>"
+    head = f'From: a@carrier.example\r\nSubject: Offer\r\nContent-Type: text/{kind}; charset="{charset}"\r\n\r\n'
+    p.write_bytes(head.encode() + body.encode("latin-1"))
+    text = reader.text_of(p, ".eml", None)[0]
+    assert "We offer $12,500" in text and "<p>" not in text

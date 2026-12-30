@@ -155,6 +155,10 @@ def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | Non
                         continue
     except ExtractFailure as exc:
         raise Unreadable(exc.problem.split(":")[0]) from None
+    except (OSError, Transient):
+        raise
+    except Exception as exc:  # noqa: BLE001 - one file no reader foresaw never stops the other matters' offers
+        raise Unreadable(f"reader_failed_{type(exc).__name__.lower()}") from None
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
     return {
         **meta,
