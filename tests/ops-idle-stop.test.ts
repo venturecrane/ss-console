@@ -302,6 +302,12 @@ describe('ops-idle-stop', () => {
     expect(r.out).toContain('busy: job running: 51 ops-supervisor')
   })
 
+  // MUTATION: tell a tick by a script's path among the words alone, not by the process's own name too.
+  it('a program that is handed a tick as a file is work, not the tick', () => {
+    const ps = [...REAL_IDLE_PS, '51 1 vim vim /opt/ops/bin/ops-supervisor']
+    expect(run({ ...quiet, ps, ages: { 51: 1 } }).out).toContain('busy: job running: 51 vim')
+  })
+
   it('a program a schedule only happens to run is no tick of ours', () => {
     const crontab = `${schedule()}23 3 * * * find /home/ops/archive -delete\n`
     const ps = [...REAL_IDLE_PS, '70 1 find find /home/ops/work -name x']
