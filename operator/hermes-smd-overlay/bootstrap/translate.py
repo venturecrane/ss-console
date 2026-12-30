@@ -1917,6 +1917,14 @@ _CEILING_SOUL_LINE: dict[str, str] = {
     "refused": "do not perform this action at all",
 }
 
+#: Saving into the client's own systems happens at either level (the trust gate runs
+#: it at both), so both say so: "prepare a draft; a person executes it" was untrue here.
+_SAVING_SOUL_LINE = (
+    "write into the systems of the people you work for when a skill or a person's "
+    "request calls for it, and only then. The write takes effect the moment you make "
+    "it; nobody reviews it first"
+)
+
 # Per-(action, ceiling) overrides where the generic ceiling sentence would send
 # the model down the wrong path. The generic "confirm" line was written for
 # sends (compose, ask, send on approval). A COMMITMENT at confirm is different:
@@ -1925,6 +1933,8 @@ _CEILING_SOUL_LINE: dict[str, str] = {
 # generic line the model asked for approval in prose, never called the tool,
 # so nothing was ever proposed and a "yes" had nothing to bind to.
 _ACTION_CEILING_SOUL_LINE: dict[tuple[str, str], str] = {
+    ("internal_write", "autonomous"): _SAVING_SOUL_LINE,
+    ("internal_write", "draft_for_review"): _SAVING_SOUL_LINE,
     ("commitment", "confirm"): (
         "CALL the tool as soon as an Operator administrator asks for the act; do "
         "not ask for permission in your own words first. The gate withholds the "

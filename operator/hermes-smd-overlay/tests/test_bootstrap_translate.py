@@ -29,6 +29,7 @@ from bootstrap.translate import (
     TranslateError,
     translate_customer_yaml,
 )
+from tests.conftest import load_plugin
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
@@ -225,6 +226,29 @@ def test_translate_renders_draft_for_review_exposure_plainly(tmp_path):
     soul = (hermes_home / "profiles" / "marcus" / "SOUL.md").read_text()
     assert "**external_send**: draft_for_review" in soul
     assert "a person reviews and sends" in soul
+
+
+@pytest.mark.parametrize("level", ["draft_for_review", "autonomous"])
+def test_saving_says_what_the_gate_does_at_that_level(level):
+    """The gate runs a save at either level, so neither may tell the Operator that a
+    person will review it. The gate is asked here, not assumed; a send keeps its own words."""
+    from bootstrap.translate import _send_posture_soul_section
+
+    enforce = load_plugin("hermes-smd-trust").enforce
+    ran = enforce._enforce_resolved(
+        action=enforce.ActionClass.INTERNAL_WRITE,
+        effective=enforce.Ceiling(level),
+        tool_name="a_save",
+        current_turn_approval=False,
+    )
+    assert ran.allowed
+    text = _send_posture_soul_section(
+        {"entitlements": {"exposure": {"internal_write": level, "external_send": level}}}
+    )
+    saving, sending = (ln for ln in text.splitlines() if ln.startswith("- **"))
+    assert "takes effect the moment you make it" in saving
+    assert "draft;" not in saving and "act on your own" not in saving
+    assert ("a person reviews and sends" in sending) == (level == "draft_for_review")
 
 
 def test_translate_no_exposure_yields_no_autonomy_section(tmp_path):
