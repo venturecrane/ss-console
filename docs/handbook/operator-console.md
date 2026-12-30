@@ -70,9 +70,8 @@ The console ships almost no browser JavaScript. Every change is an HTML form tha
 
 Reaching the console needs a signed-in user linked to the client, an active Operator subscription, and at least one role. The roles (migration 0038; `src/lib/portal/operator-access.ts`) are:
 
-- **administrator** (stored as `principal`) - the only role that manages people and operates any control.
+- **administrator** (stored as `principal`) - the only role that manages people and operates any control, and the only one that reads retention, evidence and the signed agreements.
 - **staff** - day-to-day users; they read the record, status and client systems.
-- **compliance** - an older oversight role, still stored and no longer offered: the audit record, retention and evidence, with no power to change configuration or people. Nobody held it on 2026-12-27.
 
 A user with no role sees an access-pending page.
 
@@ -118,8 +117,8 @@ There is no draft list or draft count here or on the client's home card (ADR 005
 
 ## Account: the record of what it did
 
-- **Activity** (`activity/`) - everything the Operator did, filterable, readable by every role. It also shows each pause, resume and level change, with who made it. The audit record stores facts about the Operator's own actions (who, what kind of action, which system, on what authority, the outcome), never the content of documents or emails (ADR 0052 section 5). For administrators and compliance it shows the retention setting; an evidence packet is requested from SMD, because self-service export has not been built.
-- **The Record for one reference** (`compliance/audit-record`) - the client types the reference their own system uses (for a law firm, a matter) and reads every recorded action against it with what authorized it. Administrators and compliance only, and open to every client whether or not the compliance dashboard is switched on, because the agreement promises the client this record at any time.
+- **Activity** (`activity/`) - everything the Operator did, filterable, readable by every role. It also shows each pause, resume and level change, with who made it. The audit record stores facts about the Operator's own actions (who, what kind of action, which system, on what authority, the outcome), never the content of documents or emails (ADR 0052 section 5). For administrators it shows the retention setting; an evidence packet is requested from SMD, because self-service export has not been built.
+- **The Record for one reference** (`compliance/audit-record`) - the client types the reference their own system uses (for a law firm, a matter) and reads every recorded action against it with what authorized it. Administrators only, and open to every client whether or not the compliance dashboard is switched on, because the agreement promises the client this record at any time.
 - **Calendar** (`calendar/`) - items the Operator put on the client's calendar and items it proposed for someone to approve, with conflict checks (`src/lib/portal/operator/calendar.ts`).
 
 ## Direct: what it is set up to do

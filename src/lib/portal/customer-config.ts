@@ -124,11 +124,9 @@ export interface CustomerConfigRow {
   scope: unknown
   /**
    * Projected from `customer.yaml.compliance_enabled` per issue #895.
-   * When `false`, the dedicated Compliance dashboard view does not
-   * render even for users who hold the `compliance` product_role —
-   * the firm has not opted in to the separation-of-duties posture this
-   * view represents. RBAC on the existing audit surface is independent
-   * of this flag.
+   * When `false`, the dedicated Compliance dashboard view shows
+   * its not-enabled state to the firm's administrators. The activity log
+   * and the Record for one reference are independent of this flag.
    */
   compliance_enabled: boolean
   /**

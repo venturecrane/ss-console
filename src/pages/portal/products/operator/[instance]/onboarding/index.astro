@@ -1,6 +1,7 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../../../lib/portal/operator/client-rbac'
 import { loadOnboardingState } from '../../../../../../lib/portal/operator/onboarding-read'
 import PortalPageHead from '../../../../../../components/portal/PortalPageHead.astro'
 import { env } from 'cloudflare:workers'
@@ -19,7 +20,7 @@ import { env } from 'cloudflare:workers'
  * "not started," never a fabricated completion — calibration in particular is
  * "not started" until a cycle exists.
  *
- * Readable by all three client roles; the destinations enforce their own gates.
+ * Readable by both client roles; the destinations enforce their own gates.
  */
 
 const instance = Astro.params.instance
@@ -27,7 +28,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {

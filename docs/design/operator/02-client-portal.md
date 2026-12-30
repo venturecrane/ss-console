@@ -31,16 +31,15 @@ the same surfaces light up as operable when SMD flips a domain's switch.
 
 ## 2. Who uses it — client-internal roles (Layer 2)
 
-Re-derived from what a client org actually needs (not inherited). Three roles, which converge on a sound separation:
+Re-derived from what a client org actually needs (not inherited). Two roles (a third, `compliance`, was removed 2026-12-29; nobody held it):
 
-| Role         | Who                                                       | Needs to                                                                                                     |
-| ------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `principal`  | owner / partner / the buyer                               | control the operator within authority; manage the team; set ceilings within floors; be the escalation target |
-| `staff`      | day-to-day staff (paralegal, office manager, coordinator) | handle work the operator routes to a human; manage matters; see activity                                     |
-| `compliance` | outside counsel / compliance officer                      | read-only audit + evidence access; separation of duties                                                      |
+| Role        | Who                                                       | Needs to                                                                                                     |
+| ----------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `principal` | owner / partner / the buyer                               | control the operator within authority; manage the team; set ceilings within floors; be the escalation target |
+| `staff`     | day-to-day staff (paralegal, office manager, coordinator) | handle work the operator routes to a human; manage matters; see activity                                     |
 
 > **Naming (resolved, Captain 2026-06-08):** the legacy role name `operator` collided with the product name "Operator".
-> The human day-to-day role is **`staff`**. `customer.yaml.users[].role` uses `principal | staff | compliance`.
+> The human day-to-day role is **`staff`**. `customer.yaml.users[].role` uses `principal | staff`.
 
 Roles come from `customer.yaml.users[].role` via Clerk org claims; resolved server-side on every request. The capability
 matrix (who sees/does what) is re-specified fresh in the build, not copied from the legacy matrix.
@@ -134,9 +133,8 @@ scoped to assigned workstreams. Fed by the runtime read path ([01-admin §7](01-
 
 The full record. Activity in plain language for everyday use; the underlying **append-only, immutable audit log**
 ([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove) as the data contract) for verification,
-filterable by persona, skill, action class, actor, date. **Compliance** role lands here (separation of duties) and can
-export an evidence packet. This is a trust centerpiece — "you can see and prove everything your operator did" — and is
-read for everyone (compliance read-only by definition).
+filterable by persona, skill, action class, actor, date. An administrator can export an evidence packet. This is a trust centerpiece — "you can see and prove everything your operator did" — and is
+read for everyone.
 
 ### 5.6 Configure
 
@@ -238,7 +236,7 @@ client operability first; everything else ships Read+Request and gains operabili
 
 ## 9. Resolved decisions (Captain, 2026-06-08)
 
-1. **Role rename:** the human day-to-day role is **`staff`** (`principal | staff | compliance`).
+1. **Role rename:** the human day-to-day role is **`staff`** (`principal | staff`).
 2. **Hand-over order:** **connections & credentials is the single early self-serve hand-over.** People, runtime/work, and
    governance/config stay SMD-operated longer and gain client operability later. Build polish follows this order.
 3. **Calibration ownership:** determined by the authority model — principal-led when the client operates; SMD runs it on

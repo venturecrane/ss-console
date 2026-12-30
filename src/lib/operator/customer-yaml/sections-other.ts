@@ -440,10 +440,8 @@ export function checkPause(root: Record<string, unknown>, errors: ValidationErro
 
 /**
  * `compliance_enabled` is an optional top-level boolean. When omitted or
- * explicitly false, the dedicated Compliance dashboard view does NOT
- * render even for users who hold the `compliance` product_role — the
- * firm has not opted in to the separation-of-duties posture this view
- * represents. When true, the Compliance dashboard surfaces audit log
+ * explicitly false, the dedicated Compliance dashboard view shows its
+ * not-enabled state. When true, the Compliance dashboard surfaces audit log
  * entry, evidence packet generation, and retention controls.
  *
  * The field is deliberately a boolean rather than an enum so future

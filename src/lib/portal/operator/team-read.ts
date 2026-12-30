@@ -19,16 +19,14 @@
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
-
-/** Canonical client role display order: principal, then staff, then compliance. */
-const ROLE_ORDER: Record<string, number> = { principal: 0, staff: 1, compliance: 2 }
+import { CLIENT_ROLES, isClientRole, type ClientRole } from './client-rbac'
 
 export interface TeamMember {
   id: string
   name: string
   email: string
   lastLoginAt: string | null
-  roles: string[]
+  roles: ClientRole[]
 }
 
 export interface TeamRoster {
@@ -78,7 +76,8 @@ export async function loadTeamRoster(
 }
 
 /**
- * Collapse per-role DB rows into one TeamMember per person, roles ordered.
+ * Collapse per-role DB rows into one TeamMember per person, roles ordered. A
+ * stored role that is not a client role gives no access, so its row is skipped.
  * Exported for unit testing the aggregation independent of D1.
  */
 export function aggregateMembers(rows: readonly MemberDbRow[]): TeamMember[] {
@@ -86,22 +85,23 @@ export function aggregateMembers(rows: readonly MemberDbRow[]): TeamMember[] {
   for (const row of rows) {
     if (typeof row.id !== 'string' || row.id.length === 0) continue
     if (typeof row.email !== 'string' || row.email.length === 0) continue
+    if (!isClientRole(row.role)) continue
     const existing = byUser.get(row.id)
     if (existing) {
-      if (row.role && !existing.roles.includes(row.role)) existing.roles.push(row.role)
+      if (!existing.roles.includes(row.role)) existing.roles.push(row.role)
     } else {
       byUser.set(row.id, {
         id: row.id,
         email: row.email,
         name: row.name && row.name.length > 0 ? row.name : row.email,
         lastLoginAt: row.last_login_at,
-        roles: row.role ? [row.role] : [],
+        roles: [row.role],
       })
     }
   }
   const members = Array.from(byUser.values())
   for (const m of members) {
-    m.roles.sort((a, b) => (ROLE_ORDER[a] ?? 99) - (ROLE_ORDER[b] ?? 99))
+    m.roles.sort((a, b) => CLIENT_ROLES.indexOf(a) - CLIENT_ROLES.indexOf(b))
   }
   return members
 }

@@ -1,6 +1,7 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../../../lib/portal/operator/client-rbac'
 import { getStripeCustomerIdForSubscription } from '../../../../../../lib/portal/billing'
 import {
   loadAccountState,
@@ -39,7 +40,7 @@ import SubmitButton from '../../../../../../components/portal/form/SubmitButton.
  * (oauth/[connector]/callback.ts → `?status=connected` on success,
  * `?status=failed&reason=<short>` on failure) plus the initiate-failure path.
  *
- * Read access is all three client roles (matching the retired Account page);
+ * Read access is both client roles (matching the retired Account page);
  * each operable sub-surface enforces its own principal/operable gate.
  * Subscription is the `provisioning` domain — SMD-only, non-switchable —
  * rendered read-only with NO request form.
@@ -50,7 +51,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {

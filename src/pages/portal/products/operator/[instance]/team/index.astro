@@ -4,7 +4,7 @@ import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-acc
 import { loadTeamRoster, formatLastLogin } from '../../../../../../lib/portal/operator/team-read'
 import PortalPageHead from '../../../../../../components/portal/PortalPageHead.astro'
 import DomainSurface from '../../../../../../components/portal/operator/DomainSurface.astro'
-import { clientRoleLabel } from '../../../../../../lib/portal/operator/client-rbac'
+import { CLIENT_ROLES, clientRoleLabel } from '../../../../../../lib/portal/operator/client-rbac'
 import { env } from 'cloudflare:workers'
 import { readChangeRequestFlash } from '../../../../../../lib/portal/operator/change-request-flash'
 
@@ -21,7 +21,7 @@ import { readChangeRequestFlash } from '../../../../../../lib/portal/operator/ch
  * & invites, settings/pto for coverage), themselves gated by the same
  * people_access composition so there is no ungated direct door.
  *
- * Read access is on for every role from day one (foundations §4.1): all three
+ * Read access is on for every role from day one (foundations §4.1): both
  * client roles see the roster. Only `principal` permits operability of
  * people_access (client-rbac matrix), so only a principal ever sees the operable
  * slot — and only once the switch is on.
@@ -32,7 +32,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {

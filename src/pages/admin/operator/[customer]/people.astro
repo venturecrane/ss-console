@@ -8,7 +8,7 @@ import { env } from 'cloudflare:workers'
  * Operator admin console — people & access (§5.7).
  *
  * The client's own users and their client-internal Operator roles
- * (principal / staff / compliance). Read-only this PR: granting/revoking roles
+ * (administrator, stored as `principal`, and staff). Read-only this PR: granting/revoking roles
  * mutates access controls (a guardrailed action needing an explicit directive),
  * so the surface shows who has what and defers the write rather than shipping an
  * unauthorized access-control mutation. SMD always retains the ability via the

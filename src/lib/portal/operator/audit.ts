@@ -339,6 +339,8 @@ export const AUDIT_DECISIONS: readonly AuditDecision[] = [
  * Closed vocabulary for the actor's role at the time of the audited
  * action. Mirrors `operator/adapter/audit_log.py::ActorRole`. The
  * column itself is nullable in the writer; null surfaces as `null` here.
+ * `compliance` is a client role removed 2026-12-29: nothing writes it now, and
+ * past entries that carry it still show it.
  */
 export type AuditActorRole = 'principal' | 'staff' | 'compliance' | 'agent' | 'captain'
 
