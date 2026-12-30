@@ -65,7 +65,7 @@ def off(monkeypatch):
     monkeypatch.setattr(handover, "switched_on", frozenset)
 
 
-def submit(broker, *, pid=GATEWAY_PID, uid=AGENT_UID, **over):
+def submit(broker, *, pid=GATEWAY_PID, uid=AGENT_UID, verb="records_task_submit", **over):
     env = {
         "trigger": "request",
         "requester": STAFF,
@@ -75,7 +75,7 @@ def submit(broker, *, pid=GATEWAY_PID, uid=AGENT_UID, **over):
         "matter_id": "100123",
     }
     env = {k: v for k, v in {**env, **over}.items() if v is not None}
-    return broker.handle({"action": "records_task_submit", "envelope": env}, peer_pid=pid, peer_uid=uid)
+    return broker.handle({"action": verb, "envelope": env}, peer_pid=pid, peer_uid=uid)
 
 
 def owed(db: str) -> list[dict]:
@@ -113,7 +113,9 @@ def test_a_staff_request_is_handed_to_the_workspace_and_no_task_is_made(seat):
 
 
 def test_the_same_email_submitted_twice_is_one_row(seat):
-    assert submit(seat["broker"])["handed_to_workspace"] and submit(seat["broker"])["handed_to_workspace"]
+    """Under either name, in either order: a seat may hold both for a while (2026-12-30)."""
+    for verb in ("records_job_submit", "records_task_submit", "records_job_submit"):
+        assert submit(seat["broker"], verb=verb)["handed_to_workspace"]
     assert len(owed(seat["db"])) == 1
 
 

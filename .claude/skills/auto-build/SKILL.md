@@ -30,7 +30,7 @@ Run `.claude/bin/tier <paths the change will touch>`, adding `--new` when the wo
 
 ## Step 1: The ask
 
-1. **What is asked.** Quote it, and name the client outcome it serves as a line of `.claude/bin/kinds`, or "none: our own tooling". For a client, cite what they were told (the letter, the site, `.claude/bin/register list --client <slug>`) by path and line; never paste client text into this repo.
+1. **What is asked.** Quote it, and name the client outcome it serves as a line of `.claude/bin/kinds`, or "none: our own tooling". For a client, cite what they were told (the email by sender, date and subject; the site or `.claude/bin/register list --client <slug>` by path and line or key); never paste client text into this repo.
 2. **Build or answer.** If it can be had today without building, say so with its time and cost. Stop for the Captain only when the choice turns on spend, client wording or scope; otherwise make it and say which.
 3. **Corrections on file.** Search memory for the topic (`crane_memory` recall and the memory index). A standing correction is a requirement.
 

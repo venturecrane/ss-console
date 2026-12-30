@@ -6,17 +6,17 @@
  * rows each run from GitHub, fleet_alert_state, the medchron ledger and the
  * change-request table, because a source a machine can enumerate is a source
  * that cannot be forgotten. This CLI covers the one class no source exposes --
- * an obligation SMD stated in a letter to a client. Those live in prose in a
- * private repo, and prose is exactly where the 2026 audit found a client
- * commitment sitting unread for months (the Smokeball task cleanup, stated in
- * correspondence letters 26/27/28 and tracked nowhere).
+ * an obligation stated in an email between SMD and a client. Those live in
+ * prose in a mailbox, and prose is exactly where the 2026 audit found a client
+ * commitment sitting unread for months.
  *
- * THE GROUNDING GATE IS THE POINT. Every row carries a verbatim quote, the
- * quote is string-matched against the source file, and a row whose quote is
- * not found is REFUSED. There is no --force. The gate itself lives in
- * register-grounding.mjs; this file resolves sources and applies it.
+ * EVERY ROW NAMES ITS SOURCE AND QUOTES IT. An email is cited by sender, date
+ * sent and subject; it stays in the mailbox and no copy is kept (Captain,
+ * 2026-12-30), so its quote is NOT compared to it by code. A file at a commit or
+ * a GitHub issue can be opened, so there a quote that is not found is REFUSED,
+ * with no --force. The checks live in register-grounding.mjs.
  *
- * It grounds the CITATION, never the INTERPRETATION. A hallucinated `what`
+ * A quote grounds the CITATION, never the INTERPRETATION. A hallucinated `what`
  * attached to a real quote still passes, which is why only DATED obligations
  * alarm and why a date needs its own quote containing it (schema CHECK). The
  * residual error stays on a page the Captain reads deliberately rather than
@@ -42,8 +42,7 @@
  * sync.
  *
  * DELIVERY IS THE OTHER HALF. `register deliver` marks a captured row
- * delivered by citing the SENT letter that kept the promise, read off the
- * engagements repo's origin/main with the same quote gate. It stops at
+ * delivered by citing the SENT email that kept the promise. It stops at
  * `delivered`; only a reconcile run can certify `verified`. See cmdDeliver.
  *
  * Exit codes: 0 ok (including "journaled but unsynced"), 1 refused.
@@ -59,12 +58,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { engagementsDir, engagementsRepoPresent, suffixOf } from './engagement-paths.mjs'
 import {
   MIN_QUOTE_WORDS,
   checkQuote,
+  checkQuoteLength,
   dateQuoteAnchorsDate,
   dateQuoteForms,
+  emailRef,
   normalize,
   wordCount,
 } from './register-grounding.mjs'
@@ -84,7 +84,6 @@ import {
   CANCELLABLE_FROM,
   DELIVERABLE_FROM,
   explainRefusal,
-  readArchivedLetter,
   validateCancellation,
   validateDelivery,
 } from './register-close.mjs'
@@ -97,11 +96,10 @@ export { JSON_FIELDS, projectRow, renderTable }
 export {
   CANCELLABLE_FROM,
   DELIVERABLE_FROM,
-  readArchivedLetter,
   validateCancellation,
   validateDelivery,
 }
-export { checkQuote, dateQuoteAnchorsDate, dateQuoteForms, normalize, wordCount }
+export { checkQuote, dateQuoteAnchorsDate, dateQuoteForms, emailRef, normalize, wordCount }
 
 /** A read that has not answered in twelve seconds is not going to. */
 const D1_TIMEOUT_MS = 12_000
@@ -148,7 +146,7 @@ export function journalDir() {
  * The harness exports CLAUDE_CODE_SESSION_ID. Until 2026-09-17 this file read
  * CLAUDE_SESSION_ID, which is never set, so `created_by_session` was NULL on
  * every one of the register's first eleven rows -- verified against production
- * D1. Nothing could answer "did the session that read the letter record what it
+ * D1. Nothing could answer "did the session that read the email record what it
  * promised", which is the one question /eos Check I has to ask.
  *
  * Subagents inherit the PARENT's id, so this attributes to the session, not the
@@ -156,20 +154,6 @@ export function journalDir() {
  */
 export function sessionId() {
   return process.env.CLAUDE_CODE_SESSION_ID ?? null
-}
-
-/** Read the first candidate path that is a file. */
-function readFirstFile(candidates) {
-  for (const candidate of candidates) {
-    try {
-      if (fs.statSync(candidate).isFile()) {
-        return { ok: true, text: fs.readFileSync(candidate, 'utf8'), resolved: candidate }
-      }
-    } catch {
-      /* next candidate */
-    }
-  }
-  return { ok: false, error: 'source_not_found' }
 }
 
 /** Run a read-only command whose stdout is the source text. */
@@ -182,26 +166,11 @@ function readCommand(cmd, args, cwd, resolved, maxBuffer) {
 }
 
 /**
- * Resolve a source reference to readable text.
- *
- * Letters live in the private engagements repo, which may not be cloned on
- * this machine. That case FAILS CLOSED, matching the Law 2 guard's
- * discriminator: "cannot evaluate" must never read as "permitted". A register
- * that silently accepts ungrounded rows on an incomplete checkout is worse
- * than one that refuses them.
+ * Resolve a source reference to readable text: a file at a commit, or a GitHub
+ * issue. An email is neither; it is cited by `emailRef` and never opened here.
  */
 export function resolveSource(sourceKind, sourceRef, opts = {}) {
   const cwd = opts.cwd || process.cwd()
-  if (sourceKind === 'letter') {
-    if (!engagementsRepoPresent()) return { ok: false, error: 'engagements_repo_absent' }
-    const suffix = suffixOf(sourceRef) || sourceRef
-    return readFirstFile([
-      path.resolve(cwd, sourceRef),
-      path.join(engagementsDir(), suffix),
-      path.join(engagementsDir(), sourceRef),
-    ])
-  }
-
   if (sourceKind === 'git') {
     // 'git:<sha>:<path>' -- the content as of that commit, so a later rewrite
     // of the file cannot retroactively ungroundize a row.
@@ -218,15 +187,40 @@ export function resolveSource(sourceKind, sourceRef, opts = {}) {
     return readCommand('gh', args, cwd, sourceRef, 4 * 1024 * 1024)
   }
 
-  return { ok: false, error: 'unsupported_source_kind' }
+  return {
+    ok: false,
+    error: 'unsupported_source',
+    detail: '--source takes git:<sha>:<path> or owner/repo#n. Cite an email with --from, --sent, --subject.',
+  }
+}
+
+/**
+ * What a capture cites, and how its quotes are checked. An email's quotes are
+ * held to a length only: nothing here can open the email to compare them.
+ */
+function citedSource(args, opts) {
+  if (!args.source) {
+    const email = emailRef(args)
+    return email.ok ? { ...email, kind: 'letter', check: checkQuoteLength } : email
+  }
+  const kind = inferSourceKind(args.source)
+  const source = opts.sourceText
+    ? { ok: true, text: opts.sourceText }
+    : resolveSource(kind, args.source, opts)
+  if (!source.ok) return source
+  return { ok: true, ref: args.source, kind, check: (quote) => checkQuote(source.text, quote) }
 }
 
 /**
  * Validate a capture request. Pure: the gate is testable without a database,
  * and the CLI and any future caller check the same function.
+ *
+ * An email is stored with source_kind 'letter', the word the schema (0117) has
+ * for something a client or we wrote to the other; the reference says it is an
+ * email. Rows recorded before 2026-12-30 carry the same kind and a file path.
  */
 export function validateCapture(args, opts = {}) {
-  const required = ['client', 'kind', 'key', 'what', 'source', 'quote']
+  const required = ['client', 'kind', 'key', 'what', 'quote']
   for (const field of required) {
     if (!args[field]) return { ok: false, error: `missing_${field}` }
   }
@@ -239,30 +233,27 @@ export function validateCapture(args, opts = {}) {
   if (windowRefusal) return { ok: false, error: 'recurring_without_window', detail: windowRefusal }
   if (args.due && !args['date-quote']) return { ok: false, error: 'due_without_date_quote' }
 
-  const sourceKind = args['source-kind'] || inferSourceKind(args.source)
-  const source = opts.sourceText
-    ? { ok: true, text: opts.sourceText, resolved: args.source }
-    : resolveSource(sourceKind, args.source, opts)
-  if (!source.ok) return { ok: false, error: source.error }
+  const source = citedSource(args, opts)
+  if (!source.ok) return source
 
-  const quoteCheck = checkQuote(source.text, args.quote)
+  const quoteCheck = source.check(args.quote)
   if (!quoteCheck.ok) return { ok: false, ...quoteCheck }
 
   if (args.due) {
-    const dateCheck = checkQuote(source.text, args['date-quote'])
+    const dateCheck = source.check(args['date-quote'])
     if (!dateCheck.ok) return { ok: false, error: 'date_quote_not_found', nearest: dateCheck.nearest }
     if (!dateQuoteAnchorsDate(args['date-quote'], args.due)) {
       return { ok: false, error: 'date_quote_lacks_date' }
     }
   }
 
-  return { ok: true, sourceKind, resolved: source.resolved }
+  return { ok: true, sourceKind: source.kind, sourceRef: source.ref }
 }
 
 export function inferSourceKind(ref) {
   if (/^git:/.test(ref)) return 'git'
   if (/^[\w.-]+\/[\w.-]+#\d+$/.test(ref)) return 'github'
-  return 'letter'
+  return 'unknown'
 }
 
 /** Append one line to the journal, atomically. */
@@ -365,19 +356,24 @@ function parseArgs(argv) {
 function usage() {
   console.error(`usage:
   register add --client <slug> --kind <${KINDS.join('|')}> --key <stable-key> \\
-      --what "<sentence>" --source <ref> --quote "<verbatim from source>" \\
-      [--due <date> --date-quote "<verbatim containing the date>"] \\
+      --what "<sentence>" <email> [--due <date> --date-quote "<verbatim containing the date>"] \\
       [--window-start <date>] [--window-end <date>] [--links <json>]
+  register add ... --source <git:sha:path | owner/repo#n> --quote "<verbatim, checked against it>"
   register add --kind none --client <slug> --why "<reason nothing was owed>"
-  register deliver --client <slug> --key <stable-key> \\
-      --evidence <sent letter path> --quote "<verbatim from that letter>" [--kind <kind>]
-  register cancel --client <slug> --key <stable-key> \\
-      --evidence <the client's withdrawing letter> --quote "<verbatim from it>" [--kind <kind>]
-  register reopen --client <slug> --key <key> --evidence <letter> --quote "<verbatim>" --why "<why>"
+  register deliver --client <slug> --key <stable-key> <email we sent> [--kind <kind>]
+  register cancel --client <slug> --key <stable-key> <the client's withdrawing email> [--kind <kind>]
+  register reopen --client <slug> --key <key> <email> --why "<why>"
   register retire --client <slug> --key <key> --why "<why this was never an obligation>" [--kind <kind>]
-  register await --client <slug> --key <key> --evidence <letter> --quote "<verbatim: whose move it is>"
+  register await --client <slug> --key <key> <email saying whose move it is>
   register sync
-  register list [--client <slug>]`)
+  register list [--client <slug>]
+
+  <email> is: --from <sender's address> --sent <YYYY-MM-DD> --subject "<subject>" \\
+              --quote "<a short sentence from it, word for word>"
+  Read the email in the mailbox and never save a copy. The quote is NOT checked by code.
+  Never type the name of a client or matter of the firm: quote a sentence without one,
+  and write [matter] in its place in the subject.
+  Two emails, one sender, subject and day: --sent "YYYY-MM-DD HH:MM".`)
 }
 
 /**
@@ -409,10 +405,6 @@ function explainCaptureRefusal(check, args) {
     console.error(`  the quote does not appear in ${args.source}`)
     console.error(`  nearest text: ...${check.nearest}...`)
   }
-  if (check.error === 'engagements_repo_absent') {
-    console.error(`  ${engagementsDir()} is not checked out; cannot verify the quote.`)
-    console.error('  This fails closed on purpose: an unverifiable citation is not a citation.')
-  }
   if (check.detail) console.error(`  ${check.detail}`)
   if (check.error === 'quote_too_short') {
     console.error(`  a ${check.words}-word quote matches too much; give at least ${MIN_QUOTE_WORDS}.`)
@@ -420,7 +412,7 @@ function explainCaptureRefusal(check, args) {
 }
 
 /** The UpsertObligationInput a grounded capture becomes. */
-export function capturedRow(args, sourceKind, entityId) {
+export function capturedRow(args, { sourceKind, sourceRef }, entityId) {
   return {
     customer_slug: args.client,
     entity_id: entityId,
@@ -430,7 +422,7 @@ export function capturedRow(args, sourceKind, entityId) {
     origin: 'captured',
     origin_source: sourceKind,
     source_kind: sourceKind,
-    source_ref: args.source,
+    source_ref: sourceRef,
     source_quote: args.quote,
     date_quote: args['date-quote'] ?? null,
     window_start: args['window-start'] ?? null,
@@ -455,7 +447,7 @@ async function cmdAdd(args) {
   }
 
   const entityId = await lookupEntityId(args.client)
-  const row = capturedRow(args, check.sourceKind, entityId)
+  const row = capturedRow(args, check, entityId)
   const entry = { ts: new Date().toISOString(), client: args.client, kind: args.kind, key: args.key }
   journalAppend({ ...entry, row, synced: false })
 
@@ -514,14 +506,14 @@ async function findOpenRow(args) {
 }
 
 /** Write the delivery through the module, which guards the state and reads it back. */
-async function recordDelivery(row, letter) {
+async function recordDelivery(row, email) {
   let write
   try {
     write = await markDeliveredAttested(registerDb(), {
       obligationId: row.obligation_id,
       fromState: row.state,
-      surface: 'engagements',
-      locator: letter.locator,
+      surface: 'email',
+      locator: email.ref,
     })
   } catch (err) {
     return { ok: false, error: `the write failed (${firstLine(err)})` }
@@ -535,27 +527,25 @@ async function recordDelivery(row, letter) {
 }
 
 /**
- * Mark a letter-captured obligation delivered, citing the letter that kept it.
+ * Mark a captured obligation delivered, citing the email that kept it.
  *
  * This is the missing half of the register. Until it existed, a captured row
  * had no evidence pointer, the reconciler's probe returned `absent` on its
- * first line, and every promise made in a letter stayed `open` forever however
- * completely it had been kept (found 2026-09-19: A&P's rehearsal-results row,
- * answered in letter 64 the same day it was recorded).
+ * first line, and every promise made in writing stayed `open` forever however
+ * completely it had been kept (found 2026-09-19).
  *
  * It moves the row to `delivered`, never further. `verified` needs a reconcile
- * run (schema CHECK), so the nightly CI run is still what certifies. CI holds
- * no credential for the private engagements repo, so the evidence is ATTESTED:
- * this command is the thing that can see the archive, it reads the letter off
- * origin/main, and the receipt it leaves (the commit-pinned locator plus the
- * probe time) is what CI certifies against -- the same class the schema already
- * defines for Smokeball filings.
+ * run (schema CHECK), so the nightly CI run is still what certifies. The
+ * evidence is ATTESTED: the session read the email in the mailbox, neither this
+ * command nor CI can open it, and the receipt left here (the email's reference
+ * plus the time) is what CI certifies against -- the same class the schema
+ * already defines for Smokeball filings.
  *
  * Online only. A delivery journaled offline and replayed later would certify
- * against an archive read hours earlier; refusing is cheaper than that.
+ * on a receipt hours old; refusing is cheaper than that.
  */
 async function cmdDeliver(args) {
-  const absent = ['client', 'key', 'evidence', 'quote'].find((field) => !args[field])
+  const absent = ['client', 'key', 'quote'].find((field) => !args[field])
   if (absent) {
     console.error(`register: --${absent} is required`)
     usage()
@@ -568,13 +558,13 @@ async function cmdDeliver(args) {
     return 1
   }
   const row = found.row
-  const letter = row ? readArchivedLetter(args.evidence) : { ok: false, error: 'no_such_obligation' }
-  const check = validateDelivery(row, letter, args.quote)
+  const email = emailRef(args)
+  const check = validateDelivery(row, email, args.quote)
   if (!check.ok) {
     explainRefusal(check, args)
     return 1
   }
-  const recorded = await recordDelivery(row, letter)
+  const recorded = await recordDelivery(row, email)
   if (!recorded.ok) {
     console.error(`register: ${recorded.error}`)
     return 1
@@ -585,13 +575,13 @@ async function cmdDeliver(args) {
     client: args.client,
     key: row.stable_key,
     obligation_id: row.obligation_id,
-    evidence: letter.locator,
+    evidence: email.ref,
     quote: args.quote,
     session: sessionId(),
     synced: true,
   })
   console.log(`register: delivered ${row.customer_slug}/${row.kind}/${row.stable_key}`)
-  console.log(`  evidence ${letter.locator}`)
+  console.log(`  evidence ${email.ref}`)
   console.log('  the nightly reconcile run certifies it (delivered -> verified).')
   return 0
 }

@@ -21,10 +21,10 @@ slot, never by how much the seat happens to hold.
 A CAPPED REHEARSAL (``--files``) needs no held set and no job home: exactly the documents named, at most
 one slot's worth (``SLOT``), planned and run through the real slot as one slot.
 
-SLOTS BY WHOLE MATTERS. The held set is read in slots of at most twenty documents (the seat's own
+SLOTS BY WHOLE MATTERS. The held set is read in slots of at most as many documents as a slot reads (the seat's own
 ``max_docs``), as production slots are, each under the kind's own cap. A slot holds whole matters, every held
-document of a matter in the same slot, oldest first, slots filled up to twenty; a matter with more than
-twenty held documents is a slot of its own (if the cap stops it, its ending says so; it is never split).
+document of a matter in the same slot, oldest first, slots filled up to that; a matter with more than
+that many held documents is a slot of its own (if the cap stops it, its ending says so; it is never split).
 WHY: a dry run enters nothing, so a later slot reads the tab without the rows an earlier slot would have
 entered, and two files of one event split across two slots would each enter a row: a fault the proof would
 score that production does not have. Within one slot the seat's code makes the two files one row.

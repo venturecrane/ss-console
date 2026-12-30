@@ -1,21 +1,21 @@
 /**
- * The Captain acts that take a letter-captured row OFF its path to `verified`:
+ * The Captain acts that take a captured row OFF its path to `verified`:
  * `cancel` (the client released the promise) and `reopen` (a recorded delivery
  * did not hold). Split out of register.mjs on 2026-10-13, when `reopen` would
  * have pushed that file past the 500-line ceiling; register.mjs dispatches here
  * and passes its shared helpers in, so there is no import cycle.
  *
  * `register reopen`: `deliver` moves a captured row to `delivered` on a sent
- * letter. Found 2026-10-13: a delivered draft was withdrawn after it went out,
+ * email. Found 2026-10-13: a delivered draft was withdrawn after it went out,
  * and the row had no way back. `cancel` refuses from `delivered` (a kept
  * promise cannot be released), and the nightly reconcile would have certified
  * it `verified`. The state machine already allows `delivered -> active`; reopen
  * is the command for that one edge and no other. Same evidence discipline as
- * `cancel`: the letter is read off the archive's origin/main, it cannot be the
- * letter that made the promise, and the quote must be in it. A Captain act:
- * the CLI does not decide a delivery failed, it records the letter that shows
+ * `cancel`: the email is cited by sender, date sent and subject, it cannot be the
+ * email that made the promise, and a quote from it is required. A Captain act:
+ * the CLI does not decide a delivery failed, it records the email that shows
  * it did. After a reopen the row is owed work again; `cancel` it if the
- * client's letter also released it.
+ * client's email also released it.
  */
 
 import {
@@ -26,12 +26,12 @@ import {
 } from '../../../src/lib/db/obligation-capture.ts'
 import {
   explainRefusal,
-  readArchivedLetter,
   validateAwait,
   validateCancellation,
   validateReopen,
   validateRetire,
 } from './register-close.mjs'
+import { emailRef } from './register-grounding.mjs'
 
 /** The first line of a failure, which is the line that says why. */
 function firstLine(err) {
@@ -41,15 +41,15 @@ function firstLine(err) {
 // ------------------------------------------------------------------- cancel
 
 /** Write the cancellation through the module, which guards the state and reads it back. */
-async function recordCancellation(db, row, letter) {
+async function recordCancellation(db, row, email) {
   let write
   try {
     write = await markCancelledAttested(db, {
       obligationId: row.obligation_id,
       fromState: row.state,
-      surface: 'engagements',
-      locator: letter.locator,
-      disposition: `client withdrew the ask: ${letter.locator}`,
+      surface: 'email',
+      locator: email.ref,
+      disposition: `client withdrew the ask: ${email.ref}`,
     })
   } catch (err) {
     return { ok: false, error: `the write failed (${firstLine(err)})` }
@@ -63,22 +63,23 @@ async function recordCancellation(db, row, letter) {
 }
 
 /**
- * Retire a letter-captured obligation the client withdrew, citing the client's
- * letter that withdrew it.
+ * Retire a captured obligation the client withdrew, citing the client's
+ * email that withdrew it.
  *
  * `deliver` closes a promise that was kept; this closes one that was released.
  * Without it a withdrawn ask sat `open` until the age ladder called it
  * critical, and the only ways out were a reconciler that refuses captured rows
- * or a hand-written UPDATE nobody could audit (found 2026-09-28, A&P letter
- * 145). Same evidence discipline as `deliver`: the letter is read off the
- * archive's origin/main, it cannot be the letter that made the promise, and
- * the quote must be in it. The row goes to `cancelled` with a disposition that
- * names the client's letter; it never passes through `delivered`. A Captain
+ * or a hand-written UPDATE nobody could audit (found
+ * 2026-09-28). Same evidence discipline as `deliver`: the email is cited by
+ * sender, date sent and subject, it cannot be the email that made the promise,
+ * and a quote from it is required. The row goes to `cancelled` with a
+ * disposition that names the client's email; it never passes through
+ * `delivered`. A Captain
  * act: the CLI does not decide a promise is released, it records that the
  * client said so.
  */
 export async function cmdCancel(args, cli) {
-  const absent = ['client', 'key', 'evidence', 'quote'].find((field) => !args[field])
+  const absent = ['client', 'key', 'quote'].find((field) => !args[field])
   if (absent) {
     console.error(`register: --${absent} is required`)
     cli.usage()
@@ -91,13 +92,13 @@ export async function cmdCancel(args, cli) {
     return 1
   }
   const row = found.row
-  const letter = row ? readArchivedLetter(args.evidence) : { ok: false, error: 'no_such_obligation' }
-  const check = validateCancellation(row, letter, args.quote)
+  const email = emailRef(args)
+  const check = validateCancellation(row, email, args.quote)
   if (!check.ok) {
     explainRefusal(check, args)
     return 1
   }
-  const recorded = await recordCancellation(cli.registerDb(), row, letter)
+  const recorded = await recordCancellation(cli.registerDb(), row, email)
   if (!recorded.ok) {
     console.error(`register: ${recorded.error}`)
     return 1
@@ -108,13 +109,13 @@ export async function cmdCancel(args, cli) {
     client: args.client,
     key: row.stable_key,
     obligation_id: row.obligation_id,
-    evidence: letter.locator,
+    evidence: email.ref,
     quote: args.quote,
     session: cli.sessionId(),
     synced: true,
   })
   console.log(`register: cancelled ${row.customer_slug}/${row.kind}/${row.stable_key}`)
-  console.log(`  the client withdrew it: ${letter.locator}`)
+  console.log(`  the client withdrew it: ${email.ref}`)
   return 0
 }
 
@@ -122,13 +123,13 @@ export async function cmdCancel(args, cli) {
 
 
 /** Write the reopening through the module, which guards the state and reads it back. */
-async function recordReopen(db, row, letter, why) {
+async function recordReopen(db, row, email, why) {
   let write
   try {
     write = await markReopenedAttested(db, {
       obligationId: row.obligation_id,
       fromState: row.state,
-      disposition: `delivery reopened: ${why.trim()} (${letter.locator})`,
+      disposition: `delivery reopened: ${why.trim()} (${email.ref})`,
     })
   } catch (err) {
     return { ok: false, error: `the write failed (${firstLine(err)})` }
@@ -146,7 +147,7 @@ async function recordReopen(db, row, letter, why) {
  * @param {object} cli  { findOpenRow, registerDb, journalAppend, sessionId, usage }
  */
 export async function cmdReopen(args, cli) {
-  const absent = ['client', 'key', 'evidence', 'quote', 'why'].find((field) => !args[field])
+  const absent = ['client', 'key', 'quote', 'why'].find((field) => !args[field])
   if (absent) {
     console.error(`register: --${absent} is required`)
     cli.usage()
@@ -159,13 +160,13 @@ export async function cmdReopen(args, cli) {
     return 1
   }
   const row = found.row
-  const letter = row ? readArchivedLetter(args.evidence) : { ok: false, error: 'no_such_obligation' }
-  const check = validateReopen(row, letter, args.quote, args.why)
+  const email = emailRef(args)
+  const check = validateReopen(row, email, args.quote, args.why)
   if (!check.ok) {
     explainRefusal(check, args)
     return 1
   }
-  const recorded = await recordReopen(cli.registerDb(), row, letter, String(args.why))
+  const recorded = await recordReopen(cli.registerDb(), row, email, String(args.why))
   if (!recorded.ok) {
     console.error(`register: ${recorded.error}`)
     return 1
@@ -176,14 +177,14 @@ export async function cmdReopen(args, cli) {
     client: args.client,
     key: row.stable_key,
     obligation_id: row.obligation_id,
-    evidence: letter.locator,
+    evidence: email.ref,
     quote: args.quote,
     why: args.why,
     session: cli.sessionId(),
     synced: true,
   })
   console.log(`register: reopened ${row.customer_slug}/${row.kind}/${row.stable_key}`)
-  console.log(`  the delivery did not hold: ${letter.locator}`)
+  console.log(`  the delivery did not hold: ${email.ref}`)
   console.log('  the row is active (owed) again; cancel it if the client also released it.')
   return 0
 }
@@ -270,21 +271,21 @@ export async function cmdRetire(args, cli) {
  *
  * The state existed from day one and nothing could put a row in it but a
  * hand-written UPDATE, so a quote waiting on the client's answers aged into a
- * daily alert about our own lateness. The evidence is a letter on the
- * archive's main whose quote says whose move it is; the disposition stores the
- * commit-pinned locator and that quote. `deliver` still works from this state.
+ * daily alert about our own lateness. The evidence is an email whose
+ * quote says whose move it is; the disposition stores its reference and that
+ * quote. `deliver` still works from this state.
  */
 export async function cmdAwait(args, cli) {
-  const resolved = await resolveRow(args, cli, ['client', 'key', 'evidence', 'quote'])
+  const resolved = await resolveRow(args, cli, ['client', 'key', 'quote'])
   if (!resolved) return 1
   const { row } = resolved
-  const letter = row ? readArchivedLetter(args.evidence) : { ok: false, error: 'no_such_obligation' }
-  const check = validateAwait(row, letter, args.quote)
+  const email = emailRef(args)
+  const check = validateAwait(row, email, args.quote)
   if (!check.ok) {
     explainRefusal(check, args)
     return 1
   }
-  const disposition = `awaiting external: "${String(args.quote).trim()}" (${letter.locator})`
+  const disposition = `awaiting external: "${String(args.quote).trim()}" (${email.ref})`
   const to = 'awaiting_external'
   const recorded = await recordMove(markAwaitingExternal, cli.registerDb(), row, disposition, to)
   if (!recorded.ok) {
@@ -297,12 +298,12 @@ export async function cmdAwait(args, cli) {
     client: args.client,
     key: row.stable_key,
     obligation_id: row.obligation_id,
-    evidence: letter.locator,
+    evidence: email.ref,
     quote: args.quote,
     session: cli.sessionId(),
     synced: true,
   })
   console.log(`register: ${row.customer_slug}/${row.kind}/${row.stable_key} is awaiting_external`)
-  console.log(`  evidence ${letter.locator}`)
+  console.log(`  evidence ${email.ref}`)
   return 0
 }

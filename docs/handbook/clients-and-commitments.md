@@ -95,8 +95,8 @@ Every piece of work SMD owes a client is a row in the obligation register (see [
 
 - **To read it,** ask an AI agent to run `.claude/bin/register list` (all clients) or `.claude/bin/register list --client <slug>` and summarize it for you. It is read from a terminal on purpose; there is no page for it. The agent needs a working copy of the repository and a signed-in Cloudflare tool, which the agent's own setup provides.
 - **Anything overdue or unprovable** is flagged every night and shows on the Operator alerts page in the admin portal (`/admin/operator/alerts`), which also emails team@smd.services. You do not have to run anything to learn that something is late.
-- **When a client's letter promises something,** the session that read the letter records the promise before it closes. If you read client correspondence yourself, tell an agent what was promised so it is recorded.
+- **When an email promises a client something,** the session that read it records the promise before it closes. If you read a client's email yourself, tell an agent what was promised so it is recorded.
 
 ## Where the commercial detail is
 
-Agreements, proposals, correspondence and each client's dossier live in the private `venturecrane/engagements` repository under `operator/customers/<slug>/`, the same folder name as the seat. Pricing records live there under `pricing/`. This public handbook names the client and the seat, never the terms. See [Handoff Companion](/admin/playbook/handoff-companion) for how to get access.
+Agreements, proposals and each client's dossier live in the private `venturecrane/engagements` repository under `operator/customers/<slug>/`, the same folder name as the seat. Pricing records live there under `pricing/`. Emails stay in the mailbox: read one there and cite its sender, date and subject; no copy is kept. This public handbook names the client and the seat, never the terms. See [Handoff Companion](/admin/playbook/handoff-companion) for how to get access.

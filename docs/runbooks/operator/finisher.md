@@ -949,9 +949,9 @@ hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts onl
 - **A dry sitting of a list ($0).** `python -m workrunner_adapters.seat_job <task_id> --dry --seat-app
 hermes-<slug> --repo ~/dev/ss-console --out <empty dir> [--answers-from <a past list's task home>]` runs the
   same sitting and the same child task with nothing written to the seat and no model called
-  (`workrunner_adapters/litigation_dry.py`): the child gets the dry seat backend (`JOBS_SEAT=dry`,
+  (`workrunner_adapters/litigation_dry.py`): the child gets the dry seat backend (`TASKS_SEAT=dry`,
   `tasks/dry_seat.py`: reads to the seat, every write logged in `<out>/seat-writes.log`, each workbook kept in
-  `<out>/filed/` and read back from there) and the stub model client (`JOBS_MODEL_CLIENT=stub`). It runs in the
+  `<out>/filed/` and read back from there) and the stub model client (`TASKS_MODEL_CLIENT=stub`). It runs in the
   out folder only: the kind's data is a copy of `~/workrunner/litigation-data` (never written), and a past list's
   saved reads (each matter's `read1`-`read3`) are laid in its task dir, so those matters are not read again.
   A matter with no saved read gets an empty answer and the list holds on its own gates. The seat's reads of a

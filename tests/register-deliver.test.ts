@@ -1,56 +1,32 @@
 /**
  * `register deliver` -- the half of the obligation register that closes a
- * letter-stated promise (ADR 0088).
+ * promise made in writing (ADR 0088).
  *
  * Found 2026-09-19: every captured row in production had a NULL evidence
- * pointer and no command could set one, so a promise kept in a sent letter
+ * pointer and no command could set one, so a promise kept in writing
  * stayed `open` forever. The command's job is to let exactly the right proof
  * through, so each refusal below is paired with the acceptance it must not
  * break: a gate that refused everything would pass every refusal test.
  *
- * The archive is a REAL git repo pushed to a real (local, bare) origin, because
- * the claim under test is "the letter is on origin/main", and a stub cannot
- * tell a merged letter from one sitting in a working tree.
+ * The evidence is an email, cited by sender, date sent and subject. It stays in
+ * the mailbox, so nothing here compares the quote to it. `openRow()` cites a
+ * letter file, the shape of every row recorded before 2026-12-30; the same
+ * command must still close it. All text is invented: this repo is public.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { execFileSync } from 'child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { VALID_TRANSITIONS } from '../src/lib/db/obligations'
 
-const DIR = 'operator/customers/acme-fixture/correspondence'
-const PROMISE = `${DIR}/10_scott-to-client_we-will-send-the-results.md`
-const KEPT = `${DIR}/11_scott-to-client_the-results.md`
-const DRAFT = `${DIR}/12_scott-to-client_unsent-draft.md`
-
-const PROMISE_TEXT = 'We will run the widget test and come back to you with the results.\n'
-const KEPT_TEXT =
-  'The widget test is done. Here are the results: all five cases passed, and nothing was changed.\n'
+const OLD_LETTER = 'operator/customers/acme-fixture/correspondence/10_promise.md'
+const KEPT = { from: 'sender@example.com', sent: '2026-12-30', subject: 'The widget test results' }
+const KEPT_REF = 'email from sender@example.com, 2026-12-30, "The widget test results"'
 const QUOTE = 'Here are the results: all five cases passed'
 
 let dir: string
-let engagements: string
-let origin: string
 let dbState: string
-
-/**
- * GIT_* stripped and hooks off. Under `git push` the pre-push hook exports
- * GIT_DIR / GIT_INDEX_FILE for THIS repo, and they win over `cwd`: the first
- * draft of this fixture committed "archive letters" into the ss-console branch
- * being pushed (a commit deleting the whole tree) and tried to push it to main.
- */
-const FIXTURE_ENV = Object.fromEntries(
-  Object.entries({ ...process.env, HUSKY: '0' }).filter(([k]) => !k.startsWith('GIT_'))
-)
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-    cwd,
-    encoding: 'utf8',
-    env: FIXTURE_ENV,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
 
 async function loadLib() {
   return await import('../.claude/hooks/lib/register.mjs')
@@ -93,7 +69,7 @@ const openRow = (over: Record<string, unknown> = {}) => ({
   stable_key: 'widget-test-results',
   origin: 'captured',
   state: 'open',
-  source_ref: PROMISE,
+  source_ref: OLD_LETTER,
   ...over,
 })
 
@@ -114,28 +90,12 @@ async function silence<T>(fn: () => Promise<T>): Promise<{ value: T; out: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'register-deliver-'))
-  origin = join(dir, 'origin.git')
-  engagements = join(dir, 'engagements')
-  git(dir, 'init', '--quiet', '--bare', '--initial-branch=main', origin)
-  git(dir, 'clone', '--quiet', origin, engagements)
-  git(engagements, 'config', 'user.email', 'test@example.com')
-  git(engagements, 'config', 'user.name', 'test')
-  mkdirSync(join(engagements, DIR), { recursive: true })
-  writeFileSync(join(engagements, PROMISE), PROMISE_TEXT)
-  writeFileSync(join(engagements, KEPT), KEPT_TEXT)
-  git(engagements, 'add', '.')
-  git(engagements, 'commit', '--quiet', '-m', 'archive letters')
-  git(engagements, 'push', '--quiet', 'origin', 'HEAD:main')
-  // Sitting in the working tree, never pushed: the unsent draft.
-  writeFileSync(join(engagements, DRAFT), KEPT_TEXT)
-
   dbState = join(dir, 'db.json')
   const stub = join(dir, 'd1.cjs')
   writeFileSync(stub, D1_STUB)
   chmodSync(stub, 0o755)
   setRows([openRow()])
 
-  process.env.SS_ENGAGEMENTS_DIR = engagements
   process.env.SS_OBLIGATION_JOURNAL_DIR = join(dir, 'journal')
   process.env.SS_REGISTER_D1_CMD = stub
   process.env.DELIVER_DB = dbState
@@ -144,7 +104,6 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
   for (const k of [
-    'SS_ENGAGEMENTS_DIR',
     'SS_OBLIGATION_JOURNAL_DIR',
     'SS_REGISTER_D1_CMD',
     'DELIVER_DB',
@@ -158,7 +117,7 @@ const deliverArgs = (over: Record<string, string> = {}) => {
   const a = {
     client: 'acme-fixture',
     key: 'widget-test-results',
-    evidence: KEPT,
+    ...KEPT,
     quote: QUOTE,
     ...over,
   }
@@ -175,51 +134,17 @@ describe('the states a row can be delivered from', () => {
   })
 })
 
-describe('reading the archive', () => {
-  it('reads a letter on origin/main and pins the locator to that commit', async () => {
-    const { readArchivedLetter } = await loadLib()
-    const letter = readArchivedLetter(KEPT)
-    const sha = git(engagements, 'rev-parse', 'origin/main').trim().slice(0, 12)
-    expect(letter.ok).toBe(true)
-    expect(letter.locator).toBe(`venturecrane/engagements@${sha}:${KEPT}`)
-  })
-
-  it('reads the engagements repo even when a git hook has exported GIT_DIR', async () => {
-    // Inside any git hook, GIT_DIR names the hook's repository and beats `-C`.
-    // Pointed at nothing, an unscrubbed read fails; pointed at a real repo, it
-    // would read the wrong one. Either way the archive must still be the one read.
-    const { readArchivedLetter } = await loadLib()
-    process.env.GIT_DIR = join(dir, 'not-a-repo')
-    try {
-      expect(readArchivedLetter(KEPT).ok).toBe(true)
-    } finally {
-      delete process.env.GIT_DIR
-    }
-  })
-
-  it('refuses a letter that exists on disk but was never pushed', async () => {
-    const { readArchivedLetter } = await loadLib()
-    expect(readArchivedLetter(DRAFT)).toMatchObject({ ok: false, error: 'evidence_not_on_main' })
-  })
-
-  it('refuses when the archive cannot be fetched, rather than reading a stale copy', async () => {
-    const { readArchivedLetter } = await loadLib()
-    rmSync(origin, { recursive: true, force: true })
-    expect(readArchivedLetter(KEPT)).toMatchObject({ ok: false, error: 'engagements_unreachable' })
-  })
-})
-
 describe('validateDelivery', () => {
-  const letter = { ok: true, text: KEPT_TEXT, suffix: KEPT, locator: 'x' }
+  const email = { ok: true, ref: KEPT_REF }
 
-  it('accepts a captured open row, a different letter, and a quote from it', async () => {
+  it('accepts a captured open row, an email that is not the promise, and a quote', async () => {
     const { validateDelivery } = await loadLib()
-    expect(validateDelivery(openRow(), letter, QUOTE)).toEqual({ ok: true })
+    expect(validateDelivery(openRow(), email, QUOTE)).toEqual({ ok: true })
   })
 
   it('refuses an imported row: those close from their own source', async () => {
     const { validateDelivery } = await loadLib()
-    expect(validateDelivery(openRow({ origin: 'imported' }), letter, QUOTE).error).toBe(
+    expect(validateDelivery(openRow({ origin: 'imported' }), email, QUOTE).error).toBe(
       'imported_rows_close_from_their_source'
     )
   })
@@ -227,39 +152,44 @@ describe('validateDelivery', () => {
   it('refuses a row that is not in a working state', async () => {
     const { validateDelivery } = await loadLib()
     for (const state of ['delivered', 'verified', 'parked']) {
-      expect(validateDelivery(openRow({ state }), letter, QUOTE).error).toBe(
+      expect(validateDelivery(openRow({ state }), email, QUOTE).error).toBe(
         'not_deliverable_from_state'
       )
     }
   })
 
-  it('refuses the letter that made the promise as proof it was kept', async () => {
-    const { validateDelivery } = await loadLib()
-    const promise = { ok: true, text: PROMISE_TEXT, suffix: PROMISE, locator: 'x' }
-    const quote = 'come back to you with the results'
-    expect(
-      validateDelivery(openRow(), promise, `We will run the widget test and ${quote}`).error
-    ).toBe('evidence_is_the_promise')
+  it('refuses the email that made the promise as proof it was kept, however it is typed', async () => {
+    const { emailRef, validateDelivery } = await loadLib()
+    const row = openRow({ source_ref: KEPT_REF })
+    const same = emailRef({
+      from: ' Sender@Example.com',
+      sent: '2026-12-30',
+      subject: 'The  widget test results ',
+    })
+    expect(validateDelivery(row, same, QUOTE).error).toBe('evidence_is_the_promise')
+    // A later email in the same thread on the same day is told apart by its time.
+    const later = emailRef({ ...KEPT, sent: '2026-12-30 16:20' })
+    expect(validateDelivery(row, later, QUOTE)).toEqual({ ok: true })
   })
 
-  it('refuses a quote that is not in the delivery letter', async () => {
+  it('refuses a missing quote and one too short to bind the email to this row', async () => {
     const { validateDelivery } = await loadLib()
-    const r = validateDelivery(openRow(), letter, 'Here are the results: all six cases passed')
-    expect(r.error).toBe('quote_not_found')
+    expect(validateDelivery(openRow(), email, 'all passed').error).toBe('quote_too_short')
+    expect(validateDelivery(openRow(), email, undefined).error).toBe('quote_too_short')
   })
 })
 
 describe('register deliver, end to end', () => {
-  it('delivers, writes the receipt, and reads it back', async () => {
+  it('delivers an old letter row on an email, writes the receipt, and reads it back', async () => {
     const { main } = await loadLib()
     const { value, out } = await silence(() => main(deliverArgs()))
     expect(value).toBe(0)
     const db = readDb()
     expect(db.rows[0].state).toBe('delivered')
-    expect(db.rows[0].evidence_locator).toMatch(/^venturecrane\/engagements@[0-9a-f]{12}:/)
+    expect(db.rows[0].evidence_locator).toBe(KEPT_REF)
     const update = db.sql.find((s) => /^UPDATE/i.test(s)) ?? ''
     expect(update).toContain("evidence_class = 'attested'")
-    expect(update).toContain("evidence_surface = 'engagements'")
+    expect(update).toContain("evidence_surface = 'email'")
     // Guarded on the state that was read, so a concurrent move is not clobbered.
     expect(update).toContain("AND state = 'open'")
     expect(out).toContain('delivered acme-fixture/deliverable/widget-test-results')
@@ -276,10 +206,25 @@ describe('register deliver, end to end', () => {
     expect(readDb().rows[0].state).toBe('open')
   })
 
-  it('refuses an unpushed letter and writes nothing', async () => {
+  it('delivers a row whose promise is itself an email', async () => {
     const { main } = await loadLib()
-    const { value } = await silence(() => main(deliverArgs({ evidence: DRAFT })))
-    expect(value).toBe(1)
+    setRows([openRow({ source_ref: 'email from sender@example.com, 2026-12-02, "Widget test"' })])
+    expect((await silence(() => main(deliverArgs()))).value).toBe(0)
+    expect(readDb().rows[0].state).toBe('delivered')
+  })
+
+  it('refuses an email with no sender or no date, says so, and writes nothing', async () => {
+    const { main } = await loadLib()
+    for (const [flag, error] of [
+      ['--from', /email_needs_a_sender/],
+      ['--sent', /email_needs_a_date/],
+    ] as const) {
+      const args = deliverArgs()
+      args.splice(args.indexOf(flag), 2)
+      const { value, err } = await silence(() => main(args))
+      expect(value).toBe(1)
+      expect(err).toMatch(error)
+    }
     expect(readDb().sql.some((s) => /^UPDATE/i.test(s))).toBe(false)
   })
 

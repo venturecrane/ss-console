@@ -197,7 +197,7 @@ the attorney hears only the acknowledgment. SMD then either proves the kind of t
 ([work-kind-proof](work-kind-proof.md)), or revises by hand, withdraws the waiting revise
 task, and records the revised files on it with this tool.
 
-**SMD's own redo of a delivered draft.** A `drafting_job_submit` sent as root
+**SMD's own redo of a delivered draft.** A `drafting_task_submit` sent as root
 with `revise_of` in its envelope must carry `by` beside the envelope (who at SMD
 started it); without it the broker refuses and nothing is queued. The task's
 `DRAFTING_TASK_SUBMITTED` audit row names that person as `started_by: smd:<by>`.
@@ -248,9 +248,12 @@ record: as root on the seat, open it, then record the hand delivery as above.
 
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
-  -m workspace_broker.smd_owed open-job <owed id> \
-  --db /run/smd-audit/audit.db --jobs-dir /run/smd-tasks/drafting-jobs
+  -m workspace_broker.smd_owed open-task <owed id> \
+  --db /run/smd-audit/audit.db --tasks-dir /run/smd-tasks/drafting-jobs
 ```
+
+An Operator still on an image from before 2026-12-31 takes the same command as
+`open-job` with `--jobs-dir`.
 
 It writes the broker's database directly, as root (the ledger row, `failed`,
 under the owed id), then the task dir's envelope and a daemon state of `failed`.

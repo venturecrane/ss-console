@@ -41,9 +41,10 @@ vocabulary the old fall-through used (``workspace_verbs.unknown_action``).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any, Callable
+
+from records_contract.older_names import by_older_name
 
 from .broker_context import BrokerContext
 from . import audit_verbs, casework_verbs, establish_verbs, send_as_acts, transmit_verbs, workspace_verbs
@@ -491,12 +492,9 @@ def check_auth(broker: BrokerContext, action: str, auth: frozenset[str], peer_pi
         raise _refusal(action, auth)
 
 
-#: What each verb was called before 2026-12-30, which the firm's workspace still says (old name -> the verb).
-OLDER: dict[str, str] = {
-    older: name
-    for name in TABLE
-    if (older := re.sub(r"(^|_)task(?=_)", r"\1job", re.sub(r"^handed_", "handover_", name))) not in TABLE
-}
+#: What each verb was called before 2026-12-30, which the firm's workspace and a skill of the release before still say
+#: (old name -> the verb).
+OLDER: dict[str, str] = by_older_name(TABLE)
 
 
 def dispatch(broker: BrokerContext, request: dict[str, Any], peer_pid: int, peer_uid: int | None) -> dict[str, Any]:

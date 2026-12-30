@@ -44,7 +44,8 @@ Two rules that follow from the table:
    commitment until the agreement supersedes it.
 2. **Copy it into the grid.** Start from `operator/customers/_template/routine-grid.yaml`. Every
    row's `routine`, `start_verbatim` and `ceiling_verbatim` is the letter's text verbatim, in the
-   letter's order. `source_letter` names the letter; `source_agreement` stays absent until the
+   letter's order. `source_letter` cites the email it was sent in (sender, date, subject; the
+   email stays in the mailbox, never a saved copy); `source_agreement` stays absent until the
    paper exists.
 3. **Normalize each tier honestly.** A `start_verbatim` that does not simply name a level
    ("Prepares it", or an older agreement's "Prepare-and-route") needs a `start_tier_note` quoting
@@ -100,7 +101,7 @@ The seat's own chronology run, its update into a delivered chronology and the
 `medchron-backfill-covered.py` tool that rebuilt a covered set went with that run
 (2026-12-12, 2026-12-14): the firm's workspace makes every chronology and every update
 (`operator/packs/law_ca/chronology`), and reads what a delivered chronology covered from
-the matter's ledger rows (`medchron_job_status(matter_id=...)`).
+the matter's ledger rows (`medchron_task_status(matter_id=...)`).
 
 ## Preconditions for a reprovision
 

@@ -94,8 +94,8 @@ resolved for that turn. The turn itself may send nothing but one fixed line.
    read app), shows every file; download each and compare its sha256 with the
    pin. The `CONFIRM_SEND_DISPATCHED` row's `attachment_sha256` lists the same
    hashes, comma-joined in order. Record a `crane_verify` with both.
-3. Record the delivery in the obligation register and archive the sent message
-   in the engagements repo's correspondence for the client.
+3. Record the delivery in the obligation register, citing the sent message by
+   sender, date and subject. It stays in the mailbox; no copy is saved.
 
 **It refuses** (exit 2, nothing written): a file whose sha256 is not the pin, a
 file that is not a `.pdf` or `.xlsx`, any refused file, no file, no recipient, a
