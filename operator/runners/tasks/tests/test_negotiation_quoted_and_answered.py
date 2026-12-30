@@ -337,24 +337,28 @@ def test_a_quoted_copy_unlike_our_own_saved_email_never_makes_a_second_row(
     assert _demands(seat) == [("250000", "2026-10-05")] and _reasons(seat) == [SECOND_HAND]
 
 
-EVAN = "Evan Example demands $100,000 to resolve this claim."
+ROBIN = "Robin Example demands $100,000 to resolve this claim."
 
 
-def _two_tabs(tmp_path, monkeypatch, evans: dict[int, Any]) -> Seat:
+def _two_tabs(tmp_path, monkeypatch, other_rows: dict[int, Any]) -> Seat:
     seat = _seat(tmp_path, monkeypatch)
-    seat.sb.tabs[M1][1] = {"name": "Evan Example", "rows": evans, "details": "Entered 9/1/26." if evans else None}
+    seat.sb.tabs[M1][1] = {
+        "name": "Robin Example",
+        "rows": other_rows,
+        "details": "Entered 9/1/26." if other_rows else None,
+    }
     return seat
 
 
 @pytest.mark.parametrize("at", [0, 1])  # the firm's own email, or quoted in another
 def test_two_plaintiffs_demands_in_one_email_on_one_day_are_both_entered(tmp_path, monkeypatch, capsys, at):
     seat = _two_tabs(tmp_path, monkeypatch, {})
-    body = f"{DEMAND}\r\n{EVAN}"
+    body = f"{DEMAND}\r\n{ROBIN}"
     own, quoted = _mail(FIRM, CARRIER, 5, body), _mail(FIRM, LEE, 19, f"Please save.{_block(*HEAD, body=body)}")
     _save(seat, "c1", quoted if at else own)
     sent = {"by": "email", "file": "c1", "message": at, "words": "casey@carrier.example"}
-    dana, evan = _quoted(("c1", at), sent=sent), _quoted(("c1", at), said=EVAN, amount=100000, sent=sent, tab=2)
-    seat.run(both(dana, evan), capsys)
+    dana, robin = _quoted(("c1", at), sent=sent), _quoted(("c1", at), said=ROBIN, amount=100000, sent=sent, tab=2)
+    seat.run(both(dana, robin), capsys)
     amounts = [[r["demand_amount"] for r in t["rows"].values()] for t in seat.sb.tabs[M1].values()]
     assert amounts == [["250000"], ["100000"]] and seat.client.alerts == []
 
