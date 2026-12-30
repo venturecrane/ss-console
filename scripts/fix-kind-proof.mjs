@@ -15,7 +15,7 @@
  * (scripts/lib/touch-map.mjs) must carry a `## Root cause` section answering
  * three questions (the Captain's wording, 2026-12-10):
  *
- *   - Cause: the root cause in one sentence, and how many past jobs had it.
+ *   - Cause: the root cause in one sentence, and how many past tasks had it.
  *   - Unseen: a test file CHANGED IN THIS PR, and the variation in it that the
  *     fix was not built from.
  *   - No special lists: the fix does not depend on a typed-in name, value,
@@ -220,23 +220,23 @@ const NO_SECTION =
   'This is a fix on a client surface and its description has no `## Root cause` section. ' +
   'Fix the root cause, not the symptom. Add:\n\n' +
   '## Root cause\n\n' +
-  '- Cause: <the root cause in one sentence, and how many past jobs had it>\n' +
+  '- Cause: <the root cause in one sentence, and how many past tasks had it>\n' +
   '- Unseen: <a test file changed in this PR> covers <a variation the fix was not built from>\n' +
   '- No special lists: none typed in'
 
-/** The `Cause:` row: the root cause in a sentence, with a count across past jobs. */
+/** The `Cause:` row: the root cause in a sentence, with a count across past tasks. */
 function checkCause(fields) {
   const cause = fields['Cause'] ?? ''
   if (PLACEHOLDER_RE.test(cause) || cause.split(/\s+/).length < 4) {
     return [
-      '`Cause:` does not name the root cause. Say it in one sentence, and how many past jobs had it, so the next case of it is recognised.',
+      '`Cause:` does not name the root cause. Say it in one sentence, and how many past tasks had it, so the next case of it is recognised.',
     ]
   }
   return /\d/.test(cause)
     ? []
     : [
-        '`Cause:` needs a count: how many past jobs had this cause, and where that was counted (a command, a file or a report). ' +
-          'A first sighting is written as its count too, for example "1 of 84 jobs, counted with .claude/bin/lanes".',
+        '`Cause:` needs a count: how many past tasks had this cause, and where that was counted (a command, a file or a report). ' +
+          'A first sighting is written as its count too, for example "1 of 84 tasks, counted with .claude/bin/kinds".',
       ]
 }
 

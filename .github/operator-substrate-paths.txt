@@ -49,7 +49,7 @@ operator/npm/**
 operator/verticals/**
 operator/migrations/**
 operator/workspace_broker/**
-# 2026-12-05: the work runner rebuilt from the ground up (docs/plans/job-runner/
+# 2026-12-05: the Document Deliverables System's workspace code (docs/plans/job-runner/
 # piece-1-frame.md). Its suites run here; it is on the artifact list, so a change
 # to it alone builds no seat image.
 operator/workrunner/**
@@ -57,7 +57,7 @@ operator/workrunner_adapters/**
 operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
-# 2026-12-07: the workspace scripts the finisher tests run (ops-finisher-claim,
+# 2026-12-07: the workspace scripts the Coordinator's pickup tests run (ops-finisher-claim,
 # ops-workrunner-run, ops-jobs-venv, ops-sweep). Until now a change to one of them
 # alone ran none of its tests. It builds no seat image (operator-artifact-paths.txt).
 operator/ops-machine/bin/**
@@ -84,7 +84,7 @@ operator/ruff.toml
 # runs the mechanism.
 .github/workflows/operator-substrate.yml
 .github/operator-substrate-paths.txt
-# ADR 0100 W3: the artifact paths subtracted from the image list, and the jobs
+# ADR 0100 W3: the artifact paths subtracted from the image list, and the tasks
 # bundle's trigger list. test_ci_coverage_conformance pins both; like every
 # .github/ line here they never build an image on their own.
 .github/operator-artifact-paths.txt

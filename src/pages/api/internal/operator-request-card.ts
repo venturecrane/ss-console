@@ -3,14 +3,14 @@
  *
  * A seat reports one request a person emailed it, and SMD ops gets one email
  * (migration 0122). Kinds: `replied` (first reply settled), `no_reply` (the
- * alarm: nothing answered inside the seat's window), `job_done` (a queued job
+ * alarm: nothing answered inside the seat's window), `job_done` (a queued task
  * the request started reached a terminal state), `lane_unproven` (the request
- * asked for a kind of job not proven on the seat; the job waits for SMD's proof
+ * asked for a kind of task not proven on the seat; the task waits for SMD's proof
  * run, migration 0125, docs/runbooks/operator/work-kind-proof.md), `held_reply`
- * (the requester wrote again in the thread of a request whose job is held;
+ * (the requester wrote again in the thread of a request whose task is held;
  * SMD reads the words and records the decision on the seat, migration 0136),
  * and for a request handed to the firm's workspace `handed`, `handed_done` and
- * `handed_waiting` (migration 0155, `src/lib/operator/request-card-handover.ts`).
+ * `handed_waiting` (migration 0155, `src/lib/operator/request-card-handed.ts`).
  *
  * Auth: per-seat Bearer key + X-Tenant-Slug header, the heartbeat's
  * credential (`src/lib/auth/machine-key.ts`).

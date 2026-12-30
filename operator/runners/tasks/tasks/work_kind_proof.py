@@ -437,7 +437,7 @@ TAKERS = frozenset({"workrunner"})
 #: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
 #: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
 HANDED_KEY = "handover_reasons"
-HANDOVER_REASONS = frozenset(
+HANDED_REASONS = frozenset(
     {"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply", "request"}
 )
 #: How a hand-over is made (handover.py ``OPTIONS_KEY``, ``OPTIONS``; kept in step the same way).
@@ -484,8 +484,8 @@ def validate(path: Path) -> list[str]:
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
     reasons = doc.get(HANDED_KEY, [])
-    if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
-        problems.append(f"{HANDED_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
+    if not isinstance(reasons, list) or not set(reasons) <= HANDED_REASONS:
+        problems.append(f"{HANDED_KEY} must be a list of {sorted(HANDED_REASONS)}")
     options = doc.get(HANDED_OPTIONS_KEY, [])
     if not isinstance(options, list) or not set(options) <= HANDED_OPTIONS:
         problems.append(f"{HANDED_OPTIONS_KEY} must be a list of {sorted(HANDED_OPTIONS)}")
@@ -518,7 +518,7 @@ __all__ = [
     "HANDED_OPTIONS",
     "HANDED_OPTIONS_KEY",
     "WHOLE_EMAIL_NEEDS",
-    "HANDOVER_REASONS",
+    "HANDED_REASONS",
     "HOLD_PREFIX",
     "WORKSPACE_STATE",
     "closed_head",

@@ -249,7 +249,7 @@ release-tick.yml`) the moment its candidate is published, and
    current behaviour (`--verify bash` by default, with the fallback), and
    `--no-ssh-fallback` gives a person the tick's verification. The busy gate's
    ssh probe is not the boot smoke and still runs in a tick: it is what keeps a
-   running client job from being restarted, and it runs on the seat's own
+   running client task from being restarted, and it runs on the seat's own
    token (an app-scoped token can `fly ssh console`, as
    `ops-workspace-sweep.yml` has done since 2026-10-17).
 
@@ -279,11 +279,11 @@ release-tick.yml`) the moment its candidate is published, and
    required checks.
 
 6. **Client seats have no human approval step.** The client ring is protected
-   by the bake after the ring before it, by the busy gate (a running client job
+   by the bake after the ring before it, by the busy gate (a running client task
    makes the seat wait, `waiting_idle`, and a later tick picks it up), and by
    holds, which any session can set and every tick re-reads per seat. A tick
    never passes `--force-mid-job` and never passes `--accept-lane-inputs`: a
-   lane schema change is refused at preflight, the tick halts and pages, and a
+   changed firm-input schema is refused at preflight, the tick halts and pages, and a
    person re-stages. `operator/bin/tests/test_ci_coverage_conformance.py` pins
    both. A required approval would put a person back on every release, which is
    the cost this record removes, and would be satisfied by whoever was awake

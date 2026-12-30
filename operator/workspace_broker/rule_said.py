@@ -71,12 +71,15 @@ def documents(kinds: list[str]) -> set[str]:
 
 
 def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> str:
-    """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words, which alone say
-    the kind when the rule names it itself. ``me``: the roster's name for the person the sentence is said to."""
+    """The rule as it was recorded: the Operator's emails, or whose documents, which kinds, written to whom,
+    and their own words, which alone say the kind when the rule names it itself. ``me``: the roster's name for the
+    person the sentence is said to."""
     kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
     to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
     named = kinds == [wording_rules_store.NAMED_IN_RULE]
-    if attorney:
+    if kinds == [wording_rules_store.OPERATOR_EMAILS]:
+        whose = "in my emails to everyone here"
+    elif attorney:
         whole = named or set(kinds) >= set(wording_rules_store.KINDS)
         what = "documents" if whole else wording_rules_store.kinds_said(kinds)
         whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
@@ -87,12 +90,25 @@ def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> s
     return f'Got it. From now on, {whose}: "{quoted(text)}". {CORRECT_ME}'
 
 
-def undone_sentence(text: str) -> str:
-    return f'Done. "{quoted(text)}" no longer applies.'
+def of_emails(rule: dict[str, Any]) -> bool:
+    """Whether a rule is for the Operator's own emails, so for no document."""
+    return wording_rules_store.OPERATOR_EMAILS in (rule.get("doc_kinds") or ())
 
 
-def someone_elses(text: str) -> str:
-    return f'"{quoted(text)}" was set by someone else here, so I\'ve left it in place.'
+def _which(rule: dict[str, Any]) -> str:
+    """Which of two rules in the same words is meant: the one for emails always says so, and one for documents does
+    while those words are also a rule for emails."""
+    if of_emails(rule):
+        return " in my emails to everyone here"
+    return " for documents" if in_force(rule["text"], {"doc_kinds": [wording_rules_store.OPERATOR_EMAILS]}) else ""
+
+
+def undone_sentence(rule: dict[str, Any]) -> str:
+    return f'Done. "{quoted(rule["text"])}" no longer applies{_which(rule)}.'
+
+
+def someone_elses(rule: dict[str, Any]) -> str:
+    return f'"{quoted(rule["text"])}"{_which(rule)} was set by someone else here, so I\'ve left it in place.'
 
 
 def reach(rule: dict[str, Any]) -> dict[str, Any]:
@@ -117,11 +133,13 @@ def _when(rule: dict[str, Any]) -> str:
 def _same(text: str, subject: dict[str, Any], *, either: bool) -> list[dict[str, Any]]:
     """The installed rules in these words, for the same person or everyone and the same reader, for the same kinds.
     One whose own words name its documents is the same rule whatever kinds are declared beside it; ``either``: so
-    is one of listed kinds when ``subject`` is by its words."""
+    is one of listed kinds when ``subject`` is by its words. One for the Operator's emails is never one for documents."""
     named, want = wording_rules_store.NAMED_IN_RULE, reach(subject)
 
     def same(rule: dict[str, Any]) -> bool:
         have = reach(rule)
+        if of_emails(have) != of_emails(want):
+            return False
         by_words = named in have["doc_kinds"] or (either and named in want["doc_kinds"])
         return have == (want | {"doc_kinds": have["doc_kinds"]} if by_words else want)
 
@@ -161,9 +179,9 @@ def _connect(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-def note(db_path: str, email: dict[str, str], sender: str, rule: dict[str, Any], what: str, sentence: str) -> None:
+def note(db_path: str, email: dict[str, str], sender: str, rule: dict[str, Any], what: str, sentence: str) -> str:
     """Keep ``sentence`` about ``rule`` (its ``id``, ``text`` and reach) for ``email``'s one reply. The same rule and
-    outcome asked again keeps the first row."""
+    outcome asked again keeps the first row, and its sentence is the one returned."""
     now = time.time()
     conn = _connect(db_path)
     try:
@@ -176,6 +194,11 @@ def note(db_path: str, email: dict[str, str], sender: str, rule: dict[str, Any],
                 (email["internet_message_id"], email["graph_message_id"], sender, rule["id"], what, rule["text"],
                  json.dumps(reach(rule)), sentence, now),
             )  # fmt: skip
+        kept = conn.execute(
+            "SELECT sentence FROM rule_said WHERE request_ref = ? AND rule_id = ? AND what = ?",
+            (email["internet_message_id"], rule["id"], what),
+        ).fetchone()
+        return str(kept["sentence"])
     finally:
         conn.close()
 
@@ -347,6 +370,7 @@ __all__ = [
     "in_force",
     "installed",
     "note",
+    "of_emails",
     "out_of_note",
     "overtaken",
     "quoted",

@@ -51,7 +51,7 @@ The Operator does not reach **outside** the organization on its own. Contacting 
 ### 4. Defaults: employee-onboarding shaped, fail-closed when unauthored
 
 - The channel is **on by default**.
-- The roster **seeds to the organization itself out of the box** — the SMD operator (`scott@smd.services`) plus the organization's own email domain — so the org can talk to its Operator from day one, exactly as a new hire can be emailed by anyone in the company the moment their seat exists.
+- The roster **seeds to the organization itself out of the box** — the person at SMD (`scott@smd.services`) plus the organization's own email domain — so the org can talk to its Operator from day one, exactly as a new hire can be emailed by anyone in the company the moment their seat exists.
 - An **empty/unauthored roster is fail-closed**: the Operator reads but does not autonomously respond (it drafts). This reconciles with [ADR 0035](0035-no-imposed-entitlement-defaults.md): the default is a _safe authored seed_ (the org's own domain), never an assumption about the outside world.
 
 ### 5. No "demo." The capability is promoted, the demo framing is ripped

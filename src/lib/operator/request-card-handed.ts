@@ -1,11 +1,11 @@
 /**
  * A request the seat handed to the firm's workspace (migration 0155, 2026-12-23).
  *
- * The seat cards such a request from its hand-over row (overlay
+ * The seat cards such a request from its handed row (overlay
  * `shared/handed_cards.py`): `handed` when the request is with the workspace,
  * `handed_done` when the workspace's work on it ended, and `handed_waiting`,
  * the NO REPLY of a handed request nobody on the workspace picked up in 30
- * minutes. Each carries `handover`: closed codes and flags, never text.
+ * minutes. Each carries the wire field `handover`: closed codes and flags, never text.
  *
  * The wire contract is the seat's; change it in both or neither. The parse
  * and the email's words for these kinds live here so the card module and the
@@ -17,8 +17,8 @@ import { WORK_KINDS, type WorkKind } from './customer-yaml/sections-capabilities
 export const HANDED_KINDS = ['handed', 'handed_done', 'handed_waiting'] as const
 export type HandedKind = (typeof HANDED_KINDS)[number]
 
-/** Why the request was handed over (workspace_broker/handover.py REASONS), plus `other`. */
-export const HANDOVER_REASONS = [
+/** Why the request was handed on (workspace_broker/handover.py REASONS), plus `other`. */
+export const HANDED_REASONS = [
   'request',
   'no_reply',
   'could_not_reply',
@@ -27,10 +27,10 @@ export const HANDOVER_REASONS = [
   'job_stopped',
   'other',
 ] as const
-export type HandoverReason = (typeof HANDOVER_REASONS)[number]
+export type HandedReason = (typeof HANDED_REASONS)[number]
 
 /** How the workspace's work on it ended. */
-export const HANDOVER_ENDINGS = [
+export const HANDED_ENDINGS = [
   'delivered',
   'already_answered',
   'nothing_asked',
@@ -38,16 +38,16 @@ export const HANDOVER_ENDINGS = [
   'could_not',
   'closed',
 ] as const
-export type HandoverEnding = (typeof HANDOVER_ENDINGS)[number]
+export type HandedEnding = (typeof HANDED_ENDINGS)[number]
 
-export interface CardHandover {
-  reason: HandoverReason
+export interface HandedRequest {
+  reason: HandedReason
   workKind: WorkKind | null
-  /** The email was added to another request's open hand-over (one reply answers both). */
+  /** The email was added to another handed request still open (one reply answers both). */
   added: boolean
   /** The workspace had picked the row up when the card was decided. */
   claimed: boolean
-  ending: HandoverEnding | null
+  ending: HandedEnding | null
   /** On handed_done: a reply has reached the requester. Null where it is not asked. */
   replySent: boolean | null
 }
@@ -68,14 +68,14 @@ function flag(v: unknown): boolean | null | undefined {
   return typeof v === 'boolean' ? v : undefined
 }
 
-/** null for absent (any other kind), the handover, or undefined for a malformed one. */
-export function parseHandover(v: unknown, kind: string): CardHandover | null | undefined {
+/** null for absent (any other kind), what the seat sent, or undefined for a malformed one. */
+export function parseHanded(v: unknown, kind: string): HandedRequest | null | undefined {
   if (v === null || v === undefined) return isHandedKind(kind) ? undefined : null
   if (!isHandedKind(kind) || typeof v !== 'object' || Array.isArray(v)) return undefined
   const h = v as Record<string, unknown>
-  const reason = oneOf(h.reason, HANDOVER_REASONS)
+  const reason = oneOf(h.reason, HANDED_REASONS)
   const workKind = oneOf(h.lane, WORK_KINDS)
-  const ending = oneOf(h.ending, HANDOVER_ENDINGS)
+  const ending = oneOf(h.ending, HANDED_ENDINGS)
   const replySent = flag(h.reply_sent)
   const added = flag(h.added)
   const claimed = flag(h.claimed)
@@ -96,49 +96,49 @@ export function parseHandover(v: unknown, kind: string): CardHandover | null | u
 const SYSTEM = 'the Document Deliverables System'
 const SYSTEM_FIRST = 'The Document Deliverables System'
 
-/** Why it was handed over, as a clause. */
-const REASON_TEXT: Record<HandoverReason, string> = {
+/** Why it was handed on, as a clause. */
+const REASON_TEXT: Record<HandedReason, string> = {
   request: 'it asked for work that system does',
   no_reply: 'nothing had answered it in 30 minutes',
   could_not_reply: 'the Operator could not give them what they asked',
   unfamiliar_request: "it asked something the Operator's guide does not cover",
   change_to_filed: 'it asked for a change to a document already filed',
   job_stopped: "the seat's task for it stopped",
-  other: 'the seat handed it over',
+  other: 'the seat handed it on',
 }
 
-const ENDING_TEXT: Record<HandoverEnding, string> = {
+const ENDING_TEXT: Record<HandedEnding, string> = {
   delivered: `${SYSTEM_FIRST} finished it`,
   already_answered: `${SYSTEM_FIRST} found it was already answered in the thread`,
   nothing_asked: `${SYSTEM_FIRST} found it asked for nothing (nothing filed or sent)`,
   covered: `${SYSTEM_FIRST} answered it with another email's reply in the same thread`,
   could_not: `${SYSTEM_FIRST} could not finish it, and it is back with SMD`,
-  closed: 'Its hand-over was closed',
+  closed: 'It was closed',
 }
 
 interface HandedCard {
   kind: string
   minutes: number
-  handover: CardHandover | null
+  handed: HandedRequest | null
 }
 
 /** The subject's words for an ending that is not a failure: only a delivery says delivered. */
-const ENDING_HEADLINE: Record<HandoverEnding, string> = {
+const ENDING_HEADLINE: Record<HandedEnding, string> = {
   delivered: `delivered by ${SYSTEM}`,
   already_answered: 'already answered in the thread',
   nothing_asked: 'nothing was asked for',
   covered: `answered in the thread by ${SYSTEM}`,
   could_not: `COULD NOT be finished by ${SYSTEM}`,
-  closed: 'hand-over closed',
+  closed: 'closed',
 }
 
-function failed(h: CardHandover | null): boolean {
+function failed(h: HandedRequest | null): boolean {
   return h?.ending === 'could_not' || (h?.ending === 'delivered' && h.replySent === false)
 }
 
 /** The subject's first words. */
 export function handedHeadline(card: HandedCard): string {
-  const h = card.handover
+  const h = card.handed
   if (card.kind === 'handed') return `handed to ${SYSTEM}`
   if (card.kind === 'handed_waiting')
     return `NO REPLY after ${card.minutes}m, ${SYSTEM} has not started`
@@ -148,7 +148,7 @@ export function handedHeadline(card: HandedCard): string {
 
 /** One plain sentence: what happened. */
 export function handedHappened(card: HandedCard, minutes: (n: number) => string): string {
-  const h = card.handover
+  const h = card.handed
   const why = REASON_TEXT[h?.reason ?? 'other']
   if (card.kind === 'handed') {
     const added = h?.added ? ', added to an earlier request of theirs that it already has' : ''
@@ -170,7 +170,7 @@ export function handedHappened(card: HandedCard, minutes: (n: number) => string)
 /** One plain sentence: what the reader does. */
 export function handedToDo(card: HandedCard): string {
   if (card.kind === 'handed') return 'Nothing. You get another email when it is finished.'
-  if (card.kind === 'handed_waiting' || failed(card.handover)) {
+  if (card.kind === 'handed_waiting' || failed(card.handed)) {
     return 'Someone needs to answer them. Give this email to an agent now.'
   }
   return 'Nothing.'
@@ -178,11 +178,11 @@ export function handedToDo(card: HandedCard): string {
 
 /** The agent's lines under DETAILS. */
 export function handedDetailLines(card: HandedCard, at: string): string[] {
-  const h = card.handover
+  const h = card.handed
   if (!h) return []
   const kind = h.workKind ? ` Kind of work: ${h.workKind}.` : ''
   const added = h.added ? ' Added to a request already open.' : ''
-  const lines = [`Why it was handed over: ${h.reason}.${kind}${added}`]
+  const lines = [`Why it was handed on: ${h.reason}.${kind}${added}`]
   if (card.kind === 'handed') lines.push(`Handed: ${at} (${card.minutes} min after the request).`)
   if (card.kind === 'handed_waiting') {
     lines.push(

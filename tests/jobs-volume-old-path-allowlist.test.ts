@@ -1,16 +1,16 @@
 /**
- * ADR 0103 R2: the seat volume's job tree is /opt/data/tasks, bound at
+ * ADR 0103 R2: the seat volume's task tree is /opt/data/tasks, bound at
  * /run/smd-tasks. The old names (/opt/data/medchron, /run/smd-medchron) may be
  * written only where the move itself, the fleet tools that may meet a seat not
  * yet moved, the record-store fence or dated history needs them. Any other tracked file that
- * names one fails here, so a later lane cannot quietly read or write the old
+ * names one fails here, so a later kind of work cannot quietly read or write the old
  * tree: on a moved seat that path is gone.
  *
  * The list is also held the other way: an entry whose file no longer names the
  * old tree fails too, so the list shrinks as each need ends and
  * never becomes a standing permission.
  *
- * `medchron` alone is not the old path: it is the chronology lane's name
+ * `medchron` alone is not the old path: it is the chronology kind's name
  * (tasks/medchron/, medchron-firm.yaml, the queue/ and jobs/ dirs it keeps).
  * ~/smd-medchron-data is a laptop directory and the retired plugin
  * hermes-smd-medchron is a name; neither matches.
@@ -94,12 +94,12 @@ const allowedBy = (file: string): string | undefined =>
     entry.endsWith('/') ? file.startsWith(entry) : file === entry
   )
 
-describe('the old jobs tree path is named only where the move needs it (ADR 0103 R2)', () => {
+describe('the old task tree path is named only where the move needs it (ADR 0103 R2)', () => {
   const files = tracked(OLD_PATH)
 
   it('the search itself works: it finds the file that performs the move', () => {
     expect(files).toContain('operator/templates/entrypoint-work-kinds.sh')
-    // And the lane name alone is not a match.
+    // And the kind's name alone is not a match.
     expect(tracked('tasks/medchron/lane').length).toBeGreaterThan(0)
     expect(files).not.toContain('operator/runners/tasks/tasks/medchron/lane.py')
   })
@@ -108,7 +108,7 @@ describe('the old jobs tree path is named only where the move needs it (ADR 0103
     const offenders = files.filter((f) => allowedBy(f) === undefined)
     expect(
       offenders,
-      'These files name the old jobs tree. Use /opt/data/tasks and /run/smd-tasks ' +
+      'These files name the old task tree. Use /opt/data/tasks and /run/smd-tasks ' +
         '(or JOBS_DATA_DIR / SMD_JOBS_RUN_DIR); add a file to ALLOWED only with the reason it must keep the old name.'
     ).toEqual([])
   })

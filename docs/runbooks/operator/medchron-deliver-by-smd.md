@@ -37,8 +37,8 @@ page allowance exactly as a seat run would.
 **Run it as root on the seat, dry run first:**
 
 ```bash
-/opt/tasks/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify --dry-run
-/opt/tasks/.venv/bin/python -m jobs.medchron.deliver_by_smd <job_id> record.json --update --notify
+/opt/tasks/.venv/bin/python -m tasks.medchron.deliver_by_smd <task_id> record.json --update --notify --dry-run
+/opt/tasks/.venv/bin/python -m tasks.medchron.deliver_by_smd <task_id> record.json --update --notify
 ```
 
 `--update` adds the wake's `Request: update into the delivered chronology.`
@@ -80,8 +80,8 @@ one. The record is a JSON object: `files` (each file as read back from the
 matter: `file_id`, `name`, `bytes`, `sha256`), `exhibits` (the ids among them
 that are exhibits) and, optionally, `folder_id` (it must be the delivery's own):
 
-    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --dry-run
-    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --confirm <digest>
+    python -m tasks.medchron.deliver_by_smd <task_id> addition.json --addition --by <you> --dry-run
+    python -m tasks.medchron.deliver_by_smd <task_id> addition.json --addition --by <you> --confirm <digest>
 
 Only a delivered task takes one. The delivery's original record stays whole; the
 files are added under its `additions`, with a `MEDCHRON_DELIVERY_ADDED` audit
@@ -97,36 +97,36 @@ same tool, called by the Document Deliverables System (`workrunner_adapters/seat
 by a person:
 
 ```bash
-python -m jobs.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --dry-run
-python -m jobs.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --confirm <digest>
+python -m tasks.medchron.deliver_by_smd <task_id> record.json --by workrunner --notify [--update] --dry-run
+python -m tasks.medchron.deliver_by_smd <task_id> record.json --by workrunner --notify [--update] --confirm <digest>
 ```
 
 Before it delivers, the workspace takes the task and reports on it with
-`python -m jobs.medchron.workspace_job` (root, on the seat; one line each; exit
+`python -m tasks.medchron.workspace_task` (root, on the seat; one line each; exit
 0 done, 4 already so and nothing written, 2 refused, 3 failed partway and the
 same command again finishes it):
 
 ```bash
-python -m jobs.medchron.workspace_job take <job_id> --by workrunner
-python -m jobs.medchron.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
-python -m jobs.medchron.workspace_job hold-allowance <job_id> <pages> <left> <over> --by workrunner
-python -m jobs.medchron.workspace_job release <job_id> --by workrunner
-python -m jobs.medchron.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
-python -m jobs.medchron.workspace_job approved <job_id> --by workrunner
+python -m tasks.medchron.workspace_task take <task_id> --by workrunner
+python -m tasks.medchron.workspace_task progress <task_id> <marker> --by workrunner [--cents N]
+python -m tasks.medchron.workspace_task hold-allowance <task_id> <pages> <left> <over> --by workrunner
+python -m tasks.medchron.workspace_task release <task_id> --by workrunner
+python -m tasks.medchron.workspace_task end <task_id> could-not <reason_code> --by workrunner [--cents N]
+python -m tasks.medchron.workspace_task approved <task_id> --by workrunner
 ```
 
 - **Take** sets the daemon state `workrunner` (the seat's own route never claims,
-  resumes or wipes the task, even if its lane proof is re-opened), keeps the
-  envelope readable at `<queue>/<job>.json` with a copy in the job dir, and
+  resumes or wipes the task, even if its proof is re-opened), keeps the
+  envelope readable at `<queue>/<task>.json` with a copy in the task dir, and
   records the row `running` with the reason
-  `workrunner: taken by the firm's workspace (<lane key>)`; the lane key says new
+  `workrunner: taken by the firm's workspace (<kind key>)`; the kind key says new
   or update. A second take by the same workspace is already so; by another,
   refused.
 - **Cost so far.** `--cents N` on `progress` and `end` keeps the task's recorded
   cost on its row, so the month's budget (every other task's limit check) counts a
   running task's spend; it replaces the earlier figure, never adds. Pages are
   debited only at delivery. A could-not or released task keeps its last figure.
-- **The cycle.** A work-runner task's row is dated at each record of its spend and
+- **The cycle.** The row of a task the workspace takes is dated at each record of its spend and
   at its delivery (`medchron_take.DEBIT_NOW`), so its pages and final cost debit
   the cycle it is DELIVERED in, and the reply's "remain" figure is that cycle's.
   An old-route row stays on the cycle it was created in.
@@ -136,13 +136,13 @@ python -m jobs.medchron.workspace_job approved <job_id> --by workrunner
 - **Hold-allowance** keeps the row `running` with the reason
   `workrunner: waiting on page allowance approval: ...` and the figures; the ops
   machine sends the one email to team@ and the seat pages nobody; the firm is
-  told nothing. SMD runs `python -m jobs.medchron.allowance approve <job_id> --by
+  told nothing. SMD runs `python -m tasks.medchron.allowance approve <task_id> --by
 NAME`: the approval file and the billable approval row the old route writes,
   the row still `running` in the workspace (`workrunner: allowance overage
-approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
+approved by SMD: ...`), no daemon woken and no queue marker. `decline <task_id>
 --by NAME` ends it `failed` (run code `allowance_declined`), nothing to the
   firm. `approved` prints the pages approved, as an integer.
-- **Approve-standing** (`approve-standing <job_id> <need> <pages> <left>`), on a
+- **Approve-standing** (`approve-standing <task_id> <need> <pages> <left>`), on a
   seat whose customer.yaml sets `limits.mode: proceed` only (refused
   elsewhere): the same approval file and billable row as
   `approve`, for the task's pages past the allowance in all, attributed to
@@ -151,7 +151,7 @@ approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
   only from it). Already so when the approvals on file cover the pages.
 - **Take at every sitting.** A take of a task in the allowance wait puts it back
   running (exit 0): a new cycle or a raised allowance may have freed it. The
-  recorder still refuses a delivery whose pages exceed the cycle's pages left
+  delivery command still refuses a delivery whose pages exceed the cycle's pages left
   plus SMD's approved pages, read from the ledger at delivery
   (`over_allowance_unapproved`).
 - **Approvals add, never twice.** As on the old route, each approval appends to
@@ -160,12 +160,12 @@ approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
   file already covers is already so (no file, no billing row; the task goes back
   running), and a larger one bills only the difference.
 - **Release** keeps SMD's approval file and the attempts, decision and cost in
-  the job dir (a later take restores them), removes the rest, and puts the row
+  the task dir (a later take restores them), removes the rest, and puts the row
   back `submitted` with its `lane_unproven:` note, audited as its own
   `MEDCHRON_TASK_RELEASED` row (never a second `MEDCHRON_TASK_SUBMITTED`, which
   read as a new submission). **End** records `failed` with the workspace's code and
   sets the envelope aside.
-- The recorder below requires the take and closes it.
+- The delivery command below requires the take and closes it.
 
 What differs from SMD's hand delivery:
 
@@ -229,7 +229,7 @@ written; 3 a write failed partway, and the same confirm run again finishes it.
 into a "lapsed unanswered" letter to the requester.
 
 Code: `operator/runners/tasks/tasks/medchron/deliver_by_smd.py`, with its
-lane-neutral half in `operator/runners/tasks/tasks/hand_delivery.py`, shared with
+half every kind of work shares, in `operator/runners/tasks/tasks/hand_delivery.py`, shared with
 [drafting-deliver-by-smd](drafting-deliver-by-smd.md) (tests:
 `operator/runners/tasks/tests/test_deliver_by_smd.py`, and for the Document Deliverables System
 `operator/runners/tasks/tests/test_medchron_deliver_workrunner.py`). The reply binds when

@@ -27,7 +27,8 @@ signer's own, and keeps it:
 * the kind is the Library's name for it, a variant (``.<variant>``) its kind. One of the store's
   (``shared.wording_rules_store.KINDS``; the seat image copies that file into the broker) is kept as it is, any
   other as ``NAMED_IN_RULE``: the sentence's own words say which documents. ``about`` says whether it
-  is about wording or layout (:data:`ABOUT`, the store's two properties);
+  is about wording or layout (:data:`ABOUT`, the store's two properties), or only about how the Operator's emails to
+  everyone read, which is the turn's to keep and never recorded here (:data:`EMAILS`);
 * at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind, and none once the property
   holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
   rule whose install failed counts toward neither, and the purge removes it (``failed``);
@@ -74,7 +75,6 @@ from . import (
 )
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError
-from .rule_reach import canon_subject
 from .rule_record_words import NotTheirRule, RecordRefused
 
 VERB = "preference_record"
@@ -89,6 +89,8 @@ OUTPUT_CLASS, PROPERTY = "work_product", "voice"
 #: What the lead says a sentence is about -> the store's property for it (shared.wording_rules ``PROPERTIES``,
 #: voice and format; a test pins them). The lead names it; code never classifies a sentence.
 ABOUT = {"wording": PROPERTY, "layout": "format"}
+#: What it says of a sentence about the Operator's emails and no document.
+EMAILS = "emails"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _KIND = re.compile(r"^[a-z0-9_]{1,40}$")
 
@@ -208,8 +210,10 @@ def waiting(broker: BrokerContext, attorney: str, kind: str) -> dict[str, str]:
 def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, Any]) -> dict[str, Any] | None:
     """The same sentence already committed for this attorney and kind, installed or on its way; None if not."""
     pending = rule_record_verbs._store(broker).pending
-    done = pending.find_committed_duplicate(instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text)
-    if done is None or canon_subject(done["subject"]) != canon_subject(subject):
+    done = pending.find_committed_duplicate(
+        instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text, subject=subject
+    )
+    if done is None:
         return None
     if rule_record_verbs._install_state(broker, done, settle=False) == "failed":
         raise RecordRefused(f"rule {done['proposal_id']} with these words failed to install; owed to SMD")
@@ -218,13 +222,17 @@ def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, A
 
 def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, kind: str) -> dict[str, Any] | None:
     """The Operator's own turn on the email owns a sentence stated there (``rule_record_stated``): the rule it recorded
-    for this kind, or for the documents its words name, from the same sentence of one of these emails (``ids``),
-    whoever's documents it covers, so one sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None when the turn
-    recorded nothing."""
+    for this kind or for the documents its words name (``kind`` its value for the Operator's emails: the one for
+    those, which answers for no document), from the same sentence of one of these emails (``ids``), whoever's documents
+    it covers, so one sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None
+    when the turn recorded nothing."""
     store, gone = rule_store_read.read_store(), False
     for r in rule_said.stated_in(str(broker.audit_db_path or ""), sender, ids):
-        named = wording_rules_store.NAMED_IN_RULE
-        if kind != named and not {kind, named} & set(json.loads(r["reach_json"])["doc_kinds"]):
+        named, reach = wording_rules_store.NAMED_IN_RULE, json.loads(r["reach_json"])
+        emails = kind == wording_rules_store.OPERATOR_EMAILS
+        if rule_said.of_emails(reach) != emails or not (
+            emails or kind == named or {kind, named} & {*reach["doc_kinds"]}
+        ):
             continue
         _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
         if not rule_record_words.same_rule(own, text, r["words"]):
@@ -247,8 +255,10 @@ def _checked(request: dict[str, Any]) -> tuple[str, str, str, str]:
     if kind not in wording_rules_store.KINDS:
         kind = wording_rules_store.NAMED_IN_RULE
     about = request.get("about") or "wording"
+    if about == EMAILS:
+        return owed, wording_rules_store.OPERATOR_EMAILS, signer, PROPERTY
     if about not in ABOUT:
-        raise NotTheirRule(f"about must be one of {sorted(ABOUT)}")
+        raise NotTheirRule(f"about must be one of {sorted([*ABOUT, EMAILS])}")
     return owed, kind, signer, ABOUT[str(about)]
 
 
@@ -274,12 +284,17 @@ def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if fold(attorney) != fold(signer):
         raise NotTheirRule("the requester is not the attorney who signs this document")
     subject = {"output_class": OUTPUT_CLASS, "property": prop, "doc_kinds": [kind], "attorney": attorney}
+    emails = kind == wording_rules_store.OPERATOR_EMAILS
+    if emails:
+        subject.pop("attorney")
     p = _preview(broker, sender, ids, request.get("quote"), subject)
     if len(p["text"]) > MAX_CHARS:
         raise NotTheirRule(f"the rule is longer than {MAX_CHARS} characters")
     again = _already(broker, sender, p["text"], subject) or _the_seats(broker, sender, ids, p["text"], kind)
     if again is not None:
         return again
+    if emails:
+        raise NotTheirRule("the Operator's own turn kept no rule about its emails from these words")
     if len(held(broker, attorney, kind)) >= PER_ATTORNEY_KIND:
         raise NotTheirRule(f"{PER_ATTORNEY_KIND} rules are already kept this way for this attorney and kind")
     if p["replacing"]:

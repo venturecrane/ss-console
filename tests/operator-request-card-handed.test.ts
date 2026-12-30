@@ -71,7 +71,7 @@ describe('the handed cards, as the seat posts them', () => {
       'WHAT YOU NEED TO DO: Nothing. You get another email when it is finished.'
     )
     expect(text).toContain('Invented words of the request.')
-    expect(text).toContain('Why it was handed over: request. Kind of work: drafting.')
+    expect(text).toContain('Why it was handed on: request. Kind of work: drafting.')
   })
 
   it('the delivered card says the reply reached them, and needs nothing', () => {
@@ -130,7 +130,7 @@ describe('the handed cards, as the seat posts them', () => {
         })
       )
     expect(ending('nothing_asked')).toContain(': nothing was asked for: ')
-    expect(ending('closed')).toContain(': hand-over closed: ')
+    expect(ending('closed')).toContain(': closed: ')
     expect(ending('already_answered')).not.toContain('delivered')
   })
 
@@ -150,7 +150,7 @@ describe('the handed cards, as the seat posts them', () => {
     }
   })
 
-  it('a malformed hand-over is a 400 field, never a partial card', () => {
+  it('a malformed handed request is a 400 field, never a partial card', () => {
     const h = card('handed')
     const bad = (handover: unknown) => parseRequestCard({ ...h, handover })
     expect(bad(undefined)).toEqual({ ok: false, field: 'handover' })
@@ -163,14 +163,14 @@ describe('the handed cards, as the seat posts them', () => {
       ok: false,
       field: 'handover',
     })
-    // Another kind carries no hand-over.
+    // Another kind carries no handed request.
     const replied = {
       ...h,
       kind: 'replied',
       card_key: String(h.card_key).replace(':handed', ':replied'),
     }
     expect(parseRequestCard(replied)).toEqual({ ok: false, field: 'handover' })
-    // A handed card carries no job; a handed_done may.
+    // A handed card carries no task; a handed_done may.
     expect(parseRequestCard({ ...h, job: card('handed_done').job })).toEqual({
       ok: false,
       field: 'job',

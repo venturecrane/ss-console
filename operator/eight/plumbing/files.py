@@ -147,10 +147,8 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
         if not got["ok"]:
             return again(say, "The files could not be fetched", got["error"])
         for fid in got["sha256"]:
-            for old in (
-                p for d in (dest, aside) for p in d.glob(f"{glob.escape(fid)} *")
-            ):  # the client may have renamed it since
-                old.unlink()
+            for old in [p for d in (dest, aside) for p in d.glob(f"{glob.escape(fid)} *")]:
+                old.unlink()  # the client may have renamed it since
             first_copy.keep(home, fid, _sha(Path(came, names[fid])))  # before the copy is here to work from
             if zipfile.is_zipfile(Path(came, names[fid])):
                 shutil.copyfile(Path(came, names[fid]), aside / names[fid])

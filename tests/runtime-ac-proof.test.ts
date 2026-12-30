@@ -563,8 +563,8 @@ describe('runtime AC proof: the touch rule reads the changed paths', () => {
   it('does not block a client-surface PR with no runtime row', () => {
     const r = checkTouchRule(pr('| repo thing (repo) | met | src/x.ts:1 |'), LANE)
     expect(r.clientSurface).toBe(true)
-    expect(r.cls).toBe('client-lane')
-    expect(r.byClass['client-lane']).toEqual(LANE)
+    expect(r.cls).toBe('client-work')
+    expect(r.byClass['client-work']).toEqual(LANE)
     expect(r.blocking).toEqual([])
   })
 

@@ -55,7 +55,6 @@ def send_redirected(
     ops: Any,
     message_id: str,
     to: str,
-    comment: str,
     html: str,
     audit_token: str,
     *,
@@ -69,8 +68,8 @@ def send_redirected(
     not import it back.
     """
     if redirect_mode() == MODE_REPLY:
-        return _via_reply(ops, message_id, to, comment, html, audit_token, transport_error)
-    return _via_create_reply(ops, message_id, to, comment, html, audit_token, transport_error, refused)
+        return _via_reply(ops, message_id, to, html, audit_token, transport_error)
+    return _via_create_reply(ops, message_id, to, html, audit_token, transport_error, refused)
 
 
 def _to_recipients(to: str) -> list[dict[str, Any]]:
@@ -88,21 +87,20 @@ def _via_reply(
     ops: Any,
     message_id: str,
     to: str,
-    comment: str,
     html: str,
     audit_token: str,
     transport_error: type[Exception],
 ) -> bool:
     path = ops._mail_path("messages", message_id, "reply")
     try:
-        ops._request(path, "POST", _with_recipient(ops._reply_body(comment, html, audit_token), to))
+        ops._request(path, "POST", _with_recipient(ops._reply_body(html, audit_token), to))
         return True
     except transport_error as exc:
         # Same single retry as the ordinary reply: only a 400 proves nothing
         # was sent, so only a 400 may be re-shaped (unstamped) and repeated.
         if getattr(exc, "status", None) != 400:
             raise
-    ops._request(path, "POST", _with_recipient(ops._reply_body(comment, html, ""), to))
+    ops._request(path, "POST", _with_recipient(ops._reply_body(html, ""), to))
     return False
 
 
@@ -110,13 +108,12 @@ def _via_create_reply(
     ops: Any,
     message_id: str,
     to: str,
-    comment: str,
     html: str,
     audit_token: str,
     transport_error: type[Exception],
     refused: type[Exception],
 ) -> bool:
-    draft_id, stamped = _create_draft(ops, message_id, comment, html, audit_token, transport_error)
+    draft_id, stamped = _create_draft(ops, message_id, html, audit_token, transport_error)
     try:
         _address_draft(ops, draft_id, to, refused)
     except Exception:
@@ -142,7 +139,6 @@ def _read(ops: Any) -> dict[str, Any]:
 def _create_draft(
     ops: Any,
     message_id: str,
-    comment: str,
     html: str,
     audit_token: str,
     transport_error: type[Exception],
@@ -151,12 +147,12 @@ def _create_draft(
     path = ops._mail_path("messages", message_id, "createReply")
     stamped = True
     try:
-        draft = ops._request(path, "POST", ops._reply_body(comment, html, audit_token), **_read(ops))
+        draft = ops._request(path, "POST", ops._reply_body(html, audit_token), **_read(ops))
     except transport_error as exc:
         if getattr(exc, "status", None) != 400:
             raise
         stamped = False
-        draft = ops._request(path, "POST", ops._reply_body(comment, html, ""), **_read(ops))
+        draft = ops._request(path, "POST", ops._reply_body(html, ""), **_read(ops))
     draft_id = str(draft.get("id") or "")
     if not draft_id:
         raise transport_error("createReply returned no draft id; nothing was sent")

@@ -20,7 +20,7 @@
  *   failed_count > 0, run_kind boot or stale
  *                                 push ACTIVE on this first reading. A boot run
  *                                 is the one the image judges strictly (busy
- *                                 lanes and vendor probes fail there rather
+ *                                 kinds of work and vendor probes fail there rather
  *                                 than warn), and an hour of silence after a
  *                                 bad boot is the defect this exists to end.
  *                                 `stale` is the seat saying its loop died or

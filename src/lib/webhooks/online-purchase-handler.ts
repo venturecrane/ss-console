@@ -27,7 +27,12 @@ import { ORG_ID } from '../constants'
 import { EMAIL_IDENTITY_PREDICATE, normalizeEmail } from '../identity/email'
 import { createEntity } from '../db/entities'
 import { createOnboardingIntake } from '../db/onboarding-intake'
-import { ONLINE_PURCHASE_PRODUCT_SLUG } from '../portal/operator-setup-access'
+import {
+  getProductSubscription,
+  ONLINE_PRODUCT_SLUG,
+  productSlugList,
+} from '../portal/product-access'
+import { isOnlinePurchaseSession } from '../stripe/online-purchase-wire'
 import { sendEmail } from '../email/resend'
 import {
   onlinePurchaseNotificationEmailHtml,
@@ -121,7 +126,7 @@ async function recordOrder(
         payload.customer_details?.email ?? null,
         payload.customer,
         payload.subscription,
-        ONLINE_PURCHASE_PRODUCT_SLUG,
+        ONLINE_PRODUCT_SLUG,
         plan,
         payload.amount_total
       )
@@ -143,7 +148,7 @@ async function setOrderStatus(
     .run()
 }
 
-/** Find or create the (entity, hosted-agent) subscription row. Checkout is
+/** Find or create the online purchase's subscription row. Checkout is
  * this SKU's provisioning grant (ADR 0067 §7). */
 async function ensureSubscription(
   db: D1Database,
@@ -151,13 +156,7 @@ async function ensureSubscription(
   payload: OnlinePurchaseSessionPayload,
   plan: 'founding' | 'standard'
 ): Promise<string> {
-  const existingSub = await db
-    .prepare(
-      `SELECT id FROM subscriptions WHERE entity_id = ? AND product_slug = ?
-         AND status IN ('provisioning', 'active', 'paused')`
-    )
-    .bind(entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
-    .first<{ id: string }>()
+  const existingSub = await getProductSubscription(db, entityId, ONLINE_PRODUCT_SLUG)
   if (existingSub) return existingSub.id
 
   const subscriptionId = crypto.randomUUID()
@@ -173,14 +172,7 @@ async function ensureSubscription(
           stripe_subscription_id, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'provisioning', datetime('now'), ?, ?, datetime('now'), datetime('now'))`
     )
-    .bind(
-      subscriptionId,
-      ORG_ID,
-      entityId,
-      ONLINE_PURCHASE_PRODUCT_SLUG,
-      settings,
-      payload.subscription
-    )
+    .bind(subscriptionId, ORG_ID, entityId, ONLINE_PRODUCT_SLUG, settings, payload.subscription)
     .run()
   return subscriptionId
 }
@@ -190,12 +182,13 @@ async function ensurePrincipalRole(
   userId: string,
   entityId: string
 ): Promise<void> {
+  const slugs = productSlugList(ONLINE_PRODUCT_SLUG)
   const existingRole = await db
     .prepare(
-      `SELECT id FROM product_roles WHERE user_id = ? AND entity_id = ? AND product_slug = ?
+      `SELECT id FROM product_roles WHERE user_id = ? AND entity_id = ? AND product_slug IN ${slugs.sql}
          AND revoked_at IS NULL`
     )
-    .bind(userId, entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
+    .bind(userId, entityId, ...slugs.binds)
     .first<{ id: string }>()
   if (existingRole) return
   await db
@@ -204,7 +197,7 @@ async function ensurePrincipalRole(
          (id, org_id, user_id, entity_id, product_slug, role, granted_by, granted_at)
        VALUES (?, ?, ?, ?, ?, 'principal', NULL, datetime('now'))`
     )
-    .bind(crypto.randomUUID(), ORG_ID, userId, entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
+    .bind(crypto.randomUUID(), ORG_ID, userId, entityId, ONLINE_PRODUCT_SLUG)
     .run()
 }
 
@@ -224,17 +217,18 @@ async function ensureIntakeWorkItem(
 
 /**
  * The concierge pipeline. Existence-guarded at every step so Stripe
- * retries are safe re-entries.
+ * retries are safe re-entries. `setupUrl` and `adminQueueUrl` are the whole
+ * links the buyer's and the team's emails carry.
  */
 export async function handleOnlinePurchaseCompleted(
   db: D1Database,
   resendApiKey: string | undefined,
-  portalUrl: string,
+  setupUrl: string,
   adminQueueUrl: string,
   payload: OnlinePurchaseSessionPayload
 ): Promise<Response> {
   // Only this SKU's sessions belong here; ack anything else honestly.
-  if (payload.metadata['product_slug'] !== ONLINE_PURCHASE_PRODUCT_SLUG) return ok()
+  if (!isOnlinePurchaseSession(payload.metadata)) return ok()
 
   const plan: 'founding' | 'standard' =
     (payload.total_details?.amount_discount ?? 0) > 0 ? 'founding' : 'standard'
@@ -260,7 +254,7 @@ export async function handleOnlinePurchaseCompleted(
     await setOrderStatus(db, payload.id, 'processed')
 
     // --- Phase 2: emails, best-effort ---
-    await sendPurchaseEmails(db, resendApiKey, portalUrl, adminQueueUrl, {
+    await sendPurchaseEmails(db, resendApiKey, setupUrl, adminQueueUrl, {
       buyerEmail: user.email,
       buyerName: user.name?.trim() || user.email,
       entityId,
@@ -275,7 +269,7 @@ export async function handleOnlinePurchaseCompleted(
 async function sendPurchaseEmails(
   db: D1Database,
   resendApiKey: string | undefined,
-  portalUrl: string,
+  setupUrl: string,
   adminQueueUrl: string,
   input: { buyerEmail: string; buyerName: string; entityId: string; plan: 'founding' | 'standard' }
 ): Promise<void> {
@@ -283,11 +277,7 @@ async function sendPurchaseEmails(
     await sendEmail(resendApiKey, {
       to: input.buyerEmail,
       subject: 'Your Operator subscription is active',
-      // Deep-link the product page on the portal host, not the portal root.
-      html: onlinePurchaseWelcomeEmailHtml(
-        input.buyerName,
-        `${portalUrl}/portal/products/operator/setup`
-      ),
+      html: onlinePurchaseWelcomeEmailHtml(input.buyerName, setupUrl),
     })
   } catch (err) {
     console.error('[online-purchase] welcome email failed:', err)

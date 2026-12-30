@@ -1,5 +1,5 @@
 /**
- * The Record's action names said JOB for one task; new entries take new names and
+ * The Record's action names said `JOB` for one task; new entries take new names and
  * past entries keep the name they were written under. Every page and filter must
  * read an entry the same way under either name, and what is copied out of the
  * Record must carry the stored one, because the entry's hash covers it.

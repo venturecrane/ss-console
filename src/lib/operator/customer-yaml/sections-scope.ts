@@ -268,7 +268,7 @@ function adminEntry(
  * overlap meant a reply-authorized address could never carry a typed class, so a
  * firm's own client could only be made reply-able by leaving them classified as
  * staff (exempt from the content floor and the matter-identity gate), and the
- * gate's reply-lane branch was unreachable in every authorable config (ss#2271).
+ * gate's reply branch was unreachable in every authorable config (ss#2271).
  * The overlap now resolves deterministically to the typed class: the runtime
  * classifier reads the typed roster first and falls back to the reply list only
  * where the typed roster is silent.

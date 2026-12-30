@@ -5,11 +5,11 @@
  * subscriptions.settings_json (written by the checkout webhook). This is
  * the single parse point for it — the generalized Manage-Billing
  * endpoint and the Billing surface both consume it. Extracted verbatim
- * from the hosted-agent billing endpoint's inline parsing.
+ * from inline parsing in the self-serve Operator's billing endpoint.
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
-import type { SubscriptionRow } from './product-access'
+import { isOnlineProduct, productSlugList, type SubscriptionRow } from './product-access'
 import type { Tone } from './status'
 import { parseCancelAt } from '../db/subscriptions'
 import { cardProcessingFeeCents } from '../pricing/card-fee'
@@ -34,14 +34,15 @@ export async function getStripeCustomerIdForSubscription(
   entityId: string,
   productSlug: string
 ): Promise<string | null> {
+  const slugs = productSlugList(productSlug)
   const row = await db
     .prepare(
       `SELECT settings_json FROM subscriptions
-        WHERE entity_id = ? AND product_slug = ?
+        WHERE entity_id = ? AND product_slug IN ${slugs.sql}
           AND status IN ('provisioning', 'active', 'paused')
         ORDER BY created_at DESC LIMIT 1`
     )
-    .bind(entityId, productSlug)
+    .bind(entityId, ...slugs.binds)
     .first<{ settings_json: string | null }>()
   return parseStripeCustomerId(row?.settings_json ?? null)
 }
@@ -156,18 +157,14 @@ export function subscriptionStamp(
   }
 }
 
-/**
- * Display names for subscription rows on the Billing surface. One product
- * (ADR 0100): the self-serve offering's stored slug `hosted-agent` is an
- * Operator too.
- */
-const PRODUCT_DISPLAY_NAMES: Record<string, string> = {
-  operator: 'Operator',
-  'hosted-agent': 'Operator',
+/** Whether the row is an Operator, however it was bought (ADR 0100: one product). */
+export function isOperatorSubscription(sub: Pick<SubscriptionRow, 'product_slug'>): boolean {
+  return sub.product_slug === 'operator' || isOnlineProduct(sub.product_slug)
 }
 
+/** Display name for a subscription row on the Billing surface. */
 export function productDisplayName(sub: SubscriptionRow): string {
-  return PRODUCT_DISPLAY_NAMES[sub.product_slug] ?? sub.product_slug
+  return isOperatorSubscription(sub) ? 'Operator' : sub.product_slug
 }
 
 /**

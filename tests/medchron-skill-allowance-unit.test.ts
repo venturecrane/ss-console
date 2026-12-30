@@ -15,7 +15,7 @@
  *      remain when 15,000 PAGES do.
  *
  *   2. No dollar figures. The seat's content gates refuse an agent-drafted
- *      dollar amount on sight (live 2026-08-31: a held-job report quoting the
+ *      dollar amount on sight (live 2026-08-31: a held-task report quoting the
  *      runner's cost projection was refused four times and never landed), so a
  *      skill that models one in its own prose teaches the model to write a
  *      reply that cannot be sent.
@@ -69,7 +69,7 @@ describe('medical-chronology-maintainer: the allowance unit', () => {
     expect(body).not.toContain('single_matter_page_threshold')
   })
 
-  it('makes a DELIVERED reply state what the job consumed and what remains', () => {
+  it('makes a DELIVERED reply state what the task consumed and what remains', () => {
     // Added 2026-09-22 (Captain). The remaining figure was quoted at
     // submission and on an allowance hold, but NOT on a successful delivery --
     // the one moment the allowance actually moved. A firm that has to ask what

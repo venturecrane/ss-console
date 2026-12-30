@@ -776,13 +776,20 @@ def test_reply_never_sends_comment_and_body_together(tmp_path: Path) -> None:
     assert "comment" not in body
 
 
-def test_reply_without_html_is_byte_identical_to_today(tmp_path: Path) -> None:
-    """The blast radius stays at zero for a caller that sends no html — an older
-    overlay against a newer broker replies exactly as it does now."""
+def test_a_reply_sent_as_plain_words_keeps_its_paragraphs_and_lines(tmp_path: Path) -> None:
+    """No sender has to remember the HTML: a plain reply gets it here, with its paragraphs, a list's lines and any
+    markup-looking words kept."""
     http = FakeGraph(source_from="scott@smd.services")
     ops = _ops(tmp_path, http)
-    ops.reply({"message_id": "AAMk123", "comment": "sure"})
-    assert _without_audit_header(http.graph_posts()[0][2]) == {"comment": "sure"}
+    ops.reply({"message_id": "AAMk123", "comment": "First topic.\n\nSecond:\n- a < b\n- c & d"})
+    assert _without_audit_header(http.graph_posts()[0][2]) == {
+        "message": {
+            "body": {
+                "contentType": "HTML",
+                "content": "<p>First topic.</p><p>Second:<br>- a &lt; b<br>- c &amp; d</p>",
+            }
+        }
+    }
 
 
 def test_reply_accepts_an_html_only_body(tmp_path: Path) -> None:
@@ -1457,26 +1464,10 @@ def test_a_reply_carries_the_header_and_learns_its_ids(tmp_path: Path) -> None:
     assert result["lookup"] == "ok"
 
 
-def test_a_bare_comment_reply_carries_the_header_beside_the_comment(
-    tmp_path: Path,
-) -> None:
-    """Headers only, never a body: ``comment`` and ``message.body`` are the pair
-    Graph answers 400 to, and that exclusion is about the BODY, not about the
-    message object."""
-    http = FakeGraph(source_from="scott@smd.services")
-    ops = _ops(tmp_path, http)
-    ops.reply({"message_id": "AAMk123", "comment": "sure"})
-    body = http.graph_posts()[0][2] or {}
-    assert body["comment"] == "sure"
-    assert set(body["message"]) == {"internetMessageHeaders"}
-
-
 def test_a_reply_refused_the_header_is_re_sent_unstamped_and_says_so(
     tmp_path: Path,
 ) -> None:
-    """The honest fallback. ``message`` beside ``comment`` is documented but has
-    never been observed on this tenant's wire, and the reply lane is client
-    facing. A 400 means Graph rejected the BODY and sent nothing, so the reply
+    """The honest fallback. A 400 means Graph rejected the BODY and sent nothing, so the reply
     goes out unstamped rather than failing — and the row says exactly that,
     because a silently unstamped send is the state this issue exists to end."""
     http = FakeGraph(source_from="scott@smd.services", reply_rejects_headers=True)
@@ -1808,14 +1799,16 @@ def test_to_equal_to_the_sender_is_an_ordinary_reply(tmp_path: Path) -> None:
     assert http.graph_posts()[0][1].endswith("/AAMk123/reply")
 
 
-def test_no_to_is_byte_identical_to_the_ordinary_reply(tmp_path: Path) -> None:
+def test_no_to_is_the_ordinary_reply(tmp_path: Path) -> None:
     """Control: the same seat and sender with no ``to`` replies to the device."""
     http = DraftingGraph(source_from=DEVICE)
     result = _reply(_ops(tmp_path, http, DEVICE_YAML))
     assert result["recipients"] == [DEVICE]
     (post,) = http.graph_posts()
     assert post[1].endswith("/AAMk123/reply")
-    assert _without_audit_header(post[2]) == {"comment": "Filed the scan."}
+    assert _without_audit_header(post[2]) == {
+        "message": {"body": {"contentType": "HTML", "content": "<p>Filed the scan.</p>"}}
+    }
 
 
 def test_the_reply_mode_sets_to_recipients_on_the_reply_body(tmp_path: Path, monkeypatch) -> None:
@@ -1828,17 +1821,8 @@ def test_the_reply_mode_sets_to_recipients_on_the_reply_body(tmp_path: Path, mon
     message = post[2]["message"]
     assert message["toRecipients"] == [{"emailAddress": {"address": PERSON}}]
     assert message["body"] == {"contentType": "HTML", "content": "<p>Filed.</p>"}
-    # comment and message.body stay mutually exclusive.
+    # Never Graph's bare comment.
     assert "comment" not in post[2]
-
-
-def test_the_reply_mode_on_the_comment_path_keeps_the_comment(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("SMD_MSGRAPH_DEVICE_REPLY_MODE", "reply")
-    http = DraftingGraph(source_from=DEVICE)
-    _reply(_ops(tmp_path, http, DEVICE_YAML), to=PERSON)
-    (post,) = http.graph_posts()
-    assert post[2]["comment"] == "Filed the scan."
-    assert post[2]["message"]["toRecipients"] == [{"emailAddress": {"address": PERSON}}]
 
 
 def test_the_device_reply_row_names_the_person_and_the_device(tmp_path: Path) -> None:

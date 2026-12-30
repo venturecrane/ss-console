@@ -171,6 +171,25 @@ describe('premise-gate: Law 16 corollary, client plans need a measured premise',
     expect(permission(runHook(payload({ tool_input: { plan: MEASURED_CLIENT_PLAN } })))).toBeNull()
   })
 
+  it('knows client work, and a measured count, in the words we use now', () => {
+    const plan = (evidence: string) =>
+      [
+        '# Shorter replies for the drafting kind of work',
+        'Who decides: none (no decision changes)',
+        '## Premises',
+        '| Premise | Evidence |',
+        '|---|---|',
+        `| how often it ran long | ${evidence} |`,
+        '## Workstreams',
+        'Change the reply.',
+      ].join('\n')
+    expect(permission(runHook(payload({ tool_input: { plan: plan('read `a/b.py:4`') } })))).toBe(
+      'deny'
+    )
+    const counted = plan('9 of 84 tasks, counted with `.claude/bin/kinds`')
+    expect(permission(runHook(payload({ tool_input: { plan: counted } })))).toBeNull()
+  })
+
   it('a number with no probe reference does not count as measured', () => {
     expect(permission(runHook(payload({ tool_input: { plan: NUMBER_WITHOUT_PROBE_PLAN } })))).toBe(
       'deny'

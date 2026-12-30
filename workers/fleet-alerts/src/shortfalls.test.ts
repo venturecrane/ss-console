@@ -179,7 +179,7 @@ describe('notifyShortfalls', () => {
 
   it.each([
     ['a late delivery proof', 'failed', 'negotiation_job', 'proof:reply_unproven'],
-    ['a held job, which has its own request email', 'failed', 'medchron_job', 'proof:review_held'],
+    ['a held task, which has its own request email', 'failed', 'medchron_job', 'proof:review_held'],
     ['a reply that said no, ditto', 'failed', 'reply_relay', 'reply_could_not:cannot_find'],
     ['a failed call', 'failed', 'mcp_smokeball_get_matter', 'http_404'],
     ['a bundle filed short', 'partial', 'file_pages', 'filed 0 of 52'],

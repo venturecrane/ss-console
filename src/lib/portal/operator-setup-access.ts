@@ -21,9 +21,12 @@ import type { Entity } from '../db/entities'
 import type { PortalUserRow } from '../auth/clerk-bridge'
 import { getPortalClient } from './session'
 import type { ClientRole } from './operator/client-rbac'
-import { getProductSubscription, listProductRoles, type SubscriptionRow } from './product-access'
-
-export const ONLINE_PURCHASE_PRODUCT_SLUG = 'hosted-agent'
+import {
+  ONLINE_PRODUCT_SLUG,
+  getProductSubscription,
+  listProductRoles,
+  type SubscriptionRow,
+} from './product-access'
 
 const OPERATOR_SETUP_PATH = '/portal/products/operator/setup'
 const PORTAL_SIGN_IN_PATH = '/auth/sign-in'
@@ -64,12 +67,12 @@ export async function resolveOperatorSetupAccess(
 
   const { user, client } = portalData
 
-  const subscription = await getProductSubscription(db, client.id, ONLINE_PURCHASE_PRODUCT_SLUG)
+  const subscription = await getProductSubscription(db, client.id, ONLINE_PRODUCT_SLUG)
   if (!subscription) {
     return { kind: 'redirect', to: OPERATOR_SETUP_PATH }
   }
 
-  const roles = await listProductRoles(db, user.id, client.id, ONLINE_PURCHASE_PRODUCT_SLUG)
+  const roles = await listProductRoles(db, user.id, client.id, ONLINE_PRODUCT_SLUG)
   const hasAllowedRole = options.allowedRoles.some((r) => roles.includes(r))
   if (!hasAllowedRole) {
     return { kind: 'redirect', to: OPERATOR_SETUP_PATH }

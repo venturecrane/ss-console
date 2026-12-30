@@ -3,7 +3,7 @@
 #   vaults/<slug>/customer.yaml           the object the seat boots from
 #   fleet/specs/<slug>/<sha256>.json      the compiled seat spec, content-addressed
 #   vaults/<slug>/spec-pointer.json       names that spec and signs its bytes
-#   vaults/<slug>/lane-proofs.yaml        the kinds of job the seat's own route
+#   vaults/<slug>/lane-proofs.yaml        the kinds of work the seat's own route
 #                                         runs (scripts/lib/lane-proofs-publish.sh,
 #                                         shared with the provisioner), validated by
 #                                         python -m tasks.work_kind_proof first, written
@@ -49,7 +49,7 @@
 #   IMAGE. The compiler refuses a config naming a skill, pin, pre_run or
 #     capability the seat's running image (plus its skills release) lacks: the
 #     2026-10-13 outage guard, now one implementation (scripts/lib/seat-spec.ts).
-#     A lane whose image validates firm inputs against another schema refuses
+#     A kind of work whose image validates firm inputs against another schema refuses
 #     the spec only.
 #   PROOF. Every write is read back and compared byte for byte.
 #   NEWEST ONLY. Before a seat's first write and again before its customer.yaml
@@ -57,7 +57,7 @@
 #     more, when AFTER is no longer its head: a newer run publishes the newer
 #     commit, and an older run that reached R2 after it would otherwise put the
 #     older bytes back (a seat adopts lane-proofs.yaml within a poll, so a
-#     revoked kind of job would reopen). deploy.yml also runs one publisher at a
+#     revoked kind of work would reopen). deploy.yml also runs one publisher at a
 #     time (concurrency group publish-customer-configs). A fetch that fails
 #     stops the run and fails it: whether this commit is still the newest is
 #     unknown.

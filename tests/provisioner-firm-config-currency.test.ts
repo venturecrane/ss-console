@@ -209,12 +209,12 @@ describe('firm config currency guard', () => {
   })
 })
 
-// 2026-10-23: the reverse gap. A lane's firm file on engagements main but MISSING
+// 2026-10-23: the reverse gap. A kind of work's firm file on engagements main but MISSING
 // from a stale checkout made provisioning log "No <lane> firm inputs" and skip
-// staging with exit zero, so the seat deferred that lane's jobs forever (the
+// staging with exit zero, so the seat deferred that kind of work's tasks forever (the
 // pilot's demand inputs, engagements#293). assert_kind_not_on_main runs on every
-// lane's no-inputs path and treats that state as cannot-evaluate.
-describe('a lane file on engagements main is never read as absent', () => {
+// kind of work's no-inputs path and treats that state as cannot-evaluate.
+describe('a kind-of-work file on engagements main is never read as absent', () => {
   function runAbsent(
     clone: string,
     extraEnv: Record<string, string> = {}
@@ -248,8 +248,8 @@ echo PASSED
     expect(r.out).not.toContain('PASSED')
   })
 
-  it('passes when the file is on neither (the seat genuinely authors no such lane)', () => {
-    // The control: main carries a DIFFERENT file, so the lane is truly absent.
+  it('passes when the file is on neither (the seat genuinely authors no such kind of work)', () => {
+    // The control: main carries a DIFFERENT file, so the kind of work is truly absent.
     const r = runAbsent(scene(null, 'operator/customers/acme/other/other.yaml'))
     expect(r.code).toBe(0)
     expect(r.out).toContain('PASSED')

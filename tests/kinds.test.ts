@@ -1,8 +1,8 @@
 /**
- * `.claude/bin/lanes`, the lane table (scripts/lanes.ts).
+ * `.claude/bin/kinds`, the kinds table (scripts/kinds.ts).
  *
- * Every card row here is invented. The cases follow how a request's job
- * endings become one outcome per lane: one ending delivered at attempt 1 is
+ * Every card row here is invented. The cases follow how a request's task
+ * endings become one outcome per kind of work: one ending delivered at attempt 1 is
  * "first", anything else delivered is "after", a last ending that failed is
  * "failed", and a held ending or none yet is "open". An unreachable database
  * must exit 1 with one line, never print an empty table.
@@ -14,22 +14,22 @@ import { resolve } from 'node:path'
 import {
   attemptOf,
   build,
-  enabledLanesOf,
+  enabledWorkKindsOf,
   KIND_LINES,
-  laneOfKey,
-  laneOfTool,
+  workKindOfKey,
+  workKindOfTool,
   main,
   outcomeOf,
   parseArgs,
-  parseLanes,
+  parseWorkKinds,
   renderTable,
   toRequests,
   type Card,
-  type Lane,
+  type WorkKind,
   type SeatInfo,
-} from '../scripts/lanes'
+} from '../scripts/kinds'
 
-const LANES: Lane[] = parseLanes(`
+const WORK_KINDS: WorkKind[] = parseWorkKinds(`
 lanes:
   medchron: { skill: medical-chronology-maintainer, request_card: true }
   drafting: { skill: document-drafter, request_card: true }
@@ -37,7 +37,7 @@ lanes:
   negotiation: { skill: negotiation-watch, scheduled: true }
 `)
 
-const SEAT: SeatInfo = { slug: 'test-seat', purpose: 'client', enabledLanes: [] }
+const SEAT: SeatInfo = { slug: 'test-seat', purpose: 'client', enabledWorkKinds: [] }
 const h = (c: string) => c.repeat(64)
 
 function card(rid: string, suffix: string, over: Partial<Card> = {}): Card {
@@ -58,43 +58,47 @@ function card(rid: string, suffix: string, over: Partial<Card> = {}): Card {
 
 const replied = (rid: string, queued: string | null, over: Partial<Card> = {}) =>
   card(rid, 'replied', { tasks_queued: queued, ...over })
-const ended = (rid: string, lane: string, state: string, attempt: number, at: string) =>
-  card(rid, `job_done:${state}-${attempt}`, { work_kind: lane, task_state: state, event_at: at })
+const ended = (rid: string, workKind: string, state: string, attempt: number, at: string) =>
+  card(rid, `job_done:${state}-${attempt}`, {
+    work_kind: workKind,
+    task_state: state,
+    event_at: at,
+  })
 
-function row(cards: Card[], lane: string, seat: SeatInfo = SEAT) {
-  const [report] = build({ cards, shortfalls: [] }, [seat], LANES, false)
-  return report.lanes.find((l) => l.lane === lane)
+function row(cards: Card[], workKind: string, seat: SeatInfo = SEAT) {
+  const [report] = build({ cards, shortfalls: [] }, [seat], WORK_KINDS, false)
+  return report.workKinds.find((w) => w.workKind === workKind)
 }
 
 describe('a request handed to the workspace (0155)', () => {
-  it('a handed job request with no ending yet is open, and its workspace ending is counted', () => {
+  it('a handed request with no ending yet is open, and its workspace ending is counted', () => {
     // FALSIFIER: drop 'handed' from REQUEST_KINDS and the request is not counted at all;
     // drop 'handed_done' from ENDING_KINDS and the delivered request reads open.
     const handed = card(h('k'), 'handed', { work_kind: 'drafting' })
-    expect(row([handed], 'drafting')).toMatchObject({ jobs: 1, open: 1 })
+    expect(row([handed], 'drafting')).toMatchObject({ tasks: 1, open: 1 })
     const done = card(h('k'), 'handed_done', {
       work_kind: 'drafting',
       task_state: 'delivered',
       event_at: '2026-11-02T12:00:00Z',
     })
-    expect(row([handed, done], 'drafting')).toMatchObject({ jobs: 1, first: 1, open: 0 })
+    expect(row([handed, done], 'drafting')).toMatchObject({ tasks: 1, first: 1, open: 0 })
   })
 
-  it('a handed plain question names no lane and counts in none', () => {
+  it('a handed plain question names no kind of work and counts in none', () => {
     const handed = card(h('m'), 'handed')
     const done = card(h('m'), 'handed_done')
-    const lane = row([handed, done], 'drafting')
-    expect(lane?.jobs ?? 0).toBe(0)
+    const workKind = row([handed, done], 'drafting')
+    expect(workKind?.tasks ?? 0).toBe(0)
   })
 })
 
-describe('one request, one lane', () => {
+describe('one request, one kind of work', () => {
   it('one delivered ending at attempt 1 is delivered first time', () => {
     const r = row(
       [replied(h('a'), 'drafting'), ended(h('a'), 'drafting', 'delivered', 1, 'T1')],
       'drafting'
     )
-    expect(r).toMatchObject({ jobs: 1, first: 1, after: 0, failed: 0, open: 0 })
+    expect(r).toMatchObject({ tasks: 1, first: 1, after: 0, failed: 0, open: 0 })
   })
 
   it('delivered after a failed attempt is delivered after a step-in', () => {
@@ -106,7 +110,7 @@ describe('one request, one lane', () => {
       ],
       'drafting'
     )
-    expect(r).toMatchObject({ jobs: 1, first: 0, after: 1 })
+    expect(r).toMatchObject({ tasks: 1, first: 0, after: 1 })
   })
 
   it('a last ending that failed is failed', () => {
@@ -114,19 +118,19 @@ describe('one request, one lane', () => {
       [replied(h('c'), 'medchron'), ended(h('c'), 'medchron', 'failed', 1, 'T1')],
       'medchron'
     )
-    expect(r).toMatchObject({ jobs: 1, failed: 1 })
+    expect(r).toMatchObject({ tasks: 1, failed: 1 })
   })
 
-  it('a queued job with no ending yet is open', () => {
-    expect(row([replied(h('d'), 'medchron')], 'medchron')).toMatchObject({ jobs: 1, open: 1 })
+  it('a queued task with no ending yet is open', () => {
+    expect(row([replied(h('d'), 'medchron')], 'medchron')).toMatchObject({ tasks: 1, open: 1 })
     expect(outcomeOf([])).toBe('open')
   })
 
-  it('LIMIT: two jobs of one lane from one request collapse into one card and count as one job', () => {
-    // Both jobs ended delivered at attempt 1: the same card_key, so D1 holds one row.
+  it('LIMIT: two tasks of one kind from one request collapse into one card and count as one task', () => {
+    // Both tasks ended delivered at attempt 1: the same card_key, so D1 holds one row.
     const one = ended(h('e'), 'drafting', 'delivered', 1, 'T1')
     const cards = [replied(h('e'), 'drafting,drafting'), one]
-    expect(row(cards, 'drafting')).toMatchObject({ jobs: 1, first: 1 })
+    expect(row(cards, 'drafting')).toMatchObject({ tasks: 1, first: 1 })
   })
 
   it('a key from before job_done_key reads as attempt 1', () => {
@@ -136,7 +140,7 @@ describe('one request, one lane', () => {
 })
 
 describe('new kinds of ask', () => {
-  it('counts an unproven kind and whether the request later got a job in its lane', () => {
+  it('counts an unproven kind and whether the request later got a task of its kind', () => {
     const cards = [
       card(h('g'), 'lane_unproven:document-drafter.memo', { task_kind: 'document-drafter.memo' }),
       replied(h('g'), 'drafting'),
@@ -144,79 +148,79 @@ describe('new kinds of ask', () => {
       replied(h('i'), ''),
       card(h('j'), 'lane_unproven:no-such-skill', { task_kind: 'no-such-skill' }),
     ]
-    expect(row(cards, 'drafting')).toMatchObject({ unproven: 2, unprovenGotJob: 1, jobs: 1 })
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
-    expect(report.unprovenNoLane).toBe(1)
-    expect(laneOfKey('litigation-status.deadlines', LANES)).toBe('litigation')
+    expect(row(cards, 'drafting')).toMatchObject({ unproven: 2, unprovenGotTask: 1, tasks: 1 })
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
+    expect(report.unprovenNoWorkKind).toBe(1)
+    expect(workKindOfKey('litigation-status.deadlines', WORK_KINDS)).toBe('litigation')
   })
 })
 
 describe('seat lines', () => {
-  it('counts answered with no job and replies that said it could not', () => {
+  it('counts answered with no task and replies that said it could not', () => {
     const cards = [replied(h('k'), ''), replied(h('l'), '', { could_not: 'cannot_find' })]
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
-    expect(report).toMatchObject({ requests: 2, answeredNoJob: 2, couldNot: 1 })
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
+    expect(report).toMatchObject({ requests: 2, answeredNoTask: 2, couldNot: 1 })
   })
 
-  it('a job ending alone (no request card) is not a request', () => {
+  it('a task ending alone (no request card) is not a request', () => {
     expect(toRequests([ended(h('m'), 'drafting', 'delivered', 1, 'T1')])).toEqual([])
   })
 
   it('default view shows client seats; --all shows every seat', () => {
-    const twin: SeatInfo = { slug: 'twin-seat', purpose: 'release-twin', enabledLanes: [] }
-    expect(build({ cards: [], shortfalls: [] }, [SEAT, twin], LANES, false)).toHaveLength(1)
-    expect(build({ cards: [], shortfalls: [] }, [SEAT, twin], LANES, true)).toHaveLength(2)
+    const twin: SeatInfo = { slug: 'twin-seat', purpose: 'release-twin', enabledWorkKinds: [] }
+    expect(build({ cards: [], shortfalls: [] }, [SEAT, twin], WORK_KINDS, false)).toHaveLength(1)
+    expect(build({ cards: [], shortfalls: [] }, [SEAT, twin], WORK_KINDS, true)).toHaveLength(2)
   })
 
-  it('reads enabled lanes from skill name lines', () => {
+  it('reads enabled kinds of work from skill name lines', () => {
     const yaml = '    skills:\n      - name: document-drafter # on\n      - name: other-skill\n'
-    expect(enabledLanesOf(yaml, LANES)).toEqual(['drafting'])
+    expect(enabledWorkKindsOf(yaml, WORK_KINDS)).toEqual(['drafting'])
   })
 })
 
-describe('scheduled lanes and failure codes', () => {
-  const seat: SeatInfo = { ...SEAT, enabledLanes: ['litigation', 'negotiation'] }
+describe('scheduled kinds of work and failure codes', () => {
+  const seat: SeatInfo = { ...SEAT, enabledWorkKinds: ['litigation', 'negotiation'] }
 
-  it('a scheduled lane with no requests says not visible instead of 0', () => {
-    const [report] = build({ cards: [], shortfalls: [] }, [seat], LANES, false)
+  it('a scheduled kind with no requests says not visible instead of 0', () => {
+    const [report] = build({ cards: [], shortfalls: [] }, [seat], WORK_KINDS, false)
     const text = renderTable([report], 'then')
     expect(text).toMatch(/litigation\*\s+not visible: scheduled runs post no card/)
     expect(text).toMatch(/negotiation\s+not visible: scheduled runs post no card/)
     expect(text).toContain('Delivered first time is an upper bound')
-    expect(text).toContain('Who stepped in (finisher, workspace or a person) is not recorded')
+    expect(text).toContain('Who stepped in (the workspace, or a person by hand) is not recorded')
   })
 
-  it('names the most common failure code of the lane tools', () => {
+  it('names the most common failure code of a kind of work', () => {
     const shortfalls = [
       { customer_slug: 'test-seat', tool: 'drafting_job', code: 'proof:x', n: 3 },
       { customer_slug: 'test-seat', tool: 'drafting_job_status', code: 'y_failed', n: 5 },
       { customer_slug: 'test-seat', tool: 'reply_relay', code: 'z', n: 9 },
     ]
     const cards = [replied(h('n'), 'drafting')]
-    const [report] = build({ cards, shortfalls }, [SEAT], LANES, false)
-    expect(report.lanes[0].topFailure).toEqual({ code: 'y_failed', n: 5 })
-    expect(laneOfTool('reply_relay', LANES)).toBeNull()
+    const [report] = build({ cards, shortfalls }, [SEAT], WORK_KINDS, false)
+    expect(report.workKinds[0].topFailure).toEqual({ code: 'y_failed', n: 5 })
+    expect(workKindOfTool('reply_relay', WORK_KINDS)).toBeNull()
   })
 
   it('keeps every line within 100 characters', () => {
     const cards = [replied(h('o'), 'drafting')]
-    const [report] = build({ cards, shortfalls: [] }, [seat], LANES, false)
+    const [report] = build({ cards, shortfalls: [] }, [seat], WORK_KINDS, false)
     for (const line of renderTable([report], 'then').split('\n')) {
       expect(line.length).toBeLessThanOrEqual(100)
     }
   })
 })
 
-// A request ending in a lane, carrying the request kind its seat named (2026-12-01).
+// A request ending in a kind of work, carrying the request kind its seat named (2026-12-01).
 const endedAs = (
   rid: string,
-  lane: string,
+  workKind: string,
   state: string,
   attempt: number,
   at: string,
   kind: string | null
 ) => ({
-  ...ended(rid, lane, state, attempt, at),
+  ...ended(rid, workKind, state, attempt, at),
   task_kind: kind,
 })
 
@@ -236,14 +240,15 @@ function noKindCards(): Card[] {
   ]
 }
 
-// renderTable's output for noKindCards, captured from scripts/lanes.ts BEFORE
-// request kinds existed (main at 101b05f33). No ending carries a kind, so the
-// table must be byte-for-byte what it was.
+// renderTable's output for noKindCards, captured BEFORE request
+// kinds existed (main at 101b05f33), its words since moved to the Product
+// Definition's. No ending carries a request kind, so the table must be
+// byte-for-byte this.
 const BEFORE_KINDS =
-  "Lanes since then: requests per seat and job lane, and how each ended.\n\ntest-seat (client): 6 requests, 1 answered with no job, 1 said it could not\n  lane          jobs  first  after  failed  open  new kind     top failure\n  medchron         2      1      0       0     1  -            -\n  drafting         3      1      1       0     1  1 (1 job)    y_failed x2\n  litigation*   not visible: scheduled runs post no card\n\nfirst: one ending, delivered at attempt 1. after: delivered after a step-in or retry.\nopen: held, or no ending carded yet. new kind: asks of an unproven kind (later got a job).\n* also runs on a schedule; scheduled runs post no card and are not counted.\nDelivered first time is an upper bound: a hand fix during a run is not recorded.\nWho stepped in (finisher, workspace or a person) is not recorded outside chronology.\nTwo jobs of one lane from one request share a card key and count as one job.\nA request handed to the firm's workspace (chronology, demand, drafting) posts no job ending here:\nit shows as answered with no job. Its ending is its hand-over row on the seat."
+  "Kinds of work since then: requests per seat, and how each ended.\n\ntest-seat (client): 6 requests, 1 answered with no task, 1 said it could not\n  kind of work tasks  first  after  failed  open  new kind     top failure\n  medchron         2      1      0       0     1  -            -\n  drafting         3      1      1       0     1  1 (1 task)   y_failed x2\n  litigation*   not visible: scheduled runs post no card\n\nfirst: one ending, delivered at attempt 1. after: delivered after a step-in or retry.\nopen: held, or no ending carded yet. new kind: asks of an unproven kind (later got a task).\n* also runs on a schedule; scheduled runs post no card and are not counted.\nDelivered first time is an upper bound: a hand fix during a run is not recorded.\nWho stepped in (the workspace, or a person by hand) is not recorded outside chronology.\nTwo tasks of one kind from one request share a card key and count as one task.\nA request handed to the firm's workspace (chronology, demand, drafting) posts no task ending here:\nit shows as answered with no task. Its ending is on its handed row on the seat."
 
-describe('request kinds on job endings (2026-12-01)', () => {
-  const seat: SeatInfo = { ...SEAT, enabledLanes: ['litigation'] }
+describe('request kinds on task endings (2026-12-01)', () => {
+  const seat: SeatInfo = { ...SEAT, enabledWorkKinds: ['litigation'] }
   const shortfalls = [
     { customer_slug: 'test-seat', tool: 'drafting_job_status', code: 'y_failed', n: 2 },
   ]
@@ -251,12 +256,12 @@ describe('request kinds on job endings (2026-12-01)', () => {
   const REVISE = 'document-drafter.revise_mediation_brief'
 
   it('with no kind on any ending, the table is byte-identical to before', () => {
-    const reports = build({ cards: noKindCards(), shortfalls }, [seat], LANES, false)
+    const reports = build({ cards: noKindCards(), shortfalls }, [seat], WORK_KINDS, false)
     expect(renderTable(reports, 'then')).toBe(BEFORE_KINDS)
-    expect(reports[0].lanes.every((l) => l.kinds.length === 0)).toBe(true)
+    expect(reports[0].workKinds.every((w) => w.kinds.length === 0)).toBe(true)
   })
 
-  it('counts each kind under its lane, with first judged per request', () => {
+  it('counts each request kind under its kind of work, with first judged per request', () => {
     const cards = [
       // (1) discovery responses delivered first time
       replied(h('a'), 'drafting'),
@@ -265,22 +270,22 @@ describe('request kinds on job endings (2026-12-01)', () => {
       replied(h('b'), 'drafting'),
       endedAs(h('b'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z', REVISE),
       endedAs(h('b'), 'drafting', 'delivered', 2, '2026-11-02T12:00:00Z', REVISE),
-      // (3) a chronology with no kind: the medchron line as today, no kind lines
+      // (3) a chronology with no kind: the medchron line as today, no request-kind lines
       replied(h('c'), 'medchron'),
       ended(h('c'), 'medchron', 'delivered', 1, '2026-11-02T11:00:00Z'),
-      // (4) an older seat's ending with no kind, in a lane that has kinds
+      // (4) an older seat's ending with no kind, in a kind of work that has request kinds
       replied(h('d'), 'drafting'),
       ended(h('d'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z'),
     ]
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
-    const drafting = report.lanes.find((l) => l.lane === 'drafting')
-    expect(drafting).toMatchObject({ jobs: 3, first: 2, after: 1 })
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
+    const drafting = report.workKinds.find((w) => w.workKind === 'drafting')
+    expect(drafting).toMatchObject({ tasks: 3, first: 2, after: 1 })
     expect(drafting?.kinds).toEqual([
-      { kind: DISC, jobs: 1, first: 1, after: 0, failed: 0, open: 0, proof: 0 },
-      { kind: REVISE, jobs: 1, first: 0, after: 1, failed: 0, open: 0, proof: 0 },
-      { kind: null, jobs: 1, first: 1, after: 0, failed: 0, open: 0, proof: 0 },
+      { kind: DISC, tasks: 1, first: 1, after: 0, failed: 0, open: 0, proof: 0 },
+      { kind: REVISE, tasks: 1, first: 0, after: 1, failed: 0, open: 0, proof: 0 },
+      { kind: null, tasks: 1, first: 1, after: 0, failed: 0, open: 0, proof: 0 },
     ])
-    expect(report.lanes.find((l) => l.lane === 'medchron')?.kinds).toEqual([])
+    expect(report.workKinds.find((w) => w.workKind === 'medchron')?.kinds).toEqual([])
     const text = renderTable([report], 'then')
     expect(text).toMatch(/\n {4}document-drafter\.discovery_response\s+1\s+1\s+0\s+0\s+0\n/)
     expect(text).toMatch(/\n {4}document-drafter\.revise_mediation_brief\s+1\s+0\s+1\s+0\s+0\n/)
@@ -289,7 +294,7 @@ describe('request kinds on job endings (2026-12-01)', () => {
     for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(100)
   })
 
-  it('a retry under the same kind is after, never first, even when each ending is its own job', () => {
+  it('a retry under the same kind is after, never first, even when each ending is its own task', () => {
     // FALSIFIER: count first per ending or per kind line and the attempt-2
     // delivery reads as a first-time delivery.
     const cards = [
@@ -297,9 +302,9 @@ describe('request kinds on job endings (2026-12-01)', () => {
       endedAs(h('e'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z', REVISE),
       endedAs(h('e'), 'drafting', 'delivered', 1, '2026-11-02T12:00:00Z', REVISE),
     ]
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
-    expect(report.lanes[0].kinds).toEqual([
-      { kind: REVISE, jobs: 1, first: 0, after: 1, failed: 0, open: 0, proof: 0 },
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
+    expect(report.workKinds[0].kinds).toEqual([
+      { kind: REVISE, tasks: 1, first: 0, after: 1, failed: 0, open: 0, proof: 0 },
     ])
   })
 
@@ -309,8 +314,8 @@ describe('request kinds on job endings (2026-12-01)', () => {
       endedAs(h('f'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z', DISC),
       endedAs(h('f'), 'drafting', 'delivered', 2, '2026-11-02T12:00:00Z', REVISE),
     ]
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
-    expect(report.lanes[0].kinds.map((k) => [k.kind, k.jobs])).toEqual([[REVISE, 1]])
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
+    expect(report.workKinds[0].kinds.map((k) => [k.kind, k.tasks])).toEqual([[REVISE, 1]])
   })
 
   it('marks proof when the same request also raised a new-kind card for the key', () => {
@@ -320,13 +325,13 @@ describe('request kinds on job endings (2026-12-01)', () => {
       replied(h('p'), 'drafting'),
       endedAs(h('p'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z', memo),
     ]
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
-    expect(report.lanes[0]).toMatchObject({ unproven: 1, unprovenGotJob: 1 })
-    expect(report.lanes[0].kinds[0]).toMatchObject({ kind: memo, proof: 1 })
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
+    expect(report.workKinds[0]).toMatchObject({ unproven: 1, unprovenGotTask: 1 })
+    expect(report.workKinds[0].kinds[0]).toMatchObject({ kind: memo, proof: 1 })
     expect(renderTable([report], 'then')).toMatch(/document-drafter\.memo .* {2}proof 1\n/)
   })
 
-  it(`shows at most ${KIND_LINES} kinds per lane, then how many more`, () => {
+  it(`shows at most ${KIND_LINES} request kinds per kind of work, then how many more`, () => {
     const cards: Card[] = []
     for (let i = 0; i < KIND_LINES + 3; i++) {
       const rid = i.toString(16).padStart(64, '0')
@@ -335,17 +340,17 @@ describe('request kinds on job endings (2026-12-01)', () => {
         endedAs(rid, 'drafting', 'delivered', 1, 'T1', `document-drafter.kind_${i}`)
       )
     }
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
     const text = renderTable([report], 'then')
     expect(text.match(/\n {4}document-drafter\.kind_/g)).toHaveLength(KIND_LINES)
-    expect(text).toContain('\n    3 more kinds (3 jobs)\n')
+    expect(text).toContain('\n    3 more kinds (3 tasks)\n')
     for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(100)
   })
 
   it('a kind as long as the column allows still fits a phone', () => {
     const long = `${'a'.repeat(64)}.${'b'.repeat(40)}`
     const cards = [replied(h('q'), 'drafting'), endedAs(h('q'), 'drafting', 'held', 1, 'T1', long)]
-    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], WORK_KINDS, false)
     for (const line of renderTable([report], 'then').split('\n')) {
       expect(line.length).toBeLessThanOrEqual(100)
     }
@@ -371,7 +376,7 @@ describe('arguments and failure', () => {
       read: () => Promise.reject(new Error('fetch failed\nstack')),
     })
     expect(code).toBe(1)
-    expect(err).toHaveBeenCalledWith('lanes: unreachable: fetch failed')
+    expect(err).toHaveBeenCalledWith('kinds: unreachable: fetch failed')
     expect(log).not.toHaveBeenCalled()
     err.mockRestore()
     log.mockRestore()
@@ -381,7 +386,7 @@ describe('arguments and failure', () => {
     let out = ''
     let status = 0
     try {
-      execFileSync(resolve('.claude/bin/lanes'), [], {
+      execFileSync(resolve('.claude/bin/kinds'), [], {
         encoding: 'utf8',
         env: { ...process.env, SS_REQUESTS_D1_CMD: '/nonexistent/d1-stub' },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -392,6 +397,6 @@ describe('arguments and failure', () => {
       out = x.stderr ?? ''
     }
     expect(status).toBe(1)
-    expect(out).toMatch(/^lanes: unreachable: /)
+    expect(out).toMatch(/^kinds: unreachable: /)
   })
 })
