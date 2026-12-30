@@ -1034,7 +1034,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     "skill_manage": ActionClass.CODE_EXECUTION,
     # In-band session state / prompts. `clarify` asks the current operator
     # through the active session callback; it is not arbitrary external send.
-    "todo": ActionClass.INTERNAL_WRITE,
+    "todo_list": ActionClass.INTERNAL_WRITE,
     "record_peer_preference": ActionClass.INTERNAL_WRITE,
     # Space memory (hermes-smd-peer-memory, ADR 0091): a fact kept in the turn's
     # own space, never an argument-chosen one. Registered only on a seat that

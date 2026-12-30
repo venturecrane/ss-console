@@ -136,8 +136,6 @@ privacy:
   requires:
     - people
     - spaces
-    - memory.memory_enabled false
-    - memory.user_profile_enabled false
     - a space on every routine
     - no authored cron for a slot skill (rule 9)
 

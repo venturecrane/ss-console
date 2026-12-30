@@ -14,7 +14,6 @@ read it.
 | `autonomous` / `confirm` / `draft_for_review`  | `handles_it` / `asks_first` / `prepares_it`       |
 | `users[].role: principal`                      | `administrator`                                   |
 | `people[].channel`                             | `people[].communication_channel`                  |
-| `memory.user_profile_enabled`                  | `memory.relationships_enabled`                    |
 | `personas[].skills[].settings.per_job_cap_usd` | `per_task_cap_usd`                                |
 | `machine.lane_memory_mb`                       | `machine.work_memory_mb`                          |
 | `seat.product: hosted-agent`                   | `operator`                                        |

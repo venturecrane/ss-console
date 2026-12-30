@@ -1092,13 +1092,6 @@ export interface Memory {
   r2_skill_bodies_bucket: string | null
   r2_skill_bodies_prefix: string | null
   /**
-   * Hermes native memory switches, passed through to the profile config
-   * (`config.memory`). Present only when authored. A seat that authors
-   * `people:` must author both as `false` (ADR 0091 enforcement point 1).
-   */
-  memory_enabled?: boolean
-  user_profile_enabled?: boolean
-  /**
    * The overlay's per-sender memory (`hermes-smd-peer-memory`). Absent is on,
    * as on every seat before the switch existed; `false` registers no tool, no
    * hook and nothing in the prompt.

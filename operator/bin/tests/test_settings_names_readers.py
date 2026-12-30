@@ -198,24 +198,6 @@ def test_hermes_is_configured_byte_for_byte_alike(path: Path, tmp_path: Path, mo
     assert [name for name in old if old[name] != new[name]] == []
 
 
-def test_the_memory_switch_reaches_hermes_under_hermes_own_name(tmp_path: Path) -> None:
-    """``user_profile_enabled`` is Hermes' key, not ours: the new word must never reach it."""
-    for path in words.LIVE:
-        doc = words.read(path)
-        if doc.get("people"):
-            continue  # a couple's seat has it forced off
-        for flag in (True, False):
-            doc["memory"]["user_profile_enabled"] = flag
-            spelled = words.text(words.in_new_words(doc))
-            assert "relationships_enabled" in spelled
-            written = _translated(tmp_path, spelled)
-            for name in (n for n in written if n.endswith("config.yaml") and n.count("/") == 2):
-                memory = words.yaml.safe_load(written[name])["memory"]
-                assert memory["user_profile_enabled"] is flag and "relationships_enabled" not in memory
-        return
-    raise AssertionError("no seat to ask")
-
-
 # ------------------------------------------------------------- the renamed file arriving on a running seat
 
 

@@ -48,7 +48,6 @@ export const SETTINGS_NAMES: {
     { at: 'personas[].entitlements', new: 'set', old: 'exposure' },
     { at: 'personas[].entitlements', new: 'limit', old: 'exposure_ceiling' },
     { at: 'people[]', new: 'communication_channel', old: 'channel' },
-    { at: 'memory', new: 'relationships_enabled', old: 'user_profile_enabled' },
     { at: 'personas[].skills[].settings', new: 'per_task_cap_usd', old: 'per_job_cap_usd' },
     { at: 'machine', new: 'work_memory_mb', old: 'lane_memory_mb' },
   ],

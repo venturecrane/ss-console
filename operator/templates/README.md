@@ -7,7 +7,7 @@ Templates an operator copies during provisioning. Each file is read once at prov
 A customer Machine is a single Fly.io Machine running one container that supervises multiple processes under `tini`. Inside that container:
 
 - **Hermes Agent** — the substrate. Skills, profiles, the tool registry, the plugin hook surface, and MCP integration are all Hermes-native. We do not modify core files (ADR 0015, plugin-only overlay). Pinned once, by `ARG HERMES_UPSTREAM_TAG` / `HERMES_UPSTREAM_SHA` in this directory's `Dockerfile`, to an upstream release (`vYYYY.M.D@<40-hex-sha>`) on `NousResearch/hermes-agent` directly — ADR 0024 retired the `venturecrane/hermes-agent` fork, and every seat runs the one fleet image (customer.yaml carries no Hermes pin; the validator rejects `hermes_ref`). The Dockerfile's stage-1 clone fetches the pinned upstream tag and asserts the cloned commit SHA matches `HERMES_UPSTREAM_SHA`; divergence (an upstream re-tag, or a stale pin) fails the build. This is the integrity check that proves we ship unmodified upstream Hermes (ADR 0024).
-- **Memory (ADR 0016, revised 2026-05-30)** — Phase 1 runs on Hermes' always-on flat-file core (`MEMORY.md`/`USER.md`), which Hermes auto-creates and maintains at profile boot. The customer-owned memory file lives in D1/R2. **Honcho** — the inferred-memory engine — is a swappable provider that sits behind that file and is **deferred to Phase 2**; the earlier in-container `honcho-ai` server install was fictional (that package is the client SDK, not the server). **Postgres** and **Redis** remain installed in the image for the Phase-2 Honcho data plane but are **not started** in Phase 1.
+- **Memory (ADR 0016, revised 2026-05-30)** — Hermes' own flat files (`MEMORY.md`/`USER.md`) are off on every seat; what a person tells the Operator is kept per person by `hermes-smd-peer-memory`. The customer-owned memory file lives in D1/R2. **Honcho** — the inferred-memory engine — is a swappable provider that sits behind that file and is **deferred to Phase 2**; the earlier in-container `honcho-ai` server install was fictional (that package is the client SDK, not the server). **Postgres** and **Redis** remain installed in the image for the Phase-2 Honcho data plane but are **not started** in Phase 1.
 - **hermes-smd-overlay plugins** — narrow plugins installed at image-build time from `venturecrane/hermes-smd-overlay`:
   - `hermes-smd-audit` — per-tool / per-LLM audit emission to per-customer SQLite.
   - `hermes-smd-trust` — trust-ceiling enforcement + Composio per-connection guard.
@@ -74,16 +74,16 @@ These are set as `[env]` entries in `fly.toml.template` (rendered per-customer):
 
 The 10GB Fly volume mounts at `/opt/data` and hosts everything stateful. `customer.yaml` is volume-write at provisioning and R2-mirrored for non-structural updates (ADR 0019).
 
-| Path                         | Contents                                                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `/opt/data/customer.yaml`    | Live customer config. Fetched from R2 at first boot; refreshed by sidecar.                                                  |
-| `/opt/data/honcho/pg/`       | Postgres data dir — **Phase 2** (Honcho's store; unused in Phase 1).                                                        |
-| `/opt/data/honcho/redis/`    | Redis AOF — **Phase 2** (Honcho's cache; unused in Phase 1).                                                                |
-| `/opt/data/audit/audit.db`   | Per-customer audit log SQLite (`hermes-smd-audit` writes).                                                                  |
-| `/opt/data/observations.db`  | Honcho-mirror SQLite — **Phase 2** (its writer plugin was removed 2026-11-10 until Phase 2 is built). ADR 0016.             |
-| `/opt/data/profiles/<slug>/` | Hermes per-persona profiles + flat-file memory (`MEMORY.md`/`USER.md`), one per `customer.yaml.personas[]`. ADR 0011, 0019. |
-| `/opt/data/oauth/`           | Per-provider OAuth token files. ADR 0010.                                                                                   |
-| `/opt/data/voice/`           | Voice samples warm cache (R2-backed).                                                                                       |
+| Path                         | Contents                                                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/opt/data/customer.yaml`    | Live customer config. Fetched from R2 at first boot; refreshed by sidecar.                                      |
+| `/opt/data/honcho/pg/`       | Postgres data dir — **Phase 2** (Honcho's store; unused in Phase 1).                                            |
+| `/opt/data/honcho/redis/`    | Redis AOF — **Phase 2** (Honcho's cache; unused in Phase 1).                                                    |
+| `/opt/data/audit/audit.db`   | Per-customer audit log SQLite (`hermes-smd-audit` writes).                                                      |
+| `/opt/data/observations.db`  | Honcho-mirror SQLite — **Phase 2** (its writer plugin was removed 2026-11-10 until Phase 2 is built). ADR 0016. |
+| `/opt/data/profiles/<slug>/` | Hermes per-persona profiles, one per `customer.yaml.personas[]`. ADR 0011, 0019.                                |
+| `/opt/data/oauth/`           | Per-provider OAuth token files. ADR 0010.                                                                       |
+| `/opt/data/voice/`           | Voice samples warm cache (R2-backed).                                                                           |
 
 ## Boot sequence (summary)
 
@@ -102,7 +102,7 @@ The full step list and the exact failure-handling lives in `bootstrap.sh` itself
 
 ## Memory semantics (Phase 1)
 
-Phase 1 runs on Hermes' always-on flat-file memory core (`MEMORY.md`/`USER.md`), which Hermes auto-creates and maintains per profile. This is in-session memory only: the customer-owned explicit memory (D1/R2 rules, person-mappings, voice) is **not on the runtime read path** until the tail-log drain (#821), and inferred memory (Honcho) is **deferred to Phase 2**. A first inbound message proves the harness (quarantine → draft → reviewer), not the product memory.
+Hermes' own flat files (`MEMORY.md`/`USER.md`) are off on every seat. What a person tells the Operator is kept per person by `hermes-smd-peer-memory` and read on that person's turns. The customer-owned explicit memory (D1/R2 rules, person-mappings, voice) is **not on the runtime read path** until the tail-log drain (#821), and inferred memory (Honcho) is **deferred to Phase 2**. A first inbound message proves the harness (quarantine → draft → reviewer), not the product memory.
 
 When Honcho lands in Phase 2, it degrades gracefully if unresponsive mid-session: the agent continues without Honcho writes for that turn, `hermes-smd-audit` emits `MEMORY_PROVIDER_DEGRADED`, and `MEMORY_PROVIDER_RECOVERED` on reconnect. We do not fail-closed — a memory-system bug should not brick the Operator, and draft-for-review external send catches any single bad draft regardless of memory state. ADR 0016 governs the mirror, the dismissal flow, and TTL archival.
 
