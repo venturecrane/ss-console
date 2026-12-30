@@ -46,7 +46,7 @@ describe('matter records procedure (router)', () => {
     )
   })
 
-  it('submits when the lane tool is present, and says nothing of a `none` request', () => {
+  it('submits when the submit tool is present, and says nothing of a `none` request', () => {
     expect(body).toMatch(/\*\*If `records_job_submit` is among your tools\*\*/)
     expect(body).toMatch(/pass(?:ing)? the matter number exactly as the email writes it/)
     expect(body).toMatch(
@@ -86,7 +86,7 @@ describe('matter records procedure (router)', () => {
     )
   })
 
-  it('on a seat without the lane, replies in one fixed line and attaches nothing', () => {
+  it('on a seat without the kind of work, replies in one fixed line and attaches nothing', () => {
     expect(body).toMatch(/\*\*If it is not\*\*, reply in one line, and only this line:/)
     expect(body).toContain(
       '"We have your request for these records, and they will be sent to you in this thread."'

@@ -5,9 +5,9 @@ served sets itself (on the seat's own drafting run this was the `find` stage, `d
 removed with that run 2026-12-14),
 after preflight and before anything large is paid. It writes the same
 `served.json` this runbook's command writes, and a `found-report.json` beside
-it in the job directory: every candidate in the matter file and why it was
+it in the task directory: every candidate in the matter file and why it was
 kept or dropped. **SMD's command is the override**: when a `served.json` is
-already in the job directory, the finder does nothing.
+already in the task directory, the finder does nothing.
 
 ## What the finder does
 
@@ -125,7 +125,7 @@ decides the answer (`served_find.py`, item 6):
 
 Each is a failed task before any large spend, resumable once SMD writes
 `served.json` with the command below. The attorney has the acknowledgment and
-hears nothing more. Read `found-report.json` in the job directory first.
+hears nothing more. Read `found-report.json` in the task directory first.
 
 | Code                 | What it means                                                                                                                                                                                                                                             | What staff do                                                                                   |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -231,7 +231,7 @@ with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
 printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
 in a rule that names a person or a matter. A rule outside these shapes is a
 config error that stops every drafting task for the firm: run the
-provisioning validator, `python -m jobs.drafting.firm <drafting inputs dir>`,
+provisioning validator, `python -m tasks.drafting.firm <drafting inputs dir>`,
 and see it print OK before uploading the firm file. Pages a firm rule leaves out count
 toward the hold below, so a rule that matches too widely (a vendor name printed
 on every page it delivers) holds the set for SMD instead of emptying a client
@@ -257,7 +257,7 @@ Exhibits, and ends delivered with `exhibit_hold: <why>`. The firm is told
 nothing of the exhibits; work health lists it for SMD.
 The plan and page map are kept as `exhibits.held.json` and
 `exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
-`python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
+`python -m tasks.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
 the saved data directory to see the code's decisions.
 
 An exhibit is delivered or never cited. A response that names an exhibit with
@@ -295,12 +295,12 @@ deliveries included. They are added to the thread's own documents; a change
 that names no kind revises the thread's delivery as before.
 
 A delivered form set's answers are kept in the kind's store,
-`<run dir>/drafting-form-answers/<job id>.json`, so a change request revises
+`<run dir>/drafting-form-answers/<task_id>.json`, so a change request revises
 them. A delivered response task's served sets (the requests as served) and what
 each was filed as are kept in the same record, so a change request in the
 thread revises every filed response, each pinned to the request numbers served.
 They are text from the matter file. Remove a task's or a
-matter's with `python -m jobs.drafting.forms.saved purge --job <id>` or
+matter's with `python -m tasks.drafting.forms.saved purge --job <id>` or
 `--matter <id>`.
 
 ## SMD names the sets by hand
@@ -308,7 +308,7 @@ matter's with `python -m jobs.drafting.forms.saved purge --job <id>` or
 Until the finder ran, the Operator drafted only the sets SMD named. The command
 below is still how SMD names or corrects them.
 
-The page says what to do next. The job directory holds `smd-needs.json`: why
+The page says what to do next. The task directory holds `smd-needs.json`: why
 the task stopped, the shape of the file to write, and the firm's wording rules
 frozen for this task, so a set SMD drafts by hand follows the same rules.
 
@@ -334,22 +334,22 @@ frozen for this task, so a set SMD drafts by hand follows the same rules.
 ## Run it, as root on the seat
 
 The command needs no environment from the shell: like `deliver_by_smd`, it
-reads the broker socket and the run dir from the running jobs daemon's
+reads the broker socket and the run dir from the running task daemon's
 environment, by name only. Copy the file and the request text files onto the
 seat first (`/tmp/served/`).
 
 ```bash
-J='env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.served'
+J='env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.served'
 # 1. A file in the right shape, to fill in.
-fly ssh console -a hermes-<slug> --pty=false -C "$J template <job_id>"
+fly ssh console -a hermes-<slug> --pty=false -C "$J template <task_id>"
 # 2. Fill it in; put each set's requests in a file beside it (request_text_path).
 #    Check every count and party against the served papers themselves.
-# 3. Validate and write it into the job. It prints each set, its count and who drafts it.
-fly ssh console -a hermes-<slug> --pty=false -C "$J write <job_id> --from /tmp/served/served.json"
-# 4. Resume the job.
-fly ssh console -a hermes-<slug> --pty=false -C "$J resume <job_id> --why 'named the served sets'"
-# Any time: what the job holds and why it stopped.
-fly ssh console -a hermes-<slug> --pty=false -C "$J show <job_id>"
+# 3. Validate and write it into the task. It prints each set, its count and who drafts it.
+fly ssh console -a hermes-<slug> --pty=false -C "$J write <task_id> --from /tmp/served/served.json"
+# 4. Resume the task.
+fly ssh console -a hermes-<slug> --pty=false -C "$J resume <task_id> --why 'named the served sets'"
+# Any time: what the task holds and why it stopped.
+fly ssh console -a hermes-<slug> --pty=false -C "$J show <task_id>"
 ```
 
 `write`, `replan` and `resume` refuse a task that is not a discovery response
@@ -361,8 +361,8 @@ task's own file, so the text files can be deleted afterwards.
 stands. While no document has been composed, replace it:
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "$J replan <job_id> --from /tmp/served/served.json --by <who> --why '<what was wrong>'"
-fly ssh console -a hermes-<slug> --pty=false -C "$J resume <job_id> --why '<what was wrong>'"
+fly ssh console -a hermes-<slug> --pty=false -C "$J replan <task_id> --from /tmp/served/served.json --by <who> --why '<what was wrong>'"
+fly ssh console -a hermes-<slug> --pty=false -C "$J resume <task_id> --why '<what was wrong>'"
 ```
 
 It records who and why in the task's `data/served-replans.jsonl`. After a
@@ -391,7 +391,7 @@ A propounded set (discovery to the other side) has no stop before spend: it
 plans after its transcription and caption, as it always has. "To the defense"
 means every defendant on the court's caption; when our client is a defendant
 there, the task ends `party_unknown` for SMD (name the parties in `parties.json`
-in the job directory and resume, or draft by hand). A request naming no kind
+in the task directory and resume, or draft by hand). A request naming no kind
 of set drafts the firm's default sets when the firm authored them
 (`discovery_defaults`). Else, when it asks to propound new discovery in so
 many words ("sets of discovery", "discovery requests", "prepare discovery to

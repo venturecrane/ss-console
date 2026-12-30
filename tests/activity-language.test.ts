@@ -127,7 +127,7 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         'LITIGATION_TASK_DELIVERED',
         'LITIGATION_TASK_FAILED',
         'LITIGATION_TASK_RESUME_REQUESTED',
-        // The retired case file manager lane's history (2026-12-09): display only.
+        // The retired case file manager kind of work's history (2026-12-09): display only.
         'CASEFILE_TASK_SUBMITTED',
         'CASEFILE_TASK_RUNNING',
         'CASEFILE_TASK_HELD',
@@ -423,12 +423,12 @@ describe('RULE_RETIRED_BY_SMD', () => {
 
 describe("a chronology the firm's workspace runs shows the firm one building line (2026-12-07)", () => {
   // The broker writes the take as MEDCHRON_TASK_RUNNING, every later note on the
-  // running job (cost so far, the allowance wait, SMD's approval) as
+  // running task (cost so far, the allowance wait, SMD's approval) as
   // MEDCHRON_TASK_PROGRESS, and a release as MEDCHRON_TASK_RELEASED
   // (operator/workspace_broker/medchron_take.py). These are the rows of
   // test_medchron_allowance_overage.py's take-progress-wait-approval sequence.
   it('a whole workspace chronology reads as one start, one building line and the filing', () => {
-    // The rows of test_medchron_allowance_overage.py's replay: submitted, the lane gate's note, the
+    // The rows of test_medchron_allowance_overage.py's replay: submitted, the proof gate's note, the
     // take, three cost notes, the allowance wait, the approval, a release, the take again, delivered.
     const rows = [
       'MEDCHRON_TASK_SUBMITTED',
@@ -452,7 +452,7 @@ describe("a chronology the firm's workspace runs shows the firm one building lin
   })
 })
 
-describe('the records job (removed 2026-12-25) leaves its old rows as quiet as they were', () => {
+describe('the records kind of work (removed 2026-12-25) leaves its old rows as quiet as they were', () => {
   // Nothing writes them any more, and no line was ever shown to the firm for one.
   it('declares no records row and shows the firm nothing for one on the ledger', () => {
     expect(AUDIT_ACTION_TYPES.filter((a) => a.startsWith('RECORDS_JOB_'))).toEqual([])
@@ -461,8 +461,8 @@ describe('the records job (removed 2026-12-25) leaves its old rows as quiet as t
   })
 })
 
-describe('a retired lane keeps its history in the client feed (casefile, retired 2026-12-09)', () => {
-  // Removing the case file manager lane does not remove the record of what it
+describe('a retired kind of work keeps its history in the client feed (casefile, retired 2026-12-09)', () => {
+  // Removing the case file manager kind of work does not remove the record of what it
   // did. Its rows stay on the seat's ledger; nothing writes them any more
   // (they are not in AUDIT_ACTION_TYPES), but the firm still reads them.
   const HISTORY: Array<[string, string]> = [

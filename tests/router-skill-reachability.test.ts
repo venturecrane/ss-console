@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
  * enabled on the seat or refused out loud (2026-10-06).
  *
  * The image ships every skill under /app/skills (a page names a skill's file as
- * <<SKILLS_DIR>>/<slug>/..., the persona's own copy, filled at install), and a seat's lane is
+ * <<SKILLS_DIR>>/<slug>/..., the persona's own copy, filled at install), and a seat's kind of work is
  * fail-closed by OMISSION from its customer.yaml. On 2026-10-06 the router told
  * the model to read_file an omitted drafting skill and carry it out, and it
  * did. The overlay now refuses to load an omitted skill's files (its skill
@@ -53,7 +53,7 @@ function readTargets(): { slug: string; unit: string; file: string }[] {
       )) {
         if (slugs.has(slug)) found.push({ slug, unit, file })
       }
-      // The drafting lane names its slugs in backticks beside a <slug> path.
+      // The drafting kind of work names its slugs in backticks beside a <slug> path.
       if (/(?:<<SKILLS_DIR>>|\/app\/skills)\/<slug>\//.test(unit)) {
         for (const [, slug] of unit.matchAll(/`([a-z][a-z0-9-]+-drafter)`/g)) {
           if (slugs.has(slug)) found.push({ slug, unit, file })
@@ -87,12 +87,12 @@ describe('skills the router and self-initiation read, on the firm seat', () => {
     expect([...new Set(bad)], `omitted skills read with no refusal instruction`).toEqual([])
   })
 
-  it('enables the demand and queued drafting lanes', () => {
+  it('enables the demand and queued drafting kinds of work', () => {
     const enabled = enabledSkills()
     expect(enabled.has('demand-letter-drafter')).toBe(true)
-    // 2026-10-07: the firm's own written ask activated the queued drafting lane.
+    // 2026-10-07: the firm's own written ask activated the queued drafting kind of work.
     expect(enabled.has('document-drafter')).toBe(true)
-    // 2026-10-07: letter 93's litigation status list, accepted, is the queued litigation lane.
+    // 2026-10-07: letter 93's litigation status list, accepted, is the queued litigation kind of work.
     expect(enabled.has('litigation-status')).toBe(true)
   })
 })

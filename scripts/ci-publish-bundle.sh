@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# CI: build and publish a CANDIDATE `jobs` bundle to R2 (ADR 0100 W3). Never live on merge.
+# CI: build and publish a CANDIDATE tasks bundle (key `jobs`) to R2 (ADR 0100 W3). Never live on merge.
 #
-# The jobs bundle is what the seat image installs at /opt/tasks (the runner
+# The tasks bundle is what the seat image installs at /opt/tasks (the runner
 # venv and its pricing table) and /opt/connectors/smokeball (the connector venv),
-# built again on merge so a change to the job runtime reaches only the seats that
-# author a job lane, without a new image for every seat. The release controller
+# built again on merge so a change to the task code reaches only the seats that
+# author a kind of work, without a new image for every seat. The release controller
 # (release-tick.yml, `fleet release latest --tick`, operator/bin/lib/fleet/
 # bundles.py) walks it through the rings; this script only makes a version
 # AVAILABLE. It writes NO per-seat pointer.
@@ -35,13 +35,13 @@
 # (bundle_installer.decide), which is what lets an image and its bundle change
 # layout in one release.
 #
-# lane_fingerprints is {"<lane>": "<sha256>"} for each lane that runs a job
+# lane_fingerprints is {"<kind>": "<sha256>"} for each kind of work that runs a task
 # child (operator/bin/lib/work_kind_fingerprints.py): what in this tree shapes that
-# lane's saved stage outputs and resume path. The same map, byte for byte, is
+# kind's saved stage outputs and resume path. The same map, byte for byte, is
 # tasks/lane-fingerprints.json in the tarball (/opt/tasks on a seat), so a seat
 # reads it from the mounted bundle (tasks.work_kind_fingerprint) and the release
-# controller from the manifest: a running job is paused and resumed on a new
-# bundle only while its own lane's fingerprint is unchanged.
+# controller from the manifest: a running task is paused and resumed on a new
+# bundle only while its own kind's fingerprint is unchanged.
 #
 # settings_names is which version of operator/contracts/client-settings-names.yaml
 # the bundle's programs read, as the built runner itself answers
@@ -209,4 +209,4 @@ r2 s3 cp "${work}/latest.json" "$(r2_uri "${LATEST_KEY}")" --only-show-errors --
 r2 s3 cp "$(r2_uri "${LATEST_KEY}")" "${work}/readback-latest.json" --only-show-errors
 cmp -s "${work}/latest.json" "${work}/readback-latest.json" || { echo "::error::${LATEST_KEY} read-back does not match"; exit 1; }
 echo "  ${LATEST_KEY} -> ${VERSION}: a seat whose pointer names another layout's bundle boots this one"
-echo "  candidate only. The release controller (release-tick.yml) rolls it to the seats that author a job lane."
+echo "  candidate only. The release controller (release-tick.yml) rolls it to the seats that author a kind of work."

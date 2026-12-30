@@ -34,7 +34,7 @@ import { formatCents } from '../../../../lib/format/money'
  * page surfaces what is recorded and explicitly says so rather than
  * fabricating attribution.
  *
- * TWO LANES, said plainly on the page (#2070). Everything above the
+ * TWO SOURCES, said plainly on the page (#2070). Everything above the
  * per-person section reads `cost_telemetry`: SMD's nightly, day-lagged,
  * dollar-denominated record of what the SEAT spent. The per-person section
  * reads the SEAT ITSELF over the runtime-read seam — token counts, current as
@@ -93,7 +93,7 @@ const latestRolling = summary?.rolling7dCents.length
   ? (summary.rolling7dCents[summary.rolling7dCents.length - 1].avg_cents ?? null)
   : null
 
-// Per-person token meter, read LIVE from the seat (#2070). Separate lane from
+// Per-person token meter, read LIVE from the seat (#2070). Separate source from
 // cost_telemetry above — see the header comment.
 const usage = await loadUsageView(
   {
@@ -398,7 +398,7 @@ const exportHref = `/api/admin/operator/costs/export?customer_slug=${encodeURICo
         Per-person usage
       </h2>
       <p class="text-sm text-[color:var(--ss-color-text-secondary)] mt-1">
-        Token counts read live from the seat right now — a different lane from the dollar figures
+        Token counts read live from the seat right now — a different source from the dollar figures
         above, which come from the nightly cost telemetry. Use this to see who is driving usage, not
         what it cost.
       </p>

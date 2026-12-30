@@ -231,7 +231,7 @@ describe('behavioural: the extracted block, driven', () => {
  * Step 2b validates firm.yaml against THIS CHECKOUT's runner schema before the
  * bytes leave for R2 (2026-09-09). The runner's key set is closed and its four
  * cost controls are required, so a firm.yaml the seat cannot load makes every
- * chronology job DEFER -- a silent stall rather than a failure. Validating at
+ * chronology task DEFER -- a silent stall rather than a failure. Validating at
  * provision time turns that into a refusal while a person is watching.
  *
  * Since 2026-11-05 the validate-and-upload is lib/publish-firm-inputs.sh, the

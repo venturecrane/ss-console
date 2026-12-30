@@ -2,7 +2,7 @@
  * Touch map: which changed paths reach a client.
  *
  * The runtime-AC merge gate (scripts/runtime-ac-proof.mjs) used to read only
- * the PR body, so a PR that changed a client lane and wrote no `(runtime)` row
+ * the PR body, so a PR that changed a kind of work and wrote no `(runtime)` row
  * at all passed: there was nothing in the body to check. This module answers
  * the one question the body cannot: does the diff touch something a client
  * reaches? It reads only the changed paths, which a machine can see, never the
@@ -13,11 +13,11 @@
  *   send-path    code that composes, binds or transmits a message a client
  *                receives (the reply plugin, the broker's send verbs and
  *                fences, the mail connector, the send-render contract)
- *   client-lane  code a client's request runs through on a seat or on the
- *                client's ops workspace (the job runners, connectors, skills,
+ *   client-work  code a client's request runs through on a seat or on the
+ *                client's ops workspace (the task code, connectors, skills,
  *                the broker, the overlay's plugins and shared modules, the
- *                drafting templates, the packs, the work runner, the eight
- *                components and the workspace's finisher, work-runner and monitor programs)
+ *                drafting templates, the packs, and the Document Deliverables
+ *                System with the workspace programs that run it).
  *   seat         what a seat is built and booted from (the image templates,
  *                the overlay's bootstrap and appliers, a live customer.yaml,
  *                provisioning and boot smoke), and the client workspaces'
@@ -43,8 +43,8 @@ const TEST_PATH_RE =
 
 /**
  * Ordered rules. The first match wins, so the narrow send-path rules sit above
- * the broad client-lane rules that would otherwise swallow them.
- * @type {{ cls: 'send-path' | 'client-lane' | 'seat', re: RegExp }[]}
+ * the broad client-work rules that would otherwise swallow them.
+ * @type {{ cls: 'send-path' | 'client-work' | 'seat', re: RegExp }[]}
  */
 export const TOUCH_RULES = [
   // send-path
@@ -56,27 +56,28 @@ export const TOUCH_RULES = [
   { cls: 'send-path', re: /^operator\/connectors\/msgraph-mail\// },
   { cls: 'send-path', re: /^operator\/contracts\/send-render\.yaml$/ },
 
-  // client-lane
-  { cls: 'client-lane', re: /^operator\/runners\// },
-  { cls: 'client-lane', re: /^operator\/connectors\// },
-  { cls: 'client-lane', re: /^operator\/skills\// },
-  { cls: 'client-lane', re: /^operator\/workspace_broker\// },
-  { cls: 'client-lane', re: /^operator\/templates\/drafting\// },
-  { cls: 'client-lane', re: /^operator\/hermes-smd-overlay\/(plugins|shared)\// },
+  // client-work
+  { cls: 'client-work', re: /^operator\/runners\// },
+  { cls: 'client-work', re: /^operator\/connectors\// },
+  { cls: 'client-work', re: /^operator\/skills\// },
+  { cls: 'client-work', re: /^operator\/workspace_broker\// },
+  { cls: 'client-work', re: /^operator\/templates\/drafting\// },
+  { cls: 'client-work', re: /^operator\/hermes-smd-overlay\/(plugins|shared)\// },
   // The firm's documents are built from the law pack, and the firm's workspace
-  // builds and checks them through the work runner, its adapters and the
-  // finisher that claims each job: every one reaches a client.
-  { cls: 'client-lane', re: /^operator\/packs\// },
-  { cls: 'client-lane', re: /^operator\/workrunner(_adapters)?\// },
-  { cls: 'client-lane', re: /^operator\/eight\// },
-  { cls: 'client-lane', re: /^operator\/ops-machine\/finisher\// },
-  // The workspace's programs that run a client's job, named for the component
-  // they belong to: the finisher (its tick, claims and walls), the work runner
-  // (its run and its agent) and the monitor (the lead per conversation). A new
+  // builds and checks them through the Document Deliverables System, its
+  // adapters and the pickup that claims each task: every one reaches a client.
+  { cls: 'client-work', re: /^operator\/packs\// },
+  { cls: 'client-work', re: /^operator\/workrunner(_adapters)?\// },
+  { cls: 'client-work', re: /^operator\/eight\// },
+  { cls: 'client-work', re: /^operator\/ops-machine\/finisher\// },
+  // The workspace's programs that run a client's task, named for the component
+  // they belong to: `finisher` (the Coordinator's pickup: its tick, claims and
+  // walls), `workrunner` (a task's run and its agent) and `monitor` (the
+  // Supervisor). A new
   // program of any of the three carries its name and is caught here; the
   // workspace's own upkeep (triage, failover, idle stop, sweep, the shell) is not.
   {
-    cls: 'client-lane',
+    cls: 'client-work',
     re: /^operator\/ops-machine\/bin\/(?:ops-)?(?:finisher|workrunner|monitor)\b[^/]*$/,
   },
 
@@ -85,7 +86,7 @@ export const TOUCH_RULES = [
   { cls: 'seat', re: /^operator\/hermes-smd-overlay\// },
   { cls: 'seat', re: /^operator\/customers\/(?!_template\/)[^/]+\// },
   // A client's ops workspace is configured in one file: which kinds of work it
-  // takes, its hand-over reasons and whether its lead runs. It is to the
+  // takes, the reasons a request is handed to it and whether its lead runs. It is to the
   // workspace what customer.yaml is to the seat.
   { cls: 'seat', re: /^operator\/ops-machine\/workspaces\.json$/ },
   { cls: 'seat', re: /^operator\/bin\/(provision-customer|boot-smoke-test)\.sh$/ },
@@ -101,12 +102,12 @@ export function isTestPath(path) {
 }
 
 /** The classes that make a PR a client-surface PR. */
-export const CLIENT_SURFACE_CLASSES = ['send-path', 'client-lane', 'seat']
+export const CLIENT_SURFACE_CLASSES = ['send-path', 'client-work', 'seat']
 
 /**
  * The class of one changed path.
  * @param {string} path - repo-relative, forward slashes
- * @returns {'send-path' | 'client-lane' | 'seat' | 'none'}
+ * @returns {'send-path' | 'client-work' | 'seat' | 'none'}
  */
 export function classifyPath(path) {
   const p = String(path ?? '').replace(/^\.\//, '')
@@ -118,11 +119,11 @@ export function classifyPath(path) {
 /**
  * The classes a PR's changed paths touch, and the paths behind each.
  *
- * `cls` is the most specific class touched (send-path over client-lane over
+ * `cls` is the most specific class touched (send-path over client-work over
  * seat), or `none`. `clientSurface` is true when any path is a client surface.
  *
  * @param {string[]} paths
- * @returns {{ cls: 'send-path' | 'client-lane' | 'seat' | 'none', clientSurface: boolean, byClass: Record<string, string[]> }}
+ * @returns {{ cls: 'send-path' | 'client-work' | 'seat' | 'none', clientSurface: boolean, byClass: Record<string, string[]> }}
  */
 export function classifyPaths(paths) {
   /** @type {Record<string, string[]>} */

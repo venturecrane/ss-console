@@ -34,9 +34,9 @@ sent and the turn says so. There is no "send it without the files" fallback.
 
 1. The Captain approves the exact words, the subject, the recipient and the
    files (by name and sha256). No em dashes. Plain and short.
-2. The recipient must be one the seat may write to on that routine's lane. On
+2. The recipient must be one the seat may write to on that routine. On
    Brokery that is a rostered address (`scope.inbound_allow_from`) on the
-   `open-house-visitor-capture` lane (`settings.recipients: roster`).
+   `open-house-visitor-capture` routine (`settings.recipients: roster`).
 3. Read the memory trap first: a seat whose roster includes the client can reach
    the client. Read back the recipient in the dry run.
 
@@ -81,7 +81,7 @@ operator/bin/seat-probe.sh <slug> hermes -p <persona> cron create 1m "<printed p
   --repeat 1 --name op-managed:<persona>:<routine skill>
 ```
 
-The managed name is load-bearing: it is how the routine (and its lane) is
+The managed name is load-bearing: it is how the routine is
 resolved for that turn. The turn itself may send nothing but one fixed line.
 
 ## After

@@ -79,7 +79,7 @@ describe('operator fly.toml: one image for every seat (fleet release, 2026-10-19
   const toml = render('acme-law')
 
   it('gives the supervisor its stop allowance: SIGTERM and 300 s', () => {
-    // Fly's default (SIGINT, 5 s) killed every running job on every deploy.
+    // Fly's default (SIGINT, 5 s) killed every running task on every deploy.
     expect(toml.kill_signal).toBe('SIGTERM')
     expect(toml.kill_timeout).toBe(300)
   })

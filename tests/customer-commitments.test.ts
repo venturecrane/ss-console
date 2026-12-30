@@ -246,7 +246,7 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     ).toBe(45)
     // Agreement 2.8 / Exhibit A row 11 (engagements #89, 2026-08-28): the package
     // allowance is the ONE contract figure the seat authors for routine 11. The
-    // per-matter gates, the per-job cap, and the behavioral defaults are SMD
+    // per-matter gates, the per-task cap, and the behavioral defaults are SMD
     // runner posture and live in the runner's per-firm config, never here
     // (ADR 0087; a value authored here is agent-readable and world-readable).
     // Restated in PAGES (engagements #107, 2026-09-09): a document is not a
@@ -493,7 +493,7 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     // That contrast is the reason this key exists.
     //
     // Three admins, not two: letter 18's two Named Administrators (Chris,
-    // Christa) plus the SMD operator, added PERMANENTLY by Captain decision
+    // Christa) plus a person at SMD, added PERMANENTLY by Captain decision
     // 2026-08-11 (the self-initiation decision set) so SMD can run initiation
     // and establishment on the firm's behalf. Disclosure of the third admin
     // to the firm is a tracked Captain follow-up (ss#2220 rescope).

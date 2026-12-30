@@ -2,10 +2,10 @@
  * Single-owner ADR decisions, enforced by what the code does.
  *
  * ADR 0083 said a drafted document's Word format lives in the firm's template
- * "and nowhere else". On 2026-10-07 #3093 built the drafting lane with its own
+ * "and nowhere else". On 2026-10-07 #3093 built the drafting kind of work with its own
  * house style from yaml knobs, and nothing failed, because nothing read code
  * for the capability; a test over a list of known producers would have passed
- * it too, since the new lane was on no list. This test reads every tracked
+ * it too, since the new kind of work was on no list. This test reads every tracked
  * source file for each decision's SIGNATURE (docs/adr/single-owner-registry.yaml)
  * and fails on a hit outside the decision's allowed paths, so a new copy fails
  * here whatever it is called.
@@ -160,7 +160,7 @@ describe('single-owner registry: completeness', () => {
 describe('single-owner scanner', () => {
   const format = registry.entries.find((e) => e.id === 'word-format-lives-in-the-firm-template')!
 
-  it('catches the #3093 shape: a lane building HouseStyle from its own firm yaml', () => {
+  it('catches the #3093 shape: a kind of work building HouseStyle from its own firm yaml', () => {
     const house3093 = [
       'def house_for(fmt, cls):',
       '    from smokeball_connector.docx_classes import HouseStyle',

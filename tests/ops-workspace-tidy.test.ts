@@ -201,7 +201,7 @@ describe('ops-workspace-tidy: transcripts', { timeout: 60_000 }, () => {
     expect(existsSync(held)).toBe(true)
   })
 
-  it('never touches the outbox, inbox, cases, work runner or a repo outside agent checkouts', () => {
+  it('never touches the outbox, inbox, cases, workrunner folder or a repo outside agent checkouts', () => {
     const { home, run } = setup()
     const kept: string[] = []
     for (const top of [
@@ -234,9 +234,9 @@ describe('ops-workspace-tidy: transcripts', { timeout: 60_000 }, () => {
 
 const MB = 1024 * 1024
 
-describe('ops-workspace-tidy: old job and archive folders', { timeout: 60_000 }, () => {
-  /** An old job folder with one of everything the slimming step judges. */
-  function plantJob(home: string, rel: string) {
+describe('ops-workspace-tidy: old task and archive folders', { timeout: 60_000 }, () => {
+  /** An old task folder with one of everything the slimming step judges. */
+  function plantTask(home: string, rel: string) {
     const d = join(home, rel)
     const mk = (p: string, body: string | Buffer = 'x') => {
       mkdirSync(join(d, p, '..'), { recursive: true })
@@ -271,9 +271,9 @@ describe('ops-workspace-tidy: old job and archive folders', { timeout: 60_000 },
     return d
   }
 
-  it('slims an old job folder to its text and data, keeping the answer key', () => {
+  it('slims an old task folder to its text and data, keeping the answer key', () => {
     const { home, run } = setup()
-    const d = plantJob(home, join('work', 'example-firm', 'job-1'))
+    const d = plantTask(home, join('work', 'example-firm', 'job-1'))
     const r = run()
     expect(r.rc).toBe(0)
     expect(r.out).toMatch(/folders slimmed 1 \(files deleted 9, whole folders deleted 5, /)
@@ -327,7 +327,7 @@ describe('ops-workspace-tidy: old job and archive folders', { timeout: 60_000 },
 
   it('keeps a recently touched folder whole', () => {
     const { home, run } = setup()
-    const d = plantJob(home, join('work', 'example-firm', 'job-3'))
+    const d = plantTask(home, join('work', 'example-firm', 'job-3'))
     writeFileSync(join(d, 'records', 'new-today.pdf'), 'pdf')
     const r = run()
     expect(r.out).toMatch(/folders slimmed 0 .* kept recent 1, kept open 0/)
@@ -337,7 +337,7 @@ describe('ops-workspace-tidy: old job and archive folders', { timeout: 60_000 },
 
   it('keeps a folder a running process has open', () => {
     const { home, run } = setup()
-    const d = plantJob(home, join('work', 'example-firm', 'job-4'))
+    const d = plantTask(home, join('work', 'example-firm', 'job-4'))
     const list = join(home, 'open.txt')
     writeFileSync(list, `${join(d, 'records', 'r1.pdf')}\n`)
     const r = run({ OPS_TIDY_OPEN_PATHS: list })

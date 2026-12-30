@@ -2,18 +2,18 @@
  * Relationship-surface view-model for the admin Operator console
  * (`/admin/operator/[customer]/memory`) — ADR 0048.
  *
- * Loads two lanes of the working relationship, both live across the isolation
+ * Loads two parts of the working relationship, both live across the isolation
  * boundary via the frozen runtime-read seam (ADR 0043 path A):
- *   • the authored **standing-preferences lane** — the per-person working
+ *   • the authored **standing preferences** — the per-person working
  *     preferences from the `customer.yaml` `relationship:` block, read via
  *     `config_export?section=relationship`. The authored *seed* of the
  *     per-person working relationship.
- *   • the **learned-preferences lane** — per-peer working-preference memory the
+ *   • the **learned preferences** — per-peer working-preference memory the
  *     operator captured from how each person works with it (stated or
  *     demonstrated), read via `memory_export?table=peer_preferences` from
  *     Hermes' native memory loop. Only active rows surface (a superseded row was
  *     replaced).
- * The inferred lane (Honcho) is rejected doctrine (2026-06-16) and not read.
+ * Inferred preferences (Honcho) are rejected doctrine (2026-06-16) and not read.
  *
  * Same fail-closed discipline as runtime-observe: when the read path is not
  * configured we return `not_enabled` WITHOUT a read (no audit noise on a dark
@@ -35,7 +35,7 @@ interface RuntimeReadDeps {
   audit: RuntimeReadAudit
 }
 
-/** One authored person on the standing-preferences (authored behavioral) lane —
+/** One authored person in the standing preferences (the authored part) —
  * a `relationship.people[]` entry served by `config_export?section=relationship`
  * (ADR 0048). */
 export interface StandingPreferencePerson {
@@ -53,7 +53,7 @@ export type StandingPreferencesResult =
   | { status: 'items'; people: StandingPreferencePerson[] }
 
 /**
- * Load the standing-preferences lane (authored `relationship:` block) for one
+ * Load the standing preferences (authored `relationship:` block) for one
  * customer. Fail-closed: no read (and no audit row) when the seam is
  * unconfigured; otherwise reads `config_export?section=relationship`
  * via the fail-closed seam and classifies the outcome. The Machine serves the
@@ -105,10 +105,10 @@ export function parseStandingPreferences(data: unknown): StandingPreferencePerso
   return out
 }
 
-/** One active learned preference on the learned lane — a `peer_preferences`
+/** One active learned preference — a `peer_preferences`
  * row the operator captured from how a person works with it, served by
  * `memory_export?table=peer_preferences` (the relationship model's learned
- * lane on Hermes' native memory loop). `source` records whether the person
+ * part, on Hermes' native memory loop). `source` records whether the person
  * stated the preference or the operator demonstrated/observed it. */
 export interface LearnedPreference {
   preference: string
@@ -118,8 +118,8 @@ export interface LearnedPreference {
   recordedAt: string | null
 }
 
-/** One person on the learned lane — keyed by the stable sender id (`peer_id`),
- * with their active preferences newest-first. No display name: the learned lane
+/** One person with learned preferences — keyed by the stable sender id (`peer_id`),
+ * with their active preferences newest-first. No display name: the learned part
  * has only the peer id, not an authored name. */
 export interface LearnedPreferencePerson {
   peerId: string
@@ -133,7 +133,7 @@ export type LearnedPreferencesResult =
   | { status: 'items'; people: LearnedPreferencePerson[] }
 
 /**
- * Load the learned-preferences lane (per-peer working-preference memory) for one
+ * Load the learned preferences (per-peer working-preference memory) for one
  * customer. Same fail-closed discipline as {@link loadStandingPreferences}: no
  * read (and no audit row) when the seam is unconfigured; otherwise reads
  * `memory_export?table=peer_preferences` via the fail-closed seam and classifies
@@ -182,7 +182,7 @@ export function parseLearnedPreferences(data: unknown): LearnedPreferencePerson[
     if (asStringOrNull(row.superseded_by) !== null) continue
     // A space-mode seat's remembered items (kind 'memory', ADR 0091) share this
     // table. They are a person's or the couple's own words, not working
-    // preferences, so this lane never renders them.
+    // preferences, so they are never rendered here.
     if (row.kind === 'memory') continue
     const peerId = asNonEmptyString(row.peer_id)
     const preference = asNonEmptyString(row.preference)

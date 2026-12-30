@@ -28,7 +28,7 @@ import {
   handedHeadline,
   handedToDo,
   isHandedKind,
-} from './request-card-handover'
+} from './request-card-handed'
 
 const SUBJECT_EXCERPT = 70
 
@@ -284,7 +284,7 @@ const UNPROVEN_WHY_TEXT: Record<(typeof UNPROVEN_WHY)[number], string> = {
   never_proven: 'it has never been proven on this seat',
   revoked: 'its proof was revoked',
   unreadable:
-    "the seat could not read its record of proven kinds (see the seat's lane-proof status)",
+    "the seat could not read its record of proven kinds (see the seat's work-kind-proof status)",
 }
 
 /** What happened on a never-proven kind's card, as it always read. */

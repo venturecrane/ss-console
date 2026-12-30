@@ -308,7 +308,7 @@ describe('the writers fill the new columns', () => {
     couldNot: null,
     task: null,
     unproven: null,
-    handover: null,
+    handed: null,
     textWithheld: false,
     ...over,
   })
@@ -351,9 +351,9 @@ describe('the writers fill the new columns', () => {
               }
             )
     for (const workKind of [null, ...WORK_KINDS]) {
-      const handover = { reason: 'any', workKind, added: false, claimed: true } as never
+      const handed = { reason: 'any', workKind, added: false, claimed: true } as never
       const rest = { task_state: null, task_kind: null, tasks_queued: '' }
-      await record({ kind: 'handed', handover }, { work_kind: workKind, ...rest })
+      await record({ kind: 'handed', handed }, { work_kind: workKind, ...rest })
     }
 
     const { results } = await db

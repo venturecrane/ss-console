@@ -52,15 +52,15 @@ inform and deep-link, and the work is closed in the system of record
 (help.clio.com 9206714957211; support.smokeball.com 6083101771927). Google SRE:
 "If a page merely merits a robotic response, it shouldn't be a page."
 
-## 4. The product: three jobs a case manager owns
+## 4. The product: three duties a case manager owns
 
 The posture, Captain-set: **the Operator is capable of all of it; the firm chooses
 all or part.** The pitch is "we can do all of these; would you like us to?"
-Each job and each step inside it is a routine the firm turns on at the level it
+Each duty and each step inside it is a routine the firm turns on at the level it
 wants, in the existing tier language: "Surfaces it", "Prepares it for you",
 "Handles it" (`src/lib/portal/operator/tier-language.ts:16-19`).
 
-### Job 1. Keep the task list trustworthy
+### Duty 1. Keep the task list trustworthy
 
 - **Sort** every overdue task into: really open; already done (the document is on
   file, the event happened, the record shows it); stale (the matter moved on, or a
@@ -69,12 +69,12 @@ wants, in the existing tier language: "Surfaces it", "Prepares it for you",
 - **Propose, then act.** Each attorney gets their own matters, grouped, with a
   suggested call per task. Nothing changes until approved. Approval is a reply in
   words ("yes to all", "leave the Rivera ones").
-- **Keep it clean** as a standing job, so a task never sits 78 days overdue again.
+- **Keep it clean** as standing work, so a task never sits 78 days overdue again.
 - **The Operator's own tasks come first.** A task the Operator created and cannot
-  finish is the Operator's problem to close or hand over once, in one sentence,
+  finish is the Operator's problem to close or pass on once, in one sentence,
   never a recurring alert. This is the pilot's entire "overdue" band today.
 
-### Job 2. Prepare for what is coming
+### Duty 2. Prepare for what is coming
 
 A court date or deadline entering its window starts the prep work, not an email.
 The Operator pulls the file status from what its prep routines already produce
@@ -92,7 +92,7 @@ trial?"); on a yes, `medical-records-chaser` prepares that request through its o
 request path, as a draft at "Prepares it for you" or sent under the firm's send
 ceiling at "Handles it". No threshold authored, no such offer.
 
-### Job 3. Handle the routine quietly
+### Duty 3. Handle the routine quietly
 
 Confirmations and housekeeping the Operator can do are done and mentioned in one
 line. They never arrive as a request.
@@ -170,7 +170,7 @@ pilot tenant):
 **C. The overflow list (2026-09-24, 13 codes).**
 Before: "Admin confirms (12 across 4 matters) ... [ACK-G9HJRE] [ACK-DGS5FR] ...".
 After: gone as a category. Each item is either handled (one line in the daily
-note), part of a Job 1 cleanup proposal, or a real decision in the numbered list.
+note), part of a Duty 1 cleanup proposal, or a real decision in the numbered list.
 
 ## 6. Replies without codes
 
@@ -237,27 +237,27 @@ proves it (the reachability rule in CLAUDE.md).
 - **The firm's choices, written down.** A `case_manager:` block in customer.yaml:
   `own_tasks`, `task_cleanup`, `date_prep` and `quiet`, each at a level in the tier
   language, validated strictly (`src/lib/operator/customer-yaml/sections-case-manager.ts`,
-  schema in `customer-yaml-schema.md`). Absent block: every job off, and the
+  schema in `customer-yaml-schema.md`). Absent block: every duty off, and the
   escalator renders byte-identical to today. The pilot authors it; a client seat
   authors it only when its agreement names the routines.
-- **The Operator's own tasks (Job 1a)**, in `task-list-keeper`. Tasks it created
+- **The Operator's own tasks (Duty 1a)**, in `task-list-keeper`. Tasks it created
   (the `[Operator]` stamp, or the authored `legacy_task_ids`) are checked against the
   record, closed on the record's evidence at `handles`, or named once to the
   paralegal. Proved when the July tasks on 2026-PI-101 are completed with
-  `closed_by_record` rows, one handover line was sent, a second run sends nothing,
+  `closed_by_record` rows, one line passing them on was sent, a second run sends nothing,
   and the digest no longer says "overdue by 78".
-- **A trustworthy task list (Job 1)**, in `task-list-keeper`: a weekly proposal per
+- **A trustworthy task list (Duty 1)**, in `task-list-keeper`: a weekly proposal per
   attorney, grouped by matter, numbered, with a suggested call per line; approval
   by reply ("yes except 2"); only approved lines are written, by a stored-payload
   replay the model cannot redirect. Proved when a reply "yes except 2" changes
   exactly the approved task ids in Smokeball and no money or court task was proposed.
-- **Prep for dates (Job 2)**, in `date-prep-brief`: a date entering its window
+- **Prep for dates (Duty 2)**, in `date-prep-brief`: a date entering its window
   starts a file-status read, the steps the firm set to `handles` run, and one brief
   goes to the matter's responsible attorney with the paralegal copied: done, then
   at most two numbered decisions from a closed catalog. A "yes" runs that step's
   routine through the router. Proved when the Okafor status conference produces a
   brief before Oct 2 and "yes on 2" leaves an `approved` row and the routine's draft.
-- **The routine handled quietly (Job 3)**: work closed on the record, and a
+- **The routine handled quietly (Duty 3)**: work closed on the record, and a
   date-prep step the Operator ran itself at "Handles it", becomes one "Done since
   last time" line in the next message that person gets (the task review, the
   date-prep brief, or the daily deadline digest), and a close earns a memo on the
@@ -267,7 +267,7 @@ proves it (the reachability rule in CLAUDE.md).
 - **One ledger of what was proposed, decided and done**, the casework ledger,
   written only through the broker, which refuses a close on money or court work,
   an approval with no raise behind it, and a raise nobody witnessed reach a person.
-- **The escalator stops repeating what the other jobs own** when `case_manager` is
+- **The escalator stops repeating what the other duties own** when `case_manager` is
   authored: no Operator-own tasks, no task under a pending proposal or "leave it",
   no court date already briefed, and one line in place of the "Also open" band. It
   keeps its backstop: a court date whose decisions go unanswered still fires at
@@ -281,9 +281,9 @@ router's existing skill path, reading the routine's own procedure.
 ## 9. Open questions for the Captain
 
 - **A client seat.** No client seat authors `case_manager` in this delivery. Turning
-  the jobs on for Ashton & Price means new routines in its Schedule A-1, an
+  the duties on for Ashton & Price means new routines in its Schedule A-1, an
   amendment to what the firm signed, so it is the Captain's call and not a config
   edit. Until then its escalator stays unscheduled; its one armed cron row is
-  statute-watch (letter 156), which is not a case-manager job.
+  statute-watch (letter 156), which is not a case-manager duty.
 - **The first cleanup.** Whether a firm's first task-list cleanup is part of
   onboarding or a separately quoted engagement.

@@ -24,7 +24,7 @@ export function formatCents(cents: number): string {
   })
 }
 
-/** Integer cents as "$1234.56", no thousands separator. The chronology jobs page. */
+/** Integer cents as "$1234.56", no thousands separator. The chronology page. */
 export function formatCentsUngrouped(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
 }

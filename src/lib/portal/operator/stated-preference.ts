@@ -6,7 +6,7 @@
  * attorney who signs a document says it while asking for work on one
  * (operator/workspace_broker/preference_record.py). Nobody was asked to confirm
  * it, so its two audit rows carry this actor (preference_marker.py `MARK`): the
- * recorder's row renders as the one line below, and the install's row renders
+ * recording's row renders as the one line below, and the install's row renders
  * nothing, so the feed says what happened once and never claims a confirmation.
  *
  * THE LINE IS ONE CONSTANT so the Captain's wording is a one-line change.
@@ -17,7 +17,7 @@ import type { AuditEntry } from './audit'
 /** The `actor` of both rows (operator/workspace_broker/preference_marker.py `MARK`). */
 export const STATED_IN_REVISION_ACTOR = 'stated-in-revision'
 
-/** What the firm's feed says for the recorder's row. */
+/** What the firm's feed says for the recording's row. */
 export const STATED_PREFERENCE_LINE = 'Recorded how someone here asked for documents to be written'
 
 /** Whether a row is a rule the seat recorded from a person's own words. */

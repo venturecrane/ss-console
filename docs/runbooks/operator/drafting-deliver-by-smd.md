@@ -3,7 +3,7 @@
 **When to use it.** A drafting task (a brief, a discovery set, discovery
 responses, a memo, a deposition outline) did not finish, and SMD drafted the
 document and filed it into the matter by hand. Until it is recorded, the seat's
-job store holds no delivered draft of that class on the matter, so the
+task store holds no delivered draft of that class on the matter, so the
 attorney's next "please change X" queues a brand-new full draft instead of
 revising what he has. After it, that request revises the filed document in
 place, and the attorney is never told how the draft was made.
@@ -47,11 +47,11 @@ in the same filing step and read the deletion back. Don't leave it for the firm.
   (its file id, exact byte count and sha256). This tool checks nothing against
   Smokeball itself: it records what that read-back said.
 - The task has ended `failed`, or it was withdrawn. A task that is `held`, or
-  still waiting in the queue for a lane proof, is withdrawn first:
-  `operator/bin/work-kind-proof.sh <seat> withdraw drafting <job_id> --by <you> --why "answered by hand"`
+  still waiting in the queue for a proof, is withdrawn first:
+  `operator/bin/work-kind-proof.sh <seat> withdraw drafting <task_id> --by <you> --why "answered by hand"`
   ([work-kind-proof](work-kind-proof.md), "Withdraw a held task"). The tool refuses a held
   task and says so.
-- The job dir still keeps its envelope (a finished job's dir is wiped after 72
+- The task dir still keeps its envelope (a finished task's dir is wiped after 72
   hours; past that the tool refuses).
 
 **Write the record** (`record.json`, ids, names, sizes and set keys only):
@@ -112,13 +112,13 @@ answers against the form by hand, then add
 
 **Run it as root on the seat, dry run first.** The tool needs no environment
 from the shell: it reads what it needs (the broker socket, the seat slug, the
-run and queue dirs) from the running jobs daemon's environment, by name only,
+run and queue dirs) from the running task daemon's environment, by name only,
 the same way it runs from `env -i` in the withdraw command. Copy `record.json`
 onto the seat first.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> /tmp/record.json --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> /tmp/record.json --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the task's state entry, the
@@ -162,7 +162,7 @@ the record says a check ran: add `"firm_rules_checked": true` only when one did.
 **It refuses** (exit 2, nothing written): a held task (withdraw it first), a task
 still running or queued, a task already delivered, a task with a wake still to go
 or a delivered reply already claimed, another live task for the same request
-email and document class (it names that task), a job dir with no envelope, a
+email and document class (it names that task), a task dir with no envelope, a
 record missing its folder, or any file's id, name, size or sha256, a record
 whose answers do not match its served sets (above), and a seat where the answer
 check cannot be loaded.
@@ -174,12 +174,12 @@ the task gets no filing (the attorney withdrew it, it was answered by email, or
 the Operator redid it as a new task), record that instead, dry run first:
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> --no-hand-filing withdrawn --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> --no-hand-filing withdrawn --confirm <digest>"
 ```
 
 The reason is one of `withdrawn`, `answered_by_email`, `redone_by_operator`. It
-writes one `HAND_FILING_NONE` audit row (the job id and the reason) and nothing
+writes one `HAND_FILING_NONE` audit row (the task id and the reason) and nothing
 else: the task stays failed and the firm's activity feed shows nothing for it.
 Notes in that thread then go out. Code:
 `operator/runners/tasks/tasks/drafting/no_hand_filing.py` and the note gate,
@@ -190,7 +190,7 @@ waiting for this task; the request index shows the request delivered. Record a
 `crane_verify` of that read-back.
 
 **The attorney's next change request.** In the original thread it is queued as
-a revision of these files. A revise task waits on its own lane key,
+a revision of these files. A revise task waits on its own kind key,
 `document-drafter.revise_<class>` (`lane_unproven` on its row), until that kind of task
 is proven, which is the intended route to SMD: the request card pages SMD and
 the attorney hears only the acknowledgment. SMD then either proves the kind of task
@@ -214,8 +214,8 @@ this order, on the same task:
    documents, role `draft`):
 
    ```bash
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set as the reply names it>' --dry-run"
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set>' --confirm <digest>"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> /tmp/record.json --set '<set as the reply names it>' --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> /tmp/record.json --set '<set>' --confirm <digest>"
    ```
 
    It writes the proof row first (every file of the task, this one added), adds
@@ -229,8 +229,8 @@ this order, on the same task:
    ([smd-note](smd-note.md)), then mark it told:
 
    ```bash
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --dry-run"
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --confirm <digest>"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> --set '<set>' --told --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.drafting.deliver_by_smd <task_id> --set '<set>' --told --confirm <digest>"
    ```
 
    Until then the set stays listed ("tell the attorney: <set> filed as
@@ -253,7 +253,7 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 ```
 
 It writes the broker's database directly, as root (the ledger row, `failed`,
-under the owed id), then the job dir's envelope and a daemon state of `failed`.
+under the owed id), then the task dir's envelope and a daemon state of `failed`.
 A run that stops part way is finished by running it again; it refuses an id
 with no record, or one whose task has already moved past `failed`. The triage
 line closes when the task is delivered; a request answered another way is

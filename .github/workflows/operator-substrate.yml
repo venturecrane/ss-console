@@ -142,7 +142,7 @@ jobs:
       # (safety_substrate/invariants/trust_plugin.py), which imports
       # records_contract, so the records contract goes in beside the overlay as
       # it does in the seat's Hermes venv (stdlib only). The connector SDK's
-      # library package goes in too: the workspace route chooses a job's
+      # library package goes in too: the workspace route chooses a task's
       # examples and attorney through it (workrunner_adapters/library_choice.py),
       # as the workspace's jobs venv has it; the parts it uses are stdlib only.
       - &overlay-shared
@@ -350,7 +350,7 @@ jobs:
       # seat-config caller capture (bin/tests/test_seat_config_callers.py)
       # imports every customer.yaml reader to run it, and seven of them (the
       # Smokeball connector's records/vendor-invoice/resolution-mode readers,
-      # the jobs runner's records lane, and templates/work-kind-memory-caps-probe.py
+      # the tasks package's records kind, and templates/work-kind-memory-caps-probe.py
       # by a function-level import) need these. Without them six were recorded
       # "not-executable" and the seventh raised ModuleNotFoundError instead of
       # running; the pin keeps their recorded behaviour from moving with a
@@ -362,7 +362,7 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
 
-      # The connector SDK: the workspace route chooses a job's attorney and
+      # The connector SDK: the workspace route chooses a task's attorney and
       # examples through its library package (workrunner_adapters/
       # library_choice.py), and the pack holds each document to the falling
       # order in library/pick.py, as the workspace's jobs venv has them
@@ -428,7 +428,7 @@ jobs:
             exit 1
           fi
 
-  # The jobs runner's suite (ss#2613), its own job since 2026-11-04 so it runs
+  # The tasks package's suite (ss#2613), its own job since 2026-11-04 so it runs
   # in parallel with `substrate` instead of after it. The runner is installed
   # exactly as the seat image installs it (its hash-locked file, then sdk,
   # contract, connector, runner --no-deps), and its tests run against that
@@ -473,7 +473,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: operator/requirements/jobs.txt
 
-      - name: jobs runner tests (own venv)
+      - name: tasks package tests (own venv)
         if: steps.changes.outputs.relevant == 'true'
         working-directory: operator
         # GOLDENS_BASE: as in `substrate-tests`' pytest step (the `goldens` job's base).
@@ -490,7 +490,7 @@ jobs:
           uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks ./runners/jobs
           # No pinned distribution may ship a top-level folder named like one of
           # our packages: on a workspace the jobs venv refresh stops on it and
-          # every job waits (workrunner_adapters/lane_python.py, --pin-collisions).
+          # every task waits (workrunner_adapters/lane_python.py, --pin-collisions).
           /tmp/jobsv/bin/python -I workrunner_adapters/lane_python.py --pin-collisions
           uv pip install --python /tmp/jobsv/bin/python pytest pytest-xdist==3.8.0
           mapfile -t files < <(python3 bin/runner-half.py "$HALF")
@@ -501,19 +501,19 @@ jobs:
           # (runners/tasks/tests/conftest.py, SPREAD_FILES). The suite is
           # tmp_path-isolated, so parallel files share nothing.
           /tmp/jobsv/bin/python -m pytest -c runners/tasks/pyproject.toml "${files[@]}" -q -rs --numprocesses=4 --dist=loadfile
-          # The work runner's PDF cuts, in the venv that has the PDF library: the
+          # The workspace code's PDF cuts, in the venv that has the PDF library: the
           # substrate job has none, so there these tests skip (importorskip). The
           # cut's memory, its source maps and the filed-cut audit (2026-12-09). Half 1.
           # And form interrogatories filled on the firm's own served copy through the Doorway's form_sets read (2026-12-13).
-          # And a records or bills exhibit built by the drafting lane's exhibit code, then checked (2026-12-16).
+          # And a records or bills exhibit built by the drafting kind's exhibit code, then checked (2026-12-16).
           # And pictures, copies and the firm's own page rules in an exhibit (2026-12-16).
           # And a fetched PDF whose listed name has no ending, its text layer read by pypdf (2026-12-16).
-          # And files fetched by id, a byte duplicate laid out from its original, through the jobs runner's own pull (2026-12-16).
-          # And whole-case listings taking turns through the jobs runner's own ssh seat (2026-12-16).
+          # And files fetched by id, a byte duplicate laid out from its original, through the tasks package's own pull (2026-12-16).
+          # And whole-case listings taking turns through the tasks package's own ssh seat (2026-12-16).
           # And a chronology page read from its image too when its text layer does not account for its ink (2026-12-21).
           # And the library keeper's own seat scripts, run on an invented firm's Word files (2026-12-21).
           # And every kind's slot, and the lead's find and keep of the firm's own papers on that firm (2026-12-22).
-          # And the independent read of each statement against its page, with the jobs runner's own libraries (2026-12-22).
+          # And the independent read of each statement against its page, with the tasks package's own libraries (2026-12-22).
           # And a picture page drawn for that read, which needs the PDF library the substrate job lacks (2026-12-22).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
@@ -550,7 +550,7 @@ jobs:
         if: steps.changes.outputs.relevant != 'true'
         run: >-
           echo "No file under .github/operator-substrate-paths.txt changed;
-          the jobs runner suite did not need to run. This job still reports so
+          the tasks package suite did not need to run. This job still reports so
           the required check is satisfied."
 
   # The REQUIRED check `runner`: green only when BOTH halves succeeded. It runs
@@ -576,7 +576,7 @@ jobs:
           fi
 
   # The goldens hold the OLD code's behaviour (wave 2, Phase A). EVERY golden
-  # set (the host matrix, the wire, the ledgers, the lane endings, the paid
+  # set (the host matrix, the wire, the ledgers, the task endings, the paid
   # calls, the firm loaders, the text rules, the seat-config caller table) is
   # regenerated from the merge-base tree, with THIS PR's harness laid over it,
   # and compared with the goldens the PR commits; the PR's goldens and harness
@@ -631,9 +631,9 @@ jobs:
           the goldens did not need regenerating. This job still reports so
           the check is satisfied."
 
-  # Cross-version job folders (bin/goldens/cross-version-hosts.py). A release
-  # restarts the jobs daemon between two ticks of a job: every host matrix
-  # cell of the lanes on the one job host is restarted after each of its
+  # Cross-version task folders (bin/goldens/cross-version-hosts.py). A release
+  # restarts the tasks daemon between two ticks of a task: every host matrix
+  # cell of the kinds on the one task host is restarted after each of its
   # ticks onto the other version (merge-base to this tree, and back), each
   # host in its own interpreter over the real broker socket, and must record
   # what the old version's own restart records. Its own job, beside
@@ -659,7 +659,7 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Cross-version job folders
+      - name: Cross-version task folders
         if: steps.changes.outputs.relevant == 'true'
         working-directory: operator
         env:

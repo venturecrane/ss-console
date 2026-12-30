@@ -3,7 +3,7 @@
 **When to use it.** A demand task (the missing-records list and a draft
 policy-limits demand) did not finish, and SMD finished the demand letter and
 filed it into the matter by hand. Until it is recorded, the task stays `failed`:
-the seat's job store says the demand was never delivered, and no row proves
+the seat's task store says the demand was never delivered, and no row proves
 which files were filed. After it, the task is `delivered`, with the filed files
 and a `DELIVERY_PROVEN` row for them.
 
@@ -13,10 +13,10 @@ and a `DELIVERY_PROVEN` row for them.
   or the library matter for a rehearsal), in one folder.
 - The task has ended `failed`, or it was withdrawn. A `held` task is withdrawn
   first:
-  `operator/bin/work-kind-proof.sh <seat> withdraw demand <job_id> --by <you> --why "finished by hand"`
+  `operator/bin/work-kind-proof.sh <seat> withdraw demand <task_id> --by <you> --why "finished by hand"`
   ([work-kind-proof](work-kind-proof.md), "Withdraw a held task"). The tool refuses a held
   task and says so.
-- The job dir still keeps its envelope (a finished job's dir is wiped after 72
+- The task dir still keeps its envelope (a finished task's dir is wiped after 72
   hours; past that the tool refuses).
 
 **Name the files by their ids.** No record file is written. Each `--filed`
@@ -30,11 +30,11 @@ written.
 
 **Run it as root on the seat, dry run first.** The tool reads what it needs
 (the broker socket, the seat slug, the run and queue dirs, the Smokeball
-settings) from the running jobs daemon's environment, by name only.
+settings) from the running task daemon's environment, by name only.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.demand.deliver_by_smd <task_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.demand.deliver_by_smd <task_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the task's state entry,

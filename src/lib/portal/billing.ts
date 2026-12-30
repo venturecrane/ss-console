@@ -5,7 +5,7 @@
  * subscriptions.settings_json (written by the checkout webhook). This is
  * the single parse point for it — the generalized Manage-Billing
  * endpoint and the Billing surface both consume it. Extracted verbatim
- * from the hosted-agent billing endpoint's inline parsing.
+ * from inline parsing in the self-serve Operator's billing endpoint.
  */
 
 import type { D1Database } from '@cloudflare/workers-types'

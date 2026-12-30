@@ -20,7 +20,7 @@ A calendar invite needs none of this. iCalendar invitations sent by email (iTIP 
 
 ## Decision
 
-**By default, a hosted agent owns its calendar and sends standard invites from its AgentMail address, and holds its documents and shares them by link or attachment. Connecting a customer's own Google account is an optional later upgrade, on the customer's own OAuth client. SMD never runs a central verified OAuth app.**
+**By default, the Operator on a self-serve seat owns its calendar and sends standard invites from its AgentMail address, and holds its documents and shares them by link or attachment. Connecting a customer's own Google account is an optional later upgrade, on the customer's own OAuth client. SMD never runs a central verified OAuth app.**
 
 ### 1. Calendar: the agent is the organizer
 

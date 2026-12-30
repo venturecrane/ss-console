@@ -38,7 +38,7 @@ const stripHashComments = (s: string): string =>
     .filter((l) => !/^\s*#/.test(l))
     .join('\n')
 const DOCKERFILE_CODE = stripHashComments(DOCKERFILE)
-// The job runtime's install steps (connector venvs, the jobs venv, the
+// The task runtime's install steps (connector venvs, the task venv, the
 // build-time import smoke) live in operator/templates/jobs-runtime.sh since ADR
 // 0100 W3, which the Dockerfile runs and CI's jobs bundle build runs too. The
 // image is built from both, so assertions about what the image installs read both.
@@ -496,16 +496,16 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     }
   })
 
-  it('imports the negotiation lane at build', () => {
+  it('imports the negotiation kind of work at build', () => {
     // FALSIFIER: drop the module from the build-time import smoke and an
-    // image whose negotiation lane cannot import boots. (The seat's own
+    // image whose negotiation kind of work cannot import boots. (The seat's own
     // negotiation run went 2026-12-14: the firm's workspace runs the watch.)
     expect(IMAGE_BUILD_CODE).toContain('tasks.negotiation_work_kind, tasks.litigation_work_kind')
   })
 
-  it('ships what the litigation status job reads court papers with, and asserts it at build', () => {
+  it('ships what the litigation status task reads court papers with, and asserts it at build', () => {
     // FALSIFIER: drop antiword from the apt line, striprtf from the import
-    // line, or the entrypoint COPY, and a seat boots a lane that cannot read
+    // line, or the entrypoint COPY, and a seat boots a kind of work that cannot read
     // a .doc or .rtf court paper or never makes its queue.
     expect(DOCKERFILE_CODE).toMatch(/poppler-utils fonts-dejavu-core antiword/)
     expect(IMAGE_BUILD_CODE).toContain(

@@ -37,8 +37,8 @@ Review `venturecrane/ss-console` in your worktree at `origin/main`. Since ADR 00
 
 | Area | Path | What it is |
 | --- | --- | --- |
-| Site, portal, admin, Operator control plane | everything outside `operator/hermes-smd-overlay/` | the Worker, the admin portal, the portal, and the Operator's build and config side (`operator/`: broker, medchron lanes, connectors, skills, fleet) |
-| The overlay | `operator/hermes-smd-overlay/` | the Operator and hosted agent runtime on every seat: the trust gate, approvals, the brake, the inbound router, the record-store fence |
+| Site, portal, admin, Operator control plane | everything outside `operator/hermes-smd-overlay/` | the Worker, the admin portal, the portal, and the Operator's build and config side (`operator/`: broker, kinds of work, connectors, skills, fleet) |
+| The overlay | `operator/hermes-smd-overlay/` | the Operator runtime on every seat: the trust gate, approvals, the brake, the inbound router, the record-store fence |
 
 `venturecrane/engagements` is client material, not code, and is out of scope (Law 15). The standalone `venturecrane/hermes-smd-overlay` repo is locked and carries only hotfixes for a seat still held on a pre-fold image; its history is in this repo at `refs/heads/overlay-history`.
 
@@ -144,7 +144,7 @@ Paste the output into the report verbatim. **Prove the probe can fail:** tamper 
 This step is not optional and does not wait for a go-ahead. Every finding ≥80 and every `STILL-OPEN` claim is fixed in this session.
 
 - **Group findings by the files they touch**, one Opus agent per group, each in its own worktree (`isolation: "worktree"`), overlay fixes included. Groups that touch disjoint files run in parallel.
-- **Each agent, per defect:** confirm the probe output, fix the root cause, add a regression test that **fails on the old code** (revert locally, see red, restore) and answer the three questions of Law 19 (fix the root cause, not the symptom), rejecting any fix that cannot: (1) Cause: what is the root cause, in one sentence, and how many past jobs had it? (2) Unseen: which test covers at least one variation the fix was not built from? (3) No special lists: does the fix depend on a typed-in name, value, matter or document (an alias list, a special-case entry, a branch on one name or number)? If it does, it is a patch and does not ship. Then ask Law 18's question of each decision the fix makes: would sensible people have to read and understand something to decide it? If yes, reasoning decides and code checks its answer; a fix that adds a word or phrase to a list that reads people or documents is rejected. Fill the PR's `## Root cause` section with the three answers, re-run the probe, run that package's suites, open one PR per group, wait for CI, merge it.
+- **Each agent, per defect:** confirm the probe output, fix the root cause, add a regression test that **fails on the old code** (revert locally, see red, restore) and answer the three questions of Law 19 (fix the root cause, not the symptom), rejecting any fix that cannot: (1) Cause: what is the root cause, in one sentence, and how many past tasks had it? (2) Unseen: which test covers at least one variation the fix was not built from? (3) No special lists: does the fix depend on a typed-in name, value, matter or document (an alias list, a special-case entry, a branch on one name or number)? If it does, it is a patch and does not ship. Then ask Law 18's question of each decision the fix makes: would sensible people have to read and understand something to decide it? If yes, reasoning decides and code checks its answer; a fix that adds a word or phrase to a list that reads people or documents is rejected. Fill the PR's `## Root cause` section with the three answers, re-run the probe, run that package's suites, open one PR per group, wait for CI, merge it.
 - **Agents never deploy, reprovision, touch a seat, send email, or write to a client system.** Code and tests only.
 - **A defect that turns out not to be real** is reported with evidence, and its probe is restated, never "fixed".
 - **A runtime fix is one PR.** An overlay change and the ss-console code or contract it pairs with land in the same PR; there is no pin to bump (ADR 0095). It reaches seats only through `fleet build` and `fleet release` (Step 10).
@@ -158,7 +158,7 @@ When the PRs merge, flip each claim in the probe to `FIXED` with the value measu
 A fix is done when the seats run it (Law 9).
 
 1. Build the release with `operator/bin/fleet build` from a worktree detached at the merged `origin/main` (copy `.infisical.json`, run `npm ci`, use a fresh engagements clone for `SS_ENGAGEMENTS_DIR`). The overlay is built from that same tree.
-2. **Never kill a running job:** check each seat's `/run/smd-tasks` for `*.pid` files (with a positive control, e.g. the `*-heartbeat.json` files) before rebuilding.
+2. **Never kill a running task:** check each seat's `/run/smd-tasks` for `*.pid` files (with a positive control, e.g. the `*-heartbeat.json` files) before rebuilding.
 3. **Pilot first** (`fleet release <id> --only pilot-smokeball`), then the rings (`fleet release <id>`) once the pilot's boot smoke is green. Seats another session owns are coordinated with it, not rebuilt over it.
 4. Read the fixed code back from the running seat and record it with `crane_verify`.
 

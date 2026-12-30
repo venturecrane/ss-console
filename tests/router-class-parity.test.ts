@@ -83,7 +83,7 @@ function routingTargets(body: string): Set<string> {
  * was drafted INLINE by the router: line "Attorney drafting request ...
  * EXECUTE in this turn" told it to read the drafting skill and carry it out,
  * so it read a fraction of a 215-document file and drafted from that. A demand
- * is now a queued job. These pin the route an eval of "Pat: draft the demand
+ * is now a queued task. These pin the route an eval of "Pat: draft the demand
  * on Dana Example" must take: the demand class, a submit, no inline draft.
  */
 describe('matter-inbox-router: the demand class', () => {
@@ -91,7 +91,7 @@ describe('matter-inbox-router: the demand class', () => {
   const DEMAND_SKILL = `${SKILLS_DIR}/${DEMAND}/SKILL.md`
   const bullet = () => flat(bulletFor(read(ROUTER), '**Demand request**'))
 
-  it('routes an attorney\'s "draft the demand" to the job, not the drafting lane', () => {
+  it('routes an attorney\'s "draft the demand" to the task, not the drafting kind of work', () => {
     // The eval: an attorney's own "draft the demand" is THIS class's example,
     // and the attorney drafting class neither names it nor the demand skill.
     expect(bullet()).toContain('"Pat: draft the demand on Dana Example"')
@@ -102,7 +102,7 @@ describe('matter-inbox-router: the demand class', () => {
     expect(drafting).toContain('a demand is NEVER this class')
   })
 
-  it('DELIVER binds by job id, sends nothing else on a refusal, and names where files went', () => {
+  it('DELIVER binds by task id, sends nothing else on a refusal, and names where files went', () => {
     // 2026-10-06 practice job: DELIVER bound by the email's id (refused, the
     // email had its acknowledgment), then emailed the responsible attorney and
     // said the files were "in the matter's demand folder" when they were filed
@@ -117,8 +117,8 @@ describe('matter-inbox-router: the demand class', () => {
     expect(deliver).toContain('`file_to_matter_id` against `matter_id`')
     expect(deliver).toContain('NOT the client matter')
     expect(deliver).not.toContain('the documents are filed in matter <number>')
-    // A failed job is ours: the client hears nothing, SMD is alerted, and no reply ever
-    // asks the firm to narrow its request or names a limit, cost or job id.
+    // A failed task is ours: the client hears nothing, SMD is alerted, and no reply ever
+    // asks the firm to narrow its request or names a limit, cost or task id.
     expect(deliver).toContain('Send the client NOTHING')
     expect(deliver).toContain("raises SMD's shortfall alert")
     expect(deliver).toContain('never ask the firm to narrow, split or change its request')
@@ -194,7 +194,7 @@ describe('matter-inbox-router: the demand class', () => {
 /**
  * The queued drafting class (2026-10-07). The firm asked the Operator to draft
  * its litigation documents in its attorney's house style. Like the demand,
- * each is a queued job, never drafted in a turn. On a seat without the lane the
+ * each is a queued task, never drafted in a turn. On a seat without the kind of work the
  * same ask falls to the in-turn attorney drafting class, so the fallback is
  * pinned too: dropping it would leave such a seat refusing an attorney.
  */
@@ -223,7 +223,7 @@ describe('matter-inbox-router: the document drafting class', () => {
 
   it('takes a drafted memo DOCUMENT, never a note in the record', () => {
     // A "memo" in Smokeball is also a note entry. If the class took every
-    // "memo" ask, "put a memo on the matter" would queue a paid drafting job.
+    // "memo" ask, "put a memo on the matter" would queue a paid drafting task.
     for (const text of [bullet(), flat(read(RUBRIC))]) {
       expect(text).toContain('**A memo here is a drafted memo DOCUMENT**')
       expect(text).toContain('is NOT this class and is never a paid task')
@@ -255,12 +255,12 @@ describe('matter-inbox-router: the document drafting class', () => {
   })
 
   it('keeps failures from the client in its DELIVER mode', () => {
-    // The classes and their asks live on the submit tool, built over the lane's own list
+    // The classes and their asks live on the submit tool, built over the kind of work's own list
     // (hermes-smd-overlay/tests/test_drafting_tools.py), not on this page.
     const skill = flat(read(SKILL))
     expect(skill).toContain('**This skill never drafts in the turn.**')
     expect(skill).toContain("Run the document-drafter skill's DELIVER mode for drafting job <id>.")
-    // 2026-11-06 (Captain): a stopped drafting job pages SMD and the firm is told
+    // 2026-11-06 (Captain): a stopped drafting task pages SMD and the firm is told
     // nothing, by the model or by code (workspace_broker/stop_note.py).
     expect(skill).toContain('**A failed, held or waiting drafting job: the firm is')
     expect(skill).toContain('told nothing, by you or by code.**')
@@ -280,7 +280,7 @@ describe('matter-inbox-router: the document drafting class', () => {
 /**
  * The queued litigation status class (2026-10-07). The firm asked for one
  * list of every case in litigation, each date citing its document. Like the
- * drafting lane it is a queued job, never assembled in a turn, and its email
+ * drafting kind of work it is a queued task, never assembled in a turn, and its email
  * carries counts only. It must never swallow one client's own status request.
  */
 describe('matter-inbox-router: the litigation status class', () => {
@@ -347,10 +347,10 @@ describe('matter-inbox-router: the chronology class', () => {
     expect(bullet).toContain('you never pass who asked')
   })
 
-  it('is not in the drafting lane', () => {
+  it('is not in the drafting kind of work', () => {
     // The skill is content_ceiling: surface_only, tagged NeverDraft, and its own
     // selector test pins that it DECLINES a drafting ask. Two plausible future
-    // edits break that: "completing" the drafting lane map with the fifth PI
+    // edits break that: "completing" the drafting kinds map with the fifth PI
     // skill, or folding the chronology ask into the drafting bullet because
     // both execute in-turn.
     expect(read(DRAFTING_DISCIPLINE)).not.toContain(CHRONOLOGY)
@@ -595,7 +595,7 @@ describe('matter-inbox-router: the file work class', () => {
 
 /**
  * The chronology hold answer class (2026-10-22). A requester's reply in the
- * thread of a held chronology job had no class, so the Operator answered as
+ * thread of a held chronology task had no class, so the Operator answered as
  * general mail and explained its machinery to an attorney. The class routes
  * the reply to the chronology skill's ANSWER mode, whose words are fixed and
  * whose turn moves nothing; SMD is paged by the seat.
@@ -621,7 +621,7 @@ describe('matter-inbox-router: the chronology hold answer class', () => {
     expect(bullet()).toContain('submit nothing and resubmit nothing')
   })
 
-  it('is the requester or an administrator, and a job that is not held is another class', () => {
+  it('is the requester or an administrator, and a task that is not held is another class', () => {
     expect(bullet()).toContain('INITIATION AUTHORITY')
     expect(bullet()).toContain('a delivered chronology makes the ask an UPDATE')
     expect(bullet()).toContain('a thread with no job is General mail')

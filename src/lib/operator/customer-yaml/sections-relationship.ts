@@ -1,6 +1,6 @@
 /**
  * Validator for the optional `relationship:` block — the **authored behavioral
- * lane** of the relationship model (ADR 0048).
+ * part** of the relationship model (ADR 0048).
  *
  * The block holds per-person, human-reviewed, standing preferences for HOW the
  * Operator should work with each person it serves. The overlay materializes it
@@ -17,7 +17,7 @@
  *     police preference *content* for entitlement-shaped phrasing — `enforce()`
  *     is the real and only gate, and a heuristic content filter here would be
  *     both brittle and security-theatre. Validation stays structural.
- *   - **§2d Not the style lane.** STYLE is a property of an OUTPUT CLASS
+ *   - **§2d Not the place for style.** STYLE is a property of an OUTPUT CLASS
  *     (ADR 0083 §2-4), authored in `vaults/<slug>/output-classes.json` and
  *     promoted through the portal. This block must not duplicate it; it carries
  *     behavioral working preferences, not draft phrasing. (Not machine-

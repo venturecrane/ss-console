@@ -33,13 +33,13 @@
  *      read as an access grant the runtime does not honour.
  *   8. `scope.inbound_allow_from` is EXACTLY the people's emails: no SMD
  *      address, no other address, no domain. On such a seat a skill authored
- *      `recipients: roster` sends on a lane the broker opens to every rostered
+ *      `recipients: roster` sends on a path the broker opens to every rostered
  *      address, and the model picks the recipient; a Brokery rehearsal reached
  *      a real client that way (2026-10-16). The roster must be only the people
  *      the seat serves, so nobody else can be picked.
  *   9. On a couples seat (`seat.role: couples`) no cron entry names a skill
  *      the couple schedules in conversation (#3264). The seat keeps those
- *      schedules on its volume and runs them from its own slot jobs; an
+ *      schedules on its volume and runs them from its own slot routines; an
  *      authored entry would collide with a slot and bring back per-couple
  *      authoring.
  *
@@ -265,7 +265,7 @@ export const CONVERSATION_SCHEDULED_SKILLS: ReadonlySet<string> = new Set([
 
 /**
  * Rule 9: on a couples seat no cron entry names a skill the couple schedules
- * in conversation. The overlay materializes those skills' slot jobs itself and
+ * in conversation. The overlay materializes those skills' slot routines itself and
  * refuses to boot on an authored entry (overlay bootstrap/validate.py
  * `_validate_couples_cron`, the mirror of this rule).
  */
@@ -379,7 +379,7 @@ function checkPersonChannels(
       err(
         `scope.inbound_allow_from[${i}]`,
         `${a} is not one of the people: on a seat that authors people:, ` +
-          'scope.inbound_allow_from must be exactly their emails, because a roster-lane ' +
+          'scope.inbound_allow_from must be exactly their emails, because a roster ' +
           'send may go to any rostered address',
         errors
       )

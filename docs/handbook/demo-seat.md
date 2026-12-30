@@ -196,6 +196,6 @@ on a live system.
    credentials and the enrollment store, reseed, then retire the old app with a negative probe
    of every layer. Until then the slug keeps its old name.
 6. **Run every act once before the first prospect sees it.** Each skill above pages SMD the
-   first time it is used on this seat (the lane-proof gate's first-use notice; nothing is
+   first time it is used on this seat (the proof gate's first-use notice; nothing is
    held), and the first run is where a setup gap shows. Each act is an ordinary model turn.
 7. **Enroll the first representatives.** Each needs an administrator's code (above).

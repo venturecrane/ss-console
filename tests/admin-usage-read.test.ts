@@ -93,7 +93,7 @@ describe('aggregateUsage', () => {
     expect(greg.requests).toBe(6)
   })
 
-  it('sorts people before system lanes and flags the system rows', () => {
+  it('sorts people before system actors and flags the system rows', () => {
     const actors = aggregateUsage(rows, 30, '2026-07-30')
     expect(actors[0].actor).toBe('greg@x.test')
     expect(actors[0].isSystem).toBe(false)
