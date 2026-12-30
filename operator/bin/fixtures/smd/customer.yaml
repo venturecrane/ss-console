@@ -30,7 +30,7 @@ personas:
       - concise
     entitlements:
       exposure:
-        internal_write: draft_for_review
+        internal_write: autonomous
         external_send: draft_for_review
     skills:
       - name: inbox-triage

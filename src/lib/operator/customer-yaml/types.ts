@@ -156,6 +156,9 @@ export const ACCEPTED_EXPOSURE_CEILINGS = [
 ] as const
 export type ExposureCeiling = (typeof ACCEPTED_EXPOSURE_CEILINGS)[number]
 
+/** The levels saving into the client's own systems (`internal_write`) has: done, or not done. */
+export const SAVING_LEVELS = ['autonomous', 'refused'] as const satisfies readonly ExposureCeiling[]
+
 /**
  * Action classes a tool call is categorized into, mirroring the Python
  * `ActionClass` enum in `operator/hermes-smd-overlay/shared/action_classes.py`. Per ADR 0025,
