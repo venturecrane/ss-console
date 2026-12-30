@@ -31,7 +31,6 @@ import {
   getProductSubscription,
   ONLINE_PRODUCT_SLUG,
   productSlugList,
-  WRITTEN_ONLINE_PRODUCT_SLUG,
 } from '../portal/product-access'
 import { isOnlinePurchaseSession } from '../stripe/online-purchase-wire'
 import { sendEmail } from '../email/resend'
@@ -127,7 +126,7 @@ async function recordOrder(
         payload.customer_details?.email ?? null,
         payload.customer,
         payload.subscription,
-        WRITTEN_ONLINE_PRODUCT_SLUG,
+        ONLINE_PRODUCT_SLUG,
         plan,
         payload.amount_total
       )
@@ -173,14 +172,7 @@ async function ensureSubscription(
           stripe_subscription_id, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'provisioning', datetime('now'), ?, ?, datetime('now'), datetime('now'))`
     )
-    .bind(
-      subscriptionId,
-      ORG_ID,
-      entityId,
-      WRITTEN_ONLINE_PRODUCT_SLUG,
-      settings,
-      payload.subscription
-    )
+    .bind(subscriptionId, ORG_ID, entityId, ONLINE_PRODUCT_SLUG, settings, payload.subscription)
     .run()
   return subscriptionId
 }
@@ -205,7 +197,7 @@ async function ensurePrincipalRole(
          (id, org_id, user_id, entity_id, product_slug, role, granted_by, granted_at)
        VALUES (?, ?, ?, ?, ?, 'principal', NULL, datetime('now'))`
     )
-    .bind(crypto.randomUUID(), ORG_ID, userId, entityId, WRITTEN_ONLINE_PRODUCT_SLUG)
+    .bind(crypto.randomUUID(), ORG_ID, userId, entityId, ONLINE_PRODUCT_SLUG)
     .run()
 }
 

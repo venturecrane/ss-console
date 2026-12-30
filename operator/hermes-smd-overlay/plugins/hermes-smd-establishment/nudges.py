@@ -1,6 +1,7 @@
 """The establishment plugin's standing turn notes (moved out of ``__init__``
 2026-11-20 so the module-size ratchet holds): the one rule note
-(``shared.rules_by_hand``) and the rules this sender may take back."""
+(``shared.rules_by_hand``), the rules this sender may take back, and the client's rules for
+the Operator's own emails."""
 
 from __future__ import annotations
 
@@ -26,8 +27,9 @@ _CLASS_CHOICE_MAP = (
 
 
 def turn_nudges(sender: str = "") -> list[str]:
-    """The rule notes for one attributed turn: how to take a standing rule, and
-    the rules ``sender`` may want gone when there are any."""
+    """The rule notes for one attributed turn: how to take a standing rule, then,
+    when there are any, the rules ``sender`` may want gone and those their reply follows."""
     plugin = sys.modules[__name__.rpartition(".")[0]]
     undo = stated_rules.undo_note(sender, plugin._broker_request)
-    return [rules_by_hand.NUDGE, *([undo] if undo else [])]
+    emails = stated_rules.emails_note() if sender else ""
+    return [rules_by_hand.NUDGE, *(note for note in (undo, emails) if note)]

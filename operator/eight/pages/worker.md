@@ -70,9 +70,9 @@ Do this:
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
     "preferences" in the hand-back, from their own message, never a forwarded
-    or quoted one. Give their words as a list of pieces, each word for word and
-    in the email's order, at most 300 characters in all. Someone who never sees
-    the email must understand the pieces read as one text: put in the heading
+    or quoted one. Give their words as pieces, word for word, in the
+    email's order, at most 300 characters in all. Read as one text, the pieces
+    must make sense without the email: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
     that "this" or "it" points to. Where rules.txt says A PREFERENCE must name
     its kind, put in the words that name it. When work is sent back and the
@@ -158,4 +158,4 @@ Beside these, where there are any:
 - An act the Operator's note says waits, which the client's file shows is done,
   by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
 - Lasting preferences, every one:
-  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind, or their words for it>", "about": "<wording or layout>"}]`.
+  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind, or their words for it>", "about": "<wording, layout, or emails: only how emails to everyone read>"}]`.

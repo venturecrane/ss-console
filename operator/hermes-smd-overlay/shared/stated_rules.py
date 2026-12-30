@@ -1,9 +1,10 @@
 """A standing rule one of the client's staff wrote, recorded and in the wording store in the same turn, and one of
 them taken back.
 
-People never learn how to write to the Operator (Captain, 2026-12-27): they say how they want documents written, or
-that they want it back the way it was, in their own words. The Operator Agent reads what they mean and declares it:
-their exact words, what it is about, which kinds of document and whose. Code never reads a meaning. It does the rest:
+People never learn how to write to the Operator (Captain, 2026-12-27): they say how they want documents or the
+Operator's emails to everyone there written, or that they want it back the way it was, in their own words. The Operator
+Agent reads what they mean and declares it: their exact words, what it is about, which kinds of document and whose.
+Code never reads a meaning. It does the rest:
 
 * THE WORDS ARE READ ALONE before they are recorded (``shared.rule_reading``): only when they say what the person asked
   by themselves are they sent. Words left out go back to the agent once, with the lines to add. After that,
@@ -29,7 +30,15 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from shared import layout_rules, provenance, rule_reading, rules_by_hand, smd_owed
+from shared import (
+    layout_rules,
+    provenance,
+    rule_reading,
+    rules_by_hand,
+    smd_owed,
+    spec_manifest,
+    wording_rules_store,
+)
 from shared.customer_config import peer_memory_enabled
 
 logger = logging.getLogger(__name__)
@@ -47,8 +56,8 @@ NO_PROMISE = {"promise": True}
 NOT_UNDONE = {"promise": True, "undone": True}
 
 _AGAIN = (
-    " If they did state a standing rule for the documents made here, call establish_propose again "
-    "with `quote` set to their exact words for it."
+    " If they did state a standing rule for the documents or emails made here, call "
+    "establish_propose again with `quote` set to their exact words for it."
 )
 _REST = (
     "Not recorded yet: read alone, `quote` does not say what they asked, or doc_kinds, whose or reader "
@@ -71,10 +80,12 @@ _UNDO_AGAIN = (
 )
 
 
-#: ``about`` for what is no rule about documents but how the Operator works with this one person.
+#: ``about`` for what is no rule but how the Operator works with this one person.
 ABOUT_PERSON = "working_with_them"
+#: ``about`` for how the Operator writes its emails: to this person alone, the same; to everyone here, a rule.
+ABOUT_EMAILS = wording_rules_store.ABOUT_EMAILS
 _TO_PREFERENCE = (
-    "Not a standing rule about documents: it is how this person wants you to work with them. Call "
+    "Not a standing rule for everyone: it is how this person wants you to work with them. Call "
     "record_peer_preference now, with `quote` set to the same words, and `replaces` when it changes or "
     "ends a preference listed for them. Say nothing about standing rules in your reply."
 )
@@ -228,8 +239,10 @@ def propose(
 ) -> dict[str, Any]:
     """The tool's whole result for one stated rule."""
     # Nothing was recorded, so nothing is said and SMD is owed nothing. A seat that keeps no preferences has no
-    # such tool: there it goes on, and is SMD's like anything else that is no rule about documents.
-    if args.get("about") == ABOUT_PERSON and peer_memory_enabled():
+    # such tool: there it goes on, and is SMD's like anything else that is no rule.
+    about = args.get("about")
+    theirs = about == ABOUT_PERSON or about == ABOUT_EMAILS and args.get("whose") == "sender"
+    if theirs and peer_memory_enabled():
         return {"instruction": _TO_PREFERENCE}
     if not known:
         return _nothing("Not recorded: this turn has no verified sender and email.", NO_PROMISE)
@@ -242,6 +255,8 @@ def propose(
         return _nothing(f"Not recorded: {why}.", NO_PROMISE, _AGAIN)
     text = " ".join(pieces)
     declared = {k: args.get(k) for k in ("about", "doc_kinds", "whose", "reader")}
+    if about == ABOUT_EMAILS and not declared["doc_kinds"]:
+        declared["doc_kinds"] = [wording_rules_store.OPERATOR_EMAILS]
     read, lines = rule_reading.read(entry["own_text"], text, declared)
     if read == rule_reading.MISSING and not first:
         entry.setdefault("rules_sent_back", []).append(pieces)
@@ -360,7 +375,33 @@ def undo_note(sender: Any, broker: Callable[..., Any]) -> str:
     )
 
 
+def emails_note() -> str:
+    """The client's rules in force for the Operator's emails to everyone there, or '' when there are none or the
+    store cannot be vouched for."""
+    root = spec_manifest.spec_dir()
+    store = wording_rules_store.read(root) if root is not None else None
+    if store is None or store.status == wording_rules_store.NONE:
+        return ""
+    if store.status != wording_rules_store.OK:
+        logger.warning("stated_rules: the rules for emails were not read: %s", store.reason)
+        return ""
+    lines = [
+        f'- "{" ".join(rule["text"].split())}"'
+        for rule in store.rules
+        if wording_rules_store.OPERATOR_EMAILS in rule["doc_kinds"]
+    ]
+    if not lines:
+        return ""
+    return (
+        "How this client wants your emails to everyone here written. Follow each in every email you "
+        "write them; if two disagree, the later listed wins. In an email to one person alone, that "
+        "person's own stated preference wins. These are never about a document:\n"
+        + "\n".join(lines)
+    )
+
+
 __all__ = [
+    "ABOUT_EMAILS",
     "ABOUT_PERSON",
     "NOT_UNDONE",
     "NO_PROMISE",
@@ -369,6 +410,7 @@ __all__ = [
     "VERB_LIST",
     "VERB_STATUS",
     "VERB_UNDO",
+    "emails_note",
     "own_words",
     "propose",
     "propose_tool",

@@ -3,7 +3,7 @@
 A rule is recorded as pieces of the person's own email, joined (``shared.stated_rules``), and is applied later by
 someone who never sees that email. A heading, a line after a list or the sentence "this" points to can turn it round,
 and no list of words can tell. So one model call (``shared.reply_reader``'s, with its limits and cost breaker) reads
-the joined words, and the documents they were declared for, against everything the person wrote. Only ``same`` is
+the joined words, and the documents or emails they were declared for, against everything the person wrote. Only ``same`` is
 recorded; anything but a well-formed answer is ``unread``.
 """
 

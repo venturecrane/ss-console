@@ -117,9 +117,12 @@ preference is added when the signer states one in a request.
 
 The system's agents also read Relationships for the person who asked: what that
 person has told or shown the Operator about how they like to be worked with
-(`person.txt`, laid out by `eight.tool thread` when there is any). It shapes the
-reply and the form of the help. It never gives a fact, and the request,
-`rules.txt` and the Library paper win over it. The notes themselves stay on the
+(`person.txt`, laid out by `eight.tool thread` when there is any). The same file
+holds the client's rules for how the Operator's emails to everyone there are
+written, marked as such: the person's own line wins over one, and no document
+follows it, so `rules.txt` never lists it. `person.txt` shapes the reply and the
+form of the help. It never gives a fact, and the request, `rules.txt` and the
+Library paper win over it. The notes themselves stay on the
 seat.
 
 ## What is code and what is instructions

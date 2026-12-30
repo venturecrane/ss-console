@@ -6,7 +6,8 @@ WHO: anyone on the staff list the seat answers (``scope.inbound_allow_from``), n
 (``scope.device_senders``) and never the Operator's own address (:func:`may_state`). What the Operator may do, how it
 sends and who decides that stay the firm's administrators', and nothing here touches them.
 
-WHAT: only a rule about how the client's own documents are written, for a kind of document. The Operator Agent reads
+WHAT: only a rule about how the client's own documents are written, for a kind of document, or how the Operator writes
+its emails to everyone there (kept as wording, for ``OPERATOR_EMAILS`` and no document). The Operator Agent reads
 what the person meant and declares it (``about``, ``doc_kinds``, ``whose``, ``reader``); ``rule_reach_said`` checks
 what it declared, and the sentence for the reply says back exactly what was recorded.
 
@@ -14,14 +15,14 @@ THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview`` an
 received message from them in this mailbox, logged arriving, and every piece of the rule is word for word in what they
 wrote. That the pieces say the whole rule, and nothing else, the seat's model reads before it asks
 (``shared/rule_reading.py``). The rule carries the mark of one a person stated themselves (``preference_marker``),
-which is what lets them take it back (``rule_undo``). Nothing replaces an installed rule, and the same words for the
-same documents are one rule, whoever says them second.
+which is what lets them take it back (``rule_undo``). The same words for the same documents are one rule, whoever says
+them second. One said again after a later one for some of the same documents is the latest again (:func:`_latest`),
+as the later of two that disagree wins.
 
-A rule said again after a later one for the same documents goes to SMD: which of the two stands is not code's to guess.
-So does every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail (:func:`may_state`).
+Every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail, goes to SMD (:func:`may_state`).
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
-not one the seat records (not about a document, no one kind, not theirs to state, not certain), so it
+not one the seat records (not about a document or its emails, no one kind, not theirs to state, not certain), so it
 goes to SMD to record by hand. With neither, it is not theirs to state or not their words. The overlay tells the
 person of every one of them, and SMD.
 """
@@ -78,9 +79,13 @@ def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
 
 def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request: dict[str, Any]) -> dict[str, Any]:
     """The rule's reach as declared, once every part of it is allowed. Raises :class:`ForSmd` when one is not."""
-    prop = preference_record.ABOUT.get(str(request.get("about") or ""))
+    about = str(request.get("about") or "")
+    if about == rule_said.wording_rules_store.ABOUT_EMAILS:
+        reach = {"property": preference_record.PROPERTY, "doc_kinds": rule_reach_said.emails(request)}
+        return {"output_class": preference_record.OUTPUT_CLASS, **reach}
+    prop = preference_record.ABOUT.get(about)
     if prop is None:
-        raise ForSmd("it is not about how the client's documents are written")
+        raise ForSmd("it is not about how the client's documents or the Operator's emails are written")
     attorney = rule_reach_said.whose(broker, sender, request.get("whose"))
     reader = rule_reach_said.reader(request.get("reader"))
     found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"))
@@ -93,6 +98,17 @@ def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request:
     }
 
 
+def _latest(p: dict[str, Any], rule: dict[str, Any], sender: str) -> dict[str, Any] | None:
+    """The reach and the rules replaced that make ``rule``, said again after another took its place, the latest one:
+    the same rule recorded anew. It replaces the first when ``sender`` stated that too; somebody else's stays beside
+    it, since only a person's own is ever replaced (``rule_record_replace``). None when it already holds as it is."""
+    again = rule_record_verbs.stated_at(p["email"]["received_at"])
+    if not rule_said.overtaken(rule) or again <= str(rule.get("at") or ""):
+        return None
+    subject = {**p["subject"], "property": rule["property"], "doc_kinds": rule["doc_kinds"]}
+    return {"subject": subject, "replaces": [rule["rule_id"]] if rule.get("instructed_by") == sender else []}
+
+
 def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     with broker._establish_lock:
         preference_purge.read_back(broker)  # a rule just taken back is gone before its words are looked for
@@ -101,15 +117,16 @@ def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     email, _own = rule_record_verbs._evidence(broker, sender, message_id)
     subject = _subject(broker, email, sender, request)
     fields = {"sender": sender, "message_id": message_id, "text": request.get("text"), "subject": subject}
-    p = rule_record_verbs.preview(broker, {**fields, "recorded_by": RECORDED_BY, "reason": REASON})
+    fields |= {"recorded_by": RECORDED_BY, "reason": REASON}
+    p = rule_record_verbs.preview(broker, fields)
     if p["replacing"]:
         raise ForSmd("the rule would replace an installed rule; SMD decides that")
     rule = rule_said.installed(p["text"], p["subject"])
     held = str(rule.get("rule_id") or "") if rule else ""
     if held and preference_purge.leaving(broker, held):
         raise RecordRefused(f"rule {held} with these words is being removed now")
-    if rule and rule_said.overtaken(rule):
-        raise ForSmd("these words are already a rule, and one stated after it covers some of the same documents")
+    if rule and (latest := _latest(p, rule, sender)):
+        p, held = rule_record_verbs.preview(broker, {**fields, **latest}), ""
     out = (
         {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": held}
         if held

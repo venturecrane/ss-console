@@ -406,8 +406,13 @@ def test_a_reply_of_ours_from_before_the_last_email_the_lead_read_goes_to_it_whe
 @pytest.mark.parametrize("error", [None, "a_refusal"])
 def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own: Stand, error: str | None) -> None:
     """A short sentence is kept as a long one is. FALSIFIER: ask twenty characters of it."""
-    quotes = ["Please always put the date first.", "No em dashes."]
-    said = [*({"quote": q, "kind": "a_kind"} for q in [" ", "Always. " * 40, *quotes]), {"quote": "It names no kind."}]
+    quotes, abouts = ["Please always put the date first.", "No em dashes."], ["wording", "emails"]
+    emails = {"quote": quotes[1], "kind": "your emails", "about": abouts[1]}
+    said = [
+        *({"quote": q, "kind": "a_kind"} for q in [" ", "Always. " * 40, quotes[0]]),
+        emails,
+        {"quote": "It names no kind."},
+    ]
     own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(
         json.dumps({"form": "answer", "message": "Four.", "files": [], "preferences": said})
     )
@@ -417,7 +422,10 @@ def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own
     assert own.go() == "filed" and own.replies() == ["Four."]
     lost = json.loads((own.row_home / "preferences-dropped.json").read_text())
     assert [p["answer"] for p in lost] == ([1, 2, 3, 4, 5] if error else [1, 2, 5])
-    kept = [{"quote": q, "kind": "a_kind", "signer": SIGNER, "about": "wording"} for q in quotes]
+    kept = [
+        {"quote": q, "kind": k, "signer": SIGNER, "about": a}
+        for q, k, a in zip(quotes, ["a_kind", "your emails"], abouts, strict=True)
+    ]
     assert own.seat.preferences == ([] if error else kept)
 
 

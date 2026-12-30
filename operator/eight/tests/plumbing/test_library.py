@@ -285,6 +285,14 @@ def test_a_rule_for_every_document_is_for_a_kind_no_list_names(seat: FakeSeat, t
     assert "Every rule." in here and "Most rule." not in here and "Most rule." in elsewhere
 
 
+def test_a_rule_for_our_emails_is_never_a_documents(seat: FakeSeat, tmp_path: Path) -> None:
+    """FALSIFIER: listed for "other kinds of document", with "say when you use one"."""
+    rules(seat, {"text": "Email rule.", "doc_kinds": [library.OPERATOR_EMAILS]}, {"text": "Paper rule."})
+    lay(seat, tmp_path)
+    text = held(tmp_path, ".")["rules.txt"]
+    assert "Paper rule." in text and "Email rule." not in text and library.OTHER_KINDS not in text
+
+
 def test_the_rules_are_listed_in_the_order_they_were_stated(seat: FakeSeat, tmp_path: Path) -> None:
     """FALSIFIER: in the stores' own order the newer wording rule came before the older layout one, and "the later"
     was the older."""
