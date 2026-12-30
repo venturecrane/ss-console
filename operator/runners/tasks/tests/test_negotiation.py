@@ -109,8 +109,8 @@ def test_a_not_entered_notice_asks_for_the_letter_to_be_checked():
 
 def test_the_email_does_not_repeat_the_matter_number():
     rec = {"event": _offer(), "status": "written", "row": 1}
-    text = N.compose({"number": "200226", "title": "200226 - Doe, Dana - Motor Vehicle Accident"}, DOC, rec)
-    assert text.splitlines()[0] == 'New offer on matter 200226, "Doe, Dana - Motor Vehicle Accident".'
+    text = N.compose({"number": "299010", "title": "299010 - Doe, Dana - Motor Vehicle Accident"}, DOC, rec)
+    assert text.splitlines()[0] == 'New offer on matter 299010, "Doe, Dana - Motor Vehicle Accident".'
     assert "accepted" not in text
 
 

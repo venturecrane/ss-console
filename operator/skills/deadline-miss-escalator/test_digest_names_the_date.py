@@ -228,17 +228,15 @@ def test_the_send_gate_passes_the_words_it_can_see(tmp_path, monkeypatch):
 
 def test_matter_name_reads_the_client_surname_off_the_title_and_nothing_else():
     assert _items.matter_name(OKAFOR_TITLE, "2026-PI-105") == "Okafor"
-    assert _items.matter_name("201520 - Cruz-Hernandez, Fernando - Motor Vehicle Accident", "201520") == (
-        "Cruz-Hernandez"
-    )
-    assert _items.matter_name("201520 - O'Neil, Pat - MVA", "201520") == "O'Neil"
+    assert _items.matter_name("299011 - Vale-Okoro, Sam - Motor Vehicle Accident", "299011") == ("Vale-Okoro")
+    assert _items.matter_name("299011 - O'Neil, Pat - MVA", "299011") == "O'Neil"
     # A title in another layout, or for another number, is not guessed at.
     assert _items.matter_name(OKAFOR_TITLE, "2026-PI-101") is None
     assert _items.matter_name("Okafor, Denise - Personal Injury", "2026-PI-105") is None
     assert _items.matter_name(OKAFOR_TITLE, None) is None
     assert _items.matter_name(None, "2026-PI-105") is None
     # Several clients, a caption, or anything that is not a plain surname.
-    assert _items.matter_name("2026-PI-105 - AGUILAR, RICHARD | De La Cruz, Ana - PI", "2026-PI-105") is None
+    assert _items.matter_name("2026-PI-105 - HOLLOWAY, RICHARD | De La Vale, Ana - PI", "2026-PI-105") is None
     assert _items.matter_name("2026-PI-105 - Okafor v. Grand Valley - PI", "2026-PI-105") is None
     assert _items.matter_name("2026-PI-105 - Okafor 2, Denise - PI", "2026-PI-105") is None
 
@@ -251,7 +249,7 @@ def test_a_calendar_title_is_cut_at_its_caption():
 
 def test_the_head_keeps_the_word_matter_where_the_reply_parser_needs_it():
     assert _items.head_words({"matter_number": "2026-PI-105", "matter_name": "Okafor"}) == "2026-PI-105 Okafor"
-    assert _items.head_words({"matter_number": "201520", "matter_name": "Crawford"}) == "matter 201520 Crawford"
+    assert _items.head_words({"matter_number": "299011", "matter_name": "Crawford"}) == "matter 299011 Crawford"
     assert _items.head_words({"matter_number": "PI-2026-0001"}) == "matter PI-2026-0001"
     assert _items.head_words({"matter_number_absent": "no_number_on_record"}) == "matter with no number on record"
     assert _items.head_words({"matter_number_absent": "lookup_failed"}) == "matter number unavailable"

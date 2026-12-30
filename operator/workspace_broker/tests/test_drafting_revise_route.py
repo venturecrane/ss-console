@@ -1,7 +1,7 @@
 """Revise or draft, decided by the broker from its own job store (2026-11-04).
 
 A reply asking for changes to a brief the Operator filed must reach the brief,
-not a fresh draft that re-reads the matter: on 200045 a fresh job re-read 3,631
+not a fresh draft that re-reads the matter: on 299004 a fresh job re-read 3,631
 pages and spent $56.64 on a draft its own gate refused. The model only passes
 the request; these tests pin what the BROKER decides from it. Each fails if the
 line it defends is removed.
