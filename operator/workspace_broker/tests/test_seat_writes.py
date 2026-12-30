@@ -122,6 +122,15 @@ def test_a_write_with_no_known_outcome_is_said_to_be_unknown(seat: Seat, status:
     assert seat.told(owed).endswith(f"{seat_writes.UNKNOWN.format(matter=M_A)}\n- made memos")
 
 
+def test_both_workspace_readers_leave_an_act_of_unknown_outcome_to_be_done() -> None:
+    """The words printed beside a note forbid redoing what it lists; what the note calls "yours" is not forbidden."""
+    from workrunner_adapters import tool_says
+
+    assert "yours" in seat_writes.UNKNOWN
+    for words in (thread.NOTE_WORDS, tool_says.SEAT_NOTE_HEAD):
+        assert "unless the note says one is yours" in words[0]
+
+
 @pytest.mark.parametrize("sent", ["lost", None, 403])
 def test_a_copy_whose_bytes_never_landed_is_not_said_to_be_there(seat: Seat, sent: object) -> None:
     """The vendor made the file's record; its bytes are a second write."""

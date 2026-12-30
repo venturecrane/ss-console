@@ -96,7 +96,7 @@ NOT_DONE_MARK = "Not done:"
 SEAT_NOTE_HEAD = (
     "SEAT NOTE: the Operator's own turn on this email did its acts on the file (moving, copying or filing what was on "
     "hand, a served document's capture) and left that note; it sent nothing. Those acts are its, never yours to do, "
-    "decline or call impossible. A request it queued as its own job is that job's to answer.",
+    "decline or call impossible, unless the note says one is yours. A request it queued as its own job is that job's to answer.",
     "The note is its word, unverified: run row_tools thread and list again before you write the reply, and say an act "
     "is done only when the listing shows it.",
     "Answer the email's side questions from the note in your own words, naming what the Operator checked. It is "
