@@ -33,7 +33,7 @@ Both spellings are accepted forever. A seat can run either Hermes version
 during a staged promotion, and a rollback must not need an overlay change.
 
 THE SAME DOOR TAKES THE OVERLAY'S OWN OLDER TOOL NAMES (2026-12-30). A renamed
-tool is offered under its older name too (``shared.older_names``), so a skill of
+tool is offered under its older name too (``records_contract.older_names``), so a skill of
 the release before keeps working. That name becomes today's here, so no gate,
 count or audit row ever sees it.
 """
@@ -42,8 +42,9 @@ from __future__ import annotations
 
 import re
 
+from records_contract.older_names import by_older_name
+
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
-from shared.older_names import by_older_name
 
 __all__ = ["MCP_WIRE_PREFIX", "canonical_tool_name", "is_wire_mcp_name"]
 

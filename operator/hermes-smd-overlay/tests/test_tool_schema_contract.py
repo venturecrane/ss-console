@@ -28,8 +28,8 @@ that contract two ways:
 from __future__ import annotations
 
 import pytest
+from records_contract.older_names import older_name
 
-from shared.older_names import older_name
 from shared.tool_registration import register_wrapped_tool
 
 from .conftest import load_plugin

@@ -27,7 +27,7 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 - The workspace's crontab, which is on the volume and patched by script name, and `ops-idle-stop`, which matches process names cut to 15 characters.
 - The four path lists in `.github/`: a folder missing from them builds no release or skips its tests. A test holds that every folder under `operator/` is on a list or named as excused.
 - The hourly watch on smd-ops, which reads the workspace by path and updates separately: it learns both in B.
-- The tools a skill names. An Operator takes its image before its skills, so until F an image offers every renamed tool under both names; the pairs have one home, `operator/hermes-smd-overlay/shared/older_names.py`, which F takes out.
+- The tools a skill names. An Operator takes its image before its skills, so until F an image offers every renamed tool under both names; the pairs have one home, `operator/hermes-smd-overlay/records_contract/older_names.py`, which F takes out.
 - Module names passed to `python -m`, `PYTHONPATH` lines, briefs and agent-read pages.
 
 **Left as written, on purpose:** past Record entries and the vocabulary that checks them; the saved files of finished tasks on each Operator's disk (many shapes; one missed makes a finished task read as never finished). One generated reader of past names understands both.

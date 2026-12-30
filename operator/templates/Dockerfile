@@ -554,9 +554,6 @@ COPY operator/hermes-smd-overlay/shared/smd_addresses.py /opt/workspace-broker/s
 # And the one rule for whether an AgentMail From is really its sender (shared.sender_auth, stdlib only), the router's own:
 # a rule stated by email is recorded only when it passes (workspace_broker/rule_email.py).
 COPY operator/hermes-smd-overlay/shared/sender_auth.py /opt/workspace-broker/shared/sender_auth.py
-# And what each verb was called before it was renamed (shared.older_names, stdlib only): the broker takes either name
-# (workspace_broker/verbs.py), as the seat's tools do.
-COPY operator/hermes-smd-overlay/shared/older_names.py /opt/workspace-broker/shared/older_names.py
 RUN touch /opt/workspace-broker/operator_connector_sdk/__init__.py /opt/workspace-broker/operator_connector_sdk/library/__init__.py \
  /opt/workspace-broker/shared/__init__.py
 # The records contract goes into the broker's venv too (a path install, --no-deps: stdlib only, by rule), so the
@@ -578,7 +575,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, shared.older_names, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, records_contract.older_names, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker

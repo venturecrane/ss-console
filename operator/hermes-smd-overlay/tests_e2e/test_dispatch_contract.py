@@ -240,8 +240,9 @@ def test_a_renamed_tool_is_on_the_registry_under_both_names_alike(harness):
     """A skill of the release before asks whether the older name is among its tools (2026-12-30).
 
     FALSIFIER: register only today's name and no older one is found."""
+    from records_contract.older_names import by_older_name
+
     from shared.action_classes import TOOL_ACTION_CLASS_MAP
-    from shared.older_names import by_older_name
 
     tools = harness.overlay_tools()
     renamed = {

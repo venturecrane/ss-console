@@ -272,7 +272,7 @@ def reader(monkeypatch) -> StubReader:
 
 def offered(names) -> set[str]:
     """What registering ``names`` puts on the menu: each, and a renamed one under its earlier name too
-    (shared/older_names.py, until step F)."""
-    from shared.older_names import older_name
+    (records_contract/older_names.py, until step F)."""
+    from records_contract.older_names import older_name
 
     return {*names, *map(older_name, names)}

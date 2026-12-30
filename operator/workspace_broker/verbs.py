@@ -44,7 +44,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from shared.older_names import by_older_name  # pyright: ignore[reportMissingImports]
+from records_contract.older_names import by_older_name
 
 from .broker_context import BrokerContext
 from . import audit_verbs, casework_verbs, establish_verbs, send_as_acts, transmit_verbs, workspace_verbs
