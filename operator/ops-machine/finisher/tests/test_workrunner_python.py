@@ -227,9 +227,9 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
 
 def _jobs_venv(repo: Path, venv: Path, fake: Path, *, check: bool = True) -> str:
     env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_TASKS_VENV": str(venv), "HOME": str(repo.parent)}
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 - the script under test
         [str(BIN / "ops-tasks-venv"), str(repo)], env=env, capture_output=True, text=True, check=check
-    )  # noqa: S603 - the script under test
+    )
     return done.stdout
 
 
