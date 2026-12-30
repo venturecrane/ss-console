@@ -57,10 +57,11 @@ operator/workrunner_adapters/**
 operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
-# 2026-12-07: the workspace scripts the Coordinator's pickup tests run (ops-finisher-claim,
-# ops-workrunner-run, ops-jobs-venv, ops-sweep). Until now a change to one of them
+# 2026-12-07: the workspace scripts the Coordinator's pickup tests run (ops-coordinator-take,
+# ops-coordinator-run, ops-tasks-venv, ops-sweep). Until now a change to one of them
 # alone ran none of its tests. It builds no seat image (operator-artifact-paths.txt).
 operator/ops-machine/bin/**
+operator/ops-machine/run
 # ss#2613: the chronology-package runner. Its tests need the connector
 # client's deps, so it runs in its own venv step; a runner change must run it.
 operator/runners/**
@@ -90,7 +91,7 @@ operator/ruff.toml
 .github/operator-artifact-paths.txt
 .github/operator-bundle-paths.txt
 # ADR 0096: the release controller's two workflows. test_ci_coverage_conformance
-# pins their shape (protected environment, concurrency, never --force-mid-job),
+# pins their shape (protected environment, concurrency, never --force-mid-task),
 # so a change to either must run it. deploy.yml's build-seat-image job strips
 # every .github/ line before deciding whether to build, so these never cause an
 # image build on their own.

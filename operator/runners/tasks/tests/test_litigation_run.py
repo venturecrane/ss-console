@@ -234,7 +234,7 @@ def test_a_resume_skips_finished_stages_and_matters(tmp_path):
     # same file land by hand, the way a lost response would leave it
     seat.add_file(LIBRARY, seat.created[0]["id"], r._out().name, r._out().read_bytes())
     r2 = LitigationRun(
-        r.job.job_dir,
+        r.job.task_dir,
         inputs_dir=str(tmp_path / "inputs"),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

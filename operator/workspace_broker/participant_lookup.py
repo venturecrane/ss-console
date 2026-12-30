@@ -95,11 +95,11 @@ def _message(broker: BrokerContext, channel: str, anchor: Anchor) -> Participant
 
 def _job(broker: BrokerContext, channel: str, anchor: Anchor) -> Participants:
     # Lazy: reply_binding imports transmit_verbs, which imports this module.
-    from .reply_binding import job_ledger
+    from .reply_binding import task_ledger
 
     if channel != "msgraph" or broker.msgraph is None or not broker.audit_db_path:
         raise _unverifiable("a job's request email is readable only on the msgraph channel")
-    row = job_ledger(broker, anchor.kind).read(anchor.ident)
+    row = task_ledger(broker, anchor.kind).read(anchor.ident)
     if row is None:
         raise _unverifiable("there is no such job")
     if anchor.kind == "note_job" and row.get("trigger") == "scheduled":

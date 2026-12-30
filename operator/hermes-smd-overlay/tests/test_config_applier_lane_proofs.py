@@ -3,7 +3,7 @@
 A seat's authored lane proofs used to reach it only through the provisioner plus
 a boot, so PR #4475's six merged revocations sat in git while the seat kept
 running those kinds on its own route. These tests drive the root config
-applier's poll loop with a fake vault and a real temp JOBS_DATA_DIR, and read
+applier's poll loop with a fake vault and a real temp TASKS_DATA_DIR, and read
 the result back the way the gate reads it (``shared.work_kind_proofs.load``):
 
 * a merged revocation published to the vault is ADOPTED by the next tick;

@@ -4,7 +4,7 @@ REAL broker and the REAL lane on the seat side, with no seat write of any kind a
 
 The seat underneath answers reads only (``_ReadOnlySeat``: any write it is asked raises, so a write that got
 past the dry seat fails the test); the child runs in this process under the environment the sitting gives it
-(``JOBS_SEAT=dry``, ``JOBS_MODEL_CLIENT=stub``, its data under the sitting's out folder), its Smokeball the
+(``TASKS_SEAT=dry``, ``TASKS_MODEL_CLIENT=stub``, its data under the sitting's out folder), its Smokeball the
 litigation testkit's tenant underneath the dry seat backend.
 
 * with the saved reads of a past run of the list, the sitting reaches the dry filing: the workbooks are kept in

@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # ops-checkout-lib.sh (sourced, not run): bring an ss-console checkout to origin's main, the one safe way.
-# Two scripts run code from a checkout and must run main's newest: bin/ops-workrunner-run (the workspace's
-# checkout, before a job) and bin/ops-finisher-tick (smd-ops's checkout, before it reads which kinds each
+# Two scripts run code from a checkout and must run main's newest: bin/ops-coordinator-run (the workspace's
+# checkout, before a job) and bin/ops-coordinator-tick (smd-ops's checkout, before it reads which kinds each
 # workspace takes and lists the jobs). Both source this file, so they move a checkout the same way.
 #
 # The caller sets, before calling checkout_to_main:
@@ -37,7 +37,7 @@ checkout_stuck() { CHECKOUT_WHY="$1"; return 1; }
 checkout_head() { git -C "$CHECKOUT_REPO" rev-parse --short HEAD 2>/dev/null || echo unknown; }
 
 # A firm request, or a ready-made run of one (it goes on by itself), is running from this workspace's checkout:
-# its lock is held (operator/eight/record.py, eight/plumbing/ready_made.py), which an agent holds on after its
+# its lock is held, which an agent holds on after its
 # Coordinator died. On smd-ops, where no request runs, there is no lock and this answers 1.
 requests_running() {
   local l

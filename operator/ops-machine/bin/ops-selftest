@@ -8,7 +8,7 @@ ok() { printf 'PASS %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; rc=1; }
 
 # A job runs over several ticks; a Machine restart mid-way resumes it only when the claim
-# can tell this boot from the one it started under (bin/ops-finisher-claim, BOOT). The boot id is READ: a
+# can tell this boot from the one it started under (bin/ops-coordinator-take, BOOT). The boot id is READ: a
 # /proc file reports size 0 however much it holds, so `-s` failed this check on every workspace
 # (2026-12-07). OPS_BOOT_ID_FILE names another file, and `ops-selftest --boot-id` runs this check alone
 # (tests).
@@ -60,8 +60,16 @@ done
 # shellcheck disable=SC2086
 [ "$acct" = client-key ] || [ -f /etc/smd-ops-workspace ] || { [ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
   || bad "the claude shim resolves no account: $launch"; }
-crontab -l 2>/dev/null | grep '/opt/ops/bin/ops-claude-failover' >/dev/null && ok "limit watcher scheduled (cron, every minute)" \
-  || bad "limit watcher not in the ops crontab (the entrypoint adds it at boot)"
+# The schedule (bin/ops-schedule): cron runs what this image schedules, every line that nobody switched off.
+sched=$(/opt/ops/bin/ops-schedule list 2>&1); src=$?
+if [ "$src" -eq 0 ] && [ -n "$sched" ] && ! grep -q '^NOT INSTALLED' <<<"$sched" \
+  && [ "$(crontab -l 2>/dev/null | grep -v '^#')" = "$(grep -v '^#' "$HOME/.crontab" 2>/dev/null)" ]; then
+  ok "cron runs this image's schedule ($(grep -c '^on' <<<"$sched") on)"
+else
+  bad "cron does not run this image's schedule (ops-schedule list; ops-schedule install)"
+fi
+soff=$(sed -n 's/^off\t\([^\t]*\).*/\1/p' <<<"$sched" | tr '\n' ' ')
+[ -z "$soff" ] || ok "switched off here by hand: $soff(ops-schedule on <name>)"
 if [ "$acct" != login ] && ! { [ -z "$acct" ] && [ -f /etc/smd-ops-workspace ]; }; then   # a token session, or the client's key: tools get ops-tool-env
   grep -q 'env_file=/opt/ops/bin/ops-tool-env' <<<"$launch" && ok "tools get ops-tool-env (tokens unset)" \
     || bad "token session would not hand tools ops-tool-env"
@@ -96,29 +104,36 @@ if [ -f /etc/smd-ops-workspace ]; then
       "$HOME/.claude/settings.json" >/dev/null 2>&1 && ok "claude auto-mode rules name $OPS_SEAT_APP" \
       || bad "no autoMode rules for $OPS_SEAT_APP in ~/.claude/settings.json (the entrypoint installs them at boot; check its log)"
   fi
-  # The walls of the user the work runner's agent runs as (bin/finisher-walls,
+  # The walls of the user the walled agent runs as (bin/walls,
   # docs/runbooks/operator/finisher.md), proven as that user: it cannot read
   # /home/ops or the Max login, holds no seat, mail, model or login credential,
   # cannot run fly, gh or the mail tools, sudo gives it nothing, and its job
   # dir is the encrypted volume. Each wall prints its own PASS or FAIL line.
-  if id finisher >/dev/null 2>&1; then
-    canary=$(sudo -n -u finisher /opt/ops/bin/finisher-walls 2>&1)
+  if id walled >/dev/null 2>&1; then
+    canary=$(sudo -n -u walled /opt/ops/bin/walls 2>&1)
     crc=$?
     printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
-    grep -q '^PASS finisher: runs as finisher' <<<"$canary" || bad "finisher walls did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
+    grep -q '^PASS finisher: runs as walled' <<<"$canary" || bad "the walls did not run (sudo -u walled: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
     [ "$crc" -eq 0 ] || rc=1
-    # The work runner's walled agent (bin/workrunner-agent): python has no network, python-docx imports as
-    # the finisher user, any other program is refused. Not run here until 2026-12-07, when the first image
+    # The walled agent (bin/walled-agent): python has no network, python-docx imports as
+    # the walled user, any other program is refused. Not run here until 2026-12-07, when the first image
     # that carried it had no python-docx for that user and only a hand-run canary showed it.
-    wr=$(sudo -n /opt/ops/bin/workrunner-agent --canary 2>&1)
+    wr=$(sudo -n /opt/ops/bin/walled-agent --canary 2>&1)
     wrc=$?
     printf '%s\n' "$wr" | grep -E '^(PASS|FAIL) '
-    grep -q '^PASS workrunner-agent: ' <<<"$wr" || bad "workrunner-agent canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
+    grep -q '^PASS workrunner-agent: ' <<<"$wr" || bad "the walled agent's canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
     [ "$wrc" -eq 0 ] || rc=1
   else
-    bad "no finisher user in this image"
+    bad "no walled user in this image"
   fi
-  # The Worker and the Checker look at each document's rendered pages (operator/eight/pages): a Word file made here, as ops, to one PDF page.
+  # What this image's scripts ask of the checkout, asked: the launcher is there and the checkout can run a task.
+  run="$HOME/dev/ss-console/operator/ops-machine/run"
+  if [ -x "$run" ]; then
+    why=$("$run" ready 2>&1) && ok "the checkout can run a task under this image" || bad "the checkout cannot run a task under this image: $why"
+  else
+    bad "no launcher at $run (the checkout is older than this image: no request is worked on)"
+  fi
+  # The Worker and the Checker look at each document's rendered pages: a Word file made here, as ops, to one PDF page.
   lo=$(mktemp -d)
   if python3 -c 'import docx, sys; d = docx.Document(); d.add_paragraph("Selftest."); d.save(sys.argv[1])' "$lo/t.docx" 2>/dev/null \
     && soffice -env:UserInstallation="file://$lo/profile" --headless --convert-to pdf --outdir "$lo" "$lo/t.docx" >/dev/null 2>&1 \
@@ -128,10 +143,10 @@ if [ -f /etc/smd-ops-workspace ]; then
   # The boot id (boot_id, above). Then what is open now, in plain counts: a chronology "continuing"
   # between ticks is normal, not a fault.
   boot_id
-  open=$(/opt/ops/bin/ops-finisher-claim list 2>/dev/null | awk '$2 ~ /^(revise_)?medical_chronology$/ {print $5}' | sort | uniq -c | awk '{printf "%s %s, ", $1, $2}')
+  open=$(/opt/ops/bin/ops-coordinator-take list 2>/dev/null | awk '$2 ~ /^(revise_)?medical_chronology$/ {print $5}' | sort | uniq -c | awk '{printf "%s %s, ", $1, $2}')
   ok "chronology claims on this workspace: ${open:-none}"
   # Chronologies waiting on SMD (an allowance approval or an answer only SMD gives), and the oldest wait.
-  wt=$(/opt/ops/bin/ops-finisher-claim waiting 2>/dev/null | awk '/^WAITING_CHRONOLOGIES / {print $2 " waiting on SMD, oldest " $4 " days"}')
+  wt=$(/opt/ops/bin/ops-coordinator-take waiting 2>/dev/null | awk '/^WAITING_CHRONOLOGIES / {print $2 " waiting on SMD, oldest " $4 " days"}')
   ok "chronologies ${wt:-waiting on SMD: unread}"
   for r in ss-console engagements; do
     [ -d "$HOME/dev/$r/.git" ] && ok "repo $r cloned" || bad "repo $r missing (run ops-bootstrap)"
@@ -142,6 +157,8 @@ if [ -f /etc/smd-ops-workspace ]; then
     bad "tools venv missing (run ops-bootstrap)"
   fi
 else
+  [ -x "$HOME/dev/ss-console/operator/ops-machine/run" ] && ok "the checkout has the launcher this image's tick asks" \
+    || bad "no launcher in ~/dev/ss-console (operator/ops-machine/run): the checkout is older than this image, so no waiting job can be listed"
   n=$("$HOME/bin/ss-env" bash -c 'env | cut -d= -f1 | grep -c -E "KEY|SECRET|TOKEN"' 2>/dev/null || echo 0)
   [ "${n:-0}" -gt 10 ] && ok "infisical /ss prod readable ($n credential names)" || bad "infisical /ss prod ($n)"
   [ -f "$HOME/.fly-tokens" ] && ok "fly tokens present" || bad "fly tokens missing"
@@ -155,7 +172,7 @@ else
   # The finisher trigger's own Machine lookup, in the empty environment cron
   # gives it (2026-12-01: under cron it never loaded ~/.fly-tokens, and every
   # tick said "has no Machine" for a started workspace).
-  probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-finisher-tick --probe 2>&1)
+  probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-coordinator-tick --probe 2>&1)
   prc=$?
   printf '%s\n' "$probe" | grep -E '^(PASS|FAIL) '
   grep -qE '^(PASS|FAIL) finisher' <<<"$probe" || bad "finisher probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"

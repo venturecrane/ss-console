@@ -110,7 +110,7 @@ def _matter(args: dict[str, Any], id_key: str, number_key: str) -> dict[str, str
     return {"id": mid, "number": number} if mid or number else None
 
 
-def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+def demand_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
         return _refuse(
@@ -148,7 +148,7 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
         if resp.get("job_id"):
             out["job_id"] = resp["job_id"]
         return json.dumps(out, ensure_ascii=False)
-    logger.info("demand_job_submit: queued %s", resp.get("job_id"))
+    logger.info("demand_task_submit: queued %s", resp.get("job_id"))
     return json.dumps(
         {
             "accepted": True,
@@ -164,7 +164,7 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
     )
 
 
-def demand_job_status(args: dict[str, Any], **_: Any) -> str:
+def demand_task_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip() or None
     resp = TasksBrokerClient().demand_status(task_id)
     if not task_id:
@@ -193,8 +193,8 @@ def demand_allowance(args: dict[str, Any], **_: Any) -> str:
     client = TasksBrokerClient()
     resp = client.demand_allowance()
     out = allowance.shaped(resp, ("unit", "cycle", "allowance", "used", "remaining", "authored"))
-    if args.get("include_recent_jobs"):
-        out["recent_jobs"] = client.demand_status().get("jobs") or []
+    if args.get("include_recent_tasks"):
+        out["recent_tasks"] = client.demand_status().get("jobs") or []
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -208,7 +208,7 @@ def _schema(properties: dict[str, Any], required: list[str] | None = None) -> di
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "demand_job_submit": (
+    "demand_task_submit": (
         "Queue the gap audit and draft demand on a matter for the Named Administrator whose email "
         "opened this turn. Never draft a demand in the turn: this job does the work on the Machine's "
         "runner and files both documents in the matter. Resolve the matter first. Who asked, the "
@@ -234,12 +234,12 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
             },
             ["matter_id", "matter_number"],
         ),
-        demand_job_submit,
+        demand_task_submit,
     ),
-    "demand_job_status": (
+    "demand_task_status": (
         "A demand job by id (state, spend, delivery folder, filed file names), or the last twenty.",
         _schema({"job_id": STRING}),
-        demand_job_status,
+        demand_task_status,
     ),
     "demand_allowance": (
         "The firm's demand allowance for the current billing cycle: authored, used, remaining (a count of demands)."
@@ -247,7 +247,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "stops or delays a request: submit the job, never an operations request.",
         _schema(
             {
-                "include_recent_jobs": {
+                "include_recent_tasks": {
                     "type": "boolean",
                     "description": "Also list the last twenty demand jobs with their states.",
                 }
@@ -266,7 +266,7 @@ HANDED_NOTE = (
 )
 
 
-def for_seat(tools: dict[str, Any], name: str = "demand_job_submit") -> dict[str, Any]:
+def for_seat(tools: dict[str, Any], name: str = "demand_task_submit") -> dict[str, Any]:
     """``tools`` with ``name``'s description carrying :data:`HANDED_NOTE` where this seat hands requests over."""
     if name not in tools or not work_kind_proofs.hands_over_requests():
         return tools
@@ -278,7 +278,7 @@ __all__ = [
     "HANDED_NOTE",
     "TOOLS",
     "demand_allowance",
-    "demand_job_status",
-    "demand_job_submit",
+    "demand_task_status",
+    "demand_task_submit",
     "for_seat",
 ]

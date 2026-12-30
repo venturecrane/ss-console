@@ -104,7 +104,7 @@ def _submit(d: Any, job_id: str, acc: dict[str, Any], data: bytes) -> str:
     client = watch._client(d)
     request = {
         "action": "library_edit_submit",
-        "lane": getattr(d, "LANE", ""),
+        "lane": getattr(d, "WORK_KIND", ""),
         "job_id": job_id,
         "acceptance": acc,
         "data_b64": base64.b64encode(data).decode("ascii"),
@@ -149,7 +149,7 @@ def hand_over(
     with the firm's layout rules in it (``drafting/layout_into_library``)."""
     from ..proof import watch
 
-    data_dir = d.job_dir(job_id) / "data"
+    data_dir = d.task_dir(job_id) / "data"
     doc = read(data_dir, names[0])
     if doc is None:
         return ""

@@ -105,11 +105,11 @@ def test_the_silent_kinds_are_the_generated_list_and_only_those_work_kinds_skip(
     assert set(work_kinds.SILENT_STOP_TASK_KINDS) == {"drafting_job", "litigation_job"}
 
     class _D:
-        LANE = ""
+        WORK_KIND = ""
 
     d = _D()
     for work_kind in work_kinds.WORK_KINDS:
-        d.LANE = work_kind
+        d.WORK_KIND = work_kind
         assert watch.held_reply_refused(d) is (
             work_kinds.KIND_TASK_KIND[work_kind] in work_kinds.SILENT_STOP_TASK_KINDS
         )

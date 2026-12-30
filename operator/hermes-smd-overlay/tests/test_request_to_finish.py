@@ -55,7 +55,7 @@ DRAFT = docs.docx(docs.para(docs.run("DRAFT")) + docs.para(docs.run("Seen on Mar
 EXAMPLE = docs.docx(docs.para(docs.run("EXAMPLE")) + docs.para(docs.run("The firm's own example.")))
 CLAIMS = [{"text": "March 3, 2025", "file": RECORDS, "page": 1, "quote": PAGE}]
 #: What a seat released with the lead's own reply reports on every row read (#4722); an older seat reports none.
-SUPPORTS = ["message", "handover_matter", "already_answered"]
+SUPPORTS = ["message", "handed_matter", "already_answered"]
 FIRM = "attorney@firm.example"
 
 
@@ -142,7 +142,7 @@ def seat(tmp_path, monkeypatch):
         f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     # The Operator's mailbox sent nothing in the thread after the claim (answered_since.in_mailbox).
     monkeypatch.setattr(answered_since, "in_mailbox", lambda _conn, _row, ops: ops is not MAILBOX)
@@ -170,7 +170,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
 
     broker = type("B", (), {"audit_db_path": seat.db, "gateway_pid": GATEWAY})()
     got = task_intake.straight_to_workspace(work_kind_handler)(
-        broker, f"{lane}_job_submit", {"envelope": envelope}, GATEWAY, 1
+        broker, f"{lane}_task_submit", {"envelope": envelope}, GATEWAY, 1
     )
     assert got["handed_to_workspace"] is True
     conn = sqlite3.connect(seat.db)

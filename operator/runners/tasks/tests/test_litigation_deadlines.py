@@ -250,7 +250,7 @@ def test_only_the_named_workbook_is_built(tmp_path: Path) -> None:
 
 
 def test_a_proof_run_stops_before_filing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JOBS_PROOF_RUN", "1")
+    monkeypatch.setenv("TASKS_PROOF_RUN", "1")
     r, seat = make_run(tmp_path)
     v = r.run()
     assert v.verdict == "dry_run" and seat.sent == [] and seat.created == []
@@ -310,10 +310,10 @@ print(json.dumps(v))
 
 
 def test_the_deadlines_report_is_its_own_work_kind_key() -> None:
-    from tasks.work_kind_proof import lane_key
+    from tasks.work_kind_proof import work_kind_key
 
-    assert lane_key("litigation", {"report": "deadlines"}) == "litigation-status.deadlines"
-    assert lane_key("litigation", {}) == "litigation-status"
+    assert work_kind_key("litigation", {"report": "deadlines"}) == "litigation-status.deadlines"
+    assert work_kind_key("litigation", {}) == "litigation-status"
 
 
 def _deadlines_work_kind(tmp_path: Path, script: str) -> Any:

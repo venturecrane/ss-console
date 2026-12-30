@@ -5,14 +5,14 @@ records a drafting job held, failed or waiting on its lane's proof run, it
 reads the job's row and raises ONE ``job_stopped`` alert naming the job, its
 state, its stop class and its reason, saying the requester was not told, by
 design. It never asks the broker to send anything for such a job; the broker
-refuses those states on its own as well (``stop_note``: ``job_note_send``
+refuses those states on its own as well (``stop_note``: ``task_note_send``
 answers ``not_owed``, and the binding refuses the gateway's turn), so either
 side alone keeps the firm out of it, whichever of the image and the jobs bundle
 reaches a seat first. #3816's fixed "we are checking it" note, sent the same
 morning, is gone.
 
 A LOST WAKE. When a DELIVER wake is lost (``proof/watch.wake_lost``), a
-delivered job's reply is sent by the broker in code (``job_note_send``), so the
+delivered job's reply is sent by the broker in code (``task_note_send``), so the
 requester still hears about a filed document.
 
 ONCE PER STATE. The alert is de-duplicated on the broker's reply key
@@ -20,14 +20,14 @@ ONCE PER STATE. The alert is de-duplicated on the broker's reply key
 job already paged does not page ``job_stopped`` twice, and a resumed job that
 stops again pages again.
 
-WHICH LANES. ``LANES`` names each lane whose stops page SMD here. Only the
+WHICH WORK_KINDS. ``WORK_KINDS`` names each lane whose stops page SMD here. Only the
 lanes in ``DELIVERED_IN_CODE`` (the broker's ``reply_text.CODE_SENT_KINDS``)
 have a delivered reply sent in code on a lost wake; every other lane is
 untouched.
 
 A JOB NOTHING TAKES (2026-12-27). A queued job of a kind with no run on the
 seat and no workspace that takes it (``work_kind_proof.nothing_takes``) waits for
-good. It is paged whatever its lane, listed in ``LANES`` or not, and its page
+good. It is paged whatever its lane, listed in ``WORK_KINDS`` or not, and its page
 carries the lane gate's words (it needs a hand finish, and why) in place of the
 row's reason, which only names the lane key.
 
@@ -67,10 +67,10 @@ logger = logging.getLogger("tasks.daemon")
 
 #: Each lane whose stops page here: its reply kind and the verb that reads its
 #: job row ("" reads it through the lane's own ``broker.status``).
-LANES = {
-    "drafting": ("drafting_job", "drafting_job_status"),
+WORK_KINDS = {
+    "drafting": ("drafting_job", "drafting_task_status"),
     "medchron": ("medchron_job", ""),
-    "litigation": ("litigation_job", "litigation_job_status"),
+    "litigation": ("litigation_job", "litigation_task_status"),
 }
 #: The lanes whose delivered reply the broker sends in code on a lost wake
 #: (broker ``reply_text.CODE_SENT_KINDS``).
@@ -123,14 +123,14 @@ def _page_hand_finish(d: Any, job_id: str, kind: str, row: dict[str, Any], why: 
     from .proof import watch
 
     state = str(row.get("state") or "?")
-    detail = f"{state} ({stop_class(row, d.LANE)}): {why}; {NOT_TOLD}"
+    detail = f"{state} ({stop_class(row, d.WORK_KIND)}): {why}; {NOT_TOLD}"
     watch.alert(d, job_id, "job_stopped", detail[:ALERT_MAX], unit=f"{kind}:{job_id}:{state}:hand_finish")
 
 
 def _page_stopped(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str, recorded: dict[str, Any]) -> None:
     from .proof import watch
 
-    work_kind = getattr(d, "LANE", "")
+    work_kind = getattr(d, "WORK_KIND", "")
     if recorded and _paged_already(work_kind, {**row, **{k: v for k, v in recorded.items() if v}}):
         return
     state = str(row.get("state") or "?")
@@ -214,7 +214,7 @@ def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
         return ""
     line = DRAFTING_NEXT[code]
     try:
-        note = json.loads((Path(d.job_dir(job_id)) / "smd-needs.json").read_text(encoding="utf-8"))
+        note = json.loads((Path(d.task_dir(job_id)) / "smd-needs.json").read_text(encoding="utf-8"))
         rules = len((note.get("wording_rules") or {}).get("rules") or [])
         line += f" (smd-needs.json, {rules} rules)"
     except (OSError, ValueError, AttributeError, TypeError):
@@ -242,9 +242,9 @@ def _send_reply(d: Any, job_id: str, kind: str, why: str) -> str:
     from .proof import watch
 
     try:
-        resp = watch._client(d)._request({"action": "job_note_send", "kind": kind, "job_id": job_id})
+        resp = watch._client(d)._request({"action": "task_note_send", "kind": kind, "job_id": job_id})
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not ask for its reply (%s): %s", d.LANE, job_id, why, exc)
+        logger.error("%s job %s: could not ask for its reply (%s): %s", d.WORK_KIND, job_id, why, exc)
         return FAILED
     return str(resp.get("outcome") or FAILED)
 
@@ -261,8 +261,10 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
     from .broker_client import BrokerError
     from .proof import watch
 
-    name = getattr(d, "LANE", "")
-    work_kind = LANES.get(name) or ((work_kinds.KIND_TASK_KIND.get(name, f"{name}_job"), "") if hand_finish else None)
+    name = getattr(d, "WORK_KIND", "")
+    work_kind = WORK_KINDS.get(name) or (
+        (work_kinds.KIND_TASK_KIND.get(name, f"{name}_job"), "") if hand_finish else None
+    )
     if work_kind is None or watch.in_proof_run(d):
         return NOT_OWED
     kind, status_verb = work_kind
@@ -272,11 +274,11 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
         else:
             row = d.broker.status(job_id) or {}
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not read the job (%s): %s", d.LANE, job_id, why, exc)
+        logger.error("%s job %s: could not read the job (%s): %s", d.WORK_KIND, job_id, why, exc)
         watch.alert(d, job_id, "job_stopped", f"{why}; the job could not be read; nothing was sent: {exc}")
         return FAILED
     if row.get("state") == "delivered":
-        outcome = _send_reply(d, job_id, kind, why) if d.LANE in DELIVERED_IN_CODE else NOT_OWED
+        outcome = _send_reply(d, job_id, kind, why) if d.WORK_KIND in DELIVERED_IN_CODE else NOT_OWED
     elif asks(name, row) and (outcome := _send_reply(d, job_id, kind, why)) in ("sent", "already_sent"):
         pass
     elif hand_finish:
@@ -285,8 +287,8 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
     else:
         _page_stopped(d, job_id, kind, row, why, recorded or {})
         outcome = NOT_OWED
-    logger.info("%s job %s: %s (%s)", d.LANE, job_id, outcome, why)
+    logger.info("%s job %s: %s (%s)", d.WORK_KIND, job_id, outcome, why)
     return outcome
 
 
-__all__ = ["DELIVERED_IN_CODE", "LANES", "LITIGATION_FIRM_HOLDS", "NOT_TOLD", "asks", "stop_class", "tell"]
+__all__ = ["DELIVERED_IN_CODE", "WORK_KINDS", "LITIGATION_FIRM_HOLDS", "NOT_TOLD", "asks", "stop_class", "tell"]

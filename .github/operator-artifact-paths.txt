@@ -27,7 +27,7 @@ operator/skills/**
 
 # The tasks bundle's code: only what nothing else in the image builds from. The
 # rest of .github/operator-bundle-paths.txt stays an image path because the image
-# uses it too: the connector SDK and jobs-runtime.sh build the image's other
+# uses it too: the connector SDK and tasks-runtime.sh build the image's other
 # connectors, and the overlay prices from anthropic_pricing.json. A change there
 # builds an image AND a bundle.
 operator/runners/tasks/**
@@ -54,3 +54,4 @@ operator/ops-machine/finisher/**
 # bin/ops-workspace update, never in a seat image. Listed for their tests (operator-substrate-paths.txt);
 # here so a change to one builds no seat image.
 operator/ops-machine/bin/**
+operator/ops-machine/run

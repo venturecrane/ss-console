@@ -176,25 +176,25 @@ REPORT = {
 
 def _ran(broker, state="delivered", report=REPORT, **over):
     jid = submit(broker, **over)["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state=state, fields={"cents": 0, "report": report})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state=state, fields={"cents": 0, "report": report})
     return jid
 
 
 def test_the_work_kind_reads_and_records_a_setup_task_through_the_drafting_verbs(seat):
     broker, *_ = seat
     jid = _ran(broker, state="observed")
-    task = call(broker, "drafting_job_status", job_id=jid)["job"]
+    task = call(broker, "drafting_task_status", job_id=jid)["job"]
     assert task["job_kind"] == "library_setup" and task["state"] == "observed"
     assert task["report"]["candidates"][0]["file_id"] == "f-old"
     with pytest.raises(Exception):
-        call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields={})
+        call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields={})
 
 
 def test_a_delivered_setup_replies_in_the_wording_files_words(seat):
     broker, *_ = seat
     jid = _ran(broker)
-    row = reply_binding.job_ledger(broker, "drafting_job").read(jid)
+    row = reply_binding.task_ledger(broker, "drafting_job").read(jid)
     (text,) = fixed_wording.render("drafting_job", row)
     assert text.splitlines()[0] == W.say("lead_firm", **W.names("memo"))
     assert "1. Matter 1002, saved November 7, 2023, file f-old" in text
@@ -205,7 +205,7 @@ def test_a_delivered_setup_replies_in_the_wording_files_words(seat):
 def test_an_observed_setup_is_never_replied_on(seat):
     broker, *_ = seat
     jid = _ran(broker, state="observed")
-    row = reply_binding.job_ledger(broker, "drafting_job").read(jid)
+    row = reply_binding.task_ledger(broker, "drafting_job").read(jid)
     assert row["state"] not in reply_binding.replyable_states("drafting_job")
 
 
@@ -214,7 +214,7 @@ def test_a_held_setup_is_smds_and_silent(seat):
 
     broker, *_ = seat
     jid = _ran(broker, state="held", report={"hold": "could_not_look"})
-    row = reply_binding.job_ledger(broker, "drafting_job").read(jid)
+    row = reply_binding.task_ledger(broker, "drafting_job").read(jid)
     assert stop_note.held_silent("drafting_job", row)
 
 

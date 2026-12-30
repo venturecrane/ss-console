@@ -55,7 +55,7 @@ class Watch(Seat):
 
     def fire(self, day: int, hour: int = 16) -> dict:
         self.client.verbs._now = lambda: datetime(2026, 12, day, hour, tzinfo=timezone.utc)
-        return self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
+        return self.client._request({"action": "negotiation_task_submit", "envelope": {"trigger": "scheduled"}})
 
     def taken(self, day: int) -> str:
         task = self.fire(day)["job_id"]
@@ -397,7 +397,7 @@ def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release
     held = threading.Event(), threading.Event()
 
     def confirm():
-        with task_lock.held(seat.lane.job_dir(old)):
+        with task_lock.held(seat.lane.task_dir(old)):
             held[0].set()
             held[1].wait(10)
 

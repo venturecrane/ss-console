@@ -27,7 +27,6 @@ customer_name: 'SMDurgan, LLC'
 # Works ON the venture, not in a customer's business.
 seat:
   kind: internal
-  product: operator
 
 vertical: mixed # interview §Runtime; enum has no consulting/services value (#1141)
 fly_region: lax # "We're in Phoenix" → closest Fly region

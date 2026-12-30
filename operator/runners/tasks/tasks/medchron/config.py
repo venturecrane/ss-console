@@ -114,7 +114,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         "network_retry_s": ("float", False),
         # Claims the audit checks at once (audit/run.Round.workers). Absent
         # means 4. The audit waits on the model far more than on the seat, so
-        # a large matter's audit time is close to claims / workers; Namek
+        # a large matter's audit time is close to claims / workers; one large
         # (2026-10-22) had 4,902 claims and a client waiting.
         "audit_workers": ("int", False),
         # Kept-page values (a number, a drug, a negated finding) a visit's one

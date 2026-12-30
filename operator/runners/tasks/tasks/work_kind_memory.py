@@ -2,7 +2,7 @@
 
 Every lane child runs under a memory cgroup cap, and the caps plus a 512 MiB
 gateway reserve must fit the Machine (boot smoke
-``lane-memory-caps-leave-gateway-reserve``). The code defaults (medchron
+``kind-memory-caps-leave-gateway-reserve``). The code defaults (medchron
 2.5 GiB, the demand cgroup 1 GiB) assume a 4 GB guest. A seat on a smaller
 guest authors lower caps instead of paying for a bigger one:
 

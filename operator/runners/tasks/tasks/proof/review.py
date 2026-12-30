@@ -21,7 +21,7 @@ THE HOLD IS RESUMABLE TWO WAYS, never a dead end:
 * ``redo`` the review (the resume names the ``review`` stage) after the content
   is fixed: a fresh review, paid once more;
 * ``release`` (``--release-review``, an SMD act through the root-only
-  ``*_job_resume`` verb, audited by the broker): the job files as it stands,
+  ``*_task_resume`` verb, audited by the broker): the job files as it stands,
   with every finding, the released ones included, in the attorney notes, and
   the record says who released past what.
 """
@@ -250,12 +250,12 @@ RELEASE_MARKER = "release-review.json"
 REDO_MARKER = "redo-review.json"
 
 
-def release_requested(job_dir: Path) -> str | None:
+def release_requested(task_dir: Path) -> str | None:
     """SMD's release, as the daemon left it in the job dir for this attempt
     (``resume.start_run``): the reason, or None. The daemon writes the marker
-    only from a root-only ``*_job_resume`` carrying ``release_review``; the
+    only from a root-only ``*_task_resume`` carrying ``release_review``; the
     child never writes it."""
-    p = Path(job_dir) / RELEASE_MARKER
+    p = Path(task_dir) / RELEASE_MARKER
     if not p.is_file():
         return None
     try:
@@ -265,7 +265,7 @@ def release_requested(job_dir: Path) -> str | None:
     return why
 
 
-def gate(data: Path, job_dir: Path, *, consume_redo: bool = True) -> tuple[str, dict[str, Any] | None]:
+def gate(data: Path, task_dir: Path, *, consume_redo: bool = True) -> tuple[str, dict[str, Any] | None]:
     """The review's decision for this attempt, applying a pending redo and a
     pending release: ``("passed"|"released"|"held"|"missing", record)``.
 
@@ -275,13 +275,13 @@ def gate(data: Path, job_dir: Path, *, consume_redo: bool = True) -> tuple[str, 
     review it has just paid for. ``consume_redo=False``: the lane applies the
     redo itself (the chronology reviews once per client and a joint matter has
     several; ``stages/review._consume_redo``)."""
-    redo = Path(job_dir) / REDO_MARKER
+    redo = Path(task_dir) / REDO_MARKER
     if consume_redo and redo.is_file():
         forget(data)
         redo.unlink(missing_ok=True)
     rec = load(data)
     if rec is not None and rec.get("must_fix") and not rec.get("released"):
-        why = release_requested(job_dir)
+        why = release_requested(task_dir)
         if why is not None:
             rec = release(data, why)
     return status(rec), rec

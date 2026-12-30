@@ -212,8 +212,8 @@ def test_read_limit_zero_counts_ocr_pages_pays_nothing_and_writes_no_cache_or_st
     from tasks import textcache
     from jobs_testkit import make_pdf
 
-    cache = tmp_path / "volume-cache"
-    monkeypatch.setenv(textcache.ENV, str(cache))
+    cache = tmp_path / "volume" / "litigation" / "textcache"
+    monkeypatch.setenv(textcache.DATA_ENV, str(tmp_path / "volume"))
     textcache.TextCache(cache, method_version="other", log=lambda m: None).put_text(
         "e" * 64, "an older entry", scanned_pages=0, matter_id=M2
     )
@@ -269,12 +269,12 @@ def test_a_rehearsal_is_never_blocked_or_metered_by_the_list_allowance(tmp_path,
     on a broker row. A rehearsal has neither: it runs to its own held verdict
     with the allowance check and its broker read both wired to explode, and it
     leaves no ledger row a cycle could count."""
-    from tasks.litigation_work_kind import LitigationBroker, LitigationLane
+    from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
 
     def boom(*_a, **_k):
         raise AssertionError("a rehearsal consulted the list allowance")
 
-    monkeypatch.setattr(LitigationLane, "_allowance_reason", boom)
+    monkeypatch.setattr(LitigationWorkKind, "_allowance_reason", boom)
     monkeypatch.setattr(LitigationBroker, "list_allowance", boom)
     v = _rehearsal(tmp_path, ScriptedLit(), _seat()).run()
     assert v.verdict == "held" and v.reason.startswith("rehearsal: ")

@@ -568,7 +568,7 @@ def test_the_chronology_reply_states_what_medchron_allowance_answers(tmp_path: P
     _ack_in_thread(box)
     broker = _medchron_broker(tmp_path, box)
     state = broker.medchron.allowance_state()
-    status = _call(broker, "medchron_job_status", {}, job_id=task)
+    status = _call(broker, "medchron_task_status", {}, job_id=task)
     bound = _call(broker, "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
     expected = f"This delivery used 300 pages; {state['remaining']} pages remain for {state['month']}."
     assert bound["fixed_wording"][0].endswith(expected) and state["remaining"] == 700
@@ -595,7 +595,7 @@ def _litigation_broker(tmp_path: Path):
 def test_the_litigation_status_read_carries_the_bind_text(tmp_path: Path) -> None:
     task = _litigation_task(tmp_path, ["running", "delivered"])
     broker = _litigation_broker(tmp_path)
-    status = _call(broker, "litigation_job_status", {}, job_id=task)
+    status = _call(broker, "litigation_task_status", {}, job_id=task)
     bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
     assert status["job"]["reply_text"] == bound["fixed_wording"][0]
     assert 'folder "Litigation Status"' in status["job"]["reply_text"]
@@ -603,7 +603,7 @@ def test_the_litigation_status_read_carries_the_bind_text(tmp_path: Path) -> Non
 
 def test_a_failed_task_status_carries_no_reply_text(tmp_path: Path) -> None:
     task = _litigation_task(tmp_path, ["failed"])
-    status = _call(_litigation_broker(tmp_path), "litigation_job_status", {}, job_id=task)
+    status = _call(_litigation_broker(tmp_path), "litigation_task_status", {}, job_id=task)
     assert "reply_text" not in status["job"] and "reply_texts" not in status["job"]
 
 

@@ -13,14 +13,14 @@ already carries, never a separate flag that can disagree with it:
 * a job lane is authored when a persona enables the lane's skill;
 * a connector capability is authored when the seat binds that connector backend.
 
-Nothing here reads ``vertical``, ``seat.product`` or a customer slug. A seat that
+Nothing here reads ``vertical`` or a customer slug. A seat that
 needs a lane says so by enabling its skill, whatever business it is in.
 
 ONE SOURCE. Boot (``entrypoint.sh``), the gateway plugins, translate, the self-test
 and the release controller all ask this module, so what runs, what is offered to
 the model and what is checked cannot drift apart. Shell callers use the CLI::
 
-    python -I -m shared.capabilities lanes <customer.yaml>        # authored lanes, one per line
+    python -I -m shared.capabilities work-kinds <customer.yaml>        # authored lanes, one per line
     python -I -m shared.capabilities connector <name> <customer.yaml>  # exit 0 iff authored
 
 The image installs ``shared`` in the Hermes venv, so this runs before the overlay
@@ -110,7 +110,7 @@ def authors_connector(doc: dict[str, Any] | None, name: str) -> bool:
 
 
 def _main(argv: list[str]) -> int:
-    if len(argv) == 2 and argv[0] == "lanes":
+    if len(argv) == 2 and argv[0] == "work-kinds":
         doc = read(argv[1])
         if doc is None:
             # Cannot evaluate is not "no lanes": boot then starts every lane and the
@@ -122,7 +122,7 @@ def _main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "connector":
         return 0 if authors_connector(read(argv[2]), argv[1]) else 1
     print(
-        "usage: python -m shared.capabilities lanes <customer.yaml> | connector <name> <customer.yaml>",
+        "usage: python -m shared.capabilities work-kinds <customer.yaml> | connector <name> <customer.yaml>",
         file=sys.stderr,
     )
     return 2

@@ -157,7 +157,7 @@ ENDINGS: dict[str, Ending] = {
     # The finisher's rows were accepted and nothing was sent (finisher/flight.py): SMD's, run again.
     "finisher_unfiled": _f(),
     # A version IS on the matter, the delivery is not recorded: never resumed by the lane
-    # (drafting_job_resume refuses it), finished only by drafting_job_finish_resume.
+    # (drafting_task_resume refuses it), finished only by drafting_job_finish_resume.
     "finisher_partial": _f(False),
     # SMD's, before anything is paid; the firm hears nothing of a store of ours (firm_wording.hold_reason).
     "rule_store_unusable": Ending("smd", ("held",), False, "none"),

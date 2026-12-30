@@ -65,9 +65,11 @@ describe('ops-workspace-automode', () => {
     expect(text).toContain('fly ssh console -a hermes-example-firm')
     expect(text).toContain('`ops-example-firm`')
     expect(text).toContain('`example-firm`')
-    // Code saves and replies for a firm task request (operator/eight/finish.py); its agents have their one tool.
-    const agents = am.allow.find((r) => r.startsWith('The eight components')) ?? ''
-    expect(agents.match(/`python -m [a-z_.]+/g)).toEqual(['`python -m eight.tool'])
+    // Code saves and replies for a firm task request; its agents have their one tool, the only program the rule names.
+    const agents = am.allow.find((r) => r.startsWith('The Document Deliverables System')) ?? ''
+    expect(agents.match(/`python -m [^`]*`/g)).toEqual([
+      "`python -m <that system's package>.tool <any verb> <row> ...`",
+    ])
   })
 
   it('keeps every other key and replaces a stale autoMode block', () => {

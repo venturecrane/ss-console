@@ -307,7 +307,7 @@ class Builder:
         self.floor = floor or self.bundle_floor
 
     def bundle_floor(self, sha: str) -> tuple[str, int]:
-        """floor(sha) and its commit number, baked into the image for its self-test (jobs-bundle-built-for-image)."""
+        """floor(sha) and its commit number, baked into the image for its self-test (tasks-bundle-built-for-image)."""
         found = ordering.bundle_floor(self.runner, self.repo, sha)
         if not found:
             raise Refusal(f"no commit at or before {sha[:8]} changed a jobs bundle path; the image has no bundle floor")

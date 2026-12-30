@@ -137,7 +137,7 @@ def deferrals(
 # The seat image bakes floor(X) and its commit number (Dockerfile
 # SMD_BUNDLE_FLOOR_*), the bundle manifest carries its own number
 # (scripts/ci-publish-bundle.sh ss_console_seq), and the seat's self-test compares
-# the two (operator/templates/jobs-bundle-commit-probe.py). The release tick uses
+# the two (operator/templates/tasks-bundle-commit-probe.py). The release tick uses
 # floor(X) to point a seat at its bundle before the image boots (bundle_align.py).
 BUNDLE_PATHS = ".github/operator-bundle-paths.txt"
 

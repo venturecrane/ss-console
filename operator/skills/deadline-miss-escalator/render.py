@@ -93,7 +93,7 @@ def consequence_line(item: dict) -> str | None:
 
 
 def _matter_head(item_or_group: dict) -> str:
-    """ "2026-PI-105 Okafor", "matter 979012 Crawford", or the exact authored
+    """ "2026-PI-105 Okafor", "matter 299011 Crawford", or the exact authored
     absence phrase (``digest_items.head_words``).
 
     Every numbered line starts either with the word "matter" or with a number

@@ -20,7 +20,7 @@ from test_drafting_memo_base import _firm_memo
 
 from tasks import work_kind_proof
 from tasks.work_kind_proof import admits as real_admits  # before the conftest's every-lane-proven stub
-from tasks.drafting_work_kind import DraftingBroker, DraftingLane
+from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 from tasks.firmbase import hunt as H
 from tasks.library_setup import job as J, roster as R
 from tasks.library_setup_work_kind import child_cmd, compose_wake
@@ -454,9 +454,9 @@ class Broker:
     def _request(self, req: dict) -> dict:
         self.requests.append(req)
         a = req["action"]
-        if a == "drafting_job_status":
+        if a == "drafting_task_status":
             return {"ok": True, "job": self.rows.get(req["job_id"])}
-        if a == "drafting_job_record":
+        if a == "drafting_task_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             self.rows[req["job_id"]]["state"] = req["state"]
             return {"ok": True}
@@ -465,14 +465,14 @@ class Broker:
         raise AssertionError(f"a library setup job speaks only the drafting job's status and record, not {a}")
 
 
-def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingLane, Broker]:
+def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingWorkKind, Broker]:
     run_dir = tmp_path / "run"
     q = run_dir / "drafting-queue"
     q.mkdir(parents=True)
     broker = Broker()
     p = tmp_path / "runner.py"
     p.write_text(RUNNER.replace("OUTCOME", repr(outcome)))
-    work_kind = DraftingLane(
+    work_kind = DraftingWorkKind(
         run_dir=run_dir,
         broker=DraftingBroker(broker),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(p), "draft"],
@@ -487,7 +487,7 @@ def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingLane, Broker]:
     return work_kind, broker
 
 
-def _queue(lane: DraftingLane, broker: Broker, live: bool, job_id: str = "01SETUPJ0B00000000000000AB") -> str:
+def _queue(lane: DraftingWorkKind, broker: Broker, live: bool, job_id: str = "01SETUPJ0B00000000000000AB") -> str:
     broker.rows[job_id] = {"state": "submitted"}
     env = {
         "kind": "library_setup",
@@ -541,14 +541,14 @@ def test_the_child_is_the_work_kinds_runner_with_library_setup_for_draft():
 
 
 def test_a_dark_setup_is_admitted_without_a_proof_and_a_live_one_has_its_own_key(tmp_path):
-    work_kind, broker = _work_kind(tmp_path, "observed")  # the real DraftingLane, never a look-alike
+    work_kind, broker = _work_kind(tmp_path, "observed")  # the real DraftingWorkKind, never a look-alike
     env = tmp_path / "e.json"
     env.write_text(json.dumps({"kind": "library_setup", "live": False}))
     assert real_admits(work_kind, "01X", env, {"state": "submitted"}) is True
-    assert work_kind_proof.lane_key("drafting", {"kind": "library_setup", "document_class": "memo"}) == (
+    assert work_kind_proof.work_kind_key("drafting", {"kind": "library_setup", "document_class": "memo"}) == (
         "document-drafter.library_setup"
     )
-    assert work_kind_proof.lane_key("drafting", {"kind": "library_setup", "mode": "accept"}) == (
+    assert work_kind_proof.work_kind_key("drafting", {"kind": "library_setup", "mode": "accept"}) == (
         "document-drafter.library_setup_accept"
     )
     env.write_text(json.dumps({"kind": "library_setup", "live": True}))

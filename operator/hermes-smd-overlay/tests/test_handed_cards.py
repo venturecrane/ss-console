@@ -142,9 +142,9 @@ def test_a_task_request_handed_at_intake_is_carded_and_never_read_as_no_reply(le
     assert card["card_key"] == rc.card_key(VID, "handed")
     assert card["who"] == "associate@lawfirm.example" and card["subject"] == "Invented subject line"
     assert card["request_text"] == "Invented words of the request."
-    assert card["handover"] == {
+    assert card["handed"] == {
         "reason": "request",
-        "lane": "drafting",
+        "work_kind": "drafting",
         "added": False,
         "claimed": True,
         "ending": None,
@@ -158,7 +158,7 @@ def test_a_handed_request_nobody_picked_up_in_30_minutes_is_a_no_reply(ledger) -
     _row(ledger, opened_ago=31)
     cards = _by_kind(_decide(ledger, [_request(33)], done={rc.card_key(VID, "handed")}))
     assert set(cards) == {"handed_waiting"}
-    assert cards["handed_waiting"]["handover"]["claimed"] is False
+    assert cards["handed_waiting"]["handed"]["claimed"] is False
     # 29 minutes after the hand-over: not yet.
     assert (
         _decide(
@@ -184,9 +184,9 @@ def test_the_workspaces_delivery_is_carded_once_its_reply_is_recorded(ledger) ->
     _bound_reply(ledger, 9)
     (card,) = _decide(ledger, [_request(102)], done=done)
     assert card["kind"] == "handed_done" and card["card_key"] == rc.card_key(VID, "handed_done")
-    assert card["handover"]["ending"] == "delivered" and card["handover"]["reply_sent"] is True
-    assert card["job"] == {
-        "lane": "drafting",
+    assert card["handed"]["ending"] == "delivered" and card["handed"]["reply_sent"] is True
+    assert card["task"] == {
+        "work_kind": "drafting",
         "state": "delivered",
         "reason": "delivered",
         "id": None,
@@ -198,14 +198,14 @@ def test_the_workspaces_delivery_is_carded_once_its_reply_is_recorded(ledger) ->
 def test_a_delivery_with_no_reply_recorded_is_carded_after_the_wait_and_says_so(ledger) -> None:
     _row(ledger, opened_ago=100, claimed_ago=95, closed_ago=31, closed_why="handover_delivered")
     (card,) = _decide(ledger, [_request(102)], done={rc.card_key(VID, "handed")})
-    assert card["handover"]["reply_sent"] is False and card["replies"] == 0
+    assert card["handed"]["reply_sent"] is False and card["replies"] == 0
 
 
 def test_a_row_back_with_smd_is_carded_could_not(ledger) -> None:
     _row(ledger, opened_ago=800, claimed_ago=790, taker="smd")
     (card,) = _decide(ledger, [_request(802)], done={rc.card_key(VID, "handed")})
-    assert card["handover"]["ending"] == "could_not"
-    assert card["job"]["state"] == "failed"
+    assert card["handed"]["ending"] == "could_not"
+    assert card["task"]["state"] == "failed"
 
 
 def test_variation_a_no_reply_hand_over_of_a_plain_question_and_an_email_added_to_it(
@@ -240,9 +240,9 @@ def test_variation_a_no_reply_hand_over_of_a_plain_question_and_an_email_added_t
         ("handed_done", "Invented subject line"),
     ]
     added = [c for c in cards if c["subject"] == "Invented follow-up" and c["kind"] == "handed"][0]
-    assert added["handover"]["added"] is True and added["handover"]["reason"] == "no_reply"
-    assert all(c["job"] is None for c in cards)  # no lane: the lane table counts nothing for it
-    assert all(c["handover"]["reply_sent"] for c in cards if c["kind"] == "handed_done")
+    assert added["handed"]["added"] is True and added["handed"]["reason"] == "no_reply"
+    assert all(c["task"] is None for c in cards)  # no lane: the lane table counts nothing for it
+    assert all(c["handed"]["reply_sent"] for c in cards if c["kind"] == "handed_done")
 
 
 def test_a_row_queued_behind_a_claimed_row_of_its_thread_is_being_worked_on(ledger) -> None:
@@ -344,7 +344,7 @@ def broker(monkeypatch, tmp_path):
         "handover_options:\n  - whole_email\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
     return broker_kit._broker(tmp_path / "broker")
 
 
@@ -431,8 +431,8 @@ def test_replay_a_handed_request_from_intake_to_delivery_through_the_real_leg(br
     _leg(broker, poster, time.time() + 60, store)
     ((_url, _headers, card, _t),) = poster.calls
     assert (card["kind"], card["subject"]) == ("handed_done", "Invented replay request 1")
-    assert card["handover"]["ending"] == "delivered" and card["handover"]["reply_sent"] is True
-    assert card["job"]["lane"] == "drafting" and card["job"]["state"] == "delivered"
+    assert card["handed"]["ending"] == "delivered" and card["handed"]["reply_sent"] is True
+    assert card["task"]["work_kind"] == "drafting" and card["task"]["state"] == "delivered"
     assert not any(c[2]["kind"] == "no_reply" for c in poster.calls)
     poster.calls.clear()
     _leg(broker, poster, time.time() + 120, store)
@@ -492,8 +492,8 @@ def test_an_ending_that_delivered_no_task_names_no_task_state(ledger) -> None:
     """Answered already, nothing asked, covered: the lane table must not count them as deliveries."""
     _row(ledger, opened_ago=50, closed_ago=10, closed_why="handover_already_answered")
     (card,) = _decide(ledger, [_request()], done={rc.card_key(VID, "handed")})
-    assert card["kind"] == "handed_done" and card["job"] is None
-    assert card["handover"]["ending"] == "already_answered"
+    assert card["kind"] == "handed_done" and card["task"] is None
+    assert card["handed"]["ending"] == "already_answered"
 
 
 def test_an_older_console_refusing_the_handed_kinds_leaves_the_slots_to_other_cards(
@@ -597,6 +597,6 @@ def test_a_list_the_workspace_built_is_carded_from_its_row_alone(ledger, state) 
     assert _by_kind(_decide(ledger, [_request()])) == with_none
     ledger.conn.execute("UPDATE litigation_tasks SET request_ref = ?", (IMID,))
     ledger.conn.commit()
-    assert rc.job_done_key(VID, state, 1) in {
+    assert rc.task_done_key(VID, state, 1) in {
         c["card_key"] for c in _decide(ledger, [_request()])
     }  # a seat job of the same email still cards

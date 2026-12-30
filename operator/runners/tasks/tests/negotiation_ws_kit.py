@@ -27,7 +27,7 @@ from tasks.negotiation import (
     votes,
     workspace_task as wj,
 )
-from tasks.negotiation_work_kind import NegotiationBroker, NegotiationLane
+from tasks.negotiation_work_kind import NegotiationBroker, NegotiationWorkKind
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from workspace_broker.negotiation_ledger import NegotiationLedger
@@ -204,7 +204,7 @@ class Client:
         if a.startswith("delivery_"):
             return {"ok": True, "replies": []}
         out = self.verbs.handle(a, req, 0)
-        if a == "negotiation_job_status" and req.get("job_id") and out.get("job"):
+        if a == "negotiation_task_status" and req.get("job_id") and out.get("job"):
             out = {**out, "job": out["job"]["row"]}
         return out
 
@@ -227,7 +227,7 @@ class Seat:
         )
         self.ledger = NegotiationLedger(str(tmp / "audit.db"), self.queue)
         self.client = Client(self.ledger, yaml_path)
-        self.lane = NegotiationLane(
+        self.lane = NegotiationWorkKind(
             run_dir=run_dir,
             broker=NegotiationBroker(self.client),  # type: ignore[arg-type]
             runner_cmd=["true"],

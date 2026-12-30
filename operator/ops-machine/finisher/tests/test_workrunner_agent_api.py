@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-AGENT = Path(__file__).resolve().parents[2] / "bin" / "workrunner-agent"
+AGENT = Path(__file__).resolve().parents[2] / "bin" / "walled-agent"
 KEY = "sk-ant-api03-test-direct-key-0123456789"
 
 

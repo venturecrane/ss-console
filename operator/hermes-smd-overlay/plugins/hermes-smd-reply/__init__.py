@@ -992,7 +992,7 @@ def _files_recipient(cfg: CustomerConfig, sender: str) -> tuple[bool, bool, bool
 IN_TURN_STAGING = False
 _STAGING_WITHDRAWN = (
     "[matter files] NOT staged: files are no longer attached in a turn on this seat; a "
-    "request for papers is submitted with records_job_submit. Do not say any file is attached."
+    "request for papers is submitted with records_task_submit. Do not say any file is attached."
 )
 
 
@@ -1949,7 +1949,7 @@ _UNSET: Any = object()
 
 
 # A drafting job's reply, sent by the seat in the broker's words (task_reply).
-_JOB_REPLIES = task_reply.JobReplies()
+_JOB_REPLIES = task_reply.TaskReplies()
 
 
 def _task_reply_sent(session_id: str, out: task_reply.Outcome, text: str, sent_id: str) -> None:

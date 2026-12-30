@@ -146,6 +146,7 @@
   "tests/operator-write-form-targets.test.ts": 4,
   "tests/ops-handoff.test.ts": 1,
   "tests/ops-requests.test.ts": 1,
+  "tests/ops-run.test.ts": 1,
   "tests/output-class-specs.test.ts": 21,
   "tests/pending-config.test.ts": 4,
   "tests/portal-operator-audit.test.ts": 2,

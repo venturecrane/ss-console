@@ -326,7 +326,7 @@ def test_real_rows_the_clean_task_alone_is_no_item_and_the_hand_task_is_by_its_r
 
 def test_a_hand_stepped_delivery_older_than_the_window_drops_off():
     rows = _real_rows()
-    late = datetime(2026, 11, 7, 6, 20, tzinfo=UTC) + timedelta(hours=CFG.ended_job_hours + 1)
+    late = datetime(2026, 11, 7, 6, 20, tzinfo=UTC) + timedelta(hours=CFG.ended_task_hours + 1)
     assert wh.job_items(SEAT, rows, CFG, late) == []
 
 
@@ -605,7 +605,12 @@ def test_shortfalls_are_one_line_per_tool_and_only_while_unanswered():
     rows = [
         {"ts": "2026-10-13T10:00:00Z", "class": "failed", "tool": "mcp_smokeball_list_matters", "code": "http_400"},
         {"ts": "2026-10-13T11:00:00Z", "class": "failed", "tool": "mcp_smokeball_list_matters", "code": "http_500"},
-        {"ts": "2026-10-13T11:00:00Z", "class": "failed", "tool": "drafting_job_status", "code": "drafting_job_failed"},
+        {
+            "ts": "2026-10-13T11:00:00Z",
+            "class": "failed",
+            "tool": "drafting_task_status",
+            "code": "drafting_job_failed",
+        },
         {"ts": "2026-10-10T11:00:00Z", "class": "limit", "tool": "x", "code": "old"},
     ]
     items, resolved = src.shortfall_items(SEAT, rows, CFG, NOW, [])
@@ -1463,7 +1468,10 @@ def test_a_task_waiting_on_a_revoked_work_kind_is_the_work_runners_not_a_proof_t
     late = [_job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2), job_id="M1", reason=note)]
     items = wh.job_items(SEAT, late, CFG, NOW, revoked={CHRON})
     assert _kinds(items) == ["job_held"]
-    assert "waiting for the work runner in the firm's workspace: medical-chronology-maintainer" in items[0].what
+    assert (
+        "waiting for the Document Deliverables System in the firm's workspace: medical-chronology-maintainer"
+        in items[0].what
+    )
     assert "ops-machine.md" in items[0].todo
     assert "proof" not in items[0].what + items[0].todo and "work-kind-proof.sh" not in items[0].todo
 
@@ -1536,7 +1544,7 @@ def test_a_task_the_workspace_handed_back_waits_again(lane, key):
     ]  # fmt: skip
     items = wh.job_items(SEAT, rows, CFG, NOW, revoked={key})
     assert _kinds(items) == ["job_held"]
-    assert f"waiting for the work runner in the firm's workspace: {key}" in items[0].what
+    assert f"waiting for the Document Deliverables System in the firm's workspace: {key}" in items[0].what
 
 
 @pytest.mark.parametrize("note", ["MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_SUBMITTED"])
@@ -1550,7 +1558,7 @@ def test_the_chronologys_work_kind_note_is_read_in_either_shape(note):
     ]
     items = wh.job_items(SEAT, rows, CFG, NOW, revoked={CHRON})
     assert _kinds(items) == ["job_held"]
-    assert f"waiting for the work runner in the firm's workspace: {CHRON}" in items[0].what
+    assert f"waiting for the Document Deliverables System in the firm's workspace: {CHRON}" in items[0].what
     items = wh.job_items(SEAT, rows, CFG, NOW, revoked=set())
     assert _kinds(items) == ["job_held"] and "waiting on SMD's proof run" in items[0].what
 

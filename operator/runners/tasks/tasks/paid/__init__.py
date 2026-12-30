@@ -2,7 +2,7 @@
 
 Until wave 2 each paid lane (chronology, demand, drafting, litigation, case
 file, negotiation, records) built the same five things by hand in its own
-constructor: the rate card (an explicit path, else ``$JOBS_PRICING_JSON``, else
+constructor: the rate card (an explicit path, else ``$TASKS_PRICING_JSON``, else
 the seat's card), the job's usage ledger, the spend :class:`~tasks.budget.Budget`
 over that ledger, the four :class:`~tasks.limits.Limits` and the
 :class:`~tasks.llm.Doorway` every model request goes through. Seven copies of

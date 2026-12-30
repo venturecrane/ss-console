@@ -91,7 +91,7 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    one, submit nothing for it and write "Let me look into that. I'll reply in this
    thread." as its own paragraph in its place; answer the rest of the email as usual.
    Never ask which matter, and never guess it.
-2. **Submit** with `demand_job_submit` (`matter_id`, `matter_number`, and
+2. **Submit** with `demand_task_submit` (`matter_id`, `matter_number`, and
    `deliverables`: both `gap_audit` and `demand` when the email asks for demand prep,
    only what it asks for otherwise). Pass `file_to_matter_id` / `file_to_matter_number`
    only when the email itself names a different matter to file on. You do not pass who
@@ -107,7 +107,7 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
      A spent allowance is never passed to `operations_request`: on a seat whose
      `demand_allowance` answers `overage: proceed` the broker queues past it, and
      anywhere else the refusal is the answer. Before saying a demand is not started or
-     missing, read `demand_job_status`'s recent list for a job on that matter.
+     missing, read `demand_task_status`'s recent list for a job on that matter.
 4. **Stop.** Do not read the matter's documents, summarize the records, outline the
    demand, quote a figure, or start drafting anything in this turn. That work is done
    outside it, under checks this turn does not have.
@@ -127,7 +127,7 @@ own record is the fact.
 
 **First, the outcome decides who hears.** When `Outcome:` is `failed` or `held` (and the job
 row agrees), it is SMD's, not the firm's. Send the client NOTHING: no reply, no
-bind, no message to anyone at the firm. Call `demand_job_status` with the `job_id` once
+bind, no message to anyone at the firm. Call `demand_task_status` with the `job_id` once
 (for a failed job that call is what raises SMD's shortfall alert to SMD's team, naming the job and its
 reason) and end the turn. The client hears only on `delivered`, a delivery with a
 coverage report included; the broker refuses a reply for a failed job in any case.
@@ -144,7 +144,7 @@ coverage report included; the broker refuses a reply for a failed job in any cas
    task or a brief about it. The requester is the only audience of this mode, and only
    through the binding. End the turn stating the refusal sentence in your own output;
    never look for another way to reach anyone.
-2. **Read the record** with `demand_job_status` (`job_id`): its state, the folder, its
+2. **Read the record** with `demand_task_status` (`job_id`): its state, the folder, its
    `files` (each a `name` exactly as it was read back, beside its `role`), and where
    they were filed: `file_to_matter_id` against `matter_id`. Name each document in the
    reply by that `name`, never by the role or the wake. Report what the record shows,

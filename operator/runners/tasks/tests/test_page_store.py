@@ -1,7 +1,7 @@
 """The store of paid page text (wave 5, ``tasks/matter/store.py``): a page read
 the same way is paid for once, on any lane and any matter, and a matter can
 be purged from it and proven gone. Every store here is under the test's own
-tmp dir (``JOBS_TEXTCACHE_DIR`` set by a fixture, never ``/opt/data``)."""
+tmp dir (``TASKS_TEXTCACHE_DIR`` set by a fixture, never ``/opt/data``)."""
 
 from __future__ import annotations
 
@@ -237,7 +237,7 @@ def test_a_reader_change_no_longer_repays_for_scanned_pages_when_the_store_is_on
     monkeypatch.setattr(extract_mod, "EXTRACT_VERSION", extract_mod.EXTRACT_VERSION + 1)
     b, cb = _through_extract(tmp_path, "job-bb", CountingSeat(_docs()))
     assert _ocr_calls(cb) == 0 and _scan_text(b) == _scan_text(a)
-    rec = store_mod.read_record(b.job.job_dir)
+    rec = store_mod.read_record(b.job.task_dir)
     assert rec == {"store": "on", "hits": 2, "misses": 0, "repeats": 0}
 
 
@@ -246,8 +246,8 @@ def test_the_litigation_store_is_off_without_the_seat_switch(tmp_path: Path) -> 
 
     a, ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
     assert _ocr_calls(ca) == 2 and extract_mod.EXTRACT_VERSION == 1
-    assert not (tmp_path / "litigation-textcache" / "pages").exists()
-    assert store_mod.read_record(a.job.job_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
+    assert not (tmp_path / "text-store-home" / "litigation" / "textcache" / "pages").exists()
+    assert store_mod.read_record(a.job.task_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
 
 
 def _demand(data: Path, model_client, matter: str) -> list[str]:

@@ -47,13 +47,13 @@ def test_the_litigation_work_kind_still_runs_on_the_seat():
 
 
 def test_a_work_kind_that_says_it_runs_no_child_runs_none_whatever_its_command():
-    """The chronology lane's own flag still wins (``MedchronLane.RUNS_ON_SEAT``)."""
+    """The chronology lane's own flag still wins (``MedchronWorkKind.RUNS_ON_SEAT``)."""
     work_kind = _work_kind(litigation_work_kind.litigation_runner_cmd(), RUNS_ON_SEAT=False)
     assert work_kind_proof.runs_on_seat(work_kind, {}) is False
 
 
 def test_a_library_setup_task_runs_its_own_child_on_the_drafting_work_kind():
-    work_kind = object.__new__(drafting_work_kind.DraftingLane)
+    work_kind = object.__new__(drafting_work_kind.DraftingWorkKind)
     work_kind.runner_cmd = drafting_work_kind.drafting_runner_cmd()
     assert work_kind.child_verb({"kind": library_setup_work_kind.KIND}) == library_setup_work_kind.CHILD
     assert work_kind_proof.runs_on_seat(work_kind, {"kind": library_setup_work_kind.KIND}) is True
@@ -90,7 +90,7 @@ def _demand_work_kind(tmp_path, client):
     script.write_text(RUNNER)
     # The seat's own argv shape: the runner's path, then the removed command (the script stands in for it).
     cmd = [os.environ.get("PYTHON", "python3"), str(script), daemon.RUNNER_BIN, "demand"]
-    return demand_work_kind.DemandLane(
+    return demand_work_kind.DemandWorkKind(
         run_dir=run_dir,
         broker=demand_work_kind.DemandBroker(client),
         runner_cmd=cmd,
@@ -121,7 +121,7 @@ def _authored(d, lanes, revoked):
 def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path, real_work_kind_gate):
     """The route on main, unchanged: a closed kind (revoked, taken by the work runner) is not claimed, its
     envelope stays in the queue where the workspace's take reads it, and its row carries the lane gate's
-    ``lane_unproven`` note, the note every workspace pickup keys on."""
+    ``task_for_workspace`` note, the note every workspace pickup keys on."""
     from test_lane_proof import Client
 
     client = Client()
@@ -129,7 +129,7 @@ def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path
     _authored(d, {}, [{"key": "demand-letter-drafter", "taken_by": "workrunner", "why": "closed"}])
     _submit(d, client, JOB)
     assert d.tick() is None
-    assert client.records == [(JOB, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert client.records == [(JOB, "submitted", {"reason": "task_for_workspace: demand-letter-drafter"})]
     assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
     assert not (d.run_dir / "FILED").exists()
 
@@ -144,7 +144,7 @@ def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path
     _authored(d, {"demand-letter-drafter": {"evidence": "7 delivered"}}, [])
     _submit(d, client, JOB)
     assert d.tick() is None
-    assert client.records == [(JOB, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert client.records == [(JOB, "submitted", {"reason": "task_for_workspace: demand-letter-drafter"})]
     assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
     assert not (d.run_dir / "FILED").exists()
     [hold] = work_kind_proof.holds(d.run_dir)

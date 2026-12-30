@@ -7,18 +7,18 @@ here, and asserts at import that its demand rows and ``VERBS`` below agree.
 
 Peer gating, per verb:
 
-    demand_job_submit    gateway PID (the agent's tool call; the overlay sets
+    demand_task_submit    gateway PID (the agent's tool call; the overlay sets
                          requested_by / request_ref from the turn's verified
                          inbound, never from the model) OR uid 0 (root on the
                          box: a rehearsal, the Captain-side skill)
-    demand_job_status    gateway PID, agent uid, or uid 0. Root gets the full
+    demand_task_status    gateway PID, agent uid, or uid 0. Root gets the full
                          row (the runner daemon); everyone else the projection,
                          which carries no request text and no message id.
     demand_allowance     gateway PID, agent uid, or uid 0. The COUNT is per
                          billing cycle; cents_used is the Pacific calendar
                          month's spend, for the runner's monthly budget.
-    demand_job_record    uid 0 only (the runner daemon)
-    demand_job_resume    uid 0 only, with NO agent tool: a resume spends money
+    demand_task_record    uid 0 only (the runner daemon)
+    demand_task_resume    uid 0 only, with NO agent tool: a resume spends money
                          and writes to the firm's matter, and "the defect is
                          fixed" is a judgment only a person makes.
 
@@ -73,12 +73,12 @@ REHEARSAL_MATTER_KEY = "rehearsal_matter_id"
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 
 VERBS = (
-    "demand_job_rerun",
-    "demand_job_submit",
-    "demand_job_status",
+    "demand_task_rerun",
+    "demand_task_submit",
+    "demand_task_status",
     "demand_allowance",
-    "demand_job_record",
-    "demand_job_resume",
+    "demand_task_record",
+    "demand_task_resume",
 )
 
 
@@ -131,15 +131,15 @@ class DemandVerbs:
             raise ValueError("demand ledger not configured on this broker")
         if action == "demand_allowance":
             return self._allowance(request)
-        if action == "demand_job_status":
+        if action == "demand_task_status":
             return self._status(request, full=peer_uid == 0)
-        if action == "demand_job_submit":
+        if action == "demand_task_submit":
             return self._submit(request)
-        if action == "demand_job_record":
+        if action == "demand_task_record":
             return self._record(request)
-        if action == "demand_job_resume":
+        if action == "demand_task_resume":
             return self._resume(request)
-        if action == "demand_job_rerun":
+        if action == "demand_task_rerun":
             return self._rerun(request)
         raise ValueError(f"unsupported demand action: {action}")
 
@@ -300,7 +300,7 @@ class DemandVerbs:
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("demand_job_record requires job_id, a known state, and a fields object")
+            raise ValueError("demand_task_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
@@ -370,9 +370,9 @@ class DemandVerbs:
         task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("demand_job_resume requires job_id")
+            raise ValueError("demand_task_resume requires job_id")
         if not reason:
-            raise ValueError("demand_job_resume requires a reason: what was fixed, and why the done stages still hold")
+            raise ValueError("demand_task_resume requires a reason: what was fixed, and why the done stages still hold")
         row = self._db.read(task_id)
         if row is None:
             raise ValueError(f"no such job {task_id}")
@@ -404,7 +404,7 @@ def demand_dispatch(
     if verbs is None:
         raise ValueError("demand verbs not configured on this broker")
     envelope = request.get("envelope")
-    if action == "demand_job_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
+    if action == "demand_task_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
         resolved = _resolve_request_graph_id(broker, envelope, peer_uid)
         if "refused" in resolved:
             return {"ok": True, "accepted": False, "reason": resolved["refused"]}

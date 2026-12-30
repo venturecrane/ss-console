@@ -1,4 +1,4 @@
-"""Asking to move a colleague's cases, and the yes that moves them (hermes-smd-lanes/staff_reassign.py).
+"""Asking to move a colleague's cases, and the yes that moves them (hermes-smd-tasks/staff_reassign.py).
 
 The model passes what the email asks for with the person's words; who asked and what they wrote come from the turn's
 verified email. The move itself runs only on a confirmed act, with the list the broker holds."""
@@ -38,7 +38,7 @@ LIST = "a" * 32
 def tools(monkeypatch):
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").staff_reassign
+    mod = load_plugin("hermes-smd-tasks").staff_reassign
     sent: list[dict] = []
     answer = {"ok": True, "accepted": True, "job_id": JOB, "state": "queued"}
 

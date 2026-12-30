@@ -62,7 +62,7 @@ class RootSocket:
 
 class Seat:
     def __init__(self, tmp_path: Path) -> None:
-        from tasks.litigation_work_kind import LitigationBroker, LitigationLane
+        from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
 
         self.now = T0
         self.db = str(tmp_path / "audit.db")
@@ -83,7 +83,7 @@ class Seat:
         )
         runner = tmp_path / "runner.py"
         runner.write_text(CHILD)
-        self.lane = LitigationLane(
+        self.lane = LitigationWorkKind(
             run_dir=tmp_path / "run",
             broker=LitigationBroker(RootSocket(broker)),
             runner_cmd=[sys.executable, str(runner)],

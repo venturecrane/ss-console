@@ -3,7 +3,7 @@
 THE FILED VERSION WINS. The files are downloaded from the matter by id (the
 broker named the ids from the delivery proof, never the model), and their
 sha256 decides the base: a brief edited and versioned in place since the job
-delivered it (the 2026-11-04 hand revision of 956123 at 04:53) is a newer
+delivered it (the 2026-11-04 hand revision of 299004 at 04:53) is a newer
 document than any working file the job kept.
 
 The markdown is never trusted on its say-so. A candidate is a base only when

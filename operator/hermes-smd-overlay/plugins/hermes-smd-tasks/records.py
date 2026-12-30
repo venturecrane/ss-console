@@ -44,7 +44,7 @@ def _refuse(reason: str) -> str:
     return json.dumps({"accepted": False, "reason": reason}, ensure_ascii=False)
 
 
-def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+def records_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
         return _refuse(
@@ -100,7 +100,7 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "records_job_submit": (
+    "records_task_submit": (
         "Submit a matter-records request for the person whose email opened this turn: any ask for "
         "documents from one matter's file, named or by kind (every parent statement, all the "
         "adjuster's emails), PDFs or saved emails. Never search, list, read or name the matter's "
@@ -119,9 +119,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 },
             }
         ),
-        records_job_submit,
+        records_task_submit,
     ),
 }
 
 
-__all__ = ["TOOLS", "records_job_submit"]
+__all__ = ["TOOLS", "records_task_submit"]

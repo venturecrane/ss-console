@@ -12,7 +12,7 @@ firm should not. Only a delivered job's reply reaches the requester.
 
 WHERE IT BITES. ``reply_binding._verify_job`` refuses the bind for every such
 state (failed: ``job_failed``, waiting: ``not_ended``, held: ``job_held``), so
-neither the gateway's DELIVER turn nor the broker's own ``job_note_send`` can
+neither the gateway's DELIVER turn nor the broker's own ``task_note_send`` can
 send one; the seat's ``task_reply`` treats those codes as SMD's already, not as
 an undelivered reply. Kept out of ``reply_binding.py``, which sits at its
 module size ceiling.
@@ -52,7 +52,7 @@ SILENT_KINDS = frozenset(SILENT_STOP_TASK_KINDS)
 #: SMD's to finish, never a question for the firm (``drafting/endings.py``).
 DRAFTING_FIRM_HOLDS = frozenset({"no_readable_documents", "record_unreadable", "gate_refused"})
 #: The reason a job waiting on its lane's proof run carries (``work_kind_proof.HOLD_PREFIX``).
-WORK_KIND_UNPROVEN = "lane_unproven"
+WORK_KIND_UNPROVEN = ("task_for_workspace", "lane_unproven")  # as noted now, and before 2026-12-30
 #: A failed drafting job whose draft exists and the review held with nothing
 #: filed (the lane records ``failed``, since its ``held`` is final).
 DRAFTING_CHECKING = ("review_held", "refused: review_held")

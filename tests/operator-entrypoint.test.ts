@@ -188,23 +188,23 @@ describe('Operator customer Machine entrypoint — ADR 0085 establishment spool 
 describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   it('converges the queue and jobs dirs with explicit owners and modes, then binds them', () => {
     expect(BOOT_CODE).toMatch(
-      /install -d -o root -g workspace-broker -m 0770 "\$\{JOBS_DATA_DIR\}\/queue"/
+      /install -d -o root -g workspace-broker -m 0770 "\$\{TASKS_DATA_DIR\}\/queue"/
     )
     expect(BOOT_CODE).toMatch(
       // 0710 group jobs: the driver child traverses to its own task dir but
       // cannot list or open siblings (live-caught 2026-08-31 at 0700).
-      /install -d -o root -g jobs -m 0710 "\$\{JOBS_DATA_DIR\}\/jobs"/
+      /install -d -o root -g tasks -m 0710 "\$\{TASKS_DATA_DIR\}\/jobs"/
     )
     // The epoch's one run dir (the jobs-volume block, driven below).
-    expect(BOOT_CODE).toMatch(/mount --bind "\$\{JOBS_DATA_DIR\}" "\$\{JOBS_RUN_DIR\}"/)
+    expect(BOOT_CODE).toMatch(/mount --bind "\$\{TASKS_DATA_DIR\}" "\$\{TASKS_RUN_DIR\}"/)
     // Pruned from the hermes chown sweep like the audit subtree: the tree at
     // its name (ADR 0103) and each older name beside it.
-    expect(BOOT_CODE).toMatch(/^export JOBS_DATA_DIR="\/opt\/data\/tasks"$/m)
+    expect(BOOT_CODE).toMatch(/^export TASKS_DATA_DIR="\/opt\/data\/tasks"$/m)
     expect(BOOT_CODE).toMatch(
-      /-o -path "\$\{JOBS_DATA_DIR\}" -o -path \/opt\/data\/medchron -o -path \/opt\/data\/jobs (-o -path [^ ]+ )?\\\) -prune/
+      /-o -path "\$\{TASKS_DATA_DIR\}" -o -path \/opt\/data\/medchron -o -path \/opt\/data\/jobs (-o -path [^ ]+ )?\\\) -prune/
     )
     // The broker and the daemon are told the run dir of the epoch.
-    expect(BOOT_CODE.match(/SMD_JOBS_RUN_DIR="\$\{JOBS_RUN_DIR\}"/g)).toHaveLength(2)
+    expect(BOOT_CODE.match(/SMD_TASKS_RUN_DIR="\$\{TASKS_RUN_DIR\}"/g)).toHaveLength(2)
   })
 
   it('carries the queue path into the broker env allowlist', () => {
@@ -215,7 +215,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     expect(launchFn).toMatch(/SMD_MEDCHRON_QUEUE_DIR="\$\{SMD_MEDCHRON_QUEUE_DIR\}"/)
   })
 
-  it('fetches the firm config from the vault without a FATAL arm and fences it to root:jobs', () => {
+  it('fetches the firm config from the vault without a FATAL arm and fences it to root:tasks', () => {
     expect(BOOT_CODE).toMatch(
       /_vault="s3:\/\/\$\{R2_BUCKET_CONFIG\}\/vaults\/\$\{CUSTOMER_SLUG\}\/"/
     )
@@ -225,7 +225,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     for (const verdict of ['fetched', 'kept', 'absent', 'unreachable']) {
       expect(BOOT_CODE).toMatch(new RegExp(`_record_kind_inputs_state medchron ${verdict}`))
     }
-    expect(BOOT_CODE).toMatch(/chown root:jobs "\$\{MEDCHRON_FIRM_CONFIG\}"/)
+    expect(BOOT_CODE).toMatch(/chown root:tasks "\$\{MEDCHRON_FIRM_CONFIG\}"/)
     expect(BOOT_CODE).toMatch(/chmod 0640 "\$\{MEDCHRON_FIRM_CONFIG\}"/)
     expect(BOOT_CODE).toMatch(/the chronology runner will refuse jobs/)
   })
@@ -233,10 +233,10 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   // 2026-09-04: the classifier's controls and the ICD tables are INSTALL-level
   // (a task's data_root is fresh per task and can never carry them), so the
   // entrypoint seeds them from the vault on every boot, fail-static like the
-  // firm config, into a root-owned tree the jobs uid can read and not
+  // firm config, into a root-owned tree the tasks uid can read and not
   // write. Boot smoke asserts the result on the seat; this pins the shape.
   it('seeds the medchron controls tree from the vault on every boot, root-owned and jobs-readable, without a FATAL arm', () => {
-    expect(BOOT_CODE).toMatch(/MEDCHRON_CONTROLS_DIR="\$\{JOBS_DATA_DIR\}\/controls"/)
+    expect(BOOT_CODE).toMatch(/MEDCHRON_CONTROLS_DIR="\$\{TASKS_DATA_DIR\}\/controls"/)
     expect(BOOT_CODE).toMatch(
       /aws s3 cp[\s\S]*?--recursive[\s\S]*?"s3:\/\/\$\{R2_BUCKET_CONFIG\}\/vaults\/\$\{CUSTOMER_SLUG\}\/medchron-controls\/"/
     )
@@ -245,7 +245,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     expect(BOOT_CODE).toMatch(
       /&& \[ -f "\$\{MEDCHRON_CONTROLS_DIR\}\.r2\.tmp\/controls\.json" \]; then/
     )
-    expect(BOOT_CODE).toMatch(/chown -R root:jobs "\$\{MEDCHRON_CONTROLS_DIR\}"/)
+    expect(BOOT_CODE).toMatch(/chown -R root:tasks "\$\{MEDCHRON_CONTROLS_DIR\}"/)
     expect(BOOT_CODE).toMatch(/find "\$\{MEDCHRON_CONTROLS_DIR\}" -type d -exec chmod 0750 \{\} \+/)
     expect(BOOT_CODE).toMatch(/find "\$\{MEDCHRON_CONTROLS_DIR\}" -type f -exec chmod 0640 \{\} \+/)
     expect(BOOT_CODE).toMatch(/the chronology runner will refuse the classify stage of every job/)
@@ -253,7 +253,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     // BEFORE the daemon forks (the entrypoint sources the fragment before it).
     const seedIdx = KINDS_CODE.indexOf('medchron-controls/')
     expect(seedIdx).toBeGreaterThan(
-      KINDS_CODE.indexOf('install -d -o root -g root -m 0755 "${JOBS_DATA_DIR}"')
+      KINDS_CODE.indexOf('install -d -o root -g root -m 0755 "${TASKS_DATA_DIR}"')
     )
     expect(ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')).toBeGreaterThan(-1)
     expect(ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')).toBeLessThan(
@@ -269,9 +269,9 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   it('exports the authored-kinds list with commas, never spaces', () => {
     expect(KINDS_CODE).toMatch(/_ALL_KINDS="[a-z,]+"/)
     expect(KINDS_CODE).toMatch(
-      /SMD_AUTHORED_LANES="\$\(printf '%s' "\$\{_lanes\}" \| paste -sd, -\)"/
+      /SMD_AUTHORED_KINDS="\$\(printf '%s' "\$\{_kinds\}" \| paste -sd, -\)"/
     )
-    expect(KINDS_CODE).toMatch(/kind_on\(\) \{ case ",\$\{SMD_AUTHORED_LANES\}," in \*",\$1,"\*\)/)
+    expect(KINDS_CODE).toMatch(/kind_on\(\) \{ case ",\$\{SMD_AUTHORED_KINDS\}," in \*",\$1,"\*\)/)
   })
 
   it('launches the daemon from its own venv under an import-gated respawn loop, before the exec-drop', () => {
@@ -331,11 +331,11 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     // Inside the respawn loop, so each start re-reads the config; an unscrubbed
     // env (never env -i), since the daemon copies its child allow-list from it.
     expect(ENTRYPOINT_CODE).toMatch(
-      /while\s+true;?\s*do\s+\/usr\/bin\/env \$\(\/opt\/tasks\/\.venv\/bin\/python -m tasks\.work_kind_memory "\$\{LIVE_CUSTOMER_YAML\}" 2>\/dev\/null \|\| true\) SMD_JOBS_RUN_DIR="[^"]*" \\\n(\s+[A-Z_]+="[^"]*" \\\n)+\s+\/opt\/tasks\/\.venv\/bin\/python -m tasks\.daemon/
+      /while\s+true;?\s*do\s+\/usr\/bin\/env \$\(\/opt\/tasks\/\.venv\/bin\/python -m tasks\.work_kind_memory "\$\{LIVE_CUSTOMER_YAML\}" 2>\/dev\/null \|\| true\) SMD_TASKS_RUN_DIR="[^"]*" \\\n(\s+[A-Z_]+="[^"]*" \\\n)+\s+\/opt\/tasks\/\.venv\/bin\/python -m tasks\.daemon/
     )
   })
 
-  it('shares the Smokeball token with the jobs uid through a setgid dir, never by widening the file to world', () => {
+  it('shares the Smokeball token with the tasks uid through a setgid dir, never by widening the file to world', () => {
     expect(ENTRYPOINT_CODE).toMatch(/chmod 2770 "\$\{SMOKEBALL_TOKEN_DIR\}"/)
     expect(ENTRYPOINT_CODE).toMatch(/chmod 0660 "\$\{SMOKEBALL_TOKEN_DIR\}\/refresh_token"/)
     expect(ENTRYPOINT_CODE).not.toMatch(
@@ -583,18 +583,18 @@ describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
 
   it('is sourced after the authored kinds of work are known and before every user of the task code', () => {
     const kindsSource = KINDS_CODE.indexOf('. /app/entrypoint-bundles.sh')
-    expect(kindsSource).toBeGreaterThan(KINDS_CODE.indexOf('export SMD_AUTHORED_LANES'))
+    expect(kindsSource).toBeGreaterThan(KINDS_CODE.indexOf('export SMD_AUTHORED_KINDS'))
     // The last thing the kinds-of-work file does, but for the chronology firm config's
     // adoption, which runs after it so the bundle's validator judges the copy
     // before the swap (2026-11-04, versioned firm inputs).
     const after = KINDS_CODE.slice(kindsSource).trim()
     expect(after.startsWith('. /app/entrypoint-bundles.sh\n')).toBe(true)
     expect(after.split('\n').slice(1).join('\n').trim()).toMatch(
-      /^rm -f "\$\{SMD_LANE_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/medchron\.inputs"\n[\s\S]*chmod 0640 "\$\{MEDCHRON_FIRM_CONFIG\}"\nfi$/
+      /^rm -f "\$\{SMD_KIND_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/medchron\.inputs"\n[\s\S]*chmod 0640 "\$\{MEDCHRON_FIRM_CONFIG\}"\nfi$/
     )
     const kinds = ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')
     for (const later of [
-      'for _lane in fetch-inputs', // the kind-of-work fragments (each runs /opt/tasks python)
+      'for _kind in fetch-inputs', // the kind-of-work fragments (each runs /opt/tasks python)
       '-m tasks.daemon', // the runner launch
       'smd_supervisor_boot', // the gateway fork (it later spawns the Smokeball MCP)
     ]) {
@@ -616,9 +616,9 @@ describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
       resolve('operator/hermes-smd-overlay/bundle_installer/installer.py'),
       'utf8'
     )
-    const runtime = /^DEFAULT_JOBS_RUNTIME = "([^"]+)"$/m.exec(installer)?.[1]
-    expect(runtime).toBe('/app/jobs-runtime.sh')
-    const copied = /^COPY operator\/templates\/jobs-runtime\.sh (\S+)$/m.exec(dockerfile)?.[1]
+    const runtime = /^DEFAULT_TASKS_RUNTIME = "([^"]+)"$/m.exec(installer)?.[1]
+    expect(runtime).toBe('/app/tasks-runtime.sh')
+    const copied = /^COPY operator\/templates\/tasks-runtime\.sh (\S+)$/m.exec(dockerfile)?.[1]
     if (copied !== undefined) expect(copied).toBe(runtime)
   })
 
@@ -656,7 +656,7 @@ umount() { echo "umount $1" >> "${calls}"; rm -f "${dir}/m\${1//\\//_}"; }
 setpriv() { echo "setpriv $1" >> "${calls}"; ${c.unreachable ? 'return 1' : 'return 0'}; }
 mkdir -p "${dir}/root/opt/tasks" "${dir}/root/opt/connectors/smokeball" "${dir}/empty"
 mkdir -p "${dir}/v1/tasks" "${dir}/v1/connectors/smokeball"
-SMD_AUTHORED_LANES="${c.kinds}"
+SMD_AUTHORED_KINDS="${c.kinds}"
 SMD_BUNDLE_STATE_DIR="${dir}/state"
 SMD_BUNDLE_PYTHON="${py}"
 SMD_BUNDLE_TARGET_ROOT="${dir}/root"
@@ -700,7 +700,7 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
       /mount --bind \S+\/v1\/connectors\/smokeball \S+\/root\/opt\/connectors\/smokeball\n/
     )
     expect(r.calls).toMatch(/mount -o remount,bind,ro \S+\/opt\/tasks/)
-    expect(r.calls).toMatch(/setpriv --reuid=jobs[\s\S]*setpriv --reuid=hermes/)
+    expect(r.calls).toMatch(/setpriv --reuid=tasks[\s\S]*setpriv --reuid=hermes/)
     expect(r.calls).not.toMatch(/umount/)
     expect(r.state).toBe('202610310101-aaaaaaaa\n')
   })
@@ -744,7 +744,7 @@ mount() { echo "mount $*" >> "${calls}"; }
 umount() { :; }
 setpriv() { return 0; }
 mkdir -p "${dir}/root/opt/tasks" "${dir}/root/opt/connectors/smokeball" "${dir}/v1/tasks" "${dir}/v1/connectors/smokeball"
-SMD_AUTHORED_LANES=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON="${py}" SMD_BUNDLE_TARGET_ROOT="${dir}/root"
+SMD_AUTHORED_KINDS=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON="${py}" SMD_BUNDLE_TARGET_ROOT="${dir}/root"
 . "${BUNDLES_PATH}"
 `
     )
@@ -760,7 +760,7 @@ SMD_AUTHORED_LANES=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON
 })
 
 /**
- * ADR 0103 R2: the task volume tree's rename, behind JOBS_VOLUME_EPOCH in
+ * ADR 0103 R2: the task volume tree's rename, behind TASKS_VOLUME_EPOCH in
  * entrypoint-work-kinds.sh. The block between its markers is run as written, with
  * mount/install stubbed and a fake root for /opt/data and /run, across two boots
  * of the same volume (a fresh /run each time). The falsifiers: a move that
@@ -806,13 +806,13 @@ log() { echo "log $*" >> "${calls}"; }
 install() { mkdir -p "\${@: -1}"; }
 mountpoint() { [ -f "${run}/m\${2//\\//_}" ]; }
 mount() { echo "mount $*" >> "${calls}"; touch "${run}/m\${3//\\//_}"; }
-SMD_AUTHORED_LANES="${kinds}"
-JOBS_DATA_DIR="${root}/opt/data/tasks"
-SMD_JOBS_VOLUME_ROOT="${root}"
+SMD_AUTHORED_KINDS="${kinds}"
+TASKS_DATA_DIR="${root}/opt/data/tasks"
+SMD_TASKS_VOLUME_ROOT="${root}"
 ${BLOCK}
-echo "DATA=\${JOBS_DATA_DIR}" >> "${calls}"
-echo "RUN=\${JOBS_RUN_DIR}" >> "${calls}"
-echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
+echo "DATA=\${TASKS_DATA_DIR}" >> "${calls}"
+echo "RUN=\${TASKS_RUN_DIR}" >> "${calls}"
+echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
 `
     )
     const r = spawnSync('bash', [driver], { encoding: 'utf8', timeout: 10000 })
@@ -1051,9 +1051,9 @@ describe('entrypoint kind-of-work fragments: versioned firm inputs, validated be
       .filter((l) => !/^\s*#/.test(l))
       .join('\n')
   const INPUTS_ENV: Record<string, string> = {
-    demand: 'JOBS_DEMAND_INPUTS',
-    drafting: 'JOBS_DRAFTING_INPUTS',
-    litigation: 'JOBS_LITIGATION_INPUTS',
+    demand: 'TASKS_DEMAND_INPUTS',
+    drafting: 'TASKS_DRAFTING_INPUTS',
+    litigation: 'TASKS_LITIGATION_INPUTS',
   }
 
   for (const [kind, env] of Object.entries(INPUTS_ENV)) {
@@ -1131,7 +1131,7 @@ describe('entrypoint kind-of-work fragments: versioned firm inputs, validated be
       env: {
         PATH: `${w.shims}:/usr/bin:/bin`,
         FAKE_DIR: w.root,
-        SMD_LANE_INPUTS_STATE_DIR: join(w.root, 'run/smd-kinds'),
+        SMD_KIND_INPUTS_STATE_DIR: join(w.root, 'run/smd-kinds'),
         SMD_FIRM_VALIDATOR_PYTHON: join(w.shims, 'validator'),
         SMD_FIRM_LINK_PYTHON: 'python3',
       },

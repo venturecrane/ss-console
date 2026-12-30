@@ -395,12 +395,12 @@
     "MEDCHRON_TASK_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_ledger.py",
-      "reason": "ss#2614 routine 11. The workspace broker appends one row when a chronology-package job is submitted (by the Operator through medchron_job_submit, or by root on the box). Carries the job id, the matter number, the unit count and the allowance remainder; never the envelope."
+      "reason": "ss#2614 routine 11. The workspace broker appends one row when a chronology-package job is submitted (by the Operator through medchron_task_submit, or by root on the box). Carries the job id, the matter number, the unit count and the allowance remainder; never the envelope."
     },
     "MEDCHRON_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_ledger.py",
-      "reason": "ss#2614. The runner daemon reports through the broker (medchron_job_record, uid 0 only) and the broker writes the row: the run started, or resumed after a seat-pause hold."
+      "reason": "ss#2614. The runner daemon reports through the broker (medchron_task_record, uid 0 only) and the broker writes the row: the run started, or resumed after a seat-pause hold."
     },
     "MEDCHRON_ALLOWANCE_CREDITED": {
       "side": "ss-console",
@@ -439,12 +439,12 @@
     },
     "TASK_STARTED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/handover_record.py",
+      "producerFile": "operator/workspace_broker/handed_record.py",
       "reason": "The firm's workspace claimed a handed-over request for the first time. The workspace broker writes one row once the claim is saved: the hand-over row's id, the kind of work, how many tasks. None when the row names the seat task whose own ledger already recorded the start."
     },
     "TASK_FILED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/handover_record.py",
+      "producerFile": "operator/workspace_broker/handed_record.py",
       "reason": "A handed-over request's documents were filed, each read back on its matter. The workspace broker writes one row for each task they are for once the delivery is saved: the hand-over row's id, the kind of work, the task's id, how many files. It says nothing of the reply."
     },
     "DELIVERY_CORRECTED": {
@@ -460,12 +460,12 @@
     "DEMAND_TASK_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_ledger.py",
-      "reason": "The demand job (gap audit + draft demand). The workspace broker appends one row when a Named Administrator's request is queued through demand_job_submit: job id, matter number, deliverables, allowance remainder, requester, the request's message id; never the request text."
+      "reason": "The demand job (gap audit + draft demand). The workspace broker appends one row when a Named Administrator's request is queued through demand_task_submit: job id, matter number, deliverables, allowance remainder, requester, the request's message id; never the request text."
     },
     "DEMAND_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_ledger.py",
-      "reason": "The runner daemon reported a demand job running (demand_job_record), or a person asked to resume a failed one (demand_job_resume, root only)."
+      "reason": "The runner daemon reported a demand job running (demand_task_record), or a person asked to resume a failed one (demand_task_resume, root only)."
     },
     "DEMAND_TASK_HELD": {
       "side": "ss-console",
@@ -485,17 +485,17 @@
     "DEMAND_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_verbs.py",
-      "reason": "A person asked the runner to resume a failed demand job (demand_job_resume, root only), with a reason."
+      "reason": "A person asked the runner to resume a failed demand job (demand_task_resume, root only), with a reason."
     },
     "DEMAND_TASK_RELEASED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_take.py",
-      "reason": "2026-12-11. The firm's workspace handed a demand it took back to the lane gate's wait (the release edge running -> submitted, demand_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Written by demand_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
+      "reason": "2026-12-11. The firm's workspace handed a demand it took back to the lane gate's wait (the release edge running -> submitted, demand_ledger.RELEASE_EDGE; reason 'task_for_workspace: <key>'). Written by demand_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
     },
     "DEMAND_TASK_KIND_HELD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_take.py",
-      "reason": "2026-12-11. The lane gate's same-state note on a waiting demand (submitted, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by demand_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
+      "reason": "2026-12-11. The lane gate's same-state note on a waiting demand (submitted, reason 'task_for_workspace: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by demand_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
     },
     "DEMAND_TASK_PROGRESS": {
       "side": "ss-console",
@@ -505,12 +505,12 @@
     "DRAFTING_TASK_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/drafting_ledger.py",
-      "reason": "The drafting job. The workspace broker appends one row when a Named Administrator's request is queued through drafting_job_submit: job id, matter number, document class, allowance remainder, requester, the request's message id; never the request text."
+      "reason": "The drafting job. The workspace broker appends one row when a Named Administrator's request is queued through drafting_task_submit: job id, matter number, document class, allowance remainder, requester, the request's message id; never the request text."
     },
     "DRAFTING_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/drafting_ledger.py",
-      "reason": "The runner daemon reported a drafting job running (drafting_job_record)."
+      "reason": "The runner daemon reported a drafting job running (drafting_task_record)."
     },
     "DRAFTING_TASK_HELD": {
       "side": "ss-console",
@@ -530,7 +530,7 @@
     "DRAFTING_TASK_REQUEST_ADDED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/drafting_additions.py",
-      "reason": "A drafting job's requester added to his request in its thread while it ran (drafting_job_add_to_request): the job id, the result, the email's id and the envelope digest after it; never the words."
+      "reason": "A drafting job's requester added to his request in its thread while it ran (drafting_task_add_to_request): the job id, the result, the email's id and the envelope digest after it; never the words."
     },
     "DRAFTING_TASK_PROGRESS": {
       "side": "ss-console",
@@ -540,22 +540,22 @@
     "DRAFTING_TASK_KIND_HELD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/drafting_work_kind_held.py",
-      "reason": "A queued drafting job waits on its lane's proof: the lane gate's same-state note 'lane_unproven: <key>' (work_kind_proof.py). The job id, the state, the document class and the key only."
+      "reason": "A queued drafting job waits on its lane's proof: the lane gate's same-state note 'task_for_workspace: <key>' (work_kind_proof.py). The job id, the state, the document class and the key only."
     },
     "DRAFTING_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/drafting_verbs.py",
-      "reason": "A person asked the runner to resume a failed drafting job (drafting_job_resume, root only), with a reason."
+      "reason": "A person asked the runner to resume a failed drafting job (drafting_task_resume, root only), with a reason."
     },
     "LITIGATION_TASK_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/litigation_ledger.py",
-      "reason": "The litigation status job. The workspace broker appends one row when a Named Administrator's request or the weekday scheduled run is queued through litigation_job_submit: job id, trigger, scope kind, attorney count, requester, the request's message ref; never the request text."
+      "reason": "The litigation status job. The workspace broker appends one row when a Named Administrator's request or the weekday scheduled run is queued through litigation_task_submit: job id, trigger, scope kind, attorney count, requester, the request's message ref; never the request text."
     },
     "LITIGATION_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/litigation_ledger.py",
-      "reason": "The runner daemon reported a litigation job running (litigation_job_record)."
+      "reason": "The runner daemon reported a litigation job running (litigation_task_record)."
     },
     "LITIGATION_TASK_HELD": {
       "side": "ss-console",
@@ -570,22 +570,22 @@
     "LITIGATION_TASK_FAILED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/litigation_ledger.py",
-      "reason": "A litigation job failed on SMD's own machinery or stopped at a spend cap; resumable by a person, never reported to the client. Also SMD's root-only litigation_job_close of a held job it finished by hand (ids and tokens only; never resumed)."
+      "reason": "A litigation job failed on SMD's own machinery or stopped at a spend cap; resumable by a person, never reported to the client. Also SMD's root-only litigation_task_close of a held job it finished by hand (ids and tokens only; never resumed)."
     },
     "LITIGATION_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/litigation_verbs.py",
-      "reason": "A person asked the runner to resume a failed litigation job (litigation_job_resume, root only), with a reason."
+      "reason": "A person asked the runner to resume a failed litigation job (litigation_task_resume, root only), with a reason."
     },
     "LITIGATION_TASK_RELEASED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/litigation_take.py",
-      "reason": "2026-12-12. The firm's workspace handed a litigation job it took back to the lane gate's wait (the release edge running -> queued, litigation_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Written by litigation_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
+      "reason": "2026-12-12. The firm's workspace handed a litigation job it took back to the lane gate's wait (the release edge running -> queued, litigation_ledger.RELEASE_EDGE; reason 'task_for_workspace: <key>'). Written by litigation_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
     },
     "LITIGATION_TASK_KIND_HELD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/litigation_take.py",
-      "reason": "2026-12-12. The lane gate's same-state note on a waiting litigation job (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by litigation_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
+      "reason": "2026-12-12. The lane gate's same-state note on a waiting litigation job (queued, reason 'task_for_workspace: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by litigation_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
     },
     "LITIGATION_TASK_PROGRESS": {
       "side": "ss-console",
@@ -595,32 +595,32 @@
     "NEGOTIATION_TASK_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_ledger.py",
-      "reason": "The negotiation watch. The workspace broker appends one row when the weekday cron's pre_run queues a scheduled run through negotiation_job_submit: job id, trigger, recipient, the slot ref; never a matter fact."
+      "reason": "The negotiation watch. The workspace broker appends one row when the weekday cron's pre_run queues a scheduled run through negotiation_task_submit: job id, trigger, recipient, the slot ref; never a matter fact."
     },
     "NEGOTIATION_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_ledger.py",
-      "reason": "The runner daemon reported a negotiation job running (negotiation_job_record)."
+      "reason": "The runner daemon reported a negotiation job running (negotiation_task_record)."
     },
     "NEGOTIATION_TASK_DELIVERED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_ledger.py",
-      "reason": "The runner daemon reported a negotiation run finished (negotiation_job_record): cents and counts, never a matter fact."
+      "reason": "The runner daemon reported a negotiation run finished (negotiation_task_record): cents and counts, never a matter fact."
     },
     "NEGOTIATION_TASK_FAILED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_ledger.py",
-      "reason": "The runner daemon reported a negotiation run failed on SMD's machinery (negotiation_job_record)."
+      "reason": "The runner daemon reported a negotiation run failed on SMD's machinery (negotiation_task_record)."
     },
     "NEGOTIATION_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_verbs.py",
-      "reason": "A person asked the runner to resume a failed negotiation job (negotiation_job_resume, root only), with a reason."
+      "reason": "A person asked the runner to resume a failed negotiation job (negotiation_task_resume, root only), with a reason."
     },
     "NEGOTIATION_TASK_KIND_HELD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_verbs.py",
-      "reason": "2026-12-08. The lane gate's same-state note on a waiting negotiation run (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. The job id, the state, the reason, the counts; never a matter fact."
+      "reason": "2026-12-08. The lane gate's same-state note on a waiting negotiation run (queued, reason 'task_for_workspace: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. The job id, the state, the reason, the counts; never a matter fact."
     },
     "NEGOTIATION_TASK_PROGRESS": {
       "side": "ss-console",
@@ -630,7 +630,7 @@
     "NEGOTIATION_TASK_RELEASED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_verbs.py",
-      "reason": "2026-12-08. The firm's workspace handed a negotiation job it took back to the lane gate's wait (the release edge running -> queued, negotiation_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
+      "reason": "2026-12-08. The firm's workspace handed a negotiation job it took back to the lane gate's wait (the release edge running -> queued, negotiation_ledger.RELEASE_EDGE; reason 'task_for_workspace: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
     },
     "NOTE_TASK_RECORDED": {
       "side": "ss-console",
@@ -810,7 +810,7 @@
     "MEDCHRON_TASK_RELEASED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
-      "reason": "2026-12-07. The firm's workspace handed a chronology it took back to the lane gate's wait (the release edge running -> submitted, medchron_take.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
+      "reason": "2026-12-07. The firm's workspace handed a chronology it took back to the lane gate's wait (the release edge running -> submitted, medchron_take.RELEASE_EDGE; reason 'task_for_workspace: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
     },
     "MEDCHRON_COVERAGE_BACKFILLED": {
       "side": "ss-console",
@@ -835,12 +835,12 @@
     "MEDCHRON_TASK_KIND_HELD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
-      "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/tasks/tasks/work_kind_proof.py): 'lane_unproven: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_TASK_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_TASK_KIND_HELD."
+      "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/tasks/tasks/work_kind_proof.py): 'task_for_workspace: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_TASK_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_TASK_KIND_HELD."
     },
     "MEDCHRON_DELIVERY_ADDED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_addition.py",
-      "reason": "2026-12-10. Files SMD added by hand to a delivered chronology (its missing exhibits), recorded as an addition to that delivery by tasks.medchron.deliver_by_smd --addition (medchron_job_record with delivery_addition, root only). Never a second MEDCHRON_TASK_DELIVERED row. Ids, names, sizes, hashes and who added them."
+      "reason": "2026-12-10. Files SMD added by hand to a delivered chronology (its missing exhibits), recorded as an addition to that delivery by tasks.medchron.deliver_by_smd --addition (medchron_task_record with delivery_addition, root only). Never a second MEDCHRON_TASK_DELIVERED row. Ids, names, sizes, hashes and who added them."
     }
   }
 }

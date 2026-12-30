@@ -81,7 +81,7 @@ def ticks(lane, n: int = 3) -> None:
 
 
 def test_the_two_sides_name_the_pause_alike():
-    assert negotiation_verbs.HEARTBEAT == f"{negotiation_work_kind.NegotiationLane.HEARTBEAT}.json"
+    assert negotiation_verbs.HEARTBEAT == f"{negotiation_work_kind.NegotiationWorkKind.HEARTBEAT}.json"
     assert work_kind_take.note_kind("queued", "queued", {"reason": ""}, {"reason": work_kind_proof.SEAT_PAUSED}) is None
 
 

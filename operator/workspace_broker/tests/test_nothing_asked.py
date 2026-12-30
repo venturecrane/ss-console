@@ -75,7 +75,7 @@ def _unanswered(broker: Any, ref: str = IMID, graph_id: str = GRAPH_ID) -> str:
 
 
 def _end(broker: Any, owed: str, **more: Any) -> dict[str, Any]:
-    return broker.handle({"action": "handover_deliver", "owed_id": owed, "form": "nothing_asked", **more}, **ROOT)
+    return broker.handle({"action": "handed_deliver", "owed_id": owed, "form": "nothing_asked", **more}, **ROOT)
 
 
 def _closes(tmp_path: Path, box: FakeMailbox) -> str:
@@ -98,7 +98,7 @@ def test_a_thank_you_closes_its_row_and_nobody_is_written_to_or_paged(tmp_path: 
     assert _end(broker, owed) == {"ok": True, "delivered": True}
     row = _row(broker.audit_db_path)
     assert row["closed_why"] == "handover_nothing_asked" and row["taker"] == handover.TAKER_WORKSPACE
-    sent = broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == [] and box.bodies == []
     later = datetime.now(timezone.utc) + timedelta(days=3)
     assert handover.sweep(broker.audit_db_path, lambda _r: "row", later) == []  # nothing left for SMD to be told
@@ -219,7 +219,7 @@ def test_of_two_emails_in_one_thread_only_the_thank_you_closes(tmp_path: Path) -
     box.thread.append(asked)
     broker = _broker(tmp_path, box)
     thanks, other = _unanswered(broker), _unanswered(broker, asked["internetMessageId"], asked["id"])
-    broker.handle({"action": "handover_row", "owed_id": thanks}, **ROOT)  # claimed: what a delivery would cover from
+    broker.handle({"action": "handed_row", "owed_id": thanks}, **ROOT)  # claimed: what a delivery would cover from
     assert _end(broker, thanks)["ok"] is True
     assert _row(broker.audit_db_path, asked["internetMessageId"])["closed_at"] is None and other != thanks
 
@@ -237,4 +237,4 @@ def test_the_ending_files_and_says_nothing_and_the_seat_says_it_takes_it(tmp_pat
     broker = _broker(tmp_path, _box("Thanks."))
     owed = _unanswered(broker)
     assert _end(broker, owed, message="You are welcome.")["error"] == "unworded"
-    assert nothing_asked.FORM in broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)["supports"]
+    assert nothing_asked.FORM in broker.handle({"action": "handed_row", "owed_id": owed}, **ROOT)["supports"]

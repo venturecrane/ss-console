@@ -1,12 +1,12 @@
 """The on-Machine jobs runner daemon (routine 11, ss#2614): `python -m tasks.daemon`.
 
 Runs as root under the entrypoint's respawn loop, forked before the exec-drop.
-It starts every lane in ``lanes.LANES`` on its own thread and then only waits
+It starts every lane in ``lanes.WORK_KINDS`` on its own thread and then only waits
 on the main thread (``supervise``), where the stop signal lands. ``Daemon`` is
 what every lane shares: it watches the lane's queue the broker writes
 (``<queue>/<job_id>.json``), runs one job at a time as the dedicated `jobs`
 uid under the lane's memory cap, and reports every transition back through
-the broker (each lane's ``*_job_record`` verb, root only), which writes the
+the broker (each lane's ``*_task_record`` verb, root only), which writes the
 ledger row and the audit row under its own uid. It is the one job host: its
 ``run_job`` and ``tick`` run every lane's jobs. What a job IS (its gate, its
 input file, its child's env and argv, its verdict, its wake) is the lane's:
@@ -20,11 +20,11 @@ What every lane holds itself to:
 * An envelope with no ledger row is quarantined, never run.
 * A seat at HARD_STOP runs nothing: the job is recorded `held` once, stays
   queued, and is re-checked every poll without a new record.
-* A crash mid-job resumes at the same job: the driver's state file skips the
+* A crash mid-task resumes at the same job: the driver's state file skips the
   stages that finished; the daemon re-runs `jobs run` on restart.
 * The child gets an allow-listed env: the Anthropic key (the seat's workspace,
   ADR 0062), the Smokeball credentials, the firm config path, and the job
-  marker JOBS_DAEMON_JOB_ID (the Smokeball connector's audit-record
+  marker TASKS_DAEMON_TASK_ID (the Smokeball connector's audit-record
   exemption keys on it). Nothing else.
 * Workdirs are wiped 72 h after a terminal state, and after a longer window
   when a job stopped and waited (`retention.py`) -- never before either.
@@ -62,11 +62,11 @@ logger = logging.getLogger("tasks.daemon")
 DEFAULT_RUN_DIR = seat_layout.TASKS_RUN
 STICKY_DB_ENV = "SMD_STICKY_STOP_DB_PATH"
 DEFAULT_STICKY_DB = "/opt/data/smd/sticky_stop.db"
-POLL_ENV = "SMD_JOBS_POLL_SECONDS"
+POLL_ENV = "SMD_TASKS_POLL_SECONDS"
 DEFAULT_MEMORY_MAX = 2560 * 1024 * 1024
-WIPE_HOURS_ENV = "SMD_JOBS_WIPE_HOURS"
+WIPE_HOURS_ENV = "SMD_TASKS_WIPE_HOURS"
 DEFAULT_WIPE_HOURS = 72
-GATE_URL_ENV = "SMD_JOBS_GATE_URL"
+GATE_URL_ENV = "SMD_TASKS_GATE_URL"
 DEFAULT_GATE_URL = "http://127.0.0.1:8643"
 WAKE_SECRET_ENV = "WEBHOOK_SECRET_MCP"
 WAKE_MAX_ATTEMPTS = 5
@@ -79,7 +79,7 @@ THREAD_CHECKED_WORK_KINDS = frozenset({"drafting"})
 #: respawn on it; every other exit is a crash and is respawned.
 STOPPED_EXIT = 130
 CHILD_ENV_PASS = (
-    "JOBS_DATA_DIR",
+    "TASKS_DATA_DIR",
     "ANTHROPIC_API_KEY",
     "SMOKEBALL_REGION",
     "SMOKEBALL_ENVIRONMENT",
@@ -90,7 +90,7 @@ CHILD_ENV_PASS = (
     "SMOKEBALL_ACCOUNT_ID",
     "SMOKEBALL_REFRESH_TOKEN_FILE",
     "MEDCHRON_FIRM_CONFIG",
-    "JOBS_PRICING_JSON",
+    "TASKS_PRICING_JSON",
     "CUSTOMER_SLUG",
     # The store of paid page text every lane reads through (tasks/textcache.py,
     # matter/store.py): set on every lane seat by entrypoint-work-kinds.sh, and the
@@ -123,7 +123,7 @@ class Daemon(BackOff):
     #: Wake id -> when THIS process first found the gateway unreachable for it
     #: (``wake_grace``). Never written to the volume.
     _unreachable_since: dict[str, float] = field(default_factory=dict)
-    jobs_run: int = 0
+    tasks_run: int = 0
     wakes_failed: int = 0
     #: The loop's stop flag, bound by ``run_forever``; a lane reads it when its
     #: child exits to tell a Machine stop from a failure.
@@ -142,12 +142,12 @@ class Daemon(BackOff):
     wake_secret: str = field(default_factory=lambda: os.environ.get(WAKE_SECRET_ENV, ""))
     #: What a lane names itself by: the wake's handoff id prefix, the memory
     #: cgroup, the heartbeat file and (unless ``TICK`` says otherwise) the tick
-    #: file ``<LANE>-tick``. Every lane sets them; the base is no lane, only the
+    #: file ``<WORK_KIND>-tick``. Every lane sets them; the base is no lane, only the
     #: seat's shared settings each lane is built from (``build``). The drafting
     #: lane also joins the demand lane's memory cgroup.
-    LANE = ""
+    WORK_KIND = ""
     HEARTBEAT = ""
-    #: The tick file's name when it is not ``<LANE>-tick`` (the chronology's is
+    #: The tick file's name when it is not ``<WORK_KIND>-tick`` (the chronology's is
     #: ``tick``, from when it was this class).
     TICK = ""
     #: The logger the lane's own lines go to (``tasks.<lane>``; the chronology's
@@ -191,11 +191,11 @@ class Daemon(BackOff):
     # -- paths -------------------------------------------------------------
     @property
     def queue(self) -> Path:
-        return self.run_dir / work_kinds.KIND_QUEUE_DIR.get(self.LANE, f"{self.LANE}-queue")
+        return self.run_dir / work_kinds.KIND_QUEUE_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-queue")
 
     @property
     def jobs(self) -> Path:
-        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.LANE, f"{self.LANE}-jobs")
+        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-jobs")
 
     @property
     def _log(self) -> logging.Logger:
@@ -205,7 +205,7 @@ class Daemon(BackOff):
     def _loop_log(self) -> logging.Logger:
         return logging.getLogger(self.LOOP_LOGGER or self.LOGGER)
 
-    def job_dir(self, job_id: str) -> Path:
+    def task_dir(self, job_id: str) -> Path:
         return self.jobs / job_id
 
     # -- liveness ------------------------------------------------------------
@@ -215,7 +215,7 @@ class Daemon(BackOff):
             "pid": os.getpid(),
             "started_at": self.started_at,
             "last_poll_at": self.clock(),
-            "jobs_run": self.jobs_run,
+            "tasks_run": self.tasks_run,
             "running": running,
             "memory_cap": cap,
             "queued": len(self._queued()),
@@ -231,7 +231,7 @@ class Daemon(BackOff):
             tmp.write_text(json.dumps(payload), encoding="utf-8")
             os.chmod(tmp, 0o644)
             tmp.replace(self.run_dir / f"{self.HEARTBEAT}.json")
-            (self.run_dir / (self.TICK or f"{self.LANE}-tick")).touch()
+            (self.run_dir / (self.TICK or f"{self.WORK_KIND}-tick")).touch()
         except OSError as exc:  # the daemon IS the thing the heartbeat reports on
             logger.warning("heartbeat write failed: %s", exc)
 
@@ -242,15 +242,15 @@ class Daemon(BackOff):
         return sorted(p for p in self.queue.glob("*.json") if not p.name.startswith("."))
 
     def _daemon_state(self, job_id: str) -> dict[str, Any]:
-        p = self.job_dir(job_id) / "daemon.json"
+        p = self.task_dir(job_id) / "daemon.json"
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
     def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
         # Under the job's lock (``task_lock``): a seat-writer confirm holds it for its whole run, so this
         # read-modify-write never interleaves with one (review item 7, 2026-12-09).
-        with task_lock.held(self.job_dir(job_id)):
+        with task_lock.held(self.task_dir(job_id)):
             st = {**self._daemon_state(job_id), **fields}
-            (self.job_dir(job_id) / "daemon.json").write_text(json.dumps(st, indent=1), encoding="utf-8")
+            (self.task_dir(job_id) / "daemon.json").write_text(json.dumps(st, indent=1), encoding="utf-8")
             return st
 
     def _beat(self, job_id: str, stop: Any) -> None:
@@ -309,7 +309,7 @@ class Daemon(BackOff):
                 continue
             if not work_kind_proof.admits(self, task_id, env_path, row):
                 continue
-            jd = self.job_dir(task_id)
+            jd = self.task_dir(task_id)
             jd.mkdir(parents=True, exist_ok=True, mode=0o700)
             if not work_kind_proof.claim_move(env_path, jd / "envelope.json"):
                 continue  # the firm's workspace took it between the scan and this claim
@@ -341,10 +341,10 @@ class Daemon(BackOff):
                 cwd=jd,
                 env=child_env,
                 log=log,
-                pidfile=self.run_dir / work_kinds.KIND_CHILD_PID[self.LANE],
+                pidfile=self.run_dir / work_kinds.KIND_CHILD_PID[self.WORK_KIND],
                 preexec=self._cgroup_preexec(),
             )
-        self.jobs_run += 1
+        self.tasks_run += 1
         self._after_child(job_id)
         cut = not self._ended(job_id, out or "") and resume_mod.cut_short_by_stop(self, job_id, code, out or "")
         release_drain.settle(self, job_id, cut_short=cut, terminal=TERMINAL)
@@ -374,15 +374,15 @@ class Daemon(BackOff):
     def _child_env(self, job_id: str, jd: Path) -> dict[str, str]:
         """The child's allow-listed environment: ``CHILD_ENV_PASS`` and the
         lane's ``ENV_PASS`` from the daemon's own, the lane's ``child_env``, and
-        the job marker. The Smokeball connector exempts the jobs uid from
+        the job marker. The Smokeball connector exempts the tasks uid from
         recording each write in the audit ledger ONLY on a job this daemon
         launched, because the job's own rows record it; a person running as
         jobs by hand has no marker and must name themselves or is refused
         (smokeball_connector/write_record.py)."""
         out = {k: v for k, v in os.environ.items() if k in CHILD_ENV_PASS or k in self.ENV_PASS}
-        out.update(self.child_env, JOBS_DAEMON_JOB_ID=str(job_id))
+        out.update(self.child_env, TASKS_DAEMON_TASK_ID=str(job_id))
         out.update({**self._work_kind_env(job_id), **task_measures.child_env(jd)})  # its limits kept (and lifted)
-        out.setdefault("JOBS_SEAT", "client")
+        out.setdefault("TASKS_SEAT", "client")
         out.setdefault("PATH", "/usr/bin:/bin")
         out.setdefault("HOME", str(jd))
         return out
@@ -397,7 +397,7 @@ class Daemon(BackOff):
     def _write_job(self, job_id: str) -> Path:
         """HOOK. Write the job's input file from its envelope, fresh before
         every run and every resume; returns the job dir."""
-        raise NotImplementedError(f"the {self.LANE or 'base'} lane defines no job file")
+        raise NotImplementedError(f"the {self.WORK_KIND or 'base'} lane defines no job file")
 
     def _running_fields(self, job_id: str) -> dict[str, Any]:
         """HOOK. The fields of the attempt's ``running`` record ({} on most lanes)."""
@@ -431,18 +431,18 @@ class Daemon(BackOff):
         Machine's stop landed as it was written (``ONE_VERDICT`` lanes)."""
         if not self.ONE_VERDICT:
             return False
-        return verdict_mod.finished(verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT))
+        return verdict_mod.finished(verdict_mod.one(self.task_dir(job_id), out, self.ONE_VERDICT))
 
     def _after_ending(self, job_id: str) -> None:
         """HOOK. What the lane hands over once the job's turn ended (a stop or a verdict)."""
 
     def _report(self, job_id: str, code: int, out: str) -> str:
         """HOOK. Map the child's verdict onto the ledger and the wake."""
-        raise NotImplementedError(f"the {self.LANE or 'base'} lane defines no verdict mapping")
+        raise NotImplementedError(f"the {self.WORK_KIND or 'base'} lane defines no verdict mapping")
 
     def _compose_wake(self, job_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
         """HOOK. The DELIVER turn's task text for a finished job."""
-        raise NotImplementedError(f"the {self.LANE or 'base'} lane defines no wake")
+        raise NotImplementedError(f"the {self.WORK_KIND or 'base'} lane defines no wake")
 
     def _chown_child(self, path: Path) -> None:
         if not self.child_uid:
@@ -466,10 +466,10 @@ class Daemon(BackOff):
         if mode == "none":
             return None
         if mode == "cgroup2":
-            cg = self.cgroup_root / self.LANE
+            cg = self.cgroup_root / self.WORK_KIND
             limit_file, limit = cg / "memory.max", str(self.memory_max)
         else:  # cgroup1: the hybrid layout Fly guests run
-            cg = self.cgroup_root / "memory" / self.LANE
+            cg = self.cgroup_root / "memory" / self.WORK_KIND
             limit_file, limit = cg / "memory.limit_in_bytes", str(self.memory_max)
         try:
             cg.mkdir(exist_ok=True)
@@ -512,14 +512,14 @@ class Daemon(BackOff):
         (A&P, 2026-11-06). The wake is closed, not retried, and the daemon log
         says why in one line. Asked once per wake; a broker that could not
         answer lets the wake go (the broker's bind re-checks at the send)."""
-        if self.LANE not in THREAD_CHECKED_WORK_KINDS or wake.get("thread_checked"):
+        if self.WORK_KIND not in THREAD_CHECKED_WORK_KINDS or wake.get("thread_checked"):
             return False
         broker = getattr(self.broker, "client", self.broker)
-        seen = rewake.thread_check(broker)(rewake.reply_kind(self.LANE), job_id)
+        seen = rewake.thread_check(broker)(rewake.reply_kind(self.WORK_KIND), job_id)
         if seen.get("checked") and seen.get("answered"):
             wake.update(pending=False, outcome="refused: thread_answered")
             self._write_state(job_id, wake=wake)
-            logger.warning("%s job %s: DELIVER wake not sent: %s", self.LANE, job_id, seen["answered"])
+            logger.warning("%s job %s: DELIVER wake not sent: %s", self.WORK_KIND, job_id, seen["answered"])
             return True
         if seen.get("checked"):
             wake["thread_checked"] = True
@@ -724,7 +724,7 @@ def supervise(threads: list[Any], *, stop: Callable[[], bool]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
-        level=os.environ.get("SMD_JOBS_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+        level=os.environ.get("SMD_TASKS_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
     stopped: dict[str, Any] = {"flag": False, "at": None}
 
@@ -746,7 +746,7 @@ def main(argv: list[str] | None = None) -> int:
     poll = float(os.environ.get(POLL_ENV) or 5)
     logger.info("jobs daemon up: run_dir=%s poll=%ss", d.run_dir, poll)
     # Every lane on its own thread, started the same way from one table, so no
-    # lane waits on another's job (``lanes.LANES``). Imported here, not at the
+    # lane waits on another's job (``lanes.WORK_KINDS``). Imported here, not at the
     # top: the runner core imports no lane (test_runner_core_imports_no_lane).
     from .lanes import start_work_kinds
 

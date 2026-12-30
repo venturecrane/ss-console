@@ -39,9 +39,9 @@ slot's worth), with no held set and no job home, through the same slot.
 
 A LITIGATION job the seat still keeps (the status list and its reports) is driven by its own sitting
 (litigation_sitting.py), whose job runs in a CHILD process with its own seat and model client: the child is given
-the dry seat backend (``JOBS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in
+the dry seat backend (``TASKS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in
 ``<out>/filed/`` and read back from there) and, on the stub worker, the stub model client
-(``JOBS_MODEL_CLIENT=stub``: nothing called), and it runs in this sitting's scratch only: the lane's data copied
+(``TASKS_MODEL_CLIENT=stub``: nothing called), and it runs in this sitting's scratch only: the lane's data copied
 from ``--litigation-data-from`` (default ``~/workrunner/litigation-data``, read, never written) and the saved reads
 of ``--answers-from`` laid in its job dir (litigation_dry.py). The seat's reads of a job never taken are ``--dry``
 reads (tasks/litigation/workspace_task.py). Its verdict is kept as ``<out>/litigation-verdict.json``; the take, the
@@ -392,7 +392,9 @@ def recorder_check(job: str, record: dict[str, Any], update: bool) -> tuple[str,
         fields = r.parse_record(record, workrunner=True)
     except Refused as exc:
         return str(exc), ""
-    digest = r.record_digest(job, fields, update=update, notify=True, by=r.WORKRUNNER, read=r._page_numbers(record))
+    digest = r.record_digest(
+        job, fields, update=update, notify=True, by=r.DOCUMENT_DELIVERABLES, read=r._page_numbers(record)
+    )
     return "", str(digest)
 
 

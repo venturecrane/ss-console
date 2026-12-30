@@ -17,7 +17,7 @@ failed partway; the same command again finishes it).
 The take, progress, release and end are every lane's (``tasks.workspace_take``, which says how each
 works); this module binds them to the negotiation watch:
 
-* the WAITING ROW is ``queued`` (the broker's ``negotiation_job_submit`` queues each weekday slot's
+* the WAITING ROW is ``queued`` (the broker's ``negotiation_task_submit`` queues each weekday slot's
   run), and the release edge ``running -> queued`` is the ledger's ``RELEASE_EDGE``
   (``workspace_broker/negotiation_ledger.py``), admitted only off a ``workrunner`` reason;
 * a stage note keeps 40 characters (the ledger's ``stage`` column);

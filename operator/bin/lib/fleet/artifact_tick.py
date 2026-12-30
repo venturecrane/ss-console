@@ -281,7 +281,7 @@ def _skills_tick(ctx: Any, a: argparse.Namespace, hold_ring: int | None = None) 
     )  # fmt: skip
 
 
-def _bundles_in_flight(ctx: Any, name: str = bundles.JOBS) -> list[dict[str, Any]]:
+def _bundles_in_flight(ctx: Any, name: str = bundles.TASKS) -> list[dict[str, Any]]:
     """The bundle releases a tick may move, newest first: published from main, back
     to the newest completed one (anything older is superseded by it)."""
     out: list[dict[str, Any]] = []
@@ -327,7 +327,7 @@ def bundle_align_for(ctx: Any, enabled: bool | None = None) -> BundleAlign | Non
             rel
             for rel in ctx.store.recent_releases(IN_FLIGHT_MAX * 3)
             if rel.get("kind") == "bundle"
-            and rel.get("artifact_name") == bundles.JOBS
+            and rel.get("artifact_name") == bundles.TASKS
             and ids.BUNDLE_VERSION_RE.match(rel.get("artifact_version") or "")
             and _built_from_main(ctx, rel.get("ss_console_sha"))
         ]
@@ -364,7 +364,7 @@ def bundle_seat_runner(
     return do_seat_for
 
 
-def bundle_release_named(ctx: Any, version: str, name: str = bundles.JOBS) -> dict[str, Any]:
+def bundle_release_named(ctx: Any, version: str, name: str = bundles.TASKS) -> dict[str, Any]:
     """A recorded bundle release by version, or ``latest``: the newest one published from main."""
     if version == "latest":
         for rel in ctx.store.recent_releases(IN_FLIGHT_MAX * 3):
@@ -483,7 +483,7 @@ def cmd_bundle_record(ctx: Any, a: argparse.Namespace) -> int:
         ctx.log(f"{rid} is already recorded")
         return 0
     ctx.store.insert_release({
-        "release_id": rid, "kind": "bundle", "artifact_name": bundles.JOBS, "artifact_version": version,
+        "release_id": rid, "kind": "bundle", "artifact_name": bundles.TASKS, "artifact_version": version,
         "ss_console_sha": a.sha, "image_ref": ids.image_ref(a.image_ref), "notes": a.notes,
     })  # fmt: skip
     ctx.log(f"recorded fleet_releases {rid}")

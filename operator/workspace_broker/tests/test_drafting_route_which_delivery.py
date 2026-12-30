@@ -30,14 +30,14 @@ THREADS = {FORM: "conv-form", RFA: "conv-rfa", NEW: "conv-new"}
 
 def _deliver(broker, writer, ref: str, names: list[str], *, klass: str = RESPONSE, tag: str = "x") -> str:
     """A delivered job of ``klass`` filing one document per name, proven by file id."""
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ref, document_class=klass))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=klass))
     jid = out["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     files = [{"name": n, "size": 1000 + i, "role": "draft"} for i, n in enumerate(names)]
     rows = [{"set": n[:-5], "status": "filed", "document": n} for n in names]
     delivery = {"files": files, "cents": 300, "served_sets": rows}
     fields = {"cents": 300, "folder_id": f"folder-{tag}", "delivery": delivery}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     meta = {
         "lane": "drafting",
         "job_id": jid,
@@ -58,7 +58,7 @@ def _two_requests(tmp_path, klass: str = RESPONSE):
 
 def _ask(broker, text: str, klass: str = RESPONSE) -> dict:
     return call(
-        broker, "drafting_job_submit", envelope=_envelope(request_ref=NEW, request_text=text, document_class=klass)
+        broker, "drafting_task_submit", envelope=_envelope(request_ref=NEW, request_text=text, document_class=klass)
     )
 
 
@@ -113,7 +113,7 @@ def test_a_set_named_by_its_ordinal_picks_that_set(tmp_path) -> None:
     for said in ("2nd set", "second set"):
         out = _ask(broker, f"Please revise the form interrogatory responses, {said}: fix the caption.")
         assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == second, (said, out)
-        call(broker, "drafting_job_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
+        call(broker, "drafting_task_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
 
 
 def test_two_requests_and_the_email_names_neither_is_refused_to_smd_never_queued_fresh(tmp_path) -> None:
@@ -175,7 +175,7 @@ def test_a_redraft_of_filed_propounded_sets_revises_the_set_it_names(tmp_path) -
 
 def _reply_in_form_thread(broker, text: str) -> dict:
     env = _envelope(request_ref="<form-reply@mail.firm.example>", request_text=text, document_class="discovery_set")
-    return call(broker, "drafting_job_submit", envelope=env)
+    return call(broker, "drafting_task_submit", envelope=env)
 
 
 def test_a_change_naming_kinds_of_paper_reaches_every_filed_paper_of_them_on_the_matter(tmp_path) -> None:
@@ -194,13 +194,13 @@ def test_a_change_naming_kinds_of_paper_reaches_every_filed_paper_of_them_on_the
     assert out["accepted"] and out["mode"] == "revise", out
     units = [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]]
     assert sorted(units) == ["hand-0", "hand-1", "srog-0", "srog-1"], units
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
     for text in ("Please fix the caption.", "Please correct the SROG based on the RFA we served."):
         out = _reply_in_form_thread(broker, text)
         assert out["accepted"] and out["mode"] == "revise", (text, out)
         units = [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]]
         assert sorted(units) == ["srog-0", "srog-1"], (text, units)
-        call(broker, "drafting_job_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
+        call(broker, "drafting_task_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
 
 
 def test_the_propounded_sets_class_routes_by_the_same_rule(tmp_path) -> None:

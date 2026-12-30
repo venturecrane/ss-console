@@ -265,7 +265,7 @@ ORIGIN = inbound.InboundOrigin(
 
 
 def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything):
-    mod = load_plugin("hermes-smd-lanes")
+    mod = load_plugin("hermes-smd-tasks")
     sent: dict = {}
 
     class _Client:
@@ -278,7 +278,7 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
     ctx = FakePluginContext()
     mod.register(ctx)
     out = json.loads(
-        ctx.tools["medchron_job_submit"]["handler"](
+        ctx.tools["medchron_task_submit"]["handler"](
             {
                 "matter_id": "m-1",
                 "matter_number": "93003",
@@ -291,12 +291,12 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
     )
     assert out["accepted"] is True
     assert sent["selection"] == {"include_file_ids": ["f-9", "f-10"]}
-    schema = ctx.tools["medchron_job_submit"]["schema"]["parameters"]
+    schema = ctx.tools["medchron_task_submit"]["schema"]["parameters"]
     assert "include_file_ids" in schema["properties"]["selection"]["properties"]
 
 
 def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
-    mod = load_plugin("hermes-smd-lanes")
+    mod = load_plugin("hermes-smd-tasks")
     sent: dict = {}
 
     class _Client:
@@ -308,7 +308,7 @@ def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
     ctx = FakePluginContext()
     mod.register(ctx)
-    ctx.tools["medchron_job_submit"]["handler"](
+    ctx.tools["medchron_task_submit"]["handler"](
         {
             "matter_id": "m-1",
             "matter_number": "93003",

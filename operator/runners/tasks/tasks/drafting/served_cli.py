@@ -124,7 +124,7 @@ def check_task(job_id: str, jd: Path, client: Any) -> None:
         cls = None
     if cls != "discovery_response":
         raise SystemExit(f"served: job {job_id} is a {cls or 'unknown'} job, not discovery responses")
-    row = (client._request({"action": "drafting_job_status", "job_id": job_id}) or {}).get("job") or {}
+    row = (client._request({"action": "drafting_task_status", "job_id": job_id}) or {}).get("job") or {}
     if row.get("state") not in ACTABLE:
         raise SystemExit(
             f"served: job {job_id} is {row.get('state') or 'unknown'}; only a stopped job takes served sets"
@@ -284,7 +284,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
         c = _client(client)
         check_task(a.job_id, jd, c)
         try:
-            req = {"action": "drafting_job_resume", "job_id": a.job_id, "reason": a.why.strip(), "by": a.by.strip()}
+            req = {"action": "drafting_task_resume", "job_id": a.job_id, "reason": a.why.strip(), "by": a.by.strip()}
             out = c._request(req)
         except BrokerError as exc:
             print(f"served: {exc}", file=sys.stderr)

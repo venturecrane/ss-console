@@ -34,7 +34,7 @@ PIECE = (
     "runners/tasks/tools/library_setup_rehearse.py",
     "workspace_broker/library_setup_ledger.py",
     "workspace_broker/library_setup_verbs.py",
-    "hermes-smd-overlay/plugins/hermes-smd-lanes/library_setup.py",
+    "hermes-smd-overlay/plugins/hermes-smd-tasks/library_setup.py",
     # Piece 4: a firm's own save of its library file (its one sentence is ``edit_not_used``).
     "runners/tasks/tasks/library_edit/__init__.py",
     "runners/tasks/tasks/library_edit/check.py",

@@ -25,24 +25,24 @@ def _broker(answers: dict[str, dict]):
 
 
 def test_a_delivery_is_recorded_then_its_reply_sent_by_the_broker(tmp_path) -> None:
-    """FALSIFIER: drop the job_note_send call and the firm is never told."""
+    """FALSIFIER: drop the task_note_send call and the firm is never told."""
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
     request, calls = _broker(
-        {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+        {"handed_deliver": {"ok": True, "delivered": True}, "task_note_send": {"ok": True, "outcome": "sent"}}
     )
     out = handover_seat.run(["deliver", str(path)], request)
     assert out == {"ok": True, "delivered": True, "already": False, "reply": "sent"}
-    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
-    assert calls[1] == {"action": "job_note_send", "kind": "handover_job", "job_id": OWED}
+    assert [c["action"] for c in calls] == ["handed_deliver", "task_note_send"]
+    assert calls[1] == {"action": "task_note_send", "kind": "handover_job", "job_id": OWED}
 
 
 def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "revision", "files": []}))
-    request, calls = _broker({"handover_deliver": {"ok": False, "error": "nothing_filed"}})
+    request, calls = _broker({"handed_deliver": {"ok": False, "error": "nothing_filed"}})
     assert handover_seat.run(["deliver", str(path)], request) == {"ok": False, "error": "nothing_filed"}
-    assert [c["action"] for c in calls] == ["handover_deliver"]
+    assert [c["action"] for c in calls] == ["handed_deliver"]
 
 
 def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path) -> None:
@@ -52,13 +52,13 @@ def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
     request, calls = _broker(
         {
-            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
-            "job_note_send": {"ok": True, "outcome": "sent"},
+            "handed_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "task_note_send": {"ok": True, "outcome": "sent"},
         }
     )
     out = handover_seat.run(["deliver", str(path)], request)
     assert out == {"ok": True, "delivered": False, "already": True, "reply": "sent"}
-    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+    assert [c["action"] for c in calls] == ["handed_deliver", "task_note_send"]
 
 
 FILE = {"file_id": "fi-1", "name": "Brief.docx", "bytes": 9, "sha256": "b" * 64}
@@ -74,13 +74,13 @@ def _record(tmp_path, files: list[dict]) -> str:
 def test_a_named_file_not_on_the_matter_at_its_sha_is_never_delivered_or_replied_and_pages(tmp_path) -> None:
     """THE CORE RULE on the seat (review of #4663): a record naming a file never filed (a held filing delivered
     after a switch flip) reads back as not there. FALSIFIER: trust the record's file ids, and it is delivered."""
-    request, calls = _broker({"handover_row": ROW, "handover_end": {"ok": True, "ended": True}})
+    request, calls = _broker({"handed_row": ROW, "handed_end": {"ok": True, "ended": True}})
     read: list[tuple[str, str]] = []
     out = handover_seat.run(
         ["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: read.append((m, f)) or "c" * 64
     )
     assert out == {"ok": False, "error": "unproven_on_matter"} and read == [("m-1", "fi-1")]
-    assert [c["action"] for c in calls] == ["handover_row", "handover_end"]
+    assert [c["action"] for c in calls] == ["handed_row", "handed_end"]
     assert calls[1]["code"] == "work_not_finished"
 
 
@@ -89,39 +89,39 @@ def test_a_filing_on_a_row_whose_matter_is_only_the_seats_guess_is_refused_by_th
     no file is proven on the guess, the row ends could-not and nothing is delivered or replied. FALSIFIER: read
     ``inferred_matter_id`` here and a filing lands on a matter nobody confirmed."""
     guessed = {"ok": True, "row": {"id": OWED, "matter_id": "", "inferred_matter_id": "m-1"}}
-    request, calls = _broker({"handover_row": guessed, "handover_end": {"ok": True, "ended": True}})
+    request, calls = _broker({"handed_row": guessed, "handed_end": {"ok": True, "ended": True}})
     read: list[tuple[str, str]] = []
     out = handover_seat.run(
         ["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: read.append((m, f)) or "b" * 64
     )
     assert out == {"ok": False, "error": "unproven_on_matter"} and read == []
-    assert [c["action"] for c in calls] == ["handover_row", "handover_end"]
+    assert [c["action"] for c in calls] == ["handed_row", "handed_end"]
 
 
 def test_a_named_file_on_the_matter_at_its_sha_is_delivered_then_replied(tmp_path) -> None:
     request, calls = _broker(
-        {"handover_row": ROW, "handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"outcome": "sent"}}
+        {"handed_row": ROW, "handed_deliver": {"ok": True, "delivered": True}, "task_note_send": {"outcome": "sent"}}
     )
     out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: "b" * 64)
     assert out["ok"] is True and out["reply"] == "sent"
-    assert [c["action"] for c in calls] == ["handover_row", "handover_deliver", "job_note_send"]
+    assert [c["action"] for c in calls] == ["handed_row", "handed_deliver", "task_note_send"]
 
 
 def test_a_matter_that_cannot_be_read_refuses_and_ends_nothing(tmp_path) -> None:
     def no_reader():
         raise RuntimeError("no connector")
 
-    request, calls = _broker({"handover_row": ROW})
+    request, calls = _broker({"handed_row": ROW})
     out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, no_reader)
-    assert out == {"ok": False, "error": "no_matter_read"} and [c["action"] for c in calls] == ["handover_row"]
+    assert out == {"ok": False, "error": "no_matter_read"} and [c["action"] for c in calls] == ["handed_row"]
 
 
 def test_a_row_already_delivered_skips_the_read_and_asks_only_for_its_reply(tmp_path) -> None:
     request, calls = _broker(
         {
-            "handover_row": {"ok": False, "error": "already_delivered"},
-            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
-            "job_note_send": {"outcome": "sent"},
+            "handed_row": {"ok": False, "error": "already_delivered"},
+            "handed_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "task_note_send": {"outcome": "sent"},
         }
     )
 
@@ -137,15 +137,15 @@ def test_asking_whether_a_reply_went_out_after_the_claim_is_one_verb_and_reclaim
     handover_seat.run(["answered", OWED], request)
     handover_seat.run(["answered", OWED, "reclaim"], request)
     assert handover_seat.run(["answered", OWED, "now"], request) == {"ok": False, "error": "usage"}
-    assert calls == [{"action": "handover_answered", "owed_id": OWED, "reclaim": False},
-                     {"action": "handover_answered", "owed_id": OWED, "reclaim": True}]  # fmt: skip
+    assert calls == [{"action": "handed_answered", "owed_id": OWED, "reclaim": False},
+                     {"action": "handed_answered", "owed_id": OWED, "reclaim": True}]  # fmt: skip
 
 
 def test_staging_a_row_is_one_verb(tmp_path) -> None:
     request, calls = _broker({})
     handover_seat.run(["stage", OWED], request)
     handover_seat.run(["stage", OWED, "T-1", "T-2"], request)
-    assert calls == [{"action": "handover_stage", "owed_id": OWED, "tasks": t} for t in ([], ["T-1", "T-2"])]
+    assert calls == [{"action": "handed_stage", "owed_id": OWED, "tasks": t} for t in ([], ["T-1", "T-2"])]
 
 
 TASKS = [{"id": "T-1", "lane": "drafting", "matter_id": "m-1"}, {"id": "T-2", "lane": "records", "matter_id": "m-2"}]
@@ -166,7 +166,7 @@ def test_a_file_is_read_back_on_its_own_tasks_matter(tmp_path, task, matters, re
     """The matter is the seat's row's, whatever the delivery says it is."""
     tasks = [{**t, "matter_id": m} for t, m in zip(TASKS, matters, strict=True)]
     row = {"ok": True, "row": {"id": OWED, "matter_id": "m-1", "tasks": tasks, "envelope": {"tasks": tasks}}}
-    request, calls = _broker({"handover_row": row, "job_note_send": {"outcome": "sent"}})
+    request, calls = _broker({"handed_row": row, "task_note_send": {"outcome": "sent"}})
     read: list[str] = []
     file = {**FILE, "matter_id": "m-9", **({"task": task} if task else {})}
     out = handover_seat.run(
@@ -175,7 +175,7 @@ def test_a_file_is_read_back_on_its_own_tasks_matter(tmp_path, task, matters, re
     acts = [c["action"] for c in calls]
     if read_on is None:
         assert out == {"ok": False, "error": "unproven_on_matter"} and read == []
-        assert acts == ["handover_row", "handover_end"] and calls[1]["code"] == "work_not_finished"
+        assert acts == ["handed_row", "handed_end"] and calls[1]["code"] == "work_not_finished"
     else:
         assert out["ok"] is True and read == [read_on] and calls[1]["files"][0].get("task") == task
 
@@ -185,7 +185,7 @@ def test_a_file_of_a_row_from_before_tasks_is_read_back_on_the_rows_matter(tmp_p
     """Two lists on one old row: the seat reads them as two tasks, and only the first may show the row's matter."""
     tasks = [{**TASKS[0], "matter_id": "m-1"}, {**TASKS[1], "matter_id": None}]
     row = {"id": OWED, "matter_id": "m-1", "tasks": tasks, "envelope": {"submitted": []}}
-    request, _calls = _broker({"handover_row": {"ok": True, "row": row}, "job_note_send": {"outcome": "sent"}})
+    request, _calls = _broker({"handed_row": {"ok": True, "row": row}, "task_note_send": {"outcome": "sent"}})
     path, read = _record(tmp_path, [{**FILE, **({"task": task} if task else {})}]), []
     out = handover_seat.run(["deliver", path], request, lambda: lambda m, _f: read.append(m) or "b" * 64)
     assert out["ok"] is True and read == ["m-1"]
@@ -194,10 +194,10 @@ def test_a_file_of_a_row_from_before_tasks_is_read_back_on_the_rows_matter(tmp_p
 def test_a_file_on_another_tasks_matter_is_never_delivered(tmp_path) -> None:
     held = {"m-1": "b" * 64}  # the bytes are on the first task's matter; the file says it is the second's
     row = {"ok": True, "row": {"id": OWED, "matter_id": "m-1", "tasks": TASKS, "envelope": {"tasks": TASKS}}}
-    request, calls = _broker({"handover_row": row})
+    request, calls = _broker({"handed_row": row})
     path = _record(tmp_path, [{**FILE, "task": "T-2"}])
     out = handover_seat.run(["deliver", path], request, lambda: lambda m, _f: held.get(m))
-    assert out["ok"] is False and [c["action"] for c in calls] == ["handover_row", "handover_end"]
+    assert out["ok"] is False and [c["action"] for c in calls] == ["handed_row", "handed_end"]
 
 
 def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
@@ -208,7 +208,7 @@ def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"job_id": OWED, "kind": "legal_memo", "stop_code": "x", "handover": True}))
     handover_seat.run(["stop-open", str(path)], request)
-    assert [c["action"] for c in calls] == ["handover_row", "handover_mail", "handover_end", "handover_stop_open"]
+    assert [c["action"] for c in calls] == ["handed_row", "handed_mail", "handed_end", "handed_stop_open"]
     assert handover_seat.run(["delete", OWED], request) == {"ok": False, "error": "usage"}
 
 
@@ -248,7 +248,7 @@ def test_a_chronologys_record_reaches_the_broker_with_its_delivery(tmp_path) -> 
     chron = {"covered": {"covered": ["D-1"], "uncovered": [], "pulled": 1}, "read": [{"file_id": "D-1", "pages": [1]}]}
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [], "chronology": chron}))
-    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
+    request, calls = _broker({"handed_deliver": {"ok": True, "delivered": True}})
     handover_seat.run(["deliver", str(path)], request)
     assert calls[0]["chronology"] == chron
 
@@ -257,7 +257,7 @@ def test_a_chronologys_record_reaches_the_broker_with_its_delivery(tmp_path) -> 
 
 
 def test_the_workspaces_message_is_passed_to_the_broker_and_an_old_callers_request_is_todays(tmp_path) -> None:
-    sent = {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+    sent = {"handed_deliver": {"ok": True, "delivered": True}, "task_note_send": {"ok": True, "outcome": "sent"}}
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "message": "It is due March 3.",
                                 "left": "the memo"}))  # fmt: skip
@@ -272,13 +272,13 @@ def test_the_workspaces_message_is_passed_to_the_broker_and_an_old_callers_reque
 
 @pytest.mark.parametrize("form", ["already_answered", "nothing_asked"])
 def test_a_quiet_ending_sends_no_reply(tmp_path, form: str) -> None:
-    """FALSIFIER: ask job_note_send after a quiet ending and the broker is asked to word a reply it has none for."""
+    """FALSIFIER: ask task_note_send after a quiet ending and the broker is asked to word a reply it has none for."""
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": form}))
-    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
+    request, calls = _broker({"handed_deliver": {"ok": True, "delivered": True}})
     out = handover_seat.run(["deliver", str(path)], request)
     assert out == {"ok": True, "delivered": True, "already": False, "reply": "none"}
-    assert [c["action"] for c in calls] == ["handover_deliver"]
+    assert [c["action"] for c in calls] == ["handed_deliver"]
 
 
 def test_a_quiet_ending_still_sends_the_one_sentence_the_broker_owes(tmp_path) -> None:
@@ -286,10 +286,10 @@ def test_a_quiet_ending_still_sends_the_one_sentence_the_broker_owes(tmp_path) -
     FALSIFIER: end at the delivery and the person is never told their rule was taken."""
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "nothing_asked"}))
-    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True, "reply_owed": True},
-                              "job_note_send": {"ok": True, "outcome": "sent"}})  # fmt: skip
+    request, calls = _broker({"handed_deliver": {"ok": True, "delivered": True, "reply_owed": True},
+                              "task_note_send": {"ok": True, "outcome": "sent"}})  # fmt: skip
     assert handover_seat.run(["deliver", str(path)], request)["reply"] == "sent"
-    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+    assert [c["action"] for c in calls] == ["handed_deliver", "task_note_send"]
 
 
 def _matter_request(tmp_path, number: str, mid: str) -> str:
@@ -303,10 +303,10 @@ def test_the_matter_is_set_only_as_the_seats_connector_reads_the_number(tmp_path
     FALSIFIER: pass the caller's id through and a mistyped id lands on another matter's row."""
     ids = {"31-0042": "mat-42", "31-0077": "mat-77"}
     lookup = lambda: ids.get  # noqa: E731 - the seat's lookup, faked as a dict read
-    request, calls = _broker({"handover_matter": {"ok": True, "set": True, "matter_id": "mat-42"}})
+    request, calls = _broker({"handed_matter": {"ok": True, "set": True, "matter_id": "mat-42"}})
     out = handover_seat.run(["matter", _matter_request(tmp_path, " 31-0042 ", "mat-42")], request, matter_of=lookup)
     assert out["set"] is True
-    assert calls == [{"action": "handover_matter", "owed_id": OWED, "id": "mat-42", "number": "31-0042"}]
+    assert calls == [{"action": "handed_matter", "owed_id": OWED, "id": "mat-42", "number": "31-0042"}]
     for number, mid, code in (
         ("31-0042", "mat-77", "matter_mismatch"),
         ("31-9999", "mat-42", "matter_not_found"),
@@ -432,7 +432,7 @@ def test_a_correction_is_read_back_on_its_own_tasks_matter_then_recorded(tmp_pat
     read: list[tuple[str, str]] = []
     out, calls = _corrected(tmp_path, held, lambda m, f: read.append((m, f)) or "d" * 64)
     assert out == {"ok": True, "recorded": 1} and read == [("m-2", "fi-1")]
-    ask = {"action": "handover_correct", "owed_id": OWED, "files": [NEW]}
+    ask = {"action": "handed_correct", "owed_id": OWED, "files": [NEW]}
     assert calls == [{**ask, "look": True}, ask]
 
 
@@ -441,7 +441,7 @@ def test_a_correction_not_on_the_matter_at_its_sha_refuses_and_changes_nothing(t
     """FALSIFIER: share ``deliver``'s ending and a delivered row is ended could-not and paged."""
     out, calls = _corrected(tmp_path, {**ROW, "files": [FILE]}, lambda m, f: there)
     assert out == {"ok": False, "error": "unproven_on_matter"}
-    assert [c["action"] for c in calls] == ["handover_correct"] and calls[0]["look"] is True
+    assert [c["action"] for c in calls] == ["handed_correct"] and calls[0]["look"] is True
 
 
 def test_a_correction_the_broker_refuses_or_whose_matter_is_unread_records_nothing(tmp_path) -> None:

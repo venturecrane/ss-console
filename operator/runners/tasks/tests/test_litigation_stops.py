@@ -5,14 +5,14 @@ THE RULES, each with the mutation that breaks it:
 
 1. A held or failed list raises ONE ``job_stopped`` alert naming the job, its
    state, its class and its reason, and saying the requester was not told; the
-   daemon never asks the broker to send (no ``job_note_send``). Mutation: drop
-   the ``task_notes.tell`` call in ``LitigationLane._report`` and nothing pages.
+   daemon never asks the broker to send (no ``task_note_send``). Mutation: drop
+   the ``task_notes.tell`` call in ``LitigationWorkKind._report`` and nothing pages.
 2. A hold the firm was asked about before (which staff, whose files, an empty
    scope) is labelled ``held_firm_cause`` with its class, so SMD knows to ask
    the firm by hand.
 3. A delivered list is not paged, and a lost wake on one sends nothing in
    code: litigation's delivered reply stays the DELIVER turn's. Mutation: add
-   ``litigation`` to ``task_notes.DELIVERED_IN_CODE`` and ``job_note_send`` is asked.
+   ``litigation`` to ``task_notes.DELIVERED_IN_CODE`` and ``task_note_send`` is asked.
 """
 
 from __future__ import annotations
@@ -45,9 +45,9 @@ class RowClient(ll.FakeClient):
 
     def _request(self, req: dict) -> dict:
         self.requests.append(req)
-        if req["action"] == "job_note_send":
+        if req["action"] == "task_note_send":
             raise AssertionError("a litigation reply is never sent in code")
-        if req["action"] == "litigation_job_record":
+        if req["action"] == "litigation_task_record":
             row = self.rows.setdefault(req["job_id"], {})
             row["state"] = req["state"]
             if "reason" in (req["fields"] or {}):
@@ -55,7 +55,7 @@ class RowClient(ll.FakeClient):
         return super()._request(req)
 
 
-def _work_kind(tmp_path: Path, script: str) -> tuple[ll.LitigationLane, RowClient]:
+def _work_kind(tmp_path: Path, script: str) -> tuple[ll.LitigationWorkKind, RowClient]:
     work_kind, _ = ll._work_kind(tmp_path, script=script)
     client = RowClient()
     work_kind.broker.client = client

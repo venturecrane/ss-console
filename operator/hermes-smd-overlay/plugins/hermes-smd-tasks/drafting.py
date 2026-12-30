@@ -40,7 +40,7 @@ model relayed mechanics, or promised what the job would do. The sentences:
   nothing is said about this request, the rest of the email is answered, and
   the relay refuses a reply that mentions the request anyway. An email that
   asked only this gets no reply and is listed as unanswered.
-* an addition (``drafting_job_add_to_request``) to a draft whose job has
+* an addition (``drafting_task_add_to_request``) to a draft whose job has
   failed or was stopped (owner's ruling, 2026-11-20): the same rule. The
   revise sentence only when the broker answered ``smd_told: true`` (it
   recorded the addition as work SMD owes, ``drafting_addition``), else
@@ -114,7 +114,9 @@ def _request_attachments(origin: Any) -> tuple[list[dict[str, str]], str]:
     try:
         found = msgraph_attachments.list_attachments(origin.message_id)
     except msgraph_attachments.MsGraphAttachmentError:
-        logger.exception("drafting_job_submit: the request email's attachments could not be listed")
+        logger.exception(
+            "drafting_task_submit: the request email's attachments could not be listed"
+        )
         return [], "attachment_unreadable"
     docs = [
         a
@@ -131,7 +133,7 @@ def _request_attachments(origin: Any) -> tuple[list[dict[str, str]], str]:
             receipt = msgraph_attachments.spool_attachment(origin.message_id, a["attachment_id"])
             blob = attachment_spool.read(receipt["spool_token"], expected_sha256=receipt["sha256"])
         except (msgraph_attachments.MsGraphAttachmentError, attachment_spool.SpoolError):
-            logger.exception("drafting_job_submit: an attached Word document could not be read")
+            logger.exception("drafting_task_submit: an attached Word document could not be read")
             return [], "attachment_unreadable"
         total += len(blob)
         if total > MAX_ATTACHMENT_BYTES:
@@ -158,7 +160,7 @@ _DOCUMENT = {
 #: To the model, never the firm: an email asking for new documents is its own request.
 NEW_ASK_INSTRUCTION = (
     "This email asks for a new document, not a change to the draft in progress: submit it as its own "
-    "request with drafting_job_submit."
+    "request with drafting_task_submit."
 )
 #: An addition that could not be carried (2026-12-03: never "please reply again"):
 #: the Operator owns the follow-up, and the reply's ``looking_into`` stamp
@@ -367,7 +369,7 @@ def _add_to_request(
         row = request_index.read_request(origin.message_id or "", origin.internet_message_id)
         thread = request_index.read_thread_message_ids(str((row or {}).get("thread_ref") or ""))
     except Exception:  # noqa: BLE001 - could not look is never "nothing to add"
-        logger.exception("drafting_job_add_to_request: the request index could not be read")
+        logger.exception("drafting_task_add_to_request: the request index could not be read")
         return _added_result("could_not_read", {})
     words = (row or {}).get("request_text")
     if not words or not thread:
@@ -388,7 +390,7 @@ def _add_to_request(
             **({"about_filed": True} if about_filed else {}),
         )
     except TasksBrokerError:
-        logger.exception("drafting_job_add_to_request: the broker did not answer")
+        logger.exception("drafting_task_add_to_request: the broker did not answer")
         return _added_result("not_confirmed", {})
     added = _added_result(str(resp.get("result") or "not_confirmed"), resp)
     if then is None:
@@ -396,7 +398,7 @@ def _add_to_request(
     return json.dumps(then(json.loads(added), resp), ensure_ascii=False)
 
 
-def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+def drafting_task_add_to_request(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address or not origin.internet_message_id:
         return _added_result("no_email_this_turn", {})
@@ -421,7 +423,7 @@ def _task_of(job_id: str) -> dict[str, Any] | None:
     try:
         task = TasksBrokerClient().drafting_status(job_id).get("job")
     except TasksBrokerError:
-        logger.exception("drafting_job_add_to_request: the delivered draft could not be read")
+        logger.exception("drafting_task_add_to_request: the delivered draft could not be read")
         return None
     return task if isinstance(task, dict) else None
 
@@ -448,7 +450,7 @@ def _number(value: Any) -> str:
     return " ".join(str(value or "").split())
 
 
-def drafting_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+def drafting_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
         # No email opened this turn, so there is no one to reply to.
@@ -475,7 +477,7 @@ def _broker_answer(
     try:
         resp = TasksBrokerClient().drafting_submit(envelope)
     except TasksBrokerError:
-        logger.exception("drafting_job_submit: the broker did not answer")
+        logger.exception("drafting_task_submit: the broker did not answer")
         return {}, _refused_say("broker_unanswered", klass, number)
     return resp, demand.whole_handed(resp, origin)
 
@@ -568,19 +570,19 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     resp, early = _broker_answer(origin, envelope, klass, number)
     if early is not None:
         return early
-    if carry and resp.get("underway_job_id"):
+    if carry and resp.get("underway_task_id"):
         drafting_filed.reach_underway(resp, lambda j, **kw: _add_to_request(origin, j, **kw))
     if not resp.get("accepted"):
         return _not_accepted(origin, resp, klass, number, carry)
     logger.info(
-        "drafting_job_submit: queued %s (%s)", resp.get("job_id"), resp.get("mode") or "draft"
+        "drafting_task_submit: queued %s (%s)", resp.get("job_id"), resp.get("mode") or "draft"
     )
     revising = resp.get("mode") == "revise"
     queued_class = str(resp.get("document_class") or klass)
     # The matter the broker validated the job on, never only the model's word.
     resolved = _number(resp.get("matter_number")) or number
     if resolved != number:
-        logger.warning("drafting_job_submit: the broker echoed another matter number; saying its")
+        logger.warning("drafting_task_submit: the broker echoed another matter number; saying its")
     out = {
         "accepted": True,
         "document_class": queued_class,
@@ -589,7 +591,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     return json.dumps(out, ensure_ascii=False)
 
 
-def drafting_job_status(args: dict[str, Any], **_: Any) -> str:
+def drafting_task_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip() or None
     resp = TasksBrokerClient().drafting_status(task_id)
     if not task_id:
@@ -620,13 +622,13 @@ def drafting_allowance(args: dict[str, Any], **_: Any) -> str:
     out = allowance.shaped(
         resp, ("unit", "cycle", "allowance", "used", "remaining", "authored", "enabled_classes")
     )
-    if args.get("include_recent_jobs"):
-        out["recent_jobs"] = client.drafting_status().get("jobs") or []
+    if args.get("include_recent_tasks"):
+        out["recent_tasks"] = client.drafting_status().get("jobs") or []
     return json.dumps(out, ensure_ascii=False)
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "drafting_job_submit": (
+    "drafting_task_submit": (
         "Queue a litigation draft on a matter (one of the documents document_class lists) for the "
         "Named Administrator whose email opened "
         "this turn. Never draft in the turn: this queues a job that drafts on the Machine's runner "
@@ -658,9 +660,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
             },
             ["matter_id", "matter_number", "document_class"],
         ),
-        drafting_job_submit,
+        drafting_task_submit,
     ),
-    "drafting_job_add_to_request": (
+    "drafting_task_add_to_request": (
         "The email that opened this turn adds to or changes what a drafting job still running was asked "
         "to do: carry its words to that job. Pass only the job's id; the words, the sender and the thread "
         "are taken from the email itself, never from you. It answers with `result`, and `say` is what the "
@@ -668,14 +670,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         _schema(
             {"job_id": {"type": "string", "description": "The running drafting job."}}, ["job_id"]
         ),
-        drafting_job_add_to_request,
+        drafting_task_add_to_request,
     ),
-    "drafting_job_status": (
+    "drafting_task_status": (
         "A drafting job by id (state, document class, delivery folder, filed file roles), or the last twenty. "
         "A job's id is for your tool calls only: never write it in a reply (the seat refuses a reply "
         "that carries one).",
         _schema({"job_id": STRING}),
-        drafting_job_status,
+        drafting_task_status,
     ),
     "drafting_allowance": (
         "The firm's drafting allowance for the current billing cycle: authored, used, remaining "
@@ -684,7 +686,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "stops or delays a request: submit the job, never an operations request.",
         _schema(
             {
-                "include_recent_jobs": {
+                "include_recent_tasks": {
                     "type": "boolean",
                     "description": "Also list the last twenty drafting jobs with their states.",
                 }
@@ -706,9 +708,9 @@ CLASS_LESS_NOTE = (
 
 def for_seat(tools: dict[str, Any]) -> dict[str, Any]:
     """``tools`` with the submit this seat offers (:data:`CLASS_LESS_NOTE`)."""
-    if "drafting_job_submit" not in tools or not work_kind_proofs.hands_over_requests():
+    if "drafting_task_submit" not in tools or not work_kind_proofs.hands_over_requests():
         return tools
-    description, schema, handler = tools["drafting_job_submit"]
+    description, schema, handler = tools["drafting_task_submit"]
     props = {**schema["properties"]}
     props["document_class"] = {
         **props["document_class"],
@@ -717,8 +719,8 @@ def for_seat(tools: dict[str, Any]) -> dict[str, Any]:
     }
     optional = {**schema, "properties": props, "required": ["matter_id", "matter_number"]}
     return demand.for_seat(
-        {**tools, "drafting_job_submit": (description + CLASS_LESS_NOTE, optional, handler)},
-        "drafting_job_submit",
+        {**tools, "drafting_task_submit": (description + CLASS_LESS_NOTE, optional, handler)},
+        "drafting_task_submit",
     )
 
 
@@ -726,7 +728,7 @@ __all__ = [
     "DOCUMENT_CLASSES",
     "TOOLS",
     "drafting_allowance",
-    "drafting_job_add_to_request",
-    "drafting_job_status",
-    "drafting_job_submit",
+    "drafting_task_add_to_request",
+    "drafting_task_status",
+    "drafting_task_submit",
 ]

@@ -10,8 +10,8 @@ import os
 from pathlib import Path
 
 from demand_testkit import task_doc, make_inputs
-from tasks.medchron.lane import MedchronLane
-from tasks.demand_work_kind import DemandBroker, DemandLane, build_work_kind
+from tasks.medchron.lane import MedchronWorkKind
+from tasks.demand_work_kind import DemandBroker, DemandWorkKind, build_work_kind
 
 RUNNER = """
 import json, sys, pathlib
@@ -48,9 +48,9 @@ class FakeClient:
     def _request(self, req: dict) -> dict:
         self.requests.append(req)
         a = req["action"]
-        if a == "demand_job_status":
+        if a == "demand_task_status":
             return {"ok": True, "job": self.rows.get(req["job_id"])}
-        if a == "demand_job_record":
+        if a == "demand_task_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             self.rows[req["job_id"]]["state"] = req["state"]
             return {"ok": True}
@@ -68,7 +68,7 @@ class FakeClient:
 
 def _work_kind(
     tmp_path: Path, script: str = RUNNER, cents: int | None = 1234, inputs: bool = True
-) -> tuple[DemandLane, FakeClient]:
+) -> tuple[DemandWorkKind, FakeClient]:
     run_dir = tmp_path / "run"
     q = run_dir / "demand-queue"
     q.mkdir(parents=True)
@@ -76,7 +76,7 @@ def _work_kind(
     p = tmp_path / "runner.py"
     p.write_text(script)
     root = make_inputs(tmp_path / "inputs") if inputs else tmp_path / "missing"
-    work_kind = DemandLane(
+    work_kind = DemandWorkKind(
         run_dir=run_dir,
         broker=DemandBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(p)],
@@ -91,7 +91,7 @@ def _work_kind(
     return work_kind, client
 
 
-def _submit(lane: DemandLane, client: FakeClient, job_id: str = "01DEMAND0000000000000000AA") -> str:
+def _submit(lane: DemandWorkKind, client: FakeClient, job_id: str = "01DEMAND0000000000000000AA") -> str:
     client.rows[job_id] = {"state": "submitted"}
     env = {k: v for k, v in task_doc(job_id).items() if k not in ("slug", "month_cents_used")}
     (lane.queue / f"{job_id}.json").write_text(json.dumps(env))
@@ -172,7 +172,7 @@ def test_an_unknown_month_spend_defers_rather_than_running_unmetered(tmp_path):
 
 def test_the_work_kind_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, monkeypatch):
     work_kind, client = _work_kind(tmp_path)
-    chron = MedchronLane(
+    chron = MedchronWorkKind(
         run_dir=work_kind.run_dir,
         broker=object(),
         runner_cmd=["true"],
@@ -181,7 +181,7 @@ def test_the_work_kind_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, mon
         child_uid=None,
     )
     assert work_kind.queue != chron.queue and work_kind.jobs != chron.jobs
-    assert work_kind.LANE == "demand" and chron.LANE == "medchron"
+    assert work_kind.WORK_KIND == "demand" and chron.WORK_KIND == "medchron"
     # a chronology job in progress does not stop the demand lane from running its own
     (chron.jobs / "01CHRON").mkdir(parents=True)
     (chron.jobs / "01CHRON" / "daemon.json").write_text(json.dumps({"claimed": True, "state": "running"}))

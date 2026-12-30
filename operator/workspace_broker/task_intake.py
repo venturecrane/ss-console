@@ -54,13 +54,13 @@ logger = logging.getLogger(__name__)
 #: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card
 #: (operator/contracts/work-kinds.yaml ``request_card``). A lane that also runs on a schedule is one of them: its
 #: scheduled submit is never the gateway's.
-LANES: dict[str, str] = {f"{lane}_job_submit": lane for lane in work_kinds.REQUEST_CARD_KINDS}
+WORK_KINDS: dict[str, str] = {f"{lane}_task_submit": lane for lane in work_kinds.REQUEST_CARD_KINDS}
 CODE = "handed_to_workspace"
 
 Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict[str, Any]]
 
 #: Set only while a gateway's job submit runs with ``request`` on (:func:`straight_to_workspace`).
-_HANDING: contextvars.ContextVar[bool] = contextvars.ContextVar("job_intake_handing", default=False)
+_HANDING: contextvars.ContextVar[bool] = contextvars.ContextVar("task_intake_handing", default=False)
 
 
 class Handed(Exception):
@@ -123,7 +123,7 @@ def at_create(
 
 
 #: Where each lane's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
-#: tools write the same facts under two spellings: the records tool (hermes-smd-lanes/records.py) as
+#: tools write the same facts under two spellings: the records tool (hermes-smd-tasks/records.py) as
 #: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), the litigation tool
 #: as ``message_ref`` (read last: the records tool's own ``message_ref`` is the mailbox's id), every other lane's
 #: as ``request_ref``, ``requested_by`` and ``matter`` ``{id, number}``. Read here, once, for every lane (the
@@ -185,7 +185,7 @@ def _listed(value: Any) -> str:
 def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pid: int) -> bool:
     """Whether this submit is a gateway's job request that may be passed on (the switch on, a message id)."""
     envelope = request.get("envelope")
-    if action not in LANES or peer_pid != broker.gateway_pid or not isinstance(envelope, dict):
+    if action not in WORK_KINDS or peer_pid != broker.gateway_pid or not isinstance(envelope, dict):
         return False
     return bool(smd_owed._MESSAGE_ID.match(asked(envelope).ref)) and handover.REQUEST in handover.switched_on()
 
@@ -200,7 +200,7 @@ def hand(
     """The answer to a submit :func:`_passes` let through, its lane having passed every check: on its email's
     hand-over row, opened or joined, or SMD's. ``found``: what the lane's routing settled (``Handed.found``);
     ``submitted``: ``Handed.submitted``."""
-    lane, got = LANES[action], asked(request["envelope"])
+    lane, got = WORK_KINDS[action], asked(request["envelope"])
     ref = got.ref
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and
@@ -503,14 +503,14 @@ def straight_to_workspace(handler: Handler) -> Handler:
         # A safeguard's refusal is the lane's own answer. One that names another job is its ledger's: beside a
         # hand-over row nobody would be told of it.
         if out.get("job_id") and not out["accepted"] and _join(broker.audit_db_path, got.ref, None) is not None:
-            return _smds(broker, LANES[action], got)
+            return _smds(broker, WORK_KINDS[action], got)
         return out
 
     return wrapped
 
 
 __all__ = [
-    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "blocks", "hand", "handed_answer",
+    "ALSO", "CODE", "WORK_KINDS", "Asked", "Handed", "asked", "at_create", "attach", "blocks", "hand", "handed_answer",
     "handing", "routing",
     "straight_to_workspace",
 ]  # fmt: skip

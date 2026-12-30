@@ -192,7 +192,7 @@ def merges(
     order = list(dict.fromkeys(names))
     m = _Merger(order, files_of, text_of)
     # Until nothing more joins: a pair refused on a phone its own group's other members print is retried once
-    # those members are joined to one side (974552, 2026-12-10).
+    # those members are joined to one side (299008, 2026-12-10).
     joined = True
     while joined:
         joined = False

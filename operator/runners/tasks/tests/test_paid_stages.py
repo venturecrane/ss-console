@@ -39,12 +39,12 @@ class Scripted:
         return self._reply(params)
 
 
-def _job(job_dir: Path) -> NS:
+def _job(task_dir: Path) -> NS:
     """The chronology envelope a stage reads (``StageRun.job``): the fields of
     the job.yaml the vision stage looks at, and its units."""
-    body = yaml.safe_load((job_dir / "job.yaml").read_text(encoding="utf-8"))
+    body = yaml.safe_load((task_dir / "job.yaml").read_text(encoding="utf-8"))
     return NS(
-        path=job_dir / "job.yaml",
+        path=task_dir / "job.yaml",
         slug=body["slug"],
         matter_id=body["matter"]["id"],
         units=[NS(**u) for u in body["units"]],
@@ -53,8 +53,8 @@ def _job(job_dir: Path) -> NS:
     )
 
 
-def _sr(job_dir: Path, firm_config_path: Path, data_root: Path, client, log: list[str] | None = None) -> StageRun:
-    task = _job(job_dir)
+def _sr(task_dir: Path, firm_config_path: Path, data_root: Path, client, log: list[str] | None = None) -> StageRun:
+    task = _job(task_dir)
     cfg = config_mod.load(str(firm_config_path))
     lines = log if log is not None else []
     return StageRun(
@@ -102,10 +102,10 @@ def _seed_scan(sr: StageRun, files: dict[str, tuple[str, bytes]]) -> None:
 
 # ---- vision --------------------------------------------------------------------
 def test_vision_transcribes_every_page_checkpoints_and_ledgers_pages(
-    job_dir: Path, firm_config_path: Path, data_root: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path
 ) -> None:
     client = Scripted(lambda p: _msg("Dr. Example saw the patient on 01/02/2026. [illegible] signature."))
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _seed_scan(sr, {"s1": ("scanned fax.pdf", make_pdf(["", "", ""]))})
     assert vision_stage.run(sr) == 0
     text = (sr.slug_dir / "text" / "s1.txt").read_text()
@@ -138,13 +138,13 @@ def test_vision_transcribes_every_page_checkpoints_and_ledgers_pages(
 
 
 def test_vision_resumes_from_the_checkpoint_and_marks_refusals(
-    job_dir: Path, firm_config_path: Path, data_root: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path
 ) -> None:
     def reply(p):
         return _msg("nope", stop="refusal")
 
     client = Scripted(reply)
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _seed_scan(sr, {"s1": ("fax.pdf", make_pdf(["", ""]))})
     (sr.slug_dir / "partial").mkdir(parents=True)
     (sr.slug_dir / "partial" / "s1.jsonl").write_text(json.dumps({"page": 1, "text": "page one done earlier"}) + "\n")
@@ -157,7 +157,7 @@ def test_vision_resumes_from_the_checkpoint_and_marks_refusals(
 
 
 def test_vision_exits_1_when_a_batch_is_still_processing(
-    job_dir: Path, firm_config_path: Path, data_root: Path, tmp_path: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path, tmp_path: Path
 ) -> None:
     """The frozen script printed 'never returned' under VISION DONE and exited
     0; the driver would have marched on to build_units over a missing file."""
@@ -183,7 +183,7 @@ def test_vision_exits_1_when_a_batch_is_still_processing(
     fc = tmp_path / "firm-batch.yaml"
     fc.write_text(yaml.safe_dump(cfg))
     log: list[str] = []
-    sr = _sr(job_dir, fc, data_root, client, log=log)
+    sr = _sr(task_dir, fc, data_root, client, log=log)
     sr.doorway.max_wait_s = 0
     sr.doorway.poll_s = 0
     _seed_scan(sr, {"s1": ("fax.pdf", make_pdf(["", ""]))})
@@ -219,7 +219,7 @@ def _recorded(sr, rec_id: str = "s1", name: str = "IMG_0001", **over) -> None:
 
 
 def test_a_transcript_that_varies_by_bytes_keeps_its_disposition(
-    job_dir: Path, firm_config_path: Path, data_root: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path
 ) -> None:
     """Transcription is not byte-identical between runs. The SAME phone
     screenshot came back at 44, 53 and 57 bytes on three runs of one client matter
@@ -234,7 +234,7 @@ def test_a_transcript_that_varies_by_bytes_keeps_its_disposition(
     """
     from tasks.stages.transcript import CONTENTLESS, PRESENT, transcript_state
 
-    sr = _sr(job_dir, firm_config_path, data_root, None)
+    sr = _sr(task_dir, firm_config_path, data_root, None)
     variants = {
         "v44": "[p.1] (machine transcription)\n11:56 M M 75%",
         "v53": "[p.1] (machine transcription)\n11:56 [illegible] MM \u00b7",
@@ -253,11 +253,11 @@ def test_a_transcript_that_varies_by_bytes_keeps_its_disposition(
 
 
 def test_vision_does_not_re_transcribe_a_contentless_page(
-    job_dir: Path, firm_config_path: Path, data_root: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path
 ) -> None:
     """The same constant made vision re-read, and re-PAY for, every short
     transcription on every resume."""
-    sr = _sr(job_dir, firm_config_path, data_root, None)
+    sr = _sr(task_dir, firm_config_path, data_root, None)
     _extracted(sr, [_scan_rec()])
     (sr.slug_dir / "text" / "s1.txt").write_text("[p.1] (machine transcription)\nView motion photo")
     _recorded(sr)

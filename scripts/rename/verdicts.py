@@ -12,6 +12,7 @@ layout number goes up (``bundle_installer/manifest.py``): an image takes no bund
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 #: Slice D's folders. They keep the old names until D, and call into the seat.
 WORKSPACE = (
@@ -28,7 +29,10 @@ WORD = {
     "handover": "handed",
     "handovers": "handed",
 }
-KIND = "medchron|demand|drafting|litigation|negotiation|library_setup|note|records"
+#: The kinds of work, from their one list, and one that has no row there.
+_LIST = (Path(__file__).resolve().parents[2] / "operator/contracts/work-kinds.yaml").read_text(encoding="utf-8")
+KINDS = re.findall(r"^  ([a-z_]+):$", re.split(r"^(?:lanes|work_kinds):$", _LIST, flags=re.M)[1], re.M)
+KIND = "|".join([*KINDS, "library_setup"])
 PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+|[^A-Za-z0-9]+")
 
 TOGETHER = "the image and the bundle say it to each other: together, at layout 4"
@@ -61,7 +65,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "a script's own variable, or a property inside one program",
     ),
     (
-        r"job_lanes|job_lock|job_measures|job_notes|lane_(fingerprint|memory|proof|proof_cli|takers)|(demand|drafting|litigation|negotiation|library_setup)_lane|workspace_job",
+        rf"job_lanes|job_lock|job_measures|job_notes|lane_(fingerprint|memory|proof|proof_cli|takers)|({KIND})_lane|workspace_job",
         "key",
         "b",
         "",
@@ -137,6 +141,16 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
     (r"handover_options", "", "b", "", AUTHORED),
     (r"lane-proofs?|lane_proofs", "", "b", "", AUTHORED),
     (r"lane_schema_digests|lane-inputs", "", "b", "", OLDER_IMAGE),
+    (r"lane_fingerprints", "key", "b", "", OLDER_IMAGE),
+    (
+        r"lane-input",
+        "word in a message or pattern",
+        "b",
+        "",
+        "the installer's refusal, which every image says; " + OLDER_IMAGE,
+    ),
+    (r"job_note|lane_key", "value", "b", "", STORED),
+    (r"no_job_created", "value", "c", "", RECORD),
     (
         r"skill_to_lanes|ended_job_hours|page_store_cold_jobs|jobs_dir|chronology_job",
         "",
@@ -235,7 +249,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "an ending, a taker or an event the workspace writes and rows keep; " + STORED,
     ),
     (r"workspace-handover", "", "b", "workspace-handed", STORED),
-    (rf"exclude_job_id|prior_job_id|for_job|job_files", "", "b", "", WORKSPACE_SAYS),
+    (r"exclude_job_id|prior_job_id|for_job|job_files", "", "b", "", WORKSPACE_SAYS),
     # The tools the agent calls.
     (
         rf"_job_submit|({KIND})_job_(submit|status|add_to_request|allowance)",

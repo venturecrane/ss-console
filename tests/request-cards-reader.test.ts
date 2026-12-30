@@ -50,6 +50,22 @@ function row(key: string, kind: string, overrides: Partial<CardRow> = {}): CardR
   }
 }
 
+describe("a card stored in the Product Definition's words (0161)", () => {
+  it('is read and counted as the same card', () => {
+    const report = (done: string, waits: string) => {
+      const rows = [
+        row(A, done, { work_kind: 'medchron', task_state: 'delivered' }),
+        row(B, waits, { work_kind: 'medchron' }),
+      ]
+      const { taskEndings, newKinds } = summarize(rows)
+      return { taskEndings, newKinds, waiting: renderLine(rows[1]).replace(waits, 'KIND') }
+    }
+    const old = report('job_done', 'lane_unproven')
+    expect(old).toMatchObject({ taskEndings: 1, newKinds: 1 })
+    expect(report('task_done', 'task_for_workspace')).toEqual(old)
+  })
+})
+
 describe('arguments', () => {
   it('reads client, since and json', () => {
     expect(parseArgs(['--client', 'ashton-price', '--since', '48h', '--json'])).toEqual({

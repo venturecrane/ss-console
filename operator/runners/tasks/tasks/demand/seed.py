@@ -1,6 +1,6 @@
 """A re-run starts where the job it supersedes stopped.
 
-``demand_job_rerun`` (ss#3082) queues a NEW job, with its own id, for a finished
+``demand_task_rerun`` (ss#3082) queues a NEW job, with its own id, for a finished
 one, and the broker proves the envelope is the same one (its digest). Without
 this module the new job would start from an empty ``data/`` and pay again for
 the pull, the transcription, the digest and every finished drafting stage of a

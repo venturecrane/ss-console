@@ -38,7 +38,7 @@ from typing import Any, Optional
 
 from bin.lib import work_health as wh
 
-LANE = "medchron"
+WORK_KIND = "medchron"
 SAME_MATTER_WINDOW = timedelta(days=7)
 DEFAULT_DAYS = 30
 
@@ -68,7 +68,7 @@ def runs_from_rows(rows: list[dict]) -> list[Run]:
     runs: dict[str, Run] = {}
     for ts, row in wh.stamped(rows):
         entry = wh.task_entry(row)
-        if entry is None or entry[0] != LANE:
+        if entry is None or entry[0] != WORK_KIND:
             continue
         md = wh.meta(row)
         job_id = md.get("job_id")

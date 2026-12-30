@@ -1,4 +1,4 @@
-"""REVISE OR DRAFT: ``drafting_job_submit``'s routing step (``drafting_verbs``
+"""REVISE OR DRAFT: ``drafting_task_submit``'s routing step (``drafting_verbs``
 check 7), decided from the job store, never by the model.
 
 A request is a revision when a draft of its class was DELIVERED on its matter

@@ -9,7 +9,7 @@
 # tokens away, so no tool, and nothing a tool runs, ever holds them.
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
-# An agent of the eight components (operator/eight/agents.py, OPS_LEAD) keeps no seat token: its tool reads it itself.
+# An agent of the Document Deliverables System (its starter sets OPS_LEAD) keeps no seat token: its tool reads it itself.
 [ -z "${OPS_LEAD:-}" ] || unset FLY_API_TOKEN
 unset ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN_A CLAUDE_OAUTH_TOKEN_B CLAUDE_OAUTH_TOKEN_C
 # Every account's token, whatever its letter (A, B, C ...).

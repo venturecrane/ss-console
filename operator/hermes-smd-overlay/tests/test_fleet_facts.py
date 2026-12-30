@@ -135,15 +135,15 @@ def test_payload_carries_the_six_fields_with_exact_names():
         image_ref="img",
         config_digest="d" * 64,
         skills_version="v7",
-        jobs_running=0,
-        jobs_queued=0,
+        tasks_running=0,
+        tasks_queued=0,
         wakes_pending=0,
     )
     assert p["image_ref"] == "img"
     assert p["config_digest"] == "d" * 64
     assert p["skills_version"] == "v7"
     # 0 is a real value (idle) and must reach the wire.
-    assert p["jobs_running"] == 0 and p["jobs_queued"] == 0 and p["wakes_pending"] == 0
+    assert p["tasks_running"] == 0 and p["tasks_queued"] == 0 and p["wakes_pending"] == 0
 
 
 def test_payload_omits_unknown_fleet_fields():
@@ -152,8 +152,8 @@ def test_payload_omits_unknown_fleet_fields():
         "image_ref",
         "config_digest",
         "skills_version",
-        "jobs_running",
-        "jobs_queued",
+        "tasks_running",
+        "tasks_queued",
         "wakes_pending",
     ):
         assert name not in p
@@ -172,7 +172,7 @@ def test_emitter_posts_fleet_facts(monkeypatch):
     assert body["image_ref"] == "img"
     assert body["config_digest"] == "c" * 64
     assert body["skills_version"] == "v9"
-    assert body["jobs_running"] == 2 and body["jobs_queued"] == 0 and body["wakes_pending"] == 1
+    assert body["tasks_running"] == 2 and body["tasks_queued"] == 0 and body["wakes_pending"] == 1
 
 
 def test_emitter_omits_fleet_fields_when_the_read_crashes(monkeypatch):
@@ -185,7 +185,7 @@ def test_emitter_omits_fleet_fields_when_the_read_crashes(monkeypatch):
     em, calls = _emitter()
     em._tick()
     body = json.loads(calls["posts"][0][2])
-    assert "jobs_running" not in body and "image_ref" not in body
+    assert "tasks_running" not in body and "image_ref" not in body
 
 
 # ADR 0100 W3: which copy of each capability bundle runs. The boot writes one

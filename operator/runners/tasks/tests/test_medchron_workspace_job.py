@@ -59,7 +59,7 @@ def _waiting(life: Life, **kw: Any) -> str:
     jid = life.submit(**kw)
     life.tick()
     atype, meta = _newest(life, jid)
-    assert atype == "MEDCHRON_TASK_KIND_HELD" and meta["reason"] == f"lane_unproven: {KEY}"
+    assert atype == "MEDCHRON_TASK_KIND_HELD" and meta["reason"] == f"task_for_workspace: {KEY}"
     return jid
 
 
@@ -114,7 +114,7 @@ def test_an_update_take_names_its_kind(tmp_path, monkeypatch, real_work_kind_gat
         }
         jid = life.run.broker.medchron._db.submit(env, remaining=40)
         life.tick()
-        return wj.take(life.lane, jid, by=BY)["lane_key"]
+        return wj.take(life.lane, jid, by=BY)["work_kind_key"]
 
     assert _scene(tmp_path, monkeypatch, body) == f"{KEY}.update_delivered"
 
@@ -129,7 +129,7 @@ def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_
     """FALSIFIER for ``work_kind_proof.admits``' guard: the envelope is still in the queue
     (the workspace reads it there), the lane is proven again, and the seat never
     claims it, nor any other chronology: the seat has no chronology run since
-    2026-12-12 (``MedchronLane.RUNS_ON_SEAT``)."""
+    2026-12-12 (``MedchronWorkKind.RUNS_ON_SEAT``)."""
 
     def body(life: Life) -> tuple[list, str, list]:
         jid = _waiting(life)
@@ -251,18 +251,18 @@ def test_release_puts_the_task_back_waiting_as_the_pickup_reads_it(tmp_path, mon
             "out": out,
             "newest": _newest(life, jid),
             "queued": (life.lane.queue / f"{jid}.json").exists(),
-            "dir": life.lane.job_dir(jid).exists(),
+            "dir": life.lane.task_dir(jid).exists(),
             "holds": [h["job_id"] for h in work_kind_proof.holds(life.lane.run_dir)],
             "launches": list(life.run.launches.rows),
             "jid": jid,
-            "again": wj.take(life.lane, jid, by=BY)["lane_key"],
+            "again": wj.take(life.lane, jid, by=BY)["work_kind_key"],
         }
 
     got = _scene(tmp_path, monkeypatch, body)
     # Its own row (never a second SUBMITTED, which the miss collector read as a new submission).
     assert got["newest"][0] == "MEDCHRON_TASK_RELEASED"
     assert (got["newest"][1]["state"], got["newest"][1]["prev_state"]) == ("submitted", "running")
-    assert got["newest"][1]["reason"] == f"lane_unproven: {KEY}" == got["out"]["waiting"]
+    assert got["newest"][1]["reason"] == f"task_for_workspace: {KEY}" == got["out"]["waiting"]
     assert got["queued"] and got["holds"] == [got["jid"]] and got["launches"] == []
     assert got["again"] == KEY
 
@@ -272,7 +272,7 @@ def test_the_broker_refuses_running_to_submitted_off_the_old_route(tmp_path, mon
         jid = life.submit()
         life.client().record(jid, "running", {})
         with pytest.raises(Exception, match="illegal transition running -> submitted"):
-            life.client().record(jid, "submitted", {"reason": f"lane_unproven: {KEY}"})
+            life.client().record(jid, "submitted", {"reason": f"task_for_workspace: {KEY}"})
 
     _scene(tmp_path, monkeypatch, body)
 
@@ -307,10 +307,10 @@ def test_the_recorder_requires_the_take_closes_it_and_grades_unaided(tmp_path, m
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         with pytest.raises(dbs.Refused):
-            dbs.plan(life.lane, jid, dict(rec), update=False, by=dbs.WORKRUNNER)  # not taken
+            dbs.plan(life.lane, jid, dict(rec), update=False, by=dbs.DOCUMENT_DELIVERABLES)  # not taken
         wj.take(life.lane, jid, by=BY)
         wj.progress(life.lane, jid, by=BY, marker="batches_3_of_3")
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(rec), update=False, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(rec), update=False, by=dbs.DOCUMENT_DELIVERABLES))
         with pytest.raises(wj.Refused):
             wj.release(life.lane, jid, by=BY)
         conn = sqlite3.connect(life.seat.audit_db)
@@ -330,7 +330,7 @@ def test_the_recorder_requires_the_take_closes_it_and_grades_unaided(tmp_path, m
     got = _scene(tmp_path, monkeypatch, body)
     assert got["row"]["state"] == "delivered" and got["row"]["pages"] == 5 and not got["row"]["reason"]
     assert got["row"]["reply_in_code"] is True  # the seat sends the broker's words (task_reply.redo_row)
-    assert got["st"]["state"] == "delivered" and got["st"]["delivered_by"] == dbs.WORKRUNNER
+    assert got["st"]["state"] == "delivered" and got["st"]["delivered_by"] == dbs.DOCUMENT_DELIVERABLES
     assert not got["queued"]
     assert got["grade"]["unaided"] is True and got["grade"]["aided"] == []
 
@@ -391,8 +391,8 @@ def test_running_spend_is_seen_by_the_month_and_the_final_cost_lands_exactly_onc
             seen.append(client.allowance(exclude_job_id=other)["cents_used"] - start)  # the other job's check
         with pytest.raises(wj.Already):
             wj.progress(life.lane, jid, by=BY, marker="batches_3_of_3", cents=30_000)
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.WORKRUNNER))
-        again = dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.WORKRUNNER)
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES))
+        again = dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES)
         dbs.apply(life.lane, again)
         return {
             "seen": seen,
@@ -451,12 +451,12 @@ def test_a_wait_a_new_cycle_frees_goes_back_running_at_the_next_take_and_deliver
         wj.take(life.lane, jid, by=BY)
         wj.hold_allowance(life.lane, jid, by=BY, pages=5, left=2, over=3)
         with pytest.raises(dbs.Refused, match="waits on SMD"):
-            dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.WORKRUNNER)
+            dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES)
         retake = wj.take(life.lane, jid, by=BY)  # the next sitting, still the same cycle
         with pytest.raises(dbs.Refused, match="^over_allowance_unapproved: "):
-            dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.WORKRUNNER)
+            dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES)
         life.seat.now["t"] += 40 * 86_400  # a new cycle
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES))
         return {"retake": retake, "row": life.client().status(jid)}
 
     got = _scene(tmp_path, monkeypatch, body)
@@ -484,7 +484,7 @@ def test_a_release_keeps_smds_approval_and_never_bills_the_same_pages_twice(tmp_
         wj.hold_allowance(life.lane, jid, by=BY, pages=7, left=2, over=5)
         allowance.apply_approve(life.lane, allowance.plan_approve(life.lane, jid, by="Scott", pages=None))
         seven = {**REC, "read": [{"file_id": "d1", "pages": [1, 2, 3, 4, 5, 6, 7]}]}
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.DOCUMENT_DELIVERABLES))
         return {
             "kept": kept,
             "same": same.get("already"),
@@ -518,7 +518,7 @@ def test_a_task_crossing_a_cycle_debits_the_cycle_it_is_delivered_in(tmp_path, m
         old_route = life.submit(number="2026-PI-500", matter="m-5")
         db.record(old_route, "running", {})
         db.record(old_route, "delivered", {"pages": 7, "cents": 3})
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES))
         row = db.read(jid)
         reads = reply_text.wording_reads(life.run.broker, "medchron_job", row)
         return {

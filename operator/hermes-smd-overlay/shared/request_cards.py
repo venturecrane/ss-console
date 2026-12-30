@@ -13,9 +13,9 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   :data:`NO_REPLY_AFTER` (at once when its turn died in a restart,
   :func:`shared.no_reply_handover.due`) and nothing else is already handling it, only when it
   could not be handed to the firm's workspace (``shared.no_reply_handover``);
-* a ``job_done`` card when a demand, drafting, litigation status or chronology job the request started
+* a ``task_done`` card when a demand, drafting, litigation status or chronology job the request started
   reaches ``delivered``, ``failed`` or ``held``;
-* a ``lane_unproven`` card the moment a request asks for a kind of job not
+* a ``task_for_workspace`` card the moment a request asks for a kind of job not
   proven on this seat (the lane-proof gate, ss-console
   ``docs/runbooks/operator/work-kind-proof.md``): once per held job, from the hold
   note the root daemon writes on its ledger row (a scheduled run with no
@@ -160,12 +160,12 @@ def followup_key(in_reply_to: str, sent_message_id: str) -> str:
     return card_key(in_reply_to, "followup") + f"-{sent}"
 
 
-def job_done_key(vendor_message_id: str, state: str, attempt: int) -> str:
-    """One ``job_done`` card per job ENDING. A resumed job ends again (a new
+def task_done_key(vendor_message_id: str, state: str, attempt: int) -> str:
+    """One ``task_done`` card per job ENDING. A resumed job ends again (a new
     attempt, or a new state), and that ending is its own card; keyed on the
     request hash so the console still groups it under its request. Not keyed on
     ``updated_at``: a same-state note rewrites it and would card one ending twice."""
-    return card_key(vendor_message_id, "job_done") + f":{state}-{int(attempt)}"
+    return card_key(vendor_message_id, "task_done") + f":{state}-{int(attempt)}"
 
 
 # ---------------------------------------------------------------------------
@@ -193,9 +193,9 @@ class CardStore:
 
     def load(self) -> dict[str, tuple[float, int, float | None]]:
         rows = self._connection().execute(
-            "SELECT card_key, first_attempt_at, attempts, done_at FROM cards"
+            "SELECT card_key, first_attempt_at, attempts, done_at FROM cards ORDER BY first_attempt_at"
         )
-        return {str(r[0]): (float(r[1]), int(r[2]), r[3]) for r in rows}
+        return {request_card_kind.key_now(str(r[0])): (float(r[1]), int(r[2]), r[3]) for r in rows}
 
     def note_attempt(self, key: str, now: float) -> None:
         conn = self._connection()
@@ -345,7 +345,7 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
             if ref not in wanted:
                 continue
             out[str(ref)] = {
-                "lane": lane,
+                "work_kind": lane,
                 "state": state,
                 "reason": reason,
                 "matter": matter,
@@ -371,23 +371,23 @@ def _work_kind_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
 _HOLD_SQL = {
     "demand": (
         "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM demand_tasks"
-        " WHERE reason LIKE 'lane_unproven:%' AND state IN ('submitted', 'failed')"
+        " WHERE (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%') AND state IN ('submitted', 'failed')"
     ),
     "drafting": (
         "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM drafting_tasks"
-        " WHERE reason LIKE 'lane_unproven:%' AND state IN ('submitted', 'failed')"
+        " WHERE (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%') AND state IN ('submitted', 'failed')"
     ),
     "medchron": (
         "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM medchron_tasks"
-        " WHERE reason LIKE 'lane_unproven:%' AND state IN ('submitted', 'failed')"
+        " WHERE (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%') AND state IN ('submitted', 'failed')"
     ),
     "litigation": (
         "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM litigation_tasks"
-        " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
+        " WHERE (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%') AND state IN ('queued', 'failed')"
     ),
     "negotiation": (
         "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM negotiation_tasks"
-        " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
+        " WHERE (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%') AND state IN ('queued', 'failed')"
     ),
 }
 _TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -409,7 +409,7 @@ def _held_rows(conn: sqlite3.Connection) -> list[dict]:
             if key and isinstance(task_id, str) and _TASK_ID_RE.match(task_id):
                 out.append(
                     {
-                        "lane": lane,
+                        "work_kind": lane,
                         "id": task_id,
                         "ref": ref,
                         "key": key,
@@ -434,13 +434,11 @@ def _base(req: dict) -> dict:
     }
 
 
-def _work_kind_card(
-    prefix: str, base: dict, lane: dict, event_at: datetime, matter: object
-) -> dict:
+def _hold_card(prefix: str, base: dict, lane: dict, event_at: datetime, matter: object) -> dict:
     received = _parse_ts(base["received_at"]) or event_at
     return {
-        "card_key": f"{prefix}:lane_unproven:{lane['key']}",
-        "kind": "lane_unproven",
+        "card_key": f"{prefix}:task_for_workspace:{lane['key']}",
+        "kind": "task_for_workspace",
         **base,
         "event_at": _iso(event_at),
         "minutes": _minutes(received, event_at),
@@ -450,8 +448,8 @@ def _work_kind_card(
         "replies": 0,
         "refused": 0,
         "failed": 0,
-        "job": None,
-        "lane": lane,
+        "task": None,
+        "work_kind": lane,
     }
 
 
@@ -475,8 +473,8 @@ def _hold_cards(
             continue  # proven since; the daemon releases it on its next tick
         lane = {
             "key": h["key"],
-            "job_lane": h["lane"],
-            "held_job": h["id"],
+            "task_work_kind": h["work_kind"],
+            "held_task": h["id"],
             # why, and for a route SMD closed on purpose its why and when, so the card
             # says the work runner takes it (ss-console request-card-email ``forWorkRunner``).
             **proofs.card_why(h["key"]),
@@ -491,7 +489,7 @@ def _hold_cards(
                 "who": "(no indexed request: a scheduled run or an unindexed sender)",
                 "subject": f"{h['key']} job {h['id']}",
             }
-        card = _work_kind_card(prefix, base, lane, _parse_ts(h["updated"]) or now, h["matter"])
+        card = _hold_card(prefix, base, lane, _parse_ts(h["updated"]) or now, h["matter"])
         if card["card_key"] not in done:
             cards.append(card)
     return cards
@@ -540,8 +538,8 @@ def _in_turn_cards(
                 continue
             if _ended_before(skill, req, sent, jobs or {}, proofs):
                 continue
-            lane = {"key": skill, "job_lane": None, "held_job": None, "why": proofs.why(skill)}
-            card = _work_kind_card(
+            lane = dict(key=skill, task_work_kind=None, held_task=None, why=proofs.why(skill))
+            card = _hold_card(
                 _sha(f"lane:{skill}"), _base(req), lane, _parse_ts(sent[0]["ts"]) or now, None
             )
             if card["card_key"] not in done:
@@ -618,11 +616,11 @@ def decide(
     decides no ``followup`` cards.
 
     ``proofs`` (the seat's proven lanes, :func:`shared.work_kind_proofs.load`)
-    turns on the lane_unproven cards; None decides the other kinds only.
+    turns on the task_for_workspace cards; None decides the other kinds only.
 
     ``requests`` are :func:`shared.request_index.read_requests` rows; ``done``
     the card keys already landed; ``done_at`` (key -> when it landed) lets a
-    legacy per-request ``job_done`` key cover the ending it was sent for, so a
+    legacy per-request ``task_done`` key cover the ending it was sent for, so a
     rollout re-sends nothing. Pure apart from the read-only queries on
     ``audit_conn``. Raises on a ledger it cannot read; the leg then sends
     nothing this tick rather than deciding "no reply" from a failed read.
@@ -680,7 +678,7 @@ def decide(
 
         if task is not None and task["state"] in TASK_TERMINAL:
             ended = _parse_ts(task["updated_at"]) or now
-            key = job_done_key(vid, task["state"], task["attempt"])
+            key = task_done_key(vid, task["state"], task["attempt"])
             if key not in done and not _legacy_covers(vid, ended, done, done_at):
                 cards.append(_task_done_card(key, base, received, ended, task, len(sent)))
     cards.extend(
@@ -700,10 +698,10 @@ def decide(
 def _task_done_card(
     key: str, base: dict, received: datetime, ended: datetime, job: dict, replies: int
 ) -> dict:
-    """The ``job_done`` card of a request's job that ended."""
+    """The ``task_done`` card of a request's job that ended."""
     return {
         "card_key": key,
-        "kind": "job_done",
+        "kind": "task_done",
         **base,
         "event_at": _iso(ended),
         "minutes": _minutes(received, ended),
@@ -713,15 +711,15 @@ def _task_done_card(
         "replies": replies,
         "refused": 0,
         "failed": 0,
-        "job": _task_done_body(job),
+        "task": _task_done_body(job),
     }
 
 
 def _task_done_body(job: dict) -> dict:
-    """A ``job_done`` card's ``job``: its lane, ending, reason token, and kind
+    """A ``task_done`` card's ``task``: its kind of work, ending, reason token, and kind
     (its lane-proof key, ``shared.request_card_kind``; None when unknown)."""
     return {
-        "lane": job["lane"],
+        "work_kind": job["work_kind"],
         "state": job["state"],
         "reason": _reason_token(job["reason"]),
         "kind": job["kind"],
@@ -844,7 +842,7 @@ def _followup_cards(
                 "refused": 0,
                 "failed": 0,
                 "could_not": _could_not([row]),
-                "job": None,
+                "task": None,
             }
         )
     return cards
@@ -899,8 +897,8 @@ def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str
                     "replies": 0,
                     "refused": 0,
                     "failed": 0,
-                    "job": {
-                        "lane": task["lane"],
+                    "task": {
+                        "work_kind": task["work_kind"],
                         "state": "held",
                         "reason": _reason_token(task["reason"]),
                         "id": task.get("id"),
@@ -916,7 +914,7 @@ def _legacy_covers(
     """A card sent under the old per-request key covers the ending that
     happened before it landed; a later ending (a resume) is not covered.
     Without a landing time, the legacy key covers everything (never re-send)."""
-    legacy = card_key(vid, "job_done")
+    legacy = card_key(vid, "task_done")
     if legacy not in done:
         return False
     landed = (done_at or {}).get(legacy)
@@ -974,7 +972,7 @@ def _replied_card(req, vid, base, sent, calls_by_session, now, heartbeat) -> dic
         "refused": refused,
         "failed": failed,
         "could_not": _could_not(sent),
-        "job": None,
+        "task": None,
     }
 
 
@@ -1157,6 +1155,6 @@ __all__ = [
     "card_url",
     "cards_db_path",
     "decide",
-    "job_done_key",
+    "task_done_key",
     "send_due_cards",
 ]

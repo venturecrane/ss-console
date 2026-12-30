@@ -306,7 +306,7 @@ for p in doc.get("personas") or []:
 PY
 )" && ENABLED_READ=1
 }
-lane_skill() {
+work_kind_skill() {
   case "$1" in
     medchron) echo medical-chronology-maintainer ;;
     demand) echo demand-letter-drafter ;;
@@ -343,7 +343,7 @@ PY
 RUNNING_KINDS=""
 RUNNING_READ=0
 read_running_kinds() {
-  RUNNING_KINDS="$("${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" -I -m shared.capabilities lanes "${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}" 2>/dev/null)" && RUNNING_READ=1
+  RUNNING_KINDS="$("${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" -I -m shared.capabilities work-kinds "${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}" 2>/dev/null)" && RUNNING_READ=1
 }
 kind_runs() {
   [ "${RUNNING_READ}" = 1 ] || return 0
@@ -355,7 +355,7 @@ any_kind_runs() {
 }
 kind_authored() {
   [ "${ENABLED_READ}" = 1 ] || return 0
-  grep -qxF "$(lane_skill "$1")" <<<"${ENABLED_SKILLS}" || return 1
+  grep -qxF "$(work_kind_skill "$1")" <<<"${ENABLED_SKILLS}" || return 1
   case "$1" in medchron|demand|drafting|litigation|marketing) ! kind_inputs_absent "$1" ;; *) return 0 ;; esac
 }
 

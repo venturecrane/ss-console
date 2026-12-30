@@ -55,10 +55,10 @@ def wanted(d: Any) -> str | None:
         return None
     doc = quiesce.read(d)
     drain = doc.get("drain") if doc is not None else None
-    fp = drain.get(d.LANE) if isinstance(drain, dict) else None
+    fp = drain.get(d.WORK_KIND) if isinstance(drain, dict) else None
     if not isinstance(fp, str) or not fp:
         return None
-    own = work_kind_fingerprint.own(d.LANE)
+    own = work_kind_fingerprint.own(d.WORK_KIND)
     return fp if own is not None and own == fp else None
 
 
@@ -91,11 +91,11 @@ def settle(d: Any, job_id: str, *, cut_short: bool, terminal: frozenset[str] | s
     fp = drains.pop(job_id, None) if isinstance(drains, dict) else None
     if fp is None or not cut_short or d._daemon_state(job_id).get("state") in terminal:
         return
-    if not (d.job_dir(job_id) / stop_request.NAME).exists():
+    if not (d.task_dir(job_id) / stop_request.NAME).exists():
         return
-    d._write_state(job_id, **{FIELD: {"lane": d.LANE, "fingerprint": fp, "at": d.clock()}})
+    d._write_state(job_id, **{FIELD: {"lane": d.WORK_KIND, "fingerprint": fp, "at": d.clock()}})
     d._note_paused(job_id)
-    logger.warning("%s job %s paused for a release; it resumes when the release ends", d.LANE, job_id)
+    logger.warning("%s job %s paused for a release; it resumes when the release ends", d.WORK_KIND, job_id)
 
 
 def listed(d: Any, terminal: frozenset[str] | set[str]) -> list[dict[str, str]]:
@@ -103,7 +103,7 @@ def listed(d: Any, terminal: frozenset[str] | set[str]) -> list[dict[str, str]]:
     try:
         dirs = sorted(d.jobs.iterdir()) if d.jobs.is_dir() else []
     except OSError as exc:  # the heartbeat must still go out
-        logger.warning("%s: the paused jobs could not be listed: %s", d.LANE, exc)
+        logger.warning("%s: the paused jobs could not be listed: %s", d.WORK_KIND, exc)
         return []
     out = []
     for jd in dirs:
@@ -113,7 +113,13 @@ def listed(d: Any, terminal: frozenset[str] | set[str]) -> list[dict[str, str]]:
             continue  # being rewritten as we read; the next beat lists it
         p = st.get(FIELD)
         if isinstance(p, dict) and p.get("fingerprint") and st.get("state") not in terminal:
-            out.append({"job_id": jd.name, "lane": str(p.get("lane") or d.LANE), "fingerprint": str(p["fingerprint"])})
+            out.append(
+                {
+                    "task_id": jd.name,
+                    "work_kind": str(p.get("lane") or d.WORK_KIND),
+                    "fingerprint": str(p["fingerprint"]),
+                }
+            )
     return out
 
 

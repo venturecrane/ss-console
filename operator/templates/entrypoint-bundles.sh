@@ -44,7 +44,7 @@ _smd_bundle_unmount() {
 
 # The uids that run the jobs bundle must exec it from the mount points.
 _smd_bundle_reachable() {
-  setpriv --reuid=jobs --regid=jobs --init-groups \
+  setpriv --reuid=tasks --regid=tasks --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     ${SMD_LAYOUT_TASKS_PYTHON} -I -c 'import tasks.daemon, smokeball_connector' \
   && setpriv --reuid=hermes --regid=hermes --init-groups \
@@ -69,7 +69,7 @@ _smd_bundle_mount_tasks() {
 }
 
 rm -rf "${SMD_BUNDLE_STATE_DIR}"
-if [ -z "${SMD_AUTHORED_LANES// /}" ]; then
+if [ -z "${SMD_AUTHORED_KINDS// /}" ]; then
   log "jobs bundle: this seat authors no job lane; nothing installed or mounted"
 else
   install -d -o root -g root -m 0755 "${SMD_BUNDLE_STATE_DIR}"
@@ -90,7 +90,7 @@ else
   if [ "${_smd_bundle_tasks}" = "image" ]; then
     # Since ADR 0100 W5 the image carries no runner and no Smokeball connector:
     # an unmounted bundle on a seat that authors a lane means its lanes cannot run.
-    log "JOBS BUNDLE NOT MOUNTED: this seat authors job lanes (${SMD_AUTHORED_LANES}) and has NO job runner or Smokeball connector (reasons above); its lane self-test checks fail; heartbeat bundles.jobs=image"
+    log "JOBS BUNDLE NOT MOUNTED: this seat authors job lanes (${SMD_AUTHORED_KINDS}) and has NO job runner or Smokeball connector (reasons above); its lane self-test checks fail; heartbeat bundles.jobs=image"
   fi
   printf '%s\n' "${_smd_bundle_tasks}" > "${SMD_BUNDLE_STATE_DIR}/jobs"
   chmod 0644 "${SMD_BUNDLE_STATE_DIR}/jobs"

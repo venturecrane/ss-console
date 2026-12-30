@@ -54,8 +54,8 @@ def _taken(tmp_path, monkeypatch, key: str = KEY) -> None:
 
 def _with_exhibits(broker, writer) -> str:
     """Propounded sets filed with an exhibit PDF and the old lane's index beside them."""
-    jid = call(broker, "drafting_job_submit", envelope=_sets(ASKED))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ASKED))["job_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     files = [{"name": n, "size": 3000 + i, "role": "draft"} for i, n in enumerate(NAMES)]
     files += [{"name": "Exhibit A.pdf", "size": 9000, "role": "exhibit"},
               {"name": "Exhibit Index.pdf", "size": 900, "role": "exhibit_index"}]  # fmt: skip
@@ -63,7 +63,7 @@ def _with_exhibits(broker, writer) -> str:
     writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
                    "metadata": json.dumps({"lane": "drafting", "job_id": jid, "files": proof})})  # fmt: skip
     fields = {"cents": 300, "folder_id": "folder-sets-0001", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     return jid
 
 
@@ -76,7 +76,7 @@ def test_with_the_kind_taken_a_reply_on_filed_exhibits_is_queued_for_the_workspa
     _taken(tmp_path, monkeypatch)
     broker, db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _with_exhibits(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))
+    out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     revise = _queued(queue, out["job_id"])["revise"]
     assert [u["file_id"] for u in revise["units"]] == ["file-0000", "file-0001", "file-0002"]
@@ -102,7 +102,7 @@ def test_with_the_kind_not_taken_a_reply_on_filed_exhibits_stays_smds(tmp_path, 
     _proofs(tmp_path, monkeypatch, revoked, events)
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _with_exhibits(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))
+    out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] is False and out["code"] == EXHIBITS_BY_SMD
 
 
@@ -110,7 +110,7 @@ def test_a_runtime_revoke_naming_the_workspace_is_the_switch_too(tmp_path, monke
     _proofs(tmp_path, monkeypatch, [], [{"key": KEY, "event": "revoked", "taken_by": "workrunner"}])
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _with_exhibits(broker, writer)
-    assert call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))["accepted"]
+    assert call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))["accepted"]
 
 
 def test_a_reply_with_no_exhibit_is_queued_exactly_as_before_whoever_takes_it(tmp_path, monkeypatch) -> None:
@@ -122,7 +122,7 @@ def test_a_reply_with_no_exhibit_is_queued_exactly_as_before_whoever_takes_it(tm
         _taken(sub, monkeypatch) if taken else _proofs(sub, monkeypatch, [])
         broker, _db, queue, writer = _seat(sub, THREADS.__getitem__)
         prior = _delivered(broker, writer)
-        out = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))
+        out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
         revise = _queued(queue, out["job_id"])["revise"]
         assert "files" not in revise
         blocks.append(json.dumps(revise, sort_keys=True).replace(prior, "<prior>"))
@@ -139,7 +139,7 @@ def test_the_switch_is_never_read_when_no_rule_would_refuse(tmp_path, monkeypatc
     monkeypatch.setattr(drafting_route, "_workspace_takes", boom)
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer)
-    assert call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))["accepted"]
+    assert call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))["accepted"]
 
 
 # -- (b) more sets than the old runner revises at once ------------------------------------
@@ -151,7 +151,7 @@ def test_with_the_kind_taken_more_than_thirty_sets_are_queued_for_the_workspace(
     _taken(tmp_path, monkeypatch)
     broker, db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer, names=_many(31))
-    out = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))
+    out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] and out["mode"] == "revise"
     assert len(_queued(queue, out["job_id"])["revise"]["units"]) == 31
     assert smd_owed.open_items(db)["owed"] == []
@@ -161,7 +161,7 @@ def test_with_the_kind_not_taken_more_than_thirty_sets_stay_smds(tmp_path, monke
     _proofs(tmp_path, monkeypatch, [{"key": KEY}])
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer, names=_many(31))
-    out = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))
+    out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[0]))
     assert out["accepted"] is False and out["code"] == SEVERAL_DRAFTS
 
 

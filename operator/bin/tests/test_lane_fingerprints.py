@@ -131,12 +131,12 @@ def test_the_written_map_is_never_hashed_into_itself(base, tmp_path: Path) -> No
 
 
 def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
-    """The seat's reader and the fleet look a lane up by its daemon ``LANE``."""
+    """The seat's reader and the fleet look a lane up by its daemon ``WORK_KIND``."""
     tree, before, _reaches, _units = base
     index = lf.module_index(tree / lf.PKG)
     for work_kind in before:
         source = index[lf.work_kind_root(work_kind, index)].read_text(encoding="utf-8")
-        assert f'    LANE = "{work_kind}"' in source, work_kind
+        assert f'    WORK_KIND = "{work_kind}"' in source, work_kind
     assert {"medchron", "drafting", "litigation"} <= set(before)
 
 

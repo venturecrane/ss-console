@@ -65,7 +65,7 @@ cases a staff reassignment would move is written and sent by code, never here.
   `new_message` with the recipient and the subject set by the broker; one
   `create_draft` to that person with the same counts-only body. The subject
   is the broker's, never written by the skill.
-- **failed, held or waiting.** NO message. One `litigation_job_status` call
+- **failed, held or waiting.** NO message. One `litigation_task_status` call
   (for a failed job it raises SMD's shortfall alert) and the turn ends. The firm hears
   nothing about our own machinery.
 - **bind refused.** Nothing to anyone, by any tool. The refusal sentence goes

@@ -73,7 +73,7 @@ def seat_run_keys() -> tuple[str, ...]:
     keys = {work_kinds.KIND_SKILL[work_kind] for work_kind, command in commands.items() if command in verbs}
     if _setup_command(pkg) in verbs:
         setup = {"kind": work_kind_proof.LIBRARY_SETUP_CLASS}
-        keys |= {work_kind_proof.lane_key("drafting", e) for e in (setup, {**setup, "mode": "accept"})}
+        keys |= {work_kind_proof.work_kind_key("drafting", e) for e in (setup, {**setup, "mode": "accept"})}
     return tuple(sorted(keys))
 
 
@@ -81,7 +81,7 @@ def constants() -> list[tuple[str, str, tuple[str, ...]]]:
     machine = OPERATOR / "ops-machine"
     spaces = json.loads((machine / "workspaces.json").read_text(encoding="utf-8"))["workspaces"].values()
     enabled = {k for ws in spaces for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])}
-    kinds = _module("_candidates_for_lane_takers", machine / "finisher" / "candidates.py").LANE_KINDS
+    kinds = _module("_candidates_for_work_kind_takers", machine / "finisher" / "candidates.py").LANE_KINDS
     return [(*_WORKSPACE, workspace_keys(enabled, dict(kinds))), (*_SEAT, seat_run_keys())]
 
 

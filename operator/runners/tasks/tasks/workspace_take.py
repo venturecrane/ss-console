@@ -33,7 +33,7 @@ pickup offers a job again only on such a row or on the waiting note.
 PROGRESS is a stage note (the marker the workspace's ``continue:`` line names), and
 with ``--cents`` the job's cost so far on its row, so the month's budget counts a
 running job's spend. RELEASE puts the row back to the lane's waiting state with its
-``lane_unproven: <key>`` note (the broker admits that move only off a ``workrunner``
+``task_for_workspace: <key>`` note (the broker admits that move only off a ``workrunner``
 reason, ``workspace_broker/lane_take``), keeps what SMD decided and what was spent
 (the binding names it), and removes the rest of the job dir. END records ``failed``
 with the workspace's code (and its cost) and sets the envelope aside.
@@ -56,10 +56,12 @@ from .broker_client import BrokerError
 from .hand_delivery import Refused
 
 STATE = work_kind_proof.WORKSPACE_STATE
-#: Every row an open take writes starts with this (``workspace_broker/lane_take.WORKRUNNER_PREFIX``).
+#: Every row an open take writes starts with this (``workspace_broker/lane_take.DOCUMENT_DELIVERABLES_PREFIX``).
 PREFIX = "workrunner"
 TAKEN = "workrunner: taken by the firm's workspace ({key})"
 HOLD_NAME = "lane-hold.json"
+#: The kind of work's proof key in a taken task's state file: the old name, which the release before this one reads.
+KEY_SAVED = "lane_key"  # the old name, until the saved files change
 #: Dates a work-runner job's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
 DEBIT_NOW = "debit_now"
 _CODE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
@@ -113,7 +115,7 @@ class Binding:
 
 
 def envelope(d: Any, job_id: str) -> dict[str, Any]:
-    for p in (d.job_dir(job_id) / "envelope.json", d.queue / f"{job_id}.json"):
+    for p in (d.task_dir(job_id) / "envelope.json", d.queue / f"{job_id}.json"):
         try:
             env = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -157,21 +159,21 @@ def take(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
         if ours(row) or row.get("state") == b.waiting:
             _not_paused(d, job_id)
         if ours(row) and b.retake is not None and b.retake(row):
-            return _record_take(d, job_id, st["lane_key"])
+            return _record_take(d, job_id, st[KEY_SAVED])
         if ours(row):
             raise Already(f"job {job_id} is already taken by {by}")
         if row.get("state") != b.waiting:
             raise Refused(f"job {job_id} is {row.get('state')}")
-        return _record_take(d, job_id, st["lane_key"])  # the ledger move did not land last time
+        return _record_take(d, job_id, st[KEY_SAVED])  # the ledger move did not land last time
     row = row_of(d, job_id, b)
     queued = d.queue / f"{job_id}.json"
     if row.get("state") != b.waiting or not queued.is_file() or st.get("claimed"):
         raise Refused(f"job {job_id} is {row.get('state')} and not waiting in the queue; only a waiting job is taken")
     _not_paused(d, job_id)
-    key = work_kind_proof.lane_key(d.LANE, envelope(d, job_id))
-    jd = d.job_dir(job_id)
+    key = work_kind_proof.work_kind_key(d.WORK_KIND, envelope(d, job_id))
+    jd = d.task_dir(job_id)
     jd.mkdir(parents=True, exist_ok=True, mode=0o700)
-    d._write_state(job_id, state=STATE, claimed=False, taken_by=by, taken_at=d.clock(), lane_key=key)
+    d._write_state(job_id, state=STATE, claimed=False, taken_by=by, taken_at=d.clock(), **{KEY_SAVED: key})
     if not work_kind_proof.claim_move(queued, jd / "envelope.json"):
         if not d._daemon_state(job_id).get("claimed"):
             (jd / "daemon.json").unlink(missing_ok=True)
@@ -186,7 +188,7 @@ def take(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
 def _record_take(d: Any, job_id: str, key: str) -> dict[str, Any]:
     fields = {"reason": TAKEN.format(key=key), "run": run_record.block("start", by="code", with_release=True)}
     d.broker.record(job_id, "running", fields)
-    return {"ok": True, "job_id": job_id, "lane_key": key}
+    return {"ok": True, "job_id": job_id, "work_kind_key": key}
 
 
 def cents_ok(cents: Optional[int]) -> None:
@@ -204,7 +206,7 @@ def not_writing(d: Any, job_id: str) -> Iterator[None]:
     (review of #4493, 2026-12-09): an end, a release or a progress note landing in a confirm's planning
     left the ledger failed while the reply still went, or the job queued with no queue file. A job with no
     dir yet has no confirm running."""
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     if not jd.is_dir():
         yield
         return
@@ -247,23 +249,27 @@ def release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
         return _release(d, job_id, by=by, b=b)
 
 
+def _same_wait(noted: Any, waiting: str) -> bool:
+    """Whether the row already waits as ``waiting`` says, in either word of the note."""
+    said = str(noted or "")
+    return said.startswith(work_kind_proof.HOLD_PREFIXES) and said.partition(": ")[2] == waiting.partition(": ")[2]
+
+
 def _release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
     st = d._daemon_state(job_id)
     row = row_of(d, job_id, b)
     if st.get("state") != STATE:
-        if row.get("state") == b.waiting and str(row.get("reason") or "").startswith(work_kind_proof.HOLD_PREFIX):
+        if row.get("state") == b.waiting and str(row.get("reason") or "").startswith(work_kind_proof.HOLD_PREFIXES):
             raise Already(f"job {job_id} is already waiting")
         raise Refused(f"job {job_id} is not taken by a workspace")
     row, st = mine(d, job_id, by, b)
     b.held_by(st)
-    waiting = (
-        f"{work_kind_proof.HOLD_PREFIX}{st.get('lane_key') or work_kind_proof.lane_key(d.LANE, envelope(d, job_id))}"
-    )
+    waiting = f"{work_kind_proof.HOLD_PREFIX}{st.get(KEY_SAVED) or work_kind_proof.work_kind_key(d.WORK_KIND, envelope(d, job_id))}"
     if ours(row):
         d.broker.record(job_id, b.waiting, {"reason": waiting})
-    elif not (row.get("state") == b.waiting and row.get("reason") == waiting):
+    elif not (row.get("state") == b.waiting and _same_wait(row.get("reason"), waiting)):
         raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is released")
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     if (jd / HOLD_NAME).is_file():
         os.replace(jd / HOLD_NAME, work_kind_proof._hold_path(d, job_id))
     queued = d.queue / f"{job_id}.json"
@@ -276,7 +282,7 @@ def _release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
 def keep_only(d: Any, job_id: str, st: dict[str, Any], b: Binding) -> None:
     """Remove from the job dir what a fresh take rebuilds; keep what the binding names
     (what SMD decided and what was spent). A later take merges into it."""
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     for p in list(jd.iterdir()) if jd.is_dir() else []:
         # The job's lock file is never removed: a holder's lock is on that file, and a new one in its
         # place would let the next opener in beside it (review of #4493, 2026-12-09).
@@ -353,7 +359,9 @@ def parser(prog: str, description: str, extra: tuple[str, ...] = ()) -> tuple[ar
     verbs = {v: sub.add_parser(v) for v in (*VERBS, *extra)}
     for p in verbs.values():
         p.add_argument("job_id")
-        p.add_argument("--by", required=True, help="the workspace (the work runner passes 'workrunner')")
+        p.add_argument(
+            "--by", required=True, help="the workspace (the Document Deliverables System passes 'workrunner')"
+        )
     verbs["progress"].add_argument("marker")
     for v in ("progress", "end"):
         verbs[v].add_argument("--cents", type=int, default=None, help="the job's recorded cost so far, in cents")

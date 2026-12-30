@@ -20,7 +20,7 @@
  * `owner:`). A seat that authors such a block without authoring its owner is
  * refused: the values would sit in the file read by nothing, and the reader
  * the author believed in is not running. Blocks read by core code stay core
- * and are never listed here. Nothing reads `vertical`, `seat.product` or a
+ * and are never listed here. Nothing reads `vertical` or a
  * slug.
  */
 

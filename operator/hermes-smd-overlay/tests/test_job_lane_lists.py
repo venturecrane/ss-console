@@ -18,7 +18,7 @@ from tests.conftest import load_plugin
 
 
 def test_capabilities_names_every_work_kind_with_its_skill_in_declared_order() -> None:
-    # The order is the tool-registration order hermes-smd-lanes walks.
+    # The order is the tool-registration order hermes-smd-tasks walks.
     assert list(capabilities.WORK_KINDS.items()) == list(jl.KIND_SKILL.items())
 
 
@@ -44,7 +44,7 @@ def test_wake_words_and_scheduled_kinds() -> None:
 
 
 def test_the_firm_inputs_applier_work_kinds() -> None:
-    by_name = {work_kind.name: work_kind for work_kind in applier.LANES}
+    by_name = {work_kind.name: work_kind for work_kind in applier.WORK_KINDS}
     assert set(by_name) == set(jl.FIRM_INPUT_KINDS) | set(jl.FIRM_INPUT_EXTRAS)
     for name in jl.FIRM_INPUT_KINDS:
         work_kind = by_name[name]
@@ -56,5 +56,5 @@ def test_the_firm_inputs_applier_work_kinds() -> None:
 
 
 def test_the_work_kinds_plugin_offers_tools_for_every_work_kind() -> None:
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     assert list(plugin.WORK_KIND_TOOLS) == list(jl.WORK_KINDS)

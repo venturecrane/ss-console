@@ -39,7 +39,7 @@ _BIN = Path(__file__).resolve().parents[1]
 #: line (triage, 2026-11-04). ``reply_could_not:`` is a reply that told the
 #: person the Operator could not do it, which ``could_not_items`` reads from
 #: the ledger itself and keeps listed (2026-11-19).
-_ECHO_CODE_SUFFIXES = ("_job_failed", "_job_held")
+_ECHO_CODE_SUFFIXES = ("_job_failed", "_job_held", "_task_failed", "_task_held")
 _ECHO_CODE_PREFIXES = ("reply_held:", "proof:", "reply_could_not:")
 
 _CLASS_WORDS = {

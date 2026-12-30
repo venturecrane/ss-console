@@ -3,15 +3,14 @@
     "card_key": "d33625383b9fba31f9f564208c01ec039d912ea0d4cc00ea508042338bacfdc3:handed",
     "event_at": "2026-12-01T16:20:00+00:00",
     "failed": 0,
-    "handover": {
+    "handed": {
       "added": false,
       "claimed": true,
       "ending": null,
-      "lane": "drafting",
       "reason": "request",
-      "reply_sent": null
+      "reply_sent": null,
+      "work_kind": "drafting"
     },
-    "job": null,
     "kind": "handed",
     "matter": null,
     "minutes": 2,
@@ -21,6 +20,7 @@
     "reply_opening": null,
     "request_text": "Invented words of the request.",
     "subject": "Invented subject line",
+    "task": null,
     "tools": [],
     "who": "associate@lawfirm.example",
     "who_name": null
@@ -29,15 +29,14 @@
     "card_key": "dddec4e2d74ecc32f10c85026149d6ca6f6065f746e136d400ab1804aaca24dd:handed",
     "event_at": "2026-12-01T17:20:00+00:00",
     "failed": 0,
-    "handover": {
+    "handed": {
       "added": false,
       "claimed": false,
       "ending": null,
-      "lane": null,
       "reason": "no_reply",
-      "reply_sent": null
+      "reply_sent": null,
+      "work_kind": null
     },
-    "job": null,
     "kind": "handed",
     "matter": null,
     "minutes": 32,
@@ -47,6 +46,7 @@
     "reply_opening": null,
     "request_text": "Invented words of the request.",
     "subject": "Invented third",
+    "task": null,
     "tools": [],
     "who": "associate@lawfirm.example",
     "who_name": null
@@ -55,20 +55,13 @@
     "card_key": "d33625383b9fba31f9f564208c01ec039d912ea0d4cc00ea508042338bacfdc3:handed_done",
     "event_at": "2026-12-01T17:50:00+00:00",
     "failed": 0,
-    "handover": {
+    "handed": {
       "added": false,
       "claimed": true,
       "ending": "delivered",
-      "lane": "drafting",
       "reason": "request",
-      "reply_sent": true
-    },
-    "job": {
-      "id": null,
-      "kind": null,
-      "lane": "drafting",
-      "reason": "delivered",
-      "state": "delivered"
+      "reply_sent": true,
+      "work_kind": "drafting"
     },
     "kind": "handed_done",
     "matter": null,
@@ -79,6 +72,13 @@
     "reply_opening": null,
     "request_text": "Invented words of the request.",
     "subject": "Invented subject line",
+    "task": {
+      "id": null,
+      "kind": null,
+      "reason": "delivered",
+      "state": "delivered",
+      "work_kind": "drafting"
+    },
     "tools": [],
     "who": "associate@lawfirm.example",
     "who_name": null
@@ -87,15 +87,14 @@
     "card_key": "dddec4e2d74ecc32f10c85026149d6ca6f6065f746e136d400ab1804aaca24dd:handed_waiting",
     "event_at": "2026-12-01T18:00:00+00:00",
     "failed": 0,
-    "handover": {
+    "handed": {
       "added": false,
       "claimed": false,
       "ending": null,
-      "lane": null,
       "reason": "no_reply",
-      "reply_sent": false
+      "reply_sent": false,
+      "work_kind": null
     },
-    "job": null,
     "kind": "handed_waiting",
     "matter": null,
     "minutes": 72,
@@ -105,6 +104,7 @@
     "reply_opening": null,
     "request_text": "Invented words of the request.",
     "subject": "Invented third",
+    "task": null,
     "tools": [],
     "who": "associate@lawfirm.example",
     "who_name": null

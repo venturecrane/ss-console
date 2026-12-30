@@ -100,8 +100,8 @@ describe('the handed cards, as the seat posts them', () => {
     const done = card('handed_done')
     const couldNot = parsed({
       ...done,
-      handover: { ...(done.handover as object), ending: 'could_not', reply_sent: false },
-      job: { ...(done.job as object), state: 'failed', reason: 'could_not' },
+      handed: { ...(done.handed as object), ending: 'could_not', reply_sent: false },
+      task: { ...(done.task as object), state: 'failed', reason: 'could_not' },
     })
     expect(cardSubject(SLUG, couldNot)).toContain(
       'COULD NOT be finished by the Document Deliverables System'
@@ -109,7 +109,7 @@ describe('the handed cards, as the seat posts them', () => {
     expect(cardReportsSuccess(couldNot)).toBe(false)
     const silent = parsed({
       ...done,
-      handover: { ...(done.handover as object), reply_sent: false },
+      handed: { ...(done.handed as object), reply_sent: false },
     })
     expect(cardSubject(SLUG, silent)).toContain(
       ': filed by the Document Deliverables System, NO REPLY RECORDED: '
@@ -125,8 +125,8 @@ describe('the handed cards, as the seat posts them', () => {
         SLUG,
         parsed({
           ...done,
-          job: null,
-          handover: { ...(done.handover as object), ending: e, reply_sent: false },
+          task: null,
+          handed: { ...(done.handed as object), ending: e, reply_sent: false },
         })
       )
     expect(ending('nothing_asked')).toContain(': nothing was asked for: ')
@@ -152,14 +152,14 @@ describe('the handed cards, as the seat posts them', () => {
 
   it('a malformed handed request is a 400 field, never a partial card', () => {
     const h = card('handed')
-    const bad = (handover: unknown) => parseRequestCard({ ...h, handover })
+    const bad = (handed: unknown) => parseRequestCard({ ...h, handed })
     expect(bad(undefined)).toEqual({ ok: false, field: 'handover' })
-    expect(bad({ ...(h.handover as object), reason: 'Invented Reason' })).toEqual({
+    expect(bad({ ...(h.handed as object), reason: 'Invented Reason' })).toEqual({
       ok: false,
       field: 'handover',
     })
     // Only a handed_done card names an ending.
-    expect(bad({ ...(h.handover as object), ending: 'delivered' })).toEqual({
+    expect(bad({ ...(h.handed as object), ending: 'delivered' })).toEqual({
       ok: false,
       field: 'handover',
     })
@@ -171,7 +171,7 @@ describe('the handed cards, as the seat posts them', () => {
     }
     expect(parseRequestCard(replied)).toEqual({ ok: false, field: 'handover' })
     // A handed card carries no task; a handed_done may.
-    expect(parseRequestCard({ ...h, job: card('handed_done').job })).toEqual({
+    expect(parseRequestCard({ ...h, task: card('handed_done').task })).toEqual({
       ok: false,
       field: 'job',
     })

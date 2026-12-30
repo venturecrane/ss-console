@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from tasks import daemon, demand_work_kind, drafting_work_kind, litigation_work_kind, negotiation_work_kind
-from tasks.medchron import lane as medchron_lane
+from tasks.medchron import lane as medchron_work_kind
 from tasks.work_kind_memory import WORK_KIND_ENVS, authored_bytes, env_words
 
 MIB = 1024 * 1024
@@ -63,7 +63,7 @@ def test_demand_value_reaches_every_work_kind_that_can_create_the_shared_cgroup(
         litigation_work_kind.MEMORY_ENV,
         negotiation_work_kind.MEMORY_ENV,
     }
-    assert WORK_KIND_ENVS["medchron"] == (medchron_lane.MEMORY_MAX_ENV,)
+    assert WORK_KIND_ENVS["medchron"] == (medchron_work_kind.MEMORY_MAX_ENV,)
     words = env_words(_doc({"demand": 512}))
     assert sorted(words) == sorted(f"{n}={512 * MIB}" for n in WORK_KIND_ENVS["demand"])
 
@@ -102,12 +102,12 @@ def test_built_work_kinds_carry_the_authored_caps(
     monkeypatch.setenv(daemon.RUN_DIR_ENV, str(tmp_path))
     monkeypatch.setenv(kind_mod.QUEUE_ENV, str(tmp_path / "queue"))
     d = daemon.build()
-    assert medchron_lane.build_work_kind(d).memory_max == 1024 * MIB
+    assert medchron_work_kind.build_work_kind(d).memory_max == 1024 * MIB
     work_kind = kind_mod.build_work_kind(d)
     assert work_kind is not None and work_kind.memory_max == 512 * MIB
 
 
-# ---- seat check lane-memory-caps-leave-gateway-reserve, executed ----
+# ---- seat check kind-memory-caps-leave-gateway-reserve, executed ----
 # The check is operator/templates/work-kind-memory-caps-probe.py: the boot smoke
 # ships its text over ssh and the in-image self-test runs /app's copy. It runs
 # here as a seat would, with SMD_SEAT_ROOT pointing its seat paths at a tmp tree.

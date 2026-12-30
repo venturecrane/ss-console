@@ -103,14 +103,14 @@ def test_shared_strings_builtin_date_format_and_numbers():
     shared = "<si><t>Hello</t></si><si><r><t>Rich </t></r><r><t>text</t></r></si>"
     sheet = (
         '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
-        '<row r="2"><c r="A2" s="1"><v>46460</v></c><c r="B2"><v>203353</v></c>'
+        '<row r="2"><c r="A2" s="1"><v>46460</v></c><c r="B2"><v>299005</v></c>'
         '<c r="C2" t="b"><v>1</v></c><c r="D2"><v>2.5</v></c></row>'
     )
     text = outbound_attachment.extract_xlsx_text(_workbook(sheet, styles=styles, shared=shared))
     assert text.splitlines() == [
         "Data",
         "Hello | Rich text",
-        f"{STATUTE_DATE} | 203353 | TRUE | 2.5",
+        f"{STATUTE_DATE} | 299005 | TRUE | 2.5",
     ]
 
 

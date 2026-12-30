@@ -26,7 +26,7 @@ ended could-not (:func:`end_could_not`) is final for that email: it goes back
 to SMD (``taker`` ``smd``), stays open and listed, and pages at once.
 
 THE SEAT'S CLOCK (:func:`sweep`). Each lane daemon's tick on the seat asks the
-broker (verb ``handover_sweep``, root only) to end every open hand-over row
+broker (verb ``handed_sweep``, root only) to end every open hand-over row
 past ``deadline_at`` with ``could_not:deadline``, paged through today's page
 (``proof:smd_owed``), whether or not the workspace or smd-ops is alive.
 
@@ -54,7 +54,7 @@ open the email's ``no_reply`` row before the turn ends. It needs ``request`` and
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
-``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
+``handed_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
 ``stop_owners.py``): with ``job_stopped`` on, a stop a kind declares
 ``owner = "workspace"`` opens a hand-over row of kind ``<lane>_job_stopped``
 (``workspace_job_stopped`` from the workspace) naming the job, unless the job
@@ -99,7 +99,7 @@ KIND_TASK_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: Row g (the design's section 1): a job the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
-#: admits (``workrunner_adapters/handover_stops.py``), opened by the workspace through ``handover_stop_open``
+#: admits (``workrunner_adapters/handover_stops.py``), opened by the workspace through ``handed_stop_open``
 #: (``handover_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
 GENERAL_KIND = "as_asked"
@@ -208,7 +208,7 @@ INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_ow
 _STAMP = "%Y-%m-%dT%H:%M:%S."
 _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 
-VERBS: tuple[str, ...] = ("handover_sweep",)
+VERBS: tuple[str, ...] = ("handed_sweep",)
 
 
 def ensure(conn: sqlite3.Connection) -> None:
@@ -445,7 +445,7 @@ def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: dat
 def sweep_verb(
     broker: BrokerContext, _action: str, _request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """``handover_sweep``: the seat's clock, asked by each lane daemon's tick (root only)."""
+    """``handed_sweep``: the seat's clock, asked by each lane daemon's tick (root only)."""
     if not broker.audit_db_path:
         raise ValueError("no audit database on this broker")
     ledger = broker.ledger

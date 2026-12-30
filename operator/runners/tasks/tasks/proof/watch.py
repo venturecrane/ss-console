@@ -95,7 +95,7 @@ def alert(d: Any, job_id: str, code: str, detail: str = "", *, unit: str = "") -
         _client(d)._request(
             {
                 "action": "delivery_proof_alert",
-                "lane": d.LANE,
+                "lane": d.WORK_KIND,
                 "job_id": job_id,
                 "attempt": attempt,
                 "code": code,
@@ -103,12 +103,12 @@ def alert(d: Any, job_id: str, code: str, detail: str = "", *, unit: str = "") -
             }
         )
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not raise the %s proof alert: %s", d.LANE, job_id, code, exc)
+        logger.error("%s job %s: could not raise the %s proof alert: %s", d.WORK_KIND, job_id, code, exc)
         return False
     sent[key] = now
-    if d.job_dir(job_id).is_dir():
+    if d.task_dir(job_id).is_dir():
         d._write_state(job_id, proof_alerts=sent)
-    logger.warning("%s job %s: proof alert %s raised (%s)", d.LANE, job_id, code, str(detail or "")[:200])
+    logger.warning("%s job %s: proof alert %s raised (%s)", d.WORK_KIND, job_id, code, str(detail or "")[:200])
     return True
 
 
@@ -140,7 +140,7 @@ def _record_proven(d: Any, job_id: str, outcomes: list[Any]) -> bool:
         _client(d)._request(
             {
                 "action": "delivery_proof_record",
-                "lane": d.LANE,
+                "lane": d.WORK_KIND,
                 "job_id": job_id,
                 "attempt": _attempt(d, job_id),
                 "review": review,
@@ -151,7 +151,7 @@ def _record_proven(d: Any, job_id: str, outcomes: list[Any]) -> bool:
             }
         )
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not record its proof: %s", d.LANE, job_id, exc)
+        logger.error("%s job %s: could not record its proof: %s", d.WORK_KIND, job_id, exc)
         d.proof_recorded = False
         return False
     d.proof_recorded = True
@@ -176,7 +176,7 @@ def _carried_alerts(d: Any, job_id: str, outcomes: list[Any]) -> None:
         unit = str(o.get("unit") or o.get("kind") or "job") if isinstance(o, dict) else "job"
         for code in codes if isinstance(codes, list) else []:
             if code not in gate.CODES:
-                logger.error("%s job %s: %s carries unknown proof alert %r", d.LANE, job_id, unit, code)
+                logger.error("%s job %s: %s carries unknown proof alert %r", d.WORK_KIND, job_id, unit, code)
             elif code not in raised:
                 raised.add(code)
                 said = details.get(code) if isinstance(details, dict) else None
@@ -192,7 +192,7 @@ def settle(d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[st
     if any(isinstance(o, dict) and str(o.get("outcome") or o.get("verdict")) == "dry_run" for o in outcomes):
         # A dry run files nothing, so it can never be a delivery; on a lane whose
         # ledger has no resumable hold it is a (resumable) failure instead.
-        state = "held" if d.LANE == "medchron" else "failed"
+        state = "held" if d.WORK_KIND == "medchron" else "failed"
         fields["reason"] = "dry_run_reported: a dry run reached the daemon as a verdict; nothing was filed"
         alert(d, job_id, "dry_run_reported", "a dry run reported as a job verdict")
         for k in ("folder_id", "delivery", "covered", "notices", "files"):
@@ -223,7 +223,7 @@ def settle(d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[st
         # the two commands that decide it (``allowance.py``).
         from ..medchron import allowance
 
-        code = holds.classify(d.LANE, reason)[1]
+        code = holds.classify(d.WORK_KIND, reason)[1]
         if code is not None:
             alert(d, job_id, code, allowance.on_hold(d, job_id, outcomes, reason) or reason)
     return state, fields
@@ -236,7 +236,7 @@ def _iso(epoch: float) -> str:
 
 def _requester(d: Any, job_id: str) -> str:
     try:
-        env = json.loads((d.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
     return str(env.get("requested_by") or env.get("requester") or "")
@@ -256,7 +256,7 @@ def wake_owed(d: Any, state: str, reason: Any) -> bool:
     failure and send nothing, and SMD is paged in code instead
     (``task_notes.tell``, one ``job_stopped``). Every other lane, and every
     other ending, is unchanged."""
-    if d.LANE != "medchron":
+    if d.WORK_KIND != "medchron":
         return True
     if state == "failed":
         return False
@@ -270,7 +270,7 @@ def held_reply_refused(d: Any) -> bool:
     kind is in ``work_kinds.SILENT_STOP_TASK_KINDS``, the list the broker's
     ``stop_note.SILENT_KINDS`` is (the firm hears nothing of a stop, SMD is
     paged by the hold's own alert or ``task_notes.tell``; Captain, 2026-11-06)."""
-    return REPLY_KIND.get(d.LANE) in work_kinds.SILENT_STOP_TASK_KINDS
+    return REPLY_KIND.get(d.WORK_KIND) in work_kinds.SILENT_STOP_TASK_KINDS
 
 
 def arm_reply_watch(d: Any, job_id: str) -> None:
@@ -284,14 +284,14 @@ def arm_reply_watch(d: Any, job_id: str) -> None:
     if st.get("state") not in ("delivered", "held"):
         return
     _arm_reroute(d, job_id, st)
-    if st.get("state") == "held" and (d.LANE == "medchron" or held_reply_refused(d)):
+    if st.get("state") == "held" and (d.WORK_KIND == "medchron" or held_reply_refused(d)):
         return
     if not (st.get("notice") or _requester(d, job_id)):
         return  # a rehearsal submission: nobody is owed a reply
     d._write_state(
         job_id,
         reply_watch={
-            "kind": REPLY_KIND[d.LANE],
+            "kind": REPLY_KIND[d.WORK_KIND],
             "due": d.clock() + REPLY_DEADLINE_SECONDS,
             "attempt": _attempt(d, job_id),
             "state": st.get("state"),
@@ -332,12 +332,12 @@ def _arm_reroute(d: Any, job_id: str, st: dict[str, Any]) -> None:
     sends the firm nothing. When that resubmission is refused nobody else will
     ever hear of it, so SMD MUST be paged (2026-10-13). This watch proves the
     UPDATE was queued, and pages when it was not."""
-    if d.LANE != "medchron" or st.get("state") != "held":
+    if d.WORK_KIND != "medchron" or st.get("state") != "held":
         return
     if holds.classify("medchron", st.get("reason"))[0] != holds.REROUTED_TO_UPDATE:
         return
     try:
-        env = json.loads((d.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         env = {}
     finished = float(st.get("finished_at") or d.clock())
@@ -364,7 +364,7 @@ def check_reroutes(d: Any) -> None:
         if not isinstance(w, dict) or w.get("done"):
             continue
         try:
-            resp = _client(d)._request({"action": "medchron_job_status"})
+            resp = _client(d)._request({"action": "medchron_task_status"})
         except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
             logger.warning("medchron job %s: job list unreadable (%s); reroute watch stays open", p.name, exc)
             continue
@@ -411,7 +411,7 @@ def check_reply_watches(d: Any) -> None:
                 }
             )
         except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-            logger.warning("%s job %s: reply status unreadable (%s); watch stays open", d.LANE, task_id, exc)
+            logger.warning("%s job %s: reply status unreadable (%s); watch stays open", d.WORK_KIND, task_id, exc)
             continue
         rows = _rows_for(task_id, w, resp)
         if not rows and resp.get("channel") == "agentmail" and int(resp.get("sends_to_requester") or 0) > 0:

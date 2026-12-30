@@ -332,7 +332,7 @@ def given_view(
             skipped.append((mid, type(exc).__name__))
             continue
         if hits:
-            cursor, moved = arrivals.cursor(scan_mod.LANE, mid, data=state), state_mod.moves(state).get(mid) or []
+            cursor, moved = arrivals.cursor(scan_mod.WORK_KIND, mid, data=state), state_mod.moves(state).get(mid) or []
             matters[mid] = scan_mod.Matter(row, files, cursor, moved=set(moved))
             found += [(mid, f) for f in hits]
     found.sort(key=lambda x: scan_mod.saved_key(x[1]))
@@ -343,7 +343,7 @@ def given_view(
 
 
 def env_of_seat(lane: Any) -> dict[str, Any]:
-    """What a run's envelope would carry, from the broker's root view (``negotiation_job_status``
+    """What a run's envelope would carry, from the broker's root view (``negotiation_task_status``
     ``settings``), for a hold-and-check run that has no job."""
     return {**lane.broker.settings(), "seed_saved_before": ""}
 

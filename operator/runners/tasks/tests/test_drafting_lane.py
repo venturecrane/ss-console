@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from drafting_testkit import envelope, make_inputs
-from tasks.drafting_work_kind import DraftingBroker, DraftingLane, build_work_kind
+from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind, build_work_kind
 
 RUNNER = """
 import json, sys, pathlib
@@ -45,9 +45,9 @@ class FakeClient:
     def _request(self, req: dict) -> dict:
         self.requests.append(req)
         a = req["action"]
-        if a == "drafting_job_status":
+        if a == "drafting_task_status":
             return {"ok": True, "job": self.rows.get(req["job_id"])}
-        if a == "drafting_job_record":
+        if a == "drafting_task_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             self.rows[req["job_id"]]["state"] = req["state"]
             if "reason" in (req["fields"] or {}):  # the ledger keeps it (tasks/task_notes.py reads it)
@@ -57,13 +57,13 @@ class FakeClient:
             return {"ok": True, "used": 0, "remaining": 5, "cents_used": 1234}
         if a.startswith("delivery_"):  # the daemon's proven-delivery verbs (proof/watch.py)
             return {"ok": True, "replies": []}
-        if a == "job_note_send":  # a delivered job's lost-wake reply in code (tasks/task_notes.py)
+        if a == "task_note_send":  # a delivered job's lost-wake reply in code (tasks/task_notes.py)
             row = self.rows.get(req["job_id"]) or {}
             return {"ok": True, "outcome": "sent", "state": row.get("state", ""), "stop_class": "", "key": "k"}
         raise AssertionError(f"the drafting lane must speak only drafting verbs, not {a}")
 
 
-def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[DraftingLane, FakeClient]:
+def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[DraftingWorkKind, FakeClient]:
     run_dir = tmp_path / "run"
     q = run_dir / "drafting-queue"
     q.mkdir(parents=True)
@@ -71,7 +71,7 @@ def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tup
     p = tmp_path / "runner.py"
     p.write_text(script)
     root = make_inputs(tmp_path / "inputs") if inputs else tmp_path / "missing"
-    work_kind = DraftingLane(
+    work_kind = DraftingWorkKind(
         run_dir=run_dir,
         broker=DraftingBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(p)],
@@ -86,7 +86,7 @@ def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tup
     return work_kind, client
 
 
-def _submit(lane: DraftingLane, client: FakeClient, job_id: str = "01DRAFTJ0B000000000000000A") -> str:
+def _submit(lane: DraftingWorkKind, client: FakeClient, job_id: str = "01DRAFTJ0B000000000000000A") -> str:
     client.rows[job_id] = {"state": "submitted"}
     (lane.queue / f"{job_id}.json").write_text(json.dumps(envelope(job_id)))
     return job_id
@@ -157,16 +157,16 @@ def test_no_queue_env_no_work_kind(monkeypatch, tmp_path):
 
 def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_and_survives_its_failure(monkeypatch):
     from tasks import demand_work_kind, drafting_work_kind, lanes, litigation_work_kind, negotiation_work_kind
-    from tasks.medchron import lane as medchron_lane
+    from tasks.medchron import lane as medchron_work_kind
 
-    assert lanes.LANES == (
+    assert lanes.WORK_KINDS == (
         "demand_work_kind",
         "drafting_work_kind",
         "litigation_work_kind",
         "negotiation_work_kind",
         "medchron",
     )
-    assert lanes._module("demand_work_kind") is demand_work_kind and lanes._module("medchron") is medchron_lane
+    assert lanes._module("demand_work_kind") is demand_work_kind and lanes._module("medchron") is medchron_work_kind
     assert (
         lanes._module("drafting_work_kind") is drafting_work_kind
         and lanes._module("negotiation_work_kind") is negotiation_work_kind
@@ -181,7 +181,7 @@ def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_an
     monkeypatch.setattr(drafting_work_kind, "start_work_kind", boom)
     monkeypatch.setattr(litigation_work_kind, "start_work_kind", lambda *_a, **_k: started.append("litigation"))
     monkeypatch.setattr(negotiation_work_kind, "start_work_kind", lambda *_a, **_k: started.append("negotiation"))
-    monkeypatch.setattr(medchron_lane, "start_work_kind", lambda *_a, **_k: started.append("medchron"))
+    monkeypatch.setattr(medchron_work_kind, "start_work_kind", lambda *_a, **_k: started.append("medchron"))
     lanes.start_work_kinds(object(), stop=lambda: True, poll_seconds=1.0)
     # one lane failing to start stops none of the others
     assert started == ["demand", "litigation", "negotiation", "medchron"]

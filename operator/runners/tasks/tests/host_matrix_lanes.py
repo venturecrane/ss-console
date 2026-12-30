@@ -49,26 +49,26 @@ def _medchron_env(seat: Seat) -> dict[str, str]:
 def _demand_env(seat: Seat) -> dict[str, str]:
     from demand_testkit import make_inputs
 
-    return {"JOBS_DEMAND_INPUTS": str(make_inputs(seat.root / "inputs" / "demand"))}
+    return {"TASKS_DEMAND_INPUTS": str(make_inputs(seat.root / "inputs" / "demand"))}
 
 
 def _drafting_env(seat: Seat) -> dict[str, str]:
     from drafting_testkit import make_inputs
 
-    return {"JOBS_DRAFTING_INPUTS": str(make_inputs(seat.root / "inputs" / "drafting"))}
+    return {"TASKS_DRAFTING_INPUTS": str(make_inputs(seat.root / "inputs" / "drafting"))}
 
 
 def _litigation_env(seat: Seat) -> dict[str, str]:
     from litigation_testkit import make_inputs
 
     return {
-        "JOBS_LITIGATION_INPUTS": str(make_inputs(seat.root / "inputs" / "litigation")),
-        "JOBS_LITIGATION_STATE_DIR": str(seat.root / "state" / "litigation"),
+        "TASKS_LITIGATION_INPUTS": str(make_inputs(seat.root / "inputs" / "litigation")),
+        "TASKS_LITIGATION_STATE_DIR": str(seat.root / "state" / "litigation"),
     }
 
 
 def _negotiation_env(seat: Seat) -> dict[str, str]:
-    return {"JOBS_NEGOTIATION_STATE_DIR": str(seat.root / "state" / "negotiation")}
+    return {"TASKS_NEGOTIATION_STATE_DIR": str(seat.root / "state" / "negotiation")}
 
 
 def remove(path: str | Path) -> None:
@@ -202,13 +202,13 @@ def _negotiation_mod() -> Any:
 KITS: dict[str, WorkKindKit] = {
     "medchron": WorkKindKit("medchron", _medchron_env, _submit_medchron, ("MEDCHRON_FIRM_CONFIG",), None,
                         _medchron_mod, verbs="medchron"),
-    "demand": WorkKindKit("demand", _demand_env, _submit_demand, ("JOBS_DEMAND_INPUTS",), None,
+    "demand": WorkKindKit("demand", _demand_env, _submit_demand, ("TASKS_DEMAND_INPUTS",), None,
                       _demand_mod, "SMD_DEMAND_QUEUE_DIR", "demand"),
-    "drafting": WorkKindKit("drafting", _drafting_env, _submit_drafting, ("JOBS_DRAFTING_INPUTS",), "demand-child.pid",
+    "drafting": WorkKindKit("drafting", _drafting_env, _submit_drafting, ("TASKS_DRAFTING_INPUTS",), "demand-child.pid",
                         _drafting_mod, "SMD_DRAFTING_QUEUE_DIR", "drafting"),
-    "library_setup": WorkKindKit("library_setup", _drafting_env, _submit_library_setup, ("JOBS_DRAFTING_INPUTS",), None,
+    "library_setup": WorkKindKit("library_setup", _drafting_env, _submit_library_setup, ("TASKS_DRAFTING_INPUTS",), None,
                              _drafting_mod, "SMD_DRAFTING_QUEUE_DIR", "drafting"),
-    "litigation": WorkKindKit("litigation", _litigation_env, _submit_litigation, ("JOBS_LITIGATION_INPUTS",),
+    "litigation": WorkKindKit("litigation", _litigation_env, _submit_litigation, ("TASKS_LITIGATION_INPUTS",),
                           "demand-child.pid", _litigation_mod, "SMD_LITIGATION_QUEUE_DIR", "litigation"),
     "negotiation": WorkKindKit("negotiation", _negotiation_env, _submit_negotiation, (), "demand-child.pid",
                            _negotiation_mod, "SMD_NEGOTIATION_QUEUE_DIR", "negotiation"),

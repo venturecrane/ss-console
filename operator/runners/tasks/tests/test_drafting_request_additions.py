@@ -14,7 +14,7 @@ from pathlib import Path
 from drafting_testkit import envelope, make_inputs, make_job
 from tasks import request_additions as ra
 from tasks import smd_stop
-from tasks.drafting_work_kind import DraftingBroker, DraftingLane
+from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 
 JOB = "01DRAFTJ0B000000000000000A"
 WORDS = "All appropriate topics, including those listed."
@@ -24,15 +24,15 @@ class _Client:
     def _request(self, req: dict) -> dict:
         if req["action"] == "drafting_allowance":
             return {"ok": True, "used": 0, "remaining": 5, "cents_used": 0}
-        if req["action"] == "drafting_job_status":
+        if req["action"] == "drafting_task_status":
             return {"ok": True, "job": {"state": "submitted"}}
         return {"ok": True}
 
 
-def _work_kind(tmp_path: Path) -> DraftingLane:
+def _work_kind(tmp_path: Path) -> DraftingWorkKind:
     q = tmp_path / "run" / "drafting-queue"
     q.mkdir(parents=True)
-    return DraftingLane(
+    return DraftingWorkKind(
         run_dir=tmp_path / "run",
         broker=DraftingBroker(_Client()),
         runner_cmd=["python3", "-c", "pass"],
@@ -46,9 +46,9 @@ def _work_kind(tmp_path: Path) -> DraftingLane:
     )
 
 
-def _claimed(lane: DraftingLane) -> Path:
+def _claimed(lane: DraftingWorkKind) -> Path:
     """A job past its claim, with the job file the lane stamps and paid stages done."""
-    jd = lane.job_dir(JOB)
+    jd = lane.task_dir(JOB)
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
     make_job(jd, cls="discovery_set", job_id=JOB)
@@ -58,14 +58,14 @@ def _claimed(lane: DraftingLane) -> Path:
     return jd
 
 
-def _mark(lane: DraftingLane, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
+def _mark(lane: DraftingWorkKind, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
     key = ra.key_of(ref)
     marker = {"job_id": JOB, "key": key, "by": "admin@firm.example", "at": "2026-11-05T17:01:00Z", "words": words}
     (lane.queue / ra.marker_name(JOB, key)).write_text(json.dumps(marker))
     return key
 
 
-def _answer(lane: DraftingLane, key: str) -> dict:
+def _answer(lane: DraftingWorkKind, key: str) -> dict:
     return json.loads((lane.queue / ra.answer_name(JOB, key)).read_text())
 
 

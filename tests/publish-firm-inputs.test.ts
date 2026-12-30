@@ -358,7 +358,7 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
       const s = scene(kind, { [`${kind}-firm.yaml`]: 'inputs: {}\n' })
       const r = publish(s, kind)
       expect(r.code).toBe(2)
-      expect(r.out).toContain(`not a lane: ${kind}`)
+      expect(r.out).toContain(`not a kind of work: ${kind}`)
       expect(writes(r.aws)).toEqual([])
     }
   })

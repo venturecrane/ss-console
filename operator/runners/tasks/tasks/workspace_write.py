@@ -64,7 +64,7 @@ from .hand_delivery import Refused
 
 logger = logging.getLogger("tasks.workspace_write")
 
-WORKRUNNER = workspace_take.STATE
+DOCUMENT_DELIVERABLES = workspace_take.STATE
 DONE, REFUSED, PARTWAY, CHANGED = 0, 2, 3, 5
 #: The daemon state's keys: the write begun (``{"digest", "plan"}``, saved before the first write) and the
 #: record whose writes all landed.
@@ -142,7 +142,7 @@ def _gate(lane: Any, job_id: str, w: Writer, dig: str) -> None:
         return
     if saved:
         raise Refused(f"job {job_id} is already being written with another record; one record per job")
-    row, _ = workspace_take.mine(lane, job_id, WORKRUNNER, w.binding)
+    row, _ = workspace_take.mine(lane, job_id, DOCUMENT_DELIVERABLES, w.binding)
     if not workspace_take.ours(row):
         raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is written")
 
@@ -160,8 +160,12 @@ def waiting_or_taken(lane: Any, job_id: str, b: workspace_take.Binding) -> None:
     in the lane's waiting state, never claimed by the seat's own route) or that the work runner has taken.
     Refused for any other (one the seat's own route runs, or one already ended)."""
     row, st = workspace_take.row_of(lane, job_id, b), lane._daemon_state(job_id)
-    taken = st.get("state") == WORKRUNNER and st.get("taken_by") == WORKRUNNER and workspace_take.ours(row)
-    waiting = row.get("state") == b.waiting and not st.get("claimed") and st.get("state") != WORKRUNNER
+    taken = (
+        st.get("state") == DOCUMENT_DELIVERABLES
+        and st.get("taken_by") == DOCUMENT_DELIVERABLES
+        and workspace_take.ours(row)
+    )
+    waiting = row.get("state") == b.waiting and not st.get("claimed") and st.get("state") != DOCUMENT_DELIVERABLES
     if not (taken or waiting):
         raise Refused(f"job {job_id} is {row.get('state')}; only a waiting job or one the workspace runs is checked")
 
@@ -169,8 +173,8 @@ def waiting_or_taken(lane: Any, job_id: str, b: workspace_take.Binding) -> None:
 def plan(lane: Any, job_id: str, rec: Any, w: Writer, *, by: str, scratch: Path, dry_run: bool) -> dict[str, Any]:
     """Every check, and what would be written: ``{"job_id", "digest", "plan"}`` (or ``"already"``). A saved
     plan is returned as it was saved: nothing is read again."""
-    if by != WORKRUNNER:
-        raise Refused(f"only the work runner writes this way (--by {WORKRUNNER})")
+    if by != DOCUMENT_DELIVERABLES:
+        raise Refused(f"only the Document Deliverables System writes this way (--by {DOCUMENT_DELIVERABLES})")
     begun = _begun(lane._daemon_state(job_id))
     if begun is not None:
         # A write began and did not finish: the saved, fully vetted plan is finished, keyed by the job alone
@@ -210,7 +214,7 @@ def apply(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> None:
 #: Who the seat's own finish writes as. The daemon's environment names nobody, and the connector refuses an unnamed
 #: writer's every write, which the negotiation entry would report to the firm as "not entered" for good. Named, its
 #: writes are recorded, and held by a pause like any other writer's.
-FINISHER = "jobs-daemon:finish"
+FINISHER = "tasks-daemon:finish"
 
 
 @contextlib.contextmanager
@@ -230,7 +234,7 @@ def finish(lane: Any, job_id: str, w: Writer) -> bool:
     """The write a confirm began and never finished, finished on the seat from its saved plan, as that confirm
     run again would (:func:`plan` ``finishing``): the job's lock, SMD's stop, the same writes. True once every
     one landed. ``Busy`` while a confirm of it runs."""
-    with task_lock.held(lane.job_dir(job_id), wait=False):
+    with task_lock.held(lane.task_dir(job_id), wait=False):
         begun = _begun(lane._daemon_state(job_id))
         if begun is None:
             return False
@@ -276,11 +280,11 @@ def run(
         else:
             if not confirm or not plan_seen:
                 raise Refused("a live run needs --confirm <digest> and --plan <plan> from a dry run of the same record")
-            scratch = lane.job_dir(job_id) / "data"
+            scratch = lane.task_dir(job_id) / "data"
             scratch.mkdir(parents=True, exist_ok=True)
             # One confirm of a job at a time, and the daemon's state writes wait for it (review item 7,
             # 2026-12-09): the job's lock, held from the plan to the last write.
-            with task_lock.held(lane.job_dir(job_id), wait=False):
+            with task_lock.held(lane.task_dir(job_id), wait=False):
                 p = plan(lane, job_id, rec, w, by=by, scratch=scratch, dry_run=False)
                 _confirm_ok(job_id, p, w, confirm, plan_seen)
                 if not p.get("already"):
@@ -306,7 +310,7 @@ def _not_stopped(lane: Any, job_id: str) -> None:
     """SMD's stop of the job (``smd_stop.MARKER``) refuses the writes, read under the job's lock right before
     them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09). What
     the seat holds for only holds them."""
-    if smd_stop.read(lane.job_dir(job_id)) is not None:
+    if smd_stop.read(lane.task_dir(job_id)) is not None:
         raise Refused(f"SMD stopped job {job_id}; nothing was written")
     if why := held(lane):
         raise Paused(f"this seat starts no write now ({why}); job {job_id} goes on from here once it may", why)
@@ -353,7 +357,11 @@ def parser(prog: str, description: str) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog=prog, description=description)
     ap.add_argument("job_id")
     ap.add_argument("record", help="JSON: what the workspace decided")
-    ap.add_argument("--by", required=True, help=f"'{WORKRUNNER}': the work runner, from the firm's workspace")
+    ap.add_argument(
+        "--by",
+        required=True,
+        help=f"'{DOCUMENT_DELIVERABLES}': the Document Deliverables System, from the firm's workspace",
+    )
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="print what would be written and its digests")
     mode.add_argument("--confirm", default=None, help="the digest the dry run printed")
@@ -399,7 +407,7 @@ __all__ = [
     "Paused",
     "REFUSED",
     "Transient",
-    "WORKRUNNER",
+    "DOCUMENT_DELIVERABLES",
     "WRITING",
     "WRITTEN",
     "Writer",

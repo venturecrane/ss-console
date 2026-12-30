@@ -74,7 +74,7 @@ lanes:
 # matter-inbox-router appears in three lanes (discovery M6 path, cross-cutting ROUTE-1,
 # and the vendor-invoice rehearsal), so a change to it re-runs ALL of them — the case
 # the prose is easy to miss.
-skill_to_lanes:
+skill_to_work_kinds:
   matter-inbox-router: [discovery, cross_cutting, vendor_invoices]
   discovery-served-watch: [discovery]
   client-verification-tracker: [discovery]

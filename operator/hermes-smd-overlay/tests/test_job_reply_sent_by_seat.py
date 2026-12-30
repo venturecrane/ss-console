@@ -86,7 +86,7 @@ def seat(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "_REPLIED", mod.relay.RepliedOnce(), raising=False)
     monkeypatch.setattr(mod, "_DECIDED", mod.relay.DecidedOnce(), raising=False)
     monkeypatch.setattr(mod, "_YAML_PATH", yaml_path, raising=False)
-    monkeypatch.setattr(mod, "_JOB_REPLIES", mod.task_reply.JobReplies(), raising=False)
+    monkeypatch.setattr(mod, "_JOB_REPLIES", mod.task_reply.TaskReplies(), raising=False)
     monkeypatch.setattr(mod.msgraph_broker, "bind_reply", broker.bind_reply)
     monkeypatch.setattr(mod.msgraph_broker, "send_bound_reply", broker.send_bound_reply)
     return mod, d1, broker
@@ -141,7 +141,7 @@ def test_both_end_of_turn_hooks_send_it_once(seat) -> None:
 
 
 def test_a_tasks_later_wake_sends_its_own_reply(seat) -> None:
-    """A&P 985527 (November): the job's failure wake settled the in-process
+    """A&P 299003 (November): the job's failure wake settled the in-process
     guard on the job id, so its delivery wake an hour later (a new session, in
     the same gateway process) sent nothing until a restart. The guard is per
     turn; the broker's durable claim is the once-only rule across wakes."""
@@ -325,7 +325,7 @@ def test_the_seat_reads_whether_a_chronology_task_is_a_redo(monkeypatch) -> None
     monkeypatch.setattr(workspace_broker, "request", request)
     assert mod.task_reply.redo_row(("medchron_job", "R")) is True
     assert mod.task_reply.redo_row(("medchron_job", "P")) is False
-    assert asked[0] == {"action": "medchron_job_status", "job_id": "R"}
+    assert asked[0] == {"action": "medchron_task_status", "job_id": "R"}
 
 
 def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> None:

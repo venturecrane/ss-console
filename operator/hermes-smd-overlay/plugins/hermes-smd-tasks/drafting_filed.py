@@ -11,7 +11,7 @@ fresh redraft that pulled 502 files.
 
 What this module does, all by code:
 
-* A submit the broker answers with ``underway_job_id`` (the email revises the
+* A submit the broker answers with ``underway_task_id`` (the email revises the
   filed documents, or SMD holds it for them, and a draft of the same class is
   still running on the matter): the email's words are carried to that running
   draft too, with ``about_filed`` (``reach_underway``). The reply says what the
@@ -27,11 +27,11 @@ What this module does, all by code:
   ``submit_delivered``): the email is about the filed document, so code submits
   it with that job's matter and class (the broker revises it in place, or holds
   it for SMD), and the reply says the submit's sentence. Until then the tool
-  answered ``next: drafting_job_submit`` and the change landed only if the
+  answered ``next: drafting_task_submit`` and the change landed only if the
   model made that second call.
 * An addition that met a closed door (``compose_started``): the revise
   acknowledgment when the broker queued it as a revision of the running draft
-  (``queued_job_id``) or recorded it as work SMD owes (``smd_told``), else
+  (``queued_task_id``) or recorded it as work SMD owes (``smd_told``), else
   nothing. Never "ask for the change then" (``queued_say``).
 """
 
@@ -67,7 +67,7 @@ def reach_underway(resp: dict[str, Any], add: Callable[..., str]) -> None:
     """Carry the email to the draft still running on the matter, when the broker
     named one. ``add(job_id, about_filed=True)`` is the drafting tool's own
     add-to-request; its answer is logged, never said (the submit's sentence is)."""
-    task_id = str(resp.get("underway_job_id") or "").strip()
+    task_id = str(resp.get("underway_task_id") or "").strip()
     if not task_id:
         return
     try:
@@ -112,7 +112,7 @@ def also_submit(
 #: (an email naming a response or a series); nothing follows a ``THANKS``.
 ASK, THANKS = "ask", "thanks"
 #: What an addition to a delivered draft answered until the submit was code's.
-NEXT_SUBMIT = "drafting_job_submit"
+NEXT_SUBMIT = "drafting_task_submit"
 
 
 def submit_delivered(
@@ -150,11 +150,11 @@ def submit_delivered(
 def queued_say(resp: dict[str, Any], acknowledgment: Callable[..., str], none: str) -> str | None:
     """What a closed-door addition is answered with: the revise acknowledgment
     when the broker queued it as a revision of the running draft
-    (``queued_job_id``) or owed it to SMD (``smd_told``), else ``none``; None
+    (``queued_task_id``) or owed it to SMD (``smd_told``), else ``none``; None
     for any other result. The firm is never told to ask for the change again."""
     if resp.get("result") != "compose_started":
         return None
-    if not str(resp.get("queued_job_id") or "").strip() and resp.get("smd_told") is not True:
+    if not str(resp.get("queued_task_id") or "").strip() and resp.get("smd_told") is not True:
         return none
     return acknowledgment(
         str(resp.get("document_class") or ""), str(resp.get("matter_number") or ""), revising=True

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from litigation_testkit import JOB, envelope, make_inputs, make_job
 from tasks import verdict as verdict_mod
-from tasks.litigation_work_kind import LitigationBroker, LitigationLane
+from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
 from tasks.skill_load import load_line
 
 RUNNER = """
@@ -48,11 +48,11 @@ class FakeClient:
 
     def _request(self, req: dict) -> dict:
         a = req["action"]
-        if a == "litigation_job_status":
+        if a == "litigation_task_status":
             if "job_id" not in req:
                 return {"ok": True, "month_cents": 4321, "list_allowance": {"authored": False}}
             return {"ok": True, "job": self.rows.get(req["job_id"])}
-        if a == "litigation_job_record":
+        if a == "litigation_task_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             return {"ok": True}
         if a.startswith("delivery_"):  # the daemon's proven-delivery verbs (proof/watch.py)
@@ -60,14 +60,14 @@ class FakeClient:
         raise AssertionError(f"the litigation lane speaks only litigation verbs, not {a}")
 
 
-def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[LitigationLane, FakeClient]:
+def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[LitigationWorkKind, FakeClient]:
     run_dir = tmp_path / "run"
     q = run_dir / "litigation-queue"
     q.mkdir(parents=True)
     client = FakeClient()
     p = tmp_path / "runner.py"
     p.write_text(script)
-    work_kind = LitigationLane(
+    work_kind = LitigationWorkKind(
         run_dir=run_dir,
         broker=LitigationBroker(client),
         runner_cmd=[sys.executable, str(p)],
@@ -83,7 +83,7 @@ def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tup
     return work_kind, client
 
 
-def _submit(lane: LitigationLane, client: FakeClient, **extra) -> str:
+def _submit(lane: LitigationWorkKind, client: FakeClient, **extra) -> str:
     client.rows[JOB] = {"state": "queued"}
     (lane.queue / f"{JOB}.json").write_text(json.dumps({**envelope(), **extra}))
     return JOB
@@ -177,8 +177,8 @@ def test_unusable_inputs_defer_once_then_fail_config_missing(tmp_path):
 
 
 def test_read_verdict_prefers_the_file_and_ignores_noise(tmp_path):
-    def read_verdict(job_dir, out):
-        return verdict_mod.one(job_dir, out, LitigationLane.ONE_VERDICT)
+    def read_verdict(task_dir, out):
+        return verdict_mod.one(task_dir, out, LitigationWorkKind.ONE_VERDICT)
 
     (tmp_path / "verdict.json").write_text(json.dumps({"verdict": "held", "stage": "gates"}))
     assert read_verdict(tmp_path, '{"verdict": "delivered"}')["verdict"] == "held"
@@ -189,7 +189,7 @@ def test_read_verdict_prefers_the_file_and_ignores_noise(tmp_path):
 
 def test_the_cli_prints_one_verdict_line_and_exits_by_outcome(tmp_path):
     jd = make_job(tmp_path / "job", job_id="bad")
-    env = {k: v for k, v in os.environ.items() if k != "JOBS_LITIGATION_INPUTS"}
+    env = {k: v for k, v in os.environ.items() if k != "TASKS_LITIGATION_INPUTS"}
     r = subprocess.run(  # noqa: S603 - the test interpreter running this repo's own CLI on a temp dir
         [sys.executable, "-m", "tasks", "litigate", str(jd), "--inputs", str(make_inputs(tmp_path / "in"))],
         capture_output=True,

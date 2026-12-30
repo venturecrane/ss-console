@@ -1,4 +1,4 @@
-"""`jobs litigate <job_dir>`: one litigation status job, resumable.
+"""`jobs litigate <task_dir>`: one litigation status job, resumable.
 
     inventory -> diff -> fetch -> extract -> read1 -> read2 -> read3
       -> gates -> parity -> book -> review -> file -> report
@@ -78,7 +78,7 @@ STAGES = (
 class LitigationRun(BookStages, RunBase):
     def __init__(
         self,
-        job_dir: Path,
+        task_dir: Path,
         *,
         inputs_dir: str | None = None,
         pricing: str | None = None,
@@ -90,7 +90,7 @@ class LitigationRun(BookStages, RunBase):
         readback_pause: float | None = None,
         textcache_dir: str | Path | None = None,
     ) -> None:
-        self.job = task_mod.load(job_dir)
+        self.job = task_mod.load(task_dir)
         self.firm = firm_mod.load(inputs_dir)
         self.data = self.job.data
         self.data.mkdir(parents=True, exist_ok=True)
@@ -115,7 +115,7 @@ class LitigationRun(BookStages, RunBase):
             self.cache.root if page_store_mod.enabled() else None,
             lane="litigation",
             log=log,
-            record_to=self.job.job_dir / page_store_mod.RECORD,
+            record_to=self.job.task_dir / page_store_mod.RECORD,
         )
 
     # ---- stages -----------------------------------------------------------------------

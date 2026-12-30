@@ -46,7 +46,7 @@ channel="Laptop sessions message you by typing into this session; their messages
 # One handoff, one file, one session. ops-handoff writes each task to its own
 # ~/inbox/pending-<stamp>-<id>.md and names it when it opens a window, so two
 # laptops handing over at once get two sessions. Until 2026-10-22 every handoff
-# appended to one pending.md and the next session took all of them: the Namek
+# appended to one pending.md and the next session took all of them: one large
 # chronology hold and an already-finished facilities write arrived together.
 # With no argument (a plain `ops` attach), take the oldest waiting task;
 # pending.md is still read so a handoff from an older laptop install is not lost.

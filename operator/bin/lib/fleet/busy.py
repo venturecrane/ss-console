@@ -53,8 +53,8 @@ the marker stood. A first probe that read idle used to return with no marker
 lane could claim one between the check and the restart, and the restart killed
 it. Busy -> keep the marker ahead of its expiry and poll until idle, up to a
 cap. The cap ends in WAITING_IDLE: the seat is skipped with the reason, never
-deployed mid-job. The caller clears the marker once its release has decided
-(after any rollback); ``--force-mid-job`` skips the gate, loudly.
+deployed mid-task. The caller clears the marker once its release has decided
+(after any rollback); ``--force-mid-task`` skips the gate, loudly.
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ TRANSPORT_ATTEMPTS = 3
 
 # A seat whose app exists but has no Machine yet (a first provision, before its
 # first deploy) cannot be running anything: idle, not a tooling error (smd-guide,
-# 2026-11-10, needed FLEET_FORCE_MID_JOB=1 for its first provision). Only a
+# 2026-11-10, needed FLEET_FORCE_MID_TASK=1 for its first provision). Only a
 # listing that SUCCEEDED with zero Machines reads this way: a listing that failed
 # (API, auth, timeout) raises from Fly.machines and stays a tooling error.
 NO_MACHINE_REASON = "no Machine yet; nothing can be running"
@@ -199,7 +199,7 @@ def _child_reasons(facts: dict[str, Any]) -> list[str]:
 
 def _stale_notes(facts: dict[str, Any]) -> list[str]:
     """A job-child pidfile the probe did not believe (its pid dead, or the file
-    older than this boot): a daemon killed mid-job left it. Not work: a restart
+    older than this boot): a daemon killed mid-task left it. Not work: a restart
     cuts nothing off, so it never holds a release or defers a rollback."""
     out = []
     for child in facts.get("children") or []:
@@ -407,7 +407,7 @@ class BusyGate:
         log(f"{seat}: {self._pause_note[seat]}")
 
     def set_target(self, seat: str, fingerprints: dict[str, str]) -> None:
-        """The lane fingerprints of the bundle this release leaves the seat on (drain.lane_fingerprints)."""
+        """The lane fingerprints of the bundle this release leaves the seat on (drain.work_kind_fingerprints)."""
         self._target[seat] = dict(fingerprints)
 
     def _judge(self, seat: str) -> Callable[[dict[str, Any]], Verdict]:

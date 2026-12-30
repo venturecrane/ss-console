@@ -177,7 +177,7 @@ RUN apt-get update \
 # libreoffice-writer-nogui + fonts-liberation2 (2026-11-04): the drafting job
 # measures a section's page limit on the rendered pages (drafting/page_limits.py,
 # a headless docx -> PDF conversion); Liberation Serif is metric-compatible with
-# Times New Roman, so the page breaks are the ones Word lays out (asserted after jobs-runtime below).
+# Times New Roman, so the page breaks are the ones Word lays out (asserted after tasks-runtime below).
 # antiword (2026-10-09): the negotiation watch reads offer letters saved as
 # legacy Word .doc with it (the build asserts it).
 # poppler-utils + fonts-dejavu-core (ss#2614): the chronology runner's exhibit
@@ -208,12 +208,12 @@ RUN groupadd -r workspace-connectors \
 # daemon itself stays root (it owns the queue and the job dirs); only the
 # stages that read the matter and call the model run as this uid.
 RUN groupadd -r smokeball-token \
- && groupadd -g 995 jobs \
- && useradd -u 10002 -g jobs -r -M -d /nonexistent -s /usr/sbin/nologin jobs \
- && usermod -a -G smokeball-token jobs \
+ && groupadd -g 995 tasks \
+ && useradd -u 10002 -g tasks -r -M -d /nonexistent -s /usr/sbin/nologin tasks \
+ && usermod -a -G smokeball-token tasks \
  && usermod -a -G smokeball-token hermes \
- && test "$(id -u jobs)" = 10002 \
- && test "$(id -g jobs)" = 995
+ && test "$(id -u tasks)" = 10002 \
+ && test "$(id -g tasks)" = 995
 COPY --chmod=0755 --from=uv_source /usr/local/bin/uv /usr/local/bin/uvx /usr/local/bin/
 
 # Node 26 + npm from the node_source stage (see the stage comment above). npm
@@ -772,14 +772,14 @@ COPY operator/connectors/ /app/connectors/
 # the catalog that no persona enables). The `*-mcp` assertion fails the build
 # loudly rather than letting a missing console-script surface as a runtime
 # MCP-spawn failure on a live Machine.
-# The install steps live in operator/templates/jobs-runtime.sh (ADR 0100 W3):
+# The install steps live in operator/templates/tasks-runtime.sh (ADR 0100 W3):
 # CI's `jobs` bundle build runs the same file inside this image, so the image's
 # job runtime and the bundle a seat mounts over it are built by one script.
 # operator/bin/tests/test_jobs_runtime.py pins it to the steps it replaced here.
-COPY operator/templates/jobs-runtime.sh /app/jobs-runtime.sh
-RUN sh /app/jobs-runtime.sh image-connectors
+COPY operator/templates/tasks-runtime.sh /app/tasks-runtime.sh
+RUN sh /app/tasks-runtime.sh image-connectors
 # The drafting job's page-limit measure converts with soffice (drafting/page_limits.py).
-# Asserted here, not in jobs-runtime.sh import-check: a jobs bundle can reach a seat
+# Asserted here, not in tasks-runtime.sh import-check: a jobs bundle can reach a seat
 # still on an older image, and there a missing soffice stops only a job whose firm
 # authored page limits (length_limit), never the bundle.
 RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting page limits)"; exit 1; }
@@ -789,7 +789,7 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # same three paths CI installs it from (the connector SDK, the Smokeball
 # connector, the runner), so the daemon and the driver child never share a
 # dependency closure with the Hermes venv or the broker venv. The venv is
-# root:root a+rX: the jobs uid executes it and can write nothing in it.
+# root:root a+rX: the tasks uid executes it and can write nothing in it.
 # The `jobs` console-script assertion fails the BUILD, not a seat.
 # The demand job (docs/specs/operator/demand-drafting-routine.md) ships in the
 # same venv: its house renderer and format check are package modules
@@ -806,7 +806,7 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 #
 # THE IMAGE NO LONGER BUILDS THE RUNNER OR THE SMOKEBALL CONNECTOR (ADR 0100
 # W5, 2026-11-02). Both ship only in the `jobs` bundle (scripts/
-# ci-publish-bundle.sh runs jobs-runtime.sh INSIDE this image, so the bundle's
+# ci-publish-bundle.sh runs tasks-runtime.sh INSIDE this image, so the bundle's
 # venvs match its python and glibc), and entrypoint-bundles.sh bind-mounts them
 # over the two empty, root-owned directories below. The cut waited for proof: a
 # real A&P job ran on the mounted bundle and delivered (vfy_01M6EKXDF2P39A3E56D2FKQN67).
@@ -886,7 +886,7 @@ ENV SMD_OVERLAY_REF=${SS_CONSOLE_SHA}
 # that changed a jobs bundle path, and its commit number (rev-list --count), from
 # ordering.bundle_floor via `fleet build` and provision-customer.sh. A bundle
 # built before it lacks lane code this image was built with; the self-test check
-# jobs-bundle-built-for-image (/app/jobs-bundle-commit-probe.py) reads this file
+# tasks-bundle-built-for-image (/app/tasks-bundle-commit-probe.py) reads this file
 # and fails such a bundle. Both are required, as SS_CONSOLE_SHA is: an image with
 # no floor could never tell a stale bundle from a current one.
 ARG SMD_BUNDLE_FLOOR_SHA=""
@@ -959,7 +959,7 @@ COPY --chmod=0755 operator/templates/selftest.sh /app/selftest.sh
 COPY operator/templates/work-kind-memory-caps-probe.py /app/work-kind-memory-caps-probe.py
 COPY operator/templates/firm-inputs-current-probe.py /app/firm-inputs-current-probe.py
 COPY operator/templates/attorney-roster-agrees-probe.py /app/attorney-roster-agrees-probe.py
-COPY operator/templates/jobs-bundle-commit-probe.py /app/jobs-bundle-commit-probe.py
+COPY operator/templates/tasks-bundle-commit-probe.py /app/tasks-bundle-commit-probe.py
 # The seat-spec public key the root config_applier verifies every signed spec
 # pointer against (ADR 0094 amendment). Re-owned root below with the other
 # governance files, as are the image manifest and capabilities it checks a
@@ -976,7 +976,7 @@ COPY operator/templates/seat-spec.pub /app/seat-spec.pub
 # so the path list is the image's real tree. A failure here fails the build.
 COPY operator/templates/gen-image-capabilities.py /app/gen-image-capabilities.py
 # The jobs bundle's guaranteed paths (ADR 0100 W5), recorded as bundle_paths.
-COPY operator/templates/jobs-bundle-paths.txt /app/jobs-bundle-paths.txt
+COPY operator/templates/tasks-bundle-paths.txt /app/tasks-bundle-paths.txt
 RUN /opt/hermes/.venv/bin/python3 -I /app/gen-image-capabilities.py /app/image-capabilities.json
 
 # NOTE: customer.yaml is NOT copied into the image. It lives on the Fly

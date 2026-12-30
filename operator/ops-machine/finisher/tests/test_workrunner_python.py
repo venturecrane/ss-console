@@ -1,6 +1,6 @@
 """The work runner's python on a client workspace (2026-12-07): every job runs in the jobs venv, made and kept
-current by ops-jobs-venv, on a checkout brought to main, and is checked for its own lane before the driver
-starts (bin/ops-workrunner-run, workrunner_adapters/lane_python.py). No fallback to any other python, and a
+current by ops-tasks-venv, on a checkout brought to main, and is checked for its own lane before the driver
+starts (bin/ops-coordinator-run, workrunner_adapters/lane_python.py). No fallback to any other python, and a
 failure that may pass is a wait the next offer retries, never a hold."""
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def _claim(
     tmp: Path, case: str, *, python: str | None, venv_fix: str, kind: str = "records", adapters: bool = True
 ) -> Path:  # fmt: skip
     """A workspace for one job whose claim names ``kind``: ``python`` the venv's (None: no venv), ``venv_fix``
-    what ops-jobs-venv does (a shell line), ``adapters`` whether the checkout holds
+    what ops-tasks-venv does (a shell line), ``adapters`` whether the checkout holds
     workrunner_adapters/lane_python.py, on a checkout the run brings to main (a stand-in git: the checkout's
     own cases are proven on real git in test_workrunner_checkout.py). Returns the case folder."""
     root = tmp / case
@@ -43,11 +43,13 @@ def _claim(
     (repo / "operator" / "runners" / "jobs" / ".venv" / "bin").mkdir(parents=True)
     if adapters:
         _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+        (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
         (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     if python is not None:
         _exe(repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python", python)
-    _exe(fake / "ops-finisher-claim", f'echo "$@" >> {root}/claim.log')
-    _exe(fake / "ops-jobs-venv", f"echo ran >> {root}/venv.log; {venv_fix}")
+    _exe(fake / "ops-coordinator-take", f'echo "$@" >> {root}/claim.log')
+    _exe(fake / "ops-tasks-venv", f"echo ran >> {root}/venv.log; {venv_fix}")
     _exe(fake / "git", GIT_ON_MAIN)
     return root
 
@@ -55,7 +57,7 @@ def _claim(
 def _run(root: Path, **extra: str) -> list[str]:
     env = {**extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"), "OPS_WORKRUNNER_AGENT": "true", "OPS_REPO": str(root / "repo"),
            "OPS_FINISHER_BIN": str(root / "bin")}  # fmt: skip
-    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().split()[3:]
 
 
@@ -97,7 +99,7 @@ def test_two_claims_check_refresh_and_check_again_under_one_lock(tmp_path: Path)
     target = two / "repo" / "operator" / "runners"
     shutil.rmtree(target)
     target.symlink_to(one / "repo" / "operator" / "runners")
-    (two / "bin" / "ops-jobs-venv").write_text(f"#!/bin/sh\necho ran >> {one}/venv.log; sleep 2; touch {fixed}\n")
+    (two / "bin" / "ops-tasks-venv").write_text(f"#!/bin/sh\necho ran >> {one}/venv.log; sleep 2; touch {fixed}\n")
     threads = [threading.Thread(target=_run, args=(root,)) for root in (one, two)]
     for t in threads:
         t.start()
@@ -153,7 +155,7 @@ def test_a_lock_another_claim_holds_too_long_is_its_own_wait(tmp_path: Path) -> 
 def _real_claim(home: Path, *args: str, now: int) -> str:
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_FINISHER_NOW": str(now), "OPS_FINISHER_FREE_MB": "99999",
            "OPS_FINISHER_BOOT_ID": "boot-a", "OPS_FINISHER_LAUNCH": "true"}  # fmt: skip
-    argv = [str(BIN / "ops-finisher-claim"), *args]
+    argv = [str(BIN / "ops-coordinator-take"), *args]
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
@@ -181,7 +183,7 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
     assert _real_claim(tmp_path, "report", now=t + 30002).split()[-2] == "needs_smd:example_needed"
 
 
-# -- ops-jobs-venv itself ------------------------------------------------------------------------------
+# -- ops-tasks-venv itself ------------------------------------------------------------------------------
 
 
 def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, Path, Path]:
@@ -198,6 +200,8 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     (op / "workrunner_adapters").mkdir(parents=True)
     (op / "workrunner_adapters" / "__init__.py").write_text("")
     shutil.copy2(lane_python.__file__, op / "workrunner_adapters" / "lane_python.py")
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     ours = {"tasks": "runners/tasks", "jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
@@ -222,8 +226,10 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
 
 
 def _jobs_venv(repo: Path, venv: Path, fake: Path, *, check: bool = True) -> str:
-    env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_JOBS_VENV": str(venv), "HOME": str(repo.parent)}
-    done = subprocess.run([str(BIN / "ops-jobs-venv"), str(repo)], env=env, capture_output=True, text=True, check=check)  # noqa: S603 - the script under test
+    env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_TASKS_VENV": str(venv), "HOME": str(repo.parent)}
+    done = subprocess.run(  # noqa: S603 - the script under test
+        [str(BIN / "ops-tasks-venv"), str(repo)], env=env, capture_output=True, text=True, check=check
+    )
     return done.stdout
 
 
@@ -285,11 +291,11 @@ def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout(
 
 def test_the_bounds_before_the_driver_leave_the_wall_inside_the_claims_grace(tmp_path: Path) -> None:
     """The claim takes a job again as attempt 2 once its wall plus GRACE has passed since the claim started
-    (ops-finisher-claim), but the runner's wall starts only after the fetch, the venv lock and the refresh,
+    (ops-coordinator-take), but the runner's wall starts only after the fetch, the venv lock and the refresh,
     and stops the driver KILL_AFTER past it. So at the latest moment attempt 1 can still be running, with a
     margin, the claim must still answer BUSY, never start attempt 2 beside it."""
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
-    argv = [str(BIN / "ops-workrunner-run"), "--bounds"]
+    argv = [str(BIN / "ops-coordinator-run"), "--bounds"]
     said = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)  # noqa: S603 - the script under test
     b = {k: int(v) for k, v in (pair.split("=") for pair in said.stdout.split())}
     margin = 120  # the steps between the bounds (git, the claim's own writes): a minute or two at most

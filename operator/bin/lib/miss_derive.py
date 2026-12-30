@@ -43,6 +43,7 @@ from typing import Any, Callable, Optional
 from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
 from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
+from bin.lib.seat_names import heard_reason
 
 #: What happened to a task, where a miss can come of it.
 _READ = frozenset({"SUBMITTED", "RUNNING", "HELD", "FAILED", "DELIVERED", "PROGRESS", "REQUEST_ADDED", "KIND_HELD"})
@@ -140,7 +141,7 @@ def _release(md: dict[str, Any]) -> Optional[str]:
 
 
 def _code(run: dict[str, Any], reason: Any, rule: Callable[[Any], str] = subs.reason_code) -> str:
-    return clean("code", run.get("code")) or clean("code", rule(reason)) or "uncoded"
+    return clean("code", heard_reason(run.get("code"))) or clean("code", rule(reason)) or "uncoded"
 
 
 @dataclass(frozen=True)
@@ -231,13 +232,13 @@ class Deriver:
                                       job.release, ts, "smd"))  # fmt: skip
             else:
                 job.hands.append((ts, job.release))
-        reason = str(md.get("reason") or "")
+        reason = heard_reason(md.get("reason"))
         if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_work_kind(reason):
             # A job waiting on its lane's proof (work_kind_proof.py; the broker's
             # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
             # closed for the firm's workspace: that job waits for it on purpose.
             code = "lane_unproven"
-            _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
+            _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "work_kind_gate", code,
                                   subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,
                                   job.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED" and "state" not in md:

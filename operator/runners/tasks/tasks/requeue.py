@@ -116,7 +116,7 @@ def stage_exit(d: Any, job_id: str, o: dict[str, Any]) -> int | None:
     under the per-job data root the daemon writes into job.yaml)."""
     if not o.get("unit") or not o.get("stage"):
         return None
-    path = d.job_dir(job_id) / "data" / str(d.customer_slug) / "runs" / str(o["unit"]) / "state.json"
+    path = d.task_dir(job_id) / "data" / str(d.customer_slug) / "runs" / str(o["unit"]) / "state.json"
     try:
         rec = (json.loads(path.read_text(encoding="utf-8")).get("stages") or {}).get(str(o["stage"])) or {}
     except (OSError, ValueError, AttributeError):
@@ -171,7 +171,7 @@ def maybe_requeue(
         reason=msg,
     )
     logger.warning(
-        "%s job %s: %s; requeued (%d/%d), runs again in %.0fs", d.LANE, job_id, msg, done + 1, MAX_REQUEUES, wait
+        "%s job %s: %s; requeued (%d/%d), runs again in %.0fs", d.WORK_KIND, job_id, msg, done + 1, MAX_REQUEUES, wait
     )
     return True
 

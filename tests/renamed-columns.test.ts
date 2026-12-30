@@ -330,7 +330,7 @@ describe('the writers fill the new columns', () => {
         why: 'never_proven',
       },
     ]
-    const submits = WORK_KINDS.map((kind) => `${kind}_job_submit`)
+    const submits = WORK_KINDS.map((kind) => `${kind}_task_submit`)
     const expected: Record<string, unknown>[] = []
     const record = async (over: Partial<RequestCard>, stored: Record<string, unknown>) => {
       const cardKey = `k${String(expected.length).padStart(5, '0')}`
@@ -379,7 +379,7 @@ describe('the writers fill the new columns', () => {
       {},
     ]
     const stored: unknown[] = []
-    for (const counts of beats) {
+    const beat = async (counts: Record<string, unknown>) => {
       const request = new Request('http://test.local/api/internal/heartbeat', {
         method: 'POST',
         headers: { Authorization: `Bearer ${KEY}`, 'X-Tenant-Slug': SLUG },
@@ -387,16 +387,28 @@ describe('the writers fill the new columns', () => {
       })
       const res = await heartbeat({ request, params: {}, locals: {} } as never)
       expect(res.status).toBe(200)
-      stored.push(
-        await db
-          .prepare('SELECT tasks_running, tasks_queued, scheduler_routine_count FROM fleet_status')
-          .first()
-      )
+      return db
+        .prepare('SELECT tasks_running, tasks_queued, scheduler_routine_count FROM fleet_status')
+        .first()
     }
+    for (const counts of beats) stored.push(await beat(counts))
     const empty = { tasks_running: null, tasks_queued: null, scheduler_routine_count: null }
     expect(stored[0]).toEqual({ tasks_running: 3, tasks_queued: 2, scheduler_routine_count: 9 })
     expect(stored[1]).toEqual({ tasks_running: 0, tasks_queued: 0, scheduler_routine_count: 0 })
     expect(stored[7]).toEqual(empty)
     expect(stored.at(-1)).toEqual(empty)
+
+    // The same beats in the new names store the same. FALSIFIER: take a name out of RENAMED_FIELDS.
+    const now = {
+      jobs_running: 'tasks_running',
+      jobs_queued: 'tasks_queued',
+      scheduler_job_count: 'scheduler_routine_count',
+    }
+    for (const [i, counts] of beats.entries()) {
+      const said = Object.fromEntries(
+        Object.entries(counts).map(([k, v]) => [now[k as keyof typeof now], v])
+      )
+      expect(await beat(said), `beat ${i}`).toEqual(stored[i])
+    }
   })
 })

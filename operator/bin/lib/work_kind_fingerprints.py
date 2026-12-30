@@ -36,7 +36,7 @@ lane hashes the whole package.
 
 Stdlib only: ``scripts/ci-publish-bundle.sh`` runs it with the CI host's python3:
 
-    python3 operator/bin/lib/work_kind_fingerprints.py --repo . --out lane-fingerprints.json
+    python3 operator/bin/lib/work_kind_fingerprints.py --repo . --out kind-fingerprints.json
     python3 operator/bin/lib/work_kind_fingerprints.py --repo . --table
 """
 
@@ -54,7 +54,7 @@ from pathlib import Path
 
 PKG = "operator/runners/tasks/tasks"
 #: The file the bundle carries at its root (tasks.work_kind_fingerprint reads it).
-OUTPUT_NAME = "lane-fingerprints.json"
+OUTPUT_NAME = "kind-fingerprints.json"
 WORK_KIND_TABLE = "operator/contracts/work-kinds.yaml"
 #: Files every lane's job runs on: the venv's pins and build, the runner's
 #: package metadata, the pricing table the bundle copies in.
@@ -62,7 +62,7 @@ SHARED_FILES = (
     "operator/requirements/jobs.txt",
     "operator/requirements/connector-smokeball.txt",
     "operator/runners/tasks/pyproject.toml",
-    "operator/templates/jobs-runtime.sh",
+    "operator/templates/tasks-runtime.sh",
     "operator/adapter/cost_telemetry/anthropic_pricing.json",
 )
 #: Packages the jobs venv installs beside the runner: every lane's seat access

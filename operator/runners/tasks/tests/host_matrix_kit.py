@@ -57,7 +57,7 @@ CLOCK = 1_700_000_000.0
 WAKE_SECRET = "host-matrix-wake-secret"
 SLUG = "example"
 
-LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
+WORK_KINDS = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
 ENDINGS = (
     "delivered",
     "held",
@@ -155,7 +155,7 @@ NOT_APPLICABLE: dict[str, str] = {
 #: Child-env names each lane passes from the daemon's own environment, given
 #: a placeholder value so the matrix records which names reach the child.
 PASSED_ENV = (
-    "JOBS_DATA_DIR",
+    "TASKS_DATA_DIR",
     "ANTHROPIC_API_KEY",
     "SMOKEBALL_REGION",
     "SMOKEBALL_ENVIRONMENT",
@@ -166,7 +166,7 @@ PASSED_ENV = (
     "SMOKEBALL_ACCOUNT_ID",
     "SMOKEBALL_REFRESH_TOKEN_FILE",
     "MEDCHRON_FIRM_CONFIG",
-    "JOBS_PRICING_JSON",
+    "TASKS_PRICING_JSON",
     "CUSTOMER_SLUG",
     "RECORDS_VENDOR_API_TOKEN",
     "RECORDS_VENDOR_API_URL",
@@ -423,7 +423,7 @@ def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
                   pidfile: Path, preexec: Any) -> tuple[int, str]:  # fmt: skip
         launches.rows.append(
             {
-                "lane": lane.LANE,
+                "lane": lane.WORK_KIND,
                 "job_id": job_id,
                 "argv": list(argv),
                 "env": dict(env),
@@ -435,7 +435,7 @@ def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
         rest = argv[argv.index(RUNNER_BIN) + 1 :] if RUNNER_BIN in argv else argv
         child_env = {**env, "HOST_MATRIX_ENDING": launches.ending, "PYTHONDONTWRITEBYTECODE": "1",
                      "HOST_MATRIX_SOCKET": str(seat.socket_path)}  # fmt: skip
-        for k in ("JOBS_LITIGATION_TEXTCACHE_DIR", "JOBS_SPEC_DIR", "JOBS_TEST"):
+        for k in ("TASKS_SPEC_DIR", "TASKS_TEST"):
             if k in os.environ:
                 child_env.setdefault(k, os.environ[k])
         return real(lane, job_id, [sys.executable, str(CHILD), *rest], cwd=cwd, env=child_env, log=log,
@@ -455,10 +455,10 @@ def _work_kind_modules() -> list[Any]:
         litigation_work_kind,
         negotiation_work_kind,
     )
-    from tasks.medchron import lane as medchron_lane
+    from tasks.medchron import lane as medchron_work_kind
 
     return [
-        medchron_lane,
+        medchron_work_kind,
         demand_work_kind,
         drafting_work_kind,
         library_setup_work_kind,
@@ -472,7 +472,7 @@ __all__ = [
     "CLOCK",
     "ENDINGS",
     "GOLDENS",
-    "LANES",
+    "WORK_KINDS",
     "NOT_APPLICABLE",
     "OPERATOR",
     "Launches",

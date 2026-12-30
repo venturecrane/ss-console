@@ -6,7 +6,7 @@ Run once at image build, LAST, after every COPY into /app and /opt. Writes
     {"schema_version": 1,
      "paths": ["/app/...", "/opt/..."],          # files a skill may cite
      "tools": ["email_search", ...],             # tools the trust plugin gates
-     "verbs": ["medchron_job_submit", ...],      # workspace-broker verbs
+     "verbs": ["medchron_task_submit", ...],      # workspace-broker verbs
      "action_classes": ["read", ...],            # the closed action vocabulary
      "settings_names": 2}                        # which words for a client's settings it reads
 
@@ -102,6 +102,14 @@ def verbs_from_table(source: str) -> list[str]:
     return verbs
 
 
+def also_heard(names: list[str]) -> list[str]:
+    """``names``, with what each was called before 2026-12-30. A seat takes its image first and its skills after, so a
+    skill of the release before still says the old ones: the broker takes an old verb as the new one
+    (``workspace_broker/verbs.py`` ``OLDER``), and Hermes answers an old tool name with the new one ("Did you mean")."""
+    older = {re.sub(r"(^|_)task(?=_)", r"\1job", re.sub(r"^handed_", "handover_", name)) for name in names}
+    return sorted(older.union(names))
+
+
 def tools_and_classes() -> tuple[list[str], list[str]]:
     """The overlay's enforced tool map, minus banned tools, and the action-class vocabulary."""
     from shared.action_classes import BANNED_TOOLS, TOOL_ACTION_CLASS_MAP, ActionClass
@@ -120,7 +128,7 @@ def settings_names() -> int:
     return SETTINGS_NAMES
 
 
-DEFAULT_BUNDLE_PATHS = "/app/jobs-bundle-paths.txt"
+DEFAULT_BUNDLE_PATHS = "/app/tasks-bundle-paths.txt"
 
 
 def bundle_paths(listing: Path, root: str = "/opt") -> list[str]:
@@ -170,7 +178,7 @@ def main(argv: list[str]) -> int:
     tools, classes = tools_and_classes()
     verbs = verbs_from_table(Path(args.verbs_file).read_text(encoding="utf-8"))
     paths = walk_paths(args.roots or DEFAULT_ROOTS)
-    doc = build(paths, tools, verbs, classes, bundle_paths(Path(args.bundle_paths)))
+    doc = build(paths, also_heard(tools), also_heard(verbs), classes, bundle_paths(Path(args.bundle_paths)))
     Path(args.out).write_text(json.dumps(doc, indent=0, sort_keys=True) + "\n", encoding="utf-8")
     print(
         f"image capabilities: {len(paths)} path(s), {len(tools)} tool(s), {len(verbs)} verb(s), {len(classes)} class(es)"

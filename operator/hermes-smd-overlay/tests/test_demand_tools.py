@@ -1,4 +1,4 @@
-"""The demand job's agent tools (hermes-smd-lanes/demand.py).
+"""The demand job's agent tools (hermes-smd-tasks/demand.py).
 
 Who asked is never the model's to say: requested_by, request_ref and the
 request text come from the turn's verified inbound email, and a turn no email
@@ -51,7 +51,7 @@ def _clear() -> None:
 def demand(monkeypatch):
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").demand
+    mod = load_plugin("hermes-smd-tasks").demand
     client = _Client()
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
@@ -104,7 +104,7 @@ def test_the_requester_and_request_come_from_the_email(demand) -> None:
     mod, client = demand
     _email()
     out = json.loads(
-        mod.demand_job_submit(
+        mod.demand_task_submit(
             {**MATTER, "requested_by": "someone@else.example", "request_ref": "<x@y>"}
         )
     )
@@ -121,9 +121,9 @@ def test_the_requester_and_request_come_from_the_email(demand) -> None:
 
 def test_the_schema_has_no_requester_field(demand) -> None:
     mod, _ = demand
-    props = mod.TOOLS["demand_job_submit"][1]["properties"]
+    props = mod.TOOLS["demand_task_submit"][1]["properties"]
     assert not {"requested_by", "request_ref", "request_text"} & set(props)
-    assert mod.TOOLS["demand_job_submit"][1]["additionalProperties"] is False
+    assert mod.TOOLS["demand_task_submit"][1]["additionalProperties"] is False
 
 
 def test_a_wake_in_the_emails_session_submits_nothing(demand) -> None:
@@ -132,7 +132,7 @@ def test_a_wake_in_the_emails_session_submits_nothing(demand) -> None:
     mod, client = demand
     _email()
     _turn("Run the demand-letter-drafter skill's DELIVER mode for demand job X.")
-    assert json.loads(mod.demand_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.demand_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
@@ -144,7 +144,7 @@ def test_a_sessions_older_sender_never_submits_for_another_turn(demand) -> None:
     assert origin is not None
     inbound.SESSION_INBOUND_ORIGIN.record(SESSION, origin)
     _turn("A Smokeball webhook: matter.updated")
-    assert json.loads(mod.demand_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.demand_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
@@ -153,35 +153,35 @@ def test_a_session_handed_two_emails_submits_nothing(demand) -> None:
     _email(graph_id="AAMkONE=")
     _arrive("AAMkTWO=", "and another", "<two@firm.example>")
     _turn(_prompt("AAMkTWO="))
-    assert json.loads(mod.demand_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.demand_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
 def test_a_turn_no_email_opened_submits_nothing(demand) -> None:
     mod, client = demand
     provenance.note_session("cron_abc_20261006_120000")
-    out = json.loads(mod.demand_job_submit(MATTER))
+    out = json.loads(mod.demand_task_submit(MATTER))
     assert out["accepted"] is False and client.envelopes == []
 
 
 def test_an_email_without_its_message_id_submits_nothing(demand) -> None:
     mod, client = demand
     _email(imid="")
-    assert json.loads(mod.demand_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.demand_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
 def test_an_email_whose_words_could_not_be_read_submits_nothing(demand) -> None:
     mod, client = demand
     _email(text="   ")
-    assert json.loads(mod.demand_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.demand_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
 def test_a_rehearsal_files_elsewhere(demand) -> None:
     mod, client = demand
     _email()
-    mod.demand_job_submit(
+    mod.demand_task_submit(
         {
             **MATTER,
             "file_to_matter_id": "1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23",
@@ -195,8 +195,8 @@ def test_a_rehearsal_files_elsewhere(demand) -> None:
 
 
 def test_the_tools_are_classified() -> None:
-    assert classify_tool("demand_job_submit").action_class is ActionClass.INTERNAL_WRITE
-    assert classify_tool("demand_job_status").action_class is ActionClass.READ
+    assert classify_tool("demand_task_submit").action_class is ActionClass.INTERNAL_WRITE
+    assert classify_tool("demand_task_status").action_class is ActionClass.READ
     assert classify_tool("demand_allowance").action_class is ActionClass.READ
 
 
@@ -216,7 +216,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(demand, monkeypatch) -> Non
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
-    result = mod.demand_job_status({"job_id": "01J0000000000000000000000Z"})
+    result = mod.demand_task_status({"job_id": "01J0000000000000000000000Z"})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "demand_job_failed")
 
@@ -226,7 +226,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(demand, monkeypatch) -> Non
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
-    result = mod.demand_job_status({"job_id": "01J0000000000000000000000Z"})
+    result = mod.demand_task_status({"job_id": "01J0000000000000000000000Z"})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)
 
@@ -258,7 +258,7 @@ def test_a_chronology_requester_comes_from_the_email_not_the_model(demand, monke
     completion reply binds to whoever the model named (the 2026-10-07 class)."""
     from tests.conftest import load_plugin
 
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     client = _ChronologyClient()
     monkeypatch.setattr(plugin, "TasksBrokerClient", lambda: client)
     _email()
@@ -271,7 +271,7 @@ def test_a_chronology_submit_with_no_email_submits_nothing(demand, monkeypatch) 
     """FALSIFIER: the model's own requested_by was taken when no email opened the turn."""
     from tests.conftest import load_plugin
 
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     client = _ChronologyClient()
     monkeypatch.setattr(plugin, "TasksBrokerClient", lambda: client)
     out = json.loads(plugin._medchron_task_submit(dict(_CHRONOLOGY)))
@@ -282,7 +282,7 @@ def test_a_chronology_submit_with_no_email_submits_nothing(demand, monkeypatch) 
 def test_the_chronology_schema_has_no_requester_field(demand) -> None:
     from tests.conftest import load_plugin
 
-    schema = load_plugin("hermes-smd-lanes").TOOLS["medchron_job_submit"][1]
+    schema = load_plugin("hermes-smd-tasks").TOOLS["medchron_task_submit"][1]
     assert not {"requested_by", "request_ref"} & set(schema["properties"])
     assert schema["additionalProperties"] is False
 
@@ -296,7 +296,7 @@ def test_an_unbound_email_chronology_submits_nothing_and_never_the_model_values(
     to a recipient and thread the model chose. The sibling lanes refuse."""
     from tests.conftest import load_plugin
 
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     client = _ChronologyClient()
     monkeypatch.setattr(plugin, "TasksBrokerClient", lambda: client)
     _turn(_prompt("AAMkUNBOUND="))
@@ -316,12 +316,12 @@ def test_the_submit_says_the_workspace_takes_it_only_on_a_switched_seat(
         "handover_reasons:\n  - request\n" if on else ""
     )
     (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
     offered = mod.for_seat(mod.TOOLS)
     if not on:
         assert offered is mod.TOOLS
         return
-    description, schema, handler = offered["demand_job_submit"]
-    base = mod.TOOLS["demand_job_submit"]
+    description, schema, handler = offered["demand_task_submit"]
+    base = mod.TOOLS["demand_task_submit"]
     assert description == base[0] + mod.HANDED_NOTE and (schema, handler) == base[1:]
     assert mod.for_seat({}) == {}  # a seat without the demand lane gets nothing added

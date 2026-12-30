@@ -1,7 +1,7 @@
 """Revise or draft, decided by the broker from its own job store (2026-11-04).
 
 A reply asking for changes to a brief the Operator filed must reach the brief,
-not a fresh draft that re-reads the matter: on 956123 a fresh job re-read 3,631
+not a fresh draft that re-reads the matter: on 299004 a fresh job re-read 3,631
 pages and spent $56.64 on a draft its own gate refused. The model only passes
 the request; these tests pin what the BROKER decides from it. Each fails if the
 line it defends is removed.
@@ -48,15 +48,15 @@ def _seat(tmp_path, thread_of, allowance=25):
 
 
 def _deliver(broker, writer, ref=FIRST, proven=True) -> str:
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ref))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref))
     jid = out["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     files = [
         {"name": "Mediation Brief - 900201.docx", "size": 4100, "role": "draft"},
         {"name": "Mediation Brief - 900201 - attorney notes.docx", "size": 900, "role": "attorney_notes"},
     ]
     fields = {"cents": 300, "folder_id": "folder-0001", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     if proven:
         meta = {
             "lane": "drafting",
@@ -85,7 +85,9 @@ def test_a_reply_in_the_delivery_thread_revises_the_filed_brief_by_id(tmp_path) 
     """FALSIFIER: drop _route and the reply queues a fresh draft of the whole file."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _deliver(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, request_text="Take out the cites."))
+    out = call(
+        broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, request_text="Take out the cites.")
+    )
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     rev = _queued(queue, out["job_id"])["revise"]
     assert rev == {
@@ -113,7 +115,7 @@ def test_a_reply_in_the_delivery_thread_revises_the_filed_brief_by_id(tmp_path) 
 def test_a_request_in_another_thread_is_a_fresh_draft(tmp_path) -> None:
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ELSEWHERE))
     assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"])
 
 
@@ -123,7 +125,7 @@ def test_a_change_asked_in_a_new_thread_revises_the_one_delivered_document(tmp_p
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _deliver(broker, writer)
     text = "Please revise the mediation brief: take out the cites in section two."
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE, request_text=text))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ELSEWHERE, request_text=text))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     assert _queued(queue, out["job_id"])["revise"]["files"][0]["file_id"] == "draft-0001"
 
@@ -149,7 +151,7 @@ def test_amended_updated_or_correct_in_a_new_thread_is_a_change_only_naming_the_
     and the first three queue a revision of a document they never name."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE, request_text=text))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ELSEWHERE, request_text=text))
     assert out["accepted"] and out["mode"] == mode, out
 
 
@@ -181,7 +183,7 @@ def test_a_change_asked_in_a_new_thread_naming_neither_of_two_deliveries_goes_to
     text = "Please revise the mediation brief: take out the cites."
     before = sorted(queue.glob("*.json"))
     out = call(
-        broker, "drafting_job_submit", envelope=_envelope(request_ref="<fourth@mail.firm.example>", request_text=text)
+        broker, "drafting_task_submit", envelope=_envelope(request_ref="<fourth@mail.firm.example>", request_text=text)
     )
     assert out["accepted"] is False and out["code"] == "prior_which_delivery" and out["smd_told"], out
     assert sorted(queue.glob("*.json")) == before  # nothing queued, fresh or otherwise
@@ -196,7 +198,7 @@ def test_a_thread_the_mailbox_cannot_read_queues_nothing(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver(broker, writer)
     broker.drafting.thread_of = broken
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY))
     assert out["accepted"] is False and "could not be matched" in out["reason"]
 
 
@@ -215,7 +217,7 @@ def test_verbs_built_before_the_mailbox_still_route_a_revision(tmp_path, monkeyp
     broker.msgraph = object()  # the mailbox connects after the verbs exist
     monkeypatch.setattr(msgraph_lookup, "find_received", lambda _ops, ref: {"conversation_id": THREADS[ref]})
     prior = _deliver(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, request_text="Apply the rules."))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, request_text="Apply the rules."))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
 
 
@@ -226,15 +228,15 @@ RESPONSE = "discovery_response"
 
 def _deliver_set(broker, writer, ref, ids, *, sha="0", klass=RESPONSE, proven=True, served=True) -> str:
     """A delivered response job filing one document per id (``ids`` index ``SETS``)."""
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ref, document_class=klass))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=klass))
     jid = out["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     names = [f"Responses to {SETS[i]}, Set One.docx" for i in ids]
     files = [{"name": n, "size": 1000 + i, "role": "draft"} for n, i in zip(names, ids)]
     rows = [{"set": f"Responses to {SETS[i]}, Set One", "status": "filed", "document": n} for n, i in zip(names, ids)]
     delivery = {"files": files, "cents": 300, **({"served_sets": rows} if served else {})}
     fields = {"cents": 300, "folder_id": "folder-0001", "delivery": delivery}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     if proven:
         meta = {
             "lane": "drafting",
@@ -253,7 +255,7 @@ def test_a_delivery_of_several_drafts_is_revised_in_every_document(tmp_path) -> 
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _deliver_set(broker, writer, FIRST, [0, 1, 2])
     reply = _envelope(request_ref=REPLY, document_class=RESPONSE, request_text="Apply all new rules to them.")
-    out = call(broker, "drafting_job_submit", envelope=reply)
+    out = call(broker, "drafting_task_submit", envelope=reply)
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     rev = _queued(queue, out["job_id"])["revise"]
     assert set(rev) == {"prior_job_id", "folder_id", "units"} and rev["prior_job_id"] == prior
@@ -266,21 +268,21 @@ def test_the_threads_attorney_notes_ride_with_the_revision_and_another_threads_n
     """The runner files a new version of the delivery's notes (2026-11-23).
     FALSIFIER: drop notes_from and the revision's notes start from nothing."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=FIRST, document_class=RESPONSE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=FIRST, document_class=RESPONSE))
     jid = out["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     files = [
         {"name": "Responses to Form Interrogatories, Set One.docx", "size": 1000, "role": "draft"},
         {"name": "Attorney Notes.docx", "size": 500, "role": "attorney_notes"},
     ]
     fields = {"cents": 300, "folder_id": "folder-0001", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     meta = {"lane": "drafting", "job_id": jid, "files": [{"file_id": "d-0", "size": 1000, "sha256": "0" * 64},
                                                          {"file_id": "n-0", "size": 500, "sha256": "0" * 64}]}  # fmt: skip
     writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
                    "metadata": json.dumps(meta)})  # fmt: skip
     reply = _envelope(request_ref=REPLY, document_class=RESPONSE)
-    rev = _queued(queue, call(broker, "drafting_job_submit", envelope=reply)["job_id"])["revise"]
+    rev = _queued(queue, call(broker, "drafting_task_submit", envelope=reply)["job_id"])["revise"]
     assert rev["notes"]["file_id"] == "n-0" and [u["file_id"] for u in rev["units"]] == ["d-0"]
 
 
@@ -293,7 +295,7 @@ def test_a_file_refiled_by_a_later_task_is_one_unit_from_the_newest_proof(tmp_pa
     again = _deliver_set(broker, writer, REPLY, [1, 2], sha="2")
     reply = _envelope(request_ref="<third@mail.firm.example>", document_class=RESPONSE)
     broker.drafting.thread_of = {**THREADS, "<third@mail.firm.example>": "conv-1"}.__getitem__
-    rev = _queued(queue, call(broker, "drafting_job_submit", envelope=reply)["job_id"])["revise"]
+    rev = _queued(queue, call(broker, "drafting_task_submit", envelope=reply)["job_id"])["revise"]
     got = {u["file_id"]: (u["prior_job_id"], u["sha256"][0]) for u in rev["units"]}
     assert got == {"d-1": (again, "2"), "d-2": (again, "2"), "d-0": (first, "1")}
     assert rev["prior_job_id"] == again
@@ -303,7 +305,7 @@ def test_a_task_in_another_thread_is_not_part_of_the_set(tmp_path) -> None:
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver_set(broker, writer, FIRST, [0])
     _deliver_set(broker, writer, ELSEWHERE, [2])
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
     assert [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]] == ["d-0"]
 
 
@@ -313,7 +315,7 @@ def test_one_unidentifiable_task_in_the_thread_refuses_the_whole_set(tmp_path) -
     broker.drafting.thread_of = {**THREADS, FIRST.replace("first", "second"): "conv-1"}.__getitem__
     _deliver_set(broker, writer, FIRST, [0])
     _deliver_set(broker, writer, FIRST.replace("first", "second"), [1], proven=False)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
     assert out["accepted"] is False and out["code"] == "prior_unidentified"
 
 
@@ -332,48 +334,48 @@ def test_a_brief_delivered_in_several_drafts_still_drafts_afresh(tmp_path) -> No
     """Only a discovery response is revised whole; another class keeps the one-draft guard."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver_set(broker, writer, FIRST, [0, 1, 2], klass="mediation_brief")
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY))
     assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"])
 
 
 def test_a_seat_with_no_mailbox_thread_drafts_as_before(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, None)
     _deliver(broker, writer)
-    assert call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY))["mode"] == "draft"
+    assert call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY))["mode"] == "draft"
 
 
 def test_a_delivery_without_proven_file_ids_is_never_revised_on_a_guess(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver(broker, writer, proven=False)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY))
     assert out["accepted"] is False and "by file id" in out["reason"]
 
 
 def test_a_spent_allowance_never_blocks_a_revision(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__, allowance=1)
     _deliver(broker, writer)
-    assert call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY))["mode"] == "revise"
-    fresh = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE))
+    assert call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY))["mode"] == "revise"
+    fresh = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ELSEWHERE))
     assert fresh["accepted"] is False and "allowance is spent" in fresh["reason"]
 
 
 def test_revise_of_is_root_only_and_names_a_delivered_draft(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, None)
     prior = _deliver(broker, writer)
-    agent = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, revise_of=prior))
+    agent = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, revise_of=prior))
     assert agent["accepted"] is False and "root only" in agent["reason"]
     other = call(
         broker,
-        "drafting_job_submit",
+        "drafting_task_submit",
         pid=1,
         uid=0,
         envelope=_envelope(request_ref=REPLY, revise_of="01JZZZZZZZZZZZZZZZZZZZZZZZ"),
     )
     assert other["accepted"] is False and "not a delivered draft" in other["reason"]
     with pytest.raises(ValueError, match="requires by"):  # SMD's redo is never recorded as the attorney's request
-        call(broker, "drafting_job_submit", pid=1, uid=0, envelope=_envelope(request_ref=REPLY, revise_of=prior))
+        call(broker, "drafting_task_submit", pid=1, uid=0, envelope=_envelope(request_ref=REPLY, revise_of=prior))
     env = _envelope(request_ref=REPLY, revise_of=prior)
-    ok = call(broker, "drafting_job_submit", pid=1, uid=0, envelope=env, by="pat")
+    ok = call(broker, "drafting_task_submit", pid=1, uid=0, envelope=env, by="pat")
     assert ok["mode"] == "revise"
     conn = sqlite3.connect(_db)
     rows = [json.loads(r[0]) for r in conn.execute("SELECT metadata FROM audit_log WHERE action_type=?",
@@ -411,18 +413,20 @@ def test_after_an_answered_revision_the_next_reply_revises_the_same_files(tmp_pa
     later = "<later@mail.firm.example>"
     broker, _db, queue, writer = _seat(tmp_path, {**THREADS, later: "conv-1"}.__getitem__)
     _deliver(broker, writer)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, request_text="Double space it."))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, request_text="Double space it."))
     answered = out["job_id"]
     before = _queued(queue, answered)["revise"]["files"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=answered, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=answered, state="running", fields={})
     files = [{"name": f["name"], "size": f["size"], "role": f["role"]} for f in before]
     fields = {"cents": 0, "folder_id": "folder-0001", "delivery": {"files": files, "cents": 0}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=answered, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=answered, state="delivered", fields=fields)
     proven = [{"file_id": f["file_id"], "size": f["size"], "sha256": f["sha256"]} for f in before]
     meta = {"lane": "drafting", "job_id": answered, "files": proven}
     writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
                    "metadata": json.dumps(meta)})  # fmt: skip
-    nxt = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=later, request_text="Take out the cites."))
+    nxt = call(
+        broker, "drafting_task_submit", envelope=_envelope(request_ref=later, request_text="Take out the cites.")
+    )
     assert nxt["accepted"] and nxt["mode"] == "revise" and nxt["revise_of"] == answered
     again = _queued(queue, nxt["job_id"])["revise"]["files"]
     assert [(f["file_id"], f["sha256"]) for f in again] == [(f["file_id"], f["sha256"]) for f in before]

@@ -6,7 +6,7 @@ asserts at import that its litigation rows and ``VERBS`` below agree.
 
 Peer gating, per verb:
 
-    litigation_job_submit   two forms, told apart by the envelope's trigger:
+    litigation_task_submit   two forms, told apart by the envelope's trigger:
                             ``request``   gateway PID (the agent's tool call;
                                           the overlay sets requester,
                                           message_ref and request_text from the
@@ -20,15 +20,15 @@ Peer gating, per verb:
                                           row to be LIVE (uncommented), so an
                                           execute_code turn cannot start a
                                           scheduled run the firm never enabled.
-    litigation_job_status   gateway PID, agent uid, or uid 0. Root gets the
+    litigation_task_status   gateway PID, agent uid, or uid 0. Root gets the
                             full row, and with no job id the Pacific month's
                             spend (``month_cents``), which the runner's lane
                             meters against the firm's budget, and the billing
                             cycle's status-list allowance (``list_allowance``),
                             which the lane checks before a list starts.
-    litigation_job_record   uid 0 only (the runner daemon)
-    litigation_job_resume   uid 0 only, with NO agent tool.
-    litigation_job_close    uid 0 only, with NO agent tool: SMD ends a HELD
+    litigation_task_record   uid 0 only (the runner daemon)
+    litigation_task_resume   uid 0 only, with NO agent tool.
+    litigation_task_close    uid 0 only, with NO agent tool: SMD ends a HELD
                             job it finished by hand (``held -> failed``,
                             once), so nothing on the seat answers it again.
                             Writes no queue file, no resume marker and no
@@ -141,11 +141,11 @@ def _refusal(reason: str, **extra: Any) -> dict[str, Any]:
 
 
 VERBS = (
-    "litigation_job_submit",
-    "litigation_job_status",
-    "litigation_job_record",
-    "litigation_job_resume",
-    "litigation_job_close",
+    "litigation_task_submit",
+    "litigation_task_status",
+    "litigation_task_record",
+    "litigation_task_resume",
+    "litigation_task_close",
 )
 
 _REQUEST_KEYS = {"trigger", "requester", "message_ref", "request_text", "scope", "asked"}
@@ -230,15 +230,15 @@ class LitigationVerbs:
     ) -> dict[str, Any]:
         if self.ledger is None:
             raise ValueError("litigation ledger not configured on this broker")
-        if action == "litigation_job_status":
+        if action == "litigation_task_status":
             return self._status(request, full=peer_uid == 0)
-        if action == "litigation_job_submit":
+        if action == "litigation_task_submit":
             return self._submit(request, peer_uid=peer_uid, from_gateway=from_gateway)
-        if action == "litigation_job_record":
+        if action == "litigation_task_record":
             return self._record(request)
-        if action == "litigation_job_resume":
+        if action == "litigation_task_resume":
             return self._resume(request)
-        if action == "litigation_job_close":
+        if action == "litigation_task_close":
             return self._close(request)
         raise ValueError(f"unsupported litigation action: {action}")
 
@@ -276,7 +276,7 @@ class LitigationVerbs:
         """The caller's envelope, checked for shape and peer. Returns the
         trigger and the fields the caller may set."""
         if not isinstance(raw, dict):
-            raise EnvelopeError("litigation_job_submit requires an envelope object")
+            raise EnvelopeError("litigation_task_submit requires an envelope object")
         trigger = raw.get("trigger")
         if trigger == "scheduled":
             if from_gateway:
@@ -472,7 +472,7 @@ class LitigationVerbs:
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("litigation_job_record requires job_id, a known state, and a fields object")
+            raise ValueError("litigation_task_record requires job_id, a known state, and a fields object")
         # Audit-only metadata (a lost deliver wake, recorded in the job's
         # current state), never a column, as the chronology lane keeps it
         # (2026-10-30: a litigation job's lost wake was refused twice).
@@ -513,10 +513,10 @@ class LitigationVerbs:
         task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("litigation_job_resume requires job_id")
+            raise ValueError("litigation_task_resume requires job_id")
         if not reason:
             raise ValueError(
-                "litigation_job_resume requires a reason: what was fixed, and why the done stages still hold"
+                "litigation_task_resume requires a reason: what was fixed, and why the done stages still hold"
             )
         row = self._db.read(task_id)
         if row is None:
@@ -563,12 +563,12 @@ class LitigationVerbs:
         reason = str(request.get("reason") or "").strip()
         source_ref = str(request.get("source_ref") or "").strip()
         if not task_id:
-            raise ValueError("litigation_job_close requires job_id")
+            raise ValueError("litigation_task_close requires job_id")
         if not reason:
-            raise ValueError("litigation_job_close requires a reason: what SMD did, and how the requester was told")
+            raise ValueError("litigation_task_close requires a reason: what SMD did, and how the requester was told")
         if not CLOSE_REF.match(source_ref):
             raise ValueError(
-                "litigation_job_close requires source_ref: a crane_verify id (vfy_<ULID>) or an audit row id (ULID)"
+                "litigation_task_close requires source_ref: a crane_verify id (vfy_<ULID>) or an audit row id (ULID)"
             )
         row = self._db.read(task_id)
         if row is None:

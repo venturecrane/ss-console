@@ -260,14 +260,14 @@ records in the file, pre-loss to the most recent", "renewed chronology", "bring
 it current": the firm holds a chronology and wants it complete, and the update
 makes it so by reading only what the delivery did not cover. A RUN on such a
 matter re-reads, and counts against the allowance, the whole file, for a
-document the firm already has most of. Check first: `medchron_job_status` with
+document the firm already has most of. Check first: `medchron_task_status` with
 the `matter_id` you resolved this turn; `covered_document_ids` present means a
 delivered chronology exists, and the request goes to UPDATE below. So does a
 matter whose record is absent but whose files hold a delivered chronology
 document (named "<Client> - Medical Chronology MM-DD-YY"): a chronology
 delivered before the record existed is still delivered. A RUN is for a matter
 with no delivered chronology. **The broker enforces this, not only this text.**
-`medchron_job_submit` refuses a RUN, and a plain append
+`medchron_task_submit` refuses a RUN, and a plain append
 (`selection.include_file_ids` without the `update` block), on a matter whose
 ledger records a delivery. The refusal names the shape to send instead, `update:
 {into: "delivered_chronology", chronology_file_id: "<id>"}` with
@@ -367,7 +367,7 @@ cover; the seat does not queue a second full run on a delivered matter.
    it. The allowance is metered in the unit the response's `unit` field names,
    which is pages: quote that field, say "pages", and never restate the
    setting's key name to a requester. If it is not authored,
-   `medchron_job_submit` refuses with a sentence: relay it verbatim and stop. A
+   `medchron_task_submit` refuses with a sentence: relay it verbatim and stop. A
    remainder of zero is NOT a stop, and neither is a matter larger than what
    remains: submit exactly as below. Going over the allowance is the firm's
    choice, never a refusal, so the request is taken. When `medchron_allowance`
@@ -378,7 +378,7 @@ cover; the seat does not queue a second full run on a delivered matter.
    you submit, and a spent allowance is never an `operations_request`. Say
    nothing about the allowance or a hold yourself: the firm hears next when the
    chronology is filed.
-5. **Submit.** Call `medchron_job_submit` with the resolved matter id and number,
+5. **Submit.** Call `medchron_task_submit` with the resolved matter id and number,
    the units (name, surname, DOB, folder prefix when joint), the incident date and
    its source, and the claimed injuries when authored. Who asked is taken
    from the asking email itself, never from you. Relay the ticket (job id) or the refusal
@@ -388,20 +388,20 @@ cover; the seat does not queue a second full run on a delivered matter.
    about timing: the delivery lands on the matter in its own dated folder, and
    this skill reports when it does.
 6. **A refused submission stays a chronology answer, never an operations
-   change.** When `medchron_job_submit` refuses, the reply relays the refusal
+   change.** When `medchron_task_submit` refuses, the reply relays the refusal
    sentence and what it means for this request, and stops. Never pass a
    chronology request, or the work a refusal left undone, to
    `operations_request`: that tool is for SMD changes to routines, schedules,
    communication channels and settings (ADR 0085), and a chronology the firm
    asked for is client work, not a change to the seat. Before saying a
-   chronology is not started, missing or not done, call `medchron_job_status`
+   chronology is not started, missing or not done, call `medchron_task_status`
    with the matter's `matter_id`: a chronology delivered by any route is on that
    record, and the answer comes from it. A duplicate refusal that names a job
    (`job_id`, `job_state`) means that job IS the work in flight, including when
    the new request named the same client another way or asked for other files
    (the broker matches by surname, date of birth and kind, so the job may be a
    twin's: whose it is comes only from that client's `job_clients` in the
-   refusal's `clients` list, never from the request): call `medchron_job_status`
+   refusal's `clients` list, never from the request): call `medchron_task_status`
    with that `job_id` and tell the requester what its record shows (submitted,
    running or held: "The chronology for matter <number> is under way. Nothing is
    needed from you; the next message you get about it will be the filed one."; a
@@ -450,7 +450,7 @@ reported, never read.
 
 **Where the delta comes from, in order.**
 
-1. **The matter's coverage record.** `medchron_job_status(matter_id=...)` with
+1. **The matter's coverage record.** `medchron_task_status(matter_id=...)` with
    the matter id you resolved on THIS turn returns `covered_document_ids`
    (accounted for in the delivered chronology: cited in it, a byte-duplicate of
    something cited, in the billing chart, excluded by an authored rule, or read
@@ -524,7 +524,7 @@ The allowance pre-flight and the dual-probe resolution apply unchanged. The
 identity fields do not, and neither does the RUN's reply.
 
 **Who the update is for comes from the delivered chronology when the record
-holds it** . `medchron_job_status(matter_id=...)` may list `delivered_clients`:
+holds it** . `medchron_task_status(matter_id=...)` may list `delivered_clients`:
 each client a delivered chronology on the matter was for, by the name and
 surname it ran on, with `dob_on_record`. When that client's entry says
 `dob_on_record: true`, submit the update with its `client_name` and `surname`
@@ -569,7 +569,7 @@ says, word for word: "These files aren't listed among the records the chronology
 reviewed, so the update will check them against it." Never say they were missed
 or left out, and never that what they hold is not in the chronology: the update
 may find every visit in them already there. After the submission is accepted,
-call `medchron_job_status(job_id=...)` with the new job id. Only when
+call `medchron_task_status(job_id=...)` with the new job id. Only when
 `job.smd_page_credit_pages` is greater than 0, add right after that sentence:
 "There's no charge to your allowance for this." The field missing, 0, or
 anything that is not a number above 0: no billing sentence at all. SMD writes
@@ -578,7 +578,7 @@ time, and that is correct.
 
 **Counts come from the record, never from memory.** Every number of visits,
 pages, documents or files in any reply, in any mode, is read on this turn from
-the job's record (`medchron_job_status`, `medchron_update_files`), the wake's
+the job's record (`medchron_task_status`, `medchron_update_files`), the wake's
 lines, or a file read on this turn. A number no read on this turn gave is not
 stated: say the document's name without it. Which client a live job is for
 is the `clients` its record names, never a guess from the thread.
@@ -617,7 +617,7 @@ job's cost cap `per_job_cap_usd`, the cycle's page allowance
 `chronology_package_page_allowance_per_month` or its cost budget
 `monthly_budget_usd`. None is explained to the firm, and none is ever an
 attorney determination: never ask anyone to review, confirm or determine
-anything about a stopped chronology. Call `medchron_job_status` with the
+anything about a stopped chronology. Call `medchron_task_status` with the
 `job_id` once and end the turn. Steps 1 to 4 below are for `delivered` alone.
 
 **No requester** (`Requester:` says none; a rehearsal submission): on `delivered`
@@ -633,7 +633,7 @@ nothing, stop.
    attorney, not the matter's staff, not a new message by `smd_send_message` or any
    other tool, not a task or a memo about it. End the turn stating the refusal
    sentence in your own output; never look for another way to reach anyone.
-2. **Read the job** with `medchron_job_status` (`job_id`): its state, its
+2. **Read the job** with `medchron_task_status` (`job_id`): its state, its
    counts, its reason. On `delivered`, `get_files_on_matter` for the delivered
    folder's contents. Report what the record shows, not what the wake says. **A
    joint matter** (the wake lists more than one delivered folder id) delivered
@@ -724,7 +724,7 @@ thread. A stopped chronology is never explained to the firm (the Captain,
 2026-10-24), so this mode does one thing: answer in plain words, once, and keep
 the machinery out of the thread.
 
-1. **Read the job**: `medchron_job_status` with the `matter_id` the thread names,
+1. **Read the job**: `medchron_task_status` with the `matter_id` the thread names,
    resolved this turn, never a remembered id. A delivered chronology makes the
    ask an UPDATE; no job at all is the router's general class.
 2. **Reply once**, by `create_draft` to the sender, in one of two fixed shapes
@@ -756,7 +756,7 @@ The requester writes again on a DELIVERED chronology or update and asks about
 files it did not read ("which two files?", "why weren't these included?"). The
 answer is in the job's own record; never search for it and never guess it.
 
-1. **Read the job**: `medchron_job_status` with that delivery's `job_id` (from
+1. **Read the job**: `medchron_task_status` with that delivery's `job_id` (from
    the delivery memo, or the matter's newest delivered job). The single-job read
    carries `uncovered_document_ids` and `uncovered_reasons`; the recent list
    carries counts only, so it cannot answer this.

@@ -1,7 +1,7 @@
 """A reply's "still being prepared" comes from the job store, not the model.
 
 A&P, 2026-11-04 15:30 MST: answering a "Yes" on a rule, the Operator wrote
-"The revised brief for matter 956123 is still being prepared with your
+"The revised brief for matter 299004 is still being prepared with your
 corrections" while no drafting job was running (the last failed at 14:48).
 The send gate now refuses that sentence unless a live job backs it.
 """
@@ -14,10 +14,10 @@ from shared import work_claims
 from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 
-LIVE_CLAIM = "The revised brief for matter 956123 is still being prepared with your corrections."
+LIVE_CLAIM = "The revised brief for matter 299004 is still being prepared with your corrections."
 
 
-def _job(state, matter="956123"):
+def _job(state, matter="299004"):
     return {"id": "j1", "state": state, "matter_number": matter}
 
 
@@ -44,7 +44,7 @@ def test_in_progress_claims_are_recognized(text):
     "text",
     [
         "Your rule is recorded and will apply to future mediation briefs.",
-        "Nothing is being prepared for matter 956123 right now.",
+        "Nothing is being prepared for matter 299004 right now.",
         "The brief isn't being drafted yet; reply 'go' and we will start it.",
         "The last drafting run failed, so no new draft is in progress.",
         "Thanks, Chris.",
@@ -116,7 +116,7 @@ def test_the_live_ap_sentence_is_blocked_with_no_task_running(plugin, monkeypatc
     )
     verdict = _send(plugin, LIVE_CLAIM)
     assert verdict is not None and verdict["action"] == "block"
-    assert "956123" in verdict["message"]
+    assert "299004" in verdict["message"]
 
 
 def test_the_same_sentence_ships_while_the_task_runs(plugin, monkeypatch):

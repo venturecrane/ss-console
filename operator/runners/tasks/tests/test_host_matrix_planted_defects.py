@@ -26,14 +26,14 @@ def test_the_unplanted_cell_matches(tmp_path, monkeypatch, real_work_kind_gate):
 
 
 def test_a_wrong_wake_text_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
-    from tasks.litigation_work_kind import LitigationLane
+    from tasks.litigation_work_kind import LitigationWorkKind
 
-    real = LitigationLane._compose_wake
+    real = LitigationWorkKind._compose_wake
 
     def wrong(self: Any, *a: Any, **k: Any) -> str:
         return real(self, *a, **k).replace("Outcome:", "Result:")
 
-    monkeypatch.setattr(LitigationLane, "_compose_wake", wrong)
+    monkeypatch.setattr(LitigationWorkKind, "_compose_wake", wrong)
     found = _differs(tmp_path, monkeypatch, "litigation/delivered")
     assert any("wake" in d for d in found), found
 

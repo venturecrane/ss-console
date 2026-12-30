@@ -73,7 +73,7 @@ def call(broker, action, *, uid=AGENT_UID, **req):
 def submit(broker, ref, text="Please change response 3."):
     env = {"matter": MATTER, "file_to": None, "requested_by": ADMIN, "request_ref": ref,
            "request_text": text, "document_class": "discovery_response"}  # fmt: skip
-    return call(broker, "drafting_job_submit", envelope=env)
+    return call(broker, "drafting_task_submit", envelope=env)
 
 
 def record(broker, job_id, *states):
@@ -81,7 +81,7 @@ def record(broker, job_id, *states):
         fields = {"folder_id": "f", "delivery": {"files": []}} if state == "delivered" else {}
         if state == "failed":
             fields = {"reason": "audit_unfinished: x"}
-        call(broker, "drafting_job_record", uid=0, job_id=job_id, state=state, fields=fields)
+        call(broker, "drafting_task_record", uid=0, job_id=job_id, state=state, fields=fields)
 
 
 def queued(queue: Path) -> dict[str, dict]:
@@ -145,7 +145,7 @@ def test_a_change_waiting_for_a_revision_that_failed_is_owed_and_runs_when_it_is
     record(broker, first, "failed")  # a second record of the same ending owes nothing twice
     assert len(smd_owed.open_items(db)["owed"]) == 1
     before = set(queued(queue))
-    assert call(broker, "drafting_job_resume", uid=0, job_id=first, reason="the audit is fixed", by="pat")["queued"]
+    assert call(broker, "drafting_task_resume", uid=0, job_id=first, reason="the audit is fixed", by="pat")["queued"]
     record(broker, first, "running", "delivered")
     (started,) = set(queued(queue)) - before
     assert queued(queue)[started]["message_ref"] == SECOND

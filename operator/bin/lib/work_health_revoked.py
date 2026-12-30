@@ -27,6 +27,7 @@ from typing import Any, Callable, Optional
 import yaml
 
 from bin.lib import work_kind_takers
+from bin.lib.seat_names import heard_reason
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 #: The ops machine offers a waiting job within the hour; past this it is worth a line.
@@ -76,7 +77,8 @@ def row_state(lane: str, state: str, md: dict[str, Any]) -> str:
 
 def note_key(reason: Any) -> Optional[str]:
     """The lane key a ``lane_unproven: <key>`` reason names, or None."""
-    if not isinstance(reason, str) or not reason.startswith(_NOTE):
+    reason = heard_reason(reason)
+    if not reason.startswith(_NOTE):
         return None
     key = reason[len(_NOTE) :].strip()
     return key if _KEY.match(key) else None
@@ -122,12 +124,18 @@ def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], O
 
 
 def closed_wait(
-    seat: str, job: Any, name: str, lane_key: Optional[str], closed: set[str], now: datetime, item: Callable[..., Any]
+    seat: str,
+    job: Any,
+    name: str,
+    work_kind_key: Optional[str],
+    closed: set[str],
+    now: datetime,
+    item: Callable[..., Any],
 ) -> Optional[list[Any]]:
     """None when the job does not wait on a revoked lane, or on one nothing takes; else its
     line ([] while a wait for the work runner is short). The lane is the job's own note
     (medchron), else the seat's card's key."""
-    key = (hold_key(job) or lane_key) if lane_key else None
+    key = (hold_key(job) or work_kind_key) if work_kind_key else None
     if key and _KEY.match(key) and work_kind_takers.nothing_takes(key):
         return [hand_finish_item(seat, job, name, key, job.last[0], now, item)]
     if key not in closed:
@@ -166,7 +174,7 @@ def waiting_item(
         "job_held",
         f"{job.lane}:{job.job_id}:workrunner_waiting",
         ts,
-        f"The {name} is waiting for the work runner in the firm's workspace: {key} (waiting {waited} min). "
+        f"The {name} is waiting for the Document Deliverables System in the firm's workspace: {key} (waiting {waited} min). "
         "The seat's older route for this kind is closed; nothing runs it there.",
         f"Check that the workspace takes it: {PAGE}.",
         job=job.job_id,

@@ -112,7 +112,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_status",
+          "action": "drafting_task_status",
           "job_id": "<ULID1>"
         }
       }

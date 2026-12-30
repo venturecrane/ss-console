@@ -21,7 +21,7 @@ logger = logging.getLogger("tasks.daemon")
 #: The lanes, in start order. A name not in ``_module`` is refused. The
 #: chronology is last, where it started before it was a lane (it ran on the
 #: main thread after the others were up).
-LANES = (
+WORK_KINDS = (
     "demand_work_kind",
     "drafting_work_kind",
     "litigation_work_kind",
@@ -40,9 +40,9 @@ UNGATED = frozenset({"medchron", "demand_work_kind"})
 def _module(name: str) -> Any:
     """A lane module by name, from a fixed table (imported only when started)."""
     if name == "medchron":
-        from .medchron import lane as medchron_lane
+        from .medchron import lane as medchron_work_kind
 
-        return medchron_lane
+        return medchron_work_kind
     if name == "demand_work_kind":
         from . import demand_work_kind
 
@@ -64,7 +64,7 @@ def _module(name: str) -> Any:
 
 #: The entrypoint's list of the lanes this seat authors (ADR 0100). Unset means
 #: an entrypoint from before ADR 0100: every lane starts, as it did then.
-AUTHORED_ENV = "SMD_AUTHORED_LANES"
+AUTHORED_ENV = "SMD_AUTHORED_KINDS"
 
 
 def authored(lane: str) -> bool:
@@ -91,7 +91,7 @@ def start_work_kinds(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -
     """Start each authored lane; returns the threads that started, which the daemon
     joins on a Machine stop so a lane's child drains instead of being cut."""
     threads: list[Any] = []
-    for work_kind in LANES:
+    for work_kind in WORK_KINDS:
         if work_kind not in UNGATED and not authored(work_kind):
             logger.info("%s not started: this seat does not author it", work_kind)
             _forget(d, work_kind.removesuffix("_work_kind"))
@@ -106,4 +106,4 @@ def start_work_kinds(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -
     return threads
 
 
-__all__ = ["LANES", "UNGATED", "start_work_kinds"]
+__all__ = ["WORK_KINDS", "UNGATED", "start_work_kinds"]

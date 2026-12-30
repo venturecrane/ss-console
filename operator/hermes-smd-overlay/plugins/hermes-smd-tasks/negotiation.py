@@ -56,7 +56,7 @@ def _project(job: Any) -> dict[str, Any] | None:
     return {k: job.get(k) for k in keys if k in job}
 
 
-def negotiation_job_status(args: dict[str, Any], **_: Any) -> str:
+def negotiation_task_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip()
     if not task_id:
         return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
@@ -83,13 +83,13 @@ def negotiation_job_status(args: dict[str, Any], **_: Any) -> str:
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "negotiation_job_status": (
+    "negotiation_task_status": (
         "A negotiation watch notice or job by id. A notice (one per new offer) carries the "
         "message to send, composed from the offer letter and the Negotiation Details entry, "
         "and its subject; send the message word for word. A job carries its state and counts.",
         _schema({"job_id": STRING}, ["job_id"]),
-        negotiation_job_status,
+        negotiation_task_status,
     ),
 }
 
-__all__ = ["TOOLS", "negotiation_job_status"]
+__all__ = ["TOOLS", "negotiation_task_status"]

@@ -194,7 +194,7 @@ def _claim(home: Path, *args: str, now: int, boot: str = "boot-a", free: str = "
         "OPS_FINISHER_BOOT_ID": boot,
         "OPS_FINISHER_LAUNCH": "true",
     }
-    argv = [str(BIN / "ops-finisher-claim"), *args]
+    argv = [str(BIN / "ops-coordinator-take"), *args]
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
@@ -422,6 +422,8 @@ def _checkout_on_main(repo: Path, fake: Path) -> None:
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
 
 
@@ -433,7 +435,7 @@ def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> No
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
         f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho 'WORKRUNNER_END {NEW} continue:batches_12_of_35 not_read=0'\nexit 1\n",
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(fake / "ops-coordinator-take", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     _checkout_on_main(repo, fake)
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -442,14 +444,14 @@ def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> No
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
-    subprocess.run([str(BIN / "ops-workrunner-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
+    subprocess.run([str(BIN / "ops-coordinator-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
     assert (tmp_path / "claim.log").read_text().split() == ["end", NEW, "1", "continue", "continue:batches_12_of_35"]
 
 
 def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: Path) -> None:
-    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick = tmp_path / "bin" / "ops-coordinator-tick"
     tick.parent.mkdir()
-    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-coordinator-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(
@@ -460,7 +462,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
         tmp_path / "path" / "fly",
         "#!/bin/sh\n"
         'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
-        f'case "$*" in *"claim report"*) echo "{report}" ;; esac\n',
+        f'case "$*" in *"take report"*) echo "{report}" ;; esac\n',
     )
     home = tmp_path / "home"
     _exe(home / "bin" / "ss-env", "#!/bin/sh\nexit 0\n")
@@ -543,7 +545,7 @@ def test_a_waiting_reason_that_is_not_a_known_shape_is_refused(tmp_path: Path) -
     _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t)
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "OPS_FINISHER_NOW": str(t + 1)}
     for bad in ("waiting_allowance:lots", "needs_smd:Example", "needs_firm:example_needed"):
-        argv = [str(BIN / "ops-finisher-claim"), "end", NEW, "1", "waiting", bad]
+        argv = [str(BIN / "ops-coordinator-take"), "end", NEW, "1", "waiting", bad]
         assert subprocess.run(argv, env=env, capture_output=True, text=True).returncode == 2  # noqa: S603 - the script under test
     assert _record(tmp_path, NEW)["state"] == "running"
 
@@ -556,7 +558,7 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
         f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho '{line}'\nexit 1\n",
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(fake / "ops-coordinator-take", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     _checkout_on_main(repo, fake)
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -565,7 +567,7 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
-    subprocess.run([str(BIN / "ops-workrunner-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
+    subprocess.run([str(BIN / "ops-coordinator-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
     return (tmp_path / "claim.log").read_text().split()
 
 
@@ -578,9 +580,9 @@ def test_the_run_reads_both_waiting_endings(tmp_path: Path) -> None:
 
 def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
     """One tick against a workspace whose claim report prints ``report``: (subject, body, fly calls)."""
-    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick = tmp_path / "bin" / "ops-coordinator-tick"
     tick.parent.mkdir(parents=True)
-    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-coordinator-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     triage = f'#!/bin/sh\necho "$2" > {tmp_path}/subject.txt\ncp "$3" {tmp_path}/mail.txt\n'
@@ -590,7 +592,7 @@ def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
         "#!/bin/sh\n"
         f'echo "$*" >> {tmp_path}/fly.log\n'
         'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
-        f'case "$*" in *"claim report"*) echo "{report}" ;; esac\n',
+        f'case "$*" in *"take report"*) echo "{report}" ;; esac\n',
     )
     home = tmp_path / "home"
     _exe(home / "bin" / "ss-env", "#!/bin/sh\nexit 0\n")
@@ -620,7 +622,7 @@ def test_a_wait_past_the_allowance_is_mailed_with_its_counts_and_what_clears_it(
     assert "Pages already approved: 0" in body
     assert f"python -m tasks.medchron.allowance approve {NEW}" in body
     assert "Nothing was sent to the firm" in body and "A job waiting on SMD" in body
-    assert f"ops-finisher-claim ack {NEW}" in fly  # acknowledged, so it is not mailed again
+    assert f"ops-coordinator-take ack {NEW}" in fly  # acknowledged, so it is not mailed again
 
 
 def test_a_reminder_carries_the_waits_age_in_its_subject(tmp_path: Path) -> None:
@@ -795,9 +797,9 @@ def test_the_tick_ends_a_continue_claim_the_seat_no_longer_offers_at_once(tmp_pa
 
 def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
     """The fly commands one tick sends, the candidates printing ``candidates_out``."""
-    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick = tmp_path / "bin" / "ops-coordinator-tick"
     tick.parent.mkdir(parents=True)
-    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-coordinator-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
@@ -827,9 +829,9 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
 
 def test_the_tick_passes_the_offered_jobs_and_skips_a_seat_it_could_not_read(tmp_path: Path) -> None:
     offered = _tick_calls(tmp_path / "a", f"CAND\\tacme\\tops-acme\\t{UPD}\\tmedical_chronology\\tworkrunner_queued\\n")
-    assert f"ops-finisher-claim orphans {UPD}" in offered
+    assert f"ops-coordinator-take orphans {UPD}" in offered
     unread = _tick_calls(tmp_path / "b", "UNREAD\\tacme\\tRuntimeError\\n")
-    assert "ops-finisher-claim orphans" not in unread  # an unread seat offers nothing: no claim is ended for it
+    assert "ops-coordinator-take orphans" not in unread  # an unread seat offers nothing: no claim is ended for it
 
 
 WAIT_USAGE = "waiting_usage:batch_3_of_9"

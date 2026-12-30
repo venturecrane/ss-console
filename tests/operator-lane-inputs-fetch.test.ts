@@ -47,9 +47,9 @@ const KIND_FILES = {
 const KINDS = ['demand', 'drafting', 'litigation'] as const
 // The env each kind-of-work file exports its inputs dir under (the runner reads it).
 const INPUTS_ENV: Record<(typeof KINDS)[number], string> = {
-  demand: 'JOBS_DEMAND_INPUTS',
-  drafting: 'JOBS_DRAFTING_INPUTS',
-  litigation: 'JOBS_LITIGATION_INPUTS',
+  demand: 'TASKS_DEMAND_INPUTS',
+  drafting: 'TASKS_DRAFTING_INPUTS',
+  litigation: 'TASKS_LITIGATION_INPUTS',
 }
 const PROVISION = code(readFileSync(resolve('operator/bin/provision-customer.sh'), 'utf8'))
 const STAGE_FILES = {
@@ -69,7 +69,7 @@ describe('firm inputs per kind of work: one retrying fetch, a loud failure, a sm
     // behavior pinned in operator/templates/tests/test_fetch_inputs_state.py):
     // the old file goes first, so a failed write never leaves a stale "absent".
     expect(h).toMatch(
-      /rm -f "\$\{SMD_LANE_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/\$\{prefix\}\.inputs"/
+      /rm -f "\$\{SMD_KIND_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/\$\{prefix\}\.inputs"/
     )
     expect(h).toMatch(/_record_kind_inputs_state "\$\{prefix\}" "\$\{state\}"/)
     // stderr is kept and logged, never thrown away.
@@ -83,11 +83,11 @@ describe('firm inputs per kind of work: one retrying fetch, a loud failure, a sm
 
   it('is sourced before the kind-of-work files and shipped in the image', () => {
     expect(ENTRYPOINT).toMatch(
-      /for _lane in fetch-inputs demand drafting litigation [a-z -]*; do (case .*; esac; )?\. "\/app\/entrypoint-\$\{_lane\}\.sh"; done/
+      /for _kind in fetch-inputs demand drafting litigation [a-z -]*; do (case .*; esac; )?\. "\/app\/entrypoint-\$\{_kind\}\.sh"; done/
     )
     // ADR 0100: a kind of work's boot tree and fetch run only on a seat that authors the kind of work.
     expect(ENTRYPOINT).toMatch(
-      /case "\$\{_lane\}" in demand\|drafting\|litigation\|negotiation\) kind_on "\$\{_lane\}" \|\| continue ;; esac;/
+      /case "\$\{_kind\}" in demand\|drafting\|litigation\|negotiation\) kind_on "\$\{_kind\}" \|\| continue ;; esac;/
     )
     expect(DOCKERFILE).toContain(
       'COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh'
@@ -145,16 +145,16 @@ describe('firm inputs per kind of work: one retrying fetch, a loud failure, a sm
   })
 
   it('boot smoke asserts each authored kind of work has its inputs on the seat, gated on the engagements checkout', () => {
-    expect(CHECKS).toMatch(/for _lane in demand drafting litigation; do/)
+    expect(CHECKS).toMatch(/for _kind in demand drafting litigation; do/)
     // The expectation source is the transport's kind_authored. Over ssh it is
     // the working tree OR engagements origin/main (a stale shared checkout must
     // not turn a kind of work "absent"); behavior is pinned in
     // boot-smoke-collects-failures.test.ts.
-    expect(CHECKS).toMatch(/if kind_authored "\$\{_lane\}"; then/)
+    expect(CHECKS).toMatch(/if kind_authored "\$\{_kind\}"; then/)
     expect(SMOKE).toMatch(/authored "operator\/customers\/\$\{SLUG\}\/\$1\/\$1-firm\.yaml"/)
     expect(SMOKE).toMatch(/cat-file -e "origin\/main:\$1"/)
     expect(CHECKS).toMatch(
-      /check "\$\{_lane\}-firm-inputs-present" "\[ \\"\\\$\(stat -c %U:%G:%a \$\{SEAT_ROOT\}\/var\/lib\/smd-config\/\$\{_lane\}\/\$\{_lane\}-firm\.yaml\)\\" = root:jobs:640 \]"/
+      /check "\$\{_kind\}-firm-inputs-present" "\[ \\"\\\$\(stat -c %U:%G:%a \$\{SEAT_ROOT\}\/var\/lib\/smd-config\/\$\{_kind\}\/\$\{_kind\}-firm\.yaml\)\\" = root:tasks:640 \]"/
     )
     // The expectation source is defined before the list that reads it runs.
     expect(SMOKE.indexOf('ENGAGEMENTS_DIR="${SS_ENGAGEMENTS_DIR:-')).toBeLessThan(
@@ -164,7 +164,7 @@ describe('firm inputs per kind of work: one retrying fetch, a loud failure, a sm
 
   it('a marketing seat fetches its advertising-gate registers through the helper, root:hermes 0640 (ADR 0098)', () => {
     const f = code(readSeatScript('operator/templates/entrypoint-marketing.sh'))
-    expect(ENTRYPOINT).toMatch(/for _lane in fetch-inputs [a-z -]*\bmarketing\b[a-z -]*; do/)
+    expect(ENTRYPOINT).toMatch(/for _kind in fetch-inputs [a-z -]*\bmarketing\b[a-z -]*; do/)
     expect(DOCKERFILE).toContain(
       'COPY operator/templates/entrypoint-marketing.sh /app/entrypoint-marketing.sh'
     )
@@ -179,7 +179,7 @@ describe('firm inputs per kind of work: one retrying fetch, a loud failure, a sm
     // Both readers are the hermes uid; group jobs would lock the gate out.
     expect(f).toMatch(/chown -R root:hermes "\$\{SMD_MARKETING_INPUTS\}"/)
     expect(f).toMatch(/-type f -exec chmod 0640/)
-    expect(f).not.toMatch(/root:jobs/)
+    expect(f).not.toMatch(/root:tasks/)
     // Only a marketing seat pays the fetch; cannot-evaluate still fetches.
     expect(f).toMatch(/if \[ "\$\{_marketing_rc\}" = 3 \]; then/)
     // The smoke expects exactly that ownership on a seat that authors registers.

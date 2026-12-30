@@ -30,7 +30,6 @@ customer_name: 'Ashton & Price LLP'
 # and the California attorney-advertising gate (ADR 0098).
 seat:
   kind: customer
-  product: operator
   role: marketing
 
 vertical: law-firm

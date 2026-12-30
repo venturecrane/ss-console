@@ -113,7 +113,7 @@ def parse_filed(values: list[str], *, need_demand: bool = True) -> list[tuple[st
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     try:
-        env = json.loads((Path(d.job_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((Path(d.task_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise Refused(f"job {job_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
     if not isinstance(env, dict):
@@ -165,13 +165,13 @@ def _twin(d: Any, row: dict[str, Any]) -> str | None:
     """Another job that a delivery of this one would collide with: one live on
     the same matter, or one for the same request email (a re-run) not failed."""
     client = hand_delivery.client(d)
-    for other in client._request({"action": "demand_job_status"}).get("jobs") or []:
+    for other in client._request({"action": "demand_task_status"}).get("jobs") or []:
         oid = str(other.get("id") or "")
         if oid == row.get("id") or other.get("state") in ("failed", "held"):
             continue
         if other.get("state") in LIVE and other.get("matter_id") == row.get("matter_id"):
             return oid
-        full = client._request({"action": "demand_job_status", "job_id": oid}).get("job") or {}
+        full = client._request({"action": "demand_task_status", "job_id": oid}).get("job") or {}
         if full.get("request_ref") and full.get("request_ref") == row.get("request_ref"):
             return oid
     return None
@@ -243,9 +243,9 @@ def plan(
     env = _envelope(d, job_id)
     matter_id = filed_matter(env)
     seat = hand_notify.matter_seat(seat_factory or hand_notify._seat_client)
-    folder_id, checked = read_filed(seat, matter_id, filed, Path(d.job_dir(job_id)) / ".readback")
+    folder_id, checked = read_filed(seat, matter_id, filed, Path(d.task_dir(job_id)) / ".readback")
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in checked]
-    if by.strip() == workspace_delivery.WORKRUNNER:
+    if by.strip() == workspace_delivery.DOCUMENT_DELIVERABLES:
         # The firm's workspace's own delivery of its own take (workspace_delivery.py), never SMD's by hand.
         def same(row: dict[str, Any]) -> bool:
             return row.get("folder_id") == folder_id and _stored_files(row) == files
@@ -254,7 +254,7 @@ def plan(
             d, job_id, env=env, folder_id=folder_id, checked=checked, notify=notify, same=same
         )
     row = _recordable_row(d, job_id, folder_id, files)
-    cents = spend.recorded_cents(d.job_dir(job_id), d.LANE, int(row.get("cents") or 0))
+    cents = spend.recorded_cents(d.task_dir(job_id), d.WORK_KIND, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = [("running", {})] if row.get("state") == "failed" else []
     if row.get("state") != "delivered":
         delivery = {"files": files, "coverage_report": False, "cents": cents, "delivered_by": "smd"}
@@ -277,7 +277,7 @@ def plan(
 def apply(d: Any, p: dict[str, Any]) -> None:
     """The plan's writes, in the lane's order: the proof, the ledger, the daemon state (and for the work
     runner's own delivery, its take's queued envelope set aside after)."""
-    if p.get("state", {}).get("delivered_by") == workspace_delivery.WORKRUNNER:
+    if p.get("state", {}).get("delivered_by") == workspace_delivery.DOCUMENT_DELIVERABLES:
         workspace_delivery.apply(d, p)
         return
     hand_delivery.apply(d, p)
@@ -324,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
         lambda lane: plan(
             lane,
             a.job_id,
-            parse_filed(a.filed, need_demand=a.by.strip() != workspace_delivery.WORKRUNNER),
+            parse_filed(a.filed, need_demand=a.by.strip() != workspace_delivery.DOCUMENT_DELIVERABLES),
             by=a.by,
             notify=a.notify,
             filed_at=a.filed_at,

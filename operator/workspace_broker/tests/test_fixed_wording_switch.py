@@ -249,7 +249,7 @@ def test_enforce_refuses_before_the_claim_and_records_the_refusal_not_a_differen
 
 def _with_text(tmp_path: Path, yaml_text: str, job: str) -> dict:
     handler = reply_text.with_reply_text("demand_job", lambda *_a: {"ok": True, "job": {"job_id": job}})
-    return handler(_broker(tmp_path, FakeMailbox(), yaml_text), "demand_job_status", {"job_id": job}, 1, None)["job"]
+    return handler(_broker(tmp_path, FakeMailbox(), yaml_text), "demand_task_status", {"job_id": job}, 1, None)["job"]
 
 
 def test_a_status_read_carries_the_text_only_when_enforced(tmp_path: Path) -> None:

@@ -22,7 +22,7 @@
  *                 enabled skills need (the skills manifest's `needs`),
  *                 checked against the image's image-capabilities.json, except
  *                 that on a seat with a tasks bundle pointer the paths the
- *                 bundle guarantees (operator/templates/jobs-bundle-paths.txt,
+ *                 bundle guarantees (operator/templates/tasks-bundle-paths.txt,
  *                 ADR 0100 W5) count as provided, and the spec records them
  *                 under `bundles.jobs.provides`;
  *   lanes         for each kind of work whose firm inputs are staged, the digest of
@@ -240,7 +240,7 @@ export function imagePathOf(module: string): string {
  * W5), relative to /opt. The one list scripts/ci-publish-bundle.sh refuses a
  * tarball against and gen-image-capabilities.py records as `bundle_paths`.
  */
-export const TASKS_BUNDLE_PATHS_FILE = 'operator/templates/jobs-bundle-paths.txt'
+export const TASKS_BUNDLE_PATHS_FILE = 'operator/templates/tasks-bundle-paths.txt'
 
 /** The tasks bundle's guaranteed absolute paths in a checkout, or [] when it has no list. */
 export function readTasksBundlePaths(repo: string): string[] {

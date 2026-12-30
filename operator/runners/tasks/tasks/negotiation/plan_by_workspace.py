@@ -123,9 +123,10 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
 
 def _gate(lane: Any, by: str) -> None:
     """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
-    if by != workspace_write.WORKRUNNER:
+    if by != workspace_write.DOCUMENT_DELIVERABLES:
         raise workspace_plan.PlanRefused(
-            "bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})"
+            "bad_by",
+            f"only the Document Deliverables System reads this way (--by {workspace_write.DOCUMENT_DELIVERABLES})",
         )
     if lane is None:
         raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
@@ -166,7 +167,9 @@ def main(argv: list[str] | None = None) -> int:
         prog="tasks.negotiation.plan_by_workspace", description=(__doc__ or "").split("\n\n")[0]
     )
     ap.add_argument("job_id", nargs="?", default=None)
-    ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
+    ap.add_argument(
+        "--by", required=True, help=f"'{workspace_write.DOCUMENT_DELIVERABLES}': the Document Deliverables System"
+    )
     ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
     ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
     ap.add_argument(

@@ -24,14 +24,14 @@ class _FakeBroker:
     def __init__(self, sock_path: str) -> None:
         self.requests: list[dict] = []
         self.answers: dict[str, dict] = {
-            "medchron_job_submit": {
+            "medchron_task_submit": {
                 "ok": True,
                 "accepted": True,
                 "job_id": "01J",
                 "state": "submitted",
                 "allowance_remaining_documents": 40,
             },
-            "medchron_job_status": {
+            "medchron_task_status": {
                 "ok": True,
                 "job": {"id": "01J", "state": "running", "pages": 12},
                 "matter": {
@@ -56,7 +56,7 @@ class _FakeBroker:
                 "remaining": 40,
                 "authored": True,
             },
-            "medchron_job_list": {
+            "medchron_task_list": {
                 "ok": True,
                 "jobs": [
                     {
@@ -155,50 +155,50 @@ ORIGIN = inbound.InboundOrigin(
 def _an_email_opened_the_turn(monkeypatch):
     bound = inbound.SESSION_INBOUND_ORIGIN
     monkeypatch.setattr(bound, "bound_this_turn", lambda _sid: ORIGIN)
-    monkeypatch.setattr(load_plugin("hermes-smd-lanes").demand, "_turn_session", lambda _s: "s")
+    monkeypatch.setattr(load_plugin("hermes-smd-tasks").demand, "_turn_session", lambda _s: "s")
 
 
 def _tools() -> dict:
     ctx = FakePluginContext()
-    load_plugin("hermes-smd-lanes").register(ctx)
+    load_plugin("hermes-smd-tasks").register(ctx)
     return ctx.tools
 
 
 def test_the_three_tools_register_function_shaped_and_require_the_socket():
     tools = _tools()
     assert set(tools) == {
-        "medchron_job_submit",
-        "medchron_job_status",
+        "medchron_task_submit",
+        "medchron_task_status",
         "medchron_allowance",
         # An update's new documents, computed by the broker (2026-11-19).
         "medchron_update_files",
         # The demand job's three ride the same plugin (demand.py).
-        "demand_job_submit",
-        "demand_job_status",
+        "demand_task_submit",
+        "demand_task_status",
         "demand_allowance",
         # The drafting job's four (drafting.py).
-        "drafting_job_submit",
-        "drafting_job_add_to_request",
-        "drafting_job_status",
+        "drafting_task_submit",
+        "drafting_task_add_to_request",
+        "drafting_task_status",
         "drafting_allowance",
         # "Set up our ...", the drafting lane's second kind of job (library_setup.py).
         "library_setup_submit",
         "library_setup_choose",
         # The litigation status job's two (litigation.py).
-        "litigation_job_submit",
-        "litigation_job_status",
+        "litigation_task_submit",
+        "litigation_task_status",
         # Moving a colleague's cases: the ask, and the act a yes runs (staff_reassign.py).
         "staff_reassign",
         "staff_reassign_move",
         # The negotiation watch's one (negotiation.py): scheduled only, no submit.
-        "negotiation_job_status",
+        "negotiation_task_status",
         # A matter-records request's one (records.py): it queues; the review sweeper sends.
-        "records_job_submit",
+        "records_task_submit",
     }
     for name, t in tools.items():
         assert t["requires_env"] == ["SMD_WORKSPACE_BROKER_SOCKET"], name
         assert t["schema"]["parameters"]["type"] == "object", name
-    submit = tools["medchron_job_submit"]["schema"]["parameters"]
+    submit = tools["medchron_task_submit"]["schema"]["parameters"]
     assert set(submit["required"]) == {
         "matter_id",
         "matter_number",
@@ -211,7 +211,7 @@ def test_the_three_tools_register_function_shaped_and_require_the_socket():
 def test_submit_builds_the_envelope_and_relays_the_ticket(broker):
     tools = _tools()
     out = json.loads(
-        tools["medchron_job_submit"]["handler"](
+        tools["medchron_task_submit"]["handler"](
             {
                 "matter_id": "m-1",
                 "matter_number": "2026-PI-102",
@@ -224,7 +224,7 @@ def test_submit_builds_the_envelope_and_relays_the_ticket(broker):
         )
     )
     assert out["accepted"] and out["job_id"] == "01J" and out["allowance_remaining_documents"] == 40
-    req = sent(broker.requests, "medchron_job_submit")
+    req = sent(broker.requests, "medchron_task_submit")
     env = req["envelope"]
     assert env["matter"] == {"id": "m-1", "number": "2026-PI-102", "title": ""}
     assert env["incident"] == {"date": "2026-01-15", "source": "administrator_request"}
@@ -237,9 +237,9 @@ def test_submit_passes_an_update_into_the_delivered_chronology(broker):
     chronology; the tool must carry the update block or the agent can only
     ever submit a standalone package beside it."""
     tools = _tools()
-    params = tools["medchron_job_submit"]["schema"]["parameters"]
+    params = tools["medchron_task_submit"]["schema"]["parameters"]
     assert params["properties"]["update"]["properties"]["into"]["enum"] == ["delivered_chronology"]
-    tools["medchron_job_submit"]["handler"](
+    tools["medchron_task_submit"]["handler"](
         {
             "matter_id": "m-1",
             "matter_number": "2026-PI-102",
@@ -250,10 +250,10 @@ def test_submit_passes_an_update_into_the_delivered_chronology(broker):
             "update": {"into": "delivered_chronology", "chronology_file_id": "doc-9"},
         }
     )
-    env = sent(broker.requests, "medchron_job_submit")["envelope"]
+    env = sent(broker.requests, "medchron_task_submit")["envelope"]
     assert env["update"] == {"into": "delivered_chronology", "chronology_file_id": "doc-9"}
     assert env["selection"] == {"include_file_ids": ["d-1"]}
-    tools["medchron_job_submit"]["handler"](
+    tools["medchron_task_submit"]["handler"](
         {
             "matter_id": "m-1",
             "matter_number": "2026-PI-102",
@@ -262,17 +262,17 @@ def test_submit_passes_an_update_into_the_delivered_chronology(broker):
             "incident_source": "administrator_request",
         }
     )
-    assert "update" not in sent(broker.requests, "medchron_job_submit")["envelope"]
+    assert "update" not in sent(broker.requests, "medchron_task_submit")["envelope"]
 
 
 def test_submit_relays_a_refusal_as_prose(broker):
-    broker.answers["medchron_job_submit"] = {
+    broker.answers["medchron_task_submit"] = {
         "ok": True,
         "accepted": False,
         "reason": "the monthly allowance is spent",
     }
     out = json.loads(
-        _tools()["medchron_job_submit"]["handler"](
+        _tools()["medchron_task_submit"]["handler"](
             {
                 "matter_id": "m",
                 "matter_number": "n",
@@ -288,11 +288,11 @@ def test_submit_relays_a_refusal_as_prose(broker):
 def test_status_and_allowance_are_thin(broker):
     tools = _tools()
     assert (
-        json.loads(tools["medchron_job_status"]["handler"]({"job_id": "01J"}))["job"]["state"]
+        json.loads(tools["medchron_task_status"]["handler"]({"job_id": "01J"}))["job"]["state"]
         == "running"
     )
-    assert sent(broker.requests, "medchron_job_status") == {
-        "action": "medchron_job_status",
+    assert sent(broker.requests, "medchron_task_status") == {
+        "action": "medchron_task_status",
         "job_id": "01J",
     }
     assert json.loads(tools["medchron_allowance"]["handler"]({}))["remaining"] == 40
@@ -302,8 +302,8 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(broker):
     """A failed chronology job raises SMD's shortfall alert through the audit
     plugin's shortfall shape, as the four sibling lanes do. FALSIFIER: return
     the bare job and the failure is recorded as an ordinary ok read."""
-    broker.answers["medchron_job_status"] = {"ok": True, "job": {"id": "01J", "state": "failed"}}
-    result = _tools()["medchron_job_status"]["handler"]({"job_id": "01J"})
+    broker.answers["medchron_task_status"] = {"ok": True, "job": {"id": "01J", "state": "failed"}}
+    result = _tools()["medchron_task_status"]["handler"]({"job_id": "01J"})
     out = json.loads(result)
     assert out["job"] == {"id": "01J", "state": "failed"}
     assert out["status"] == "refused" and out["reason"] == "medchron_job_failed"
@@ -312,7 +312,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(broker):
 
 
 def test_a_running_task_status_is_an_ordinary_read(broker):
-    result = _tools()["medchron_job_status"]["handler"]({"job_id": "01J"})
+    result = _tools()["medchron_task_status"]["handler"]({"job_id": "01J"})
     assert "status" not in json.loads(result)
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result)[0] == "ok"
@@ -329,25 +329,25 @@ def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_task_id(broke
     """
     tools = _tools()
     out = json.loads(
-        tools["medchron_job_status"]["handler"](
+        tools["medchron_task_status"]["handler"](
             {"matter_id": "00268f88-f469-4f24-8d50-92fd4e732f4e"}
         )
     )
     assert out["matter"]["covered_document_ids"] == ["a", "b"]
-    assert sent(broker.requests, "medchron_job_status") == {
-        "action": "medchron_job_status",
+    assert sent(broker.requests, "medchron_task_status") == {
+        "action": "medchron_task_status",
         "matter_id": "00268f88-f469-4f24-8d50-92fd4e732f4e",
     }
 
     # Neither argument: the payload carries neither key, so the recent-list
     # call is byte-identical to what it was before the matter path existed.
-    json.loads(tools["medchron_job_status"]["handler"]({}))
-    assert sent(broker.requests, "medchron_job_status") == {"action": "medchron_job_status"}
+    json.loads(tools["medchron_task_status"]["handler"]({}))
+    assert sent(broker.requests, "medchron_task_status") == {"action": "medchron_task_status"}
 
 
 def test_client_raises_on_a_broker_refusal_or_no_socket(broker, monkeypatch):
     with pytest.raises(TasksBrokerError):
-        TasksBrokerClient()._request({"action": "medchron_job_record"})
+        TasksBrokerClient()._request({"action": "medchron_task_record"})
     monkeypatch.delenv(SOCKET_ENV)
     with pytest.raises(TasksBrokerError):
         TasksBrokerClient()
@@ -375,7 +375,7 @@ def test_medchron_tasks_runtime_read_projects_rows(broker):
     # A delivery recorded to debit its pages at any cents: without it the console would leave a
     # subscription chronology's pages out of the firm's use.
     assert "pages_debit" in runtime_read._MEDCHRON_TASKS_COLUMNS
-    sent(broker.requests, "medchron_job_list")
+    sent(broker.requests, "medchron_task_list")
 
 
 def test_medchron_tasks_runtime_read_fails_safe_when_broker_unreachable(monkeypatch):
@@ -415,7 +415,7 @@ def test_credit_columns_are_byte_pinned_to_the_broker():
 
 
 def test_submit_carries_the_two_documents_a_birth_date_was_read_from(broker):
-    _tools()["medchron_job_submit"]["handler"](
+    _tools()["medchron_task_submit"]["handler"](
         {
             "matter_id": "m-1",
             "matter_number": "2026-PI-102",
@@ -425,7 +425,7 @@ def test_submit_carries_the_two_documents_a_birth_date_was_read_from(broker):
             "dob_sources": ["doc-11", "doc-12"],
         }
     )
-    assert sent(broker.requests, "medchron_job_submit")["envelope"]["dob_sources"] == [
+    assert sent(broker.requests, "medchron_task_submit")["envelope"]["dob_sources"] == [
         "doc-11",
         "doc-12",
     ]
@@ -464,7 +464,7 @@ def test_a_refused_submit_relays_which_client_matched_and_which_did_not(broker):
         {"client_name": "Alpha Example", "job_id": "01J", "job_state": "running"},
         {"client_name": "Beta Sample", "job_id": None, "job_state": None},
     ]
-    broker.answers["medchron_job_submit"] = {
+    broker.answers["medchron_task_submit"] = {
         "ok": True,
         "accepted": False,
         "reason": "a chronology on this matter is already in flight",
@@ -472,7 +472,7 @@ def test_a_refused_submit_relays_which_client_matched_and_which_did_not(broker):
         "uncovered_clients": ["Beta Sample"],
     }
     out = json.loads(
-        _tools()["medchron_job_submit"]["handler"](
+        _tools()["medchron_task_submit"]["handler"](
             {
                 "matter_id": "m-1",
                 "matter_number": "2026-PI-102",
@@ -489,16 +489,16 @@ def test_a_refused_submit_relays_which_client_matched_and_which_did_not(broker):
 
 
 def test_the_tools_are_classified():
-    assert classify_tool("medchron_job_submit").action_class is ActionClass.INTERNAL_WRITE
-    assert classify_tool("medchron_job_status").action_class is ActionClass.READ
+    assert classify_tool("medchron_task_submit").action_class is ActionClass.INTERNAL_WRITE
+    assert classify_tool("medchron_task_status").action_class is ActionClass.READ
     assert classify_tool("medchron_allowance").action_class is ActionClass.READ
     assert classify_tool("medchron_update_files").action_class is ActionClass.READ
-    assert not classify_tool("medchron_job_submit").unmapped
+    assert not classify_tool("medchron_task_submit").unmapped
 
 
 def test_env_is_only_the_broker_socket():
     src = open(
-        os.path.join(os.path.dirname(__file__), "..", "plugins", "hermes-smd-lanes", "__init__.py")
+        os.path.join(os.path.dirname(__file__), "..", "plugins", "hermes-smd-tasks", "__init__.py")
     ).read()
     assert "os.environ" not in src
 
@@ -507,7 +507,7 @@ def test_env_is_only_the_broker_socket():
 
 
 def _descriptions() -> dict[str, str]:
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     return {name: spec[0] for name, spec in plugin.TOOLS.items()}
 
 
@@ -535,7 +535,7 @@ def test_the_submit_description_carries_the_ask_and_the_reservation():
     because the skill body arrives only if the model already decided to fetch
     it. Both the recognized ask and the two refusals the broker will actually
     perform belong where the model always sees them."""
-    text = _descriptions()["medchron_job_submit"].lower()
+    text = _descriptions()["medchron_task_submit"].lower()
     assert "build the chronology" in text
     assert "named administrator" in text
     assert "who asked is taken from the email itself" in text
@@ -556,7 +556,7 @@ def _tools_for_seat(monkeypatch, tmp_path, **seat) -> dict:
 def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_task_work_kind():
     """FALSIFIER: merge a new module's TOOLS into register() without adding it to
     LANE_TOOLS and that tool has no owner, so no seat can author it."""
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     assert set(plugin.WORK_KIND_TOOLS) == set(capabilities.WORK_KINDS)
     owners: dict[str, list[str]] = {}
     for work_kind, tools in plugin.WORK_KIND_TOOLS.items():
@@ -581,9 +581,9 @@ def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_tas
 def test_a_seat_registers_only_its_authored_work_kinds_tools(monkeypatch, tmp_path):
     tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["negotiation", "litigation"])
     assert set(tools) == {
-        "negotiation_job_status",
-        "litigation_job_submit",
-        "litigation_job_status",
+        "negotiation_task_status",
+        "litigation_task_submit",
+        "litigation_task_status",
         "staff_reassign",
         "staff_reassign_move",
     }
@@ -634,7 +634,7 @@ def test_every_allowance_read_says_when_the_seat_proceeds_past_it(broker, tool, 
 
 
 def test_the_submit_text_says_a_spent_allowance_is_never_a_reason_not_to_submit():
-    low = _descriptions()["medchron_job_submit"].lower()
+    low = _descriptions()["medchron_task_submit"].lower()
     assert "never a reason not to submit" in low and "never an operations request" in low
 
 
@@ -645,16 +645,16 @@ def test_the_registered_submits_say_the_workspace_takes_them_only_on_a_switched_
     """As registered (not as each module builds them): on a seat that hands requests to its workspace the demand
     and drafting submits carry the workspace sentence, which the routing page reads to skip their skills; on any
     other seat both are registered exactly as their modules author them."""
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
         "handover_reasons:\n  - request\n" if on else ""
     )
     (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
     tools = _tools()
     for name, authored in (
-        ("demand_job_submit", plugin.demand.TOOLS["demand_job_submit"][0]),
-        ("drafting_job_submit", plugin.drafting.TOOLS["drafting_job_submit"][0]),
+        ("demand_task_submit", plugin.demand.TOOLS["demand_task_submit"][0]),
+        ("drafting_task_submit", plugin.drafting.TOOLS["drafting_task_submit"][0]),
     ):
         description = tools[name]["description"]
         if on:
@@ -662,4 +662,4 @@ def test_the_registered_submits_say_the_workspace_takes_them_only_on_a_switched_
         else:
             assert description == authored, name
     # The records submit has no other route: it says the same on every seat, in its own words.
-    assert "goes to the firm's own workspace" in tools["records_job_submit"]["description"]
+    assert "goes to the firm's own workspace" in tools["records_task_submit"]["description"]

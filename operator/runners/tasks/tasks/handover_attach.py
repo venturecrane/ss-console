@@ -169,7 +169,7 @@ def spool(request: Request) -> Callable[[bytes], dict[str, str]]:
 
 def _open_row(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     """The row under ``row``, or the answer that ends this call: an error, or a set that cannot go at all."""
-    row = request({"action": "handover_row", "owed_id": str(args.get("owed_id") or "")})
+    row = request({"action": "handed_row", "owed_id": str(args.get("owed_id") or "")})
     if not row.get("ok"):
         return {"ok": False, "error": str(row.get("error") or "refused")}
     if ATTACH not in (row.get("supports") or []):
@@ -188,7 +188,7 @@ def _looked(
 
     parts: list[dict[str, Any]] = []
     refused: list[dict[str, str]] = []
-    with tempfile.TemporaryDirectory(prefix="handover-attach-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="handed-attach-") as tmp:
         for n, f in enumerate(asked):
             try:
                 matter = matter_of(row, f)

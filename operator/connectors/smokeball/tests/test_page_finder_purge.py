@@ -31,7 +31,7 @@ def test_the_default_index_dir_is_where_the_records_task_left_it(monkeypatch: py
     monkeypatch.delenv(pf.INDEX_DIR_ENV, raising=False)
     assert pf.DEFAULT_INDEX_DIR == seat_layout.TASKS_PAGE_INDEX == "/opt/data/tasks/page-index"
     assert pf.index_dir() == Path("/opt/data/tasks/page-index")
-    # The directory was made as ${JOBS_DATA_DIR}/page-index.
+    # The directory was made as ${TASKS_DATA_DIR}/page-index.
     assert seat_layout.TASKS_PAGE_INDEX == f"{seat_layout.TASKS_DATA}/page-index"
 
 

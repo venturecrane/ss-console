@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 FINISHER = Path(__file__).resolve().parents[1]
@@ -107,9 +108,11 @@ def _line(job: str) -> str:
     return f"CAND\tacme-law\tops-acme-law\t{job}\t{KIND}\tworkrunner_queued"
 
 
-def test_a_waiting_demand_is_offered_and_the_workspaces_own_again_and_nothing_else(tmp_path: Path) -> None:
-    # Held unrun, the workspace's own take, and a take given back to wait.
-    assert _candidates(tmp_path, ROWS, [KIND]) == sorted([_line(WAIT), _line(MINE), _line(BACK)])
+@pytest.mark.parametrize("code", ["lane_unproven", "task_for_workspace"])
+def test_a_waiting_demand_is_offered_and_the_workspaces_own_again_and_nothing_else(tmp_path: Path, code: str) -> None:
+    # Held unrun, the workspace's own take, and a take given back to wait, by either name of the wait.
+    rows = [{**r, "metadata": str(r["metadata"]).replace("lane_unproven", code)} for r in ROWS]
+    assert _candidates(tmp_path, rows, [KIND]) == sorted([_line(WAIT), _line(MINE), _line(BACK)])
 
 
 def test_a_demand_the_old_lane_ran_held_delivered_or_smd_filed_by_hand_is_never_offered(tmp_path: Path) -> None:

@@ -123,7 +123,7 @@ closed:
     closed_by: SMD request session
     reason: >-
       A discovery-response ask refused as prior_filed_by_smd; answered by hand
-      in the same thread (job HAND-200618C and an SMD note), sent copies
+      in the same thread (job HAND-C and an SMD note), sent copies
       confirmed in the mailbox's sent items.
   - seat: ashton-price
     job: 01M8859Y5Z6EY19D7QW78BF698
@@ -131,7 +131,7 @@ closed:
     closed_by: SMD request session
     reason: >-
       The second discovery-response ask in the same thread, refused as
-      prior_filed_by_smd; answered by hand (job HAND-200618D), sent copy
+      prior_filed_by_smd; answered by hand (job HAND-D), sent copy
       confirmed in the mailbox's sent items.
   - seat: ashton-price
     job: 01M84SDRC034YYST8WWG35BYJB

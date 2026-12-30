@@ -18,11 +18,11 @@ Falsifiers carried, one per behaviour the plan requires:
   unauthored lane passes with a note    demand-firm-inputs-absent
   cleanly empty vault is not authored   demand-firm-inputs-absent (state absent)
   unreachable vault still fails         demand-firm-inputs-present (state unreachable)
-  busy lane warns hourly, fails at boot jobs-daemon-idle
-  a file at the old jobs tree name      jobs-volume-old-tree-holds-no-files
-  a run dir bound to another directory  jobs-volume-run-dirs-bound
-  move counts that differ, or no record jobs-volume-move-counts-equal
-  the tree a symlink                    jobs-volume-tree-present
+  busy lane warns hourly, fails at boot tasks-daemon-idle
+  a file at the old jobs tree name      tasks-volume-old-tree-holds-no-files
+  a run dir bound to another directory  tasks-volume-run-dirs-bound
+  move counts that differ, or no record tasks-volume-move-counts-equal
+  the tree a symlink                    tasks-volume-tree-present
   vendor probe failure warns hourly     agentmail-webhook-secret-matches-vendor
   schema, atomic 0644 write             results.json
   crash counter                         selftest-crashlooping
@@ -236,11 +236,11 @@ def test_unauthored_work_kind_passes_with_a_note_and_an_authored_one_is_checked(
 
 
 WORK_KIND_RUNTIME_CHECKS = {
-    "jobs-daemon-ticking",
-    "demand-lane-ticking",
-    "drafting-lane-ticking",
-    "litigation-lane-ticking",
-    "negotiation-lane-ticking",
+    "tasks-daemon-ticking",
+    "demand-kind-ticking",
+    "drafting-kind-ticking",
+    "litigation-kind-ticking",
+    "negotiation-kind-ticking",
 }
 
 
@@ -261,7 +261,7 @@ def test_a_seat_runs_the_runtime_checks_of_exactly_the_work_kinds_it_authors(sea
         _customer_yaml(["demand-letter-drafter", "negotiation-watch"]),
     )
     ran = WORK_KIND_RUNTIME_CHECKS & _ran(_once(seat, "hourly"))
-    assert ran == {"jobs-daemon-ticking", "demand-lane-ticking", "negotiation-lane-ticking"}
+    assert ran == {"tasks-daemon-ticking", "demand-kind-ticking", "negotiation-kind-ticking"}
 
 
 # The note lane is removed (2026-12-12): a note its daemon never sent would sit in note-jobs/ with a
@@ -283,13 +283,13 @@ def test_a_note_the_removed_work_kind_never_sent_fails_until_it_is_gone(seat: di
 # scott seat's boot smoke on rel-ab97b966; with no lane there is no cap to sum.
 def test_a_seat_with_no_work_kind_and_no_runner_passes_the_memory_cap_check_with_a_note(seat: dict[str, Path]) -> None:
     assert not (seat["root"] / "opt/tasks").exists()
-    found = _check(_once(seat, "hourly"), "lane-memory-caps-leave-gateway-reserve")
+    found = _check(_once(seat, "hourly"), "kind-memory-caps-leave-gateway-reserve")
     assert found["ok"] is True, found
 
 
 def test_a_seat_with_a_work_kind_and_no_runner_fails_the_memory_cap_check(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
-    found = _check(_once(seat, "hourly"), "lane-memory-caps-leave-gateway-reserve")
+    found = _check(_once(seat, "hourly"), "kind-memory-caps-leave-gateway-reserve")
     assert found["ok"] is False, found
 
 
@@ -366,12 +366,12 @@ def test_an_absent_verdict_root_did_not_write_is_not_trusted(seat: dict[str, Pat
 
 def test_enabled_work_kind_with_inputs_fetched_runs_the_presence_check(seat: dict[str, Path]) -> None:
     # The stat shim answers the real owner; the fixture's files belong to the
-    # test user, so a shim that names that owner root:jobs stands in for a
+    # test user, so a shim that names that owner root:tasks stands in for a
     # seat where the entrypoint chowned the inputs.
     shim = seat["shims"] / "stat"
     shim.write_text(
         shim.read_text().replace(
-            "print(out)", "print(out.replace(user(os.getuid()), 'root', 1).replace(group(os.getgid()), 'jobs', 1))"
+            "print(out)", "print(out.replace(user(os.getuid()), 'root', 1).replace(group(os.getgid()), 'tasks', 1))"
         )
     )
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
@@ -399,13 +399,13 @@ def test_a_task_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(se
     # before its restart to its end, so a child at boot under it is a lane that
     # claimed when it must not have.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
-    assert _check(_once(seat, "boot"), "jobs-daemon-idle")["ok"] is True
+    assert _check(_once(seat, "boot"), "tasks-daemon-idle")["ok"] is True
     _write(seat["root"] / "run/smd-tasks/child.pid", f"{os.getpid()}\n")  # a live pid
     _release_marker(seat)
-    boot = _check(_once(seat, "boot"), "jobs-daemon-idle")
+    boot = _check(_once(seat, "boot"), "tasks-daemon-idle")
     assert boot["ok"] is False and boot["warn"] is False
     assert "live fleet release marker" in boot["detail"]
-    hourly = _check(_once(seat, "hourly"), "jobs-daemon-idle")
+    hourly = _check(_once(seat, "hourly"), "tasks-daemon-idle")
     assert hourly["ok"] is False and hourly["warn"] is True
 
 
@@ -420,7 +420,7 @@ def test_a_task_resumed_at_boot_with_no_release_marker_passes_with_a_note(seat: 
             _release_marker(seat, ttl=-60.0)
         elif marker == "machine-stop":
             _release_marker(seat, by="machine-stop")
-        boot = _check(_once(seat, "boot"), "jobs-daemon-idle")
+        boot = _check(_once(seat, "boot"), "tasks-daemon-idle")
         assert boot["ok"] is True and boot["warn"] is False, (marker, boot)
         assert "a job resumed after a restart" in boot["detail"], (marker, boot)
 
@@ -441,7 +441,7 @@ def test_a_stale_pidfile_warns_at_boot_and_hourly_under_a_marker_or_not(seat: di
         if marked:
             _release_marker(seat)
         for kind in ("boot", "hourly"):
-            got = _check(_once(seat, kind), "jobs-daemon-idle")
+            got = _check(_once(seat, kind), "tasks-daemon-idle")
             assert got["ok"] is False and got["warn"] is True, (marked, kind, got)
             assert "stale pidfile" in got["detail"], (marked, kind, got)
 
@@ -452,17 +452,17 @@ def test_a_pidfile_older_than_this_boot_is_stale(seat: dict[str, Path]) -> None:
     pidfile = _write(seat["root"] / "run/smd-tasks/child.pid", f"{os.getpid()}\n")
     os.utime(pidfile, (1_000_000_000, 1_000_000_000))
     _write(seat["root"] / "proc/stat", f"cpu 1 2 3\nbtime {int(time.time()) - 60}\n")
-    got = _check(_once(seat, "boot"), "jobs-daemon-idle")
+    got = _check(_once(seat, "boot"), "tasks-daemon-idle")
     assert got["ok"] is False and got["warn"] is True and "stale pidfile" in got["detail"], got
     os.utime(pidfile, None)  # written now, after the boot: believed
-    assert _check(_once(seat, "boot"), "jobs-daemon-idle")["ok"] is True
+    assert _check(_once(seat, "boot"), "tasks-daemon-idle")["ok"] is True
 
 
 TASKS_VOLUME_CHECKS = (
-    "jobs-volume-old-tree-holds-no-files",
-    "jobs-volume-tree-present",
-    "jobs-volume-run-dirs-bound",
-    "jobs-volume-move-counts-equal",
+    "tasks-volume-old-tree-holds-no-files",
+    "tasks-volume-tree-present",
+    "tasks-volume-run-dirs-bound",
+    "tasks-volume-move-counts-equal",
 )
 
 
@@ -500,12 +500,12 @@ def test_a_moved_tasks_tree_passes_the_volume_checks_and_each_one_can_fail(seat:
     (root / "opt/data/elsewhere").mkdir()
     (root / "run/smd-tasks").symlink_to(root / "opt/data/elsewhere")
     planted = _once(seat, "hourly")
-    assert _check(planted, "jobs-volume-old-tree-holds-no-files")["ok"] is False
-    assert _check(planted, "jobs-volume-run-dirs-bound")["ok"] is False
-    counts = _check(planted, "jobs-volume-move-counts-equal")
+    assert _check(planted, "tasks-volume-old-tree-holds-no-files")["ok"] is False
+    assert _check(planted, "tasks-volume-run-dirs-bound")["ok"] is False
+    counts = _check(planted, "tasks-volume-move-counts-equal")
     assert counts["ok"] is False and counts["warn"] is False
     assert "files_before=3 files_after=2" in counts["detail"]
-    assert _check(planted, "jobs-volume-tree-present")["ok"] is True
+    assert _check(planted, "tasks-volume-tree-present")["ok"] is True
 
 
 def test_a_work_kind_seat_with_no_move_record_or_a_linked_tree_fails_the_volume_checks(seat: dict[str, Path]) -> None:
@@ -514,18 +514,18 @@ def test_a_work_kind_seat_with_no_move_record_or_a_linked_tree_fails_the_volume_
     tree.rename(root / "opt/data/real")
     tree.symlink_to(root / "opt/data/real")
     doc = _once(seat, "boot")
-    assert _check(doc, "jobs-volume-move-counts-equal")["ok"] is False
-    assert _check(doc, "jobs-volume-tree-present")["ok"] is False
+    assert _check(doc, "tasks-volume-move-counts-equal")["ok"] is False
+    assert _check(doc, "tasks-volume-tree-present")["ok"] is False
 
 
 def test_a_seat_with_no_work_kind_runs_only_the_volume_checks_that_need_no_tree(seat: dict[str, Path]) -> None:
     doc = _once(seat, "hourly")
     ran = _ran(doc) & set(TASKS_VOLUME_CHECKS)
-    assert ran == {"jobs-volume-old-tree-holds-no-files", "jobs-volume-move-counts-equal"}
+    assert ran == {"tasks-volume-old-tree-holds-no-files", "tasks-volume-move-counts-equal"}
     assert all(_check(doc, c)["ok"] for c in ran)
     # A tree an earlier boot moved keeps its record, and the record is still judged.
     _volume_state(seat["root"] / "opt/data/tasks", 5, 4)
-    assert _check(_once(seat, "hourly"), "jobs-volume-move-counts-equal")["ok"] is False
+    assert _check(_once(seat, "hourly"), "tasks-volume-move-counts-equal")["ok"] is False
 
 
 def test_vendor_probe_failure_fails_at_boot_and_warns_hourly(seat: dict[str, Path]) -> None:
@@ -775,25 +775,25 @@ def _plant_bundle(seat: dict[str, Path], sha: str, seq: int) -> None:
     _write(root / "run/smd-bundles/jobs", version + "\n")
     _write(root / "app/OVERLAY_REF", "c" * 40 + "\n")
     _write(root / "app/bundle-floor", f"{'b' * 40} 2680\n")
-    _write(root / "app/jobs-bundle-commit-probe.py", (TEMPLATES / "jobs-bundle-commit-probe.py").read_text())
+    _write(root / "app/tasks-bundle-commit-probe.py", (TEMPLATES / "tasks-bundle-commit-probe.py").read_text())
     manifest = {"ss_console_sha": sha, "ss_console_seq": seq}
     _write(root / f"opt/data/.smd-root/bundles/jobs/{version}/manifest.json", json.dumps(manifest))
 
 
 def test_a_bundle_older_than_the_image_floor_fails_the_self_test(seat: dict[str, Path]) -> None:
     _plant_bundle(seat, "a" * 40, 2675)
-    found = _check(_once(seat, "boot"), "jobs-bundle-built-for-image")
+    found = _check(_once(seat, "boot"), "tasks-bundle-built-for-image")
     assert found["ok"] is False and "aaaaaaaa" in found["detail"] and "bbbbbbbb" in found["detail"], found
 
 
 def test_a_bundle_lagging_the_image_at_its_floor_passes_the_self_test(seat: dict[str, Path]) -> None:
     _plant_bundle(seat, "b" * 40, 2680)
-    found = _check(_once(seat, "boot"), "jobs-bundle-built-for-image")
+    found = _check(_once(seat, "boot"), "tasks-bundle-built-for-image")
     assert found["ok"] is True, found
 
 
 def test_a_seat_with_no_work_kind_runs_no_bundle_commit_check(seat: dict[str, Path]) -> None:
-    assert "jobs-bundle-built-for-image" not in _ran(_once(seat, "hourly"))
+    assert "tasks-bundle-built-for-image" not in _ran(_once(seat, "hourly"))
 
 
 # 2026-11-10, seat-layout-live: the live seat matches operator/contracts/seat-layout.yaml.
@@ -847,16 +847,16 @@ def test_a_tree_that_disagrees_with_the_image_fails_the_layout(seat: dict[str, P
 
 def test_a_process_carrying_another_path_fails_the_layout(seat: dict[str, Path]) -> None:
     root = _plant_layout(seat)
-    _write(root / "proc/4242/environ", "JOBS_DATA_DIR=/tmp/elsewhere\0HOME=/opt/data\0")
+    _write(root / "proc/4242/environ", "TASKS_DATA_DIR=/tmp/elsewhere\0HOME=/opt/data\0")
     found = _layout(seat)
-    assert found["ok"] is False and "pid 4242: JOBS_DATA_DIR is /tmp/elsewhere" in found["detail"], found
+    assert found["ok"] is False and "pid 4242: TASKS_DATA_DIR is /tmp/elsewhere" in found["detail"], found
 
 
 def test_a_work_kind_var_set_empty_because_the_work_kind_is_off_passes_the_layout(seat: dict[str, Path]) -> None:
     # entrypoint-work-kinds.sh passes SMD_MEDCHRON_QUEUE_DIR="" to the broker on every
     # seat that authors no chronology lane, so its verbs fail closed. Empty is off.
     root = _plant_layout(seat)
-    _write(root / "proc/4243/environ", "SMD_MEDCHRON_QUEUE_DIR=\0JOBS_DATA_DIR=/opt/data/tasks\0")
+    _write(root / "proc/4243/environ", "SMD_MEDCHRON_QUEUE_DIR=\0TASKS_DATA_DIR=/opt/data/tasks\0")
     found = _layout(seat)
     assert found["ok"] is True, found
 
@@ -881,9 +881,9 @@ def test_a_clean_seat_compares_the_overlay_tree_not_skips_it(seat: dict[str, Pat
 
 def test_capture_names_declared_variables_only(seat: dict[str, Path]) -> None:
     root = _plant_layout(seat)
-    _write(root / "proc/4242/environ", "JOBS_DATA_DIR=/opt/data/tasks\0ANTHROPIC_API_KEY=sk-not-a-real-key\0")
+    _write(root / "proc/4242/environ", "TASKS_DATA_DIR=/opt/data/tasks\0ANTHROPIC_API_KEY=sk-not-a-real-key\0")
     done = _probe(root, "--capture")
     assert done.returncode == 0, done.stderr
     doc = json.loads(done.stdout)
-    assert doc["env"] == {"JOBS_DATA_DIR": {"/opt/data/tasks": 1}}
+    assert doc["env"] == {"TASKS_DATA_DIR": {"/opt/data/tasks": 1}}
     assert "ANTHROPIC_API_KEY" not in done.stdout and "sk-not" not in done.stdout

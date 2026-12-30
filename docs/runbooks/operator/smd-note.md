@@ -52,7 +52,7 @@ exact words on the seat, and the broker sends them itself, verbatim, once
 ## Run it, from the firm's ops workspace
 
 From the workspace's checkout of this repo, with the task programs on the path
-(as `bin/ops-workrunner-run` sets it). Put the words in a file (`note.txt`) so
+(as `bin/ops-coordinator-run` sets it). Put the words in a file (`note.txt`) so
 line breaks survive. The command reaches the seat itself (`--seat-app`).
 
 ```bash
@@ -81,7 +81,8 @@ prints `THE LIVE RUN WOULD BE REFUSED NOW` with the reason.
 **A corrected document.** When you save a corrected file over one a request
 delivered, record it on that request's delivery before the note cites it. Where
 several requests delivered the same file, name the latest one, and run it again for the one in
-the thread the note answers when that is another:
+the thread the note answers when that is another. Make the correction from the file as it was saved, in
+`~/workrunner/<row id>/staged/filed/`, never from the Worker's own copy: saving strips hidden data, so the two differ:
 
 ```bash
 python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected <row id of the latest request that delivered the file> \

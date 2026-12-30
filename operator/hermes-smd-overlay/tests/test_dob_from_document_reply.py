@@ -33,7 +33,7 @@ SCAN_PAGE = (
 def _read(plugin, session: str, text: str, extraction: str, call: str) -> None:
     plugin.on_post_tool_call(
         tool_name="mcp_smokeball_read_document",
-        result=json.dumps({"matterNumber": "940833", "extraction": extraction, "text": text}),
+        result=json.dumps({"matterNumber": "299006", "extraction": extraction, "text": text}),
         session_id=session,
         tool_call_id=call,
     )

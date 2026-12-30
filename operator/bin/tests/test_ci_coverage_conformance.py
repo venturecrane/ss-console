@@ -736,8 +736,8 @@ def test_release_automation_never_forces_a_busy_seat_or_accepts_work_kind_inputs
     for path in (RELEASE_TICK_PATH, DEPLOY_PATH):
         text = path.read_text(encoding="utf-8")
         body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-        assert "--force-mid-job" not in body, f"{path.name} must never pass --force-mid-job"
-        assert "--accept-lane-inputs" not in body, f"{path.name} must never pass --accept-lane-inputs"
+        assert "--force-mid-task" not in body, f"{path.name} must never pass --force-mid-task"
+        assert "--accept-kind-inputs" not in body, f"{path.name} must never pass --accept-kind-inputs"
 
 
 ENABLE_GATE = "vars.FLEET_RELEASE_ENABLED == 'true'"
@@ -979,7 +979,7 @@ def test_skills_left_the_image_trigger_but_not_the_suites() -> None:
 
 
 def test_the_cut_runner_and_connector_changes_build_no_image() -> None:
-    """ADR 0100 W3, the cut: the contract's six jobs-bundle trigger paths each
+    """ADR 0100 W3, the cut: the contract's six tasks-bundle trigger paths each
     publish a bundle; the runner, the Smokeball connector and their two pins build
     NO image (only the seats that author a job lane take them, as a bundle), while
     the SDK and the pricing table stay image paths because the image's other

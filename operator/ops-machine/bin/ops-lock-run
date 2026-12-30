@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ops-lock-run <lock file> <command> [args...]: run <command> while this process, and only this process,
 holds an exclusive lock on <lock file>. One run of a cron script at a time (bin/ops-triage,
-bin/ops-finisher-tick).
+bin/ops-coordinator-tick).
 
 Why (2026-12-09): the scripts took the lock in bash (`exec 9>lock; flock -n 9`), so every command they
 started inherited fd 9, and a command that outlived its run held the lock for good. A triage run on

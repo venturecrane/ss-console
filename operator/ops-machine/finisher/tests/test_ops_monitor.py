@@ -1,4 +1,4 @@
-"""bin/ops-monitor: a waiting firm request is claimed and the eight components' Supervisor run, on a checkout and a
+"""bin/ops-supervisor: a waiting firm request is claimed and the eight components' Supervisor run, on a checkout and a
 jobs venv brought up to date only while nothing runs on them. The Supervisor is a stub. Every value is invented."""
 
 from __future__ import annotations
@@ -6,6 +6,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -43,7 +44,8 @@ def _env(t: Path, monitor: dict | None = None) -> dict:
     (home / ".ops-secrets").write_text("OPS_SEAT_APP=hermes-x\nOPS_HC_URL=https://hc.invalid/x\n")
     on = {"eight": "standalone", "model": "model-x"}
     ws = {"workspaces": {"x": {"seat_app": "hermes-x", "monitor": on if monitor is None else monitor}}}
-    (repo / "operator" / "ops-machine").mkdir(parents=True)
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "ops-machine" / "workspaces.json").write_text(json.dumps(ws))
     _exe(fake / "flock", FLOCK)
     _exe(fake / "curl", f'#!/bin/sh\necho "$@" >> {t}/pages\n')
@@ -71,7 +73,7 @@ def _request(env: dict) -> None:
 
 
 def _tick(env: dict, code: int = 0) -> None:
-    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=False)  # noqa: S603 - the script under test
+    done = subprocess.run([str(BIN / "ops-supervisor")], env=env, timeout=30, check=False)  # noqa: S603 - the script under test
     assert done.returncode == code
 
 
@@ -266,7 +268,7 @@ def _behind(t: Path, rc: int = 0) -> tuple[dict, Path, Path]:
     _exe(t / "bin" / "jobs-venv", INSTALLER.format(t=t, rc=rc, py=sys.executable))
     _exe(t / "bin" / "ps-all", f"#!/bin/sh\ncat {t}/ps-out\n")
     (t / "ps-out").write_text(IDLE)
-    made.update(OPS_JOBS_VENV_TOOL=str(t / "bin" / "jobs-venv"), OPS_PS=str(t / "bin" / "ps-all"))
+    made.update(OPS_TASKS_VENV_TOOL=str(t / "bin" / "jobs-venv"), OPS_PS=str(t / "bin" / "ps-all"))
     return made, venv, pins
 
 
@@ -279,7 +281,7 @@ def _log(made: dict) -> str:
 
 
 def test_a_venv_behind_the_checkouts_pins_is_installed_once(tmp_path: Path) -> None:
-    """FALSIFIER: without it a merged dependency (a HEIC reader) waits for someone to run ops-jobs-venv by hand."""
+    """FALSIFIER: without it a merged dependency (a HEIC reader) waits for someone to run ops-tasks-venv by hand."""
     made, _venv, _pins = _behind(tmp_path)
     _request(made)
     _tick(made)
@@ -300,7 +302,7 @@ def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_
     """FALSIFIER: install then, and packages change under a job, or under a ready-made run that goes on by itself."""
     made, venv, _pins = _behind(tmp_path)
     running = (
-        f"/bin/bash /opt/ops/bin/ops-workrunner-run {ROW} 1\n",
+        f"/bin/bash /opt/ops/bin/ops-coordinator-run {ROW} 1\n",
         f"{venv}/bin/python -m workrunner_adapters.row_tools recipe-run {ROW}\n",
         "runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job new\n",  # a hand filing, by its short path
         "",  # a process list that could not be read
@@ -315,7 +317,7 @@ def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_
 
 
 def test_the_work_runners_lock_is_never_waited_for(tmp_path: Path) -> None:
-    """The lock bin/ops-workrunner-run takes (fcntl.flock on .venv.lock), held here by this test."""
+    """The lock bin/ops-coordinator-run takes (fcntl.flock on .venv.lock), held here by this test."""
     made, venv, _pins = _behind(tmp_path)
     _request(made)
     with (venv.parent / ".venv.lock").open("w") as held:
@@ -353,6 +355,14 @@ def test_an_install_that_hangs_is_stopped_and_the_tick_goes_on(tmp_path: Path) -
     _tick(made)  # itself bounded at 30 seconds
     assert _looks(tmp_path) == 1
     assert "(exit 124)" in _log(made)
+
+
+def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_has() -> None:
+    """The runs' folder is ``jobs`` until the workspace is renamed, then ``tasks``. FALSIFIER: drop either."""
+    deny = json.loads((BIN.parent / "finisher" / "settings.json").read_text())["permissions"]["deny"]
+    for act in ("Write", "Edit"):
+        for folder in ("jobs", "tasks"):
+            assert f"{act}(//home/finisher/{folder}/.config-*/**)" in deny
 
 
 def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only() -> None:

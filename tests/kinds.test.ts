@@ -70,6 +70,43 @@ function row(cards: Card[], workKind: string, seat: SeatInfo = SEAT) {
   return report.workKinds.find((w) => w.workKind === workKind)
 }
 
+describe("a card stored in the Product Definition's words (0161)", () => {
+  // FALSIFIER: take `task_done` or `task_for_workspace` out of scripts/request-cards.ts, or out of
+  // attemptOf, and the second table differs from the first.
+  const KEY = 'medical-chronology-maintainer'
+  const table = (done: string, waits: string) =>
+    row(
+      [
+        card(h('a'), `${waits}:${KEY}`, { task_kind: KEY, work_kind: 'medchron' }),
+        {
+          ...ended(h('a'), 'medchron', 'delivered', 1, '2026-11-02T11:00:00.000Z'),
+          kind: done,
+          card_key: `${h('a')}:${done}:delivered-1`,
+        },
+        card(h('b'), `${waits}:${KEY}`, { task_kind: KEY, work_kind: 'medchron' }),
+      ],
+      'medchron'
+    )
+
+  it('counts the same', () => {
+    const old = table('job_done', 'lane_unproven')
+    expect(old).toMatchObject({ first: 1, unproven: 2 })
+    expect(table('task_done', 'task_for_workspace')).toEqual(old)
+    expect(attemptOf(`${h('a')}:task_done:delivered-2`)).toBe(2)
+  })
+
+  it("a shortfall's tool names its kind of work either way", () => {
+    for (const tool of [
+      'drafting_job',
+      'drafting_task',
+      'drafting_job_status',
+      'drafting_task_status',
+    ])
+      expect(workKindOfTool(tool, WORK_KINDS)).toBe('drafting')
+    expect(workKindOfTool('drafting_tasks', WORK_KINDS)).toBeNull()
+  })
+})
+
 describe('a request handed to the workspace (0155)', () => {
   it('a handed request with no ending yet is open, and its workspace ending is counted', () => {
     // FALSIFIER: drop 'handed' from REQUEST_KINDS and the request is not counted at all;

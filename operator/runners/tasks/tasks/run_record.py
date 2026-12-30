@@ -134,9 +134,9 @@ def note_counts(data_root: str | Path, block: str, counts: dict[str, int]) -> No
         logger.warning("could not note run counts in %s: %s", path, exc)
 
 
-def counts(job_dir: str | Path) -> dict[str, dict[str, int]]:
+def counts(task_dir: str | Path) -> dict[str, dict[str, int]]:
     """What stages noted for the job (``note_counts``), or {}."""
-    path = Path(job_dir) / "data" / COUNTS_NAME
+    path = Path(task_dir) / "data" / COUNTS_NAME
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

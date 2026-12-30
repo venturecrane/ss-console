@@ -94,7 +94,7 @@ def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     return work_kind, client, lambda: litigation_t._submit(work_kind, client), "litigation-status"
 
 
-LANES = pytest.mark.parametrize(
+WORK_KINDS = pytest.mark.parametrize(
     "make",
     [_demand, _drafting, _chronology, _negotiation, _litigation],
     ids=["demand", "drafting", "chronology", "negotiation", "litigation"],
@@ -126,7 +126,7 @@ def _states(client: Any) -> list[str]:
     return [s for _j, s, _f in client.records]
 
 
-@LANES
+@WORK_KINDS
 def test_a_child_killed_by_the_machine_stop_is_left_claimed_and_resumed_on_the_next_boot(tmp_path, make):
     work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
@@ -145,7 +145,7 @@ def test_a_child_killed_by_the_machine_stop_is_left_claimed_and_resumed_on_the_n
     assert work_kind._daemon_state(jid)["attempts"] == 2
 
 
-@LANES
+@WORK_KINDS
 def test_the_stop_flag_arriving_just_after_the_child_died_still_counts(tmp_path, make):
     work_kind, client, submit, _skill = make(tmp_path)
     submit()
@@ -161,7 +161,7 @@ def test_the_stop_flag_arriving_just_after_the_child_died_still_counts(tmp_path,
     assert _states(client) == ["running"]
 
 
-@LANES
+@WORK_KINDS
 def test_a_child_that_reports_the_stop_as_its_own_failure_is_still_cut_short(tmp_path, make):
     work_kind, client, submit, _skill = make(tmp_path)
     submit()
@@ -171,7 +171,7 @@ def test_a_child_that_reports_the_stop_as_its_own_failure_is_still_cut_short(tmp
     assert _states(client) == ["running"]
 
 
-@LANES
+@WORK_KINDS
 def test_a_real_ending_reached_before_the_stop_is_recorded(tmp_path, make):
     work_kind, client, submit, _skill = make(tmp_path)
     submit()
@@ -195,7 +195,7 @@ def test_a_paged_failure_reached_before_the_stop_is_recorded_not_rerun(tmp_path,
     assert _states(client)[-1] == "failed"
 
 
-@LANES
+@WORK_KINDS
 def test_an_oom_kill_with_the_daemon_running_is_a_failure_recorded_at_once(tmp_path, make):
     work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
@@ -207,7 +207,7 @@ def test_an_oom_kill_with_the_daemon_running_is_a_failure_recorded_at_once(tmp_p
         return False
 
     work_kind.stopping = stopping
-    if work_kind.LANE in ("medchron", "drafting"):
+    if work_kind.WORK_KIND in ("medchron", "drafting"):
         # Stop audit row 20 (2026-10-24): on the chronology lane a runner
         # killed by a signal is an infrastructure ending, retried after a
         # delay a bounded number of times (requeue.py), not terminal at once.
@@ -225,14 +225,14 @@ def test_an_oom_kill_with_the_daemon_running_is_a_failure_recorded_at_once(tmp_p
     assert work_kind._daemon_state(jid)["state"] == "failed"
 
 
-@LANES
+@WORK_KINDS
 def test_a_stop_signal_with_no_stop_after_the_grace_is_a_failure(tmp_path, make, monkeypatch):
     monkeypatch.setattr(resume_mod, "STOP_FLAG_GRACE_SECONDS", 0.3)
     work_kind, client, submit, _skill = make(tmp_path)
     submit()
     _with_child(work_kind, tmp_path, "term")
     work_kind.stopping = lambda: False
-    if work_kind.LANE in ("medchron", "drafting"):  # retried, not failed (row 20; see above)
+    if work_kind.WORK_KIND in ("medchron", "drafting"):  # retried, not failed (row 20; see above)
         assert work_kind.tick() == "requeued" and "failed" not in _states(client)
         return
     assert work_kind.tick() == "failed"
@@ -265,7 +265,7 @@ def _main_with(monkeypatch, run_forever) -> int:
     import tasks.lanes as lanes
 
     def start_work_kinds(d, *, stop, poll_seconds):
-        t = threading.Thread(target=run_forever, args=(d, stop, poll_seconds), name="medchron-lane", daemon=True)
+        t = threading.Thread(target=run_forever, args=(d, stop, poll_seconds), name="medchron-kind", daemon=True)
         t.start()
         return [t]
 

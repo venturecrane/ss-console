@@ -57,7 +57,7 @@ MANIFEST = "manifest.json"
 MANIFEST_KEY = "wordings"
 
 #: Every kind of document a wording rule may cover. The drafting lane's seven
-#: (``plugins/hermes-smd-lanes/drafting.py`` ``DOCUMENT_CLASSES``), the demand
+#: (``plugins/hermes-smd-tasks/drafting.py`` ``DOCUMENT_CLASSES``), the demand
 #: lane's one, and the two a chat turn makes: the plain letter, and the client's
 #: settlement statement (the settlement-statement-feeder skill, 2026-11-25).
 KINDS: tuple[str, ...] = (
@@ -98,7 +98,7 @@ CHAT_KINDS: frozenset[str] = frozenset({"letter", "settlement_statement"})
 
 #: The kinds a queued job makes and reads these rules for, so a rule for only
 #: chat-made kinds is never called in effect by a lane.
-LANE_KINDS: frozenset[str] = frozenset(k for k in KINDS if k not in CHAT_KINDS)
+TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k not in CHAT_KINDS)
 
 #: How each kind is said to a person, singular and plural.
 KIND_WORDS: dict[str, tuple[str, str]] = {
@@ -358,7 +358,7 @@ __all__ = [
     "KINDS",
     "KIND_WORDS",
     "CHAT_KINDS",
-    "LANE_KINDS",
+    "TASK_KINDS",
     "MANIFEST",
     "MANIFEST_KEY",
     "NAMED_IN_RULE",
