@@ -97,7 +97,8 @@ def filed(conn: sqlite3.Connection, row: Any, tasks: list[dict[str, Any]], files
     only = tasks[0]["id"] if len(tasks) == 1 else ""
     counts: dict[str, int] = {}
     for f in files:
-        task = f.get("task") if f.get("task") in by_id else only
+        named = str(f.get("task") or "")
+        task = named if named in by_id else only
         counts[task] = counts.get(task, 0) + 1
     for task, n in counts.items():
         _write(conn, FILED, row, by_id.get(task, tasks), env, files=n, **({"task": task} if task else {}))
