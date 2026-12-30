@@ -98,25 +98,19 @@ class Compared:
 
     def listed(self) -> list[str]:
         """:meth:`lines` with how many were changed first; [] when neither file holds a word."""
-        n = len(self.replaced) + sum(not _moved(was, now) for was, now in self.changed)
-        said = self.lines() or ["nothing changed"]
+        lines = self.lines()
+        n = sum(line.startswith("CHANGED") for line in lines)
+        said = lines or ["nothing changed"]
         return [f"{n} of its {self.was} paragraphs were changed", *said] if self.was + self.now else []
 
     def lines(self) -> list[str]:
-        """Each difference with its words, for a reader to judge. One put in another's place is not a change to it: the
-        words that went are said to be left out."""
-        out = [f"LEFT OUT, {p.part} {p.n}: {_said(p)}" for p in self.gone]
-        for was, now in self.changed:
-            same = _moved(was, now)
+        """Each difference with its words, for a reader to judge."""
+        out = [f"LEFT OUT, {p.part} {p.n}: {_said(p)}" for p in self.left_out]
+        for was, now in [*self.changed, *self.replaced]:
+            same = _said(was).lower() == _said(now).lower()
             out.append(f"{'MOVED' if same else 'CHANGED'}, {now.part} {now.n}: {_said(was)}")
             out += [] if same else [f"  NOW: {_said(now)}"]
-        return out + [
-            f"ADDED, {p.part} {p.n}: {_said(p)}" for p in [*self.added, *(now for _was, now in self.replaced)]
-        ]
-
-
-def _moved(was: Paragraph, now: Paragraph) -> bool:
-    return _said(was).lower() == _said(now).lower()
+        return out + [f"ADDED, {p.part} {p.n}: {_said(p)}" for p in self.added]
 
 
 def _said(p: Paragraph) -> str:

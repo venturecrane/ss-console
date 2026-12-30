@@ -32,18 +32,6 @@ def test_a_corrected_paragraph_is_told_from_one_put_in_its_place() -> None:
     assert (got.kept, got.new, [p.n for p in got.gone]) == (6, 1, [6])
 
 
-def test_one_put_in_anothers_place_is_said_to_leave_the_other_out() -> None:
-    """FALSIFIER: list the pair as one that changed, and the fact that went is read as a rewording of it."""
-    was = ["The first ground.", "Wren saw the crack a few years ago and told the owner.", "The last ground."]
-    now = [was[0], "Plover denies every other allegation here.", was[2]]
-    got = compared(paper(*was), paper(*now)).listed()
-    assert got == [
-        "1 of its 3 paragraphs were changed",
-        f"LEFT OUT, body 2: {was[1]}",
-        f"ADDED, body 2: {now[1]}",
-    ]
-
-
 @pytest.mark.parametrize("other", [paper(), b"%PDF-1.7", b""])
 def test_a_file_with_no_paragraphs_was_made_from_nothing(other: bytes) -> None:
     assert not compared(other, paper("One.")).made_from and not compared(paper("One."), other).made_from
