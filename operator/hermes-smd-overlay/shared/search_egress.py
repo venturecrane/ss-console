@@ -388,6 +388,8 @@ def _contains_word(text_lower: str, phrase: str) -> bool:
 
 def screen_kinds(session_id: str, text: str) -> list[str]:
     """The kinds of client-identifying content in ``text`` (empty when clean)."""
+    from records_contract import dashes
+
     from shared import identifier_filter, matter_binding, provenance
 
     kinds: list[str] = []
@@ -403,7 +405,7 @@ def screen_kinds(session_id: str, text: str) -> list[str]:
         kinds.append(KIND_REGISTER)
     membership = matter_binding.peek(session_id)
     if membership is not None:
-        upper = text.upper()
+        upper = dashes.fold(text.upper())  # as the numbers are kept (``_norm_matter``)
         if any(
             re.search(r"(?<![A-Z0-9])" + re.escape(num) + r"(?![A-Z0-9])", upper)
             for num in membership.known_numbers()

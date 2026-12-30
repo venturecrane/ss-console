@@ -81,6 +81,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from records_contract import dashes
+
 # ---------------------------------------------------------------------------
 # Mode + kinds
 # ---------------------------------------------------------------------------
@@ -150,6 +152,9 @@ _CASE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# The year after a month and a day. A dash may stand before it ("March 14 - 2026"),
+# and then only a year of this century or the last, so a street number is not one.
+_YEAR = r"(?:,?\s+\d{4}|\s*-\s*(?:19|20)\d{2})\b"
 # Dates — numeric, ISO, and month-name forms.
 _DATE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b"),
@@ -172,13 +177,13 @@ _DATE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:January|February|March|April|May|June|July|August|September|"
         r"October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|"
-        r"Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b",
+        r"Nov|Dec)\.?(?:\s+|\s*-\s*)\d{1,2}(?:st|nd|rd|th)?" + _YEAR,
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June"
+        r"\b\d{1,2}(?:st|nd|rd|th)?(?:\s+|-)(?:January|February|March|April|May|June"
         r"|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun"
-        r"|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{4}\b",
+        r"|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?" + _YEAR,
         re.IGNORECASE,
     ),
 )
@@ -315,6 +320,8 @@ def _canon_date(raw: str) -> str | None:
     """
     s = re.sub(r"\s+", " ", raw.strip()).rstrip(".")
     s = s.replace(".", "")  # "Jun." -> "Jun"
+    if re.search(r"[A-Za-z]", s):
+        s = re.sub(r"\s*-\s*", " ", s)  # "March 14 - 2026"
     # Strip ordinal day suffixes ("5th" -> "5") BEFORE strptime: the extraction
     # patterns accept them (#2171), strptime does not — and stripping here is
     # what makes a read "August 5, 2026" verify a written "August 5th, 2026"
@@ -379,6 +386,9 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
     noise is the whole reason body name-checking is slot-scoped). Names enter the
     register through structured metadata via :meth:`ProvenanceRegister.add_name`,
     not by scanning blobs.
+
+    Every kind joined by a hyphen is read whichever dash joins it (``dashes``), in
+    a draft and in a read alike, so one spelling verifies the other.
     """
     hits: list[IdentifierHit] = []
     if not isinstance(text, str) or not text:
@@ -386,18 +396,18 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
 
     def _add(kind: IdKind, m: re.Match[str], canonical: str) -> None:
         if canonical:
-            hits.append(IdentifierHit(kind, m.group(0), canonical, m.span()))
+            hits.append(IdentifierHit(kind, text[m.start() : m.end()], canonical, m.span()))
 
-    for m in _A_NUMBER_RE.finditer(text):
+    for m in dashes.finditer(_A_NUMBER_RE, text):
         _add(IdKind.A_NUMBER, m, _canon_a_number(m.group(0)))
     for m in _RECEIPT_RE.finditer(text):
         _add(IdKind.RECEIPT_NUMBER, m, _canon_digits(m.group(0)))
-    for m in _SSN_RE.finditer(text):
+    for m in dashes.finditer(_SSN_RE, text):
         _add(IdKind.SSN, m, _canon_digits(m.group(0)))
-    for m in _CASE_RE.finditer(text):
+    for m in dashes.finditer(_CASE_RE, text):
         _add(IdKind.CASE_NUMBER, m, _canon_digits(m.group(0)))
     for pat in _DATE_RES:
-        for m in pat.finditer(text):
+        for m in dashes.finditer(pat, text):
             canon = _canon_date(m.group(0))
             if canon:
                 _add(IdKind.DATE, m, canon)
@@ -410,6 +420,11 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
                 IdentifierHit(IdKind.NAME, name, _canon_name(name), (start, start + len(name)))
             )
     return hits
+
+
+def has_case_number(text: str) -> bool:
+    """True when ``text`` carries a case or matter number."""
+    return dashes.search(_CASE_RE, text) is not None
 
 
 def pair_key(case_canonical: str, date_canonical: str) -> str:
@@ -465,7 +480,7 @@ def _extract_pairs(
 
     offset = 0
     for line in text.splitlines(keepends=True):
-        cases = [(m, _canon_digits(m.group(0))) for m in _CASE_RE.finditer(line)]
+        cases = [(m, _canon_digits(m.group(0))) for m in dashes.finditer(_CASE_RE, line)]
         if known_number_re is not None:
             seen_spans = {m.span() for m, _ in cases}
             for m in known_number_re.finditer(line):
@@ -474,7 +489,7 @@ def _extract_pairs(
         if cases:
             dates: list[tuple[re.Match[str], str]] = []
             for pat in _DATE_RES:
-                for m in pat.finditer(line):
+                for m in dashes.finditer(pat, line):
                     canon = _canon_date(m.group(0))
                     if canon:
                         dates.append((m, canon))

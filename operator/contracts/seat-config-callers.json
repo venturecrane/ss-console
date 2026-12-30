@@ -4823,7 +4823,7 @@
       "block-malformed-deep": "raise TypeError reads=1",
       "block-missing": "raise TranslateError reads=1",
       "empty": "raise TranslateError reads=1",
-      "good": "return value:list 350f346636de7b89 reads=2",
+      "good": "return value:list 32b0bb24146b2f87 reads=2",
       "missing": "raise TranslateError",
       "not-mapping": "raise TranslateError reads=1",
       "real-0e29268fcb": "return value:list reads=2",
@@ -8622,12 +8622,12 @@
     },
     "operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py::_cost_breaker": {
      "behaviour": {
-      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
+      "both": "return value:CostBreaker 96fa04dfcd7bd683 reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
+      "padded": "return value:CostBreaker cdcf9cf91cdc776c reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
-      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
+      "valid": "return value:CostBreaker 030eb5860555524e reads=1",
+      "whitespace": "return value:CostBreaker a782dfbabb1e19d0 reads=1"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -8756,12 +8756,12 @@
     },
     "operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker": {
      "behaviour": {
-      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
+      "both": "return value:CostBreaker 96fa04dfcd7bd683 reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
+      "padded": "return value:CostBreaker cdcf9cf91cdc776c reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
-      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
+      "valid": "return value:CostBreaker 030eb5860555524e reads=1",
+      "whitespace": "return value:CostBreaker a782dfbabb1e19d0 reads=1"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"

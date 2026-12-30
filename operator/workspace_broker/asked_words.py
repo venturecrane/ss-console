@@ -8,10 +8,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from records_contract import dashes
+
 from .rule_record_words import fold
 
 MAX_WORDS = 400
-_DASHES = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2212"})
 
 
 class NotTheirWords(ValueError):
@@ -24,7 +25,7 @@ def one_line(raw: Any) -> str:
 
 def said(own: str, words: str) -> bool:
     """``words``, whole, in ``own``: case, spacing, curly quotes and dashes aside."""
-    text, part = (fold(t.translate(_DASHES)) for t in (own, words))
+    text, part = (fold(dashes.fold(t)) for t in (own, words))
     return bool(part) and re.search(rf"(?<!\w){re.escape(part)}(?!\w)", text) is not None
 
 

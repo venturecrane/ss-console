@@ -8,11 +8,9 @@ import io
 import re
 import zipfile
 
-from records_contract import file_marks, hidden
+from records_contract import dashes, file_marks, hidden
 
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-#: A word processor may write a number's hyphens as any of these, and it still reads as the number.
-_HYPHENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2212"), "-")
 #: Where the words before and after are not one run of text: a paragraph, a cell, a tab, a line break.
 _BREAK = re.compile(r"</(?:\w+:)?(?:p|si|is|c|tc)>|<(?:\w+:)?(?:tab|br|cr)\b[^>]*>")
 _HYPHEN_TAG, _TAG = re.compile(r"<w:noBreakHyphen\b[^>]*>"), re.compile(r"<[^>]*>")
@@ -24,7 +22,7 @@ SAY = {
 
 
 def has_ssn(text: str) -> bool:
-    return bool(SSN.search(text.translate(_HYPHENS)))
+    return dashes.search(SSN, text) is not None
 
 
 def _words(data: bytes) -> str | None:

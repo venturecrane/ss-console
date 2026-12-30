@@ -81,6 +81,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from records_contract import dashes
+
 from shared import matter_binding
 
 logger = logging.getLogger(__name__)
@@ -234,7 +236,7 @@ def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:
         return set()
     found: set[str] = set()
     for pattern in (_MATTER_NUM_RE, _MATTER_ID_RE):
-        for match in pattern.finditer(body):
+        for match in dashes.finditer(pattern, body):
             found.add(match.group(0).strip())
             if len(found) >= _MAX_CITED:
                 return found
@@ -247,7 +249,7 @@ def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:
         known_re = re.compile(
             r"\b(?:" + "|".join(re.escape(t) for t in chunk) + r")\b", re.IGNORECASE
         )
-        for match in known_re.finditer(body):
+        for match in dashes.finditer(known_re, body):
             found.add(match.group(0).strip())
             if len(found) >= _MAX_CITED:
                 return found

@@ -115,6 +115,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from records_contract import dashes
 
 from shared import identifier_filter, seat_layout
 
@@ -559,7 +560,7 @@ def recurring_month_days(text: str, *, today: datetime.date | None = None) -> fr
         chunks = [text]
     found: set[str] = set()
     for chunk in chunks:
-        for match in _FIELD_MONTH_DAY.finditer(chunk):
+        for match in dashes.finditer(_FIELD_MONTH_DAY, chunk):
             md = _month_day(int(match.group(1)), int(match.group(2)))
             if md:
                 found.add(md)
@@ -569,7 +570,7 @@ def recurring_month_days(text: str, *, today: datetime.date | None = None) -> fr
             if md:
                 found.add(md)
         for pattern in identifier_filter._DATE_RES:
-            for match in pattern.finditer(chunk):
+            for match in dashes.finditer(pattern, chunk):
                 canonical = identifier_filter._canon_date(match.group(0))
                 if canonical and int(canonical[:4]) < year:
                     found.add(canonical[5:])

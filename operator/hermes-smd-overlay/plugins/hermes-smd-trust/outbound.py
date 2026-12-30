@@ -658,7 +658,7 @@ def _line_carries_case_number(body: str, span: tuple[int, int], known_re: Any) -
     start = body.rfind("\n", 0, span[0]) + 1
     end = body.find("\n", span[1])
     line = body[start : end if end != -1 else len(body)]
-    if identifier_filter._CASE_RE.search(line):
+    if identifier_filter.has_case_number(line):
         return True
     return bool(known_re is not None and known_re.search(line))
 

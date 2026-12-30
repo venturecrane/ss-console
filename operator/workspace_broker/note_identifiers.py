@@ -46,6 +46,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from records_contract import dashes
+
 # identifier_filter._A_NUMBER_RE / _RECEIPT_RE / _SSN_RE / _CASE_RE, verbatim.
 _A_NUMBER_RE = re.compile(r"\bA#?[-\s]?(?:\d[-\s]?){8,9}\b")
 _RECEIPT_RE = re.compile(r"\b[A-Z]{3}\d{10}\b")
@@ -57,7 +59,8 @@ _CASE_RE = re.compile(
     r"|[A-Z]{2}-\d{4}-\d{4})\b",
     re.IGNORECASE,
 )
-# identifier_filter._DATE_RES (the overlay's, with ordinal day suffixes).
+# identifier_filter._YEAR and _DATE_RES (the overlay's, with ordinal day suffixes).
+_YEAR = r"(?:,?\s+\d{4}|\s*-\s*(?:19|20)\d{2})\b"
 _DATE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b"),
     re.compile(r"\b\d{1,2}-\d{1,2}-\d{2,4}\b"),
@@ -65,13 +68,13 @@ _DATE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:January|February|March|April|May|June|July|August|September|"
         r"October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|"
-        r"Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b",
+        r"Nov|Dec)\.?(?:\s+|\s*-\s*)\d{1,2}(?:st|nd|rd|th)?" + _YEAR,
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June"
+        r"\b\d{1,2}(?:st|nd|rd|th)?(?:\s+|-)(?:January|February|March|April|May|June"
         r"|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun"
-        r"|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{4}\b",
+        r"|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?" + _YEAR,
         re.IGNORECASE,
     ),
 )
@@ -114,6 +117,8 @@ def _canon_date(raw: str) -> str | None:
     """identifier_filter._canon_date."""
     s = re.sub(r"\s+", " ", raw.strip()).rstrip(".")
     s = s.replace(".", "")
+    if re.search(r"[A-Za-z]", s):
+        s = re.sub(r"\s*-\s*", " ", s)
     s = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", s, flags=re.IGNORECASE)
     for fmt in _DATE_STRPTIME_FORMATS:
         try:
@@ -129,16 +134,16 @@ def structured(text: str) -> list[Hit]:
     hits: list[Hit] = []
     if not isinstance(text, str) or not text:
         return hits
-    for m in _A_NUMBER_RE.finditer(text):
+    for m in dashes.finditer(_A_NUMBER_RE, text):
         hits.append(Hit("a_number", m.group(0), _canon_a_number(m.group(0)), m.span()))
     for m in _RECEIPT_RE.finditer(text):
         hits.append(Hit("receipt_number", m.group(0), _canon_digits(m.group(0)), m.span()))
-    for m in _SSN_RE.finditer(text):
+    for m in dashes.finditer(_SSN_RE, text):
         hits.append(Hit("ssn", m.group(0), _canon_digits(m.group(0)), m.span()))
-    for m in _CASE_RE.finditer(text):
+    for m in dashes.finditer(_CASE_RE, text):
         hits.append(Hit("case_number", m.group(0), _canon_digits(m.group(0)), m.span()))
     for pat in _DATE_RES:
-        for m in pat.finditer(text):
+        for m in dashes.finditer(pat, text):
             canon = _canon_date(m.group(0))
             if canon:
                 hits.append(Hit("date", m.group(0), canon, m.span()))
@@ -222,7 +227,7 @@ def uncorroborated(
     out += [
         h
         for h in bare_runs(note, outside=[h.span for h in note_hits])
-        if h.canonical not in known_runs and _token_at(note, h.span).upper() not in codes
+        if h.canonical not in known_runs and _token_at(dashes.fold(note), h.span).upper() not in codes
     ]
     return out
 
@@ -259,9 +264,9 @@ def _filed_runs_and_codes(text: str) -> tuple[set[str], set[str]]:
         tok = m.group(0)
         if not any(c.isdigit() for c in tok) or any(a < m.end() and m.start() < b for a, b in spans):
             continue
-        if _CODE_RE.search(tok):
-            codes.add(_strip_token(tok).upper())
-        else:
+        if _CODE_RE.search(dashes.fold(tok)):
+            codes.add(_strip_token(dashes.fold(tok)).upper())
+        if not _CODE_RE.search(tok):
             runs |= {r.group(0) for r in _BARE_RUN_RE.finditer(tok)}
     return runs, codes
 

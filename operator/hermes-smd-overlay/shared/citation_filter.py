@@ -33,6 +33,8 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from records_contract.dashes import DASHES
+
 # ---------- Case-name patterns ----------
 # "Smith v. Jones", "Smith v Jones" (no period), "Smith vs. Jones", "In re Smith",
 # "United States v. Smith". Tolerates middle initials and "Inc."/"LLC" suffixes.
@@ -141,6 +143,17 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+#: A dash joining two parts of a name ("Smith" and "Jones"). Before a small letter, or
+#: with a space beside it, a dash is punctuation and ends the name.
+_JOINS_NAMES = re.compile(rf"(?<=\w)[{DASHES}](?=[A-Z])")
+
+
+def plain_names(text: str) -> str:
+    """``text`` with a joined name's dash as "-", so a caption reads the same
+    whichever dash its writer used. For looking only; offsets hold."""
+    return _JOINS_NAMES.sub("-", text)
+
+
 def _normalize_unicode(text: str) -> str:
     """Strip invisible characters and fold Unicode confusables to ASCII.
 
@@ -200,7 +213,7 @@ def canonical_caption(text: str) -> str:
     on this path and is what lets a caption read as "Espinoza v. Kaviani" also
     exempt "Espinoza versus Kaviani".
     """
-    s = _normalize_encoding_bypass(text or "")
+    s = _normalize_encoding_bypass(plain_names(text or ""))
     s = re.sub(r"\s+", " ", s).strip().casefold()
     # Alternation ordered so "ersus" is tried before "s", and the optional dot
     # sits outside the group so "versus." folds too. Every caller that registers
@@ -302,6 +315,7 @@ def scan(text: str, allowed_case_names: Iterable[str] | None = None) -> list[Hit
     Smith v. Jones") is kept: only the caption itself is exempt, never prose
     the regex swallowed alongside it.
     """
+    text = plain_names(text)
     allow = _canonical_allowlist(allowed_case_names)
     seen_matches: set[tuple[str, str]] = set()
     hits: list[Hit] = []

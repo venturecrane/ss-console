@@ -496,8 +496,9 @@ def matter_identity(
     """Outbound matter identity and matter mixing (ss#2167), for allowed sends
     that leave the firm. Neither side is the model's word: the matters are the
     ones in the body, and membership comes from connector reads. A send that
-    might mix is routed to a human draft; one the ceiling already withheld waits
-    for a person, and is checked here when it is released."""
+    might mix is routed to a human draft; one the ceiling already withheld is not
+    checked here. When a person releases it on a later turn, that turn has read no
+    party list, so this finds nothing to refuse: the person is the check."""
     if not (decision.allowed and call["is_send"] and call["effective_action"] in _LEAVING_CLASSES):
         return None
     matter_verdict = matter_gate.evaluate(

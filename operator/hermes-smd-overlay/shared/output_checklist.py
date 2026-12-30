@@ -57,6 +57,7 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 
+from records_contract import dashes
 from records_contract.facts import KNOWN_CAPS as _CONTRACT_KNOWN_CAPS
 
 from shared import report_render
@@ -189,9 +190,7 @@ _CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])")
 _MERIDIEM = r"(?:a\.?\s?m\b\.?|p\.?\s?m\b\.?|noon\b|midnight\b)"
 _MERIDIEM_AFTER = re.compile(r"\s*" + _MERIDIEM, re.IGNORECASE)
 # "2:30-4:00 p.m." / "2:30 to 4 p.m.": the left clock takes the right one's meridiem.
-_RANGE_TO_MERIDIEM = re.compile(
-    r"\s*(?:-|\u2013|to)\s*\d{1,2}(?::\d{2})?\s*" + _MERIDIEM, re.IGNORECASE
-)
+_RANGE_TO_MERIDIEM = re.compile(r"\s*(?:-|to)\s*\d{1,2}(?::\d{2})?\s*" + _MERIDIEM, re.IGNORECASE)
 # A deposition page:line cite: "Smith Depo. 22:14", "Tr. 5:3", "at p. 12:4".
 # The cite WORD is what makes it a cite. A bare "16:30-17:00" has the same shape
 # as "22:14-23:2" and is a UTC hearing window, so shape alone never exempts.
@@ -328,7 +327,7 @@ def _first(pattern: re.Pattern[str], text: str) -> re.Match[str] | None:
 def _mask_all(pattern: re.Pattern[str], text: str) -> tuple[str, re.Match[str] | None]:
     """Blank every match of ``pattern`` and return the first, for the detail."""
     first = None
-    for match in pattern.finditer(text):
+    for match in dashes.finditer(pattern, text):
         if first is None:
             first = match
         text = _blank(text, match.start(), match.end())
@@ -358,7 +357,7 @@ def _is_cite(text: str, match: re.Match[str]) -> bool:
     start = match.start()
     # The right half of "22:14-23:20" is judged by the words before its left half.
     line_start = text.rfind("\n", 0, start) + 1
-    left = _CITE_RANGE_LEFT.search(text[line_start:start])
+    left = _CITE_RANGE_LEFT.search(dashes.fold(text[line_start:start]))
     if left:
         start = line_start + left.start()
     return bool(_CITE_BEFORE.search(text[max(0, start - _CITE_WINDOW) : start]))
@@ -371,7 +370,7 @@ def _bare_clock(text: str) -> re.Match[str] | None:
             continue
         if _MERIDIEM_AFTER.match(text, match.end()):
             continue
-        if _RANGE_TO_MERIDIEM.match(text, match.end()):
+        if _RANGE_TO_MERIDIEM.match(dashes.fold(text), match.end()):
             continue
         if _is_cite(text, match):
             continue
