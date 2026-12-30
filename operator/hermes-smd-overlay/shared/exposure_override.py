@@ -27,10 +27,8 @@ authenticated (same division of labor as the pause: the Machine enforces, the
 control plane attributes). The actor/reason columns here are a debugging
 convenience mirror, not the audit record.
 
-Import direction: plugins import shared, never the reverse — so the ceiling
-vocabulary is a local closed set that round-trips with the trust plugin's
-``Ceiling`` enum through string values (same convention as
-``shared.action_classes.ActionClass`` vs the ss-console TS validators).
+Import direction: plugins import shared, never the reverse. The levels and their
+order are ``shared.seat_config.LEVELS``.
 """
 
 from __future__ import annotations
@@ -48,19 +46,6 @@ from shared.ids import iso_utc
 logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = "/opt/data/smd/exposure_override.db"
-
-# Round-trips with plugins/hermes-smd-trust/enforce.Ceiling (string values are
-# the contract; see module docstring).
-CEILINGS: frozenset[str] = frozenset({"autonomous", "confirm", "draft_for_review", "refused"})
-
-# Restrictiveness ordering: higher == more restrictive. Mirrors the trust
-# plugin's _RESTRICTIVENESS table (same string contract).
-RESTRICTIVENESS: dict[str, int] = {
-    "autonomous": 0,
-    "confirm": 1,
-    "draft_for_review": 2,
-    "refused": 3,
-}
 
 # Action classes an override may address. READ is never authored (enforcement
 # always allows it); REFUSED is the fail-closed terminal class, not a dial.
@@ -132,7 +117,7 @@ def _authored_bounds(persona_slug: str) -> tuple[dict[str, str], dict[str, str]]
             key, val = str(k), str(v)
             if key not in _OVERRIDABLE_ACTIONS:
                 continue
-            if val not in CEILINGS:
+            if val not in seat_config.LEVELS:
                 logger.warning("exposure_override: invalid ceiling %r for %s; dropping", v, k)
                 continue
             out[key] = val
@@ -194,11 +179,14 @@ def set_overrides(
         if action not in _OVERRIDABLE_ACTIONS:
             rejections.append(f"unknown action class {action!r}")
             continue
-        if value not in CEILINGS:
+        if value not in seat_config.LEVELS:
             rejections.append(f"unknown ceiling {value!r} for {action}")
             continue
+        if action == seat_config.SAVING and value not in seat_config.SAVING_LEVELS:
+            rejections.append(f"{action}: saving is done or not done; write autonomous or refused")
+            continue
         bound = max_allowed(action, exposure, ceiling)
-        if RESTRICTIVENESS[value] < RESTRICTIVENESS[bound]:
+        if seat_config.LEVELS.index(value) < seat_config.LEVELS.index(bound):
             rejections.append(
                 f"{action}: {value} exceeds the authored ceiling {bound} "
                 "(raising a ceiling is a commitment change, not a settings change)"
@@ -251,11 +239,8 @@ def read_overrides(persona: str, path: str | None = None) -> dict[str, str]:
             "SELECT action_class, ceiling FROM exposure_override WHERE customer = ? AND persona = ?",
             (_customer_slug(), persona),
         ).fetchall()
-        return {
-            str(action): str(value)
-            for action, value in rows
-            if str(action) in _OVERRIDABLE_ACTIONS and str(value) in CEILINGS
-        }
+        levels = {str(a): seat_config.changed_level(str(a), str(value)) for a, value in rows}
+        return {a: level for a, level in levels.items() if a in _OVERRIDABLE_ACTIONS and level}
     finally:
         conn.close()
 
@@ -278,11 +263,10 @@ def effective_exposure(
     overrides = read_overrides(persona_slug)
     effective = dict(exposure)
     for action, value in overrides.items():
-        if value not in RESTRICTIVENESS:
-            continue
         bound = max_allowed(action, exposure, ceiling)
-        bound_rank = RESTRICTIVENESS.get(bound, RESTRICTIVENESS["refused"])
-        effective[action] = value if RESTRICTIVENESS[value] >= bound_rank else bound
+        if bound not in seat_config.LEVELS:
+            bound = "refused"
+        effective[action] = max(value, bound, key=seat_config.LEVELS.index)
     return effective
 
 
@@ -317,9 +301,7 @@ def read_all(path: str | None = None) -> list[dict[str, Any]]:
 
 
 __all__ = [
-    "CEILINGS",
     "DEFAULT_DB_PATH",
-    "RESTRICTIVENESS",
     "db_path",
     "max_allowed",
     "read_all",

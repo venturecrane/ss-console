@@ -24,7 +24,7 @@ export function isCeiling(value: unknown): value is Ceiling {
 
 /**
  * How restrictive a level is, higher being more, from the scale's own order: the
- * same ranking as `RESTRICTIVENESS` in operator/hermes-smd-overlay/shared/exposure_override.py.
+ * ranking of `LEVELS` in operator/hermes-smd-overlay/shared/seat_config.py.
  */
 export function restrictiveness(c: Ceiling): number {
   return LEAST_TO_MOST.length - 1 - LEAST_TO_MOST.indexOf(c)

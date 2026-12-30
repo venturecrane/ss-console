@@ -114,10 +114,9 @@ export interface RoutineLevel {
  * grid's recorded starting point.
  *
  * A routine with no send kind stands at its agreed level wherever it may write.
- * `internal_write` has two outcomes at the enforcement point, executes or
- * refused: `draft_for_review` EXECUTES (plugins/hermes-smd-trust/enforce.py
- * `_enforce_resolved`), so there is no third state to show. Where the write is
- * refused or unset the routine does nothing, which is not a level either.
+ * Saving (`internal_write`) is done or refused, so there is no third state to
+ * show. Where the write is refused or unset the routine does nothing, which is
+ * not a level either.
  */
 export function resolveRoutineLevel(row: RoutineGridRow, live: LiveExposure): RoutineLevel {
   const kind = sendActionClassOf(row)

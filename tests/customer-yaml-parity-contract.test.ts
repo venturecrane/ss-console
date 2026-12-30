@@ -37,7 +37,7 @@ const MANIFEST_PATH = fileURLToPath(
 // separators) — independent of file formatting, so prettier here cannot break
 // it. MUST equal _PINNED_CONTENT_SHA256 in the overlay's
 // test_validator_parity_contract.py. Update in BOTH repos when fixture data changes.
-const PINNED_CONTENT_SHA256 = '800d4ba16fa4bfc0e292dcbe88445d715a47891e08b2cb71fbd68cc31a855101'
+const PINNED_CONTENT_SHA256 = '47c5ff59e9be970273567aee137d51b0ba3653d402f071d0165216457e7f1dd4'
 
 interface Fixture {
   name: string
@@ -80,5 +80,17 @@ describe('validator parity contract (ADR 0044)', () => {
       const result = validate(parsed, { rawText: fixture.yaml })
       expect(result.ok).toBe(fixture.expect === 'accept')
     })
+  }
+})
+
+it('a saving level that does not exist is refused with what to write', () => {
+  const wrong = manifest.fixtures.filter((f) => /^saving_.*rejected$/.test(f.name))
+  expect(wrong).toHaveLength(4)
+  for (const { name, yaml } of wrong) {
+    const result = validate(parseYaml(yaml))
+    const said = result.ok ? [] : result.errors.map((e) => e.message)
+    expect(said, name).toEqual([
+      expect.stringContaining('write handles_it (autonomous), or refused'),
+    ])
   }
 })

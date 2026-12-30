@@ -223,6 +223,19 @@ describe('(c) a typo in exposure_keys fails config validation', () => {
     expect(result.errors.map((e) => e.code)).toContain('InvalidActionCeiling')
   })
 
+  it.each(['draft_for_review', 'confirm', 'prepares_it'])('rejects %s for saving', (level) => {
+    const raw = gridYaml()
+    const rows = raw.rows as { enforcement?: { exposure_keys?: Record<string, string> } }[]
+    const saving = rows.find((r) => r.enforcement?.exposure_keys?.internal_write)!
+    saving.enforcement!.exposure_keys!.internal_write = level
+
+    const result = validateRoutineGrid(raw)
+    if (result.ok) throw new Error('accepted')
+    expect(result.errors.map((e) => e.message)).toEqual([
+      expect.stringContaining('write handles_it (autonomous), or refused'),
+    ])
+  })
+
   it('the live shipped grids still validate (the guard constrains, it does not break them)', () => {
     expect(validateRoutineGrid(gridYaml()).ok).toBe(true)
     const pilot = parseYaml(

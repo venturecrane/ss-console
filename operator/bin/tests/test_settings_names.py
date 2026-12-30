@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 from bin.tests import settings_words as words
-from shared import exposure_override
+from safety_substrate.invariants import trust_plugin
 from shared import seat_config as sc
 
 WRONG: list[Any] = [None, [], {}, "a word", 7, True, ["a", {"b": 1}], {"a": ["b"]}, [None, [], 3], {1: {2: 3}}]
@@ -38,10 +38,10 @@ def test_the_embedded_table_is_the_contract() -> None:
 
 
 def test_the_scale_is_the_seats_order_and_the_settings_words() -> None:
-    """The console reads ``scale``; the seat enforces its own ranking of the same four values."""
+    """The console reads ``scale``, the most strict first; the seat ranks by ``LEVELS``, the least strict first."""
     scale = words.CONTRACT["scale"]
-    ranked = sorted(exposure_override.RESTRICTIVENESS, key=exposure_override.RESTRICTIVENESS.__getitem__, reverse=True)
-    assert [level["value"] for level in scale] == ranked
+    assert [level["value"] for level in scale] == list(reversed(sc.LEVELS))
+    assert [level.value for level in trust_plugin.enforce_module().Ceiling] == list(sc.LEVELS)
     word_for = {level["word"]: level["value"] for level in scale}
     levels = [v["map"] for v in words.CONTRACT["values"] if v.get("each_value")]
     assert levels and all(m.items() <= word_for.items() for m in levels)

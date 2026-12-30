@@ -69,6 +69,11 @@ SETTING_KEYS: tuple[tuple[str, str, str], ...] = (
     ("personas[].skills[].settings", "per_task_cap_usd", "per_job_cap_usd"),
     ("machine", "work_memory_mb", "lane_memory_mb"),
 )
+#: The permission scale's stored values, the least strict first (the contract's ``scale``).
+LEVELS = ("autonomous", "confirm", "draft_for_review", "refused")
+#: The kind of action that saves into the client's own systems, and the levels it has: done, or not done.
+SAVING = "internal_write"
+SAVING_LEVELS = ("autonomous", "refused")
 _LEVEL_WORDS = {
     "handles_it": "autonomous",
     "asks_first": "confirm",
@@ -80,6 +85,18 @@ SETTING_VALUES: tuple[tuple[str, bool, dict[str, str]], ...] = (
     ("personas[].entitlements.exposure_ceiling", True, _LEVEL_WORDS),
     ("users[].role", False, {"administrator": "principal"}),
 )
+
+
+def changed_level(action_class: str, stored: Any) -> str | None:
+    """The level a client's own change, as the seat stored it, stands for; None when it is no level.
+
+    A change that put saving at ``draft_for_review`` saved at once, so it stands for ``autonomous``;
+    the caller holds it at the agreed limit like any other."""
+    if stored not in LEVELS:
+        return None
+    if action_class == SAVING and stored == "draft_for_review":
+        return "autonomous"
+    return str(stored)
 
 
 class _Rule:
