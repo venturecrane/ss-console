@@ -11,7 +11,7 @@ In this order, each refusal writing nothing:
    Its text is the seat's own (``doc_text``, no model); a scan's comes from its kept transcriptions.
 4. THE DECISION, on the seat (``votes``): an event enough readers gave identically, each entry held to the
    papers. A record made under other instructions than this seat's (``votes.ASKS``) decides nothing: its
-   documents stay new.
+   documents stay new. An answer about an email (``look``) is taken only for one this run asked about.
 
 What each decision becomes (rows, notices, the lane's state, the cursor) is ``enter_outcomes``. A
 hold-and-check run of given documents (``dry_given``) decides the same way and writes nothing at all.
@@ -26,7 +26,16 @@ from .. import arrivals
 from ..hand_delivery import Refused
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Changed, Transient
-from . import enter_outcomes, messages, plan_budget, plan_by_workspace, quotes, scan as scan_mod, state as state_mod
+from . import (
+    enter_outcomes,
+    look,
+    messages,
+    plan_budget,
+    plan_by_workspace,
+    quotes,
+    scan as scan_mod,
+    state as state_mod,
+)
 from . import view as view_mod, votes
 
 
@@ -96,7 +105,9 @@ def _docs(v: view_mod.View, recs: list[dict[str, Any]]) -> dict[str, quotes.Doc]
 def _papers(v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm) -> votes.Papers:
     docs = {**{d["file_id"]: view_mod.doc_text.as_doc(d) for d in v.earlier.get(mid) or []}, **new}
     split = {fid: messages.split(d.text, d.ext) for fid, d in docs.items()}
-    return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm)
+    m = v.matters[mid]
+    near = frozenset(str(f["id"]) for f in m.files if str(f["id"]) in docs and not m.offer_paper(f)) - set(new)
+    return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm, near)
 
 
 def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Firm) -> list[dict[str, Any]]:
@@ -106,15 +117,23 @@ def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Fi
     reads = {m["matter"]: m["reads"] for m in fields["matters"]}
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     ctx = enter_outcomes.Context(state=state, today=view_mod.today(), notified=scan_mod.retrying(state))
+    ctx.first_look = str(state_mod.moves(state).get(state_mod.SINCE) or ctx.today)
     ctx.stale = fields["asks"] != votes.ASKS
     papers = {
         mid: _papers(v, mid, {fid: doc for fid, doc in docs.items() if where[fid] == mid}, firm) for mid in v.matters
     }
 
+    looked = {mid: _looked(v, m, fields["looked"], reads.get(mid) or [], ctx.attempts) for mid, m in v.matters.items()}
+
     def planned() -> list[dict[str, Any]]:
         return [
             enter_outcomes.matter_plan(
-                ctx, m, [d for d in recs if where[d["file_id"]] == mid], reads.get(mid) or [], papers[mid]
+                ctx,
+                m,
+                [d for d in recs if where[d["file_id"]] == mid],
+                reads.get(mid) or [],
+                papers[mid],
+                looked[mid],
             )
             for mid, m in v.matters.items()
         ]
@@ -126,16 +145,36 @@ def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Fi
     return out
 
 
-def _twice(recs: list[dict[str, Any]], where: dict[str, str], out: list[dict[str, Any]]) -> frozenset[str]:
-    """The files whose same bytes, saved to two matters, would enter an event on both: one event is one
-    matter's, so neither is entered and SMD says which. Only this run's files are compared: a copy that comes
-    to its second matter in a later run is not caught here."""
-    entered = {fid for mp in out for o in mp["outcomes"] if o["status"] == "enter" for fid in o["files"]}
-    matters: dict[str, set[str]] = {}
-    for d in recs:
-        if d["file_id"] in entered:
-            matters.setdefault(str(d["sha256"]), set()).add(where[d["file_id"]])
-    return frozenset(d["file_id"] for d in recs if len(matters.get(str(d.get("sha256")), ())) > 1)
+def _looked(
+    v: view_mod.View, m: scan_mod.Matter, answers: dict[str, bool | None], reads: list[dict[str, Any]],
+    tries: dict[str, int],
+) -> look.Looked:  # fmt: skip
+    """What came of the emails of ``m`` this run looks at. One with no answer to its third look is a yes. So is one
+    that a reader, given it as background, finds an event in and in no other paper: nothing rests on it this run."""
+    mine = {str(f["id"]) for f in m.emails} & set(v.emails)
+    gone = mine & v.gone
+    unread = {fid for fid in mine if "unreadable" in v.emails[fid]}
+    asked = {fid: answers[fid] for fid in mine - unread if fid in answers}
+    missed = {fid for fid, moves in asked.items() if moves is None}
+    last = {fid for fid in missed if int(tries.get(state_mod.LOOK + fid) or 0) + 1 >= scan_mod.MAX_ATTEMPTS}
+    shown = [{f for f, _n in votes.sources_of(e)} for r in reads for e in r["events"]]
+    found = last | {fid for files in shown if files <= mine for fid in files}
+    given = {fid: fid in found or bool(moves) for fid, moves in asked.items() if fid in found or moves is not None}
+    return look.Looked(given, frozenset(missed - set(given)), frozenset(unread - gone), frozenset(gone))
+
+
+def _twice(
+    recs: list[dict[str, Any]], where: dict[str, str], out: list[dict[str, Any]]
+) -> frozenset[enter_outcomes.Figure]:
+    """The figures that files of the same bytes, saved to two matters, would enter on both: one event is one matter's,
+    so neither is entered and SMD says which. Two figures in one such email are two events, one to each. Only this
+    run's files are compared: a copy that comes to its second matter in a later run is not caught here."""
+    sha = {d["file_id"]: d["sha256"] for d in recs if "sha256" in d}
+    at: dict[tuple[str, str, int | None], set[enter_outcomes.Figure]] = {}
+    for o in (o for mp in out for o in mp["outcomes"] if o["status"] == "enter"):
+        for fid in (f for f in o["files"] if f in sha):
+            at.setdefault((sha[fid], o["side"], o["cents"]), set()).add((fid, o["side"], o["cents"]))
+    return frozenset(x for same in at.values() if len({where[f] for f, _s, _c in same}) > 1 for x in same)
 
 
 def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
@@ -150,10 +189,12 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
         raise Changed(
             "what this run reads changed since the workspace read it (its files or tabs); read the plan again"
         )
+    matters = decided(lane, v, fields, firm)
+    waiting = sum(mp["counts"].get("emails_waiting", 0) for mp in matters)
     return {
-        "matters": decided(lane, v, fields, firm),
+        "matters": matters,
         "cents": fields["cents"],
-        "counts": {"matters_total": len(v.matters) + len(v.skipped), "left": v.left},
+        "counts": {"matters_total": len(v.matters) + len(v.skipped), "left": v.left, "emails_waiting": waiting},
     }
 
 

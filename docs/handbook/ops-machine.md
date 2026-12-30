@@ -135,6 +135,8 @@ A client whose `customer.yaml` carries `limits.mode: proceed` is never stopped b
 
 A routine is a standing task that starts without anyone asking, so there is no Lead, Worker or Checker in it. The seat queues it, the Coordinator starts its program in the workspace and waits, and the Supervisor starts it again if it stops, three starts in all; then SMD is told once. Two kinds run this way: the negotiation watch, and the litigation work the seat queues itself (a scheduled list, a staff reassignment).
 
+The negotiation watch chooses PDFs and Word files by their names, and looks at every newly saved email whatever it is called: one that may move money between the two sides is read in full at the next slot and its offer entered then. An email asked about and not answered is asked about again, and after three tries it is read in full.
+
 A negotiation watch slot still queued or still running when the next one comes gives way to it: the seat ends the older one, the new one runs, and SMD is told once. The one exception is a slot that has begun entering its offers: the seat finishes that one itself, its entries and its emails once, and then starts the new one. While the client's system is down it tries again at each later slot, and no later slot runs until it is done; a person is needed only if it is still unfinished after the next slot.
 
 ### Switching it off

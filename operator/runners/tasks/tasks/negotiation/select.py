@@ -1,17 +1,14 @@
-"""Which newly saved documents the negotiation watch reads: an offer-related
-file NAME, in a format it can read. The emails saved near one (``near``) go with
-it as earlier papers (``view``), whatever they are called.
+"""Which newly saved documents the negotiation watch reads at once: an offer-related
+file NAME, in a format it can read. Every other newly saved EMAIL is looked at
+first (``look``), and one that moves money between the sides is read next run.
+The emails saved near a paper to read (``near``) go with it as background, for
+one may be what sent it (``view``).
 
-An email that sends a demand is often saved under its subject alone (a claim number and a name): the
-demand's letter was read, the email never was, and the demand was taken for one that never went out
-(2026-12-29).
-
-COVERAGE GAP (named on purpose, in the skill doc too): selection is by name. An
-offer saved as "Scan_0042.pdf" or "Correspondence.pdf", or made only in an email
-whose name says nothing of one, is not entered or announced, and an email saved
-after its letter was read is not looked at. The firm's own offer letters and the
-carriers' emails are named by the staff who save them, which is what the
-2026-10-09 backfill measured; a generic name is the residue.
+COVERAGE GAP (named on purpose, in the skill doc too): a scan, PDF or Word file
+is chosen by name alone. An offer made only in one saved as "Scan_0042.pdf" or
+"Correspondence.pdf" is neither entered nor announced. The firm's own offer
+letters are named by the staff who save them, which is what the 2026-10-09
+backfill measured; a generic name is the residue.
 """
 
 from __future__ import annotations
