@@ -2,8 +2,8 @@
 the matters, their tabs and who is known on them, and each document to read with its text (``doc_text``).
 Read only. Two ways to choose the documents:
 
-* A RUN (``job_view``): the slot's new files by each matter's cursor (``scan``): the offer-named ones,
-  oldest saved first, at most ``scan.MAX_DOCS``.
+* A RUN (``job_view``): the slot's new files by each matter's cursor (``scan``): the offer papers,
+  at most ``scan.MAX_DOCS``, and the other new emails, for a look alone (``look``), at most ``look.MOST``.
 * GIVEN DOCUMENTS (``given_view``), for a hold-and-check run only, with no job: exactly the files named
   (``--files``), or every file the lane's state holds for SMD or keeps new (``--held``: ``held.json`` and
   ``retrying.json``), each with its matter, oldest first, no cap. Nothing about the slot's cursor is read
@@ -13,20 +13,22 @@ Read only. Two ways to choose the documents:
   the held set from it, ``--files`` a slot at a time: every held document fetched and read in one call ran
   past the seat call's timeout on a held set of unknown size (2026-12-13).
 
-With each matter that has a document to read go its EARLIER papers: its other offer-named files saved in the
-last ``EARLIER_DAYS`` days, the newest ``EARLIER_MOST``, so the readers see the whole negotiation (an email
-that sent a letter, the demand an offer answers). One that cannot be read is left out: it was read when it
-was new.
+With each matter that has a document to read go its EARLIER papers: its other offer papers (named for an offer, or
+emails a look said move money) saved in the last ``EARLIER_DAYS`` days, the newest first, then the emails saved near a
+document to read (``select.near``: one may be what sent it), at most ``EARLIER_MOST`` in all, so the readers see the
+whole negotiation (the demand an offer answers). They are never new, whatever this run made of them. One that cannot be
+read is left out.
 
 ``seen`` is a digest of what the workspace's reads rest on (the documents, new and earlier, their bytes'
-hashes, the tabs of their matters): the seat writer works the run out again and writes nothing when it differs.
+hashes, the tabs of their matters): the seat writer works the run out again and writes nothing when it differs. The
+emails looked at are not in it: nothing is entered from a look.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,8 +36,8 @@ from typing import Any
 from .. import arrivals, hand_delivery
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
-from . import doc_text, plan_budget, quotes, scan as scan_mod, seat_view, state as state_mod
-from .select import select
+from . import doc_text, look, plan_budget, quotes, scan as scan_mod, seat_view, state as state_mod
+from .select import near
 from .votes import ASKS, READERS
 
 EARLIER_DAYS, EARLIER_MOST = 60, 20
@@ -56,16 +58,26 @@ class View:
     planned: list[tuple[str, str]]
     #: Each planned document as the seat reads it (``doc_text.read``), or ``{"unreadable": code, ...}``.
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    #: Each planned matter's earlier papers, as read, newest saved first.
+    #: Each planned matter's earlier papers, as read, in the order of ``_earlier_ids``.
     earlier: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: How many earlier papers gave no text at all, so ``earlier`` does not hold them.
     unopened: int = 0
     #: What is known of each planned matter (``seat_view.Known``), for the readers.
     known: dict[str, dict[str, Any]] = field(default_factory=dict)
     left: int = 0
+    #: The emails to look at, each as ``docs`` holds a document, in the order they are asked about.
+    emails: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Of those not fetched for now, the ones past their tries (``gone``).
+    spent: set[str] = field(default_factory=set)
     skipped: list[tuple[str, str]] = field(default_factory=list)
     #: Given file ids no matter looked at holds (``given_view``).
     not_found: list[str] = field(default_factory=list)
+
+    @property
+    def gone(self) -> set[str]:
+        """The emails to look at that are let go unread: never to be opened, or past their tries."""
+        lost = (fid for fid, d in self.emails.items() if d.get("unreadable") not in (None, look.FOR_NOW))
+        return self.spent | set(lost)
 
     @property
     def seen(self) -> str:
@@ -135,20 +147,24 @@ def _earlier_ids(m: scan_mod.Matter, planned: set[str]) -> list[str]:
         f
         for f in m.files
         if str(f["id"]) not in new
-        and select(f)
+        and m.offer_paper(f)
         and seat_view.saved_on_or_after({"created": f.get("created") or f.get("modified")}, since)
     ]
-    return [str(f["id"]) for f in sorted(found, key=scan_mod.saved_key, reverse=True)[:EARLIER_MOST]]
+    found.sort(key=scan_mod.saved_key, reverse=True)
+    # After the offer papers: past a limit, here or at the readers, the emails go first.
+    found += [f for f in near(m.files, (f for f in m.files if str(f["id"]) in planned)) if str(f["id"]) not in new]
+    return list(dict.fromkeys(str(f["id"]) for f in found))[:EARLIER_MOST]
 
 
-def _read_earlier(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str, Any]:
-    """One earlier paper; one that cannot be read, now or ever, is only marked so: it never stops a run."""
+def _read_softly(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str, Any]:
+    """One earlier paper, or one email to look at; one that cannot be read, now or ever, is only marked so: it never
+    stops a run."""
     try:
         return read_doc(seat, m, fid, scratch)
     except Transient as exc:
         if plan_budget.spent(exc):
             raise
-        return {"file_id": fid, "unreadable": "fetch_failed"}
+        return {"file_id": fid, "unreadable": look.FOR_NOW}
 
 
 def _fill(
@@ -159,10 +175,12 @@ def _fill(
     pace: plan_budget.Pace | None = None,
     known: bool = True,
     back: plan_budget.Checkpoint | None = None,
+    emails: Iterable[tuple[str, str]] = (),
 ) -> View:
     """Each planned document and its matter's earlier papers read and, for the readers, what is ``known`` of each
     planned matter, read back from ``ck`` first and kept there (a document read as unreadable is kept as such:
-    the same file gives the same answer). ``back``: where the earlier papers alone are read back from."""
+    the same file gives the same answer). ``back``: where the earlier papers and the emails to look at are read back
+    from. Those are read last, so they never hold a paper back."""
     ck = ck or plan_budget.Checkpoint(None)
     back = back or ck
     pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
@@ -174,20 +192,25 @@ def _fill(
         )
         pace.line("docs", k=k, of=len(v.planned))
     mids, new = sorted({mid for mid, _ in v.planned}), {fid for _, fid in v.planned}
+    emails = list(emails)
+    looked_at = {fid for _, fid in emails}
     for mid in mids:
         got = [
             back.memo("docs", fid, lambda m=v.matters[mid], fid=fid, pace=pace: pace.step(
-                "docs", lambda: _read_earlier(seat, m, fid, scratch)))
+                "docs", lambda: _read_softly(seat, m, fid, scratch)))
             for fid in back.memo("earlier", mid, lambda m=v.matters[mid]: _earlier_ids(m, new))
         ]  # fmt: skip
         v.earlier[mid] = [d for d in got if "unreadable" not in d]
-        v.unopened += len(got) - len(v.earlier[mid])
+        v.unopened += sum(1 for d in got if "unreadable" in d and d["file_id"] not in looked_at)
     for mid in mids if known else ():
         v.known[mid] = ck.memo(
             "known",
             mid,
             lambda mid=mid: pace.step("other", lambda: seat_view.known(seat, mid, _log).to_json()),
         )
+    for mid, fid in emails:
+        v.emails[fid] = back.memo("docs", fid, lambda m=v.matters[mid], fid=fid: pace.step(
+            "docs", lambda: _read_softly(seat, m, fid, scratch)))  # fmt: skip
     return v
 
 
@@ -215,8 +238,16 @@ def job_view(
     v = View({m.id: m for m in got.matters}, tabs, got.planned, left=got.left, skipped=got.skipped)
     if ck is not None and ck.root is not None and not ck.write:
         refresh_tabs(v, seat, env, {mid for mid, _ in v.planned})
-        return _fill(v, seat, scratch, known=False, back=ck)
-    return _fill(v, seat, scratch, ck, pace)
+        _fill(v, seat, scratch, known=False, back=ck, emails=got.emails)
+    else:
+        _fill(v, seat, scratch, ck, pace, emails=got.emails)
+    tries = state_mod.load(state / state_mod.ATTEMPTS, {})
+    v.spent = {
+        fid
+        for fid, d in v.emails.items()
+        if d.get("unreadable") == look.FOR_NOW and int(tries.get(fid) or 0) + 1 >= scan_mod.MAX_ATTEMPTS
+    }
+    return v
 
 
 def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> None:
@@ -301,7 +332,8 @@ def given_view(
             skipped.append((mid, type(exc).__name__))
             continue
         if hits:
-            matters[mid] = scan_mod.Matter(row, files, arrivals.cursor(scan_mod.LANE, mid, data=state))
+            cursor, moved = arrivals.cursor(scan_mod.LANE, mid, data=state), state_mod.moves(state).get(mid) or []
+            matters[mid] = scan_mod.Matter(row, files, cursor, moved=set(moved))
             found += [(mid, f) for f in hits]
     found.sort(key=lambda x: scan_mod.saved_key(x[1]))
     planned = [(mid, str(f["id"])) for mid, f in found]
@@ -359,8 +391,14 @@ def to_json(v: View, firm: quotes.Firm) -> dict[str, Any]:
         "left": v.left,
         "documents": new,
         "earlier": earlier,
-        #: Of both, how many give no text or have a page or attachment without any: the run's ending line.
-        "not_read": v.unopened + sum("unreadable" in d or doc_text.as_doc(d).unread for d in [*new, *earlier]),
+        #: The emails to ask about, each as the look is given it (``look.item``), and how many new ones wait past them.
+        "emails": [{"file_id": fid, "text": look.item(d["text"])} for fid, d in v.emails.items() if "text" in d],
+        "emails_waiting": sum(len(m.emails) for m in v.matters.values()) - len(v.emails),
+        #: Of the papers, how many give no text or have a page or attachment without any, and the emails let go
+        #: unread: the run's ending line.
+        "not_read": len(v.gone)
+        + v.unopened
+        + sum("unreadable" in d or doc_text.as_doc(d).unread for d in [*new, *earlier]),
         "matters": [
             {
                 "matter_id": mid,

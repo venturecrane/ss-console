@@ -28,7 +28,8 @@ write, so they can be put back. No row moves up: the watch, the readers and the 
 goes after the last filled row.
 
 NOT ENTERED AGAIN. The paper is past its matter's cursor, and an event resting only on papers saved earlier is
-entered by no run (``enter_outcomes``). A NEW paper on the wrong matter that states the same offer can enter it.
+entered by no run (``enter_outcomes``). A NEW paper that states the same amount and date for the same plaintiff is not
+entered either: the entry kept here stops it, and SMD is told once (``enter_outcomes``).
 """
 
 from __future__ import annotations
@@ -56,6 +57,12 @@ class LookAgain(Exception):
 
 #: What the dry run asks whoever reads it.
 ASK = "READ THIS FIRST: is any of the note, or of the summary now, a person's own words? If so, do not confirm."
+#: Asked as well of a row that holds both sides' figures: its note names only ours.
+BOTH = (
+    "THIS ROW HOLDS OUR FIGURE AND AN OFFER, AND THE NOTE NAMES ONLY OURS. The Operator entered a pair this way until "
+    "2026-12-29, both from papers saved by the same run. Find the offer in the letter the note names, or in one saved "
+    "with it. If it is in neither, a person typed it: do not confirm."
+)
 SUMMARY = "run the summary command"
 
 
@@ -214,6 +221,8 @@ def run(lane: Any, a: argparse.Namespace) -> int:
     if a.dry_run and code == workspace_write.DONE:
         if "clears" in read:
             print(f"NOTE: {read['clears'].get('note')}")
+            if all(any(k.startswith(side) for k in read["clears"]) for side in ("demand_", "offer_")):
+                print(BOTH)
         print(f"SUMMARY NOW: {read['summary_now']}\nSUMMARY AFTER: {read['summary_after']}\n{ASK}")
     return code
 

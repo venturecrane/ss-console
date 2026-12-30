@@ -5,7 +5,7 @@ description: >-
   email saved to an open matter on that matter's Negotiation Details tab, and emails the
   firm once per new offer. A weekday routine, queued at the seat and run in the firm's
   ops workspace, finds the documents newly saved to open matters, reads the
-  offer-related ones, enters each demand and offer on the matter's tab with the
+  ones about an offer or demand (every new email is looked at, whatever it is called), enters each demand and offer on the matter's tab with the
   connector's read-back, and records one notice per new offer. DELIVER mode runs on each
   notice's wake and sends that notice's message, exactly as composed, as one new email
   to the firm's authored scheduled recipient through the verified binding. An offer that
@@ -68,15 +68,21 @@ then enters each one and records each notice.
    earlier offer-named files are read too and their offers entered quietly (on
    the tab, never emailed as new: the firm has had them). A tab that cannot be
    read is never taken as empty.
-2. **Selects offer documents by name.** A file whose name says offer, demand,
+2. **Chooses what to read.** Every email newly saved, and offer documents by
+   name. A file whose name says offer, demand,
    998, tender, counter, settle, accept, evaluation or policy limits, saved as a
-   PDF, Word document or email. **Coverage gap:** a scan or email saved under a
-   generic name (for example "Scan_0042.pdf") is not read, so an offer inside it
-   is neither entered nor announced.
+   PDF, Word document or email, is read at once. Every other new email is first
+   looked at for one question: does anything in it make, answer, accept, refuse or
+   carry out a money position between the two sides? When it may, it is read in the
+   next slot like an offer letter; when it does not, it is let go. A slot looks at
+   300 emails at most, taken from the matters in turn, and the rest wait for the
+   next. One that cannot be fetched is tried three times; one asked about three
+   times with no answer is read. **Coverage gap:** a scan,
+   PDF or Word file saved under a generic name (for example "Scan_0042.pdf") is
+   never read as new, so an offer made only there is neither entered nor announced.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
-   a time, for every matter with a new document, the new documents, the matter's other offer-named
-   files saved in the last 60 days (20 at most) and the matter's tabs as they
-   stand, and returns the finished list of every offer, demand and acceptance
+   a time, for every matter with a new document, the new documents, the matter's other
+   offer papers saved in the last 60 days and the emails saved within an hour of a new one (20 at most, none of them new) and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
    with the words that show it, and what it set aside and why. The seat's code
    holds each entry to the papers (the quoted words, the amount in its words, the
    date in its words, the side against an email's sender, the tab and the row)
@@ -96,8 +102,8 @@ then enters each one and records each notice.
    - Everything else is SMD's to look at: an entry the readers do not give alike
      or code does not find in the papers, a figure of the other side's set aside,
      a letter that changes an earlier one, an acceptance with a condition, two
-     unsent demands with different amounts, one file that would enter on two
-     matters. SMD sees the count and the matter numbers in its hourly work list,
+     unsent demands with different amounts, one file that would enter one figure
+     on two matters, an offer SMD itself took back off the tab. SMD sees the count and the matter numbers in its hourly work list,
      once per event.
 4. **Enters the rows** the way the firm approved: each event on the next row of
    its own, a note naming who, what and the source letter or email, and the
@@ -112,15 +118,17 @@ then enters each one and records each notice.
    Operator's own, and any newer figure of ours with no response), then read back. A summary the
    firm wrote is never touched.
 5. **Records one notice per new offer or acceptance.** One already on the tab is
-   not a notice and nobody is emailed: a row that both readers name and that
+   not a notice and nobody is emailed. Nor is an offer from before the watch began
+   looking at every email, when only an older message quoted inside an email shows
+   it: it is entered, and the firm had it at the time. A row that both readers name and that
    holds the amount is that offer, whatever its date (SMD is told once when the
    dates differ). The other side's figure that both readers give, that the tab
    does not hold with its amount and that could not be entered (its row has no
    amount, the readers differ on its date or row, a tab the firm keeps, a full
    tab, an entry Smokeball did not show when checked) IS a notice the first time
    it is seen, saying it was not entered and to check the letter. A later email
-   or letter about it is not: when an earlier paper shows it too, only SMD is
-   told. So is a document the Operator could not read after three tries a
+   or letter about it is not: when an earlier paper shows it too, or the firm was
+   already sent it, only SMD is told. So is a document the Operator could not read after three tries a
    notice. Our own figure that could not be entered is SMD's.
 
 One sitting decides: a document that was read is never read again to settle a

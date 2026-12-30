@@ -30,68 +30,46 @@
  */
 
 import type { CustomerConfigRow } from '../../../customer-config'
-import type { RoutineGridRow, RoutineTier } from '../../../../operator/routine-grid'
-import {
-  ACCEPTED_ACTION_CLASSES,
-  type AuthoredExposureActionClass,
-} from '../../../../operator/customer-yaml/types'
+import type { RoutineGridRow } from '../../../../operator/routine-grid'
+import { EXPOSURE_ACTION_CLASSES } from '../../../../operator/customer-yaml/types'
 import { humanizeSkillName, resolveOperatorSkills, type OperatorSkillView } from '../skills/skills'
 import { scheduleDetailBySkill } from '../schedule/schedule'
 import { SKILL_SUMMARIES } from '../skills/skill-summaries'
-import { ROUTINE_TIERS } from '../../../../operator/routine-grid'
-import { resolveLiveTier } from '../../../../operator/entitlement-compiler'
 import {
-  AGREEMENT_TIER_NAME,
-  CLIENT_CEILING_SENTENCE,
-  CLIENT_TIER_SENTENCE,
-} from '../../tier-language'
+  agreedLimitOf,
+  levelsOf,
+  resolveRoutineLevel,
+  sendActionClassOf,
+  type LiveExposure,
+} from '../../../../operator/entitlement-compiler'
+import { restrictiveness } from '../../../../operator/vertical-floors'
+import type { LiveLevels } from '../../permission-change'
+import { wordNamedBy } from '../../../../operator/permission-scale'
+import { kindLabel, levelPhrase, routineLevelPhrase } from '../../tier-language'
 
-/**
- * THE AUTHORITY VIEW (console blueprint §4 — the "entitlements as one honest
- * view" coverage gap). The active persona's authored exposure map, rendered as
- * one block: each authored action class in plain language with its ceiling as
- * a plain sentence. Sparse by design — an UNAUTHORED class fails closed at
- * runtime (ADR 0035) and renders only through the fixed footer sentence in the
- * viewer, never as an invented row. Both display maps (the labels here, the
- * sentences in tier-language.ts) are closed and display-only; the authored
- * tokens never reach the page.
- */
-const AUTHORITY_CLASS_LABEL: Record<AuthoredExposureActionClass, string> = {
-  internal_write: 'Writing inside your systems',
-  external_send: 'Sending outside the firm',
-  external_send_internal: 'Email to your own team',
-  external_send_client: 'Email to your clients',
-  external_send_vendor: 'Email to your vendors',
-  external_send_as_staff: 'Email sent from a staff member, on their approval',
-  commitment: 'Making commitments for the firm',
-  destructive: 'Deleting or changing records',
-  code_execution: 'Running code',
-}
-
-/** One authority row: an authored exposure ceiling in plain language. */
+/** One kind of action and the level in force for it, in plain language. */
 export interface WorkAuthorityRow {
-  /** Plain-language action-class label from the closed map. */
   label: string
-  /** The authored ceiling as a plain sentence. */
   sentence: string
 }
 
 /**
- * Map the active persona's sparse exposure map into authority rows, in the
- * stable ACCEPTED_ACTION_CLASSES order. Only authored keys render; `read` is
- * never authored (it is not an exposure class).
+ * THE AUTHORITY VIEW (console blueprint §4): each kind of action and the level
+ * in force for it, in the shared kind order.
+ *
+ * A kind nobody set is never a row: unset means no, and the viewer's one footer
+ * sentence says that for every kind not listed. A kind set to `refused` is the
+ * same answer at the seat, so it is a row only where routines depend on it and
+ * still surface the work ("Surfaces it"); for deleting records or running code
+ * that phrase would claim something the Operator does not do.
  */
-function resolveAuthority(config: CustomerConfigRow | null): WorkAuthorityRow[] {
-  const persona = config?.personas.find((p) => p.status === 'active') ?? null
-  const exposure = persona?.entitlements.exposure ?? {}
-  const rows: WorkAuthorityRow[] = []
-  for (const ac of ACCEPTED_ACTION_CLASSES) {
-    if (ac === 'read') continue
-    const ceiling = exposure[ac]
-    if (!ceiling) continue
-    rows.push({ label: AUTHORITY_CLASS_LABEL[ac], sentence: CLIENT_CEILING_SENTENCE[ceiling] })
-  }
-  return rows
+function resolveAuthority(live: LiveExposure, rows: readonly RoutineGridRow[]): WorkAuthorityRow[] {
+  const surfaced = new Set(rows.map(sendActionClassOf))
+  return EXPOSURE_ACTION_CLASSES.flatMap((kind) => {
+    const level = live.exposure[kind]
+    if (!level || (level === 'refused' && !surfaced.has(kind))) return []
+    return [{ label: kindLabel(kind), sentence: levelPhrase(level) }]
+  })
 }
 
 /** One implementing skill on a routine: humanized name + its reviewed summary. */
@@ -121,7 +99,8 @@ export interface WorkRoutineView {
    * Settings page shows and the Machine enforces (authored exposure overlaid
    * with the live override store when it answered), never the grid's recorded
    * starting point after a client has moved the dial. "Needs our attention" when
-   * the row names an action class the Operator cannot enforce.
+   * the row names a kind of action the Operator cannot enforce, and "Not
+   * currently authorized" when nobody has permitted its kind.
    */
   todaySentence: string
   /**
@@ -247,36 +226,16 @@ export function startsLabels(initiation: string): string[] {
   return labels
 }
 
-/** Live level inputs for the Duties grid: what the Settings page reads, passed through. */
-export interface WorkLiveLevels {
-  /** Whether the Machine answered the override read for the grid's persona. */
-  confirmed: boolean
-  /** Override-store ceilings by action class (empty when not confirmed). */
-  overrides: Readonly<Record<string, string>>
-}
-
-const tierRank = (t: RoutineTier): number => ROUTINE_TIERS.indexOf(t)
-
-function levelSentence(level: {
-  tier: RoutineTier
-  unknownActionClass: string | null
-  notAuthorized: boolean
-}): string {
-  // Three honest answers before a level: a key the Operator cannot enforce, a
-  // routine whose own writing is not authorized, and otherwise the level itself.
-  if (level.unknownActionClass !== null) return 'Needs our attention'
-  if (level.notAuthorized) return 'Not currently authorized'
-  return CLIENT_TIER_SENTENCE[level.tier]
-}
-
 function toRoutineView(
   row: RoutineGridRow,
   schedules: Map<string, string>,
-  exposure: { personaSlug: string; exposure: Readonly<Record<string, string>> },
+  live: LiveExposure,
   unconfirmed: boolean
 ): WorkRoutineView {
-  const level = resolveLiveTier(row, exposure)
-  const graduates = !level.notAuthorized && tierRank(row.ceiling_tier) > tierRank(level.tier)
+  const current = resolveRoutineLevel(row, live)
+  const agreed = agreedLimitOf(row)
+  const graduates =
+    current.level !== null && restrictiveness(agreed) < restrictiveness(current.level)
   const scheduleProse = row.skills
     .map((slug) => schedules.get(slug))
     .filter((s): s is string => !!s)
@@ -284,12 +243,11 @@ function toRoutineView(
     routine: row.routine,
     startsLabels: startsLabels(row.enforcement.initiation),
     initiationDetail: row.enforcement.initiation,
-    todaySentence: levelSentence(level),
+    todaySentence: routineLevelPhrase(current),
     levelUnconfirmed: unconfirmed,
     startVerbatim: row.start_verbatim,
-    startDetail:
-      row.start_verbatim === AGREEMENT_TIER_NAME[row.start_tier] ? null : row.start_verbatim,
-    canBecomeSentence: graduates ? CLIENT_TIER_SENTENCE[row.ceiling_tier] : null,
+    startDetail: wordNamedBy(row.start_verbatim) === row.start_tier ? null : row.start_verbatim,
+    canBecomeSentence: graduates ? levelPhrase(agreed) : null,
     canBecomeVerbatim: graduates ? row.ceiling_verbatim : null,
     capVerbatim: graduates ? null : row.ceiling_verbatim,
     skills: row.skills.map((slug) => ({
@@ -311,7 +269,7 @@ function toRoutineView(
 function group(
   rows: readonly RoutineGridRow[],
   schedules: Map<string, string>,
-  exposure: { personaSlug: string; exposure: Readonly<Record<string, string>> },
+  live: LiveExposure,
   unconfirmed: boolean
 ): WorkSection[] {
   const order: string[] = []
@@ -321,28 +279,9 @@ function group(
       bySection.set(row.letter_section, [])
       order.push(row.letter_section)
     }
-    bySection.get(row.letter_section)!.push(toRoutineView(row, schedules, exposure, unconfirmed))
+    bySection.get(row.letter_section)!.push(toRoutineView(row, schedules, live, unconfirmed))
   }
   return order.map((name) => ({ name, routines: bySection.get(name)! }))
-}
-
-/**
- * The exposure the levels resolve from: the SAME thing the Settings page reads,
- * so the two surfaces cannot disagree. The grid persona's authored map, overlaid
- * with the Machine's live override store only when the Machine answered — an
- * unanswered read leaves the authored map, and the rows are marked unconfirmed.
- */
-function levelExposure(
-  config: CustomerConfigRow | null,
-  personaSlug: string,
-  live: WorkLiveLevels | null
-): { personaSlug: string; exposure: Readonly<Record<string, string>> } {
-  const gridPersona = config?.personas.find((p) => p.slug === personaSlug) ?? null
-  const authored = (gridPersona?.entitlements.exposure ?? {}) as Record<string, string>
-  return {
-    personaSlug,
-    exposure: live?.confirmed ? { ...authored, ...live.overrides } : authored,
-  }
 }
 
 /**
@@ -351,29 +290,34 @@ function levelExposure(
  * no grid authored, or a null config — degrade to the Skills inventory
  * (gridless mode), reusing the Skills resolver so the fallback is identical to
  * today's Skills page.
+ *
+ * `levels` is what the Settings page reads (`readLiveLevels`), so the two pages
+ * cannot disagree. Without it (the admin mount, a gridless seat) every level is
+ * the one in the settings file and no claim is made about the live one.
  */
 export function resolveOperatorWork(
   config: CustomerConfigRow | null,
-  live: WorkLiveLevels | null = null
+  levels: Pick<LiveLevels, 'live' | 'status'> | null = null
 ): OperatorWorkModel {
-  const authority = resolveAuthority(config)
   const grid = config?.routine_grid ?? null
+  const persona = config?.personas.find((p) => p.status === 'active') ?? null
   if (!grid) {
     return {
       mode: 'gridless',
       skills: resolveOperatorSkills(config).skills,
-      authority,
+      authority: resolveAuthority(levelsOf(persona), []),
       standingCaps: [],
     }
   }
-  const persona = config?.personas.find((p) => p.status === 'active') ?? null
   const schedules = scheduleDetailBySkill(persona?.cron ?? [])
-  const exposure = levelExposure(config, grid.persona, live)
+  const live =
+    levels?.live ?? levelsOf(config?.personas.find((p) => p.slug === grid.persona) ?? null)
+  const levelsConfirmed = levels ? levels.status === 'ok' : null
   return {
     mode: 'grid',
-    sections: group(grid.rows, schedules, exposure, live !== null && !live.confirmed),
-    authority,
+    sections: group(grid.rows, schedules, live, levelsConfirmed === false),
+    authority: resolveAuthority(live, grid.rows),
     standingCaps: resolveStandingCaps(grid.rows),
-    levelsConfirmed: live === null ? null : live.confirmed,
+    levelsConfirmed,
   }
 }

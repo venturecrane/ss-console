@@ -4,7 +4,7 @@
  * One governed path from a Named Administrator's click to the running
  * Operator, modeled exactly as the pause (Q6) is modeled:
  *
- *   compile (letter ceiling + vertical floor, both non-raisable)
+ *   compile (agreed limit, seat bound, vertical floor; none raisable)
  *     →  governance row (status `submitted`)
  *     →  Machine gate (POST /entitlement/set — the runtime override store)
  *     →  the row closed: `applied`, or `abandoned` when the Machine refused
@@ -34,43 +34,43 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { machineBaseUrl } from '../../operator/machine-url'
 import { captureError } from '../../observability/sentry'
 import {
-  compileTierChange,
-  liveTierOf,
+  compileLevelChange,
+  levelsOf,
+  type LevelChange,
+  type LevelRequest,
   type LiveExposure,
   type Rejection,
-  type TierChangeDelta,
 } from '../../operator/entitlement-compiler'
 import type { RoutineGrid } from '../../operator/routine-grid'
 import { deriveRuntimeReadKey } from '../../operator/runtime-read-transport'
 import { resolveCustomerFlyApp } from '../../operator/fly-app-registry'
 import type { CustomerConfigRow } from '../customer-config'
+import { NOT_KNOWN, NOT_SET } from './tier-language'
 
 export interface PermissionGateEnv {
   OPERATOR_MCP_WEBHOOK_SECRET?: string
   OPERATOR_RUNTIME_READ_URL?: string
 }
 
-export interface TierChangeActor {
+export interface LevelChangeActor {
   userId: string
   email: string
   role: string
 }
 
-export interface TierChangeInput {
+export interface LevelChangeInput extends LevelRequest {
   entityId: string
   customerSlug: string
-  routine: string
-  targetTier: string
   reason: string
   vertical: string | null
-  actor: TierChangeActor
+  actor: LevelChangeActor
   source: 'portal' | 'admin'
 }
 
-export type TierChangeOutcome =
-  | { kind: 'applied'; delta: TierChangeDelta }
-  | { kind: 'noop'; delta: TierChangeDelta }
-  | { kind: 'rejected'; rejections: readonly Rejection[] }
+export type LevelChangeOutcome =
+  | { kind: 'applied'; change: LevelChange }
+  | { kind: 'noop' }
+  | { kind: 'rejected'; rejection: Rejection }
   /** The Operator did not take the change. */
   | { kind: 'failed'; error: string }
   /** The Operator may have taken it: its row stays `submitted`, and SMD must hear. */
@@ -90,19 +90,6 @@ function isEntitlementConfigured(env: PermissionGateEnv): boolean {
     typeof env.OPERATOR_RUNTIME_READ_URL === 'string' &&
     env.OPERATOR_RUNTIME_READ_URL.length > 0
   )
-}
-
-/**
- * A compiled exposure change as the gate speaks it. `to: null` (deauthorize —
- * the flag-only target) maps to `refused`: the override store has no delete
- * verb, and a refused send class is enforcement-equivalent to the unauthored
- * key (ADR 0056 fail-closed) the authored-config model expressed by absence.
- */
-export function gateChangesOf(delta: TierChangeDelta): { action_class: string; ceiling: string }[] {
-  return delta.exposureChanges.map((c) => ({
-    action_class: c.actionClass,
-    ceiling: c.to ?? 'refused',
-  }))
 }
 
 /** The change certainly did not take effect; any other error leaves that unknown. */
@@ -180,11 +167,17 @@ export function unacknowledgedChanges(
     .map((c) => `${c.action_class}=${c.ceiling}`)
 }
 
-/** Write the change down as asked for, before the Operator is asked. Returns its id. */
+/**
+ * Write the change down as asked for, before the Operator is asked. Returns its
+ * id. `routine` holds the kind of action: a row written before 2026-12-29 holds
+ * a routine's name there and one of the older words as each level. Every row,
+ * old or new, names the kind and the level in `delta_json`.
+ */
 async function recordSubmitted(
   db: D1Database,
-  input: TierChangeInput,
-  delta: TierChangeDelta
+  input: LevelChangeInput,
+  change: LevelChange,
+  confirmed: boolean
 ): Promise<string> {
   const id = crypto.randomUUID()
   await db
@@ -197,10 +190,10 @@ async function recordSubmitted(
       id,
       input.entityId,
       input.customerSlug,
-      delta.routine,
-      delta.fromTier,
-      delta.toTier,
-      JSON.stringify(delta.exposureChanges),
+      change.actionClass,
+      confirmed ? (change.from ?? NOT_SET) : NOT_KNOWN,
+      change.to,
+      JSON.stringify([change]),
       input.actor.userId,
       input.actor.email,
       input.actor.role,
@@ -225,32 +218,27 @@ async function closeChange(
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 /**
- * Execute one tier change end to end: compile, record, apply on the Machine,
+ * Execute one level change end to end: compile, record, apply on the Machine,
  * close the record. `applied` is returned only once the Machine has confirmed
  * the level and the row says so. A database error on the first write is thrown:
  * nothing was changed, and the Machine was never asked.
  */
-export async function applyTierChange(
+export async function applyLevelChange(
   db: D1Database,
   env: PermissionGateEnv,
   deps: { grid: RoutineGrid; live: LiveExposure },
-  input: TierChangeInput
-): Promise<TierChangeOutcome> {
-  const compiled = compileTierChange(deps.grid, deps.live, {
-    routine: input.routine,
-    targetTier: input.targetTier,
-    vertical: input.vertical,
-  })
-  if (!compiled.ok) return { kind: 'rejected', rejections: compiled.rejections }
-  const delta = compiled.delta
-  if (delta.noop) return { kind: 'noop', delta }
+  input: LevelChangeInput
+): Promise<LevelChangeOutcome> {
+  const compiled = compileLevelChange(deps.grid, deps.live, input)
+  if (compiled.kind !== 'change') return compiled
+  const { change } = compiled
 
-  const changeId = await recordSubmitted(db, input, delta)
+  const changeId = await recordSubmitted(db, input, change, deps.live.confirmed)
   let refusal: string | null = null
   try {
     await setEntitlementOnMachine(env, input.customerSlug, {
-      persona: deps.live.personaSlug,
-      changes: gateChangesOf(delta),
+      persona: change.personaSlug,
+      changes: [{ action_class: change.actionClass, ceiling: change.to }],
       actor_id: input.actor.email,
       reason: input.reason,
     })
@@ -264,7 +252,7 @@ export async function applyTierChange(
   } catch (err) {
     return { kind: 'unknown', changeId, error: `entry not closed: ${messageOf(err)}` }
   }
-  return refusal === null ? { kind: 'applied', delta } : { kind: 'failed', error: refusal }
+  return refusal === null ? { kind: 'applied', change } : { kind: 'failed', error: refusal }
 }
 
 export interface LiveOverrideReadEnv {
@@ -322,7 +310,7 @@ function projectOverridesForPersona(
  * Read the Machine's live override store (`GET /runtime/entitlements`).
  * Private: `readLiveLevels` is how the portal learns a seat's levels.
  *
- * Every non-`ok` status means the displayed tier is the AUTHORED one and the
+ * Every non-`ok` status means the displayed level is the one on file and the
  * enforced one is unknown — the caller must not present it as the live
  * posture. Enforcement is Machine-side regardless; this is a display path, and
  * its failure mode is a wrong-looking safety control, not a wrong enforcement.
@@ -362,7 +350,6 @@ async function readLiveOverrides(
 export interface LiveLevels {
   grid: RoutineGrid
   live: LiveExposure
-  overrides: Record<string, string>
   /** Only `ok` means `live` is what the Machine enforces; otherwise it is the authored posture. */
   status: LiveOverrideRead['status']
 }
@@ -381,58 +368,63 @@ export async function readLiveLevels(
 ): Promise<LiveLevels | null> {
   const grid = config.routine_grid
   if (!grid) return null
-  const authored = config.personas.find((p) => p.slug === grid.persona)?.entitlements.exposure
+  const persona = config.personas.find((p) => p.slug === grid.persona) ?? null
   const read = await readLiveOverrides(env, customerSlug, grid.persona)
-  const overrides = read.status === 'ok' ? read.overrides : {}
-  const live = { personaSlug: grid.persona, exposure: { ...authored, ...overrides } }
+  const live = levelsOf(persona, read.status === 'ok' ? read.overrides : null)
   if (read.status === 'ok') {
     try {
-      await settleTaken(db, customerSlug, grid, live)
+      await settleTaken(db, customerSlug, live)
     } catch (err) {
       captureError(err, 'portal/operator/permission-change')
     }
   }
-  return { grid, live, overrides, status: read.status }
+  return { grid, live, status: read.status }
 }
+
+/** The kind and level a row asked for, the same in a row of either age. */
+const ROW_KIND = "json_extract(delta_json, '$[0].actionClass')"
+const ROW_LEVEL = "COALESCE(json_extract(delta_json, '$[0].to'), 'refused')"
 
 /**
  * Mark `applied` each unconfirmed change the Machine turns out to have taken:
- * its routine is at the level it asked for. Only the newest such row, and only
- * when no later change was applied, because a later one already explains the
- * level and an older row would show the client a change that never happened.
+ * its kind of action is at the level it asked for. Only the newest such row, and
+ * only when no later change to that kind was applied, because a later one
+ * already explains the level and an older row would show the client a change
+ * that never happened.
  */
 async function settleTaken(
   db: D1Database,
   customerSlug: string,
-  grid: RoutineGrid,
   live: LiveExposure
 ): Promise<void> {
   const { results } = await db
     .prepare(
-      'SELECT DISTINCT routine, to_tier FROM operator_permission_changes ' +
-        "WHERE customer_slug = ? AND status = 'submitted'"
+      `SELECT DISTINCT ${ROW_KIND} AS kind, ${ROW_LEVEL} AS level ` +
+        "FROM operator_permission_changes WHERE customer_slug = ? AND status = 'submitted'"
     )
     .bind(customerSlug)
-    .all<{ routine: string; to_tier: string }>()
-  for (const { routine, to_tier } of results) {
-    const row = grid.rows.find((r) => r.routine === routine)
-    if (!row || liveTierOf(row, live) !== to_tier) continue
+    .all<{ kind: string; level: string }>()
+  for (const { kind, level } of results) {
+    if ((live.exposure[kind] ?? 'refused') !== level) continue
     await db
       .prepare(
         "UPDATE operator_permission_changes SET status = 'applied' WHERE rowid = (" +
           'SELECT MAX(rowid) FROM operator_permission_changes ' +
-          "WHERE customer_slug = ?1 AND routine = ?2 AND to_tier = ?3 AND status = 'submitted') " +
+          `WHERE customer_slug = ?1 AND ${ROW_KIND} = ?2 AND ${ROW_LEVEL} = ?3 ` +
+          "AND status = 'submitted') " +
           'AND NOT EXISTS (SELECT 1 FROM operator_permission_changes AS later ' +
-          "WHERE later.customer_slug = ?1 AND later.routine = ?2 AND later.status = 'applied' " +
+          "WHERE later.customer_slug = ?1 AND later.status = 'applied' " +
+          "AND json_extract(later.delta_json, '$[0].actionClass') = ?2 " +
           'AND later.rowid > operator_permission_changes.rowid)'
       )
-      .bind(customerSlug, routine, to_tier)
+      .bind(customerSlug, kind, level)
       .run()
   }
 }
 
 export interface PermissionChangeRow {
   id: string
+  /** The kind of action, or a routine's name on a row from before 2026-12-29. */
   routine: string
   from_tier: string
   to_tier: string

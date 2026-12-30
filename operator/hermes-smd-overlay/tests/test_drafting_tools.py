@@ -475,8 +475,10 @@ def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
     from shared.tasks_client import JobsBrokerClient
 
     sent: list[dict] = []
-    client = JobsBrokerClient.__new__(JobsBrokerClient)
-    monkeypatch.setattr(client, "_request", lambda payload: sent.append(payload) or {"ok": True})
+    client = JobsBrokerClient(socket_path="unused")
+    monkeypatch.setattr(
+        client, "_request", lambda payload, wait=0: sent.append(payload) or {"ok": True}
+    )
     client.drafting_submit({"x": 1})
     client.drafting_status()
     client.drafting_status(JOB)

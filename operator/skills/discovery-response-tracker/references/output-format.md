@@ -69,7 +69,7 @@ received <date> appears thin: <what was observed, factual, not a sufficiency rul
   required and the window runs from service of the verified response. The compel-further
   section and day-count belong to the meet-and-confer letter.>
   <For RFAs no/late response: **higher severity - deemed-admissions exposure, §2033.280.**>
-  **Decision (attorney):** informal meet-and-confer first, or a meet-and-confer letter?
+  **Decision (attorney):** informal meet-and-confer first, or a meet-and-confer letter.
   If a letter, the Operator drafts it for your review (the letter carries the
   compel-section citation). **This skill does not send anything, does not write the
   letter, and does not assert the compel section or the day-count.**

@@ -35,7 +35,6 @@
 
 import { currentAction } from '../../operator/work-kinds.generated'
 import type { AuditEntry } from './audit'
-import { CLIENT_TIER_SENTENCE } from './tier-language'
 import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
 
 export interface ClientActivityCategory {
@@ -376,21 +375,6 @@ type SummaryBuilder = (entry: AuditEntry) => string
 const withSkill = (base: string) => (entry: AuditEntry) =>
   entry.skill ? `${base}: ${entry.skill}` : base
 
-/**
- * Client-language names for the routine autonomy tiers come from the ONE shared
- * map (tier-language.ts): the internal flag-only / prepare-and-route /
- * auto-handle vocabulary stays ours and never renders on a client surface.
- * Applied to the PERMISSION_CHANGED target string, which the ledger stores
- * in internal vocabulary ("Client verification: prepare-and-route →
- * auto-handle"); any token without a mapping passes through unchanged.
- */
-function clientTierPhrase(target: string): string {
-  return target.replace(
-    /flag-only|prepare-and-route|auto-handle/g,
-    (tier) => (CLIENT_TIER_SENTENCE as Record<string, string>)[tier] ?? tier
-  )
-}
-
 const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ...RETIRED_LANE_LANGUAGE,
   DRAFT_CREATED: withSkill('Prepared a draft for your review'),
@@ -520,9 +504,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   AGENT_STOPPED: () => 'Your operator was paused',
   AGENT_RESUMED: () => 'Your operator resumed work',
   PERMISSION_CHANGED: (e) =>
-    e.target
-      ? `A routine's autonomy level was changed (${clientTierPhrase(e.target)})`
-      : "A routine's autonomy level was changed",
+    e.target ? `A permission was changed (${e.target})` : 'A permission was changed',
   SKILL_ENABLED: withSkill('A skill was turned on'),
   SKILL_DISABLED: withSkill('A skill was turned off'),
   // #2498. Distinct from the two above in the client's terms too, not just

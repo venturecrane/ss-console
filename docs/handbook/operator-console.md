@@ -15,7 +15,7 @@ sources:
     href: https://github.com/venturecrane/ss-console/tree/main/src/pages/api/portal/products/operator
   - label: src/lib/operator/authority.ts (authority domains)
     href: src/lib/operator/authority.ts
-  - label: src/lib/portal/operator/tier-language.ts (routine level wording)
+  - label: src/lib/portal/operator/tier-language.ts (permission wording)
     href: src/lib/portal/operator/tier-language.ts
   - label: src/lib/portal/operator/onboarding-read.ts (onboarding steps)
     href: src/lib/portal/operator/onboarding-read.ts
@@ -41,7 +41,7 @@ The Operator console is the part of a client's portal where they manage their Op
 | See what it did | Activity | Everyone with access |
 | Read the full record for one matter or reference | Compliance, then The Record for one reference | Administrator and compliance |
 | Pause or resume it | Settings, Pause control, if their agreement gives them that control | Administrator |
-| Move a routine's level, within the agreed limit | Settings, Autonomy per routine, if their agreement gives them that control | Administrator |
+| Change how far the Operator may go with one kind of action, within the agreed limit | Settings, What it's allowed to do, if their agreement gives them that control | Administrator |
 | Add or remove people, change roles | Settings, Team access | Administrator |
 | Reconnect a client system whose sign-in expired | Client systems | Administrator, where allowed |
 | Change anything else | **Request a change** on the relevant section | Administrator |
@@ -126,7 +126,7 @@ There is no draft list or draft count here or on the client's home card (ADR 005
 - **Skills** (`skills/`) - the answer to "what can it do?": each skill on the Operator and what sets it off (on request, on a schedule, on an event). Readable by every role; the only action is a change request (ADR 0069).
 - **Settings** (`settings/`) - the page where things change. Readable by every role. It holds:
   - **Pause control** (`runtime` domain). Where the client has that control, an administrator can pause or resume with a required reason. A pause stops all activity at once and stays until someone resumes it. The seat must confirm the pause before it is logged, and every pause and resume is logged with who and why (`src/pages/api/portal/products/operator/[instance]/pause.ts`).
-  - **Autonomy per routine** (`trust` domain). Where the client has that control, an administrator moves a routine between "Surfaces it", "Prepares it" and "Handles it" (`src/lib/portal/operator/tier-language.ts`), with a required reason. It applies to the running seat at once and is logged. It can never go above the limit in the agreement or the industry floor; routines fixed by the agreement show their level with nothing to change (`src/pages/api/portal/products/operator/[instance]/entitlement.ts`).
+  - **What it's allowed to do** (`trust` domain). One control for each kind of action a routine sends under, such as "Email to your clients", with every routine it moves listed beneath it, because the seat holds one level per kind and those routines move together. Where the client has that control, an administrator picks "Surfaces it", "Prepares it" or "Handles it" (`src/lib/portal/operator/tier-language.ts`), with a required reason. It applies to the running seat at once and is logged. Only levels up to the agreed limit are offered, and the tightest limit among the routines listed is the one that counts. "Asks first" shows where it is already set but is not offered, because it needs the owner's Telegram approval channel and the portal cannot see whether a seat has one. Routines nothing here can move are listed with their level as text. The Duties section of the Operator page reads the same levels (`src/lib/operator/entitlement-compiler.ts`, `src/pages/api/portal/products/operator/[instance]/entitlement.ts`).
   - **Plan & billing**, shown only once a billing relationship exists, with the Manage Billing link to Stripe. Read-only; the subscription is SMD's domain.
   - **Operational alerts**: who is told about red flags and failures.
   - Links to **Client systems**, **Team access** and **Advanced**.
@@ -145,4 +145,4 @@ ADR 0085 (2026-08-02) moved this off the console. A client administrator tells t
 
 ## Everything is recorded
 
-Role grants, revokes and invitations, every Advanced form submission (including rejected ones), every connector key entered, every pause and resume, and every routine level change are recorded with who did it. Pauses and level changes act on the running seat through its own gate, which must confirm before the change is recorded. Every other configuration change is made through the client's configuration file and a pull request, never by editing the running seat. The tables behind this are in [Data Model](/admin/playbook/data-model); what the record proves is in [Security & Trust](/admin/playbook/security-trust).
+Role grants, revokes and invitations, every Advanced form submission (including rejected ones), every connector key entered, every pause and resume, and every permission change are recorded with who did it. Pauses and level changes act on the running seat through its own gate, which must confirm before the change is recorded. Every other configuration change is made through the client's configuration file and a pull request, never by editing the running seat. The tables behind this are in [Data Model](/admin/playbook/data-model); what the record proves is in [Security & Trust](/admin/playbook/security-trust).

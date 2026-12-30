@@ -79,12 +79,15 @@ def read(path: Path = WIRE) -> dict[str, Any]:
 def locked(path: Path) -> Iterator[dict[str, Any]]:
     """The document at ``path``, read and written back under an exclusive lock."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_suffix(".lock"), "w", encoding="utf-8") as lock:
+    # The folder itself is locked: a lock file removed after use lets a waiter and a newcomer each hold one.
+    lock = os.open(path.parent, os.O_RDONLY)
+    try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         doc = read(path)
         yield doc
         path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    path.with_suffix(".lock").unlink(missing_ok=True)
+    finally:
+        os.close(lock)
 
 
 def union(by_cell: dict[str, Any], direct: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:

@@ -95,7 +95,7 @@ Put the deposition on the calendar, and <attorney> to decide on objections to th
 fileId <file id> recorded
 ```
 
-## Shape D - Surface & ask (fail-closed: cannot read / classify / match / one method)
+## Shape D - Say so, ask nothing (fail-closed: cannot read / classify / match / one method)
 
 ```markdown
 # ⚠ Served Discovery - needs a human - matter <matter number> - YYYY-MM-DD
@@ -121,7 +121,7 @@ service date/method/type is not guessed.
    any plaintiff-early-service extension are likewise surfaced "proposed, confirm."
 3. **An unreadable POS, a multi-method POS, an unclear type, an unreadable compound
    facet, or a matter that is unmatched or matches more than once is Shape D** -
-   surface and ask; never a guessed or silently-resolved date, method, type, or matter.
+   say so, ask nothing; never a guessed or silently-resolved date, method, type, or matter.
 4. **No response is drafted and no request is characterized** anywhere.
 5. Base-lane statutes cited come **only** from the capture spec's verified set
    (§2030.250 / §2031.250 / §2033.240; §2030.260 / §2031.260 / §2033.250; §1013 /

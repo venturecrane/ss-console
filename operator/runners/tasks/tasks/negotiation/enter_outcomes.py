@@ -6,7 +6,7 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 
 * AGREED AND NEW: one row in the tab's next free one. The other side's: the firm gets its one notice
   (``notice.compose``, ``notice.acceptance``). Our own figure, and what a never-seen matter's offer files from
-  before the watch show, are entered with none.
+  before the watch show, are entered with none; so is an old one that only a quoted thread shows (``_old_news``).
 * AGREED AND ALREADY ROW N, which holds that amount: it is on the tab, whatever its date. Nothing is written and
   the firm is told nothing; SMD is told once when the dates differ, with both.
 * AGREED, NOT ENTERABLE (row N lacks the amount; another row already holds that amount and date; ours, shown
@@ -19,14 +19,21 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * ONLY MENTIONED, NOT MADE, IN THESE PAPERS: SMD is told once per matter, side and amount, however many papers
   mention it.
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
-  paper was new. SMD is told, an agreed event once (``_Matter.heard``); what is not agreed may be a new thing about
-  the same papers, so it is told each time.
+  paper was new. SMD is told, an agreed event once or set aside once (``had.heard``); what the readers do not agree on may
+  be a new thing about the same papers, so it is told each time. The firm is sent "not entered" once for a figure and
+  a day of it (``had.told``).
 * A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, not a source of a row entered: held for SMD, also
   when an event of it is held for another reason; the firm told nothing. An EARLIER one is not told: it was judged
   when it was new, and whether it gave a row then is not known here.
-* ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
+* AGREED, WITH THE AMOUNT AND DATE OF A ROW SMD TOOK BACK from that plaintiff's tab (``take_back``): not entered, the
+  firm told nothing, SMD told once.
+* ONE FILE THAT WOULD ENTER ONE FIGURE ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
   LIMIT: one email saved to two matters in different runs, or as files whose bytes differ, is entered on both.
 * A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
+
+THE EMAILS LOOKED AT (``look``): a yes makes an email an offer paper from the next run on, and it stays new until then.
+A no lets it go. One asked about and not answered three times is a yes; one that could not be fetched has a paper's
+three tries; one not asked about yet waits. No one is told of any of them.
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
 only on papers saved earlier is not entered and told to no one: they were judged when they were new.
@@ -45,6 +52,7 @@ counted, nothing is entered or sent to the firm, and SMD hears once per document
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -52,7 +60,18 @@ from typing import Any
 from smokeball_connector.layout_sections import ROWS
 
 from .. import arrivals
-from . import notice as notice_mod, quotes, rows as rows_mod, scan as scan_mod, state as state_mod, votes
+from . import (
+    had,
+    look,
+    messages,
+    notice as notice_mod,
+    quotes,
+    rows as rows_mod,
+    scan as scan_mod,
+    state as state_mod,
+    votes,
+)
+from .had import TAKEN_BACK
 from .votes import ACCEPTANCE, Agreed, Papers, Question
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -68,6 +87,10 @@ UNSETTLED = "its date, or the row it belongs on, could not be settled"
 _STALE, _LATER = "smd:stale", "smd:later"
 
 
+#: One file's figure: (file id, side, cents).
+Figure = tuple[str, str, int | None]
+
+
 @dataclass
 class Context:
     state: Path
@@ -76,8 +99,10 @@ class Context:
     notified: dict[str, Any] = field(default_factory=dict)
     #: The record's lists answer other instructions than this seat's.
     stale: bool = False
-    #: The files whose same bytes would enter on two matters of this run (``enter_plan.decided``).
-    twice: frozenset[str] = frozenset()
+    #: The figures whose files' same bytes would enter them on two matters of this run (``enter_plan.decided``).
+    twice: frozenset[Figure] = frozenset()
+    #: The day emails were first looked at (``state.MOVES``).
+    first_look: str = ""
 
     @property
     def holds(self) -> list[dict[str, Any]]:
@@ -132,21 +157,6 @@ class _Matter:
                           "file": self.meta(fid)["name"], "files": files, **about, "reason": reason,
                           "held_by": "code"})  # fmt: skip
 
-    def heard(self, about: dict[str, Any], reason: str, sources: list[votes.Source]) -> bool:
-        """SMD was already told of this very event, for this reason, from one of these papers (``held.json``)."""
-        files, same = {f for f, _n in sources}, ("tab", "side", "cents", "date", "row")
-        return any(
-            h.get("matter_id") == self.m.id and h.get("reason") == reason and files & set(state_mod.held_files(h))
-            and (h.get("kind") == ACCEPTANCE) == (about["kind"] == ACCEPTANCE)
-            and all(h.get(k) == about[k] for k in same)
-            for h in self.ctx.holds
-        )  # fmt: skip
-
-    def asked(self, about: dict[str, Any]) -> bool:
-        """SMD was already told of a mention of this side's figure on this matter, whatever paper mentions it."""
-        same = {"matter_id": self.m.id, **{k: about[k] for k in ("kind", "side", "cents")}}
-        return any(all(h.get(k) == v for k, v in same.items()) for h in self.ctx.holds)
-
     def outcome(self, status: str, about: dict[str, Any], sources: list[votes.Source], reason: str = "") -> None:
         fid, message = sources[0] if sources else ("", -1)
         self.outcomes.append({"status": status, "matter_id": self.m.id, "file_id": fid, "message": message,
@@ -198,8 +208,10 @@ def _blocked(pm: _Matter, a: Agreed, t: _Tab | None, p: Papers) -> str:
     e = a.entries[0]
     if t is None:
         return NO_TAB
-    if any(f in pm.ctx.twice for f, _n in a.sources):
+    if any((f, e.said["side"], e.cents) in pm.ctx.twice for f, _n in a.sources):
         return TWICE
+    if had.taken_back(pm.ctx.state, pm.m.id, t.tab, e.said["side"], e.cents, e.said["date"]):
+        return TAKEN_BACK
     if not rows_mod.operator_kept(t.tab):
         return FIRM_KEEPS
     at = t.holder(e.said["side"], e.cents, e.said["date"])
@@ -232,7 +244,7 @@ def _enter(pm: _Matter, a: Agreed, t: _Tab, p: Papers) -> dict[str, Any]:
     fields = {k: v for k, v in row.items() if k != "row"}
     pm.groups.append({"key": key, "file_id": fid, "pidx": pidx, "details": details,
                       "entries": [{"row": row["row"], "fields": fields}]})  # fmt: skip
-    if side == "theirs" and not _quiet(pm, a.sources, p) and not pm.told(a.sources, cents):
+    if side == "theirs" and not _quiet(pm, a.sources, p, when) and not pm.told(a.sources, cents):
         plaintiff = "" if len(p.tabs) < 2 else "all plaintiffs" if joint else str(t.tab.get("name") or "")
         event = _event(who, kind, cents, when)
         if kind == ACCEPTANCE:
@@ -243,25 +255,53 @@ def _enter(pm: _Matter, a: Agreed, t: _Tab, p: Papers) -> dict[str, Any]:
     return row
 
 
-def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers) -> bool:
+def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers, when: str) -> bool:
     """Its new papers are a never-seen matter's files from before the watch, which the firm has had: never
-    announced as new."""
+    announced as new. Nor is old news."""
     new = {f for f, _n in sources} & p.new
-    return bool(new) and new <= pm.m.quiet
+    return bool(new) and (new <= pm.m.quiet or _old_news(pm, sources, p, when))
+
+
+def _old_news(pm: _Matter, sources: list[votes.Source], p: Papers, when: str) -> bool:
+    """An event from before emails were looked at, whose terms this run's papers state only in the thread a looked-at
+    email quotes: the firm had it in its day. The first new source is the one that states them: an email's own message
+    that only speaks of the event makes it no newer. One such an email itself makes, or encloses, came late and is
+    announced; so is one an offer-named paper states."""
+    first = _first_new(sources, p)
+    past = bool(when) and when < pm.ctx.first_look
+    return past and first is not None and first[0] in pm.m.moved and _quoted(sources, p)
+
+
+def _first_new(sources: list[votes.Source], p: Papers) -> votes.Source | None:
+    return next(((f, n) for f, n in sources if f in p.new), None)
+
+
+def _quoted(sources: list[votes.Source], p: Papers) -> bool:
+    """This run's papers only quote it: the first new one it comes from is an older message under a newer."""
+    first = _first_new(sources, p)
+    return first is not None and first[1] in messages.quoted(p.docs[first[0]].text, p.docs[first[0]].ext)
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
     """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
-    return any(f in p.docs and f not in p.new for f, _n in sources)
+    return any(p.judged(f) for f, _n in sources)
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,
-         event: dict[str, Any] | None = None, firm_reason: str = "") -> None:  # fmt: skip
-    """SMD told once, and the firm as well when ``event`` is given: "not entered, please check"."""
+         event: dict[str, Any] | None = None, firm_reason: str = "", days: Collection[str] = ()) -> None:  # fmt: skip
+    """SMD told once, and the firm as well when ``event`` is given: "not entered, please check".
+    ``days``: every day a reader gives it, when they give more than one."""
     fid = sources[0][0] if sources else ""
     pm.hold(fid, about, reason, sorted({f for f, _n in sources}))
-    if event is None or _earlier(sources, p) or _quiet(pm, sources, p) or pm.told(sources, about["cents"]):
+    if (
+        event is None
+        or _earlier(sources, p)
+        or _quiet(pm, sources, p, about["date"])
+        or pm.told(sources, about["cents"])
+        or had.told(pm.ctx.holds, pm.m.id, about, days or [about["date"]])
+    ):
         return
+    pm.held[-1]["told"] = sorted(days or [about["date"]])
     rec = {"event": event, "status": "not_entered", "reason": firm_reason or reason}
     fn = notice_mod.acceptance if event["kind"] == ACCEPTANCE else None
     doc = pm.meta(fid)
@@ -285,7 +325,7 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
                 "" if has == when else f"row {e.said['row']} of the tab dates it {has or 'nowhere'}, its papers {when}"
             )
             pm.outcome("already_present", about, a.sources, why)
-            if why and not pm.heard(about, why, a.sources):
+            if why and not had.heard(pm.ctx.holds, pm.m.id, about, why, a.sources, _quoted(a.sources, p)):
                 _say(pm, p, a.sources, about, why)
             return
         why = f"it is row {e.said['row']} of the tab, which lacks its amount"
@@ -296,11 +336,18 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         pm.outcome("enter", {**about, "row": row["row"] + 1}, a.sources)
         return
     pm.outcome("surfaced", about, a.sources, why)
-    if pm.heard(about, why, a.sources):
+    if had.heard(pm.ctx.holds, pm.m.id, about, why, a.sources, _quoted(a.sources, p)):
         return
     event = _event(_payer([x.said for x in a.entries], p), e.said["kind"], cents, when)
     there = t is not None and t.holder(side, cents, when) is not None
-    _say(pm, p, a.sources, about, why, event if side == "theirs" and why != TWICE and not there else None)
+    _say(
+        pm,
+        p,
+        a.sources,
+        about,
+        why,
+        event if side == "theirs" and why not in (TWICE, TAKEN_BACK) and not there else None,
+    )
 
 
 def _asked(pm: _Matter, q: Question, p: Papers) -> None:
@@ -308,10 +355,25 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
     kind = "mention" if q.mention else said.get("kind", "")
     about = {"tab": q.tab, "side": said.get("side", ""), "kind": kind, "cents": q.cents, "date": q.date, "row": None}
     pm.outcome("surfaced", about, q.sources, why)
-    if q.mention and pm.asked(about):
+    holds, again = pm.ctx.holds, q.aside and _quoted(q.sources, p)  # a set-aside carries no day to tell two apart
+    if q.mention and had.asked(holds, pm.m.id, about):
         return
-    event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if q.firm else None
-    _say(pm, p, q.sources, about, why, event, UNSETTLED)
+    if again and had.heard(holds, pm.m.id, about, why, q.sources, True):
+        return
+    firm = q.firm and not _firm_had(pm, q, about, p)
+    event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if firm else None
+    _say(pm, p, q.sources, about, why, event, UNSETTLED, q.days)
+
+
+def _firm_had(pm: _Matter, q: Question, about: dict[str, Any], p: Papers) -> bool:
+    """A figure the readers do not settle that is not for the firm to check: SMD took it back, the tab holds it on a
+    day a reader gives, or it is old news by the latest of those days."""
+    side, tab, terms = about["side"], votes.tab_of(q.tab, p), [*votes.sources_of(q.said), *q.sources]
+    return (
+        any(had.taken_back(pm.ctx.state, pm.m.id, tab, side, q.cents, day) for day in q.days)
+        or any(rows_mod.holds(r, side, q.cents, day) for r in tab.get("rows") or [] for day in q.days)
+        or _old_news(pm, terms, p, max(q.days, default=""))
+    )
 
 
 def _unread(pm: _Matter, read: list[str], p: Papers) -> None:
@@ -347,18 +409,20 @@ def _kept_new(pm: _Matter, fids: list[str], key: str) -> None:
 
 
 def matter_plan(
-    ctx: Context, m: scan_mod.Matter, docs: list[dict[str, Any]], reads: list[dict[str, Any]], p: Papers
-) -> dict[str, Any]:
+    ctx: Context, m: scan_mod.Matter, docs: list[dict[str, Any]], reads: list[dict[str, Any]], p: Papers,
+    looked: look.Looked = look.NONE,
+) -> dict[str, Any]:  # fmt: skip
     """One matter's writes, notices, state and cursor (JSON). ``docs``: its documents of the record;
-    ``reads``: its readers' lists."""
+    ``reads``: its readers' lists; ``looked``: what came of its emails."""
     pm = _Matter(ctx, m)
     pm.counts["matters_seeded"] += int(m.seed)
     fids = [d["file_id"] for d in docs]
     # Tries an earlier release counted for events its reads had not settled: one sitting decides now.
     pm.attempts |= {k: None for k in ctx.attempts if state_mod.held_file(k) in fids}
+    _emails(pm, looked)
     if ctx.stale:
         _kept_new(pm, fids, _STALE)
-        return _finish(pm, set(fids))
+        return _finish(pm, set(fids), looked)
     _kept_new(pm, [d["file_id"] for d in docs if "later" in d], _LATER)
     for d in docs:
         if "failed" in d:
@@ -373,14 +437,27 @@ def matter_plan(
     for q in questions:
         _asked(pm, q, p)
     _unread(pm, [d["file_id"] for d in docs if "failed" not in d and "later" not in d], p)
-    return _finish(pm, set(fids))
+    return _finish(pm, set(fids), looked)
 
 
-def _finish(pm: _Matter, read: set[str]) -> dict[str, Any]:
+def _emails(pm: _Matter, looked: look.Looked) -> None:
+    """A yes keeps the email new for the next run; one not fetched for now, or asked about and not answered, counts
+    its try, each kind its own, and is asked for again."""
+    tries = pm.ctx.attempts
+    again = [*looked.again, *(state_mod.LOOK + fid for fid in looked.unanswered)]
+    over = {*looked.answers, *looked.gone, *looked.unanswered}
+    pm.kept |= looked.yes | looked.again | looked.unanswered
+    pm.attempts |= {k: None for k in tries if k in over or k.removeprefix(state_mod.LOOK) in over - looked.unanswered}
+    pm.attempts |= {k: int(tries.get(k) or 0) + 1 for k in again}
+
+
+def _finish(pm: _Matter, read: set[str], looked: look.Looked) -> dict[str, Any]:
     """The matter's cursor, its quiet files, its retry record and the files it did not read."""
     m = pm.m
     past_cap = {str(f["id"]) for f in m.named} - read
-    kept = pm.kept | past_cap
+    waiting = {str(f["id"]) for f in m.emails} - set(looked.answers) - looked.gone
+    pm.counts["emails_waiting"] += len(waiting)
+    kept = pm.kept | past_cap | waiting
     base = m.prior if m.prior is not None else arrivals.manifest_of(m.seeded)
     live = arrivals.manifest_of(m.files)
     rows = [{"id": fid, "modified": stamp} for fid, stamp in live.items() if fid not in kept]
@@ -395,10 +472,24 @@ def _finish(pm: _Matter, read: set[str]) -> dict[str, Any]:
         "cursor": rows,
         "quiet": sorted(m.quiet & kept),
         "retrying": {"number": pm.matter["number"], "title": pm.matter["title"], "files": files} if files else None,
-        "not_read": sorted({str(f["id"]) for f in m.unnamed} - read),
+        "not_read": sorted({str(f["id"]) for f in m.unnamed} - kept),
+        "moves": {"since": pm.ctx.first_look, "files": sorted(looked.yes)}
+        if looked.answers or looked.unanswered
+        else None,
         "counts": dict(pm.counts),
         "outcomes": pm.outcomes,
     }
 
 
-__all__ = ["FIRM_KEEPS", "FULL", "GAVE_UP", "NO_TAB", "NO_TEXT", "TWICE", "UNSETTLED", "Context", "matter_plan"]
+__all__ = [
+    "FIRM_KEEPS",
+    "FULL",
+    "GAVE_UP",
+    "NO_TAB",
+    "NO_TEXT",
+    "TAKEN_BACK",
+    "TWICE",
+    "UNSETTLED",
+    "Context",
+    "matter_plan",
+]

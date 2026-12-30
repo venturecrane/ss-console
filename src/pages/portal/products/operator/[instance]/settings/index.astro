@@ -14,11 +14,9 @@ import { hasPortalVisibleInvoices } from '../../../../../../lib/portal/offerings
 import { env } from 'cloudflare:workers'
 import { readPausePosture } from '../../../../../../lib/portal/operator/pause-control'
 import { readLiveLevels } from '../../../../../../lib/portal/operator/permission-change'
-import {
-  isFixedLevel,
-  resolveLiveTier,
-  selectableTiers,
-} from '../../../../../../lib/operator/entitlement-compiler'
+import { LEVELS_ON_FILE_NOTE } from '../../../../../../lib/portal/operator/tier-language'
+import FixedRoutines from '../../../../../../components/portal/operator/FixedRoutines.astro'
+import PermissionKindHead from '../../../../../../components/portal/operator/PermissionKindHead.astro'
 import Field from '../../../../../../components/portal/form/Field.astro'
 import TextInput from '../../../../../../components/portal/form/TextInput.astro'
 import SelectField from '../../../../../../components/portal/form/SelectField.astro'
@@ -79,7 +77,7 @@ const showPlanBilling = subscriptionLive || (await hasPortalVisibleInvoices(env.
 const RETURN_TO = `${operatorBase}/settings`
 
 import {
-  TIER_LABELS,
+  permissionRows,
   resolveSettingsBanner,
   settingsLinks,
 } from '../../../../../../lib/portal/operator/settings-page'
@@ -96,35 +94,14 @@ const reason = Astro.url.searchParams.get('reason')
 // switch).
 const pausedNow = await readPausePosture(env.DB, instance ?? '')
 
-// Entitlement dial (#2003 Q7): the seat's routine grid, each row with the
-// tiers it may legally be set to (compiler-derived, so the control can never
-// offer a choice the route would reject). The tier DISPLAYED is the tier
-// ENFORCED (readLiveLevels: a portal-set change is runtime posture the
-// projection never carries).
-//
-// ss#2314: neither half of that is asserted blindly any more. `liveConfirmed`
-// is false whenever the seat did not answer with this persona's rows, so the
-// page says the levels are the authored ones rather than presenting them as
-// what is running. And a row whose grid key names an action class the Operator
-// cannot enforce is marked `configDefect`: it stays fail-closed AND is called
-// out, instead of rendering as the surface-only level a working routine shows.
+// Permissions (#2003 Q7): one control per kind of action, each with every
+// routine it moves, and only the levels the route would accept. The level shown
+// is the one ENFORCED (readLiveLevels: a saved change is runtime posture the
+// projection never carries); when the seat did not answer, the page says the
+// levels are the ones on file (ss#2314).
 const levels = config ? await readLiveLevels(env.DB, env, instance, config) : null
 const liveConfirmed = levels?.status === 'ok'
-const routineRows = (levels?.grid.rows ?? []).map((row) => {
-  const resolved = resolveLiveTier(row, levels!.live)
-  return {
-    routine: row.routine,
-    liveTier: resolved.tier,
-    configDefect: resolved.unknownActionClass !== null,
-    // A routine whose own writing class is not authorized has no level to show.
-    notAuthorized: resolved.notAuthorized,
-    // No runtime dial: its level is fixed by composition, so it reads as text
-    // rather than as a select with one option a client cannot act on.
-    fixed: isFixedLevel(row),
-    ceiling: row.ceiling_tier,
-    options: selectableTiers(row),
-  }
-})
+const permissions = levels && permissionRows(levels, config?.vertical ?? null)
 
 const banner = resolveSettingsBanner(status, reason)
 
@@ -221,73 +198,43 @@ const SETTINGS_LINKS = settingsLinks(operatorBase)
     </DomainSurface>
   </section>
 
-  <!-- Autonomy per routine — the entitlement control (#2003, trust domain).
+  <!-- What it's allowed to do: the permission scale (#2003, trust domain).
        Operable only when the seat authors authority.trust: client AND the
-       role matrix permits. A within-ceiling change is applied to the running
+       role matrix permits. A change within the limit is applied to the running
        Machine on submit (runtime posture, Captain ruling 2026-07-28); the
-       authored ceiling in git stays non-raisable from this path. -->
+       authored limit in git stays non-raisable from this path. -->
   {
-    routineRows.length > 0 && (
-      <section class="mt-10" aria-label="Autonomy per routine">
-        <p class={sectionLabelClass}>Autonomy per routine</p>
+    permissions && permissions.controls.length + permissions.fixed.length > 0 && (
+      <section class="mt-10" aria-label="What it's allowed to do">
+        <p class={sectionLabelClass}>What it's allowed to do</p>
         <DomainSurface
           authority={config?.authority ?? null}
           domain="trust"
           roles={roles}
           returnTo={RETURN_TO}
-          domainLabel="how much each routine does on its own"
+          domainLabel="what the Operator may do"
         >
           <div slot="operable" class={cardClass}>
             <p class="m-0 font-body text-sm leading-snug text-[color:var(--ss-color-text-secondary)]">
-              Each routine has a level on one scale: Surfaces it, Prepares it, Asks first, Handles
-              it. Some routines are fixed at one level by the agreement. A change takes effect right
-              away and stays in place until someone changes it again. Every change is logged with
-              who made it and when.
+              Each kind of action has one level. A change moves every routine listed under it, takes
+              effect right away, and is logged with who made it and when.
             </p>
-            {!liveConfirmed && (
-              <p class={`mt-3 ${emptyNoteClass}`}>
-                We could not reach the Operator to confirm its current levels. The levels below are
-                the ones on file. Try again shortly, or contact us if this persists.
-              </p>
-            )}
+            {!liveConfirmed && <p class={`mt-3 ${emptyNoteClass}`}>{LEVELS_ON_FILE_NOTE}</p>}
             <ul class="mt-4 flex flex-col gap-4 list-none p-0">
-              {routineRows.map((row) => (
+              {permissions.controls.map((kind) => (
                 <li class="border-t-[2px] border-[color:var(--ss-color-border-subtle)] pt-4">
-                  <p class="m-0 font-body font-bold text-[color:var(--ss-color-text-primary)]">
-                    {row.routine}
-                  </p>
-                  {row.configDefect ? (
-                    <p class={`mt-2 ${emptyNoteClass}`}>
-                      This routine is set up in a way the Operator cannot act on, so its level
-                      cannot be shown or changed here. It stays limited to surfacing work until we
-                      correct it. We have been notified.
-                    </p>
-                  ) : row.notAuthorized ? (
-                    <p class={`mt-2 ${emptyNoteClass}`}>
-                      Not currently authorized. This routine writes inside your systems, and that
-                      permission is switched off, so it is doing nothing. Ask us to turn it on.
-                    </p>
-                  ) : row.fixed ? (
-                    <p class={`mt-2 ${emptyNoteClass}`}>
-                      {TIER_LABELS[row.liveTier]}. This routine's level is fixed by your agreement,
-                      so there is nothing to change here.
-                    </p>
+                  <PermissionKindHead label={kind.label} routines={kind.routines} />
+                  {kind.choices === null ? (
+                    <p class={`mt-2 ${emptyNoteClass}`}>{kind.level}</p>
                   ) : (
                     <form
                       method="POST"
                       action={`/api/portal/products/operator/${instance}/entitlement`}
                       class="mt-3 flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_auto] md:items-end"
                     >
-                      <input type="hidden" name="routine" value={row.routine} />
+                      <input type="hidden" name="actionClass" value={kind.actionClass} />
                       <Field label="Level">
-                        <SelectField
-                          name="targetTier"
-                          options={row.options.map((tier) => ({
-                            value: tier,
-                            label: TIER_LABELS[tier],
-                            selected: tier === row.liveTier,
-                          }))}
-                        />
+                        <SelectField name="level" options={kind.choices} />
                       </Field>
                       <Field label="Reason (required, kept in the Record)">
                         <TextInput name="reason" required maxlength={300} />
@@ -298,34 +245,19 @@ const SETTINGS_LINKS = settingsLinks(operatorBase)
                 </li>
               ))}
             </ul>
+            <FixedRoutines rows={permissions.fixed} />
           </div>
           <div slot="read" class={cardClass}>
-            <p class="m-0 font-body text-sm leading-snug text-[color:var(--ss-color-text-secondary)]">
-              Each routine has a level on one scale: Surfaces it, Prepares it, Asks first, Handles
-              it.
-            </p>
-            {!liveConfirmed && (
-              <p class={`mt-3 ${emptyNoteClass}`}>
-                We could not reach the Operator to confirm its current levels. The levels below are
-                the ones on file.
-              </p>
-            )}
-            <ul class="mt-4 flex flex-col gap-2 list-none p-0">
-              {routineRows.map((row) => (
-                <li class="flex flex-wrap items-baseline justify-between gap-2 border-t-[2px] border-[color:var(--ss-color-border-subtle)] pt-2">
-                  <span class="font-body text-sm text-[color:var(--ss-color-text-primary)]">
-                    {row.routine}
-                  </span>
-                  <span class={emptyNoteClass}>
-                    {row.configDefect
-                      ? 'Needs our attention'
-                      : row.notAuthorized
-                        ? 'Not currently authorized'
-                        : TIER_LABELS[row.liveTier]}
-                  </span>
+            {!liveConfirmed && <p class={`m-0 mb-4 ${emptyNoteClass}`}>{LEVELS_ON_FILE_NOTE}</p>}
+            <ul class="flex flex-col gap-4 list-none p-0">
+              {permissions.controls.map((kind) => (
+                <li class="border-t-[2px] border-[color:var(--ss-color-border-subtle)] pt-4">
+                  <PermissionKindHead label={kind.label} routines={kind.routines} />
+                  <p class={`mt-2 ${emptyNoteClass}`}>{kind.level}</p>
                 </li>
               ))}
             </ul>
+            <FixedRoutines rows={permissions.fixed} />
           </div>
         </DomainSurface>
       </section>
