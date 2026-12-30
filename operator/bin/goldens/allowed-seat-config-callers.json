@@ -9,7 +9,6 @@
     "concepts.customer-yaml.rows.operator/bin/seat-readiness.py::load_customer.behaviour.good",
     "concepts.customer-yaml.rows.operator/bin/work-health.py::customer_yaml.behaviour.good",
     "concepts.customer-yaml.rows.operator/connectors/smokeball/smokeball_connector/form_letter_facts.py::_load_yaml.behaviour.good",
-    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml.behaviour.good",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_load_current.behaviour.good",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_validate_and_parse.behaviour.good",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py::_seat_doc.behaviour.good",
