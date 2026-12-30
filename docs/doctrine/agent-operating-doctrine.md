@@ -639,7 +639,7 @@ enforcement:
   - tests/doctrine-integrity.test.ts
 incidents:
   - date: 2026-10-25
-    ref: 'A&P Pamplona update: the attorney asked what 222 uncovered files were and whether they were duplicates; the delivered run had already recorded the answer (photographs, court and claim papers, one duplicate, nothing to add). The session spent the day on ten PRs and seven proof runs of an update lane; the reply that night said the counts did not reconcile, and the plain answer went out by hand late that night as an SMD note (vfy_01M5VBSQWTWE7Z9XHS74P24PR9). Captain: "we never answered the clients question even until now."'
+    ref: 'A&P chronology update: the attorney asked what 222 uncovered files were and whether they were duplicates; the delivered run had already recorded the answer (photographs, court and claim papers, one duplicate, nothing to add). The session spent the day on ten PRs and seven proof runs of an update lane; the reply that night said the counts did not reconcile, and the plain answer went out by hand late that night as an SMD note (vfy_01M5VBSQWTWE7Z9XHS74P24PR9). Captain: "we never answered the clients question even until now."'
 escalation: none pending
 ```
 

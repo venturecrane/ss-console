@@ -207,8 +207,8 @@ def uncorroborated(
     Every other filed run vouches as a run, so "$100,000.00" vouches for
     "$100,000", "pp. 318-320" for "page 318" and "section 4127(a)" for
     "section 4127": true numbers like those the 2026-12-02 notes were refused
-    for. The request and thread channels keep every digit run: "Matter 203795"
-    and "No. 24-203795" in the firm's own email both vouch for 203795."""
+    for. The request and thread channels keep every digit run: "Matter 299002"
+    and "No. 24-299002" in the firm's own email both vouch for 299002."""
     note_hits = structured(note)
     firm = [anchor or "", *(t for t in thread if isinstance(t, str))]
     docs = [t for t in filed if isinstance(t, str)]

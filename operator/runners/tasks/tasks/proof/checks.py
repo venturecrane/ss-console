@@ -43,7 +43,7 @@ _SYSTEM = re.compile(
 )
 #: How the system READ a page, which no record says of itself: the
 #: chronology's own text-extraction narrated in the delivered entries (the
-#: Pamplona review, 2026-10-24: "The image carries no transcribed text.", "In
+#: One review, 2026-10-24: "The image carries no transcribed text.", "In
 #: the transcription, the boxes for ...", "Text on the following page ...
 #: reads as follows"). Kept apart from ``_SYSTEM`` because the demand and
 #: litigation lanes share that list, and a demand may properly speak of a

@@ -141,7 +141,7 @@ def test_both_end_of_turn_hooks_send_it_once(seat) -> None:
 
 
 def test_a_tasks_later_wake_sends_its_own_reply(seat) -> None:
-    """A&P 201617 (November): the job's failure wake settled the in-process
+    """A&P 299003 (November): the job's failure wake settled the in-process
     guard on the job id, so its delivery wake an hour later (a new session, in
     the same gateway process) sent nothing until a restart. The guard is per
     turn; the broker's durable claim is the once-only rule across wakes."""

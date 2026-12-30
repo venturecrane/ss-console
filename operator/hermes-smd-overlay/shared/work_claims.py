@@ -1,7 +1,7 @@
 """A reply may say work is underway only when the job store holds that work.
 
 THE LIVE FAILURE (A&P, 2026-11-04, 15:30 MST). Answering the attorney's "Yes"
-on a formatting rule, the Operator wrote "The revised brief for matter 200045
+on a formatting rule, the Operator wrote "The revised brief for matter 299004
 is still being prepared with your corrections". No drafting job was running:
 the last one had failed at 14:48. The sentence was the model's memory of the
 conversation, not a fact about the seat, and the attorney waited on a brief
@@ -81,7 +81,7 @@ def underway_claims(text: Any) -> list[str]:
 
 
 def named_matters(sentences: Iterable[str]) -> set[str]:
-    """The matter numbers the claim sentences name ("matter 200045")."""
+    """The matter numbers the claim sentences name ("matter 299004")."""
     out: set[str] = set()
     for sentence in sentences:
         out.update(_MATTER.findall(sentence))

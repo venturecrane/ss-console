@@ -150,7 +150,7 @@ def test_the_firms_own_exhibit_lists_set_the_level_the_grouping_run_is_given(tmp
     assert ctx.results["group"]["level"] == {"level": "facility", "lists": 1, "system_rows": 0, "facility_rows": 6}
 
 
-# -- the proof at f92c81489 on 202924 and 201143 (2026-12-10) ----------------------------------------------------
+# -- the proof at f92c81489 on 299009 and 299008 (2026-12-10) ----------------------------------------------------
 
 COMPANY = {"A.pdf": "Desert Imaging, Inc.", "B.pdf": "Desert Imaging, Inc."}  # code merged "Inc." and "Inc"
 COMPANY_PAGES = {
@@ -424,7 +424,7 @@ def test_the_agents_vendor_title_falls_back_to_codes_name_whoever_proposed_it(tm
 
 
 def test_a_provider_already_joined_to_one_side_is_not_a_third_provider_for_the_phone_veto() -> None:
-    # 201143: SMIC-California-Tele, joined to SMIC-Fairbrook by address, prints the phone SMIC-Fairbrook shares with
+    # 299008: SMIC-California-Tele, joined to SMIC-Fairbrook by address, prints the phone SMIC-Fairbrook shares with
     # the full name; the veto counted it as a third provider and the neurology center split 18 + 15.
     from packs.law_ca.chronology import provider_merge as PM
 
@@ -506,7 +506,7 @@ def test_a_rename_of_a_file_code_could_not_name_stands_on_its_printed_name() -> 
 
 
 def test_an_agent_split_of_codes_merge_needs_different_addresses_beside_each_part() -> None:
-    # 201143: code merged all 33 neurology files on name, address and phone; the agent proposed its two spellings
+    # 299008: code merged all 33 neurology files on name, address and phone; the agent proposed its two spellings
     # as two groups and both were accepted (28 + 5). One provider at one address is no split.
     first = {f"N{n}.pdf": "Summit Motion & Injury Center" for n in range(1, 5)}
     pages = {f"N{n}.pdf": ("Summit Motion & Injury Center" if n < 3 else "Summit Motion and Injury Ctr")
@@ -600,7 +600,7 @@ def test_a_name_two_stored_files_share_under_the_key_is_dropped_with_that_reason
 
 
 def test_a_form_title_file_joins_the_printed_sibling_and_the_provider_is_one_exhibit_of_three() -> None:
-    # 202924: code's first pass had "Redwood Cooperative" (2 files) and a release form's title holding the client's
+    # 299009: code's first pass had "Redwood Cooperative" (2 files) and a release form's title holding the client's
     # name (1 file). The agent proposed "RC Elmdale ED" for the 2 and "Redwood" for the form; both were refused,
     # giving 2 exhibits where the hand set has 1 of 3 files.
     form = "Authorization to Release Records - Dana Whitcombe"
@@ -687,7 +687,7 @@ def test_the_agents_name_never_titles_even_with_an_address_beside_it() -> None:
 
 
 def test_an_unattributed_bundle_keeps_unattributed_records_never_a_refused_name() -> None:
-    # 201143: four files code could not attribute, titled with a name refused as not printed on them.
+    # 299008: four files code could not attribute, titled with a name refused as not printed on them.
     texts = {f: ["Imaging report. Impression: no acute finding."] for f in ("U1.pdf", "U2.pdf", "U3.pdf", "R.pdf")}
     first = dict.fromkeys(("U1.pdf", "U2.pdf", "U3.pdf"), EX.UNATTRIBUTED) | {"R.pdf": "Clearview MRI - Elmdale"}
     for agent in ("Clearview MRI - Elmdale", "Arden Health", EX.UNATTRIBUTED):

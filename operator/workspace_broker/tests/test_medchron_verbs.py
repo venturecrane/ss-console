@@ -734,7 +734,7 @@ def test_hold_and_failure_still_record_their_reason(verbs):
 
 
 def test_a_stage_refusal_hold_resumes_through_the_same_verb(verbs):
-    """2026-10-24, live: Pamplona held at strip_falsify on a cited page the
+    """2026-10-24, live: one chronology held at strip_falsify on a cited page the
     classifier called non-record. The hold classifier pages a ``refused:`` hold
     to SMD as ours (stage_refused); once the fix shipped the resume was refused
     as if the firm had to decide."""
