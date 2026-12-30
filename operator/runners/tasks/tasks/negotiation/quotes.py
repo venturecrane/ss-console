@@ -22,14 +22,10 @@ _DAY_FIRST = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?(?: day)?(?: of)? ([A-Za-z]
 _DASHED = re.compile(r"\b(\d{1,2})[-.](\d{1,2})[-.](\d{4}|\d\d)\b")
 
 
-def _words(s: str) -> frozenset[str]:
-    return frozenset(re.findall(r"\w+", s.lower()))
-
-
 @dataclass(frozen=True)
 class Firm:
     """Who the firm is, from its authored config: its mail domains, which code holds a header to, and its
-    names (its own and its people's), which the readers are shown and a header with no address is held to."""
+    names (its own and its people's), which only the readers are shown."""
 
     domains: frozenset[str]
     names: tuple[str, ...] = ()
@@ -39,13 +35,6 @@ class Firm:
         found = msgs.domains(raw)
         own = tuple(d.lower() for d in self.domains if d)
         return bool(found) and all(d in own or d.endswith(tuple(f".{o}" for o in own)) for d in found)
-
-    def wrote(self, raw: str) -> bool:
-        """Everyone written in ``raw`` is the firm's: by address or, with none, by a name that holds every word of
-        one of the firm's."""
-        people, names = [_words(x) for x in raw.split(";") if _words(x)], [w for n in self.names if (w := _words(n))]
-        named = bool(people) and all(any(n <= x for n in names) for x in people)
-        return self.only(raw) or (named and not msgs.domains(raw))
 
     def other(self, raw: str) -> bool:
         """``raw`` shows a mail address of someone else's. A name alone shows no one's."""

@@ -292,8 +292,9 @@ revoked for the work runner in `lane-proofs.yaml`.
   The firm's own figure also needs its sending shown: by its email, one quoted
   inside another email included, by a delivery line, or by the other side's
   message that answers it. A quoted copy or an answer enters it only when nothing
-  else of the firm's has its amount or its day; otherwise SMD hears. One only
-  mentioned is never entered: SMD hears once per matter, side and amount.
+  else of the firm's for that plaintiff has its amount or its day; otherwise SMD
+  hears. One only mentioned is never entered: SMD hears once per matter, side and
+  amount.
   The seat's plan names the instructions the readers must answer (`asks`) and how
   many it wants (`readers`). A workspace on another release than the seat reads
   nothing and ends the slot failed; a seat given lists that answered other

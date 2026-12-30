@@ -314,9 +314,9 @@ def test_a_run_whose_envelope_names_no_firm_domain_decides_nothing(tmp_path, mon
     """Who sent an email is held to the firm's own mail domains; a run that names none refuses."""
     from tasks.negotiation import enter_plan
 
+    firm = enter_plan.firm_of({"firm_domains": ["FirmLaw.example"], "firm_names": ["Example Law Group", " "]})
+    assert firm.domains == {"firmlaw.example"} and firm.names == ("Example Law Group",)
     seat = _seeded(tmp_path, monkeypatch)
-    firm = enter_plan.firm_of({"firm_domains": ["FirmLaw.example"], "firm_names": ["Example Law Group", " "]}, seat.sb)
-    assert firm.domains == {"firmlaw.example"} and firm.names == ("Example Law Group", "Pat Lawyer")
     _one_offer(seat)
     job, plan = _ready(seat, capsys)
     env_path = seat.lane.job_dir(job) / "envelope.json"

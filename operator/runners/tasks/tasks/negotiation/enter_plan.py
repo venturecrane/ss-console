@@ -42,11 +42,12 @@ def staff_names(seat: Any) -> list[str]:
     return list(dict.fromkeys(n for n in names if n))
 
 
-def firm_of(env: dict[str, Any], seat: Any) -> quotes.Firm:
+def firm_of(env: dict[str, Any], seat: Any = None) -> quotes.Firm:
     """Who the firm is. Its own mail domains, the whole-domain grants of its organization roster, which the
     broker reads from the seat's customer.yaml (the envelope's ``firm_domains``, or the broker's root view
-    for a run with no job): code holds a read to them, so a run that names none refuses. And its names:
-    the ones the seat authors (``firm_names``) and its staff's."""
+    for a run with no job): code holds a read to them, so a run that names none refuses. And, with ``seat``
+    (the plan read), the names the readers are shown: the ones the seat authors (``firm_names``) and its
+    staff's."""
     domains = frozenset(str(d).strip().lower() for d in env.get("firm_domains") or [] if str(d).strip())
     if not domains:
         raise PlanRefused(
@@ -55,7 +56,7 @@ def firm_of(env: dict[str, Any], seat: Any) -> quotes.Firm:
             "was queued before the broker carried it), so no read of who sent a message can be checked",
         )
     names = [str(n) for n in env.get("firm_names") or [] if str(n).strip()]
-    names += staff_names(seat)
+    names += staff_names(seat) if seat is not None else []
     return quotes.Firm(domains=domains, names=tuple(dict.fromkeys(names)))
 
 
@@ -140,7 +141,7 @@ def _twice(recs: list[dict[str, Any]], where: dict[str, str], out: list[dict[str
 def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
     """Every check, then every write the seat would make (JSON, no bytes)."""
     seat = plan_by_workspace.open_seat(lane)
-    firm = firm_of(env, seat)
+    firm = firm_of(env)
     # The plan read's kept reads, read only: the listings come back from them, and what the check below rests
     # on (the planned documents, their matters' tabs) is read fresh (``view.job_view``, ``plan_budget``).
     ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id), write=False)
@@ -161,7 +162,7 @@ def dry_given(lane: Any, fields: dict[str, Any], scratch: Path) -> dict[str, Any
     the tabs as they are now. Writes nothing, anywhere."""
     env = view_mod.env_of_seat(lane)
     seat = plan_by_workspace.open_seat(lane)
-    firm = firm_of(env, seat)
+    firm = firm_of(env)
     ids = [d["file_id"] for d in fields["documents"]]
     v = view_mod.given_view(lane, env, seat, scratch, ids, known=False)
     if v.not_found:

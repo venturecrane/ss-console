@@ -223,7 +223,8 @@ def _dated(e: dict[str, Any], near: list[Source], p: Papers) -> bool:
 
 
 def _addressed(m: msgs.Message) -> bool:
-    """The message's header shows who wrote it and to whom; a letter has none."""
+    """The message's header says who wrote it and to whom; a letter has none. Whose a name with no address is, the
+    readers say."""
     return bool(m.sender.strip() and m.to.strip())
 
 
@@ -238,7 +239,7 @@ def _unanswered(e: dict[str, Any], p: Papers) -> str:
     by = p.at((at[0], 0)) if m is not None and m.form == msgs.ATTACHMENT else m
     if m is None or by is None or made is None or at == first:
         return "the reader names no message that answers the firm's figure"
-    if not by.is_letter and (not _addressed(by) or p.firm.wrote(by.sender)):
+    if not by.is_letter and (not _addressed(by) or p.firm.only(by.sender)):
         return "the reader names no message of the other side's that answers the firm's figure"
     if not quotes.in_body(sent["words"], p.docs[at[0]], m, quotes.MIN_QUOTE):
         return "the words quoted for the answer are not in that message"
@@ -260,7 +261,7 @@ def _unsent(e: dict[str, Any], p: Papers) -> str:
     doc = p.docs[sent["file"]]
     if not (quotes.in_header(sent["words"], m) or quotes.in_body(sent["words"], doc, m)):
         return "the words quoted for the sending are not in that email"
-    if not _addressed(m) or p.firm.other(m.sender) or p.firm.wrote(m.to):
+    if not _addressed(m) or p.firm.other(m.sender) or p.firm.only(m.to):
         return "that email's header does not show the firm sending it outside the firm"
     return "" if m.sent == e["date"] else "that email was not sent on the date given"
 
@@ -295,18 +296,21 @@ def _second_hand(e: Entry) -> bool:
     return _answered(e) or (sent.get("by") == "email" and sent["message"] > 0)
 
 
-def _in_the_way(a: Agreed, agreed: list[Agreed], firms: set[Source], p: Papers) -> str:
+def _in_the_way(a: Agreed, entries: list[Entry], firms: set[Source], p: Papers) -> str:
     """Why an event of the firm's that no reader proves first hand is not entered, or "": it may be another copy of
-    one already there, so nothing else of the firm's may have its amount or its day.
-    ``firms``: the messages a reader says the firm wrote, none of which is an answer to it."""
-    e = a.entries[0]
+    one already there, so no row of its tab, and no other entry any reader gives for it, may have its amount or its
+    day. ``firms``: the messages a reader says the firm wrote, none of which is an answer to it."""
+    e, own = a.entries[0], {id(x) for x in a.entries}
     if e.said["side"] != "ours" or not all(_second_hand(x) for x in a.entries):
         return ""
     if any((x.said["sent"]["file"], x.said["sent"]["message"]) in firms for x in a.entries if _answered(x)):
         return OWN_ANSWER
-    rows, day = tab_of(e.key[0] if e.key else 1, p).get("rows") or [], e.said["date"]
-    others = [x.entries[0] for x in agreed if x is not a and x.entries[0].said["side"] == "ours"]
+    tab, day = _tab(e.said["tab"], len(p.tabs)), e.said["date"]
+    rows = [r for t in (p.tabs if tab == "all" else [tab_of(tab, p)]) for r in t.get("rows") or []]
     held = any(same_amount(r, "ours", e.cents) or str(r.get("demand_date") or "")[:10] == day for r in rows)
+    others = [x for x in entries if id(x) not in own and x.said["side"] == "ours"]
+    if tab != "all":
+        others = [x for x in others if _tab(x.said["tab"], len(p.tabs)) in (tab, "all", None)]
     return SECOND_HAND if held or any(x.cents == e.cents or x.said["date"] == day for x in others) else ""
 
 
@@ -452,7 +456,7 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
     said = [e.said for e in entries if e.said["side"] == "ours"] + [a for _r, a in asides if a["from_firm"]]
     firms = {s for x in said for s in sources_of(x)[:1]}
-    agreed = [replace(a, barred=_in_the_way(a, agreed, firms, p)) for a in agreed]
+    agreed = [replace(a, barred=_in_the_way(a, entries, firms, p)) for a in agreed]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 

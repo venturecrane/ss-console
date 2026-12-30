@@ -221,7 +221,7 @@ def _split_section(lines: list[str], first_form: str, start: int, email_head: bo
         end = heads[k + 1].start if k + 1 < len(heads) else len(lines)
         form = EMAIL if (email_head and k == 0 and h.start == 0) else h.form
         f = h.fields
-        to = "; ".join(x for x in (f.get("to", ""), f.get("cc", "")) if x)
+        to = " ".join(x for x in (f.get("to", ""), f.get("cc", "")) if x)
         if h.form == ON_WROTE and out:
             # A quoted "On ..., X wrote:" carries no To line: it was written to
             # whoever quotes it in their reply, the message just above it.

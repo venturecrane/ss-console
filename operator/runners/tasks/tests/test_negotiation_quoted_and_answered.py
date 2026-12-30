@@ -68,13 +68,21 @@ def test_a_demand_quoted_twice_in_one_chain_is_one_row_dated_by_its_own_header(t
     assert seat.notices(job) == [] and seat.client.alerts == []
 
 
-def test_a_quoted_header_with_names_and_no_addresses_shows_the_sending(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("to", ["Casey Adjuster", "Casey Adjuster, Lee Clerk", "Casey Adjuster; Lee Clerk"])
+@pytest.mark.parametrize("printed", [False, True])
+def test_a_header_with_names_and_no_addresses_is_whose_the_readers_say(tmp_path, monkeypatch, capsys, to, printed):
+    """Quoted in another email, or printed and saved as a file; the firm's staff list, whatever it holds, is no part
+    of it."""
     seat = _seat(tmp_path, monkeypatch)
-    seat.sb.staff.append(("Lee", "Clerk"))
-    head = ("From: Pat Lawyer", "To: Casey Adjuster", "Cc: Lee Clerk", "Date: Mon, 5 Oct 2026 09:00:00 -0700")
-    _save(seat, "c1", _mail(CARRIER, FIRM, 20, f"We are reviewing it.{_block(*head)}"))
-    sent = {"by": "email", "file": "c1", "message": 1, "words": "Casey Adjuster"}
-    seat.run(both(_quoted(("c1", 1), sent=sent)), capsys)
+    seat.sb.staff += [("Lee", "Clerk"), ("Casey", "")]
+    head = ("From: Pat Lawyer", "Date: October 5, 2026", f"To: {to}", "Subject: Dana Example")
+    if printed:
+        _save(seat, "c1", docx("\n".join([*head, "", DEMAND])), ext=".docx")
+    else:
+        _save(seat, "c1", _mail(CARRIER, FIRM, 20, f"We are reviewing it.{_block(*head)}"))
+    at = 0 if printed else 1
+    sent = {"by": "email", "file": "c1", "message": at, "words": "Casey Adjuster"}
+    seat.run(both(_quoted(("c1", at), sent=sent)), capsys)
     assert _demands(seat) == [("250000", "2026-10-05")] and seat.client.alerts == []
 
 
@@ -87,15 +95,12 @@ def test_a_quoted_header_with_names_and_no_addresses_shows_the_sending(tmp_path,
         ((HEAD[0], HEAD[1], f"To: {LEE}"), "contradicts the side"),  # inside the firm
         ((f"From: {CARRIER}", HEAD[1], HEAD[2]), "contradicts the side"),
         (("From:", HEAD[1], HEAD[2]), "does not show the firm sending it"),
-        (("From: Pat Lawyer", HEAD[1], "To: Lee Clerk"), "does not show the firm sending it"),
-        (("From: Pat Lawyer", HEAD[1], "To: Clerk, Lee", "Cc: Example Law Group LLP"), "does not show the firm"),
     ],
 )
 def test_a_quoted_header_that_does_not_show_the_sending_enters_nothing_and_smd_hears(
     tmp_path, monkeypatch, capsys, head, why
 ):
     seat = _seat(tmp_path, monkeypatch)
-    seat.sb.staff.append(("Lee", "Clerk"))
     _save(seat, "c1", _mail(FIRM, LEE, 19, f"Please save this.{_block(*head)}"))
     sent = {"by": "email", "file": "c1", "message": 1, "words": "dated: "}
     seat.run(both(_quoted(("c1", 1), sent=sent)), capsys)
@@ -163,7 +168,7 @@ OTHERS, WORDS, EARLY, NO_DAY = (
     "no message of the other side's",
     "not in that message",
     "not dated on or after",
-    ("does not print that day itself"),
+    "does not print that day itself",
 )
 RECEIVED = "Your demand, received October 7, 2026, is rejected."
 UNSIGNED = f"Dana Example\n{ANSWER}"
@@ -181,10 +186,6 @@ def _said(words: str, day: str = "2026-10-05", printed: str = "October 5, 2026",
         ("October 5, 2026", _mail(CARRIER, FIRM, 20, ANSWER), ".eml", _said("We have"), WORDS),
         # who wrote it, and to whom
         ("October 5, 2026", _mail(FIRM, CARRIER, 20, ANSWER), ".eml", _said(ANSWER), OTHERS),
-        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block("From: Lee Clerk", HEAD[1], "To: Pat Lawyer", body=ANSWER)),
-         ".eml", _said(ANSWER, message=1), OTHERS),
-        ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block("From: Clerk, Lee M.", HEAD[1], "To: Pat", body=ANSWER)),
-         ".eml", _said(ANSWER, message=1), OTHERS),
         ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block("From:", HEAD[1], HEAD[2], body=ANSWER)),
          ".eml", _said(ANSWER, message=1), OTHERS),
         ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block(f"From: {CARRIER}", HEAD[1], "To:", body=ANSWER)),
@@ -211,7 +212,6 @@ def test_an_answer_the_papers_do_not_show_enters_nothing_and_smd_hears(
     tmp_path, monkeypatch, capsys, letter, reply, ext, said, why
 ):
     seat = _seat(tmp_path, monkeypatch)
-    seat.sb.staff.append(("Lee", "Clerk"))
     _save(seat, "d1", _letter(letter), ext=".docx")
     _save(seat, "a1", reply, ext=ext)
     seat.run(both(_answered(**said)), capsys)
@@ -247,6 +247,29 @@ def test_our_own_letter_saved_alone_is_no_answer_when_one_reader_says_whose_it_i
     _save(seat, "a1", docx(f"October 12, 2026\nDana Example\n{FOLLOW_UP}\nExample Law Group LLP"), ext=".docx")
     seat.run([listed(_answered(words=FOLLOW_UP)), right], capsys)
     assert seat.sb.writes == [] and len(seat.client.alerts) == 1
+
+
+def test_the_firms_own_email_to_itself_does_not_send_a_letter(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "d1", _letter(), ext=".docx")
+    _save(seat, "c1", _mail(FIRM, LEE, 5, "Dana Example: the demand is attached for you to look over."))
+    sent = {"by": "email", "file": "c1", "message": 0, "words": "the demand is attached"}
+    seat.run(both(_quoted(("d1", 0), sent=sent)), capsys)
+    assert _demands(seat) == []
+    assert _reasons(seat) == ["that email's header does not show the firm sending it outside the firm"]
+
+
+def test_an_answer_by_name_only_is_whose_the_readers_say(tmp_path, monkeypatch, capsys):
+    named = _block("From: Casey Adjuster", "Sent: October 9, 2026", "To: Pat Lawyer", body=ANSWER)
+    ours = listed(_answered(message=1), asides=[aside([("a1", 1)], "not_between_sides", firm=True)])
+    for n, second in enumerate(
+        (listed(_answered(message=1)), ours)
+    ):  # both the carrier's; one says elsewhere the firm's
+        seat = _seat(tmp_path / str(n), monkeypatch)
+        _save(seat, "d1", _letter(), ext=".docx")
+        _save(seat, "a1", _mail(FIRM, LEE, 19, f"Please save this.{named}"))
+        seat.run([listed(_answered(message=1)), second], capsys)
+        assert (len(seat.sb.writes), votes.OWN_ANSWER in _reasons(seat)) == ((0, True) if n else (1, False))
 
 
 def test_a_lone_letter_answers_nothing_when_a_row_of_ours_has_that_day(tmp_path, monkeypatch, capsys):
@@ -312,6 +335,54 @@ def test_a_quoted_copy_unlike_our_own_saved_email_never_makes_a_second_row(
     copy = _quoted(("c2", 1), date=f"2026-10-0{day[8]}", said=body, amount=amount)
     seat.run(both(_quoted(("c1", 0)), copy), capsys)
     assert _demands(seat) == [("250000", "2026-10-05")] and _reasons(seat) == [SECOND_HAND]
+
+
+EVAN = "Evan Example demands $100,000 to resolve this claim."
+
+
+def _two_tabs(tmp_path, monkeypatch, evans: dict[int, Any]) -> Seat:
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][1] = {"name": "Evan Example", "rows": evans, "details": "Entered 9/1/26." if evans else None}
+    return seat
+
+
+@pytest.mark.parametrize("at", [0, 1])  # the firm's own email, or quoted in another
+def test_two_plaintiffs_demands_in_one_email_on_one_day_are_both_entered(tmp_path, monkeypatch, capsys, at):
+    seat = _two_tabs(tmp_path, monkeypatch, {})
+    body = f"{DEMAND}\r\n{EVAN}"
+    own, quoted = _mail(FIRM, CARRIER, 5, body), _mail(FIRM, LEE, 19, f"Please save.{_block(*HEAD, body=body)}")
+    _save(seat, "c1", quoted if at else own)
+    sent = {"by": "email", "file": "c1", "message": at, "words": "casey@carrier.example"}
+    dana, evan = _quoted(("c1", at), sent=sent), _quoted(("c1", at), said=EVAN, amount=100000, sent=sent, tab=2)
+    seat.run(both(dana, evan), capsys)
+    amounts = [[r["demand_amount"] for r in t["rows"].values()] for t in seat.sb.tabs[M1].values()]
+    assert amounts == [["250000"], ["100000"]] and seat.client.alerts == []
+
+
+@pytest.mark.parametrize("joint", [False, True])
+def test_another_plaintiffs_row_is_in_the_way_of_a_joint_demand_only(tmp_path, monkeypatch, capsys, joint):
+    seat = _two_tabs(tmp_path, monkeypatch, {0: {"demand_amount": "100000", "demand_date": "2026-10-05"}})
+    _save(seat, "c1", _mail(FIRM, LEE, 19, f"Please save.{_block(*HEAD)}"))
+    seat.run(both(_quoted(("c1", 1), tab="all" if joint else 1)), capsys)
+    assert (len(seat.sb.writes), _reasons(seat)) == ((0, [SECOND_HAND]) if joint else (1, []))
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        [],  # does not list our own email at all
+        [_quoted(("c1", 0), sent={"by": "email", "file": "c1", "message": 0, "words": "not printed there"})],
+        [_quoted(("c1", 0), tab=7)],  # on a tab there is none of
+        [_quoted(("c1", 0), tab="all")],  # as every plaintiff's
+    ],
+)
+def test_what_one_reader_alone_lists_first_hand_keeps_a_copy_of_another_day_out(tmp_path, monkeypatch, capsys, other):
+    seat = _two_tabs(tmp_path, monkeypatch, {})
+    _save(seat, "c1", _mail(FIRM, CARRIER, 5, DEMAND))
+    _save(seat, "c2", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(HEAD[0], 'Sent: October 6, 2026 12:30 AM', HEAD[2])}"))
+    copy = _quoted(("c2", 1), date="2026-10-06")
+    seat.run([listed(*(other or [_quoted(("c1", 0))]), copy), listed(copy)], capsys)
+    assert _demands(seat) == [] and SECOND_HAND in _reasons(seat)
 
 
 def test_two_second_hand_proofs_of_one_amount_on_two_days_enter_neither(tmp_path, monkeypatch, capsys):
