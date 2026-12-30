@@ -107,11 +107,17 @@ describe('every real file', () => {
     expect(settingsNameConflicts(doc)).toEqual([])
   })
 
-  it.each(LIVE)('%s sets no level its kind of action no longer has', (slug) => {
-    const named = inOldWords(seatConfig(slug))
-    // The same object: neither spelling of an older level was there to be read as another.
-    expect(canonicalSettings(named)).toBe(named)
-  })
+  // Seats that take the new word with their next image. One that has moved must come off this list.
+  const STILL_TO_MOVE = ['ashton-price-marketing', 'pilot-smokeball']
+
+  it.each(LIVE)(
+    '%s sets no level its kind of action no longer has, unless it is still to move',
+    (slug) => {
+      const named = inOldWords(seatConfig(slug))
+      // The same object: neither spelling of an older level was there to be read as another.
+      expect(canonicalSettings(named) === named).toBe(!STILL_TO_MOVE.includes(slug))
+    }
+  )
 
   it.each(LIVE)('%s still holding the older saving level reads as one that saves', (slug) => {
     const at = (level: string): unknown => {
