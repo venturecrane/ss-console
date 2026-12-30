@@ -732,7 +732,7 @@
       "refused/ascii": "raise JobsBrokerError connects=1"
      },
      "calls": [
-      "broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)"
+      "broker_socket.send_frame(\n                self._socket_path, encoded, timeout=wait or self._timeout\n            )"
      ],
      "kind": "function",
      "modes": [
