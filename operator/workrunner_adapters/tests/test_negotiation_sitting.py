@@ -83,7 +83,7 @@ PLAN = {
          "saved": "2026-10-06T23:00:00Z", "sha256": "b" * 64, "scan": False, "transcriptions": [], "text": LIEN_LETTER},
     ],
     "matters": [matter(MATTER, DEMAND)],
-    "asks": "v4",
+    "asks": "v5",
     "readers": 2,
     "earlier": [],
     "firm": {"domains": ["firmlaw.example"], "names": ["Example Law Group", "Pat Lawyer"]},
@@ -229,7 +229,7 @@ def test_an_offer_both_readers_list_is_planned_and_entered_and_the_lien_letter_r
     assert enters == [None, "d" * 64]
     record = seat.entered[0]["record"]
     assert set(record) == {"job", "asks", "seen", "cents", "documents", "matters"}
-    assert (record["job"], record["asks"]) == (JOB, "v4")
+    assert (record["job"], record["asks"]) == (JOB, "v5")
     assert record["documents"] == [
         {"file_id": "f-offer", "sha256": "a" * 64},
         {"file_id": "f-lien", "sha256": "b" * 64},
@@ -721,7 +721,7 @@ def test_the_readers_are_shown_the_firm_and_what_is_known_of_each_matter(tmp_pat
         }  # fmt: skip
 
 
-@pytest.mark.parametrize("asks", [None, "v3", "v5"])
+@pytest.mark.parametrize("asks", [None, "v4", "v6"])
 def test_a_seat_on_another_release_is_never_read_for_and_the_next_slot_reads(tmp_path: Path, asks: Any) -> None:
     """The workspace and the seat updated minutes apart: nothing is paid for a record the seat would not decide on."""
     seat, readers = Seat({**PLAN, "asks": asks}), Readers(GOOD)
