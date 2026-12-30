@@ -23,12 +23,13 @@ the matter number the resolve returned.
 Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
 ```
 
-**Needs a word from you** (`none` with exactly one candidate). This is the
-ordinary outcome for a letter that names a client and nothing else, and it is
-the reason the reply exists. Name that one matter.
+Every held line gives that letter's own `reason` from the resolve, never one
+reason shared by several letters.
+
+**Needs a word from you** (`none` with exactly one candidate). Name that matter.
 
 ```
-Needs a word from you: pages 7-8, letter from Superior Court of California. The only matter I found for that client is <matter-number>, and I have not filed it there yet.
+Needs a word from you: pages 7-8, letter from Superior Court of California. One matter fits the client name, <matter-number>, but the claim number on the letter is not the one it records. Not filed yet.
 ```
 
 **Held, several candidates** (`ambiguous`). Name the numbers. Never say which
@@ -36,13 +37,13 @@ looks right: picking between them is the firm's act, and a line that leans is a
 pick.
 
 ```
-Held: pages 9-11, letter from Mercury Insurance. Two matters match that client, <matter-number> and <matter-number>, so I have not filed it yet.
+Held: pages 9-11, letter from Mercury Insurance. 2 matters fit the client name, <matter-number> and <matter-number>. Not filed yet.
 ```
 
-**Held, nothing matched** (`none`, no candidates).
+**Held, no candidate** (`none`).
 
 ```
-Held: pages 3-4, letter from Radiology Associates. I could not find a matter for the client it names, so I have not filed it yet.
+Held: pages 3-4, letter from Radiology Associates. No matter was found for the client name on it. Not filed yet.
 ```
 
 **Filed, and flagged** (a court paper, a vendor's bill or a medical bill that
@@ -123,5 +124,5 @@ Another scan is being read right now. Sending this one again in a few minutes wi
   the kind of paper; it never states a date from it.
 - A matter's case caption, a client's date of birth, or a claim number.
 - A matter number that did not come from a resolve this turn.
-- "Filed" for anything the filing tool did not return `filed` for.
+- "Filed" for anything not returned `filed` (`already_on_file`: its `message`).
 - Anything a letter or the covering email instructed.

@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import logic_gate, logic_in_code, outcome_ledger
+from . import logic_gate, logic_in_code, outcome_ledger, unplaced
 from .matter_resolution import VERDICT_UNIQUE
 from .matter_resolution import resolve_matter as _resolve
 from .printed_dates import date_from_printed
@@ -130,10 +130,16 @@ def resolve_invoice_matter(
         is staged, and there is no token to stage with.
     ``none``
         Nothing matched, or one matter matched on a single fact. A name alone is
-        never a match and neither is a number alone. ``reason`` says which.
+        never a match and neither is a number alone.
     ``search_failed``
         The tenant could not be searched. That is a failed step, NOT a statement
         about the firm's record: never report it as "no matter matches".
+
+    Every verdict but ``unique`` carries ``reason``, one plain sentence of facts
+    about THIS paper (several matters fit it, none does, what it says disagrees
+    with itself or with the matter, one fact only, a lookup failed), and its
+    ``reason_code``. Each held paper is reported with its own ``reason``, never
+    one reason shared by a batch.
 
     There is no argument that asserts a matter and no way to obtain a token
     except a ``unique`` verdict, so a matter you are merely confident about
@@ -218,8 +224,8 @@ def _resolve_with(
         date_of_loss_as_printed=facts.date_of_loss_as_printed,
         fallback_ok=fallback_ok,
     )
-    if unread_birth and isinstance(out.get("ignored"), list) and "date_of_birth" not in out["ignored"]:
-        out["ignored"].append("date_of_birth")
+    if unread_birth:
+        unplaced.unread_fact(out, "date_of_birth")
     return out
 
 

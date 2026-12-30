@@ -27,6 +27,9 @@ not expressible.
                    turns a transient API error into a confident answer about the
                    firm's record. The skill reports it as a failed step.
 
+Every answer but ``unique`` also carries ``reason_code``, one of a closed set,
+and ``reason``, one sentence of facts about THIS paper (``unplaced``).
+
 HOW THE FACTS ARE USED, and the distinction that makes the arithmetic work:
 
 * Two facts GENERATE candidates, because each can be searched on: the matter
@@ -84,7 +87,7 @@ from .library import _listing as listing
 from .library import _norm as norm
 from .layout_shape import layout_values
 from .printed_facts import case_number_key, printed_date_candidates
-from . import birth_date_fallback
+from . import birth_date_fallback, unplaced
 from .resolution_token import mint
 
 VERDICT_UNIQUE = "unique"
@@ -620,13 +623,14 @@ def _verdict(
 ) -> dict[str, Any]:
     """Turn the surviving set into the closed verdict. ONE survivor is not yet a
     match: it becomes one only when a second fact corroborates it."""
+    evidence = unplaced.Evidence(survivors, supplied, base["ignored"], generated, records, parties, values, layouts)
     if not survivors:
-        return {**base, "verdict": VERDICT_NONE, "reason": "no matter matched every fact the invoice gave"}
+        return {**base, "verdict": VERDICT_NONE, **unplaced.nothing_fits(evidence)}
     if len(survivors) > 1:
         return {
             **base,
             "verdict": VERDICT_AMBIGUOUS,
-            "reason": f"{len(survivors)} matters match; a person has to say which",
+            **unplaced.several_fit(evidence),
             "candidate_count": len(survivors),
             "truncated": len(survivors) > MAX_CANDIDATES,
             "candidates": [_candidate(mid, records) for mid in survivors[:MAX_CANDIDATES]],
@@ -638,8 +642,7 @@ def _verdict(
         return {
             **base,
             "verdict": VERDICT_NONE,
-            "reason": f"one matter matched, on {matched_on[0] if matched_on else 'nothing'} alone; "
-            "a single fact is never a match",
+            **unplaced.one_fact(evidence, matched_on),
             "matched_on": matched_on,
             "candidates": [candidate],
         }
@@ -709,13 +712,13 @@ def resolve_matter(
         return {
             **base,
             "verdict": VERDICT_NONE,
-            "reason": "the invoice gave neither a matter number nor a client name, so there was nothing to search on",
+            **unplaced.nothing_to_search(supplied, ignored),
         }
     records: dict[str, dict[str, Any]] = {}
     try:
         generated, parties = _collect(client, values[FACT_NUMBER], values[FACT_NAME], records)
     except SearchFailed as exc:
-        return {**base, "verdict": VERDICT_SEARCH_FAILED, "reason": str(exc)}
+        return {**base, "verdict": VERDICT_SEARCH_FAILED, **unplaced.lookup_failed(exc)}
     survivors = set.intersection(*generated.values())
     narrowing = [f for f in (FACT_CLAIM, FACT_LOSS, FACT_BIRTH, FACT_CASE) if values[f]]
     layouts: Layouts = {}
@@ -723,15 +726,16 @@ def resolve_matter(
         try:
             layouts = {mid: _layout_facts(client, mid) for mid in sorted(survivors)}
         except SearchFailed as exc:
-            return {**base, "verdict": VERDICT_SEARCH_FAILED, "reason": str(exc)}
+            return {**base, "verdict": VERDICT_SEARCH_FAILED, **unplaced.lookup_failed(exc)}
     survivors = _narrow(survivors, narrowing, records, parties, values, layouts)
     result = _verdict(sorted(survivors), base, supplied, generated, records, parties, values, layouts)
     if not (fallback_ok is True and birth_date_fallback.eligible(result, values, parties, sys.modules[__name__])):
         return result
     try:
-        return birth_date_fallback.resolve(sys.modules[__name__], client, base, supplied, values)
+        second = birth_date_fallback.resolve(sys.modules[__name__], client, base, supplied, values)
     except SearchFailed as exc:
-        return {**base, "verdict": VERDICT_SEARCH_FAILED, "reason": str(exc)}
+        return {**base, "verdict": VERDICT_SEARCH_FAILED, **unplaced.lookup_failed(exc)}
+    return unplaced.after_fallback(result, second) if second["verdict"] == VERDICT_NONE else second
 
 
 __all__ = [
