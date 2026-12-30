@@ -92,8 +92,8 @@ def test_a_text_only_turn_from_a_rostered_sender_is_delivered_once(relay_mod, ga
     assert len(sent) == 1
     # Threaded to the sender's own message: the broker reply verb names no one.
     assert sent[0]["message_id"] == "msg_in"
-    # The model's words, with the one punctuation fix no model is left to make.
-    assert sent[0]["text"] == TEXT.replace("Sure!", "Sure.")
+    # The model's words, as written.
+    assert sent[0]["text"] == TEXT
     # It passed the trust gate as the draft it stands in for, to the sender only.
     assert len(gate_calls) == 1
     assert gate_calls[0]["tool_name"] == "mcp_agentmail_create_draft"
@@ -322,17 +322,7 @@ def test_a_couples_joint_thread_text_reply_is_shared(lane, gate_calls):  # noqa:
     assert agentmail[0]["shared"] is True and agentmail[0]["message_id"] == "am-in-9"
 
 
-def test_the_scrub_changes_punctuation_only():
-    from tests.conftest import load_plugin as _lp
-
-    td = _lp("hermes-smd-reply").text_delivery
-    assert (
-        td.scrub("Sure! Friday works \u2014 see you then!") == "Sure. Friday works, see you then."
-    )
-    assert td.scrub("if a != b") == "if a != b"
-
-
-def test_a_style_rule_the_scrub_cannot_fix_still_holds(relay_mod, gate_calls):  # noqa: F811
+def test_a_machine_timestamp_in_the_text_still_holds(relay_mod, gate_calls):  # noqa: F811
     mod, d1, sent = relay_mod
     _record_origin(sender=SENDER, message_id="msg_in", session=SESSION)
     assert mod._deliver_text_reply(SESSION, "Booked for 2026-10-23T19:00:00Z.") == "held"

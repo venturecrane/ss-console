@@ -139,12 +139,10 @@ def test_a_report_only_rule_writes_a_row_and_the_send_proceeds(trust_plugin, ros
     assert row["reason"] == "output_checklist" and row["rules"] == "max_lines"
 
 
-def test_capitals_for_emphasis_refuse_a_staff_send(trust_plugin, rostered, rows):
-    # Report-only until 2026-09-30; see output_checklist's module docstring.
-    result = _send(trust_plugin, "URGENT: the Garcia file needs you today.", "s-caps")
-    assert result["action"] == "block" and "URGENT" in result["message"]
-    (row,) = _checklist_rows(rows)
-    assert row["rules"] == "caps_emphasis"
+def test_capitals_and_an_exclamation_mark_let_a_staff_send_go(trust_plugin, rostered, rows):
+    body = "URGENT: the Garcia file needs you today! Please call the adjuster NOW."
+    assert _send(trust_plugin, body, "s-caps") is None
+    assert _checklist_rows(rows) == []
 
 
 def test_the_third_refusal_of_the_same_message_withholds_it(trust_plugin, rostered, rows):
@@ -302,7 +300,7 @@ def test_an_exhausted_staff_send_tells_its_recipients_once(trust_plugin, rostere
 def test_the_notice_passes_the_staff_checklist_itself():
     ob = load_plugin("hermes-smd-trust").outbound
     every_rule = list(ob._NOTICE_PLAIN)
-    for rules in [every_rule, ["bare_clock"], ["internal_id", "exclamation"]]:
+    for rules in [every_rule, ["bare_clock"], ["internal_id", "pipe_table"]]:
         body = ob._notice_body(rules)
         assert output_checklist.check(body, output_checklist.STAFF_SEND) == []
         assert len(body.splitlines()) < 8

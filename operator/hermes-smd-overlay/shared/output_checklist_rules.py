@@ -26,13 +26,6 @@ _STAMP_LINE = "Never a time in another zone, such as Greenwich time, or a machin
 
 #: Each rule as the writer meets it. Rules that share a line are written once.
 WRITER_LINES: dict[str, str] = {
-    "em_dash": "No em or en dashes. Use a comma or a period.",
-    "exclamation": "No exclamation marks.",
-    "caps_emphasis": (
-        "No words in capitals for emphasis. Write a folder or file name the firm spells "
-        "in capitals in ordinary case, or quote it exactly inside double quotes "
-        '("CLIENT DOCUMENTS").'
-    ),
     "heading_marks": _PLAIN_TEXT_LINE,
     "emphasis_marks": _PLAIN_TEXT_LINE,
     "pipe_table": _PLAIN_TEXT_LINE,
@@ -45,6 +38,12 @@ WRITER_LINES: dict[str, str] = {
         "by its subject and date, a document by its file name."
     ),
 }
+
+#: How the firm's mail reads. Nothing checks it, so it stands apart from the rules.
+STYLE_LINE = (
+    "House style, which never holds a message: a comma rather than a dash, a period rather "
+    "than an exclamation mark, and ordinary case rather than capitals for emphasis."
+)
 
 #: The same rules for a profile that is not a firm (a couple's or a family's
 #: own messages): no firm, no matter, no client in the wording.
@@ -81,14 +80,15 @@ def soul_rules(customer: dict[str, Any], roles_dir: str | None = None) -> str:
     profile = policy_profile.current(customer, roles_dir_override=roles_dir).checklist_profile
     body = "\n".join(f"- {line}" for line in writing_rules(STAFF_SEND, profile))
     if profile == PROFILE_HOUSEHOLD:
-        heading, lead = "Writing a message", "A message you send"
+        heading, lead, style = "Writing a message", "A message you send", ""
     else:
         heading, lead = "Writing a message to staff", "A message to the firm's staff"
+        style = f"\n{STYLE_LINE}\n"
     return (
         f"\n\n## {heading}\n\n"
         f"{lead} is checked before it goes, and one that breaks any of these is held "
         "and has to be written again. Write it this way the first time:\n"
-        f"{body}\n"
+        f"{body}\n{style}"
     )
 
 

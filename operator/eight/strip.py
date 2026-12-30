@@ -8,7 +8,7 @@ import io
 import re
 import zipfile
 
-from records_contract import file_marks, hidden
+from records_contract import dashes, file_marks, hidden
 
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 #: A word processor may write a number's hyphens as any of these, and it still reads as the number.
@@ -24,7 +24,7 @@ SAY = {
 
 
 def has_ssn(text: str) -> bool:
-    return bool(SSN.search(text.translate(_HYPHENS)))
+    return bool(SSN.search(text.translate(_HYPHENS)) or dashes.search(SSN, text))
 
 
 def _words(data: bytes) -> str | None:

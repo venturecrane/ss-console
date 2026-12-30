@@ -61,8 +61,7 @@ What it does:
   5. **Rate-limit.** Per-sender + global rolling-window bound.
   6. **Audit.** Emits ``REPLY_SENT`` on send, ``REPLY_HELD`` on a reply held
      back to draft (reason only — never the body), ``REPLY_FAILED`` on a send
-     error, ``MATTER_UNRESOLVED`` when membership could be neither confirmed nor
-     denied. Digest + recipient + message id only; never the content.
+     error. Digest + recipient + message id only; never the content.
   7. **The hold is told to the agent (ss-console#2367).** A hold that means the
      reply is NOT being delivered is appended to the draft tool's own result at
      ``transform_tool_result``, in the same turn, naming the reason and the
@@ -2345,7 +2344,7 @@ def _deliver_text_reply(
     if origin is None or not origin.message_id or not origin.sender_address:
         return "none"
     text = response if isinstance(response, str) else ""
-    if whole_email.keep_as_note(origin, text_delivery.scrub(text)):
+    if whole_email.keep_as_note(origin, text):
         return "with_workspace"  # the workspace's lead sends the email's one reply; the text is its note
     if silence.is_silent(text):
         return "silent"
@@ -2371,7 +2370,7 @@ def _deliver_text_reply(
         return "answered"
 
     call_id = f"{text_delivery.CALL_ID_PREFIX}{message_id}"
-    args = text_delivery.draft_args(origin.sender_address, text_delivery.scrub(text))
+    args = text_delivery.draft_args(origin.sender_address, text)
     verdict = tool_gate.evaluate(
         text_delivery.DRAFT_TOOL, args, session_id=session_id, tool_call_id=call_id
     )

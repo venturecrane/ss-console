@@ -68,14 +68,13 @@ export interface HeartbeatBody {
 // Anything else is stored as NULL — never guess a level from junk input.
 const STICKY_STOP_LEVELS = new Set(['OK', 'WARN', 'SOFT_STOP', 'HARD_STOP', 'unknown'])
 
-// The four meters that drive the ladder, plus the Captain's manual clear
+// The three meters that drive the ladder, plus the Captain's manual clear
 // (overlay shared/sticky_stop.StickyStopCondition). Closed for the same reason
 // as the level: a condition we do not know is a writer we do not understand,
 // and it must not become a word the alerter routes on. NULL, never guessed.
 const STICKY_STOP_CONDITIONS = new Set([
   'consecutive_tool_failures',
   'refusal_cascade',
-  'time_budget_exceeded',
   'cost_threshold',
   'captain_clear',
 ])

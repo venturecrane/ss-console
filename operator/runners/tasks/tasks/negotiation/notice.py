@@ -39,7 +39,7 @@ MAX = 900
 
 
 def _clean(s: str) -> str:
-    return re.sub(r"\s+", " ", s.replace("—", ",").replace("–", "-")).strip()
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def _quoted(s: str) -> str:
@@ -80,7 +80,7 @@ def _head(lead: str, matter: dict[str, Any]) -> str:
     head = f"{lead} on matter {number or 'without a number'}"
     title = _clean(str(matter.get("title") or ""))
     if number and title.startswith(number):
-        title = title[len(number) :].lstrip(" -")
+        title = title[len(number) :].lstrip(" -–—")
     return head + (f", {_quoted(title)}." if title else ".")
 
 

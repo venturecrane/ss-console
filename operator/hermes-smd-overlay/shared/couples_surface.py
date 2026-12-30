@@ -6,8 +6,7 @@ could leave by a path. Hermes subtracts disabled toolsets LAST
 (``model_tools._select_tool_names``), so that also stripped ``read_file`` out of
 the ``smd_webhook_read`` toolset the email surface depends on, and the
 activation gate refused to serve: "WEBHOOK TURNS CANNOT READ FILES". The gate
-was right: without ``read_file`` an email turn can never set the spec
-read-mark, and every voice-gated delivery refuses.
+was right: without ``read_file`` an email turn can never read the voice spec.
 
 THE FIX. The couples persona disables a runtime toolset,
 :data:`COUPLES_NO_FILE_WRITES` (``write_file``, ``patch``, ``search_files``, ``skill_manage``),

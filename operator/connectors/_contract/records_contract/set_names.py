@@ -29,6 +29,8 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .dashes import DASHES
+
 SROGS, RFAS, RFPS = "special_interrogatories", "requests_for_admission", "requests_for_production"
 FROGS = "form_interrogatories"
 #: Every set type, in the order a request is told them (the Word sets, then the court's form).
@@ -42,7 +44,7 @@ _SAME_LENGTH = str.maketrans(
     {
         **dict.fromkeys("\u2018\u2019\u201a\u201b\u2032`\u00b4", "'"),
         **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033", '"'),
-        **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d", "-"),
+        **dict.fromkeys(DASHES, "-"),
         **dict.fromkeys("".join(map(chr, (0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000))), " "),
         **dict.fromkeys("\t\r\n\f\v", " "),
     }

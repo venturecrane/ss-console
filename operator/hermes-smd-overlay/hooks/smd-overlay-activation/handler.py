@@ -45,8 +45,7 @@ NOT a core file — is the overlay using Hermes' public API:
   5. A WEBHOOK READ-SURFACE assertion (ss-console#2145): resolve the webhook platform's
      tool surface the way a real webhook turn does and require ``read_file``. Inbound
      email arrives on the webhook platform, whose default toolset deliberately excludes
-     ``file`` — so the trust plugin's spec read-mark could never be set there and
-     ``spec_gate`` refused every voice-gated delivery. The fix has a half in this process
+     ``file`` — so the firm's voice spec could never be read there. The fix has a half in this process
      (the webhook-router plugin creates a one-tool custom toolset) and a half in the
      provisioning process (``bootstrap/translate.py`` names it in ``platform_toolsets``),
      and shipping the config half alone is SILENT: the unknown name survives

@@ -94,10 +94,14 @@ def test_a_title_the_scan_would_correct_is_still_refused(real_gate, monkeypatch)
     cf.telegram_group(monkeypatch, cf.A_TG)
     out = _create(
         plugin,
-        {**EVERY_OTHER_WEEKEND, "title": "URGENT cabin weekend", "attendees": ["p1", "p2"]},
+        {
+            **EVERY_OTHER_WEEKEND,
+            "title": "Cabin weekend, gate opens 16:30",
+            "attendees": ["p1", "p2"],
+        },
     )
     assert out["sent"] is False
-    assert "'URGENT'" in out["not_sent_because"]
+    assert "'16:30'" in out["not_sent_because"]
     assert wire == []
 
 
@@ -108,12 +112,12 @@ def test_a_description_the_scan_would_correct_is_still_refused(real_gate, monkey
         plugin,
         {
             **EVERY_OTHER_WEEKEND,
-            "description": "Bring the KEYS, the road closes at dusk",
+            "description": "Bring the keys, the road closes at 21:15",
             "attendees": ["p1", "p2"],
         },
     )
     assert out["sent"] is False
-    assert "'KEYS'" in out["not_sent_because"]
+    assert "'21:15'" in out["not_sent_because"]
     assert wire == []
 
 

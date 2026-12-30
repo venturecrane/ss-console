@@ -633,81 +633,8 @@ def test_one_pass_is_bounded_so_a_backlog_drains_rather_than_bursts():
 
 
 # ---------------------------------------------------------------------------
-# 10. the templated spec-gate path, and the leak it must not open
+# 10. a templated body is marked on its payload
 # ---------------------------------------------------------------------------
-
-
-def test_a_templated_body_skips_only_the_voice_read_branch(monkeypatch):
-    """The notifications are bytes this repo wrote. Asking whether the MODEL
-    read the firm's voice spec before writing them is a question with no
-    meaning, and on a seat that declares one it would refuse every
-    notification."""
-    from shared import spec_gate
-
-    monkeypatch.setattr(spec_gate, "_spec_expected", lambda _c: True)
-    monkeypatch.setattr(spec_gate, "_declared", lambda _c, _p: False)
-    monkeypatch.setattr(spec_gate, "_control_state", lambda _c, _p: spec_gate._STATE_PRESENT)
-    monkeypatch.setattr(spec_gate.SPEC_STATUS, "was_read", lambda *a, **k: False)
-
-    assert (
-        spec_gate.check_spec_gate(
-            tool_name="smd_send_message",
-            action_class_value="external_send_internal",
-            session_id="sess-1",
-            body="a fixed template",
-            templated=True,
-        )
-        is None
-    )
-
-
-def test_the_templated_path_grants_the_session_nothing(monkeypatch):
-    """THE LEAK TEST, and the reason the implementation does not simply mark the
-    spec read for the session: doing that would leave the session holding a read
-    it never performed, and the NEXT model-composed send would sail through."""
-    from shared import spec_gate
-
-    monkeypatch.setattr(spec_gate, "_spec_expected", lambda _c: True)
-    monkeypatch.setattr(spec_gate, "_declared", lambda _c, _p: False)
-    monkeypatch.setattr(spec_gate, "_control_state", lambda _c, _p: spec_gate._STATE_PRESENT)
-    monkeypatch.setattr(spec_gate.SPEC_STATUS, "was_read", lambda *a, **k: False)
-    monkeypatch.setattr(spec_gate, "_emit_spec_gate_audit", lambda **_kw: None)
-
-    spec_gate.check_spec_gate(
-        tool_name="smd_send_message",
-        action_class_value="external_send_internal",
-        session_id="sess-1",
-        body="a fixed template",
-        templated=True,
-    )
-    composed = spec_gate.check_spec_gate(
-        tool_name="smd_send_message",
-        action_class_value="external_send_internal",
-        session_id="sess-1",
-        body="prose the model wrote",
-    )
-    assert composed is not None
-    assert composed["action"] == "block"
-
-
-def test_a_tampered_spec_still_refuses_a_templated_body(monkeypatch):
-    """Only ONE branch is skipped. A control that cannot be proven intact
-    refuses whatever wrote the body."""
-    from shared import spec_gate
-
-    monkeypatch.setattr(spec_gate, "_spec_expected", lambda _c: True)
-    monkeypatch.setattr(spec_gate, "_declared", lambda _c, _p: False)
-    monkeypatch.setattr(spec_gate, "_control_state", lambda _c, _p: spec_gate._STATE_TAMPERED)
-    monkeypatch.setattr(spec_gate, "_emit_spec_gate_audit", lambda **_kw: None)
-
-    block = spec_gate.check_spec_gate(
-        tool_name="smd_send_message",
-        action_class_value="external_send_internal",
-        session_id="sess-1",
-        body="a fixed template",
-        templated=True,
-    )
-    assert block is not None
 
 
 def test_the_dispatcher_marks_its_payload_templated(monkeypatch):

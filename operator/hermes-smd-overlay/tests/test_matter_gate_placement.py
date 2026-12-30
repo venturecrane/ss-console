@@ -76,51 +76,16 @@ def _send(to: str, body: str):
     )
 
 
-def test_gate_runs_even_though_the_ceiling_already_withheld(seat, recorded) -> None:
-    # The seat authors external_send_client = draft_for_review, so decision.allowed
-    # is False before the matter gate is reached. The verdict must still be
-    # computed and stamped — otherwise the control is dead on this posture.
+def test_a_withheld_send_carries_no_matter_note(seat, recorded) -> None:
+    """The ceiling already routed it to a person. The notes that rode on that
+    row stopped nothing and are gone: one record, its own words."""
     _seed_closed_party_set()
-    _send(CLIENT_B, f"Regarding matter {M_A}, please see attached.")
-
-    stamped = [c for c in recorded if "MATTER_MISMATCH" in (c.get("reason") or "")]
-    assert stamped, (
-        "no MATTER_MISMATCH was recorded on a draft-ceiling send — the gate is "
-        "sitting inside the `if decision.allowed` block again, where it can never "
-        "run on the client seat's day-one posture"
-    )
-
-
-def test_the_restamp_preserves_the_full_ceiling_trail(seat, recorded) -> None:
-    # #2122: a row rebuilt from scratch nulls these and re-breaks the ledger.
-    _seed_closed_party_set()
-    _send(CLIENT_B, f"Regarding matter {M_A}, please see attached.")
-
-    stamped = [c for c in recorded if "MATTER_MISMATCH" in (c.get("reason") or "")]
-    assert stamped
-    row = stamped[-1]
-    assert row.get("effective_ceiling") is not None
-    assert row.get("action_class")
-    assert row.get("audit_action")
-
-
-def test_control_correct_pairing_stamps_nothing(seat, recorded) -> None:
-    # The half that makes the two tests above mean something: if every send were
-    # stamped, the assertions would pass with a gate that had no verdict logic.
-    _seed_closed_party_set()
-    _send(CLIENT_A, f"Regarding matter {M_A}, please see attached.")
-
-    stamped = [c for c in recorded if "MATTER_MISMATCH" in (c.get("reason") or "")]
-    assert not stamped
-
-
-def test_report_mode_stamps_nothing(seat, recorded, monkeypatch) -> None:
-    monkeypatch.setenv("SMD_MATTER_GATE_MODE", "report")
-    _seed_closed_party_set()
-    _send(CLIENT_B, f"Regarding matter {M_A}, please see attached.")
-
-    stamped = [c for c in recorded if "MATTER_MISMATCH" in (c.get("reason") or "")]
-    assert not stamped
+    _content_read(M_A)
+    _content_read(M_B)
+    result = _send(CLIENT_B, f"Regarding matter {M_A}, please see attached.")
+    assert result is not None and result["action"] == "block"
+    assert len(recorded) == 1
+    assert "MATTER" not in (recorded[0].get("reason") or "")
 
 
 # A seat where a CLIENT send is actually permitted. The seat fixture above
@@ -158,7 +123,7 @@ def autonomous_seat(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# The MIXING signal (ss#2167) — observe-only
+# The MIXING signal (ss#2167)
 # ---------------------------------------------------------------------------
 
 
@@ -166,51 +131,13 @@ def _content_read(matter_id: str) -> None:
     matter_binding.record_from_read(SID, "{}", tool_name=MEMOS, args={"matter_id": matter_id})
 
 
-def test_multi_matter_session_is_stamped(seat, recorded) -> None:
-    _content_read(M_A)
-    _content_read(M_B)
-    _send(CLIENT_A, "Following up as discussed.")
-
-    stamped = [c for c in recorded if "MULTI_MATTER_SESSION" in (c.get("reason") or "")]
-    assert stamped, (
-        "a send in a session that read two matters' content was not annotated — "
-        "the mixing signal is not reaching the audit row"
-    )
-
-
-def test_control_single_matter_read_stamps_nothing(seat, recorded) -> None:
-    """The half that makes the test above mean something. Without it, a detector
-    that annotated EVERY send would pass."""
-    _content_read(M_A)
-    _send(CLIENT_A, "Following up as discussed.")
-
-    stamped = [c for c in recorded if "MULTI_MATTER_SESSION" in (c.get("reason") or "")]
-    assert not stamped
-
-
-def test_both_fragments_survive_on_one_send(seat, recorded) -> None:
-    """The worst send there is: it cites a matter the recipient is not a party to
-    AND was composed in a session that read two matters.
-
-    ``TrustDecisionRegister.record`` overwrites unconditionally by
-    ``tool_call_id``, so two ``_record_decision`` calls would not produce two
-    annotations — the second would erase the first. This test fails if anyone
-    splits the re-record back into two calls."""
-    _seed_closed_party_set()
-    _content_read(M_A)
-    _content_read(M_B)
-    _send(CLIENT_B, f"Regarding matter {M_A}, please see attached.")
-
-    both = [
-        c
-        for c in recorded
-        if "MATTER_MISMATCH" in (c.get("reason") or "")
-        and "MULTI_MATTER_SESSION" in (c.get("reason") or "")
-    ]
-    assert both, (
-        "the mismatch and mixing annotations did not survive on the same row — "
-        "one _record_decision call clobbered the other"
-    )
+def test_a_clear_non_party_is_still_refused(autonomous_seat, recorded) -> None:
+    """The refusal the notes sat beside: the body cites matter A, whose whole
+    party list was read, and this recipient is not on it."""
+    matter_binding.membership_for(SID).add(M_A, [CLIENT_B], complete=True)
+    result = _send(CLIENT_A, f"Regarding matter {M_A}, please see attached.")
+    assert result is not None and result["action"] == "block"
+    assert "matter identity" in result["message"]
 
 
 def test_the_read_fence_refuses_the_second_matter_end_to_end(seat, recorded) -> None:

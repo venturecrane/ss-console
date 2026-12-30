@@ -183,7 +183,7 @@ non_terminal:
       A hold OPENS an obligation (see triggers.hold). Treating it as an ending is
       the precise error this contract exists to name.
   - event: MATTER_UNRESOLVED
-    why: A recorded uncertainty, not an outcome.
+    why: A recorded uncertainty, not an outcome. Historical rows only (unwritten since 2026-12-30).
   - event: IDENTIFIER_UNVERIFIED
     why: Report-only gate row (tier 3, non-blocking); it ends nothing.
 

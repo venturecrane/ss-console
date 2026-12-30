@@ -74,12 +74,15 @@ What is actually true, and what the safety argument should rest on:
 
 from __future__ import annotations
 
+import html
 import logging
 import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
+
+from records_contract import dashes
 
 from shared import matter_binding
 
@@ -155,8 +158,8 @@ class MatterVerdict:
 
     @property
     def should_withhold(self) -> bool:
-        # Only a proven mismatch withholds. An unresolved membership is reported,
-        # never enforced: enforcing it would withhold the majority of correct
+        # Only a proven mismatch withholds. An unresolved membership is never
+        # enforced: enforcing it would withhold the majority of correct
         # sends on any seat whose reads do not happen to carry party data, and a
         # control that blocks correct work is removed rather than fixed.
         return self.status == "mismatch"
@@ -189,8 +192,9 @@ _BODY_KEYS: tuple[str, ...] = (
 
 
 def body_from_args(args: dict | None) -> str:
-    """Every scannable field of a send, concatenated — a matter cited only in an
-    html body must be as visible as one in the plaintext."""
+    """Every scannable field of a send, concatenated, html entities read as the
+    characters a reader sees — a matter cited only in an html body must be as
+    visible as one in the plaintext."""
     if not isinstance(args, dict):
         return ""
     parts: list[str] = []
@@ -201,7 +205,7 @@ def body_from_args(args: dict | None) -> str:
         text = value if isinstance(value, str) else str(value)
         if text.strip():
             parts.append(text)
-    return "\n".join(parts)
+    return html.unescape("\n".join(parts))
 
 
 def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:
@@ -234,7 +238,7 @@ def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:
         return set()
     found: set[str] = set()
     for pattern in (_MATTER_NUM_RE, _MATTER_ID_RE):
-        for match in pattern.finditer(body):
+        for match in dashes.finditer(pattern, body):
             found.add(match.group(0).strip())
             if len(found) >= _MAX_CITED:
                 return found
@@ -247,7 +251,7 @@ def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:
         known_re = re.compile(
             r"\b(?:" + "|".join(re.escape(t) for t in chunk) + r")\b", re.IGNORECASE
         )
-        for match in known_re.finditer(body):
+        for match in dashes.finditer(known_re, body):
             found.add(match.group(0).strip())
             if len(found) >= _MAX_CITED:
                 return found
@@ -381,8 +385,8 @@ def evaluate(
 # capped there. This one is not.
 #
 # It is NOT evidence that a send is wrong. Reading two matters and writing about
-# one is ordinary work. It is evidence that a human should look, which is why
-# Phase 1 only records and cannot withhold.
+# one is ordinary work. It is evidence that a human should look, so an
+# otherwise-permitted send is routed to a draft and never refused outright.
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +448,7 @@ def clear_establishment_read_exempt(session_id: str) -> None:
 
 
 def multi_matter_mode() -> str:
-    """``off`` | ``report`` | ``block``. Default ``block``, fail-closed.
+    """``off`` | ``block``. Default ``block``, fail-closed. ``report`` reads as ``off``.
 
     ``block`` here means what it means for :func:`mode`: an otherwise-permitted
     send is DOWNGRADED TO A HUMAN DRAFT. It never refuses outright and never
@@ -462,12 +466,10 @@ def multi_matter_mode() -> str:
 
     Measuring first is right when enforcement is expensive. Here it is nearly
     free, and waiting on data meant carrying the exposure for the length of the
-    measurement. ``report`` still exists for a seat that wants the annotation
-    without the downgrade."""
+    measurement. ``report`` wrote a note on a send and held nothing; the note is
+    gone (2026-12-30), and a seat set to it still holds nothing."""
     raw = (os.environ.get("SMD_MULTI_MATTER_MODE") or "").strip().lower()
-    if raw == "off":
-        return "off"
-    return "report" if raw == "report" else "block"
+    return "off" if raw in ("off", "report") else "block"
 
 
 def multi_matter_session(session_id: str) -> tuple[str, ...]:
@@ -494,7 +496,7 @@ def content_read_refusal(session_id: str, tool_name: str, args: Any) -> str | No
     """Refuse a content read that would put a SECOND matter's substance into a
     session that already holds one. ``None`` means allow.
 
-    THIS IS THE CONTROL. Everything else in this module reports on a send that
+    THIS IS THE CONTROL. Everything else in this module judges a send that
     has already been composed, and by then the damage this exists to prevent has
     happened: a draft containing two clients' facts is sitting in a paralegal's
     queue. Routing that draft to human review is not protection — it is the
@@ -519,7 +521,7 @@ def content_read_refusal(session_id: str, tool_name: str, args: Any) -> str | No
     Fail-open on an unresolvable session id, and that is a real hole rather than
     a design choice: with no session key there is no read-set to compare against,
     and refusing every content read on an unkeyed session would brick ordinary
-    work on any seat where resolution degrades. The send-time annotation below
+    work on any seat where resolution degrades. The send-time downgrade
     stays as the second layer for exactly that case."""
     try:
         if multi_matter_mode() != "block":

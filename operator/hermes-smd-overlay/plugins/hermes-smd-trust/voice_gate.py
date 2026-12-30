@@ -12,11 +12,10 @@ class:
 
 * **SPEC regime** — the seat's live ``customer.yaml`` declares
   ``output_classes.<class>.voice_spec: expected``. The authored-spec binding
-  governs (ss ADR 0083 / ADR 0085): pass = the class's voice spec is installed,
-  its bytes hash to what the ROOT-OWNED manifest recorded, and the agent read it
-  THIS turn (``shared.spec_status`` — a mark is only ever set after
-  ``shared.spec_manifest`` verified the file, so the mark IS all three
-  conditions). Reasons: ``no_spec`` | ``spec_hash_mismatch`` | ``spec_not_read``.
+  governs (ss ADR 0083 / ADR 0085): pass = the class's voice spec is installed and
+  its bytes hash to what the ROOT-OWNED manifest recorded. Whether the turn read
+  it is not asked (Captain, 2026-12-30). Reasons: ``no_spec`` |
+  ``spec_hash_mismatch`` | ``spec_unprovable``.
 
 * **UNDECLARED** (since Mechanism B's removal, ss ADR 0083 decision 6,
   2026-11-07) — the class is NOT declared ``expected`` (undeclared class,
@@ -50,8 +49,8 @@ Downgrade the send to draft-for-review — using the EXACT same block-directive
 plumbing the content floor uses (a ``{"action": "block", ...}`` return that the
 agent turns into a draft) — and write a ``VOICE_GATE_TRIGGERED`` audit row. The
 action_type and row shape are UNCHANGED by the repoint; the new reason strings
-ride the existing ``reason`` field (``no_spec`` | ``spec_not_read`` |
-``spec_hash_mismatch`` alongside ``no_voice_spec_declared`` | ``gate_error``). ANY internal error in a bound gate
+ride the existing ``reason`` field (``no_spec`` |
+``spec_hash_mismatch`` | ``spec_unprovable`` alongside ``no_voice_spec_declared`` | ``gate_error``). ANY internal error in a bound gate
 downgrades. The gate never silently passes.
 
 Overlay-only (like the content floor, ADR 0031 §5); the gateway's trust rule is
@@ -66,8 +65,7 @@ from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
 from shared.audit_contract import INSERT_SQL as _INSERT_SQL
 from shared.audit_status import NoAuditWarner
 from shared.customer_config import CustomerConfig
-from shared.spec_gate import resolve_output_class, spec_read_instruction
-from shared.spec_status import SPEC_STATUS
+from shared.spec_gate import resolve_output_class
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +75,6 @@ logger = logging.getLogger(__name__)
 _REASON_NO_VOICE_SPEC_DECLARED = "no_voice_spec_declared"
 # Spec regime (ss#2086 step 1):
 _REASON_NO_SPEC = "no_spec"
-_REASON_SPEC_NOT_READ = "spec_not_read"
 _REASON_SPEC_HASH_MISMATCH = "spec_hash_mismatch"
 #: This process cannot read the manifest, so an empty entry list proves nothing
 #: (ss-console #2234). Distinct from `no_spec`: that one is the firm's authoring
@@ -232,13 +229,6 @@ def _draft_message(reason: str) -> str:
 
 
 def _spec_draft_message(output_class: str, reason: str) -> str:
-    if reason == _REASON_SPEC_NOT_READ:
-        return (
-            f"Refused: this seat declares an authored voice spec for the '{output_class}' "
-            f"output class, and this turn did not read it. {spec_read_instruction(output_class)}, "
-            "compose against it, then send — or create a draft for review. "
-            "(voice live-gate, ss ADR 0083)"
-        )
     return (
         f"Refused: the voice live-gate could not certify this '{output_class}' send "
         f"against its authored voice spec (reason={reason}); routing to draft for human "
@@ -246,10 +236,8 @@ def _spec_draft_message(output_class: str, reason: str) -> str:
     )
 
 
-def _spec_fail_reason(output_class: str) -> str:
-    """Distinguish WHY the spec pass condition failed. Off the happy path only.
-
-    ``was_read`` being False is the refusal; this probe only names it.
+def _spec_fail_reason(output_class: str) -> str | None:
+    """Why the class's voice spec does not certify the send, or ``None`` when it does.
 
     Manifest unreadable ⇒ ``spec_unprovable``, and that check comes FIRST.
     Without it a lost ``SMD_SPEC_DIR`` reports as ``no_spec`` — the seat would
@@ -258,10 +246,9 @@ def _spec_fail_reason(output_class: str) -> str:
 
     Then: no manifest entry for (class, voice) ⇒ ``no_spec``, a broken control.
     Entries exist but none verifies ⇒ ``spec_hash_mismatch`` (disk no longer
-    matches what root recorded — reads as tamper). A verified spec existed and
-    simply was not read ⇒ ``spec_not_read``.
+    matches what root recorded — reads as tamper).
 
-    All four downgrade an OUTBOUND send to draft-for-review. This gate never
+    All three downgrade an OUTBOUND send to draft-for-review. This gate never
     fires on ``staff``, whose broken-control disposition changed on 2026-08-10
     and lives in ``shared.spec_gate``.
     """
@@ -272,7 +259,7 @@ def _spec_fail_reason(output_class: str) -> str:
         return _REASON_NO_SPEC
     if not any(spec_manifest.verify(e) for e in entries):
         return _REASON_SPEC_HASH_MISMATCH
-    return _REASON_SPEC_NOT_READ
+    return None
 
 
 def _check_spec_regime(
@@ -284,17 +271,13 @@ def _check_spec_regime(
 ) -> dict | None:
     """The spec regime's pass/fail evaluation. The seat is BOUND on entry.
 
-    Pass = the class's voice spec is installed, hash-matches the root-owned
-    manifest, and was read this turn. ``SPEC_STATUS.was_read`` is all three at
-    once: ``spec_read.observe_read`` only ever marks after
-    ``shared.spec_manifest`` resolved the path to a manifest entry AND verified
-    the bytes against the recorded digest — reusing that machinery, not
-    duplicating it. Fail-closed (ADR 0028 §4): any evaluation error downgrades.
+    Pass = the class's voice spec is installed and hash-matches the root-owned
+    manifest. Fail-closed (ADR 0028 §4): any evaluation error downgrades.
     """
     try:
-        if SPEC_STATUS.was_read(session_id, output_class, "voice"):
-            return None
         reason = _spec_fail_reason(output_class)
+        if reason is None:
+            return None
     except Exception:  # noqa: BLE001 — a bound-seat evaluation fault fails closed
         logger.exception(
             "voice gate: spec-regime evaluation failed for %s (%s); failing toward draft "

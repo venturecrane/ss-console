@@ -81,6 +81,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from records_contract import dashes
+
 # ---------------------------------------------------------------------------
 # Mode + kinds
 # ---------------------------------------------------------------------------
@@ -379,6 +381,9 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
     noise is the whole reason body name-checking is slot-scoped). Names enter the
     register through structured metadata via :meth:`ProvenanceRegister.add_name`,
     not by scanning blobs.
+
+    A number joined by any one dash is read as the same number (``dashes``), in a
+    draft and in a read alike, so one spelling verifies the other.
     """
     hits: list[IdentifierHit] = []
     if not isinstance(text, str) or not text:
@@ -386,18 +391,18 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
 
     def _add(kind: IdKind, m: re.Match[str], canonical: str) -> None:
         if canonical:
-            hits.append(IdentifierHit(kind, m.group(0), canonical, m.span()))
+            hits.append(IdentifierHit(kind, text[m.start() : m.end()], canonical, m.span()))
 
-    for m in _A_NUMBER_RE.finditer(text):
+    for m in dashes.finditer(_A_NUMBER_RE, text):
         _add(IdKind.A_NUMBER, m, _canon_a_number(m.group(0)))
     for m in _RECEIPT_RE.finditer(text):
         _add(IdKind.RECEIPT_NUMBER, m, _canon_digits(m.group(0)))
-    for m in _SSN_RE.finditer(text):
+    for m in dashes.finditer(_SSN_RE, text):
         _add(IdKind.SSN, m, _canon_digits(m.group(0)))
-    for m in _CASE_RE.finditer(text):
+    for m in dashes.finditer(_CASE_RE, text):
         _add(IdKind.CASE_NUMBER, m, _canon_digits(m.group(0)))
     for pat in _DATE_RES:
-        for m in pat.finditer(text):
+        for m in dashes.finditer(pat, text):
             canon = _canon_date(m.group(0))
             if canon:
                 _add(IdKind.DATE, m, canon)
@@ -410,6 +415,11 @@ def _extract(text: str, include_names: bool = True) -> list[IdentifierHit]:
                 IdentifierHit(IdKind.NAME, name, _canon_name(name), (start, start + len(name)))
             )
     return hits
+
+
+def has_case_number(text: str) -> bool:
+    """True when ``text`` carries a case or matter number."""
+    return dashes.search(_CASE_RE, text) is not None
 
 
 def pair_key(case_canonical: str, date_canonical: str) -> str:
@@ -465,7 +475,7 @@ def _extract_pairs(
 
     offset = 0
     for line in text.splitlines(keepends=True):
-        cases = [(m, _canon_digits(m.group(0))) for m in _CASE_RE.finditer(line)]
+        cases = [(m, _canon_digits(m.group(0))) for m in dashes.finditer(_CASE_RE, line)]
         if known_number_re is not None:
             seen_spans = {m.span() for m, _ in cases}
             for m in known_number_re.finditer(line):
@@ -474,7 +484,7 @@ def _extract_pairs(
         if cases:
             dates: list[tuple[re.Match[str], str]] = []
             for pat in _DATE_RES:
-                for m in pat.finditer(line):
+                for m in dashes.finditer(pat, line):
                     canon = _canon_date(m.group(0))
                     if canon:
                         dates.append((m, canon))

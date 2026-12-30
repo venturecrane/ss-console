@@ -65,10 +65,10 @@ def test_a_report_rides_every_later_record_once() -> None:
     reg = TrustDecisionRegister()
     reg.record("tc", READ, _d(AUDIT_REPORT, "READ_VOLUME_GATE: x"))
     reg.record("tc", READ, _d("allow", "read permitted", effective_ceiling="autonomous"))
-    reg.record("tc", READ, _d("allow", "read permitted | MATTER_MISMATCH: y"))
+    reg.record("tc", READ, _d("allow", "read permitted again"))
     row, _ = reg.take("tc", READ)
     assert row is not None
-    assert row.reason == "read permitted | MATTER_MISMATCH: y | READ_VOLUME_GATE: x"
+    assert row.reason == "read permitted again | READ_VOLUME_GATE: x"
 
 
 def test_the_ceiling_fields_of_the_later_record_are_kept() -> None:

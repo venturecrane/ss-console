@@ -105,8 +105,7 @@ _CAPTION_RE = re.compile(
     re.IGNORECASE,
 )
 
-#: Tier-1 fabrication markers other than the dollar sign (masked above) and the
-#: em dash (normalized below). Any hit refuses the whole label, because the
+#: Tier-1 fabrication markers other than the dollar sign (masked above). Any hit refuses the whole label, because the
 #: gate refuses the whole body for one. Mirrors shared/fabrication_markers.json.
 _MARKER_RE = re.compile(
     r"coming soon|we(?:'ll| ?ll| will) reach out|work begins within|within two weeks of signing"

@@ -133,3 +133,10 @@ def test_a_tab_the_firm_filled_itself_is_never_the_operators():
     assert R.operator_kept({"rows": [], "details": None})
     assert R.operator_kept({"rows": [{"row": 0}], "details": "Entered 10/1/26 from the offer letters."})
     assert not R.operator_kept({"rows": [{"row": 0}], "details": "Kept by staff."})
+
+
+def test_a_notice_names_a_file_and_a_matter_as_the_firm_wrote_them() -> None:
+    """The dash of a file name is the file's: a comma in its place names a file the firm does not have."""
+    matter = {"number": "2026-PI-104", "title": "2026-PI-104 – Roe — UIM"}
+    said = N.compose(matter, {"name": "Offer — X 3–4.pdf"}, {"unread": True, "status": "written", "row": 0})
+    assert "Offer — X 3–4.pdf" in said and "Roe — UIM" in said and "– Roe" not in said

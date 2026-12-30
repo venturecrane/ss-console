@@ -53,7 +53,7 @@
       "sample": "OK"
     },
     {
-      "_comment": "The ladder's CAUSE, carried since overlay#341. Four meters drive the sticky-stop ladder and each needs a different investigation, so the level alone mislabels the incident (ashton-price, 2026-09-01: a credential failure paged as 'Cost breaker'). condition is a CLOSED vocabulary at ingest -- consecutive_tool_failures | refusal_cascade | time_budget_exceeded | cost_threshold | captain_clear, from the overlay's StickyStopCondition -- and an unknown word stores NULL; reason is the seat's free-text counter line, capped at 300 chars by BOTH sides. Pairing (a cause only ever beside a level) is the SENDER's job, so these two store independently here.",
+      "_comment": "The ladder's CAUSE, carried since overlay#341. Three meters drive the sticky-stop ladder and each needs a different investigation, so the level alone mislabels the incident (ashton-price, 2026-09-01: a credential failure paged as 'Cost breaker'). condition is a CLOSED vocabulary at ingest -- consecutive_tool_failures | refusal_cascade | cost_threshold | captain_clear, from the overlay's StickyStopCondition -- and an unknown word stores NULL; reason is the seat's free-text counter line, capped at 300 chars by BOTH sides. Pairing (a cause only ever beside a level) is the SENDER's job, so these two store independently here.",
       "name": "sticky_stop_reason",
       "column": "sticky_stop_reason",
       "sample": "consecutive_tool_failures=8 (window=600s, skill=mcp_smokeball_list_matters)"
