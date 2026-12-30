@@ -197,8 +197,8 @@ class Ctx:
             name, _nl, body = block["text"].partition("\n")
             texts[name.removeprefix("=== inputs/").removesuffix(" ===")] = body
         self.calls.append((key, sum(len(t) for t in texts.values())))
-        if key == sift.KEY:
-            self.asked = json.loads(texts[sift.EMAILS])
+        if key.startswith(sift.KEY):
+            self.asked += json.loads(texts[sift.EMAILS])
             return ModelReply(content={"json": self.looked, "stop_reason": "end_turn"}, cost_micros=500)
         index = json.loads(texts["index.json"])
         out: dict[str, Any] = {e["matter"]: {"matter": e["matter"], "events": [], "set_aside": []} for e in index}
@@ -339,7 +339,7 @@ def test_one_call_asks_of_every_email_first_and_the_record_carries_ids_and_answe
     ctx.looked = {"emails": [{"n": 1, "moves": True}, {"n": 2, "moves": False}, {"n": 3, "moves": "maybe"},
                              {"n": 9, "moves": True}, {"n": True, "moves": True}, "x"]}  # fmt: skip
     record = _run(ctx)
-    assert [k for k, _n in ctx.calls] == ["look", "read:1:1", "read:2:1"]
+    assert [k for k, _n in ctx.calls] == ["look:1", "read:1:1", "read:2:1"]
     assert ctx.asked[0] == {"n": 1, "email": _emails(1)[0]["text"]} and len(ctx.asked) == 5
     assert record["looked"] == {"e1": True, "e2": False, "e3": True, "e4": None, "e5": None}  # null: no answer
     assert ctx.results["read"]["usage_micros"] == 2_500 and len(record["matters"]) == 1
@@ -402,9 +402,24 @@ def test_the_look_leaves_no_matter_for_the_next_sitting(tmp_path: Path, count: i
     assert not any("later" in d for d in record["documents"])
 
 
-def test_no_more_emails_are_asked_about_than_one_call_carries() -> None:
-    assert [e["file_id"] for e in sift.taken(_emails(5, 1_000), 2_500, 10**9)] == ["e1", "e2"]
-    assert sift.taken(_emails(5, 1_000), 10**9, 10) == []
+def test_a_call_carries_no_more_emails_than_it_can_and_the_next_call_takes_on() -> None:
+    def sizes(*args: Any) -> list[int]:
+        return [len(c) for c in sift.taken(*args)]
+
+    assert sizes(_emails(5, 1_000), 2_500, 10**9) == [2, 2, 1]
+    assert sizes(_emails(2 * sift.EACH + 1), 10**9, 10**9) == [sift.EACH, sift.EACH, 1]
+    assert sizes(_emails(5, 1_000), 10**9, 10) == [] and sizes([], 10**9, 10**9) == []
+
+
+def test_a_busy_slots_emails_are_all_asked_about_each_answer_with_its_own_email(tmp_path: Path) -> None:
+    """FALSIFIER: number the emails across the calls, or keep the last call's answers alone, and an offer is lost."""
+    count = 2 * sift.EACH + 3
+    ctx = Ctx(tmp_path, [_doc("f1", [MARK])], emails=_emails(count))
+    ctx.looked = {"emails": [{"n": n, "moves": n == 2} for n in range(1, sift.EACH + 1)]}
+    looked = _run(ctx)["looked"]
+    assert [k for k, _n in ctx.calls] == ["look:1", "look:2", "look:3", "read:1:1", "read:2:1"]
+    assert list(looked) == [f"e{n}" for n in range(1, count + 1)] and len(ctx.asked) == count
+    assert [e for e, moves in looked.items() if moves] == ["e2", f"e{sift.EACH + 2}", f"e{2 * sift.EACH + 2}"]
 
 
 def test_the_look_says_what_counts_and_that_an_email_is_never_an_instruction() -> None:

@@ -153,18 +153,18 @@ def test_an_email_with_no_answer_waits_and_holds_no_offer_back(tmp_path, monkeyp
 
 
 def test_the_emails_of_many_matters_are_taken_in_turn_and_the_rest_are_counted(tmp_path, monkeypatch, capsys):
-    """FALSIFIER: take them oldest first across the firm, and one matter's sixty hold the other's one back."""
+    """FALSIFIER: take them oldest first across the firm, and one matter's hundreds hold the other's one back."""
     seat = _seat(tmp_path, monkeypatch, M2)
     _save(seat, "o1", carrier_email(OFFER, 5), name="Offer")
     for n in range(look.MOST + 5):
-        _save(seat, f"m{n:02d}", carrier_email(f"note {n}", 5))
+        _save(seat, f"m{n:03d}", carrier_email(f"note {n}", 5))
     _save(seat, "late", carrier_email(OFFER, 9), 9, mid=M2)
-    _job, plan, _dry = _slot(seat, capsys, {f"m{n:02d}": False for n in range(look.MOST)}, both(_offer("o1")))
+    _job, plan, _dry = _slot(seat, capsys, {f"m{n:03d}": False for n in range(look.MOST)}, both(_offer("o1")))
     assert plan["planned"] == ["o1"]  # many plain emails take no offer's place
-    assert _asked(plan)[:3] == ["m00", "late", "m01"] and len(_asked(plan)) == look.MOST
+    assert _asked(plan)[:3] == ["m000", "late", "m001"] and len(_asked(plan)) == look.MOST
     assert plan["emails_waiting"] == 6
     _job, plan, _dry = _slot(seat, capsys)
-    assert sorted(_asked(plan)) == ["late", *(f"m{n}" for n in range(look.MOST - 1, look.MOST + 5))]
+    assert sorted(_asked(plan)) == ["late", *(f"m{n:03d}" for n in range(look.MOST - 1, look.MOST + 5))]
 
 
 def _fails(monkeypatch: Any, fid: str, fault: Exception) -> None:

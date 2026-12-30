@@ -11,9 +11,9 @@ Steps (kind.toml declares them):
    index and what the seat knows of it (batches.py says what goes in and what is cut), and the job's route
    recorded (``calls``, chronology/direct.py ``planned``). Reads expected to cost more than the job may still spend
    leave earlier documents out, then leave matters for the next sitting (``later``); when not one matter fits, the
-   declared stop ``over_cap``, before anything is read. What is then left pays for one look at the slot's
+   declared stop ``over_cap``, before anything is read. What is then left pays for the look at the slot's
    other new emails (sift.py).
-2. ``read`` (paid): first, on a job planned on direct calls, the one look at those emails (sift.py), whose failure
+2. ``read`` (paid): first, on a job planned on direct calls, the look at those emails (sift.py), whose failure
    stops nothing. Then as many readers as the seat asks for (its plan's ``readers``) on the same documents and the
    same brief, keys ``read:<r>:<batch>``, none seeing another's answer, a batch's reads one after another so the
    later ones find its inputs still cached. On a job planned on direct calls each is ONE direct model call
@@ -183,7 +183,13 @@ def read_step(ctx: Ctx) -> Outcome:
     failed: dict[str, dict[str, Any]] = {}
     calls = direct.on(ctx, planned)
     sifting = common.brief("sift", planned["briefs"], BRIEF_DIR, BRIEFS)
-    looked, spent = sift.look(ctx, planned.get("emails") if calls else None, sifting, READ_TIMEOUT_S)
+    looked: dict[str, bool | None] = {}
+    spent = 0
+    for c, call in enumerate(planned.get("emails") or [] if calls else [], start=1):
+        if ctx.should_pause():
+            return Retry()
+        said, cost = sift.look(ctx, call, c, sifting, READ_TIMEOUT_S)
+        looked, spent = {**looked, **said}, spent + cost
     for b, batch in enumerate(planned["batches"], start=1):
         mid = str(batch["index"][0]["matter"])
         for r in range(1, planned["readers"] + 1):

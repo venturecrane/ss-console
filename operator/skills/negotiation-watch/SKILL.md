@@ -75,7 +75,7 @@ then enters each one and records each notice.
    looked at for one question: does anything in it make, answer, accept, refuse or
    carry out a money position between the two sides? When it may, it is read in the
    next slot like an offer letter; when it does not, it is let go. A slot looks at
-   60 emails at most, taken from the matters in turn, and the rest wait for the
+   300 emails at most, taken from the matters in turn, and the rest wait for the
    next. One that cannot be fetched is tried three times; one asked about three
    times with no answer is read. **Coverage gap:** a scan,
    PDF or Word file saved under a generic name (for example "Scan_0042.pdf") is

@@ -17,10 +17,12 @@ from typing import Any
 
 from . import messages
 
-#: What one email's look is given of its own text, newest message first, its history included; and of each attachment.
-TEXT_CHARS, ATTACHMENT_CHARS = 12_000, 1_500
-#: The most emails one run looks at.
-MOST = 60
+#: What one email's look is given of its own text, newest message first, its history included (measured
+#: 2026-12-29: new text ran to 4,800 characters, an offer began as late as 4,500); and of each attachment.
+TEXT_CHARS, ATTACHMENT_CHARS = 8_000, 1_500
+#: The most emails one run looks at: more than arrive between two runs, so none waits long (about 500 a working day
+#: over three runs, estimated 2026-12-29 from the files passed over since December 18).
+MOST = 300
 #: An email that could not be fetched now (``view``): asked for again, as a named paper is. Any other code is final.
 FOR_NOW = "fetch_failed"
 
