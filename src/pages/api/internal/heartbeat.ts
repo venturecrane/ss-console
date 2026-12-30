@@ -26,7 +26,7 @@
  *     "sticky_stop_reason":      <string>,         // optional, only with a level
  *     "sticky_stop_condition":   <string>,         // optional, only with a level
  *     "scheduler_ok":            <boolean | 0/1>,  // optional (WP-2 work-liveness)
- *     "scheduler_job_count":     <integer>,        // optional
+ *     "scheduler_routine_count": <integer>,        // optional (older seats: scheduler_job_count)
  *     "scheduler_max_overdue_seconds": <integer>,  // optional
  *     "connector_check_ok":      <boolean | 0/1>,  // optional (ADR 0080)
  *     "connectors":              <map server → entry> // optional (ADR 0080)

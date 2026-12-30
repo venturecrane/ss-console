@@ -35,6 +35,7 @@ from typing import Any, Optional
 import yaml
 
 from bin.lib import work_kinds, seat_purpose, work_health_drafting, work_health_revoked
+from bin.lib.seat_names import heard_reason
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
@@ -234,7 +235,7 @@ def reason_token(value: Any) -> Optional[str]:
     """The leading word of a reason, never the free text after it."""
     if not isinstance(value, str):
         return None
-    found = _REASON_HEAD.match(value.strip().lower())
+    found = _REASON_HEAD.match(heard_reason(value.strip().lower()))
     return found.group(0)[:64] if found else None
 
 

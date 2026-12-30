@@ -9,7 +9,11 @@
  */
 
 /** New field name -> the name an older seat sends it under. */
-const RENAMED_FIELDS = { tasks_running: 'jobs_running', tasks_queued: 'jobs_queued' } as const
+const RENAMED_FIELDS = {
+  tasks_running: 'jobs_running',
+  tasks_queued: 'jobs_queued',
+  scheduler_routine_count: 'scheduler_job_count',
+} as const
 
 /**
  * The beat with each renamed field under its new name. A beat carrying both

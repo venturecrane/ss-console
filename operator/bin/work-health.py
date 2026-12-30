@@ -180,7 +180,7 @@ class Console:
         self.status = {str(row["customer_slug"]): row for row in d1.execute(paused_wh.STATUS_SQL)}
         for row in d1.execute(
             "SELECT customer_slug, work_kind, task_kind, event_at FROM operator_request_cards "  # noqa: S608 - since is a strftime date, not input
-            f"WHERE kind = 'lane_unproven' AND work_kind IS NOT NULL AND event_at >= '{week}'"
+            f"WHERE kind IN ('lane_unproven', 'task_for_workspace') AND work_kind IS NOT NULL AND event_at >= '{week}'"
         ):
             self.lane_holds.setdefault(str(row["customer_slug"]), []).append(row)
         for row in d1.execute(

@@ -9,6 +9,7 @@ it reads has existed on every seat since the runner lanes shipped:
   /run/smd-tasks/*heartbeat.json   each lane daemon's liveness + counts
   /run/smd-tasks/*child.pid        a lane's running job child
   /run/smd-tasks/*jobs/*/daemon.json  a finished job's DELIVER wake + reply watch
+                                  (*tasks on a seat with the newer names)
   /opt/data/profiles/*/gateway_state.json  the gateway's own in-flight turn count
   /opt/data/profiles/*/cron/jobs.json Hermes' per-profile cron store
   /opt/data/cron/jobs.json            the root cron store
@@ -197,7 +198,7 @@ def turns(now, errors):
     last TURN_SCAN_S are read, so the scan stays small on a seat holding
     72 h of finished jobs."""
     out = []
-    for path in sorted(glob.glob(RUN + "/*jobs/*/daemon.json")):
+    for path in sorted(p for name in ("jobs", "tasks") for p in glob.glob(RUN + "/*" + name + "/*/daemon.json")):
         try:
             if now - os.path.getmtime(path) > TURN_SCAN_S:
                 continue
