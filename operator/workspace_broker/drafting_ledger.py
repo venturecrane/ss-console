@@ -350,8 +350,8 @@ def merged_delivery(stored_json: str | None, fields: dict[str, Any]) -> dict[str
     return {**(stored if isinstance(stored, dict) else {}), **incoming}
 
 
-#: The newest read-back by id of a drafting job's filed files (the daemon's ``DELIVERY_PROVEN`` audit row): one
-#: home, read by ``proven_files`` here and by the readiness sweep's rebuild of a revision (seat_kept ``revise_parts``).
+#: The newest read-back by id of a drafting job's filed files (the daemon's ``DELIVERY_PROVEN`` audit row): read
+#: by ``proven_files``.
 PROVEN_SQL = (
     "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "
     "AND json_extract(metadata,'$.lane')='drafting' AND json_extract(metadata,'$.job_id')=? "

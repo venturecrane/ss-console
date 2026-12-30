@@ -16,12 +16,12 @@ A new name follows one form: what it is about, then what happened, in the past t
 
 ## Order
 
-| Release | What                                                                                                                                                               | Restarts a seat           |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| A       | The rule, the console, the hourly checks on smd-ops                                                                                                                | no                        |
-| B       | The ops workspace's readers: `seat_kept.py`, `readiness_finder.py`, `seat_stock_scripts.py`, `finisher/candidates.py` (the Document Deliverables System session's) | no                        |
-| C       | The one reader on the seat, `medchron_take.py`                                                                                                                     | yes, with another release |
-| D       | The seat writes the new names: SMD's own seats first, with no task open                                                                                            | yes                       |
+| Release | What                                                                                                                        | Restarts a seat           |
+| ------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| A       | The rule, the console, the hourly checks on smd-ops                                                                         | no                        |
+| B       | The ops workspace's readers: `seat_stock_scripts.py`, `finisher/candidates.py` (the Document Deliverables System session's) | no                        |
+| C       | The one reader on the seat, `medchron_take.py`                                                                              | yes, with another release |
+| D       | The seat writes the new names: SMD's own seats first, with no task open                                                     | yes                       |
 
 The hourly checks and C are one change: both build a seat image, so they take one release. In the hourly checks one function reads the names, `work_health.task_entry`. D waits until A, B and C are live everywhere. While any seat writes the new names, a reader change is never undone; the writer is undone first.
 

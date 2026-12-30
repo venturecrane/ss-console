@@ -93,7 +93,6 @@ from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
-from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SENTINEL as SENTINEL, SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import PUT_UNANSWERED, error_code as error_code, unanswered_call
@@ -240,15 +239,6 @@ def library_whose(name: str) -> str | None:
     return parts[-2]
 
 
-def _lay(src: str, target: Path, *, keep: bool) -> None:
-    """A pulled file laid out: moved out of its download folder, or, from a cache that keeps it, linked or copied."""
-    if not keep:
-        return os.replace(src, target)
-    from workrunner_adapters.pull_cache import lay
-
-    lay(Path(src), target)
-
-
 class RealSeat(
     ChronOps,
     NegotiationOps,
@@ -260,7 +250,6 @@ class RealSeat(
     DraftingLeverOps,
     AnswerOps,
     OrderOps,
-    KeptOps,
     MatterRecordOps,
     PullOps,
     UploadOps,
@@ -513,31 +502,23 @@ class RealSeat(
         seat.mark = self.mark  # its calls are this workspace's too
         return seat
 
-    def _pull(self, matter_id: str, dest: str, cache: str | None = None) -> list[dict[str, Any]]:
-        """The whole matter's files fetched over https; each row carries its local ``path``. With
-        ``cache`` (a readiness snapshot build's, pull_cache.py) the pull resumes in it, its rows checked first."""
+    def _pull(self, matter_id: str, dest: str) -> list[dict[str, Any]]:
+        """The whole matter's files fetched over https; each row carries its local ``path``."""
         from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         seat = self._ssh_seat()
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
         targets = [pull.target(f) for f in listed]
-        if cache:
-            from workrunner_adapters import pull_cache
-
-            pull_cache.prune(Path(cache), listed)
-            pull_cache.record(Path(cache), listed)
-            return pull.fetch_all(seat, matter_id, targets, Path(cache), lambda _line: None)
         return pull.fetch_all(seat, matter_id, targets, Path(dest).parent / ".pull", lambda _line: None)
 
-    def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None) -> dict[str, Any]:
+    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
         removed after and before (a killed attempt's cache names files already moved). Each exact name laid
         out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
         is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``. ``copies``: how
         many files were left out because another file laid out holds the same bytes."""
-        if not cache:  # a cache handed in is kept, and resumed (pull_cache.py)
-            shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
-        rows = self._pull(matter_id, dest, cache)
+        shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
+        rows = self._pull(matter_id, dest)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()
@@ -545,13 +526,12 @@ class RealSeat(
         for row in rows:
             if row.get("ok") and row.get("path"):
                 target = fit_name(folder, file_marks.laid_name(str(row["id"]), shown_name(row)))
-                _lay(row["path"], target, keep=bool(cache))
+                os.replace(row["path"], target)
                 written.append((str(row["id"]), target.name))
                 laid += 1
             elif not row.get("ok"):
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
-        if not cache:
-            shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
+        shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
         # Every exact name laid out, beside the folder: the no-marks check holds these strings, and only these,
         # in a document the job makes (records_contract.file_marks.read_layout).
         file_marks.write_layout(folder, written)

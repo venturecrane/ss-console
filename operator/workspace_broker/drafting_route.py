@@ -317,7 +317,7 @@ def route(
 
 def one_draft_block(prior_id: str, folder_id: str, files: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The runner's ``revise`` block of a delivery whose files hold exactly one filed draft, else None (a fresh
-    draft). Read by ``route`` and by the readiness sweep's rebuild of a revision (readiness_replay)."""
+    draft). Read by ``route``."""
     if sum(1 for f in files if f.get("role") == "draft") != 1:
         # This runner edits ONE filed draft (revise/run.py). Several drafts in one
         # delivery of a set class are revised whole by _route_set, above.

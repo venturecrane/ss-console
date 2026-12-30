@@ -32,7 +32,7 @@ def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     payload = {"matter": "M-1", "name": DELIVERED, "revises": DELIVERED}
     receipt = door.perform("1:1:file:0:file_document:0", "file_document", "M-1", payload)
     assert seat_job.deliver(door_seat, JOB, {"0": receipt}, "fo-prior") == "delivered"
-    dry_sitting.write_manifest(out, JOB, home, door_seat, replay=False)
+    dry_sitting.write_manifest(out, JOB, home, door_seat)
     monkeypatch.undo()
     assert not {"file", "file_version", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     return out

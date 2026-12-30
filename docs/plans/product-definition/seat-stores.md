@@ -39,7 +39,7 @@ The folders follow the same rule in the same release: `/opt/data/jobs` is `/opt/
 - An image that can do this is never followed by one that cannot (`operator/bin/lib/fleet/stored_names.py` reads it from the image). The volume epoch is not raised: that would also refuse the way back to the release before.
 - The per-kind folders inside the tree (`jobs`, `demand-jobs`, `drafting-jobs`, `litigation-jobs`, `negotiation-jobs`) keep their names: see [code-names.md](code-names.md), "What is not renamed".
 
-Two tested facts shape this. An update through a view reports no rows changed, which is how the broker checks a claim, so views are never written through. A view has no `rowid`, which `workrunner_adapters/seat_kept.py` asks for, so each view selects it by name.
+Two tested facts shape this. An update through a view reports no rows changed, which is how the broker checks a claim, so views are never written through. A view has no `rowid`, which the readiness sweep's reader asked for until it was removed on 2026-12-29, so each view selects it by name.
 
 ### Work under way while the two sides differ
 
@@ -58,7 +58,7 @@ A chronology, a demand and a litigation list are each taken, given back, taken a
 
 ## Who reads the task tables
 
-The Document Deliverables System session's files: `workspace_broker/handover.py`, `handover_return.py`, `handover_chron.py` (which also inserts chronology rows), `workrunner_adapters/seat_kept.py`, `readiness_finder.py` (it strips the suffix `_jobs`), `readiness_revise_set.py` (a saved snapshot's keys).
+The Document Deliverables System session's files: `workspace_broker/handover.py`, `handover_return.py`, `handover_chron.py` (which also inserts chronology rows).
 
 Inside the image: `shared/request_cards.py`, `request_card_kind.py`, `review_answered.py`, `review_job.py`; in `workspace_broker/`, each kind's `*_ledger.py` and `*_verbs.py`, `medchron_*`, `drafting_*`, `litigation_handed.py`, `negotiation_owed.py`, `firm_answer.py`, `help_signals.py`, `thread_recent.py`, `job_measures.py`, `note_filed.py`, `note_hand_filing.py`, `ops_concern.py`, and `smd_owed.py` (the insert for a document finished by hand).
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -19,7 +20,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import chron_support as kind
-from workrunner_adapters import dry_sitting, seat_chron_job, seat_job
+from workrunner_adapters import dry_sitting, seat_chron_job, seat_job, seat_take
 from workrunner_adapters.tests.chron_fakes import JOB, ChronSeat, FakeTools, FakeWorker
 from workrunner_adapters.tests.test_real_kind_case import KindAgents
 
@@ -211,10 +212,10 @@ def test_a_job_no_queue_holds_ends_envelope_not_found_and_never_raises(tmp_path:
 
 def test_every_lanes_envelope_read_is_a_read_in_a_dry_sitting() -> None:
     """A lane's envelope op the dry seat did not know was answered as a write ("ok", no envelope): the class
-    behind the field KeyError. Each lane's envelope read, and the seat's listing, pass through as reads."""
+    behind the field KeyError. Each lane's envelope read passes through as a read."""
     from workrunner_adapters.sitting_lanes import LANE_JOBS
 
-    assert {lane.envelope_op for lane in LANE_JOBS} | {"envelope", "kept_jobs"} <= dry_sitting.READ_OPS
+    assert {lane.envelope_op for lane in LANE_JOBS} | {"envelope"} <= dry_sitting.READ_OPS
 
 
 class _PastChronSeat(ChronSeat):
@@ -289,3 +290,57 @@ def test_a_live_sitting_resumes_only_a_job_the_workspace_itself_holds(
     if want is None:
         assert got == {"ok": False, "error": "not_queued"}  # seat_job ends envelope_not_queued
     assert ("chron_release" in ops) is released
+
+
+def test_a_past_requests_lane_reads_are_dry_reads(tmp_path: Path) -> None:
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        seen.append((op, args))
+        return {"ok": False, "error": "inputs_refused:not_waiting"}
+
+    dry = dry_sitting.DrySeat(seat, tmp_path)
+    for op in ("demand_inputs", "negotiation_plan"):
+        dry(op, {"job": "01JX"})
+    assert [a.get("dry") for _op, a in seen] == [True, True]
+    assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused:not_waiting"}
+
+
+def test_a_real_envelope_read_is_the_queues_alone_and_the_job_dir_copy_is_a_dry_read_only(tmp_path: Path) -> None:
+    """Review of #4608: the copy a drafting job's dir keeps exists only once the seat's daemon claimed the job. A
+    real sitting's or a finish's envelope read is the queue's alone (a claimed job is never drafted or filed
+    again); only the dry sitting, replaying a past request, reads that copy (``kept_envelope``)."""
+    from workrunner_adapters.seat_calls import RealSeat
+
+    seat = RealSeat.__new__(RealSeat)
+    seat.layout = {"DRAFTING_QUEUE": "/q", "TASKS_RUN": "/run"}
+    seat.log = lambda _line: None  # type: ignore[method-assign]
+    files = {"/run/drafting-jobs/01JKEPT/envelope.json": b'{"job_id": "01JKEPT", "document_class": "memo"}'}
+    seat._read_file = lambda path: files.get(path)  # type: ignore[method-assign]
+    assert seat.op_envelope("01JKEPT") == {"ok": False, "error": "not_queued"}  # claimed by the seat: not ours
+    assert seat.op_kept_envelope("01JKEPT") == {"ok": True, "job": {"job_id": "01JKEPT", "document_class": "memo"}}
+    dry = dry_sitting.DrySeat(seat, tmp_path)
+    assert dry("envelope", {"job": "01JKEPT"})["job"]["job_id"] == "01JKEPT"  # the dry sitting's read only
+    assert dry("envelope", {"job": "01JGONE"}) == {"ok": False, "error": "not_queued"}
+
+
+def test_a_demand_inputs_refusal_is_its_fixed_code() -> None:
+    """The demand reader refuses as the plan readers do (``code``), read by the one helper."""
+    from workrunner_adapters.seat_demand import DemandOps
+
+    out = '{"ok": false, "error": "refused", "why": "job 01JX is failed", "code": "not_waiting"}\n'
+
+    class Seat(DemandOps):
+        layout = {"TASKS_PYTHON": "/py"}
+
+        def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+            return subprocess.CompletedProcess(argv, 2, out.encode(), b"")
+
+    assert Seat().op_demand_inputs("01JX") == {"ok": False, "error": "inputs_refused:not_waiting"}
+
+
+def test_a_seat_on_a_release_before_its_dry_reads_says_so_never_unreachable() -> None:
+    """Until the seat runs a release with ``--dry``, the reader's argparse refuses it on stderr: named as such."""
+    done = subprocess.CompletedProcess(["x"], 2, b"", b"error: unrecognized arguments: --dry\n")
+    assert seat_take.dry_unknown(done) == {"ok": False, "error": "dry_read_unknown"}
+    assert seat_take.dry_unknown(subprocess.CompletedProcess(["x"], 2, b"", b"")) is None
