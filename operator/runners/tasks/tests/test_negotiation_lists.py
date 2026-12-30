@@ -516,6 +516,37 @@ def test_a_nearby_email_that_cannot_be_had_leaves_the_offer_entered(tmp_path, mo
     assert notice["status"] == "entered"
 
 
+@pytest.mark.parametrize("how", ["locked", "unforeseen"])
+def test_a_file_no_reader_opens_stops_no_other_matters_offer(tmp_path, monkeypatch, capsys, how):
+    """FALSIFIER: let a reader's own error out, and one locked Word file on one matter enters no offer on any."""
+    seat = _seat(tmp_path, monkeypatch)
+    other = "11111111-2222-3333-4444-555555555555"
+    seat.sb.matter(other, "1002", "Example v. Another", None, None)
+    seat.sb.add_file("intake2", "Intake", b"intake", "2026-09-01T00:00:00Z", ext=".pdf", mid=other)
+    arrivals.commit("negotiation", other, seat.sb.list_files(other), data=seat.state)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    seat.sb.add_file("bad", "Offer letter", b"\xd0\xcf\x11\xe0", "2026-10-05T18:00:00Z", ext=".docx", mid=other)
+    if how == "unforeseen":
+        whole = doc_text.text_mod.text_of
+        monkeypatch.setattr(doc_text.text_mod, "text_of",
+                            lambda p, ext, ocr: whole(p, ext, ocr) if ext != ".docx" else {}["nothing here"])  # fmt: skip
+    seat.run({M1: both(_offer())}, capsys, failed=("bad",))
+    assert [r["offer_amount"] for r in _rows(seat).values()] == ["15000"]
+
+
+def test_a_fault_of_the_seat_stops_the_run_and_blames_no_file(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+
+    def broken(*_a: Any) -> Any:
+        raise MemoryError
+
+    monkeypatch.setattr(doc_text.text_mod, "text_of", broken)
+    with pytest.raises(MemoryError):
+        seat.run(both(_offer()), capsys)
+    assert not _rows(seat) and not _held(seat)
+
+
 def test_many_nearby_emails_take_no_offers_place_and_come_after_the_offer_papers(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "dem", "Demand letter", docx(DEMAND), 1, ext=".docx")

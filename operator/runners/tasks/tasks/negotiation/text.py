@@ -42,6 +42,8 @@ from ..text_rules import (
     docx_text,
     html_text,
     paged as _pages,
+    part_text,
+    reading,
 )
 
 #: This lane's reading rules (``matter/policy``): the floor alone, the 3 + 2
@@ -103,7 +105,8 @@ def _edges(data: bytes) -> list[str]:
 
 def _with_edges(data: bytes) -> str:
     """The shared reader's words of a Word letter, then its page headers and footers."""
-    return "\n".join([docx_text(data), *_edges(data)])
+    with reading("docx"):
+        return "\n".join([docx_text(data), *_edges(data)])
 
 
 def _sent(raw: str) -> str:
@@ -159,8 +162,8 @@ def eml_text(data: bytes, ocr: Ocr | None) -> str:
     body_part = msg.get_body(preferencelist=("plain", "html"))
     body = ""
     if body_part is not None:
-        content = body_part.get_content()
-        body = html_text(content) if body_part.get_content_type() == "text/html" else str(content)
+        content = part_text(body_part)
+        body = html_text(content) if body_part.get_content_type() == "text/html" else content
     atts = []
     for part in msg.iter_attachments():
         payload = part.get_payload(decode=True)
