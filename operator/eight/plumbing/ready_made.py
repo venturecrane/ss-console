@@ -159,8 +159,8 @@ def report(repo: Path, seat_app: str, home: Path) -> None:
         if "report" in settings:
             cmd = _filled(settings["report"], home / "workrunner" / "all", settings)
             with (home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:
-                subprocess.Popen(cmd, **_there(settings), stdin=subprocess.DEVNULL, stdout=log,  # noqa: S603 - no shell
-                                 stderr=log, start_new_session=True)  # fmt: skip
+                subprocess.Popen(cmd, **_there(settings),  # noqa: S603 - the settings' own command, no shell
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - no request may stop or wait for what it cost to be told
         print(f"EIGHT report not started: {type(exc).__name__}")
 
