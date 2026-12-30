@@ -141,7 +141,7 @@ convention is; only the structure values vary, and they are read from configurat
 (the customer's `customer.yaml` authored matter-setup convention, keyed by
 `matterTypeId`). Adding a matter type or changing the standard folders changes the
 config mapping, not this skill. Where the convention for a matter type is not mapped,
-the skill surfaces the proposed setup and asks; it does not choose one for the firm.
+the skill states the proposed setup and stops; it does not choose one for the firm.
 
 ## A write is not success until a read confirms it (fail-closed on EVERY write)
 

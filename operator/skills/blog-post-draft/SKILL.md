@@ -160,8 +160,8 @@ rule in `references/example-post.md`.
    the reply (subject `Re: Topic slate for <Month YYYY>`). Read the topics the
    reviewer picked from that quoted slate: number, title, why, suggested
    channels, sources. If the slate is not quoted in the reply, write nothing
-   and reply asking the reviewer to answer in the slate's own thread, or to
-   list the titles they want.
+   and reply that nothing was drafted because the slate is not quoted: an answer
+   in the slate's own thread, or a list of titles, starts it.
 2. Read the reviewer's words only for: the numbers picked, any topic they add
    in their own words, any topic they drop, and any note on a topic. Ten is the
    usual count; take what they pick.

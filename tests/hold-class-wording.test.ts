@@ -210,9 +210,9 @@ function firmSkills(): string[] {
   return [...names].sort()
 }
 
-/** "surface and ask", "surfaces and asks", "surface-and-ask", "Surface & ask", "surfaces it to ask". */
+/** "surface and ask", "surface-and-ask", "Surface & ask", "surfaces the date and asks", "reply asking which". */
 const TOLD_TO_ASK =
-  /\bsurfac(?:e|es|ed|ing)\b[\s*-]+(?:\w+[\s*-]+)?(?:and|&|to)[\s*-]+ask(?:s|ed|ing)?\b/i
+  /\bsurfac(?:e|es|ed|ing)\b[\s*-]+(?:\w+[\s*-]+){0,3}(?:and|&|to)[\s*-]+ask(?:s|ed|ing)?\b|(?<!\ba )\breply(?:ing)?\s+asking\b/i
 
 describe('no skill a law-firm seat loads tells the Operator Agent to ask the firm', () => {
   const skills = firmSkills()
@@ -230,6 +230,8 @@ describe('no skill a law-firm seat loads tells the Operator Agent to ask the fir
     '## Shape C - Surface & ask (fail-closed)',
     'it surfaces to ask which mode governs',
     'surface it and ask the attorney',
+    'it surfaces the open item and asks who owns it',
+    'reply asking for the date and stop',
   ])('the pattern reads: %s', (line) => {
     expect(line).toMatch(TOLD_TO_ASK)
   })

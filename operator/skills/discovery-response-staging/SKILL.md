@@ -98,8 +98,7 @@ connector settings or an authored matter-folder convention):
 2. **the return location** the finished draft lands in (where the skill watches for
    the draft to pick up).
 
-Where either value is not mapped in config, the skill surfaces the proposed value and
-asks; it does not choose one for the firm. Branch-aware by construction: adding or
+Where either value is not mapped in config, the skill states the proposed value and stops; it does not choose one for the firm. Branch-aware by construction: adding or
 switching an engine changes the config mapping, not this skill.
 
 ## A write is not success until a read confirms it (fail-closed on EVERY write)
