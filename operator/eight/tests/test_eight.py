@@ -634,6 +634,16 @@ def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> 
     assert "beginning NOTE DISAGREES, above the VERDICT line." in checker
 
 
+def test_the_worker_keeps_what_a_paper_stated_and_never_weakens_a_denial() -> None:
+    worker = page("worker.md")
+    assert (
+        "every fact it stated, unless the request undoes one, leaves it out or asks for a cut that takes it." in worker
+    )
+    assert "One the file does not show stays, and the reply says so." in worker
+    assert "A denial, a defense or a point pleaded on information and belief is not such a sentence." in worker
+    assert "filed or sent to the other side names it is the signer's to decide." in worker
+
+
 def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
     assert (
         "from another person's paper, name that person in the plan, and say that the caption, signature block and "
