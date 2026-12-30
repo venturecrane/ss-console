@@ -23,7 +23,7 @@ from typing import Any
 
 from ..matter import paid as matter_paid, pull as matter_pull, store as page_store_mod
 from ..stages.base import read_jsonl
-from ..text_rules import ExtractFailure
+from ..text_rules import OURS, ExtractFailure
 from ..workspace_write import Transient
 from . import messages, quotes, scan as scan_mod, text as text_mod
 
@@ -155,7 +155,7 @@ def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | Non
                         continue
     except ExtractFailure as exc:
         raise Unreadable(exc.problem.split(":")[0]) from None
-    except (OSError, Transient):
+    except (OSError, Transient, *OURS):
         raise
     except Exception as exc:  # noqa: BLE001 - one file no reader foresaw never stops the other matters' offers
         raise Unreadable(f"reader_failed_{type(exc).__name__.lower()}") from None

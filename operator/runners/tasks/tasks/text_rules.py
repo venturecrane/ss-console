@@ -86,13 +86,17 @@ def paged(texts: list[str]) -> str:
     return "\n".join(f"{PAGE_MARK.format(n=i)}\n{t.strip()}" for i, t in enumerate(texts, 1))
 
 
+#: A fault of this machine and never of the file it was reading: it stops the run.
+OURS = (ImportError, MemoryError)
+
+
 @contextmanager
 def reading(kind: str) -> Iterator[None]:
     """A file its reader cannot open is one unreadable file, whatever the reader raises: a Word file locked with a
     password is no zip, and the error it raised ended the whole run (2026-12-29)."""
     try:
         yield
-    except ExtractFailure:
+    except (ExtractFailure, *OURS):
         raise
     except Exception as exc:  # noqa: BLE001 - every way a file can be broken is the same answer
         raise ExtractFailure(f"{kind}_unreadable: {type(exc).__name__}") from None
@@ -139,6 +143,7 @@ __all__ = [
     "EXHIBIT_CITE_PLAIN",
     "EXHIBIT_PAGE_MENTION",
     "OCR_PROMPT",
+    "OURS",
     "PAGE_MARK",
     "PASSWORD",
     "SCAN_FLOOR",

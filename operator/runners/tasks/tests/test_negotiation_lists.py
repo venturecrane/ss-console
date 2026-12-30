@@ -534,6 +534,19 @@ def test_a_file_no_reader_opens_stops_no_other_matters_offer(tmp_path, monkeypat
     assert [r["offer_amount"] for r in _rows(seat).values()] == ["15000"]
 
 
+def test_a_fault_of_the_seat_stops_the_run_and_blames_no_file(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+
+    def broken(*_a: Any) -> Any:
+        raise MemoryError
+
+    monkeypatch.setattr(doc_text.text_mod, "text_of", broken)
+    with pytest.raises(MemoryError):
+        seat.run(both(_offer()), capsys)
+    assert not _rows(seat) and not _held(seat)
+
+
 def test_many_nearby_emails_take_no_offers_place_and_come_after_the_offer_papers(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "dem", "Demand letter", docx(DEMAND), 1, ext=".docx")

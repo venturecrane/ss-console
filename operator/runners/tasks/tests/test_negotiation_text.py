@@ -227,6 +227,20 @@ def test_an_email_with_a_word_file_that_will_not_open_keeps_its_own_words(tmp_pa
 
 
 @pytest.mark.parametrize("reader", [T, litigation], ids=["offers", "litigation"])
+@pytest.mark.parametrize("fault", [ModuleNotFoundError("docx"), MemoryError()], ids=["no reader here", "no memory"])
+def test_a_fault_of_the_seat_is_never_put_on_the_firms_file(tmp_path, monkeypatch, reader, fault):
+    def broken(*_a, **_k):
+        raise fault
+
+    p = tmp_path / "offer.eml"
+    good = _letter_with_edges(None, "Running", "Foot")
+    p.write_bytes(_mail("Wed, 7 Oct 2026 10:00:00 -0700", ("Letter.docx", "application/msword", good, {})))
+    monkeypatch.setattr("docx.Document", broken)
+    with pytest.raises(type(fault)):
+        reader.text_of(p, ".eml", None)
+
+
+@pytest.mark.parametrize("reader", [T, litigation], ids=["offers", "litigation"])
 @pytest.mark.parametrize("charset", ["iso-8859-8-i", "cp-850", "default_charset"])
 @pytest.mark.parametrize("kind", ["plain", "html"])
 def test_an_email_in_a_character_set_python_does_not_know_is_read(tmp_path, reader, charset, kind):
