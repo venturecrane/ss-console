@@ -329,6 +329,31 @@ def test_a_page_this_workspace_already_paid_for_is_never_said_unread(
     assert "paid for 2" in (folder / "2.txt").read_text()
 
 
+def test_a_fetched_paper_is_listed_until_each_page_without_words_was_looked_at(
+    seat: FakeSeat, home: Path, layers: dict[bytes, list[str] | None], tmp_path: Path
+) -> None:
+    """A scan, a scan under a received stamp, one that will not open, and papers there is nothing to say of."""
+    scan, typed, shut = b"%PDF-scan", b"%PDF-typed", b"%PDF-shut"
+    layers |= {scan: ["", "RECEIVED OCT 5", ENOUGH, "", ""], typed: [ENOUGH], shut: None}
+    ids = [seat.add_file(f"{n}.pdf", b) for n, b in (("Scan", scan), ("Typed", typed), ("Shut", shut))]
+    fetch(seat, home, *ids, seat.add_file("Word.docx", b"PK"))
+    (home / CASE_FILES / "opened up").mkdir()  # an agent may leave a folder there, and a page file of any bytes
+    (home / PAGES / ids[0] / "3.txt").write_bytes(b"\xff\xfe")
+    first = files.not_read(home)
+    assert len(first) == 2 and any("could not be opened here" in x and ids[2] in x for x in first)
+    assert any(x.startswith("NOT READ: pages 1-2, 4-5 of ") and ids[0] in x for x in first)
+    seat.readings[sha(scan)] = {1: "Yes."}  # paid for, and short
+    read(seat, home, ids[0], "1-3")
+    store = PageStore(home.parent / files.PAGE_STORE, lane="drafting", log=lambda _: None)
+    store.put(sha(scan), 4, "0123456789ab", "a run read it", matter_id=MATTER, stop_reason="end_turn")
+    assert [x.partition(" of ")[0] for x in files.not_read(home) if ids[0] in x] == ["NOT READ: pages 2, 5"]
+    mine = tmp_path / "mine.txt"
+    mine.write_text("Seen.")
+    for fid, page in ((ids[0], "2"), (ids[0], "5"), (ids[2], "1")):
+        assert files.save(home, row_of(seat), fid, page, mine, print)
+    assert files.not_read(home) == []
+
+
 def test_readings_out_of_reach_are_said_and_the_pages_own_text_still_given(
     seat: FakeSeat, home: Path, layers: dict[bytes, list[str] | None]
 ) -> None:
