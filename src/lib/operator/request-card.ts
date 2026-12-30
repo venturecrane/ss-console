@@ -44,6 +44,7 @@
 
 import { WORK_KINDS, type WorkKind } from './customer-yaml/sections-capabilities'
 import { HANDED_KINDS, parseHanded, type HandedRequest } from './request-card-handed'
+import { withKnownCardNames } from './request-card-wire-names'
 
 export const CARD_KINDS = [
   'replied',
@@ -489,7 +490,8 @@ function parseKindFields(
 }
 
 /** Parse a card body against the wire contract. Any deviation names its field. */
-export function parseRequestCard(body: Record<string, unknown>): ParseResult {
+export function parseRequestCard(sent: Record<string, unknown>): ParseResult {
+  const body = withKnownCardNames(sent)
   const id = parseIdentity(body)
   if ('field' in id) return { ok: false, field: id.field }
   const content = parseContent(body)
@@ -532,13 +534,13 @@ export function parseRequestCard(body: Record<string, unknown>): ParseResult {
 // The send ledger (operator_request_cards). Numbers and keys only.
 // ---------------------------------------------------------------------------
 
-const TASK_SUBMIT_RE = /^([a-z]+)_job_submit$/
+const TASK_SUBMIT_RE = /^([a-z]+)_(?:job|task)_submit$/
 /** Moving a colleague's cases queues a litigation task from tools of its own: the list, and the move a yes starts. */
 const STAFF_REASSIGN_TOOLS = ['staff_reassign', 'staff_reassign_move']
 
 /**
  * The kinds of work a turn queued, read from its tool names (`medchron_job_submit`
- * -> `medchron`), sorted and comma-joined; '' when it queued none (migration
+ * or `medchron_task_submit` -> `medchron`), sorted and comma-joined; '' when it queued none (migration
  * 0134). WHY: a `replied` card's work_kind stays null even when the request
  * started a task, so without this a queued chronology read as no task at all.
  */
