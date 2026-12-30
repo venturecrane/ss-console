@@ -85,7 +85,13 @@ GOOD: dict[str, Any] = {
                         ("demand-letter-drafter", {"per_job_cap_usd": 11}),
                         ("document-drafter", {"per_job_cap_usd": 12}),
                         ("document-library-establishment", {}),
-                        ("medical-chronology-maintainer", {"chronology_package_page_allowance_per_month": 130}),
+                        (
+                            "medical-chronology-maintainer",
+                            {
+                                "chronology_package_page_allowance_per_month": 130,
+                                "chronology_package_cycle_anchor_day": 9,
+                            },
+                        ),
                         ("post-intake-daily-list", {"recipient": "principal@example.com"}),
                     )
                 ),
