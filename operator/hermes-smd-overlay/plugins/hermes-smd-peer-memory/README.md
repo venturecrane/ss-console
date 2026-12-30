@@ -41,16 +41,13 @@ ended row keeps its words, with `superseded_by` (the new row's id, or
   summaries" ✓. "Is impatient" ✗.
 - **Server-side attribution.** The peer is the turn's sender, resolved from the
   stash; the agent cannot record a preference for someone else.
-- **Their own words.** On an email turn a stated preference, and any change to a
-  listed one, needs a `quote` found in what the sender wrote themselves
-  (`shared.stated_rules.own_words`), not in what they forwarded or quoted from
-  someone else. With it, the preference is kept even when the turn also read
-  untrusted content.
-- **Taint-aware.** Without that proof (a *demonstrated* preference, and anything
-  in a chat, where Hermes hands over the message being answered in the same
-  text), a session fed untrusted content cannot write: injected instructions must
-  not plant durable per-peer memory. Reads/drafts on a tainted turn are
-  unaffected.
+- **Taint-aware.** A turn that read untrusted content keeps only what one of the
+  firm's own people stated in this email, in their exact words (`quote`), with no
+  `why` or `how_to_apply`: injected instructions must not plant durable per-peer
+  memory. A sender off the roster, a *demonstrated* preference and a chat (where
+  Hermes mixes in the message being answered) keep nothing there. A clean turn
+  needs no quote. In an email's session, a turn that is not the person's own
+  message keeps nothing.
 - **Reversible + inspectable.** Nothing is deleted; Captain reads and overrides
   through the admin Learned lane (ss-console `memory_export?table=peer_preferences`).
 

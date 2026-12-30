@@ -56,7 +56,7 @@ UNRESOLVED = (
     "this conversation's space could not be resolved, so there is no space it would "
     "be safe to keep this in."
 )
-_TAINTED = (
+TAINTED = (
     "this turn read content from outside the conversation, and memory keeps only "
     "what the people here said."
 )
@@ -130,7 +130,7 @@ def remember(
         return UNRESOLVED
     from_web = SESSION_TAINT.is_tainted(session_id)
     if from_web and not space_taint.tainted_write_allowed(REMEMBER_TOOL, session_id, space.key):
-        return _TAINTED
+        return TAINTED
     store.record_preference(
         client,
         customer_slug=customer_slug,
@@ -152,6 +152,7 @@ __all__ = [
     "REMEMBER_DESCRIPTION",
     "REMEMBER_SCHEMA",
     "REMEMBER_TOOL",
+    "TAINTED",
     "UNRESOLVED",
     "context_block",
     "remember",

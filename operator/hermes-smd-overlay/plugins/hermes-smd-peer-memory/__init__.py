@@ -20,8 +20,8 @@ Two hooks and one tool:
 
 The latest thing a person said is what is followed: the agent reads that a message
 changes or ends a listed preference and names it by its tag (``replaces``); code
-only checks that the tag is one of that person's own active rows, and that the
-words quoted for it are theirs.
+only checks that the tag is one of that person's own active rows and, on a turn
+that read outside content, keeps their own words and nothing else (:func:`_theirs`).
 
 Capture is explicit, not black-box: the agent (which can read the request) calls
 the tool to record a concrete stated/demonstrated preference. Inference
@@ -48,11 +48,16 @@ import os
 from collections import OrderedDict
 from typing import Any
 
-from shared import provenance, rule_confirm, seat_config, stated_rules
+from shared import inbound, provenance, rule_confirm, seat_config, stated_rules
 from shared import space as space_mod
 from shared.customer_config import peer_memory_enabled
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, bind_turn, origin_of_turn
+from shared.inbound import (
+    SESSION_INBOUND_ORIGIN,
+    SESSION_TAINT,
+    bind_turn,
+    origin_of_turn,
+)
 from shared.tool_registration import register_wrapped_tool
 
 from . import schemas, space_memory, store  # noqa: F401 — surface module imports for tests
@@ -96,9 +101,8 @@ TOOL_SCHEMA: dict[str, Any] = {
         "quote": {
             "type": "string",
             "description": (
-                "Their own words for it, copied character for character from what they "
-                "wrote in this message. Needed for everything but a new 'demonstrated' "
-                "preference."
+                "The whole of what they said about it, copied exactly from this message. On "
+                "a turn that also read outside mail or a document, this is what is kept."
             ),
         },
         "why": {
@@ -136,8 +140,8 @@ _SPACE_MODE: bool = False
 # grow it without limit; on_session_end evicts eagerly.
 _MAX_SESSIONS = 4096
 _sender_by_session: OrderedDict[str, str] = OrderedDict()
-#: Beside it, for a session an email opened: what its sender wrote (:func:`_wrote`).
-_wrote_by_session: dict[str, str] = {}
+#: Beside it: what they provably wrote (:func:`_wrote`).
+_wrote_by_session: dict[str, str | None] = {}
 
 
 def bind_runtime(
@@ -189,17 +193,21 @@ def _resolve_peer(session_id: str, sender_id: str, user_message: Any = None) -> 
 
 
 def _wrote(session_id: str, user_message: Any) -> str | None:
-    """What the person wrote in the email this turn is; ``None`` in a chat.
+    """What this turn's person provably wrote, or ``None`` when an email's session is
+    on a turn that is not their own message (a wake, another email).
 
-    "" on a later turn of an email's session (a wake): its message is not theirs.
-    A chat has no such text: Hermes puts the message being answered and attached
-    text into the same string (``[Replying to: "..."]``), so nothing says which
-    words are the sender's, and a chat turn keeps the taint rule alone."""
+    "" when nothing proves it: a sender who is not one of the firm's own, and a chat,
+    where Hermes puts the message being answered and attached text into the same
+    string (``[Replying to: "..."]``)."""
     bind_turn(session_id, user_message)
     if SESSION_INBOUND_ORIGIN.get(session_id) is None:
+        return ""
+    if SESSION_INBOUND_ORIGIN.bound_this_turn(session_id) is None:
         return None
-    origin = SESSION_INBOUND_ORIGIN.bound_this_turn(session_id)
-    return rule_confirm.requester_text(user_message, origin.sender_address) if origin else ""
+    sender, trusted = SESSION_INBOUND_ORIGIN.of_delivery(inbound.delivery_of_turn(), session_id)
+    if sender is None or not trusted:
+        return ""
+    return rule_confirm.requester_text(user_message, sender.sender_address)
 
 
 def _forget(session_id: str) -> None:
@@ -212,9 +220,7 @@ def _stash_turn(session_id: str, peer: str | None, user_message: Any) -> None:
     _forget(session_id)
     if not session_id or not peer:
         return
-    wrote = _wrote(session_id, user_message)
-    if wrote is not None:
-        _wrote_by_session[session_id] = wrote
+    _wrote_by_session[session_id] = _wrote(session_id, user_message)
     _sender_by_session[session_id] = peer
     while len(_sender_by_session) > _MAX_SESSIONS:
         _forget(next(iter(_sender_by_session)))
@@ -288,35 +294,36 @@ def _space_pre_llm_call(kwargs: dict[str, Any]) -> dict | None:
 _NOT_KEPT = "Nothing was kept, changed or ended: {} Do not say that anything was."
 _NO_TURN = "whose conversation this is could not be told."
 _NO_STORE = "it could not be saved just now."
+_NOT_THEIR_TURN = "this turn is not a message from the person."
+_NOT_QUOTED = (
+    "`quote` is not in what the person wrote in this email. If they did say it "
+    "there, call again with `quote` copied exactly from their own words."
+)
 
 
 def _not_kept(why: str) -> str:
     return json.dumps({"ok": False, "error": _NOT_KEPT.format(why)})
 
 
-def _refusal(clean: dict[str, Any], session_id: str) -> str | None:
-    """Why this turn may not keep ``clean``, or ``None``.
+def _theirs(clean: dict[str, Any], session_id: str) -> tuple[dict[str, Any], str | None]:
+    """What of ``clean`` this turn may keep, and why it may keep nothing.
 
-    What a person said, and any change to what is listed for them, needs their own
-    words when the turn is an email: found there, it is kept even on a turn that
-    also read outside mail or a document. An email's session on a turn that is not
-    its person's own message keeps nothing. An observed preference, and everything
-    in a chat, keeps the taint rule (ADR 0048 §2f): injected content must not
-    plant durable per-peer memory."""
+    A turn that read only what the people here said keeps it as given. One that read
+    outside content may carry an instruction planted in it (ADR 0048 §2f): it keeps
+    only what one of the firm's own people said by email, in those words. The
+    model's wording, reason and how-to are dropped."""
     wrote = _wrote_by_session.get(session_id)
-    if wrote is not None and (clean["source"] == "stated" or clean["replaces"] or not wrote):
-        if stated_rules.own_words(clean["quote"], wrote):
-            return None
-        return (
-            "`quote` is not in what the person wrote in this email. If they did say it "
-            "there, call again with `quote` copied exactly from their own words."
-        )
-    if SESSION_TAINT.is_tainted(session_id):
-        return (
-            "this turn read content from outside the conversation, and memory keeps "
-            "only what the people here said."
-        )
-    return None
+    if wrote is None:
+        return clean, _NOT_THEIR_TURN
+    if not SESSION_TAINT.is_tainted(session_id):
+        return clean, None
+    if not wrote or clean["source"] != "stated":
+        return clean, space_memory.TAINTED
+    quote = clean["quote"]
+    if not isinstance(quote, str) or not stated_rules.own_words(quote, wrote):
+        return clean, _NOT_QUOTED
+    said = store.clip(quote) if clean["preference"] else None
+    return {**clean, "preference": said, "why": None, "how_to_apply": None}, None
 
 
 def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
@@ -340,7 +347,7 @@ def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
             return _not_kept(_NO_TURN)
         if _D1 is None or not _CUSTOMER_SLUG:
             return _not_kept(_NO_STORE)
-        why = _refusal(clean, session_id)
+        clean, why = _theirs(clean, session_id)
         if why:
             logger.warning("hermes-smd-peer-memory: preference refused (session=%s)", session_id)
             return _not_kept(why)
@@ -364,7 +371,7 @@ def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
             replaces=clean["replaces"],
         )
     except store.NotListed as exc:
-        return _not_kept(f"[{exc}] is not the tag of one of this person's listed preferences.")
+        return _not_kept(str(exc))
     except Exception:  # noqa: BLE001 — a tool that raises tells the model nothing useful
         logger.warning("hermes-smd-peer-memory: preference not written", exc_info=True)
         return _not_kept(_NO_STORE)

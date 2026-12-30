@@ -25,7 +25,7 @@ TAG_CHARS = 8
 
 
 class NotListed(ValueError):
-    """A tag that does not name exactly one of this person's active preferences."""
+    """A tag that does not name exactly one of this person's active preferences; says so."""
 
 
 # Soft caps so a single capture can't bloat the injected context or the row.
@@ -53,7 +53,7 @@ def ensure_schema(client: Any) -> None:
         client.execute(ddl)
 
 
-def _clip(value: Any) -> str | None:
+def clip(value: Any) -> str | None:
     """Normalize an optional free-text field: trimmed str or None, capped."""
     if isinstance(value, str) and value.strip():
         return value.strip()[:_FIELD_CAP]
@@ -81,7 +81,7 @@ def parse_capture_args(args: Any) -> tuple[dict[str, Any] | None, str | None]:
     if not isinstance(replaces, list) or not all(isinstance(t, str) for t in replaces):
         return None, "replaces must be a list of tags"
 
-    preference = _clip(args.get("preference"))
+    preference = clip(args.get("preference"))
     if preference is None and (args.get("preference") is not None or not replaces):
         return None, "preference must be a non-empty string, left out only to end a listed one"
 
@@ -94,8 +94,8 @@ def parse_capture_args(args: Any) -> tuple[dict[str, Any] | None, str | None]:
     return (
         {
             "preference": preference,
-            "why": _clip(args.get("why")),
-            "how_to_apply": _clip(args.get("how_to_apply")),
+            "why": clip(args.get("why")),
+            "how_to_apply": clip(args.get("how_to_apply")),
             "source": source,
             "replaces": list(dict.fromkeys(t.strip().strip("[]").strip() for t in replaces)),
             "quote": args.get("quote"),
@@ -150,7 +150,7 @@ def record_preference(
     if kind not in schemas.KINDS:
         raise ValueError(f"kind must be one of {sorted(schemas.KINDS)}")
     scope = (customer_slug, peer_id, persona_slug, space, kind)
-    ending = [_listed_id(client, tag, scope) for tag in replaces]
+    ending = [_listed_id(client, tag, scope, session_id) for tag in replaces]
     pref_id = new_id or uuid.uuid4().hex
     by = (schemas.TAKEN_BACK if preference is None else pref_id, session_id)
 
@@ -173,7 +173,7 @@ def record_preference(
     return None if preference is None else pref_id
 
 
-def _listed_id(client: Any, tag: str, scope: tuple[str, ...]) -> str:
+def _listed_id(client: Any, tag: str, scope: tuple[str, ...], session_id: str) -> str:
     """The one active row in ``scope`` that ``tag`` names."""
     found = client.query(
         f"SELECT id FROM peer_preferences WHERE {_OWN_ACTIVE} AND substr(id, 1, ?) = ?",
@@ -182,7 +182,19 @@ def _listed_id(client: Any, tag: str, scope: tuple[str, ...]) -> str:
         tag,
     )
     if len(found) != 1:
-        raise NotListed(tag)
+        ended_here = client.query(
+            "SELECT id FROM peer_preferences WHERE customer_slug = ? AND peer_id = ? AND "
+            "persona_slug = ? AND space = ? AND kind = ? AND ended_in = ? AND substr(id, 1, ?) = ?",
+            *scope,
+            session_id,
+            TAG_CHARS,
+            tag,
+        )
+        if ended_here and not found:
+            raise NotListed(
+                f"[{tag}] was already ended in this conversation: call again without it."
+            )
+        raise NotListed(f"[{tag}] is not the tag of one of this person's listed preferences.")
     return str(found[0]["id"])
 
 
@@ -244,10 +256,9 @@ _CAPTURE_NUDGE = (
     "them, or concretely demonstrates one, record it with the "
     "record_peer_preference tool: one concrete working preference per call, "
     "marked stated or demonstrated. Never record a trait label or a guess. "
-    "Give `quote` their own words for it, copied from this message. When what they "
-    "say, in any words, changes or ends a preference listed above, give the tag in "
-    "brackets at the start of its line in `replaces`, with the new preference when "
-    "there is one, or the tag alone when they only want it ended. An exception for "
+    "Copy what they said into `quote`. When it changes or ends a preference listed "
+    "above, give that line's tag in `replaces`, with the new preference, or alone "
+    "when they only want it ended. An exception for "
     "this one time changes nothing. Never show a tag to anyone. When the tool "
     "answers that nothing was kept, do not say anything was kept, changed or ended. "
     "Do this silently. Acknowledge what they asked for in terms of what you "
@@ -416,6 +427,7 @@ __all__ = [
     "TAG_CHARS",
     "VALID_SOURCES",
     "active_preferences",
+    "clip",
     "parse_remember_args",
     "render_space_block",
     "space_rows",
