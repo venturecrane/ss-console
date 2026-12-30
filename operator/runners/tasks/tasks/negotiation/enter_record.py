@@ -5,7 +5,10 @@ listed for each matter. Pure.
      "cents"?: <the run's spend so far, whole cents>,
      "documents": [{"file_id", "sha256"} a new document read | {"file_id", "failed": <code>}
                    | {"file_id", "later": <code>} one left for the next sitting (the spend limit)],
-     "matters": [{"matter": <matter id>, "reads": [<one list per reader>]}]}
+     "matters": [{"matter": <matter id>, "reads": [<one list per reader>]}],
+     "looked"?: {<file id>: true | false | null}}   the emails its look asked about; null, no answer
+
+``looked`` is absent on a workspace that asks no such question. An email it does not name was not asked about, and waits.
 
 A reader's list is ``{"events": [...], "set_aside": [...]}`` in the shape its instructions ask for
 (packs/law_ca/negotiation/briefs), a document's number already its ``file`` id. A value of the wrong kind is
@@ -110,6 +113,12 @@ def _doc(raw: Any) -> dict[str, Any]:
     return {"file_id": fid, "sha256": sha}
 
 
+def _looked(raw: Any) -> dict[str, bool | None]:
+    """The answers, by file id; anything but yes or no is none."""
+    given = raw if isinstance(raw, dict) else {}
+    return {fid: moves if isinstance(moves, bool) else None for fid, moves in given.items() if _ID.match(str(fid))}
+
+
 def _each_once(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
     if len({r[key] for r in rows}) != len(rows):
         raise Refused(f"a {'document' if key == 'file_id' else 'matter'} is in the record twice")
@@ -130,13 +139,15 @@ def parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
     matters = rec.get("matters") if asks == ASKS else []
     if not isinstance(docs, list) or not isinstance(matters, list):
         raise Refused("documents and matters are lists")
-    return {"asks": asks, "seen": seen, "cents": cents, "documents": _each_once([_doc(d) for d in docs], "file_id"),
+    looked = _looked(rec.get("looked")) if asks == ASKS else {}
+    return {"asks": asks, "seen": seen, "looked": looked, "cents": cents, "documents": _each_once([_doc(d) for d in docs], "file_id"),
             "matters": _each_once([_matter(m) for m in matters], "matter")}  # fmt: skip
 
 
 def digest(env: dict[str, Any], fields: dict[str, Any]) -> str:
     """What the workspace sent, for which run. Not the spend: a confirm after more spend is the same record."""
     said = {k: fields[k] for k in ("seen", "documents", "asks", "matters")}
+    said |= {"looked": fields["looked"]} if fields.get("looked") else {}
     return hand_delivery.digest({"slot": env.get("message_ref"), **said})
 
 

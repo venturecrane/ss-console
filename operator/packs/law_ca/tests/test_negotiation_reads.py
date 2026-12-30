@@ -60,5 +60,5 @@ def test_the_kind_declares_its_cap_its_stops_and_its_one_effect() -> None:
 
 
 def test_the_one_brief_kept_is_the_one_planned_with_and_names_the_file_code_reads() -> None:
-    assert [p.name for p in job.BRIEF_DIR.iterdir()] == [f"read_{job.BRIEFS}.txt"]
+    assert sorted(p.name for p in job.BRIEF_DIR.iterdir()) == [f"read_{job.BRIEFS}.txt", "sift_v1.txt"]
     assert f"{{out_dir}}/{job.ANSWER}" in (job.BRIEF_DIR / f"read_{job.BRIEFS}.txt").read_text()
