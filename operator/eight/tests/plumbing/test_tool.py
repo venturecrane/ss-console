@@ -214,7 +214,7 @@ def denied(command: str) -> bool:
         *(
             f"{CALL} -m {p}.{m} x"
             for p in ("jobs", "tasks")
-            for m in ("handover_seat", "seat", "workspace_seat", "filing")
+            for m in ("handover_seat", "handed_seat", "seat", "workspace_seat", "filing")
         ),
         *(f"{CALL} -c 'from {p}.seat import x'" for p in ("jobs", "tasks")),
         f"{CALL} eight/plumbing/take.py",
@@ -238,6 +238,15 @@ def test_a_program_that_runs_under_two_names_is_refused_under_both() -> None:
     assert ("jobs.handover_seat", "tasks.handover_seat") in refused
     assert [name for pair in refused for name in pair if not denied(f"{CALL} -m {name} x")] == []
     assert all(importlib.import_module(old).__name__ == new for old, new in refused)
+
+
+@pytest.mark.parametrize(
+    "pair",
+    [("handover_deliver", "handed_deliver"), ("handover_end", "handed_end"), ("job_note_send", "task_note_send")],
+)
+def test_a_broker_act_the_seat_renames_is_refused_under_both_names(pair: tuple[str, str]) -> None:
+    for verb in pair:
+        assert denied(f"{CALL} -c 'x.call(\"{verb}\")'"), verb
 
 
 def test_the_tool_and_ordinary_work_are_not_refused() -> None:

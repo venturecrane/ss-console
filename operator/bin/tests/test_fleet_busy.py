@@ -227,10 +227,11 @@ def test_a_deliver_turn_in_flight_is_busy() -> None:
     assert not busy.decide(_facts(turns=[dict(turn, sent_ago_s=busy.TURN_BUSY_S + 1)])).busy  # the watch's page now
 
 
-def test_the_probe_reads_a_consumed_wake_and_its_reply_watch(tmp_path: Path) -> None:
+@pytest.mark.parametrize("folder", ["negotiation-jobs", "negotiation-tasks"])
+def test_the_probe_reads_a_consumed_wake_and_its_reply_watch(tmp_path: Path, folder: str) -> None:
     run, _ = _seat(tmp_path)
     now = time.time()
-    jobs = run / "negotiation-jobs"
+    jobs = run / folder
     for name, wake, watch in (
         ("open", {"pending": False, "sent_at": now - 10}, {"due": now + 1190}),
         ("proven", {"pending": False, "sent_at": now - 10}, {"due": now + 1190, "proven_at": now - 2}),
@@ -240,11 +241,11 @@ def test_the_probe_reads_a_consumed_wake_and_its_reply_watch(tmp_path: Path) -> 
         (jobs / name / "daemon.json").write_text(json.dumps({"wake": wake, "reply_watch": watch}))
     facts = busy.parse_probe(_run_remote("remote_busy_probe.py", tmp_path))
     by = {t["file"]: t for t in facts["turns"]}
-    assert set(by) == {"negotiation-jobs/open", "negotiation-jobs/proven"}
-    assert by["negotiation-jobs/open"]["reply_open"] is True
-    assert by["negotiation-jobs/proven"]["reply_open"] is False
+    assert set(by) == {f"{folder}/open", f"{folder}/proven"}
+    assert by[f"{folder}/open"]["reply_open"] is True
+    assert by[f"{folder}/proven"]["reply_open"] is False
     verdict = busy.decide(facts)
-    assert verdict.busy and "negotiation-jobs/open" in " ".join(verdict.reasons)
+    assert verdict.busy and f"{folder}/open" in " ".join(verdict.reasons)
 
 
 def test_a_gateway_with_turns_in_flight_is_busy() -> None:

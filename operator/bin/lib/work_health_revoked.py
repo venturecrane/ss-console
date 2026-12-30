@@ -27,6 +27,7 @@ from typing import Any, Callable, Optional
 import yaml
 
 from bin.lib import work_kind_takers
+from bin.lib.seat_names import heard_reason
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 #: The ops machine offers a waiting job within the hour; past this it is worth a line.
@@ -76,7 +77,8 @@ def row_state(lane: str, state: str, md: dict[str, Any]) -> str:
 
 def note_key(reason: Any) -> Optional[str]:
     """The lane key a ``lane_unproven: <key>`` reason names, or None."""
-    if not isinstance(reason, str) or not reason.startswith(_NOTE):
+    reason = heard_reason(reason)
+    if not reason.startswith(_NOTE):
         return None
     key = reason[len(_NOTE) :].strip()
     return key if _KEY.match(key) else None

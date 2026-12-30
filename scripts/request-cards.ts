@@ -43,6 +43,10 @@ import { wranglerD1 } from './lib/wrangler-d1.ts'
 const D1_TIMEOUT_MS = 12_000
 const ROW_LIMIT = 500
 
+/** The two card kinds the table may hold under two names (migration 0161), each read as one. */
+export const TASK_ENDING_KINDS: readonly string[] = ['job_done', 'task_done']
+export const UNPROVEN_KINDS: readonly string[] = ['lane_unproven', 'task_for_workspace']
+
 export interface CardRow {
   customer_slug: string
   card_key: string
@@ -134,7 +138,7 @@ function outcome(row: CardRow): string {
     return `replied in ${row.minutes}m${fulfilledLabel(row)}, ${queuedLabel(row)}`
   }
   if (row.kind === 'no_reply') return `NO REPLY after ${row.minutes}m`
-  if (row.kind === 'lane_unproven') {
+  if (UNPROVEN_KINDS.includes(row.kind)) {
     return `NEW KIND ${row.task_kind ?? '?'} ${row.work_kind ? 'task waiting' : 'first use'}`
   }
   if (row.kind === 'held_reply') {
@@ -198,8 +202,8 @@ export function summarize(rows: readonly CardRow[]): Summary {
     requests: new Set(rows.map((r) => requestIdOf(r.card_key))).size,
     replied: rows.filter((r) => r.kind === 'replied').length,
     noReply: alarms.length,
-    taskEndings: rows.filter((r) => r.kind === 'job_done').length,
-    newKinds: rows.filter((r) => r.kind === 'lane_unproven').length,
+    taskEndings: rows.filter((r) => TASK_ENDING_KINDS.includes(r.kind)).length,
+    newKinds: rows.filter((r) => UNPROVEN_KINDS.includes(r.kind)).length,
     heldReply: rows.filter((r) => r.kind === 'held_reply').length,
     laterReplies: rows.filter((r) => r.kind === 'followup').length,
     notEmailed: rows.filter((r) => r.status !== 'sent' && !r.email_skipped).length,

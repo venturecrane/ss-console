@@ -111,12 +111,14 @@ def work_kind_of_heartbeat(name: str) -> str | None:
 
 
 def _paused_entry(entry: Any) -> dict[str, str] | None:
-    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None."""
+    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None.
+
+    A seat with the newer names says ``task_id`` and ``work_kind`` for the first two."""
     if not isinstance(entry, dict):
         return None
     out: dict[str, str] = {}
-    for key in ("job_id", "lane", "fingerprint"):
-        value = entry.get(key)
+    for key, now in (("job_id", "task_id"), ("lane", "work_kind"), ("fingerprint", "fingerprint")):
+        value = entry.get(now, entry.get(key))
         if not isinstance(value, str) or not value:
             return None
         out[key] = value

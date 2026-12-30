@@ -15,6 +15,8 @@
       "Edit(**/.claude/**)",
       "Write(//home/finisher/jobs/.config-*/**)",
       "Edit(//home/finisher/jobs/.config-*/**)",
+      "Write(//home/finisher/tasks/.config-*/**)",
+      "Edit(//home/finisher/tasks/.config-*/**)",
       "Write(//home/finisher/.claude/**)",
       "Edit(//home/finisher/.claude/**)",
       "Write(//home/finisher/.claude.json)",
