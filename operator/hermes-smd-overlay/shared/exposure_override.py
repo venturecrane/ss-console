@@ -289,7 +289,7 @@ def read_all(path: str | None = None) -> list[dict[str, Any]]:
                 "customer": r[0],
                 "persona": r[1],
                 "action_class": r[2],
-                "ceiling": r[3],
+                "ceiling": seat_config.changed_level(str(r[2]), r[3]) or r[3],
                 "actor_id": r[4],
                 "reason": r[5],
                 "updated_at": r[6],

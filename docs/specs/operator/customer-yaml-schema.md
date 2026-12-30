@@ -61,7 +61,7 @@ personas:
       send_identity: { provider: <agentmail|msgraph>, address: <email> }
       # agentmail_identity: <address> is the older form, still accepted; author one, never both
     entitlements: # ADR 0056; replaces the retired trust_ceiling
-      exposure: # per action class: autonomous | confirm | draft_for_review | refused
+      exposure: # per action class: autonomous | confirm | draft_for_review | refused; internal_write: autonomous | refused
         internal_write: autonomous
         external_send: draft_for_review
       exposure_ceiling: {} # OPTIONAL; the bound the portal's permission control may raise to

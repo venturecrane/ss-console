@@ -1064,8 +1064,9 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # INTERNAL_WRITE for the same reason the escalation append is: it appends one
     # validated row to the broker's append-only ledger and reaches nothing
     # client-facing. That class matters — every seat authors `internal_write` as
-    # `autonomous`, so capture works on every seat with no entitlement widening. It cannot be READ: it writes. And leaving it unmapped
-    # would make it REFUSED by design, which is exactly how the execute_code gap
+    # `autonomous`, so capture works on every seat with no entitlement widening.
+    # It cannot be READ: it writes. And leaving it unmapped would make it REFUSED
+    # by design, which is exactly how the execute_code gap
     # this plugin closes stayed invisible until a live probe (ss #1915).
     "correction_capture": ActionClass.INTERNAL_WRITE,
     # Conversational establishment (hermes-smd-establishment, ss ADR 0085).
