@@ -6,7 +6,8 @@ WHO: anyone on the staff list the seat answers (``scope.inbound_allow_from``), n
 (``scope.device_senders``) and never the Operator's own address (:func:`may_state`). What the Operator may do, how it
 sends and who decides that stay the firm's administrators', and nothing here touches them.
 
-WHAT: only a rule about how the client's own documents are written, for a kind of document. The Operator Agent reads
+WHAT: only a rule about how the client's own documents are written, for a kind of document, or how the Operator writes
+its emails to everyone there (kept as wording, for ``OPERATOR_EMAILS`` and no document). The Operator Agent reads
 what the person meant and declares it (``about``, ``doc_kinds``, ``whose``, ``reader``); ``rule_reach_said`` checks
 what it declared, and the sentence for the reply says back exactly what was recorded.
 
@@ -21,7 +22,7 @@ A rule said again after a later one for the same documents goes to SMD: which of
 So does every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail (:func:`may_state`).
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
-not one the seat records (not about a document, no one kind, not theirs to state, not certain), so it
+not one the seat records (not about a document or its emails, no one kind, not theirs to state, not certain), so it
 goes to SMD to record by hand. With neither, it is not theirs to state or not their words. The overlay tells the
 person of every one of them, and SMD.
 """
@@ -78,9 +79,13 @@ def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
 
 def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request: dict[str, Any]) -> dict[str, Any]:
     """The rule's reach as declared, once every part of it is allowed. Raises :class:`ForSmd` when one is not."""
-    prop = preference_record.ABOUT.get(str(request.get("about") or ""))
+    about = str(request.get("about") or "")
+    if about == rule_said.wording_rules_store.ABOUT_EMAILS:
+        reach = {"property": preference_record.PROPERTY, "doc_kinds": rule_reach_said.emails(request)}
+        return {"output_class": preference_record.OUTPUT_CLASS, **reach}
+    prop = preference_record.ABOUT.get(about)
     if prop is None:
-        raise ForSmd("it is not about how the client's documents are written")
+        raise ForSmd("it is not about how the client's documents or the Operator's emails are written")
     attorney = rule_reach_said.whose(broker, sender, request.get("whose"))
     reader = rule_reach_said.reader(request.get("reader"))
     found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"))

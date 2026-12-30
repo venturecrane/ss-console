@@ -71,12 +71,14 @@ def documents(kinds: list[str]) -> set[str]:
 
 
 def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> str:
-    """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words, which alone say
-    the kind when the rule names it itself. ``me``: the roster's name for the person the sentence is said to."""
+    """The rule as it was recorded: the Operator's emails, or whose documents, which kinds, written to whom,
+    and their own words, which alone say the kind when the rule names it itself. ``me``: the roster's name for the person the sentence is said to."""
     kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
     to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
     named = kinds == [wording_rules_store.NAMED_IN_RULE]
-    if attorney:
+    if kinds == [wording_rules_store.OPERATOR_EMAILS]:
+        whose = "in my emails to everyone here"
+    elif attorney:
         whole = named or set(kinds) >= set(wording_rules_store.KINDS)
         what = "documents" if whole else wording_rules_store.kinds_said(kinds)
         whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
@@ -117,11 +119,14 @@ def _when(rule: dict[str, Any]) -> str:
 def _same(text: str, subject: dict[str, Any], *, either: bool) -> list[dict[str, Any]]:
     """The installed rules in these words, for the same person or everyone and the same reader, for the same kinds.
     One whose own words name its documents is the same rule whatever kinds are declared beside it; ``either``: so
-    is one of listed kinds when ``subject`` is by its words."""
+    is one of listed kinds when ``subject`` is by its words. One for the Operator's emails is never one for documents."""
     named, want = wording_rules_store.NAMED_IN_RULE, reach(subject)
+    emails = wording_rules_store.OPERATOR_EMAILS
 
     def same(rule: dict[str, Any]) -> bool:
         have = reach(rule)
+        if (emails in have["doc_kinds"]) != (emails in want["doc_kinds"]):
+            return False
         by_words = named in have["doc_kinds"] or (either and named in want["doc_kinds"])
         return have == (want | {"doc_kinds": have["doc_kinds"]} if by_words else want)
 

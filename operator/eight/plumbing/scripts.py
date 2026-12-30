@@ -163,15 +163,23 @@ if verb != "read":
             os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
 print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
 """,
-    # no database or no table: nobody has notes. One that cannot be read is said so, never answered as none
+    # no database, table or rules: there are none. One that cannot be read is said so, never answered as none
     "person_ways": """
 import json, os, sqlite3, sys
-path, who, out = sys.argv[1], sys.argv[2], {"ok": True, "ways": []}
+path, who, store, emails = sys.argv[1:]
+out, all_ = {"ok": True, "ways": []}, "the client's rule for every email, never a document; a line of the person's own wins"
+try:
+    rules = [r for r in json.load(open(store))["rules"] if emails in r["doc_kinds"]]
+    out["ways"] = [[all_, r.get("stated_on") or "on no date", r["text"], None] for r in rules]
+except FileNotFoundError:
+    pass
+except (OSError, ValueError, KeyError, TypeError):
+    out["ways"] = [[all_, "NOT READ", "Such rules could not be read, not known to be none.", None]]
 try:
     os.stat(path)
     db = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'peer_preferences'").fetchone():
-        out["ways"] = db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
+        out["ways"] += db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
             " WHERE peer_id = ? AND superseded_by IS NULL AND kind = 'preference' AND space = '' AND from_web = 0"
             " ORDER BY recorded_at DESC, rowid DESC LIMIT 12", (who,)).fetchall()
 except FileNotFoundError:

@@ -253,9 +253,10 @@ def active_preferences(
 # the outbound provenance gate.
 _CAPTURE_NUDGE = (
     "If this person states a preference about how they want you to work with "
-    "them, or concretely demonstrates one, record it with the "
-    "record_peer_preference tool: one concrete working preference per call, "
-    "marked stated or demonstrated. Never record a trait label or a guess. "
+    "them, or demonstrates one, record it with the "
+    "record_peer_preference tool: one working preference per call, "
+    "marked stated or demonstrated. How your emails to everyone here should read is a rule "
+    "for establish_propose, not theirs. Never record a trait label or a guess. "
     "Copy what they said into `quote`. When it changes or ends a preference listed "
     "above, give that line's tag in `replaces`, with the new preference, or alone "
     "when they only want it ended. An exception for "

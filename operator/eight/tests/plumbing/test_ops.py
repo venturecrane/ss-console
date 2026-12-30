@@ -19,11 +19,12 @@ from unittest import mock
 import pytest
 from tasks import case_turn
 
-from eight.plumbing import OPS, ops
+from eight.plumbing import OPS, library, ops
 from eight.plumbing import reads
 from eight.plumbing import seat as real
 from shared.d1_client import D1Client
 from tasks.seat_env import SEAT_TOKEN
+from tasks.wording_rules_store import OPERATOR_EMAILS
 from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire
@@ -254,6 +255,24 @@ def test_no_database_and_no_table_are_no_notes(ways: Ways, tmp_path: Path) -> No
     assert not (tmp_path / "agent-state.db").exists()  # reading makes none
     sqlite3.connect(tmp_path / "agent-state.db").execute("CREATE TABLE other (a)")
     assert ways(ASKER) == {"ok": True, "ways": []}
+
+
+def test_the_clients_rules_for_every_email_come_before_the_persons_own(
+    ways: Ways, kept: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asked for at the real door, with the file where ``library`` reads it. FALSIFIER: a request with no document
+    never lays the client's rules, so nobody who writes its reply sees one about our emails."""
+    monkeypatch.setattr(reads, "CONFIG", str(tmp_path))
+    file = tmp_path / library.WORDING
+    file.parent.mkdir(parents=True)
+    of_emails = {"text": "New topic, new paragraph.", "doc_kinds": [OPERATOR_EMAILS], "stated_on": "January 2, 2026"}
+    file.write_text(json.dumps({"rules": [of_emails, {"text": "Number the pages.", "doc_kinds": ["memo"]}]}))
+    assert told(ways(ASKER)) == ["New topic, new paragraph."]
+    _db, note = kept
+    note("Short replies.")
+    assert told(ways(ASKER)) == ["New topic, new paragraph.", "Short replies."]
+    file.write_text("{")
+    assert told(ways(ASKER)) == ["Such rules could not be read, not known to be none.", "Short replies."]
 
 
 def test_a_database_that_cannot_be_read_is_never_called_empty(ways: Ways, kept: Any, tmp_path: Path) -> None:

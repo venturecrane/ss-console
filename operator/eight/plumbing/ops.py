@@ -87,11 +87,4 @@ matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_as
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
 firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
 person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
-
-
-def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:
-    return _ask(seat, "page_readings", sha256=sha256, pages=pages)
-
-
-def library(seat: Seat, *, kind: str, dest: str) -> Answer:
-    return _ask(seat, "library", kind=kind, dest=dest)
+page_readings, library = partial(_ask, op="page_readings"), partial(_ask, op="library")

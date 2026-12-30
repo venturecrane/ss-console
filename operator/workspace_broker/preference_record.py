@@ -218,13 +218,13 @@ def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, A
 
 def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, kind: str) -> dict[str, Any] | None:
     """The Operator's own turn on the email owns a sentence stated there (``rule_record_stated``): the rule it recorded
-    for this kind, or for the documents its words name, from the same sentence of one of these emails (``ids``),
+    for this kind, for the documents its words name or for the Operator's emails, from the same sentence of one of these emails (``ids``),
     whoever's documents it covers, so one sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None when the turn
     recorded nothing."""
     store, gone = rule_store_read.read_store(), False
     for r in rule_said.stated_in(str(broker.audit_db_path or ""), sender, ids):
-        named = wording_rules_store.NAMED_IN_RULE
-        if kind != named and not {kind, named} & set(json.loads(r["reach_json"])["doc_kinds"]):
+        named, emails = wording_rules_store.NAMED_IN_RULE, wording_rules_store.OPERATOR_EMAILS
+        if kind != named and not {kind, named, emails} & set(json.loads(r["reach_json"])["doc_kinds"]):
             continue
         _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
         if not rule_record_words.same_rule(own, text, r["words"]):
