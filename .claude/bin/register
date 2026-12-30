@@ -3,35 +3,39 @@
 # register -- record an obligation SMD owes a client (ADR 0088).
 #
 #   .claude/bin/register add --client <slug> --kind <kind> --key <stable-key> \
-#       --what "<sentence>" --source <ref> --quote "<verbatim from the source>" \
-#       [--due <date> --date-quote "<verbatim containing that date>"]
+#       --what "<sentence>" <email> [--due <date> --date-quote "<verbatim containing that date>"]
 #   .claude/bin/register add --kind none --client <slug> --why "<why nothing was owed>"
-#   .claude/bin/register deliver --client <slug> --key <stable-key> \
-#       --evidence <sent letter path> --quote "<verbatim from that letter>"
-#   .claude/bin/register cancel --client <slug> --key <stable-key> \
-#       --evidence <the client's withdrawing letter> --quote "<verbatim from it>"
+#   .claude/bin/register deliver --client <slug> --key <stable-key> <email we sent>
+#   .claude/bin/register cancel --client <slug> --key <stable-key> <the client's withdrawing email>
 #   .claude/bin/register reopen --client <slug> --key <stable-key> \
-#       --evidence <letter showing the delivery did not hold> \
-#       --quote "<verbatim from it>" --why "<one sentence>"
+#       <email showing the delivery did not hold> --why "<one sentence>"
 #       (Captain act; delivered -> active only. `cancel` it afterwards if the
-#       client's letter also released the ask.)
+#       client's email also released the ask.)
 #   .claude/bin/register retire --client <slug> --key <stable-key> \
 #       --why "<why this was never an obligation>"
 #       (Captain act; -> void. A contract term or a watched routine, not work owed.)
-#   .claude/bin/register await --client <slug> --key <stable-key> \
-#       --evidence <letter saying whose move it is> --quote "<verbatim from it>"
+#   .claude/bin/register await --client <slug> --key <stable-key> <email saying whose move it is>
 #       (-> awaiting_external; such rows do not raise the undated age alert)
 #   .claude/bin/register sync
 #   .claude/bin/register list [--client <slug>]
 #
-# Use this for an obligation stated in a CLIENT LETTER. Everything else --
+# <email> is four flags, in every command above:
+#   --from <sender's address> --sent <YYYY-MM-DD> --subject "<subject>" \
+#   --quote "<a short sentence from it, word for word>"
+# Read the email in the mailbox and never save a copy: the email is the record.
+# Two emails from one sender under one subject on one day: --sent "YYYY-MM-DD HH:MM".
+# NEVER type the name of a client or matter of the firm. Quote a sentence that has
+# none, and write [matter] in its place in the subject.
+#
+# Use this for an obligation stated in an EMAIL. Everything else --
 # GitHub issues, alert state, ledger rows, change requests -- is imported by
 # scripts/ci-reconcile-obligations.ts each run, and recording those by hand
 # just creates a second copy that drifts.
 #
-# The quote is checked against the source file and the row is REFUSED if it is
-# not there. That is not a formality: it is the only mechanical defence against
-# an obligation that reads plausibly and was never actually promised.
+# No code compares an email's quote to the email: this command cannot open the
+# mailbox. Copy it exactly. `add` also takes a file at a commit or a GitHub issue
+# (--source git:<sha>:<path> | owner/repo#n); there the quote IS checked, and the
+# row is refused when it is not in the source.
 set -u
 DIR=$(cd "$(dirname "$0")/.." && pwd)   # .claude/
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "register: not in a git tree" >&2; exit 1; }

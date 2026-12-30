@@ -8,8 +8,13 @@
  *
  * Extraction faithfulness tops out around 0.83 -- roughly one statement in six
  * is unsupported by its source. No amount of prompting fixes that, so the
- * control is mechanical: every row carries a verbatim quote, the quote is
- * string-matched against the source, and a quote that is not found is REFUSED.
+ * control is mechanical where code can open the source (a file at a commit, a
+ * GitHub issue): the quote is string-matched and REFUSED when it is not there.
+ *
+ * AN EMAIL IS NOT ONE OF THOSE. Since 2026-12-30 the record of an email is the
+ * email, in the mailbox, and no copy is kept that this code could open. An email
+ * is cited by sender, date sent and subject (`emailRef`), and its quote is typed
+ * by the session that read it. Nothing here compares that quote to the email.
  */
 
 export const MIN_QUOTE_WORDS = 6
@@ -43,6 +48,39 @@ export function wordCount(text) {
   return t.length === 0 ? 0 : t.split(' ').length
 }
 
+/** A quote of a few words binds to nothing; the one check an email's quote gets. */
+export function checkQuoteLength(quote) {
+  const words = wordCount(quote)
+  return words < MIN_QUOTE_WORDS ? { ok: false, error: 'quote_too_short', words } : { ok: true }
+}
+
+/** 'YYYY-MM-DD', optionally with ' HH:MM', naming a day that exists. */
+function isSentDate(sent) {
+  const day = /^(\d{4}-\d{2}-\d{2})(?: ([01]\d|2[0-3]):[0-5]\d)?$/.exec(sent)?.[1]
+  const at = Date.parse(`${day}T00:00:00Z`)
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(day)
+}
+
+/**
+ * The reference an email is cited by: sender, date sent, subject. Enough to find
+ * the one email in the mailbox, which is the record. The time is for the case
+ * where the same person sent two emails under one subject on one day.
+ */
+export function emailRef({ from, sent, subject }) {
+  const refuse = (error, detail) => ({ ok: false, error, detail })
+  if (!/^[^\s@,]+@[^\s@,]+$/.test(String(from ?? '').trim())) {
+    return refuse('email_needs_a_sender', '--from is required: the address the email was sent from.')
+  }
+  if (!isSentDate(String(sent ?? '').trim())) {
+    return refuse('email_needs_a_date', '--sent is required: the day it was sent, YYYY-MM-DD.')
+  }
+  if (typeof subject !== 'string' || !subject.trim()) {
+    return refuse('email_needs_a_subject', '--subject is required: the subject line.')
+  }
+  const line = subject.trim().replace(/\s+/g, ' ')
+  return { ok: true, ref: `email from ${from.trim().toLowerCase()}, ${sent.trim()}, "${line}"` }
+}
+
 /**
  * Is this quote actually in this source?
  *
@@ -51,9 +89,8 @@ export function wordCount(text) {
  * to see that immediately rather than guess.
  */
 export function checkQuote(sourceText, quote) {
-  if (wordCount(quote) < MIN_QUOTE_WORDS) {
-    return { ok: false, error: 'quote_too_short', words: wordCount(quote) }
-  }
+  const length = checkQuoteLength(quote)
+  if (!length.ok) return length
   const haystack = normalize(sourceText)
   const needle = normalize(quote)
   if (haystack.includes(needle)) return { ok: true }
@@ -94,11 +131,11 @@ const MONTHS = [
 ]
 
 /**
- * The forms a letter might legitimately use to state one date.
+ * The forms an email might legitimately use to state one date.
  *
  * A client writes "before October 15th", not "2026-10-15". An earlier version
  * required the raw --due string to appear verbatim in the quote, which refused
- * every properly-grounded obligation whose letter used ordinary English -- a
+ * every properly-grounded obligation whose source used ordinary English -- a
  * false refusal on exactly the cases this gate exists to admit. The gate must
  * be strict about whether the date is ANCHORED in the source, never about the
  * client's formatting.
@@ -157,7 +194,7 @@ function escapeRegExp(text) {
  *    due date's year, a year-less match is refused: the quote is about a
  *    different year, and "october 15" alone cannot be read as this one. A quote
  *    that names no year at all still anchors on the month and day, because
- *    letters routinely omit the current year.
+ *    people routinely omit the current year.
  *
  * Each occurrence is judged on its own; the quote passes if any occurrence
  * passes. A non-ISO --due (a recurring anchor like "the 15th") keeps the

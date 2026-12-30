@@ -38,8 +38,8 @@ depends_on:
 >    `docs/doctrine/wired-contract.md` (doctrine #3900, 2026-11-09). A session
 >    closes at READY and never stays open waiting for a real request.
 > 2. **Step 3, what the client was told,** comes before the gate chain. A
->    feature built for a client starts from the client's letter or the
->    obligation register, cited by path, never pasted here.
+>    feature built for a client starts from the client's email or the
+>    obligation register, cited by reference, never pasted here.
 > 3. Gate-table rows, the example ACs and Step 8 (close) are rewritten against
 >    READY.
 
@@ -73,7 +73,7 @@ Skipped for internal refactors, test-only changes, and documentation. Do not gro
 
 1. **The sentence** - the act a named person performs, and what they observe.
 2. **The terminal seam** - the last place the change must land for that sentence to be true.
-3. **What the client was told** - when the act serves a client, the promise, cited by path from the client's letter or the obligation register.
+3. **What the client was told** - when the act serves a client, the promise, cited from the client's email or the obligation register.
 4. **The gate chain** - every gate between the finger and the effect, enumerated backwards from the seam.
 5. **The feasibility probe** - close-now yes or no per gate, before any code, escalating what cannot be closed.
 6. **Emit the contract** - the chain becomes the issue's layer-tagged acceptance criteria.
@@ -106,10 +106,10 @@ When the act serves a client, quote what the client was told **before** enumerat
 
 Two sources, both read under Law 2 (the dossier first, `operator/customers/<slug>/dossier.md` in `venturecrane/engagements`):
 
-- **The client's letter**, in `venturecrane/engagements` under `operator/customers/<slug>/`.
-- **The obligation register**: `.claude/bin/register list --client <slug>`. A promise made in a letter is recorded there with a verbatim quote (ADR 0088).
+- **The client's email**, read in the mailbox: cite sender, date and subject, never save a copy. A signed agreement is in `venturecrane/engagements` under `operator/customers/<slug>/agreements/`.
+- **The obligation register**: `.claude/bin/register list --client <slug>`. A promise made in an email is recorded there with a verbatim quote (ADR 0088).
 
-**Quote it by citing, never by pasting.** Cite the file path and line, or the register row's key. Never paste the client's text into this repo, the contract issue, or a PR body: ss-console is public, and client material lives in `venturecrane/engagements` (Law 2, ADR 0081).
+**Quote it by citing, never by pasting.** Cite the email (sender, date, subject), the file path and line, or the register row's key. Never paste the client's text into this repo, the contract issue, or a PR body: ss-console is public, and client material lives in `venturecrane/engagements` (Law 2, ADR 0081).
 
 Then hold the sentence from Step 1 against the promise. If they differ, the promise wins: rewrite the sentence, or surface the mismatch to the Captain in one line. A promise is not a question: do not ask whether to build what the client was already told they would get.
 

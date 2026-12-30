@@ -273,8 +273,9 @@ export async function probeEvidence(row: Obligation, db: D1Database): Promise<Pr
       // An attested surface has no CI-reachable probe by definition. The
       // receipt's freshness is what stands in, and no receipt proves nothing.
       // Two live today: a Smokeball filing (the seat's receipt) and
-      // `engagements` (the sent letter `register deliver` read off the private
-      // repo's origin/main, which no CI credential can open).
+      // `email` (the sent email `register deliver` cites; it stays in the mailbox,
+      // which no CI credential can open). Rows closed before 2026-12-30 say
+      // `engagements`, for a letter file, and are probed the same way.
       if (row.evidence_class === 'attested') {
         return { status: row.evidence_last_verified_at ? 'present' : 'unreachable' }
       }
@@ -295,7 +296,7 @@ export async function probeEvidence(row: Obligation, db: D1Database): Promise<Pr
  * one thing and the register another.
  *
  * A captured row is never walked: it reaches `delivered` only through
- * `register deliver`, which cites the letter that kept the promise.
+ * `register deliver`, which cites the email that kept the promise.
  *
  * Returns null on success, or the refusal. Refusals are reported, never
  * swallowed -- a reconciler that dropped one would read converged while the row
@@ -325,7 +326,7 @@ export async function certify(
 /**
  * Move an imported row whose source withdrew the ask into `cancelled`.
  *
- * Imported rows only: a captured row is a promise stated in a letter, and only
+ * Imported rows only: a captured row is a promise stated in an email, and only
  * the Captain retires one of those. Returns null on success, or the refusal.
  */
 export async function withdraw(db: D1Database, row: Obligation): Promise<string | null> {
