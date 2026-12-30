@@ -591,8 +591,11 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 #: page range out of a read bundle.
 _FILING_TOOL_SUFFIXES = ("file_attachment_pages_to_matter", "stage_vendor_invoice")
 
-#: The success ``status`` each filing tool returns. Anything else filed nothing.
-_FILING_SUCCESS_STATUSES = frozenset({"filed", "staged"})
+#: The statuses each filing tool returns when the pages are on the matter.
+#: ``already_on_file`` uploads nothing because the matter already holds exactly
+#: these pages: the paper is not lost, so its pages count, or a bundle filed on
+#: one day and sent again on another would alert as "filed 0 of N".
+_FILING_SUCCESS_STATUSES = frozenset({"filed", "already_on_file", "staged"})
 
 #: The bundle READ tool. Its result names the bundle's ``sha256`` and
 #: ``pageCount`` on every answer, windowed or refused.
@@ -639,7 +642,7 @@ def bundle_stamps(
 
     * A bundle READ stamps ``bundle_sha256`` + ``bundle_page_count`` from the
       RESULT (the connector's count, not the model's).
-    * A filing call that SUCCEEDED stamps ``bundle_sha256`` +
+    * A filing call that left the pages ON THE MATTER stamps ``bundle_sha256`` +
       ``bundle_pages_filed`` (``[[first, last]]``) from the args the connector
       verified the bytes against. A refused filing filed nothing and stamps
       nothing.

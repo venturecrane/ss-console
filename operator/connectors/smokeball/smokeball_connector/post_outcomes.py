@@ -42,6 +42,7 @@ from typing import Any
 
 from . import outcome_ledger as ol
 from .birth_date_fallback import NAME_DIFFERS
+from .paper_on_file import ALREADY_ON_FILE
 
 #: A letter's kind -> (the tool that keys it, the issue when it did not).
 ACTS: dict[str, tuple[str, str]] = {
@@ -54,7 +55,7 @@ DONE = frozenset({"written", "staged"})
 #: Outcome words that keep their own name as the letter's issue.
 OWN_ISSUE = frozenset({"figure_not_saved", "possible_duplicate"})
 #: The filing statuses that put the pages on the matter.
-FILED = frozenset({"filed", "link_not_visible", "readback_mismatch"})
+FILED = frozenset({"filed", ALREADY_ON_FILE, "link_not_visible", "readback_mismatch"})
 #: Filing statuses that put the pages there without a whole read-back.
 FILED_UNCONFIRMED = frozenset({"link_not_visible", "readback_mismatch"})
 NO_ATTEMPT = "no attempt recorded"
