@@ -263,7 +263,7 @@ def test_a_missing_approver_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("text", "why"),
-    [("", "no text"), ("   \n", "no text"), ("x" * 2001, "at most 2000"), ("Filed — done.", "em dash")],
+    [("", "no text"), ("   \n", "no text"), ("x" * 2001, "at most 2000")],
 )
 def test_bad_words_are_refused(tmp_path: Path, text: str, why: str) -> None:
     broker, _ = _seat(tmp_path)
@@ -811,7 +811,7 @@ def test_a_seat_without_the_skill_authors_no_one(tmp_path: Path) -> None:
     assert out["accepted"] is False and "scheduled_recipients" in out["reason"]
 
 
-@pytest.mark.parametrize("subject", ["", "  ", "two\nlines", "a" * 201, "Live — now"])
+@pytest.mark.parametrize("subject", ["", "  ", "two\nlines", "a" * 201])
 def test_a_bad_subject_is_refused(tmp_path: Path, subject: str) -> None:
     broker, _ = _new_seat(tmp_path)
     out = _new_preview(broker, subject=subject)

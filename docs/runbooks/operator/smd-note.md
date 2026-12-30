@@ -26,7 +26,7 @@ exact words on the seat, and the broker sends them itself, verbatim, once
 ## Before: the words
 
 1. Write the note in the Operator's voice, as the Operator would say it to her.
-   No em dashes. Plain, short, factual. It is sent word for word, followed by
+   Plain, short, factual. It is sent word for word, followed by
    "Thanks,". The Operator adds nothing and changes nothing.
 2. Check every status or date claim against the documents themselves before it
    goes into the note (a matter's file, the filed document, the calendar), never
@@ -72,7 +72,7 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> <graph_id> -
 
 **Dry-run the note before filing.** On 2026-12-02 a 2331-character note was
 refused at its 2000-character limit only after its documents were filed. The
-dry run checks the words (length, em dash, every number and date) and runs
+dry run checks the words (length, every number and date) and runs
 before the filing is recorded: a note in the thread of a task SMD filed by hand
 prints `FILING NOT RECORDED YET` instead of refusing, and only the live run
 waits for that record. A cited document not recorded as filed in this thread
@@ -114,7 +114,7 @@ prints one of:
 
 **It refuses** (exit 2, nothing recorded): an email that is not a received
 Inbox message, a sender the seat may not answer, an email older than 14 days,
-empty words, more than 2000 characters, an em dash, no approver, an identifier
+empty words, more than 2000 characters, no approver, an identifier
 neither the email nor a filed document carries, a filed document not yet
 recorded as filed (live run only), a digest that does not match a fresh dry run
 (the filed documents are part of it), and the same words already recorded on
@@ -122,7 +122,7 @@ the same email.
 
 ## The new-email form
 
-Same words rules as above (the Operator's voice, no em dash, the Captain approves
+Same words rules as above (the Operator's voice, the Captain approves
 the exact printed text), plus a **subject** the Captain approves too. Then:
 
 ```bash
@@ -148,7 +148,7 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
   the dry run changes the digest and is refused.
 - **It refuses** (exit 2): a recipient who is not an administrator or not
   in the skill's `scheduled_recipients`, no subject or a subject over 200
-  characters, on two lines or with an em dash, a number neither found nor
+  characters or on two lines, a number neither found nor
   declared plain, a declared number the words do not carry, and the same
   subject and words already recorded for that person.
 - It goes as one new email with no copies; the broker sets To and Subject. The

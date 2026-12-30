@@ -6,7 +6,7 @@ The outbound integrity gate (ADR 0028). Before a draft is written or a message i
 
 ## What it blocks
 
-1. **Fabrication markers.** Banned phrases and tells. The list is `operator/hermes-smd-overlay/shared/fabrication_markers.json`, read by `shared/fabrication_markers.py`. An identical copy sits at `operator/safety_substrate/fabrication_markers.json`. A dash is not one of them: before the scan, on every send and draft, a dash becomes a comma where a comma says the same thing and is left as written in a name, a range, a file name or a quotation (`shared/report_render.py`, `normalize_dashes`; 2026-12-30).
+1. **Fabrication markers.** Banned phrases and tells. The list is `operator/hermes-smd-overlay/shared/fabrication_markers.json`, read by `shared/fabrication_markers.py`. An identical copy sits at `operator/safety_substrate/fabrication_markers.json`. A dash is not one of them: before the scan, in the body of a message to a person, a spaced em dash between two plain words becomes a comma, unless its paragraph holds a quotation, a link or a file name; every other dash goes as written (`shared/report_render.py`, `normalize_dashes`; 2026-12-30).
 2. **Fabricated legal citations.** Case names, reporter cites and statute references that the matter's records do not support (`shared/citation_filter.py`). This tier runs for the law vertical, and for any seat whose vertical cannot be read.
 3. **Unverified identifiers.** Account, case and phone-shaped numbers, dates and the like that cannot be traced to a source (`shared/identifier_filter.py`). Every kind except a person's name blocks. `SMD_IDENTIFIER_GATE_MODE=report` turns blocking off fleet-wide as an incident rollback; it is never a client setting.
 

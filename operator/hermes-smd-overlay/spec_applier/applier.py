@@ -601,9 +601,9 @@ def _harden_ancestors(spec_dir: Path, leaf: Path) -> None:
     `vfy_01KYWVR8PBBEP85W3F5SSNC9FD`). Everything downstream looked right —
     ``classes/staff`` 0755, ``voice.md`` 0644, the manifest naming it with a
     matching digest, the applier logging ``APPLIED`` — while ``classes/`` sat
-    at 0750 and the agent got ``Permission denied`` on the read. The gate's
-    pass condition is a VERIFIED READ this turn, so the failure mode was: every
-    ``staff`` autonomous send downgraded to draft, permanently, with a fully
+    at 0750 and the agent got ``Permission denied`` on the read. The gate
+    needs the spec readable, so the failure mode was: every ``staff``
+    autonomous send downgraded to draft, permanently, with a fully
     healthy-looking spec tree and no error anywhere. Exactly the shape that
     survives a code review, because each individual line is correct.
 

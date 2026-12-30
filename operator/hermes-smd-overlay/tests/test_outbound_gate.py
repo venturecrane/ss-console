@@ -15,7 +15,6 @@ Three layers under test:
 
 import hashlib
 import importlib
-import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1076,37 +1075,25 @@ def test_a_staff_send_with_an_em_dash_goes_out_normalized(
     assert _fabrication_rows(fake) == []
 
 
-def test_the_normalized_body_is_the_body_that_ships(trust_plugin, rostered, monkeypatch) -> None:
-    """The args dict the tool will run on is what was rewritten. A normalizer
-    that scanned one string and shipped another would be a bypass, not a fix."""
+def test_only_the_plain_text_body_is_rewritten(trust_plugin, rostered, monkeypatch) -> None:
+    """The args dict the tool will run on is what was rewritten. The subject may
+    be the thread's own and html may hold a quotation, so both go as written."""
     monkeypatch.setenv("SMD_VERTICAL", "law-firm")
     provenance._reset_for_tests()
     _wire_fake_audit(trust_plugin.outbound)
     args = {
         "to": [_STAFF],
         "subject": "Digest — two items",
-        "text": "Item one—item two.",
-        "html": "<p>Item one — item two.</p>",
+        "text": "Both are filed — two items remain.",
+        "html": "<p>Both are filed — two items remain.</p>",
     }
-    trust_plugin.outbound.check_outbound_send(
+    sent = trust_plugin.outbound.check_outbound_send(
         tool_name="smd_send_message", args=args, session_id="sess-ship", tool_call_id="c"
     )
-    assert "—" not in json.dumps(args)
-    assert args["subject"] == "Digest, two items"
-    assert args["html"] == "<p>Item one, item two.</p>"
-
-
-def test_normalization_does_not_join_two_bullets(trust_plugin, rostered, monkeypatch) -> None:
-    """A dash at the start of a line is a list item. Absorbing the newline would
-    change what the message says, which a punctuation rewrite may not do."""
-    monkeypatch.setenv("SMD_VERTICAL", "law-firm")
-    provenance._reset_for_tests()
-    _wire_fake_audit(trust_plugin.outbound)
-    args = {"to": [_STAFF], "text": "Needs you:\n— first item — urgent\n— second"}
-    trust_plugin.outbound.check_outbound_send(
-        tool_name="smd_send_message", args=args, session_id="sess-bullets", tool_call_id="c"
-    )
-    assert args["text"] == "Needs you:\n- first item, urgent\n- second"
+    assert sent is None
+    assert args["text"] == "Both are filed, two items remain."
+    assert args["subject"] == "Digest — two items"
+    assert args["html"] == "<p>Both are filed — two items remain.</p>"
 
 
 @pytest.mark.parametrize("to", [_CLIENT, "opposing@counsel.example"])

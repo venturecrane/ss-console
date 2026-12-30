@@ -334,16 +334,19 @@ def render_plain(text: str) -> str:
     return "\n".join(out).rstrip("\n") + ("\n" if text.endswith("\n") else "")
 
 
-#: Words in quotes on one line, an html tag, and a quoted line of an earlier
-#: email: someone else's characters, which :func:`normalize_dashes` never edits.
-_NOT_OURS = re.compile(r'"[^"\n]*"|“[^”\n]*”|<[^<>\n]*>|^[ \t]*>.*$', re.MULTILINE)
-_DASH = re.compile(r"[ \t]*[—–]+[ \t]*")
-#: What stands before and after the dash: the last word, the next word.
-_WORD_BEFORE = re.compile(r"[^\s—–]+$")
-_WORD_AFTER = re.compile(r"[^\s—–]+")
-_CLOCK_WORD = re.compile(r"(?i)^(?:a\.?m|p\.?m|noon|midnight)\b")
-#: The rest of a file name: name characters up to an extension.
-_FILE_NAME_TAIL = re.compile(r"[\w ()&',#-]*\.[A-Za-z][A-Za-z0-9]{2,3}\b")
+#: An em or en dash with its horizontal whitespace, for a rendered report. A line
+#: beginning with a dash is a list item, so newlines are never absorbed.
+_REPORT_DASH = re.compile(r"[ \t]*[—–][ \t]*")
+
+#: A spaced em dash between two plain lower-case words, the one dash a comma can
+#: stand for. A name has a capital; a measured range has a figure before its unit.
+_PLAIN_DASH = re.compile(r"(?<!\d )\b([a-z]+) — (?=[a-z]+\b)")
+#: A quote mark, code mark or html: from the first in a message to the last,
+#: the words may be someone else's. An apostrophe inside a word is not one.
+_QUOTING = re.compile(r"[\"“”„«»‹›‘‚`<>]|(?<!\w)['’]|['’](?!\w)")
+#: A link, a path, an html entity, or a file name (a period running on into a word).
+_LINK_OR_FILE = re.compile(r"[/\\@&]|\S\.(?=\w*[A-Za-z])\w{2}")
+_PARAGRAPH = re.compile(r"(\n[ \t\r]*\n)")
 
 # Underscore emphasis (``__bold__``, ``_em_``), never inside a word, so a
 # snake_case name or a file name keeps its underscores.
@@ -351,64 +354,29 @@ _RE_UNDER_BOLD = re.compile(r"(?<![\w_])__(?=\S)(.+?)(?<=\S)__(?![\w_])")
 _RE_UNDER_EM = re.compile(r"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])")
 
 
-def _name_or_range(before: str, after: str) -> bool:
-    """True when a dash between these two words may join a name or a range
-    ("Smith–Jones", "Monday – Friday", "9 a.m. – 5 p.m.", "$50,000—$75,000"),
-    where a comma would say something else."""
-    after = after.lstrip("(")
-    starts_number = after[:1].isdigit() or after[:1] in "$#§"
-    if starts_number or _CLOCK_WORD.match(after):
-        return True
-    joins = before.lstrip("(")[:1]
-    return after[:1].isupper() and (joins.isupper() or joins.isdigit() or joins in "$#§")
-
-
-def _comma_for(match: re.Match[str], text: str) -> str:
-    """What one dash becomes: a comma, or itself where a comma is not the same."""
-    found = match.group(0)
-    line = text[text.rfind("\n", 0, match.start()) + 1 : match.start()]
-    rest = text[match.end() :].split("\n", 1)[0]
-    if not rest:
-        return found
-    if not line.strip() or line.endswith(">"):
-        # A list item keeps its line and its mark.
-        return found[: len(found) - len(found.lstrip(" \t"))] + "- "
-    before, after = _WORD_BEFORE.search(line), _WORD_AFTER.match(rest)
-    if before is None or after is None:
-        return found
-    unspaced_en = found.strip("–") == ""
-    if unspaced_en or _name_or_range(before.group(0), after.group(0)):
-        return found
-    if _FILE_NAME_TAIL.match(rest):
-        return found
-    if not (line[-1].isalnum() or line[-1] in ")]%\"”'’.,;:?!*_"):
-        return found
-    return " " if line[-1] in ",;:?!" else ", "
-
-
 def normalize_dashes(text: str) -> str:
-    """``a — b`` becomes ``a, b``: the one dash fix every send and draft uses.
+    """``a — b`` becomes ``a, b`` in a message's own plain prose.
 
-    A dash is fixed only where a comma says the same thing. It is left exactly
-    as written inside quotes, an html tag or a quoted line of an earlier email,
-    in a name or a file name, and in a range; a dash that opens a line stays a
-    list item. No gate refuses a message for a dash that is left."""
-    kept = [m.span() for m in _NOT_OURS.finditer(text)]
-
-    def fix(match: re.Match[str]) -> str:
-        at = match.start() + len(match.group(0)) - len(match.group(0).lstrip(" \t"))
-        if any(start <= at < end for start, end in kept):
-            return match.group(0)
-        return _comma_for(match, text)
-
-    return _DASH.sub(fix, text)
+    A paragraph is changed only when every em dash in it is the plain kind and
+    it holds nothing copied: no quotation, link or file name. Anything else
+    keeps its dash, which is always safe: nothing refuses a message for one."""
+    quoting = [m.start() for m in _QUOTING.finditer(text)]
+    out, at = [], 0
+    for part in _PARAGRAPH.split(text):
+        end = at + len(part)
+        fixed = _PLAIN_DASH.sub(r"\1, ", part)
+        in_quotes = bool(quoting) and quoting[0] < end and quoting[-1] >= at
+        keep = "—" in fixed or in_quotes or _LINK_OR_FILE.search(part)
+        out.append(part if keep else fixed)
+        at = end
+    return "".join(out)
 
 
 def render_message_plain(text: str) -> str:
     """A model's message as the plain text a person reads, before any scan.
 
     :func:`render_plain` (headings, ``**bold**``, backtick spans), then the
-    underscore emphasis markers, then :func:`normalize_dashes`. For a send whose
+    underscore emphasis markers, then every dash as a comma. For a send whose
     text is a model's final response with no chance to retry (a routine's email,
     ``shared.space_delivery``): the caller scans AND sends the result, so the
     inspected text and the delivered text are the same bytes. Subtractive except
@@ -417,7 +385,7 @@ def render_message_plain(text: str) -> str:
     out = render_plain(text)
     out = _RE_UNDER_BOLD.sub(r"\1", out)
     out = _RE_UNDER_EM.sub(r"\1", out)
-    return normalize_dashes(out)
+    return _REPORT_DASH.sub(", ", out)
 
 
 def _strip_inline(raw: str) -> str:

@@ -11,9 +11,8 @@ is code, in this module:
   time zone (:func:`resolve_when`), never computed by the model;
 * the result is VALIDATED: a real calendar date, not in the past, not more than
   two years out (:class:`WhenError` says what is wrong in one sentence);
-* ``what`` is made sendable (:func:`plain_what`): a dash becomes a comma, an
-  exclamation mark a full stop, a dollar figure words, and a bare clock time is
-  refused with "put the time in when";
+* ``what`` is made sendable (:func:`plain_what`): a plain dash becomes a
+  comma, a dollar figure words, and a bare clock time is refused with "put the time in when";
 * the reminder is written into the PERSON'S OWN partition of the authored store
   (``record_store.code_write``; the store is ``partition: sender`` and
   ``managed: true``, so the model cannot write it and nobody else can read it);
@@ -44,7 +43,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from shared import record_store
+from shared import record_store, report_render
 
 #: The rep-desk skill and the setting that names its reminder store.
 SKILL = "rep-desk"
@@ -483,7 +482,6 @@ def _validate(when: When, now_local: datetime) -> None:
 # The person's words for what, made sendable
 # ---------------------------------------------------------------------------
 
-_DASHES = re.compile(r"\s*[—–]\s*|\s+-{1,2}\s+")
 _DOLLARS = re.compile(r"\$\s?(\d[\d,]*(?:\.\d{1,2})?)(\s?(?:k|m|million|thousand)\b)?", re.I)
 _BARE_CLOCK = re.compile(r"\b([01]?\d|2[0-3]):[0-5]\d\b(?!\s*(?:a\.?m\.?|p\.?m\.?))", re.I)
 _SCALE = {"k": "thousand", "m": "million", "million": "million", "thousand": "thousand"}
@@ -500,10 +498,9 @@ def _dollar_words(m: re.Match[str]) -> str:
 def plain_what(words: str) -> str:
     """``words`` as a reminder line any reply check passes.
 
-    Deterministic, and only these changes: whitespace collapsed; a dash between
-    words becomes a comma; an exclamation mark becomes a full stop; a dollar
-    figure is written as words ("12,000 dollars"), the form every seat check
-    passes. A bare clock time (``3:00`` with no AM or PM) is refused: the time
+    Deterministic, and only these changes: whitespace collapsed; a dash fixed as in
+    any message (:func:`report_render.normalize_dashes`); a dollar figure written
+    as words ("12,000 dollars"), the form every seat check passes. A bare clock time (``3:00`` with no AM or PM) is refused: the time
     belongs in ``when``, where code resolves it. Raises :class:`ReminderError`.
     """
     if not isinstance(words, str) or not words.strip():
@@ -518,8 +515,7 @@ def plain_what(words: str) -> str:
         raise ReminderError(
             "what carries a clock time; pass the time in when and leave it out of what"
         )
-    text = _DASHES.sub(", ", text)
-    text = text.replace("!", ".")
+    text = report_render.normalize_dashes(text)
     text = _DOLLARS.sub(_dollar_words, text)
     text = re.sub(r"\.{2,}", ".", text).strip(" ,")
     return text[0].upper() + text[1:] if text else text

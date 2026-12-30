@@ -38,6 +38,7 @@ from shared import (
     advertising_gate,
     firm_captions,
     identifier_filter,
+    object_identity,
     output_checklist,
     policy_profile,
     provenance,
@@ -1008,7 +1009,8 @@ def check_outbound_draft(
         # Not a body-bearing draft tool; the outbound gate doesn't apply.
         return None
 
-    _fix_dashes(args, _BODY_ARG_KEYS)
+    if tool_name in _MESSAGE_DRAFT_TOOLS:
+        _fix_dashes(args)
     body = _extract_body(args)
     if body is None or not body.strip():
         if not _body_is_required(tool_name):
@@ -1169,16 +1171,24 @@ _BODY_REQUIRED_SEND_TOOLS: frozenset[str] = frozenset(
 )
 
 
-def _fix_dashes(args: dict | None, keys: tuple[str, ...]) -> None:
-    """Rewrite the dashes in the text fields a message goes out with, in place.
+#: Drafts that are a message to a person. Every other write (a file, a memory, a
+#: file note, a task) may hold copied words and is never edited.
+_MESSAGE_DRAFT_TOOLS: frozenset[str] = object_identity.DRAFT_TOOLS | {
+    "partner_message_send",
+    "workspace_gmail_create_draft",
+}
+
+
+def _fix_dashes(args: dict | None) -> None:
+    """Fix the plain dashes in a message's body, in place.
 
     Runs BEFORE any scan, on the args the tool will run on, so what is inspected
     is what is delivered. A dash once refused the last warning about a court date
-    (2026-08-19) and a partner's first message (2026-10-25); it is punctuation to
-    fix, for every reader, and never a reason to refuse (2026-12-30)."""
+    (2026-08-19) and a partner's first message (2026-10-25); it is never a reason
+    to refuse. The subject is left: it may be the thread's own."""
     if not isinstance(args, dict):
         return
-    for key in keys:
+    for key in _BODY_ARG_KEYS:
         value = args.get(key)
         if isinstance(value, str) and value:
             args[key] = report_render.normalize_dashes(value)
@@ -1224,7 +1234,7 @@ def check_outbound_send(
     """
     if not _is_gated_send_tool(tool_name):
         return None
-    _fix_dashes(args, _SEND_SCAN_KEYS)
+    _fix_dashes(args)
     body = _extract_send_body(args)
     if not body.strip():
         if tool_name in _BODY_REQUIRED_SEND_TOOLS:
@@ -1422,7 +1432,6 @@ _RULE_PLAIN: dict[str, str] = {
     "heading_marks": "pound-sign headings",
     "emphasis_marks": "asterisk or backtick markup",
     "html_tag": "an html tag",
-    "exclamation": "an exclamation mark",
     "caps_emphasis": "capitals for emphasis",
     "max_lines": "too many lines",
     advertising_gate.REASON: "something California's attorney-advertising rules do not allow",

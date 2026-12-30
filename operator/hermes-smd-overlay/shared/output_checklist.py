@@ -7,8 +7,7 @@ had not stopped it, because every fix moved one transform out of the model for o
 skill and nothing read the finished note against a standard. The Captain approved
 a sixteen-item output checklist that day. This module is the part of it a machine
 can decide: items 1 (local time, never UTC or an ISO stamp), 2 (no internal ids),
-3 (plain sentences: no markup; in a file note or a document, no capitals for
-emphasis, and in a file note no exclamation mark), 7 (a staff email fits a phone screen) and 12 (a file note is short and
+3 (plain sentences: no markup; in a document, no capitals for emphasis), 7 (a staff email fits a phone screen) and 12 (a file note is short and
 carries no table). The rest of the checklist is a read-through by a person.
 
 WHAT IT IS. A pure scanner in the shape of :mod:`shared.format_check`:
@@ -22,8 +21,7 @@ SURFACES. Each output kind gets the rules that are true of it:
   the bytes a reader's mail client shows, so a digest whose headings and list
   markers are rendered away on the wire is not refused for carrying them.
 * ``EVERY_OUTPUT``: every rule, no line ceiling. A send to anyone who is not staff.
-* ``MEMO``: ids, times, tables, html, exclamation, capitals and a 15-line
-  ceiling, scanned RAW. It does not refuse headings, emphasis or blockquotes: the
+* ``MEMO``: ids, times, tables, html and a 15-line ceiling, scanned RAW. It does not refuse headings, emphasis or blockquotes: the
   connector normalizes those deterministically after this hook runs, and refusing
   them here would refuse every log-memo skill on the day this deploys while
   leaving the normalizer as dead code.
@@ -38,10 +36,9 @@ SURFACES. Each output kind gets the rules that are true of it:
   outside the firm. A client's own "please help!" quoted back must not hold the
   reply, and no read-through of client replies exists yet.
 
-AN EMAIL IS NEVER HELD FOR STYLE (2026-12-30). A dash, an exclamation mark or a
-word in capitals no longer refuses a message on any send surface. A dash is
-fixed before the scan, on every send and draft (``report_render.
-normalize_dashes``); the other two go as written.
+NO EMAIL OR FILE NOTE IS HELD FOR STYLE. A dash, an exclamation mark or a word in
+capitals refuses neither. A plain dash in a message is fixed before the scan
+(``report_render.normalize_dashes``); the rest goes as written.
 
 REPORT-ONLY RULES. ``max_lines`` has an unmeasured false positive rate (a long
 list someone asked for). It writes an audit row and never refuses until the pilot
@@ -95,8 +92,6 @@ _MEMO: tuple[str, ...] = (
     "bare_clock",
     "pipe_table",
     "html_tag",
-    "exclamation",
-    "caps_emphasis",
 )
 
 #: surface -> (rules, line ceiling or None, scan the wire text rather than raw)
@@ -123,7 +118,7 @@ PROFILE_PARALEGAL = "paralegal"
 PROFILE_HOUSEHOLD = "household"
 _PROFILE_DROPS: dict[str, frozenset[str]] = {
     PROFILE_PARALEGAL: frozenset(),
-    PROFILE_HOUSEHOLD: frozenset({"exclamation", "caps_emphasis"}),
+    PROFILE_HOUSEHOLD: frozenset({"caps_emphasis"}),
 }
 PROFILES: frozenset[str] = frozenset(_PROFILE_DROPS)
 
@@ -209,7 +204,6 @@ _TABLE_ROW = re.compile(r"^\s*\|")
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
 _EMPHASIS = re.compile(r"\*\*|`|(?<![\w_])__(?=\S)|(?<![\w*])\*(?=[^\s*])[^*\n]*?[^\s*]\*(?![\w*])")
 _HTML_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>\n]*)?/?>")
-_EXCLAMATION = re.compile(r"!(?!=)")
 _CAPS = re.compile(r"\b[A-Z]{4,}\b")
 _CAPTION = re.compile(r"\s(?:v|vs)\.\s")
 
@@ -635,17 +629,6 @@ def check(
                     "html_tag",
                     f"{_at(text, tag.start(), 'the tag ' + repr(_fragment(tag.group(0))))}. "
                     "Delete the tag and keep the plain words.",
-                )
-            )
-    if "exclamation" in rules:
-        bang = _first(_EXCLAMATION, text)
-        if bang:
-            around = text[max(0, bang.start() - 25) : bang.end()]
-            found.append(
-                Violation(
-                    "exclamation",
-                    f"{_at(text, bang.start(), 'an exclamation mark in ' + repr(_fragment(around)))}. "
-                    "End the sentence with a period.",
                 )
             )
     if "caps_emphasis" in rules:
