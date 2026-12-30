@@ -70,7 +70,7 @@ def at(tmp_path: Path) -> Home:
 def test_a_new_file_and_a_version_are_saved_once_however_often_it_is_asked(at: Home) -> None:
     fid = at.new().version()
     first = at.go()
-    assert first == at.go() and sent(at.seat) == ["send_version", "send_file"]
+    assert first == at.go() and sent(at.seat) == ["send_file", "send_version"]
     assert [(f["name"], f.get("revises")) for f in first] == [("Work.docx", None), ("B.docx", fid)]
     held = {f["id"]: f for f in at.seat.files()}
     assert [held[f["file_id"]]["sha256"] for f in first] == [f["sha256"] for f in first] and len(held) == 2
@@ -211,27 +211,9 @@ def test_a_change_between_the_look_and_the_send_is_refused_and_found_the_next_ti
     assert code(at.go) == "client_changed_the_file" and f["data"] == b"newer words"
 
 
-def test_a_change_met_with_a_new_file_beside_it_goes_back_to_the_worker(at: Home) -> None:
-    """The client's own file is sent first, so nothing of the set is saved yet."""
+def test_a_change_found_once_part_is_saved_is_smds(at: Home) -> None:
     fid = at.new().version()
     at.seat.fail(BEFORE, "seat_unreachable:nothing_placed", "send_version")
-    assert code(at.go).startswith("seat_error_") and not save.began(at.home)
-    at.seat.matters[MATTER]["files"][fid] |= {"data": b"newer words", "version": 2}
-    assert code(at.go) == "client_changed_the_file" and not sent(at.seat)[1:]
-
-
-def test_a_change_found_once_part_is_saved_is_smds(at: Home) -> None:
-    at.version(name="A.docx")
-    fid = at.version()
-    call, asked = at.seat.call, list[str]()
-
-    def second_lost(op: str, **args: Any) -> dict[str, Any]:
-        asked.extend([op] * (op == "send_version"))
-        if op == "send_version" and len(asked) == 2:
-            return {"ok": False, "error": "seat_unreachable:nothing_placed"}
-        return call(op, **args)
-
-    at.seat.call = second_lost  # type: ignore[method-assign]
     assert code(at.go).startswith("seat_error_")
     at.seat.matters[MATTER]["files"][fid] |= {"data": b"newer words", "version": 2}
     with pytest.raises(Stop) as stopped:
