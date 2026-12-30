@@ -143,28 +143,12 @@ def in_mailbox(conn: sqlite3.Connection, row: Any, ops: Any) -> bool:
     return False
 
 
-def _could_not_sent(conn: sqlite3.Connection, since: str) -> frozenset[str]:
-    """The ids of every reply the Operator sent since ``since`` that told the person it could not, or "Let me look
-    into that" (a ``REPLY_SENT`` row stamped ``could_not``, any code): such a reply never answers anyone."""
-    found: set[str] = set()
-    for (raw,) in conn.execute(
-        "SELECT metadata FROM audit_log WHERE ts >= ? AND action_type = 'REPLY_SENT'", (since[:19],)
-    ).fetchall():
-        try:
-            meta = json.loads(raw or "{}")
-        except ValueError:
-            continue
-        if isinstance(meta, dict) and meta.get("could_not"):
-            found |= {str(meta.get("sent_message_id") or ""), str(meta.get("message_id") or "")}
-    return frozenset(found - {""})
-
-
-def sent_in_thread(conn: sqlite3.Connection, row: Any, ops: Any, message_id: str) -> bool:
+def sent_in_thread(row: Any, ops: Any, message_id: str) -> bool:
     """Whether ``message_id`` (its Graph id or its RFC 5322 id) is a message the Operator's mailbox sent in the
-    row's email conversation after the row's own request email, and is not a reply stamped could-not or "Let me
-    look into that" (:func:`_could_not_sent`). A hand-sent reply has no audit row and counts. Whether it answers
-    the request is the workspace's judgment; this confirms only the fact. Raises when the mailbox or the ledger
-    cannot be read, or the request email is not in the thread."""
+    row's email conversation after the row's own request email. Whether it answers the request is the workspace's
+    judgment, which has read the thread: a reply can hold the whole answer and "Let me look into that" as well
+    (2026-12-30), so no phrase in it decides. Raises when the mailbox cannot be read, or the request email is not
+    in the thread."""
     from . import handover_mail
 
     conversation = str(row["conversation_id"] or "")
@@ -179,8 +163,7 @@ def sent_in_thread(conn: sqlite3.Connection, row: Any, ops: Any, message_id: str
     since = asked[0]["received_at"]
     for m in messages:
         if message_id in (m["graph_message_id"], m["internet_message_id"]):
-            ids = {m["graph_message_id"], m["internet_message_id"]} - {""}
-            return m["sender"] == me and m["received_at"] > since and not (ids & _could_not_sent(conn, since))
+            return m["sender"] == me and m["received_at"] > since
     return False
 
 
