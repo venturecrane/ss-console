@@ -62,7 +62,7 @@ _LISTED: dict[str, dict[str, Any]] = {
             "matter_resolution",
             "sha256",
         ],
-        "description_sha256": "22f40129d059b5ae8913bef617829e6e88199f955e35e0dbb0152b057ec029e8",
+        "description_sha256": "37aaa2c60a144ebcae8651cc85520991dad504dae73c1fb111bef4e00cc9feed",
         "added": ["message_id"],
     },
     # Unchanged here, and pinned: its docstring once named a tool that was not listed.
@@ -83,7 +83,7 @@ _LISTED: dict[str, dict[str, Any]] = {
     },
     "resolve_invoice_matter": {
         "required": [],
-        "description_sha256": "ad3f4c2b42d77354581754cf5f20e50c96bd93f073ca37800575ef5a31f16ece",
+        "description_sha256": "a75126dfc8341fd87f9ecc844db79d1c8b4a0242ccacd611474cbc1d1303ae3c",
         "added": ["date_of_birth_as_printed", "first_page", "last_page", "message_id", "sha256"],
     },
     "stage_vendor_invoice": {

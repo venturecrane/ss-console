@@ -256,6 +256,7 @@ class SmokeballClient(UploadHalves):
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
                 data=self._token_request_body(),
+                timeout=_timeout(self._http),
             )
         except httpx.HTTPError as exc:
             raise SmokeballAuthError(f"token request to {self.auth_host} failed: {exc}") from exc
