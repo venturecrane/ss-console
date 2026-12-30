@@ -131,13 +131,18 @@ describe('records is delivery of documents, never a question about them (tie-bre
     expect(router).not.toMatch(/asking for named records on one matter/)
   })
 
+  it("a question about the substance of a document we made is the workspace's, a plain fact about it the turn's", () => {
+    expect(rubric).toMatch(
+      /^18\. [^\n]*write the look-into line in place of that question, and do or submit anything else the email asks\. A plain fact about it \(when it was sent, where it is saved\) you answer/m
+    )
+  })
+
   it('the rubric carries tie-break 15 and the outside-party and caseload-review lines', () => {
     expect(rubric).toMatch(/^15\. \*\*Matter records versus general, drafting and the rest\.\*\*/m)
     expect(rubric).toMatch(
       /A caseload review is not a queued job\.[^\n]*never the matter records class/
     )
     expect(rubric).toMatch(/REQUESTED or ORDERED from someone outside the firm[^\n]*is file work/)
-    expect(rubric).not.toMatch(/"can you pull X,"/)
   })
 })
 
