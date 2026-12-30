@@ -61,8 +61,7 @@ What it does:
   5. **Rate-limit.** Per-sender + global rolling-window bound.
   6. **Audit.** Emits ``REPLY_SENT`` on send, ``REPLY_HELD`` on a reply held
      back to draft (reason only — never the body), ``REPLY_FAILED`` on a send
-     error, ``MATTER_UNRESOLVED`` when membership could be neither confirmed nor
-     denied. Digest + recipient + message id only; never the content.
+     error. Digest + recipient + message id only; never the content.
   7. **The hold is told to the agent (ss-console#2367).** A hold that means the
      reply is NOT being delivered is appended to the draft tool's own result at
      ``transform_tool_result``, in the same turn, naming the reason and the

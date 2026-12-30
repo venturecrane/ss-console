@@ -1356,10 +1356,9 @@ def test_reply_citing_no_matter_is_untouched(relay_mod) -> None:
     matter_binding._reset_for_tests()
 
 
-def test_unresolved_membership_records_but_does_not_hold(relay_mod) -> None:
+def test_unresolved_membership_does_not_hold(relay_mod) -> None:
     # Captain call 2026-08-11: get_matter fires on 8 of 86 reply turns, so
-    # holding on unresolved would withhold correct client replies at a rate
-    # nobody has measured. The row IS the measurement.
+    # holding on unresolved would withhold correct client replies.
     mod, d1, sent = relay_mod
     matter_binding._reset_for_tests()
     # The matter is known by number but its party set was never closed.
@@ -1374,9 +1373,7 @@ def test_unresolved_membership_records_but_does_not_hold(relay_mod) -> None:
         session_id="s1",
     )
     assert len(sent) == 1, "an unresolved membership withheld a reply"
-    unresolved = [m for a, m in d1.events() if a == "MATTER_UNRESOLVED"]
-    assert len(unresolved) == 1
-    assert _NUM_A in unresolved[0]["matters"]
+    assert "MATTER_UNRESOLVED" not in [a for a, _ in d1.events()], "the note is gone"
     matter_binding._reset_for_tests()
 
 

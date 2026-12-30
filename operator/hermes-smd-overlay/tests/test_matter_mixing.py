@@ -166,14 +166,14 @@ def test_unrecognized_mode_keeps_the_signal_on(monkeypatch) -> None:
     assert matter_gate.multi_matter_session(SID) != ()
 
 
-def test_report_mode_annotates_without_fencing(monkeypatch) -> None:
-    """``report`` keeps the send-time annotation but opens the read fence — the
-    escape hatch for a seat that wants visibility before enforcement."""
+def test_the_retired_report_mode_still_holds_nothing(monkeypatch) -> None:
+    """``report`` opened the fence and left a note on the send. The note is gone;
+    a seat set to it must not start holding."""
     monkeypatch.setenv("SMD_MULTI_MATTER_MODE", "report")
     _read(MEMOS, M_A)
     assert matter_gate.content_read_refusal(SID, MEMOS, {"matter_id": M_B}) is None
     _read(MEMOS, M_B)
-    assert matter_gate.multi_matter_session(SID) != ()
+    assert matter_gate.multi_matter_session(SID) == ()
 
 
 # ---- the fence: what stops a mixed draft being COMPOSED ---------------------

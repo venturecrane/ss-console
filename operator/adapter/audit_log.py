@@ -251,13 +251,8 @@ DECLARED_ACTION_TYPES = frozenset(
         "REPLY_SENT",
         "REPLY_HELD",
         "REPLY_FAILED",
-        # MATTER_UNRESOLVED (ss#2167) — the matter gate ran on a reply and could
-        # neither confirm nor deny membership, because the cited matter's party
-        # list was never read this turn (metadata: recipient, message_id,
-        # matters, detail). Recorded, NOT held: get_matter fires on 8 of 86
-        # reply turns, so holding on unresolved would withhold correct client
-        # replies at an unmeasured rate. These rows are that measurement, and
-        # they are what a decision to start holding would rest on.
+        # MATTER_UNRESOLVED (ss#2167): kept so a historical row still reads. The
+        # reply lane wrote it, holding nothing, until 2026-12-30.
         "MATTER_UNRESOLVED",
         # ------------------------------------------------------------------
         # 2026-08-02 vocabulary reconciliation (#2122). Every type below has a

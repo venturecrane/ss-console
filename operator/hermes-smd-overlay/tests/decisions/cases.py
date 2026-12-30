@@ -560,7 +560,7 @@ WALL: tuple[Case, ...] = (
         matter_gate__multi_matter_mode="block",
     ),
     case(
-        "mismatch_withheld_annotated",
+        "mismatch_withheld",
         "guard",
         enforce=_DRAFT,
         matter_gate__evaluate=_MISMATCH,

@@ -19,13 +19,8 @@ from __future__ import annotations
 
 import pytest
 
-from shared import matter_binding
 from tests.test_blocked_after_allow_row import (
     _BLOCK,
-    M_A,
-    M_B,
-    MEMOS,
-    SID,
     _assert_refused,
     _dispatch,
     _row,
@@ -101,29 +96,3 @@ def test_the_catch_all_before_the_wall_writes_a_fail_closed_refused_row(seat, mo
     assert md["trust_decision"] == "refuse" and md["trust_allowed"] is False
     assert md["trust_reason"].startswith("CATCH_ALL: ")
     assert md["resolved_action_class"] == "external_send"
-
-
-@pytest.mark.parametrize(
-    "target",
-    [
-        (trust.enforce._steps.spec_gate, "check_structure_floor"),
-        (trust.outbound, "check_outbound_send"),
-    ],
-    ids=["wall_gate", "pre_hook_block"],
-)
-def test_a_refusal_keeps_the_matter_gates_report_mode_note(seat, monkeypatch, target) -> None:
-    """In report mode the matter gate notes a multi-matter session on the
-    ceiling's record. FAILS before the fix: the refusal replaced the record and
-    the note was gone from the row."""
-    monkeypatch.setenv("SMD_MULTI_MATTER_MODE", "report")
-    for matter in (M_A, M_B):
-        matter_binding.record_from_read(SID, "{}", tool_name=MEMOS, args={"matter_id": matter})
-    owner, name = target
-    monkeypatch.setattr(owner, name, lambda *a, **k: dict(_BLOCK))
-    verdict = _dispatch(_BODY, f"tc-note-{name}")
-    assert verdict == _BLOCK
-    md = _row(seat)
-    _assert_refused(md)
-    assert md["trust_reason"].startswith(_BLOCK["message"] + " | ")
-    assert "MULTI_MATTER_SESSION: session read content from 2 matters" in md["trust_reason"]
-    assert "permitted" not in md["trust_reason"], "the ceiling's allow words are gone"

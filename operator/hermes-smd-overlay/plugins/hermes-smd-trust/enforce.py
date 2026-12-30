@@ -1527,9 +1527,7 @@ def _evaluate_tool_call(
     if proposed:
         return verdict
     held = (
-        _steps.matter_identity(
-            tool_name, args, session_id, tool_call_id, session_match, persona_slug, call, decision
-        )
+        _steps.matter_identity(args, session_id, call, decision)
         or _steps.structure_floor(tool_name, args, session_id, tool_call_id, call, decision)
         or _steps.content_floor_and_voice(tool_name, args, session_id, call, decision)
         or _steps.authored_spec(tool_name, args, session_id, call, decision)

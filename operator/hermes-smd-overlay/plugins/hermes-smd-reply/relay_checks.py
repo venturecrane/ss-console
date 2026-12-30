@@ -925,23 +925,4 @@ def _matter_gate(
             _matter_ref=cited_matter_ref,
         )
         return True, cited_matter_ref
-    if matter_verdict.status == "unresolved" and matter_verdict.matters:
-        # Recorded, NOT held (Captain call, 2026-08-11). A reply citing a
-        # matter whose party list this turn never read is the common case
-        # today — get_matter fires on 8 of 86 reply turns — so holding it
-        # would withhold correct client replies at a rate nobody has
-        # measured, and a control that blocks correct work gets removed
-        # rather than fixed. This row is that measurement.
-        _plugin._emit_reply_event(
-            action_type="MATTER_UNRESOLVED",
-            metadata={
-                "recipient": reply_to,
-                "message_id": origin.message_id,
-                **_plugin._reply_recipient(origin)[1],
-                "matters": list(matter_verdict.matters),
-                "detail": matter_verdict.reason,
-            },
-            session_id=session_id,
-            matter_ref=cited_matter_ref,
-        )
     return False, cited_matter_ref

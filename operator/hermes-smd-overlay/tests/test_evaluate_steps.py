@@ -228,18 +228,17 @@ def test_proposal_exit(monkeypatch) -> None:
     )
 
 
-def test_matter_identity(recorded, monkeypatch) -> None:
+def test_matter_identity(monkeypatch) -> None:
     verdict = matter_gate.MatterVerdict(status="mismatch", reason="not a party", matters=("M-1",))
     monkeypatch.setattr(matter_gate, "body_from_args", lambda a: "body")
     monkeypatch.setattr(matter_gate, "evaluate", lambda **kw: verdict)
     monkeypatch.setattr(matter_gate, "mode", lambda: "block")
     monkeypatch.setattr(matter_gate, "multi_matter_session", lambda s: [])
-    assert steps.matter_identity(SEND, {}, SID, "tc", "", "p", _call(is_send=False), None) is None
-    blocked = steps.matter_identity(SEND, {}, SID, "tc", "", "p", _call(), _decision())
-    assert "cites M-1 but not a party" in blocked["message"] and not recorded
+    assert steps.matter_identity({}, SID, _call(is_send=False), _decision()) is None
+    blocked = steps.matter_identity({}, SID, _call(), _decision())
+    assert "cites M-1 but not a party" in blocked["message"]
     withheld = _decision(allowed=False, audit="draft", reason="drafted")
-    assert steps.matter_identity(SEND, {}, SID, "tc", "", "p", _call(), withheld) is None
-    assert recorded[0][1]["reason"] == "drafted | MATTER_MISMATCH: not a party"
+    assert steps.matter_identity({}, SID, _call(), withheld) is None
 
 
 def test_structure_floor(monkeypatch) -> None:
@@ -339,11 +338,3 @@ def test_replay_confirmed_act(monkeypatch) -> None:
     assert got == (True, act, True) and args == {"matter": "M-1"}
     got = steps._replay_confirmed_act("del", {}, SID, ActionClass.DESTRUCTIVE, False)
     assert got == (False, None, False), "a destructive tool without an act shape is not an act"
-
-
-def test_annotate_matter(recorded) -> None:
-    steps._annotate_matter(SEND, "tc", SID, "", "p", _decision(reason="r"), [])
-    assert not recorded
-    steps._annotate_matter(SEND, "tc", SID, "", "p", _decision(reason="r"), ["A", "B"])
-    assert recorded[0][1]["reason"] == "r | A | B"
-    assert recorded[0][1]["effective_ceiling"] is Ceiling.AUTONOMOUS, "re-recorded, not rebuilt"

@@ -224,7 +224,7 @@ def _run_gates(
             [],
         )
     multi = matter_gate.multi_matter_session(session_id)
-    if multi and matter_gate.multi_matter_mode() == "block":
+    if multi:
         return (
             _block(
                 "Refused: this session read content from "

@@ -490,52 +490,15 @@ def proposal_exit(
     return False, None
 
 
-def _annotate_matter(
-    tool_name: str,
-    tool_call_id: str,
-    session_id: str,
-    session_match: str,
-    persona_slug: str,
-    decision: EnforcementDecision,
-    fragments: list[str],
-) -> None:
-    """ONE re-record carrying every fragment: the register replaces by
-    tool_call_id, so two records would erase the first. Re-recorded, never
-    rebuilt, so the ceiling fields stay (#2122)."""
-    if fragments:
-        _wall._record_decision(
-            tool_call_id,
-            tool_name,
-            persona_slug,
-            action_class=decision.action_class.value,
-            audit_action=decision.audit_action,
-            allowed=decision.allowed,
-            reason=" | ".join([decision.reason, *fragments]),
-            authored_ceiling=decision.authored_ceiling,
-            vertical_floor=decision.vertical_floor,
-            effective_ceiling=decision.effective_ceiling,
-            session_id=session_id,
-            session_match=session_match,
-        )
-
-
 def matter_identity(
-    tool_name: str,
-    args: dict,
-    session_id: str,
-    tool_call_id: str,
-    session_match: str,
-    persona_slug: str,
-    call: Call,
-    decision: EnforcementDecision,
+    args: dict, session_id: str, call: Call, decision: EnforcementDecision
 ) -> dict | None:
-    """Outbound matter identity and matter mixing (ss#2167), for sends that
-    leave the firm. OUTSIDE the ``allowed`` guard: at draft_for_review every
-    send is disallowed, so a check inside it would never run where it matters.
-    Neither side is the model's word: the matters are the ones in the body, and
-    membership comes from connector reads. An allowed send that might mix is
-    routed to a human draft, never refused; a withheld one is annotated."""
-    if not (call["is_send"] and call["effective_action"] in _LEAVING_CLASSES):
+    """Outbound matter identity and matter mixing (ss#2167), for allowed sends
+    that leave the firm. Neither side is the model's word: the matters are the
+    ones in the body, and membership comes from connector reads. A send that
+    might mix is routed to a human draft; one the ceiling already withheld waits
+    for a person, and is checked here when it is released."""
+    if not (decision.allowed and call["is_send"] and call["effective_action"] in _LEAVING_CLASSES):
         return None
     matter_verdict = matter_gate.evaluate(
         session_id=session_id,
@@ -544,8 +507,7 @@ def matter_identity(
         # A records vendor is not a party to the matter it is written about.
         recipient_is_exempt=call["effective_action"] is ActionClass.EXTERNAL_SEND_VENDOR,
     )
-    mismatch_withholds = matter_verdict.should_withhold and matter_gate.mode() == "block"
-    if mismatch_withholds and decision.allowed:
+    if matter_verdict.should_withhold and matter_gate.mode() == "block":
         return {
             "action": "block",
             "message": (
@@ -556,7 +518,7 @@ def matter_identity(
             ),
         }
     multi_read = matter_gate.multi_matter_session(session_id)
-    if multi_read and decision.allowed and matter_gate.multi_matter_mode() == "block":
+    if multi_read:
         return {
             "action": "block",
             "message": (
@@ -566,17 +528,6 @@ def matter_identity(
                 "(ss#2167 matter mixing)"
             ),
         }
-    fragments: list[str] = []
-    if mismatch_withholds:
-        fragments.append(f"MATTER_MISMATCH: {matter_verdict.reason}")
-    if multi_read:
-        fragments.append(
-            f"MULTI_MATTER_SESSION: session read content from {len(multi_read)} "
-            f"matters ({', '.join(multi_read)})"
-        )
-    _annotate_matter(
-        tool_name, tool_call_id, session_id, session_match, persona_slug, decision, fragments
-    )
     return None
 
 
