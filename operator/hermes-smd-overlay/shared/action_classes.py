@@ -823,7 +823,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # config, not the agent's own work product, and no routine needs it at
     # runtime. As INTERNAL_WRITE it was outside the taint gate
     # (_TAINT_GATED_CLASSES in plugins/hermes-smd-trust/enforce.py) and allowed
-    # at A&P's authored `internal_write: draft_for_review`, so an injected inbound
+    # on any seat that may save, so an injected inbound
     # email could have the seat register a standing feed of client data to an
     # attacker's endpoint. It is now OFF THE MENU (bootstrap/mcp_registry.py
     # smokeball blocked_tools); this class is the second wall if it ever comes
@@ -1063,10 +1063,8 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # Correction capture (hermes-smd-corrections, ss-console #2091, ADR 0083 §4).
     # INTERNAL_WRITE for the same reason the escalation append is: it appends one
     # validated row to the broker's append-only ledger and reaches nothing
-    # client-facing. That class matters — every seat authors `internal_write` at
-    # `draft_for_review` or better, and an internal write at draft_for_review is
-    # ALLOWED (enforce._enforce_resolved), so capture works on every seat with no
-    # entitlement widening. It cannot be READ: it writes. And leaving it unmapped
+    # client-facing. That class matters — every seat authors `internal_write` as
+    # `autonomous`, so capture works on every seat with no entitlement widening. It cannot be READ: it writes. And leaving it unmapped
     # would make it REFUSED by design, which is exactly how the execute_code gap
     # this plugin closes stayed invisible until a live probe (ss #1915).
     "correction_capture": ActionClass.INTERNAL_WRITE,
@@ -1076,7 +1074,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # nothing client-facing happens directly — the install is performed root-side
     # behind the compiler gates, and the AUTHORIZATION gate is the admin hook
     # (pre_tool_call), never the exposure ceiling. That class is load-bearing:
-    # every seat authors `internal_write` at draft_for_review or better, so
+    # every seat authors `internal_write` as `autonomous`, so
     # establishment works on every seat with no entitlement widening, and an
     # unmapped name would be REFUSED terminally (the ss #1915 invisibility).
     # Status is READ: root-authored run metadata only, no corpus text.
@@ -1089,8 +1087,8 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     "establish_undo": ActionClass.INTERNAL_WRITE,
     # ss-console#2546. INTERNAL_WRITE on the same argument establish_propose
     # carries: the tool itself writes nothing client-facing and reaches no
-    # tenant surface, and every seat authors internal_write at draft_for_review
-    # or better, so passing a request to SMD works on every seat with no
+    # tenant surface, and every seat authors internal_write as
+    # `autonomous`, so passing a request to SMD works on every seat with no
     # entitlement widening. The SEND it performs is separately and fully gated
     # as an external_send_internal through evaluate_tool_call, which is where a
     # tainted turn refuses it. An unmapped name would be REFUSED terminally

@@ -22,6 +22,8 @@
 
 import {
   ACCEPTED_EXPOSURE_CEILINGS,
+  SAVING_LEVEL_RULE,
+  isSavingLevel,
   EXPOSURE_ACTION_CLASSES,
   SEND_ACTION_CLASSES,
 } from './customer-yaml/types'
@@ -277,6 +279,14 @@ function reqExposureKeys(
         message:
           `${path}.${k} is not an action class the Operator can honor; ` +
           `must be one of: ${EXPOSURE_ACTION_CLASSES.join(', ')}`,
+      })
+      continue
+    }
+    if (k === 'internal_write' && !isSavingLevel(val)) {
+      errors.push({
+        code: 'InvalidActionCeiling',
+        path: `${path}.${k}`,
+        message: `${path}.${k}: ${SAVING_LEVEL_RULE}`,
       })
       continue
     }

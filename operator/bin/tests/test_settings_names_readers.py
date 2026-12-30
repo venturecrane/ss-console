@@ -242,9 +242,13 @@ def test_a_bad_level_is_refused_as_often_in_the_new_words(path: Path, tmp_path: 
             counts.append(len(validate_customer_yaml(source)))
         return counts
 
-    sound = errors("draft_for_review", "draft_for_review")
+    sound = errors("autonomous", "autonomous")
     assert sound == [0, 0]
-    for level, limit in (("bogus", None), ("autonomous", "draft_for_review")):  # no such level; a level above the limit
+    for level, limit in (
+        ("bogus", None),
+        ("draft_for_review", None),
+        ("autonomous", "refused"),
+    ):  # none, not one saving has, too high
         old, new = errors(level, limit)
         assert old == new > 0, (level, limit)
 

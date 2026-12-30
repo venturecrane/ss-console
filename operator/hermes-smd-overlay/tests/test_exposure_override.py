@@ -15,6 +15,7 @@ Three layers, all through real state:
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import pytest
@@ -98,11 +99,11 @@ def test_batch_is_atomic_on_any_rejection(seat) -> None:
 def test_lowering_always_allowed_and_reversible(seat) -> None:
     exposure_override.set_overrides(
         persona="marcus",
-        changes=[{"action_class": "internal_write", "ceiling": "draft_for_review"}],
+        changes=[{"action_class": "internal_write", "ceiling": "refused"}],
         actor_id="user-1",
         reason="dial down",
     )
-    assert exposure_override.read_overrides("marcus") == {"internal_write": "draft_for_review"}
+    assert exposure_override.read_overrides("marcus") == {"internal_write": "refused"}
     # ...and back up to (but not past) the authored value.
     exposure_override.set_overrides(
         persona="marcus",
@@ -227,12 +228,66 @@ def test_enforce_honors_raised_override(seat) -> None:
 def test_enforce_honors_lowered_override(seat) -> None:
     exposure_override.set_overrides(
         persona="marcus",
-        changes=[{"action_class": "internal_write", "ceiling": "draft_for_review"}],
+        changes=[{"action_class": "internal_write", "ceiling": "refused"}],
         actor_id="user-1",
         reason="dial down",
     )
     exposure = enforce._resolve_persona_exposure("marcus")
-    assert exposure[enforce.ActionClass.INTERNAL_WRITE] is enforce.Ceiling.DRAFT_FOR_REVIEW
+    assert exposure[enforce.ActionClass.INTERNAL_WRITE] is enforce.Ceiling.REFUSED
+
+
+@pytest.mark.parametrize("level", ["draft_for_review", "confirm"])
+def test_saving_cannot_be_changed_to_a_level_it_does_not_have(seat, level) -> None:
+    with pytest.raises(ValueError, match="internal_write.*write autonomous or refused"):
+        exposure_override.set_overrides(
+            persona="marcus",
+            changes=[{"action_class": "internal_write", "ceiling": level}],
+            actor_id="user-1",
+            reason="attempt",
+        )
+    assert exposure_override.read_overrides("marcus") == {}
+
+
+@pytest.mark.parametrize(
+    ("authored", "limit", "saves"),
+    [
+        ("autonomous", None, True),
+        ("refused", "autonomous", True),
+        (None, "autonomous", True),
+        ("autonomous", "refused", False),
+        ("refused", None, False),
+        (None, None, False),
+    ],
+)
+def test_a_change_stored_at_draft_for_review_still_saves_within_the_limit(
+    seat, tmp_path, authored, limit, saves
+) -> None:
+    """The writer no longer takes that value; one stored before it stopped must not stop every save."""
+    entitlements = {
+        "exposure": {"external_send_client": "draft_for_review"},
+        "exposure_ceiling": {},
+    }
+    if authored:
+        entitlements["exposure"]["internal_write"] = authored
+    if limit:
+        entitlements["exposure_ceiling"]["internal_write"] = limit
+    settings = {
+        "customer_id": "testco",
+        "personas": [{"slug": "marcus", "entitlements": entitlements}],
+    }
+    (tmp_path / "customer.yaml").write_text(json.dumps(settings))  # JSON is YAML
+    with sqlite3.connect(str(seat)) as conn:
+        conn.execute(exposure_override._CREATE_TABLE_SQL)
+        for kind in ("internal_write", "external_send_client"):
+            conn.execute(
+                "INSERT INTO exposure_override VALUES (?,?,?,?,?,?,?)",
+                ("testco", "marcus", kind, "draft_for_review", "a", "r", "2031-03-04"),
+            )
+    exposure = enforce._resolve_persona_exposure("marcus")
+    kind = enforce.ActionClass.INTERNAL_WRITE
+    assert enforce.enforce(action=kind, exposure=exposure, tool_name="t").allowed is saves
+    # The other kinds keep the word as it is.
+    assert exposure[enforce.ActionClass.EXTERNAL_SEND_CLIENT] is enforce.Ceiling.DRAFT_FOR_REVIEW
 
 
 def test_enforce_read_side_clamp_narrows_excessive_row(seat) -> None:

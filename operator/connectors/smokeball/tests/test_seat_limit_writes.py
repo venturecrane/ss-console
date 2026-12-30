@@ -142,12 +142,9 @@ def test_the_words_survive_a_cut_message(limit: Any) -> None:
 # -- never refused -----------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("level", ["draft_for_review", "autonomous"])
 @pytest.mark.parametrize("save", SAVES, ids=lambda s: s.__name__)
-def test_the_levels_live_seats_have_save_as_today(
-    save: Callable[..., Any], level: str, firm: Firm, broker: Broker, limit: Any
-) -> None:
-    limit(level)
+def test_the_level_live_seats_have_saves(save: Callable[..., Any], firm: Firm, broker: Broker, limit: Any) -> None:
+    limit("autonomous")
     save(firm.client)
     assert firm.writes() and broker.rows[0]["phase"] == "intent"
 

@@ -9,6 +9,8 @@
 import {
   ACCEPTED_ACTION_CLASSES,
   ACCEPTED_EXPOSURE_CEILINGS,
+  SAVING_LEVEL_RULE,
+  isSavingLevel,
   SEND_ACTION_CLASSES,
   type AuthoredExposureActionClass,
   type CostEstimate,
@@ -282,6 +284,14 @@ function checkExposureMap(
     // commitment at all, which is the fail-closed direction.
     if (key === 'external_send_as_staff') {
       if (checkSendAsStaffCeiling(value, path, options, errors)) out[key] = 'confirm'
+      continue
+    }
+    if (key === 'internal_write' && !isSavingLevel(value)) {
+      errors.push({
+        code: 'InvalidActionCeiling',
+        path: `${path}.${key}`,
+        message: `exposure.${key}: ${SAVING_LEVEL_RULE}`,
+      })
       continue
     }
     const allowedCeilings = confirmAllowedFor(key, options)

@@ -21,7 +21,8 @@ import {
 import { restrictiveness } from '../src/lib/operator/vertical-floors'
 import { resolveRoutineGrid } from '../src/lib/portal/customer-config'
 import { levelPhrase } from '../src/lib/portal/operator/tier-language'
-import { CONTRACT, CUSTOMERS, seatConfig, seatsWithConfig } from './helpers/new-settings-names'
+import { seatSlugs } from '../scripts/lib/seat-inventory'
+import { CONTRACT, CUSTOMERS, seatConfig } from './helpers/new-settings-names'
 
 type RawGrid = { persona: string; rows: Record<string, unknown>[] }
 const TIERS = ['start_tier', 'ceiling_tier'] as const
@@ -143,7 +144,7 @@ describe('every routine list in the repo', () => {
 })
 
 describe('no level, limit or choice depends on the spelling', () => {
-  it.each(seatsWithConfig())('%s', (slug) => {
+  it.each(seatSlugs(CUSTOMERS))('%s', (slug) => {
     const yaml = validate(seatConfig(slug))
     if (!yaml.ok) throw new Error(JSON.stringify(yaml.errors))
     for (const persona of yaml.value.personas) {

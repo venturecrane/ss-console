@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # operator/
 
 from operator_connector_sdk import seat_limit
 from safety_substrate.invariants import trust_plugin
-from shared import action_classes, exposure_override, seat_layout
+from shared import action_classes, exposure_override, seat_config, seat_layout
 
 OK, NO, UNREAD = "", "seat_not_permitted", "seat_limit_unread"
 SEAT, KIND = "example-seat", "internal_write"
@@ -52,7 +52,7 @@ def row(level: str, who: str = "operator", seat: str = SEAT, kind: str = KIND) -
 class Case:
     name: str
     want: str  # the reader's answer in the gateway's environment, and in root's empty one unless ``root`` says
-    personas: Any = field(default_factory=lambda: [persona("draft_for_review")])
+    personas: Any = field(default_factory=lambda: [persona("autonomous")])
     rows: tuple[tuple[str, str, str, str], ...] | None = None  # None: no store
     gateway: dict[str, str] = field(default_factory=lambda: dict(GATEWAY))
     root: str | None = None
@@ -68,9 +68,9 @@ D, A = "draft_for_review", "autonomous"
 
 TABLE = [
     # what was written, alone
-    Case("every live seat's own shape: draft_for_review", OK),
-    Case("every live seat's own shape: autonomous", OK, [persona(A)]),
-    Case("the shape with a ceiling written too", OK, [persona(D, D)]),
+    Case("every live seat's own shape: autonomous", OK),
+    Case("the shape with a ceiling written too", OK, [persona(A, A)]),
+    Case("draft_for_review, which no validated file says", NO, [persona(D)]),
     Case("confirm", NO, [persona("confirm")]),
     Case("refused", NO, [persona("refused")]),
     Case("nothing written for saves", NO, [persona()]),
@@ -81,15 +81,16 @@ TABLE = [
     Case("a level that is no word", NO, [persona(True)]),
     # the client's change
     Case("a change below what was written", NO, [persona(A)], (row("refused"),)),
-    Case("a change below it that still saves", OK, [persona(A)], (row(D),)),
-    Case("a change at the bound", OK, rows=(row(D),)),
+    Case("a change stored at draft_for_review saved, and still does", OK, [persona(A)], (row(D),)),
+    Case("one stored there under a refused ceiling is held at it", NO, [persona("refused")], (row(D),)),
+    Case("a change at the bound", OK, rows=(row(A),)),
     Case("a change above the bound is held at it", NO, [persona("refused")], (row(A),)),
-    Case("a change above it up to the agreed ceiling", OK, [persona("refused", D)], (row(A),)),
+    Case("a change above it up to the agreed ceiling", OK, [persona("refused", A)], (row(A),)),
     Case("a change where nothing was written", NO, [persona()], (row(A),)),
-    Case("a change where only a ceiling was written", OK, [persona(None, D)], (row(D),)),
+    Case("a change where only a ceiling was written", OK, [persona(None, A)], (row(D),)),
     Case("a ceiling stricter than what was written, no change", OK, [persona(A, "refused")]),
     Case("a ceiling stricter than what was written, and a change", NO, [persona(A, "refused")], (row(A),)),
-    Case("a garbled ceiling is none", OK, [persona(D, "loose")], (row(A),)),
+    Case("a garbled ceiling is none", OK, [persona(A, "loose")], (row(A),)),
     Case("a garbled change is none", OK, rows=(row("off"),)),
     Case("a change of another kind of action", OK, rows=(row("refused", kind="external_send_internal"),)),
     Case("another persona's change", OK, rows=(row("refused", "someone"),)),
@@ -113,7 +114,7 @@ TABLE = [
     Case(
         "the first is not active",
         OK,
-        [persona("refused", slug="old", status="archived"), persona(D)],
+        [persona("refused", slug="old", status="archived"), persona(A)],
     ),
     Case(
         "the persona under its other variable",
@@ -238,7 +239,7 @@ def test_both_answer_the_same_about_one_seat(case: Case, tmp_path: Path, monkeyp
 
 def test_every_mix_of_what_was_written_the_ceiling_and_the_change(tmp_path, monkeypatch) -> None:
     """Every level in every place, none and a garbled one among them: the mixes the table does not name."""
-    values = [*seat_limit.LEVELS, None, "garbled"]
+    values = [*seat_config.LEVELS, None, "garbled"]
     seen = set()
     for n, (level, ceiling, change) in enumerate(itertools.product(values, repeat=3)):
         folder = tmp_path / str(n)
@@ -253,7 +254,7 @@ def test_every_mix_of_what_was_written_the_ceiling_and_the_change(tmp_path, monk
 
 def test_a_change_made_by_the_gates_own_writer_is_the_one_read(tmp_path, monkeypatch) -> None:
     seat = Seat(tmp_path, monkeypatch, Case("", "", [persona(A)]))
-    for level, want in (("refused", NO), (D, OK), ("confirm", NO), (A, OK)):
+    for level, want in (("refused", NO), (A, OK)):
         seat._env(GATEWAY)
         change = [{"action_class": KIND, "ceiling": level}]
         exposure_override.set_overrides(persona="operator", changes=change, actor_id="a", reason="r")
@@ -271,8 +272,6 @@ def test_no_vertical_sets_a_floor_the_reader_does_not_know() -> None:
 def test_the_readers_own_constants_are_the_seats() -> None:
     assert seat_limit.SETTINGS == seat_layout.CUSTOMER_YAML != seat_layout.VOLUME_CUSTOMER_YAML
     assert seat_limit.STORE == exposure_override.DEFAULT_DB_PATH
-    ranked = sorted(exposure_override.RESTRICTIVENESS, key=exposure_override.RESTRICTIVENESS.__getitem__)
-    assert list(seat_limit.LEVELS) == ranked
 
 
 def test_with_an_empty_environment_the_seats_own_files_are_read(tmp_path, monkeypatch) -> None:
@@ -305,7 +304,7 @@ def test_a_store_that_is_there_and_cannot_be_opened_is_unread(folder: str, tmp_p
 
 
 def test_a_change_being_written_is_waited_out_and_past_the_wait_is_unread(tmp_path, monkeypatch) -> None:
-    seat = Seat(tmp_path, monkeypatch, Case("", "", rows=(row(D),)))
+    seat = Seat(tmp_path, monkeypatch, Case("", "", rows=(row(A),)))
     assert seat_limit.BUSY_S == 5.0
     monkeypatch.setattr(seat_limit, "BUSY_S", 0.05)
     writing = sqlite3.connect(seat.store, isolation_level=None)

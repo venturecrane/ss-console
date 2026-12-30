@@ -29,10 +29,8 @@ BUSY_S = 5.0
 NOT_PERMITTED = "seat_not_permitted"
 UNREAD = "seat_limit_unread"
 
-#: The levels, the least strict first.
-LEVELS = ("autonomous", "confirm", "draft_for_review", "refused")
-#: The levels each kind of action runs at. A kind not named here is refused: this answers only for what is asked of it.
-RUNS_AT = {"internal_write": frozenset({"autonomous", "draft_for_review"})}
+#: The level each kind of action runs at. A kind not named here is refused: this answers only for what is asked of it.
+RUNS_AT = {seat_config.SAVING: "autonomous"}
 
 
 class _Unread(Exception):
@@ -59,7 +57,7 @@ def _written(persona: dict[str, Any], key: str, action_class: str) -> str | None
     entitlements = persona.get("entitlements")
     levels = entitlements.get(key) if isinstance(entitlements, dict) else None
     value = str(levels.get(action_class)) if isinstance(levels, dict) else None
-    return value if value in LEVELS else None
+    return value if value in seat_config.LEVELS else None
 
 
 def _changed(customer: str, persona: str, action_class: str) -> str | None:
@@ -82,7 +80,7 @@ def _changed(customer: str, persona: str, action_class: str) -> str | None:
         ).fetchone()
     finally:
         conn.close()
-    return str(row[0]) if row and str(row[0]) in LEVELS else None
+    return seat_config.changed_level(action_class, str(row[0])) if row else None
 
 
 def _level(action_class: str) -> str:
@@ -97,7 +95,7 @@ def _level(action_class: str) -> str:
     change = _changed(customer, str(persona["slug"]), action_class)
     if change is None:
         return written
-    return max(change, _written(persona, "exposure_ceiling", action_class) or written, key=LEVELS.index)
+    return max(change, _written(persona, "exposure_ceiling", action_class) or written, key=seat_config.LEVELS.index)
 
 
 def refused(action_class: str) -> str:
@@ -107,7 +105,7 @@ def refused(action_class: str) -> str:
         level = _level(action_class)
     except Exception:  # noqa: BLE001 - whatever keeps a reader from the limit, it could not look
         return UNREAD
-    return "" if level in RUNS_AT.get(action_class, ()) else NOT_PERMITTED
+    return "" if level == RUNS_AT.get(action_class) else NOT_PERMITTED
 
 
 __all__ = ["NOT_PERMITTED", "SETTINGS", "STORE", "STORE_ENV", "UNREAD", "refused"]

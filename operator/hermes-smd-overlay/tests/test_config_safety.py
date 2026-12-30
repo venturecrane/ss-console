@@ -1,68 +1,22 @@
 """Unit tests for ``config_applier.safety`` — pure live-apply decision logic.
 
-Covers the ceiling-direction classifier, vertical/content floor preservation,
-the live-writability allow-list (including the rebuild-class never-list), the
+Covers vertical/content floor preservation, the live-writability allow-list (including the rebuild-class never-list), the
 diff walker, and the monotonic config-epoch counter. Every fail-closed branch
-is exercised: unknown ceilings read as widening, unexpected shapes read as
-floor violations / non-writable.
+is exercised: unknown levels and unexpected shapes read as floor violations /
+non-writable.
 """
 
 import pytest
 
 from config_applier import safety
 from config_applier.safety import (
-    CEILING_ORDER,
-    Direction,
     changed_paths,
-    classify_direction,
     floor_preserving,
     live_writable,
     next_epoch,
     non_live_writable_changes,
     vertical_floors,
 )
-
-# ---------------------------------------------------------------------------
-# classify_direction
-# ---------------------------------------------------------------------------
-
-
-def test_ceiling_order_is_least_to_most_permissive():
-    assert CEILING_ORDER == ("refused", "draft_for_review", "autonomous")
-
-
-@pytest.mark.parametrize(
-    ("old", "new", "expected"),
-    [
-        ("autonomous", "draft_for_review", Direction.TIGHTENING),
-        ("draft_for_review", "refused", Direction.TIGHTENING),
-        ("autonomous", "refused", Direction.TIGHTENING),
-        ("refused", "draft_for_review", Direction.WIDENING),
-        ("draft_for_review", "autonomous", Direction.WIDENING),
-        ("refused", "autonomous", Direction.WIDENING),
-        ("autonomous", "autonomous", Direction.SAME),
-        ("refused", "refused", Direction.SAME),
-    ],
-)
-def test_classify_direction(old, new, expected):
-    assert classify_direction(old, new) == expected
-
-
-def test_classify_direction_is_case_and_space_tolerant():
-    assert classify_direction("AUTONOMOUS", " refused ") == Direction.TIGHTENING
-
-
-def test_classify_direction_unknown_new_reads_as_widening():
-    # Fail closed: an unparseable new ceiling must not slip through as a
-    # tightening or a no-op. It reads as maximally permissive → widening.
-    assert classify_direction("draft_for_review", "yolo") == Direction.WIDENING
-    assert classify_direction("autonomous", None) == Direction.WIDENING
-
-
-def test_classify_direction_unknown_old_reads_as_tightening_to_known():
-    # An unknown old (maximally permissive) → a known new reads as tightening.
-    assert classify_direction("garbage", "draft_for_review") == Direction.TIGHTENING
-
 
 # ---------------------------------------------------------------------------
 # vertical_floors
@@ -405,9 +359,6 @@ def test_next_epoch_rejects_bool():
 def test_safety_public_surface():
     # Guard the __all__ surface the applier + boot script import.
     for name in (
-        "CEILING_ORDER",
-        "Direction",
-        "classify_direction",
         "floor_preserving",
         "live_writable",
         "next_epoch",
