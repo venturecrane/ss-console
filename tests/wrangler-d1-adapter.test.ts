@@ -1,7 +1,7 @@
 /**
  * The wrangler-backed D1 adapter's binding (ADR 0088).
  *
- * This adapter exists so the reconciler and the admin console share one
+ * This adapter exists so the reconciler and the admin portal share one
  * implementation of the register's rules rather than keeping two. That only
  * holds if binding is faithful: the module substitutes `?` itself, because the
  * wrangler CLI takes a single SQL string and cannot carry parameters.

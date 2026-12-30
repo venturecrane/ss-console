@@ -37,7 +37,7 @@ Review `venturecrane/ss-console` in your worktree at `origin/main`. Since ADR 00
 
 | Area | Path | What it is |
 | --- | --- | --- |
-| Site, portal, admin, Operator control plane | everything outside `operator/hermes-smd-overlay/` | the Worker, the admin console, the portal, and the Operator's build and config side (`operator/`: broker, medchron lanes, connectors, skills, fleet) |
+| Site, portal, admin, Operator control plane | everything outside `operator/hermes-smd-overlay/` | the Worker, the admin portal, the portal, and the Operator's build and config side (`operator/`: broker, medchron lanes, connectors, skills, fleet) |
 | The overlay | `operator/hermes-smd-overlay/` | the Operator and hosted agent runtime on every seat: the trust gate, approvals, the brake, the inbound router, the record-store fence |
 
 `venturecrane/engagements` is client material, not code, and is out of scope (Law 15). The standalone `venturecrane/hermes-smd-overlay` repo is locked and carries only hotfixes for a seat still held on a pre-fold image; its history is in this repo at `refs/heads/overlay-history`.
