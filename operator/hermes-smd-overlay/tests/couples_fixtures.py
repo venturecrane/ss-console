@@ -40,7 +40,7 @@ def couples_yaml(**overrides: Any) -> dict[str, Any]:
     doc: dict[str, Any] = {
         "customer_id": "captain-mark",
         "customer_name": "Captain and Mark",
-        "seat": {"kind": "internal", "product": "hosted-agent", "role": "couples"},
+        "seat": {"kind": "internal", "role": "couples"},
         "people": [
             {
                 "id": "p1",

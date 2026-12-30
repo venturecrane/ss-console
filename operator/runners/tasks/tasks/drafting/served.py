@@ -37,7 +37,7 @@ reads. The endings, each before anything is paid (the
 check runs just after preflight, ``run._walk``), each a FAILED job: the firm
 hears only the acknowledgment it already had, SMD is paged, and the job is
 resumable once SMD writes or fixes the file (the broker's
-``drafting_job_resume``):
+``drafting_task_resume``):
 
 * ``served_unknown``: no ``served.json`` yet.
 * ``served_other_set``: a set type outside ``SET_TYPES``; SMD records such a
@@ -286,7 +286,7 @@ def _whole(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 1
 
 
-def _text(job_dir: Path, i: int, raw: dict[str, Any], problems: list[str]) -> str:
+def _text(task_dir: Path, i: int, raw: dict[str, Any], problems: list[str]) -> str:
     has_text, has_path = "request_text" in raw, "request_text_path" in raw
     if not (has_text or has_path) and (
         held(raw) or (raw.get("set_type") == served_form.FORM_TYPE and raw.get("source"))
@@ -305,7 +305,7 @@ def _text(job_dir: Path, i: int, raw: dict[str, Any], problems: list[str]) -> st
     if not isinstance(rel, str) or not rel.strip() or Path(rel).is_absolute() or ".." in Path(rel).parts:
         problems.append(f"set {i}: request_text_path must be a path inside the job directory")
         return ""
-    p = Path(job_dir) / rel
+    p = Path(task_dir) / rel
     if not p.is_file():
         problems.append(f"set {i}: request_text_path {rel} is not a file in the job directory")
         return ""
@@ -372,7 +372,7 @@ def _values(i: int, raw: dict[str, Any], problems: list[str]) -> None:
 
 
 def _one(
-    job_dir: Path,
+    task_dir: Path,
     i: int,
     raw: Any,
     problems: list[str],
@@ -392,7 +392,7 @@ def _one(
     if st is None and len(problems) == before:
         return None
     _values(i, raw, problems)
-    text = _text(job_dir, i, raw, problems)
+    text = _text(task_dir, i, raw, problems)
     if problems or st is None:
         return None
     form = served_form.fields(i, raw, problems, by_operator=form_by_operator)
@@ -460,16 +460,16 @@ def _first(i: int, raw: dict[str, Any], text: str, problems: list[str]) -> int:
 
 
 def read(
-    job_dir: Path, clients: list[str] | None = None, form_by_operator: bool = False, others: list[str] | None = None
+    task_dir: Path, clients: list[str] | None = None, form_by_operator: bool = False, others: list[str] | None = None
 ) -> list[ServedSet]:
     """The served sets SMD named, validated strictly; ``DraftingFailed`` with
     ``served_unknown``, ``served_other_set`` or ``served_invalid``."""
-    p = Path(job_dir) / FILE
+    p = Path(task_dir) / FILE
     if p.is_symlink() or (p.exists() and not p.is_file()):
         raise _fail("served_invalid", f"{FILE} in the job directory is not a plain file")
     if not p.is_file():
         raise _fail("served_unknown", f"SMD has not named the served sets: no {FILE} in the job directory")
-    return parse(p.read_bytes(), Path(job_dir), clients, form_by_operator, others)
+    return parse(p.read_bytes(), Path(task_dir), clients, form_by_operator, others)
 
 
 def parse(
@@ -549,14 +549,14 @@ def _write_plan(data: Path, got: list[ServedSet]) -> None:
     tmp.replace(p)
 
 
-def frozen(data: Path, job_dir: Path, form_by_operator: bool = False) -> list[ServedSet]:
+def frozen(data: Path, task_dir: Path, form_by_operator: bool = False) -> list[ServedSet]:
     """The job's served sets: ``data/served-plan.json`` when frozen, else
     ``read`` (checked against our client's names and the firm's form answer)
     and freeze them."""
     p = Path(data) / PLAN
     if p.is_file():
         return [ServedSet(**s) for s in json.loads(p.read_text(encoding="utf-8"))["sets"]]
-    got = read(job_dir, clients_of(data), form_by_operator, other_side(data))
+    got = read(task_dir, clients_of(data), form_by_operator, other_side(data))
     _write_plan(data, got)
     return got
 
@@ -735,7 +735,7 @@ SHAPE = {
 }
 
 
-def stop_note(job_dir: Path, data: Path, reason: str, *, served_shape: bool) -> None:
+def stop_note(task_dir: Path, data: Path, reason: str, *, served_shape: bool) -> None:
     """``smd-needs.json`` in the job directory: why the job stopped before
     spend, what SMD writes to resume it (``served.json``'s shape when it is a
     served-set ending), and the job's frozen firm wording rules, for a set SMD
@@ -753,8 +753,8 @@ def stop_note(job_dir: Path, data: Path, reason: str, *, served_shape: bool) -> 
             ),
         }
         if served_shape:
-            note["write"] = {"file": FILE, "shape": SHAPE, "then": "resume the job (drafting_job_resume)"}
-        p = Path(job_dir) / STOP_NOTE
+            note["write"] = {"file": FILE, "shape": SHAPE, "then": "resume the job (drafting_task_resume)"}
+        p = Path(task_dir) / STOP_NOTE
         tmp = p.with_name(f".{STOP_NOTE}.tmp")
         tmp.write_text(json.dumps(note, indent=1), encoding="utf-8")
         tmp.replace(p)

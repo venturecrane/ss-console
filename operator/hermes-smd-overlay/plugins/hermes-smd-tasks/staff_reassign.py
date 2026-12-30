@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema
 
@@ -49,8 +49,8 @@ def _send(action: str, session_id: str, said: str, **values: Any) -> str:
             "email with a sender, an id and words of its own; nothing was queued"
         )
     try:
-        resp = JobsBrokerClient().staff_reassign(action, {**mail, **values})
-    except JobsBrokerError as exc:
+        resp = TasksBrokerClient().staff_reassign(action, {**mail, **values})
+    except TasksBrokerError as exc:
         return _refuse(f"it was not confirmed that the request was queued: {exc}")
     if resp.get("accepted") is not True:
         return _refuse(str(resp.get("reason") or "the request was refused; nothing was queued"))

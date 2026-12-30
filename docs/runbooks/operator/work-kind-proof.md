@@ -54,7 +54,7 @@ prove its own kinds of work.
 and no release. On every push to main the deploy job's publisher
 (`scripts/ci-publish-customer-configs.sh`) runs `python -m tasks.work_kind_proof` on
 each seat's `lane-proofs.yaml` and, only if it passes, writes it to
-`vaults/<slug>/lane-proofs.yaml` (`scripts/lib/lane-proofs-publish.sh`, the
+`vaults/<slug>/lane-proofs.yaml` (`scripts/lib/kind-proofs-publish.sh`, the
 same helper the provisioner stages a new seat with), before the signed seat
 spec that names its sha256. A file the validator refuses publishes nothing for
 that seat and turns the deploy red. On the seat, the root config applier's

@@ -1,4 +1,4 @@
-"""A re-run of a finished demand job (demand_job_rerun, root only; 2026-10-06).
+"""A re-run of a finished demand job (demand_task_rerun, root only; 2026-10-06).
 
 A NEW job with the same envelope (digest-checked against the old job), naming
 the job it supersedes, so its completion reply binds afresh in the requester's
@@ -27,14 +27,14 @@ def _queued_envelope(queue: Path, job_id: str) -> dict:
 
 
 def _rerun(broker, job_id, envelope, **kw):
-    return call(broker, "demand_job_rerun", job_id=job_id, envelope=envelope, **kw)
+    return call(broker, "demand_task_rerun", job_id=job_id, envelope=envelope, **kw)
 
 
 def test_a_delivered_task_reruns_as_a_new_task(seat) -> None:
     broker, db, _y, queue = seat
     old = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=old, state="running", fields={})
-    call(broker, "demand_job_record", uid=0, job_id=old, state="delivered", fields={"cents": 500})
+    call(broker, "demand_task_record", uid=0, job_id=old, state="running", fields={})
+    call(broker, "demand_task_record", uid=0, job_id=old, state="delivered", fields={"cents": 500})
     out = _rerun(broker, old, _queued_envelope(queue, old), uid=0)
     assert out["accepted"] is True and out["job_id"] != old
     conn = sqlite3.connect(db)
@@ -58,7 +58,7 @@ def test_a_rerun_is_root_only(seat) -> None:
 def test_a_rerun_while_the_matter_has_an_active_task_is_refused(seat) -> None:
     broker, _db, _y, queue = seat
     old = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
+    call(broker, "demand_task_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
     other = submit(broker, request_ref="<another@mail.firm.example>")["job_id"]
     out = _rerun(broker, old, _queued_envelope(queue, old), uid=0)
     assert out["accepted"] is False and other in out["reason"]
@@ -68,7 +68,7 @@ def test_a_rerun_must_carry_the_original_envelope(seat) -> None:
     """FALSIFIER: drop the digest check and root can queue any text under an old job."""
     broker, _db, _y, queue = seat
     old = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
+    call(broker, "demand_task_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
     env = _queued_envelope(queue, old)
     env["request_text"] = "something else entirely"
     out = _rerun(broker, old, env, uid=0)

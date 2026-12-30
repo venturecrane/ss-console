@@ -30,7 +30,7 @@ ASKER = "paralegal@firm.example"
 WORDS = "Invented words: please do this on matter 9999-INV."
 NUMBER = "9999-INV"
 GATEWAY = 4242
-LANES = ("medchron", "demand", "drafting", "records", "litigation")
+WORK_KINDS = ("medchron", "demand", "drafting", "records", "litigation")
 
 ORIGIN = inbound.InboundOrigin(
     sender_address=ASKER,
@@ -59,29 +59,29 @@ class _Capture:
     submit = demand_submit = drafting_submit = records_submit = litigation_submit = _took
 
 
-def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
+def _work_kinds(lanes) -> dict[str, tuple[object, str, dict]]:
     """Lane -> (the module the tool calls its client from, the tool's name, the model's own arguments)."""
     return {
         "medchron": (
             lanes,
-            "_medchron_job_submit",
+            "_medchron_task_submit",
             {"client_name": "Dana Example", "surname": "Example", "matter_number": NUMBER},
         ),  # fmt: skip
-        "demand": (lanes.demand, "demand_job_submit", {"matter_number": NUMBER}),
+        "demand": (lanes.demand, "demand_task_submit", {"matter_number": NUMBER}),
         "drafting": (
             lanes.drafting,
-            "drafting_job_submit",
+            "drafting_task_submit",
             {"document_class": "memo", "matter_number": NUMBER},
         ),
-        "records": (lanes.records, "records_job_submit", {"matter_number": NUMBER}),
-        "litigation": (lanes.litigation, "litigation_job_submit", {"all": True}),
+        "records": (lanes.records, "records_task_submit", {"matter_number": NUMBER}),
+        "litigation": (lanes.litigation, "litigation_task_submit", {"all": True}),
     }
 
 
 def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
     """The envelope the lane's real tool builds for this invented email."""
-    work_kinds = load_plugin("hermes-smd-lanes")
-    module, tool, args = _lanes(work_kinds)[lane]
+    work_kinds = load_plugin("hermes-smd-tasks")
+    module, tool, args = _work_kinds(work_kinds)[lane]
     client = _Capture()
     for mod in (
         work_kinds,
@@ -90,7 +90,7 @@ def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
         work_kinds.records,
         work_kinds.litigation,
     ):
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda *a, **k: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *a, **k: ORIGIN, raising=False)
     getattr(module, tool)(dict(args), session_id="mail-turn-intake")
     (envelope,) = client.envelopes
@@ -106,15 +106,15 @@ def seat(tmp_path, monkeypatch):
         f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
     return str(tmp_path / "audit.db")
 
 
-@pytest.mark.parametrize("lane", LANES)
+@pytest.mark.parametrize("lane", WORK_KINDS)
 def test_each_work_kinds_real_envelope_opens_the_workspace_row(lane, seat, monkeypatch) -> None:
-    """FALSIFIER: drop the lane from task_intake.LANES and its handler writes its job; no row opens."""
+    """FALSIFIER: drop the lane from task_intake.WORK_KINDS and its handler writes its job; no row opens."""
     envelope = _envelope(lane, monkeypatch)
-    action = f"{lane}_job_submit"
+    action = f"{lane}_task_submit"
     calls: list[str] = []
 
     def work_kind_handler(_broker, act, _request, _pid, _uid):
@@ -146,7 +146,7 @@ def test_each_work_kinds_real_envelope_opens_the_workspace_row(lane, seat, monke
 
 def test_the_one_reader_reads_the_same_request_from_every_work_kinds_envelope(monkeypatch) -> None:
     """Who asked, the email and the matter number come out the same from every lane's own envelope."""
-    for work_kind in LANES:
+    for work_kind in WORK_KINDS:
         got = task_intake.asked(_envelope(work_kind, monkeypatch))
         number = "" if work_kind == "litigation" else NUMBER
         assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, number), work_kind
@@ -154,7 +154,7 @@ def test_the_one_reader_reads_the_same_request_from_every_work_kinds_envelope(mo
 
 def test_every_work_kind_a_firm_email_asks_through_is_driven_here_with_its_own_envelope() -> None:
     """The 12-15 miss, held for the next lane too: a lane added to the declaration and not driven here fails."""
-    assert set(LANES) == set(task_intake.LANES.values())
+    assert set(WORK_KINDS) == set(task_intake.WORK_KINDS.values())
 
 
 def _broker(seat: str):
@@ -176,7 +176,7 @@ def test_a_request_the_work_kind_refuses_opens_no_row(seat, monkeypatch) -> None
     envelope = _envelope("drafting", monkeypatch)
     refused = {"ok": True, "accepted": False, "reason": "not enabled"}
     got = task_intake.straight_to_workspace(lambda *_a: dict(refused))(
-        _broker(seat), "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000
+        _broker(seat), "drafting_task_submit", {"envelope": envelope}, GATEWAY, 1000
     )
     assert got == refused and _rows(seat) == 0
 
@@ -193,7 +193,7 @@ def test_with_the_switch_off_every_work_kind_takes_todays_path(seat, monkeypatch
     (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: []\n", encoding="utf-8"
     )
-    actions = [f"{work_kind}_job_submit" for work_kind in ("records", "drafting")]
+    actions = [f"{work_kind}_task_submit" for work_kind in ("records", "drafting")]
     for work_kind, action in zip(("records", "drafting"), actions, strict=True):
         envelope = _envelope(work_kind, monkeypatch)
         task_intake.straight_to_workspace(work_kind_handler)(
@@ -212,6 +212,6 @@ def test_a_records_request_with_no_rfc_id_takes_todays_path(seat, monkeypatch) -
         return dict(queued)
 
     got = task_intake.straight_to_workspace(work_kind_handler)(
-        _broker(seat), "records_job_submit", {"envelope": envelope}, GATEWAY, 1000
+        _broker(seat), "records_task_submit", {"envelope": envelope}, GATEWAY, 1000
     )
     assert got == queued and _rows(seat) == 0

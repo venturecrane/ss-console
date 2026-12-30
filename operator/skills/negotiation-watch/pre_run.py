@@ -3,7 +3,7 @@
 
 Class N (ADR 0050): no model composes anything and no turn is woken. The
 weekday cron rows for this skill (the firm's enable act) run this script, which
-makes ONE broker call, ``negotiation_job_submit`` with the envelope
+makes ONE broker call, ``negotiation_task_submit`` with the envelope
 ``{"trigger": "scheduled"}``, and prints ``wakeAgent: false``. The broker fills
 the requester from the skill's authored ``scheduled_recipients``, refuses unless
 a cron row is live, and queues at most one job per cron slot (Pacific date and
@@ -99,7 +99,7 @@ def _neg_reason_code(reason: str) -> str:
 
 def main() -> int:
     try:
-        answer = _neg_broker({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
+        answer = _neg_broker({"action": "negotiation_task_submit", "envelope": {"trigger": "scheduled"}})
     except Exception as exc:  # noqa: BLE001 - an unreachable broker is a recorded verdict
         status = "broker_unreachable"
         if not _neg_heartbeat(status, {"error": type(exc).__name__}):
@@ -107,7 +107,7 @@ def main() -> int:
         print(json.dumps({"wakeAgent": False, "status": status}, sort_keys=True))
         return 0
     if answer.get("ok") is True and answer.get("accepted") is True:
-        status, extra = "negotiation_job_queued", {"job_id": str(answer.get("job_id") or "")}
+        status, extra = "negotiation_task_queued", {"job_id": str(answer.get("job_id") or "")}
     elif answer.get("ok") is True:
         status = _neg_reason_code(str(answer.get("reason") or ""))
         extra = {"job_id": str(answer.get("job_id") or "")} if answer.get("job_id") else {}

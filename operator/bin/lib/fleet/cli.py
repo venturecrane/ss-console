@@ -1,8 +1,8 @@
 """`operator/bin/fleet` entry point. See the package docstring for the contract.
 
   fleet build [--notes TEXT] [--declare-secret NAME ...] [--not-volume-forward-compatible]
-  fleet release <release-id> [--only SLUG] [--parallel N] [--force-mid-job]
-                [--dry-run] [--accept-lane-inputs] [--max-idle-wait SECONDS]
+  fleet release <release-id> [--only SLUG] [--parallel N] [--force-mid-task]
+                [--dry-run] [--accept-kind-inputs] [--max-idle-wait SECONDS]
                 [--verify bash|selftest] [--no-ssh-fallback] [--no-bundle-align]
                                                       run by hand: reads the jobs bundle switch the
                                                       tick reads and logs on or OFF before any deploy;
@@ -180,9 +180,9 @@ def _add_release_parser(sub: Any) -> None:
     r.add_argument("--bundle", metavar="VERSION", help="a jobs bundle version, or latest (needs --only)")
     r.add_argument("--only", metavar="SLUG")
     r.add_argument("--parallel", type=int, default=1)
-    r.add_argument("--force-mid-job", action="store_true")
+    r.add_argument("--force-mid-task", action="store_true")
     r.add_argument("--dry-run", action="store_true")
-    r.add_argument("--accept-lane-inputs", action="store_true")
+    r.add_argument("--accept-kind-inputs", action="store_true")
     r.add_argument("--max-idle-wait", type=float, default=1800.0)
     r.add_argument(
         "--verify",
@@ -333,7 +333,7 @@ def _image_rollout(ctx: Ctx, holder: str, align_on: bool | None = None) -> Image
         ctx.store, ctx.fly, BusyGate(ctx.fly, holder, ctx.sleep, ctx.clock), PreflightChecker.for_ctx(ctx),
         SmokeRunner(ctx.runner, str(ctx.repo)), ctx.render, ctx.log, ctx.sleep, ctx.clock,
         FleetSideChecks(ctx.fly, str(ctx.repo), ctx.sleep, ctx.clock), ctx.ledger, bundle_align_for(ctx, align_on),
-        holder, SettingsNames(ctx.store, ctx.r2),
+        holder, SettingsNames(ctx.store, ctx.r2, _Reads(ctx).at_or_after),
     )  # fmt: skip
 
 
@@ -352,7 +352,7 @@ def cmd_release_image(ctx: Ctx, a: argparse.Namespace) -> int:
     if a.no_ssh_fallback and not (a.verify == "selftest" and capable):
         raise Refusal("--no-ssh-fallback needs --verify selftest on an image that carries the self-test")
     plan = ImagePlan(
-        release, meta.get("hermes_sha"), a.force_mid_job, a.accept_lane_inputs, a.max_idle_wait, a.dry_run,
+        release, meta.get("hermes_sha"), a.force_mid_task, a.accept_kind_inputs, a.max_idle_wait, a.dry_run,
         verify=a.verify, selftest_capable=capable, ssh_fallback=not a.no_ssh_fallback, **aligned.plan_kw(),
     )  # fmt: skip
     return _run_waves(ctx, a, release, lambda seat, ring: roll.run(seat, ring, plan), holder)
@@ -364,9 +364,9 @@ def cmd_release_tick(ctx: Ctx, a: argparse.Namespace) -> int:
     ``latest`` steps the image, the skills and the jobs bundle, client rings
     before SMD's own last ring (artifact_tick.latest_tick has the order and why).
     """
-    if a.only or a.force_mid_job or a.accept_lane_inputs or a.parallel != 1 or a.no_bundle_align:
+    if a.only or a.force_mid_task or a.accept_kind_inputs or a.parallel != 1 or a.no_bundle_align:
         raise ValueError(
-            "--tick takes none of --only, --force-mid-job, --accept-lane-inputs, --parallel, --no-bundle-align"
+            "--tick takes none of --only, --force-mid-task, --accept-kind-inputs, --parallel, --no-bundle-align"
         )
     if a.release_id != "latest":
         return _image_tick(ctx, a)
@@ -503,8 +503,8 @@ def cmd_release_bundle(ctx: Ctx, a: argparse.Namespace) -> int:
     """
     if not a.only:
         raise Refusal("--bundle goes to one seat: give --only SLUG (the tick rolls bundles ring by ring)")
-    if a.parallel != 1 or a.force_mid_job or a.accept_lane_inputs:
-        raise ValueError("--bundle takes none of --parallel, --force-mid-job, --accept-lane-inputs")
+    if a.parallel != 1 or a.force_mid_task or a.accept_kind_inputs:
+        raise ValueError("--bundle takes none of --parallel, --force-mid-task, --accept-kind-inputs")
     seat = ids.slug(a.only)
     rings = bundle_rings(ctx)
     if not any(seat in ring.seats for ring in rings):

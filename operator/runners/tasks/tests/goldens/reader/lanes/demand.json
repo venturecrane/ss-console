@@ -1274,10 +1274,9 @@
     ]
   },
   "env_stores": {
-    "JOBS_DATA_DIR": {},
-    "JOBS_LITIGATION_TEXTCACHE_DIR": {},
-    "JOBS_TEXTCACHE_DIR": {},
     "SMD_POST_JOURNAL_DIR": {},
-    "SMOKEBALL_EXTRACT_CACHE_DIR": {}
+    "SMOKEBALL_EXTRACT_CACHE_DIR": {},
+    "TASKS_DATA_DIR": {},
+    "TASKS_TEXTCACHE_DIR": {}
   }
 }

@@ -9,7 +9,7 @@ matter: its filing target is the firm's own library matter. Stretching
 ``drafting_tasks`` would have to bend all three rules.
 
 SERVED THROUGH THE DRAFTING VERBS. The lane reads and records a setup job with
-``drafting_job_status`` / ``drafting_job_record`` (``drafting_verbs.
+``drafting_task_status`` / ``drafting_task_record`` (``drafting_verbs.
 drafting_dispatch`` hands a setup id here), and the reply binding reads it
 through ``DraftingOrSetup``, so a setup job's reply rides the drafting job's
 code-sent reply (``reply_text.CODE_SENT_KINDS``) in the words of
@@ -207,7 +207,7 @@ class SetupLedger(StateRecord, ReplyOnce):
     drafting ledger's file: its table, its DDL, its row as the reply chain
     reads it, and its UPDATE."""
 
-    JOBS = "library_setup_tasks"
+    TASKS = "library_setup_tasks"
 
     def _create(self, conn: sqlite3.Connection) -> None:
         conn.execute(CREATE_SQL)

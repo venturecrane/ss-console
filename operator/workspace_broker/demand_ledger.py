@@ -92,7 +92,7 @@ _ALLOWED_NEXT = {
     "failed": {"running"},
 }
 #: The release edge (``work_kind_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
-#: back to the lane gate's wait, ``submitted`` with its ``lane_unproven: <key>`` note
+#: back to the lane gate's wait, ``submitted`` with its ``task_for_workspace: <key>`` note
 #: (``tasks.demand.workspace_task``). Off the table above, and illegal, word for word, for any row the
 #: workspace did not take: the old route's running row carries no ``workrunner`` reason.
 RELEASE_EDGE = ("running", "submitted")
@@ -228,7 +228,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
     """The demand lane on the shared ledger (``work_kind_ledger``): its tables, its
     DDL, its cents check and its UPDATE."""
 
-    JOBS = "demand_tasks"
+    TASKS = "demand_tasks"
     SPEND = "demand_spend"
 
     def _create(self, conn: sqlite3.Connection) -> None:
@@ -378,7 +378,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         no leading reason code. The runner opened each reason with a code
         (``<code>: <sentence>``) for the miss collector; the agent
         writes the firm's held reply from this row, so the code never reaches it
-        (review r38 P3). The full row (root's ``demand_job_status``) keeps it."""
+        (review r38 P3). The full row (root's ``demand_task_status``) keeps it."""
         out = {k: row.get(k) for k in PROJECTION}
         reason = out.get("reason")
         if isinstance(reason, str):

@@ -73,7 +73,6 @@ GUIDE = f"""
 customer_id: smd-guide
 seat:
   kind: internal
-  product: operator
   role: guide
 sender_enrollment:
   enabled: true

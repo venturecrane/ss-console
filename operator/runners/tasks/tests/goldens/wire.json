@@ -1,7 +1,7 @@
 {
   "by_cell": {
     "demand/orphan_envelope": {
-      "demand_job_status": {
+      "demand_task_status": {
         "replies": [
           {
             "job": "null",
@@ -17,7 +17,7 @@
       }
     },
     "demand/stopped_by_smd_queued": {
-      "demand_job_record": {
+      "demand_task_record": {
         "replies": [
           {
             "job": {
@@ -52,7 +52,7 @@
       }
     },
     "drafting/orphan_envelope": {
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": "null",
@@ -68,7 +68,7 @@
       }
     },
     "drafting/stopped_by_smd_queued": {
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -131,7 +131,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -166,7 +166,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -242,7 +242,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -319,7 +319,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -395,7 +395,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -472,7 +472,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -539,7 +539,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -606,7 +606,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -710,7 +710,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -782,7 +782,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -913,7 +913,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1021,7 +1021,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -1125,7 +1125,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1192,7 +1192,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -1296,7 +1296,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1363,7 +1363,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -1476,7 +1476,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1553,7 +1553,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -1602,7 +1602,7 @@
       }
     },
     "library_setup/stopped_by_smd_queued": {
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1660,7 +1660,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1727,7 +1727,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -1851,7 +1851,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -1939,7 +1939,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -2023,7 +2023,7 @@
           }
         ]
       },
-      "job_note_send": {
+      "task_note_send": {
         "replies": [
           {
             "job_reason": "str",
@@ -2072,7 +2072,7 @@
           }
         ]
       },
-      "drafting_job_record": {
+      "drafting_task_record": {
         "replies": [
           {
             "job": {
@@ -2149,7 +2149,7 @@
           }
         ]
       },
-      "drafting_job_status": {
+      "drafting_task_status": {
         "replies": [
           {
             "job": {
@@ -2219,7 +2219,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -2254,7 +2254,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -2412,7 +2412,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -2497,7 +2497,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -2655,7 +2655,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -2740,7 +2740,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -2898,7 +2898,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -2983,7 +2983,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -3110,7 +3110,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -3183,7 +3183,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -3372,7 +3372,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -3445,7 +3445,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -3684,7 +3684,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -3800,7 +3800,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -4020,7 +4020,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -4105,7 +4105,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -4232,7 +4232,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -4305,7 +4305,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -4476,7 +4476,7 @@
       }
     },
     "litigation/orphan_envelope": {
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": "null",
@@ -4541,7 +4541,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -4626,7 +4626,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -4859,7 +4859,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -4982,7 +4982,7 @@
           }
         ]
       },
-      "litigation_job_resume": {
+      "litigation_task_resume": {
         "replies": [
           {
             "job_id": "str",
@@ -4998,7 +4998,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -5249,7 +5249,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -5334,7 +5334,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -5461,7 +5461,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -5529,7 +5529,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -5665,7 +5665,7 @@
       }
     },
     "litigation/stopped_by_smd_queued": {
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -5705,7 +5705,7 @@
       }
     },
     "litigation/stopped_by_smd_running": {
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -5772,7 +5772,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -5927,7 +5927,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -6023,7 +6023,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -6249,7 +6249,7 @@
           }
         ]
       },
-      "litigation_job_record": {
+      "litigation_task_record": {
         "replies": [
           {
             "job": {
@@ -6334,7 +6334,7 @@
           }
         ]
       },
-      "litigation_job_status": {
+      "litigation_task_status": {
         "replies": [
           {
             "job": {
@@ -6443,7 +6443,7 @@
       }
     },
     "medchron/orphan_envelope": {
-      "medchron_job_status": {
+      "medchron_task_status": {
         "replies": [
           {
             "job": "null",
@@ -6459,7 +6459,7 @@
       }
     },
     "medchron/stopped_by_smd_queued": {
-      "medchron_job_list": {
+      "medchron_task_list": {
         "replies": [
           {
             "credits": [],
@@ -6493,7 +6493,7 @@
           }
         ]
       },
-      "medchron_job_record": {
+      "medchron_task_record": {
         "replies": [
           {
             "job": {
@@ -6540,7 +6540,7 @@
       }
     },
     "negotiation/orphan_envelope": {
-      "negotiation_job_status": {
+      "negotiation_task_status": {
         "replies": [
           {
             "job": "null",
@@ -6556,7 +6556,7 @@
       }
     },
     "negotiation/stopped_by_smd_queued": {
-      "negotiation_job_record": {
+      "negotiation_task_record": {
         "replies": [
           {
             "job": {
@@ -6657,25 +6657,25 @@
         }
       }
     ],
-    "demand_job_resume": [
+    "demand_task_resume": [
       {
         "reply": {
           "error": "ValueError",
-          "message": "demand_job_resume requires job_id",
+          "message": "demand_task_resume requires job_id",
           "ok": false
         },
         "request": {
-          "action": "demand_job_resume"
+          "action": "demand_task_resume"
         }
       },
       {
         "reply": {
           "error": "ValueError",
-          "message": "demand_job_resume requires a reason: what was fixed, and why the done stages still hold",
+          "message": "demand_task_resume requires a reason: what was fixed, and why the done stages still hold",
           "ok": false
         },
         "request": {
-          "action": "demand_job_resume",
+          "action": "demand_task_resume",
           "job_id": "<ULID1>"
         }
       }
@@ -6721,25 +6721,25 @@
         }
       }
     ],
-    "drafting_job_resume": [
+    "drafting_task_resume": [
       {
         "reply": {
           "error": "ValueError",
-          "message": "drafting_job_resume requires job_id",
+          "message": "drafting_task_resume requires job_id",
           "ok": false
         },
         "request": {
-          "action": "drafting_job_resume"
+          "action": "drafting_task_resume"
         }
       },
       {
         "reply": {
           "error": "ValueError",
-          "message": "drafting_job_resume requires a reason: what was fixed, and why the done stages still hold",
+          "message": "drafting_task_resume requires a reason: what was fixed, and why the done stages still hold",
           "ok": false
         },
         "request": {
-          "action": "drafting_job_resume",
+          "action": "drafting_task_resume",
           "job_id": "<ULID1>"
         }
       }
@@ -6786,14 +6786,14 @@
         }
       }
     ],
-    "handover_answered": [
+    "handed_answered": [
       {
         "reply": {
           "error": "bad_id",
           "ok": false
         },
         "request": {
-          "action": "handover_answered"
+          "action": "handed_answered"
         }
       },
       {
@@ -6802,19 +6802,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_answered",
+          "action": "handed_answered",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_correct": [
+    "handed_correct": [
       {
         "reply": {
           "error": "bad_id",
           "ok": false
         },
         "request": {
-          "action": "handover_correct"
+          "action": "handed_correct"
         }
       },
       {
@@ -6823,19 +6823,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_correct",
+          "action": "handed_correct",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_deliver": [
+    "handed_deliver": [
       {
         "reply": {
           "error": "bad_id",
           "ok": false
         },
         "request": {
-          "action": "handover_deliver"
+          "action": "handed_deliver"
         }
       },
       {
@@ -6844,19 +6844,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_deliver",
+          "action": "handed_deliver",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_end": [
+    "handed_end": [
       {
         "reply": {
           "error": "not_a_could_not_code",
           "ok": false
         },
         "request": {
-          "action": "handover_end"
+          "action": "handed_end"
         }
       },
       {
@@ -6865,19 +6865,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_end",
+          "action": "handed_end",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_mail": [
+    "handed_mail": [
       {
         "reply": {
           "error": "no_mailbox",
           "ok": false
         },
         "request": {
-          "action": "handover_mail"
+          "action": "handed_mail"
         }
       },
       {
@@ -6886,19 +6886,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_mail",
+          "action": "handed_mail",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_matter": [
+    "handed_matter": [
       {
         "reply": {
           "error": "bad_id",
           "ok": false
         },
         "request": {
-          "action": "handover_matter"
+          "action": "handed_matter"
         }
       },
       {
@@ -6907,19 +6907,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_matter",
+          "action": "handed_matter",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_row": [
+    "handed_row": [
       {
         "reply": {
           "error": "bad_id",
           "ok": false
         },
         "request": {
-          "action": "handover_row"
+          "action": "handed_row"
         }
       },
       {
@@ -6928,19 +6928,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_row",
+          "action": "handed_row",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_stage": [
+    "handed_stage": [
       {
         "reply": {
           "error": "bad_id",
           "ok": false
         },
         "request": {
-          "action": "handover_stage"
+          "action": "handed_stage"
         }
       },
       {
@@ -6949,19 +6949,19 @@
           "ok": false
         },
         "request": {
-          "action": "handover_stage",
+          "action": "handed_stage",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_stop_open": [
+    "handed_stop_open": [
       {
         "reply": {
           "ok": true,
           "opened": false
         },
         "request": {
-          "action": "handover_stop_open"
+          "action": "handed_stop_open"
         }
       },
       {
@@ -6970,19 +6970,19 @@
           "opened": false
         },
         "request": {
-          "action": "handover_stop_open",
+          "action": "handed_stop_open",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "handover_sweep": [
+    "handed_sweep": [
       {
         "reply": {
           "ended": [],
           "ok": true
         },
         "request": {
-          "action": "handover_sweep"
+          "action": "handed_sweep"
         }
       },
       {
@@ -6991,53 +6991,7 @@
           "ok": true
         },
         "request": {
-          "action": "handover_sweep",
-          "job_id": "<ULID1>"
-        }
-      }
-    ],
-    "job_measures_record": [
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "job_measures_record: unknown lane None",
-          "ok": false
-        },
-        "request": {
-          "action": "job_measures_record"
-        }
-      },
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "job_measures_record: unknown lane None",
-          "ok": false
-        },
-        "request": {
-          "action": "job_measures_record",
-          "job_id": "<ULID1>"
-        }
-      }
-    ],
-    "job_note_send": [
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "job_note_send sends only ['drafting_job', 'handover_job'] and litigation_job replies",
-          "ok": false
-        },
-        "request": {
-          "action": "job_note_send"
-        }
-      },
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "job_note_send sends only ['drafting_job', 'handover_job'] and litigation_job replies",
-          "ok": false
-        },
-        "request": {
-          "action": "job_note_send",
+          "action": "handed_sweep",
           "job_id": "<ULID1>"
         }
       }
@@ -7282,7 +7236,7 @@
         }
       }
     ],
-    "medchron_job_list": [
+    "medchron_task_list": [
       {
         "reply": {
           "credits": [],
@@ -7310,7 +7264,7 @@
           "ok": true
         },
         "request": {
-          "action": "medchron_job_list"
+          "action": "medchron_task_list"
         }
       },
       {
@@ -7340,35 +7294,35 @@
           "ok": true
         },
         "request": {
-          "action": "medchron_job_list",
+          "action": "medchron_task_list",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "medchron_job_resume": [
+    "medchron_task_resume": [
       {
         "reply": {
           "error": "ValueError",
-          "message": "medchron_job_resume requires job_id",
+          "message": "medchron_task_resume requires job_id",
           "ok": false
         },
         "request": {
-          "action": "medchron_job_resume"
+          "action": "medchron_task_resume"
         }
       },
       {
         "reply": {
           "error": "ValueError",
-          "message": "medchron_job_resume requires a reason: what was fixed, and why the done stages still hold",
+          "message": "medchron_task_resume requires a reason: what was fixed, and why the done stages still hold",
           "ok": false
         },
         "request": {
-          "action": "medchron_job_resume",
+          "action": "medchron_task_resume",
           "job_id": "<ULID1>"
         }
       }
     ],
-    "medchron_job_submit": [
+    "medchron_task_submit": [
       {
         "reply": {
           "accepted": false,
@@ -7376,7 +7330,7 @@
           "reason": "matter.id and matter.number are required"
         },
         "request": {
-          "action": "medchron_job_submit"
+          "action": "medchron_task_submit"
         }
       },
       {
@@ -7386,7 +7340,7 @@
           "reason": "matter.id and matter.number are required"
         },
         "request": {
-          "action": "medchron_job_submit",
+          "action": "medchron_task_submit",
           "job_id": "<ULID1>"
         }
       }
@@ -7415,7 +7369,7 @@
         }
       }
     ],
-    "negotiation_job_submit": [
+    "negotiation_task_submit": [
       {
         "reply": {
           "accepted": false,
@@ -7423,7 +7377,7 @@
           "reason": "a negotiation envelope is exactly {\"trigger\": \"scheduled\"}; nothing was queued"
         },
         "request": {
-          "action": "negotiation_job_submit"
+          "action": "negotiation_task_submit"
         }
       },
       {
@@ -7433,7 +7387,7 @@
           "reason": "a negotiation envelope is exactly {\"trigger\": \"scheduled\"}; nothing was queued"
         },
         "request": {
-          "action": "negotiation_job_submit",
+          "action": "negotiation_task_submit",
           "job_id": "<ULID1>"
         }
       }
@@ -7503,6 +7457,52 @@
         },
         "request": {
           "action": "preference_record",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "task_measures_record": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "task_measures_record: unknown lane None",
+          "ok": false
+        },
+        "request": {
+          "action": "task_measures_record"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "task_measures_record: unknown lane None",
+          "ok": false
+        },
+        "request": {
+          "action": "task_measures_record",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "task_note_send": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "task_note_send sends only ['drafting_job', 'handover_job'] and litigation_job replies",
+          "ok": false
+        },
+        "request": {
+          "action": "task_note_send"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "task_note_send sends only ['drafting_job', 'handover_job'] and litigation_job replies",
+          "ok": false
+        },
+        "request": {
+          "action": "task_note_send",
           "job_id": "<ULID1>"
         }
       }
@@ -7626,7 +7626,7 @@
         }
       ]
     },
-    "demand_job_record": {
+    "demand_task_record": {
       "replies": [
         {
           "job": {
@@ -7659,7 +7659,7 @@
         }
       ]
     },
-    "demand_job_resume": {
+    "demand_task_resume": {
       "replies": [
         {
           "error": "str",
@@ -7677,7 +7677,7 @@
         }
       ]
     },
-    "demand_job_status": {
+    "demand_task_status": {
       "replies": [
         {
           "job": "null",
@@ -7718,7 +7718,7 @@
         }
       ]
     },
-    "drafting_job_record": {
+    "drafting_task_record": {
       "replies": [
         {
           "job": {
@@ -7902,7 +7902,7 @@
         }
       ]
     },
-    "drafting_job_resume": {
+    "drafting_task_resume": {
       "replies": [
         {
           "error": "str",
@@ -7920,7 +7920,7 @@
         }
       ]
     },
-    "drafting_job_status": {
+    "drafting_task_status": {
       "replies": [
         {
           "job": "null",
@@ -8116,7 +8116,7 @@
         }
       ]
     },
-    "handover_answered": {
+    "handed_answered": {
       "replies": [
         {
           "error": "str",
@@ -8133,7 +8133,7 @@
         }
       ]
     },
-    "handover_correct": {
+    "handed_correct": {
       "replies": [
         {
           "error": "str",
@@ -8150,7 +8150,7 @@
         }
       ]
     },
-    "handover_deliver": {
+    "handed_deliver": {
       "replies": [
         {
           "error": "str",
@@ -8167,7 +8167,7 @@
         }
       ]
     },
-    "handover_end": {
+    "handed_end": {
       "replies": [
         {
           "error": "str",
@@ -8184,7 +8184,7 @@
         }
       ]
     },
-    "handover_mail": {
+    "handed_mail": {
       "replies": [
         {
           "error": "str",
@@ -8201,7 +8201,7 @@
         }
       ]
     },
-    "handover_matter": {
+    "handed_matter": {
       "replies": [
         {
           "error": "str",
@@ -8218,7 +8218,7 @@
         }
       ]
     },
-    "handover_row": {
+    "handed_row": {
       "replies": [
         {
           "error": "str",
@@ -8235,7 +8235,7 @@
         }
       ]
     },
-    "handover_stage": {
+    "handed_stage": {
       "replies": [
         {
           "error": "str",
@@ -8252,7 +8252,7 @@
         }
       ]
     },
-    "handover_stop_open": {
+    "handed_stop_open": {
       "replies": [
         {
           "ok": "bool",
@@ -8269,7 +8269,7 @@
         }
       ]
     },
-    "handover_sweep": {
+    "handed_sweep": {
       "replies": [
         {
           "ended": [],
@@ -8277,56 +8277,6 @@
         }
       ],
       "requests": [
-        {
-          "action": "str",
-          "job_id": "str"
-        },
-        {
-          "action": "str"
-        }
-      ]
-    },
-    "job_measures_record": {
-      "replies": [
-        {
-          "error": "str",
-          "message": "str",
-          "ok": "bool"
-        }
-      ],
-      "requests": [
-        {
-          "action": "str",
-          "job_id": "str"
-        },
-        {
-          "action": "str"
-        }
-      ]
-    },
-    "job_note_send": {
-      "replies": [
-        {
-          "error": "str",
-          "message": "str",
-          "ok": "bool"
-        },
-        {
-          "job_reason": "str",
-          "key": "str",
-          "ok": "bool",
-          "outcome": "str",
-          "state": "str",
-          "stop_class": "str",
-          "why": "str"
-        }
-      ],
-      "requests": [
-        {
-          "action": "str",
-          "job_id": "str",
-          "kind": "str"
-        },
         {
           "action": "str",
           "job_id": "str"
@@ -8445,7 +8395,7 @@
         }
       ]
     },
-    "litigation_job_record": {
+    "litigation_task_record": {
       "replies": [
         {
           "job": {
@@ -8719,7 +8669,7 @@
         }
       ]
     },
-    "litigation_job_resume": {
+    "litigation_task_resume": {
       "replies": [
         {
           "job_id": "str",
@@ -8735,7 +8685,7 @@
         }
       ]
     },
-    "litigation_job_status": {
+    "litigation_task_status": {
       "replies": [
         {
           "job": "null",
@@ -9388,7 +9338,7 @@
         }
       ]
     },
-    "medchron_job_list": {
+    "medchron_task_list": {
       "replies": [
         {
           "credits": [],
@@ -9426,7 +9376,7 @@
         }
       ]
     },
-    "medchron_job_record": {
+    "medchron_task_record": {
       "replies": [
         {
           "job": {
@@ -9471,7 +9421,7 @@
         }
       ]
     },
-    "medchron_job_resume": {
+    "medchron_task_resume": {
       "replies": [
         {
           "error": "str",
@@ -9489,7 +9439,7 @@
         }
       ]
     },
-    "medchron_job_status": {
+    "medchron_task_status": {
       "replies": [
         {
           "job": "null",
@@ -9503,7 +9453,7 @@
         }
       ]
     },
-    "medchron_job_submit": {
+    "medchron_task_submit": {
       "replies": [
         {
           "accepted": "bool",
@@ -9545,7 +9495,7 @@
         }
       ]
     },
-    "negotiation_job_record": {
+    "negotiation_task_record": {
       "replies": [
         {
           "job": {
@@ -9581,7 +9531,7 @@
         }
       ]
     },
-    "negotiation_job_status": {
+    "negotiation_task_status": {
       "replies": [
         {
           "job": "null",
@@ -9595,7 +9545,7 @@
         }
       ]
     },
-    "negotiation_job_submit": {
+    "negotiation_task_submit": {
       "replies": [
         {
           "accepted": "bool",
@@ -9658,6 +9608,56 @@
         }
       ],
       "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "task_measures_record": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "task_note_send": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        },
+        {
+          "job_reason": "str",
+          "key": "str",
+          "ok": "bool",
+          "outcome": "str",
+          "state": "str",
+          "stop_class": "str",
+          "why": "str"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str",
+          "kind": "str"
+        },
         {
           "action": "str",
           "job_id": "str"

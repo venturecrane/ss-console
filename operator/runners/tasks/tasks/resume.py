@@ -1,7 +1,7 @@
 """Resume requests: a marker the broker drops, resolved by the root daemon.
 
 WHY THE WORK IS SPLIT THIS WAY (ss#2903). The broker cannot re-queue a job
-itself. `jobs/` is root:jobs 0710 and the broker runs as workspace-broker
+itself. `jobs/` is root:tasks 0710 and the broker runs as workspace-broker
 (uid 10001, groups workspace-connectors and audit-readers), so it can neither
 read a job's envelope nor tell a wiped job dir from a present one -- it would
 get EACCES, which is a third state indistinguishable from both "gone" and
@@ -90,7 +90,7 @@ def take_requests(d: Any) -> list[str]:
             logger.error("unreadable resume marker %s: %s", marker.name, exc)
             marker.unlink(missing_ok=True)
             continue
-        env = d.job_dir(task_id) / "envelope.json"
+        env = d.task_dir(task_id) / "envelope.json"
         if not task_id or not env.is_file():
             logger.error("resume %s refused: the job dir or its envelope is gone (wiped?)", task_id or marker.name)
             marker.unlink(missing_ok=True)
@@ -119,7 +119,7 @@ def _requeue(d: Any, job_id: str, env: Any, st: dict[str, Any], req: dict[str, A
     # resume revives; left at ``stopped_by_smd``, ``smd_stop.stale_envelope``
     # sets the re-queued envelope aside and the job never runs (A&P update
     # 01M7WYTT, 2026-11-21: resume accepted, envelope moved to ended).
-    smd_stop.clear(d.job_dir(job_id))
+    smd_stop.clear(d.task_dir(job_id))
     (d.queue / f"{job_id}.json").write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
     unstopped = {"state": "failed"} if st.get("state") == smd_stop.STATE else {}
     d._write_state(
@@ -142,7 +142,7 @@ def _requeue(d: Any, job_id: str, env: Any, st: dict[str, Any], req: dict[str, A
 
 def _by(req: dict[str, Any]) -> str:
     """Who took the step a marker carries: every marker is written by SMD
-    (root's ``medchron_job_resume``, a ``*_decide`` tool, ``redo_doc``) unless
+    (root's ``medchron_task_resume``, a ``*_decide`` tool, ``redo_doc``) unless
     it names the firm or the runner itself."""
     by = req.get("by_class")
     return by if by in ("firm", "smd", "code") else "smd"
@@ -178,8 +178,8 @@ def start_run(d: Any, job_id: str, base: list[str]) -> list[str]:
     redo = [str(x) for x in (st.get("resume_redo") or [])]
     # The request that cut the previous attempt is spent: a resumed child that
     # found it would stop at its first checkpoint, every boot.
-    (d.job_dir(job_id) / stop_request.NAME).unlink(missing_ok=True)
-    marker = d.job_dir(job_id) / RELEASE_MARKER
+    (d.task_dir(job_id) / stop_request.NAME).unlink(missing_ok=True)
+    marker = d.task_dir(job_id) / RELEASE_MARKER
     if st.get("resume_release"):
         # The child reads this file, never argv: one marker every lane's runner
         # reads the same way (proof/review.release_requested), and a release
@@ -189,7 +189,7 @@ def start_run(d: Any, job_id: str, base: list[str]) -> list[str]:
         logger.info("resuming %s with its review hold RELEASED by SMD", job_id)
     else:
         marker.unlink(missing_ok=True)
-    redo_marker = d.job_dir(job_id) / REDO_MARKER
+    redo_marker = d.task_dir(job_id) / REDO_MARKER
     if "review" in redo:
         redo_marker.write_text("{}", encoding="utf-8")
         d._chown_child(redo_marker)
@@ -228,7 +228,7 @@ def cut_short_by_stop(d: Any, job_id: str, code: int, out: str) -> bool:
     seat, 2026-10-08). Left claimed and
     non-terminal, the job is picked up by ``_in_progress`` on the next boot
     and the driver's state file skips the stages that finished, which is
-    the daemon's stated contract for a crash mid-job (daemon.py header).
+    the daemon's stated contract for a crash mid-task (daemon.py header).
 
     Only a stop counts here. A child killed by a signal with the daemon
     running (the cgroup's OOM SIGKILL, or a SIGTERM no stop explains) is not a
@@ -248,7 +248,7 @@ def cut_short_by_stop(d: Any, job_id: str, code: int, out: str) -> bool:
     if smd_stop.finish(d, job_id, code, out):
         return True
     if code == CHECKPOINT_EXIT:
-        logger.warning("%s job %s checkpointed on the stop request (exit %s); left claimed", d.LANE, job_id, code)
+        logger.warning("%s job %s checkpointed on the stop request (exit %s); left claimed", d.WORK_KIND, job_id, code)
         return True
     if code in STOP_SIGNALS:
         waited = 0.0
@@ -257,12 +257,12 @@ def cut_short_by_stop(d: Any, job_id: str, code: int, out: str) -> bool:
             waited += 0.1
     if not d.stopping():
         return False
-    outcomes = verdict_mod.read(d.job_dir(job_id), out)
+    outcomes = verdict_mod.read(d.task_dir(job_id), out)
     if any(isinstance(o, dict) and str(o.get("outcome")) in FINISHED_OUTCOMES for o in outcomes):
         return False
     logger.warning(
         "%s job %s cut short by the Machine's stop (exit %s); left claimed for the next boot",
-        d.LANE,
+        d.WORK_KIND,
         job_id,
         code,
     )

@@ -86,24 +86,24 @@ def revision_of(texts: list[str]) -> str | None:
     return next(iter(found)) if len(found) == 1 else None
 
 
-def _stop(job_dir: Path, record: dict[str, Any], code: str, why: str) -> DraftingFailed:
+def _stop(task_dir: Path, record: dict[str, Any], code: str, why: str) -> DraftingFailed:
     record["outcome"] = code
-    save_record(job_dir, record)
+    save_record(task_dir, record)
     return DraftingFailed(f"{code}: {why}; SMD confirms the form before anything is answered")
 
 
-def save_record(job_dir: Path, record: dict[str, Any]) -> None:
+def save_record(task_dir: Path, record: dict[str, Any]) -> None:
     """``form-read.json`` holds one record per served set, keyed by its index
     (``{"sets": {"0": {...}}}``), merged on each write: a job with two form sets
     keeps both sets' reads, and a set held for SMD keeps why (2026-11-30)."""
-    sets = records(job_dir)
+    sets = records(task_dir)
     sets[str(record["set"])] = {**sets.get(str(record["set"]), {}), **record}
-    _write(Path(job_dir) / RECORD, {"sets": sets})
+    _write(Path(task_dir) / RECORD, {"sets": sets})
 
 
-def records(job_dir: Path) -> dict[str, dict[str, Any]]:
+def records(task_dir: Path) -> dict[str, dict[str, Any]]:
     """Every served set's record in ``form-read.json``, by index; {} when none."""
-    p = Path(job_dir) / RECORD
+    p = Path(task_dir) / RECORD
     try:
         doc = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     except ValueError:
@@ -151,8 +151,8 @@ def _blind_pages(pixel: checkbox.PixelRead, cat: Any) -> tuple[checkbox.PixelRea
     return pixel, [p for p in pixel.unreadable_pages if p in with_boxes]
 
 
-def served_set(job_dir: Path, index: int) -> dict[str, Any]:
-    return json.loads((Path(job_dir) / SERVED).read_text(encoding="utf-8"))["sets"][index]
+def served_set(task_dir: Path, index: int) -> dict[str, Any]:
+    return json.loads((Path(task_dir) / SERVED).read_text(encoding="utf-8"))["sets"][index]
 
 
 def pricer(pricing: Any, model: str, budget: Any, limits: Any) -> Price:
@@ -171,7 +171,7 @@ def pricer(pricing: Any, model: str, budget: Any, limits: Any) -> Price:
 
 def read_served_form(
     pdf: Path | None,
-    job_dir: Path,
+    task_dir: Path,
     index: int,
     doorway: Any,
     model: str,
@@ -186,7 +186,7 @@ def read_served_form(
     ``texts`` (each page's text layer, ``matter/pdf.page_texts``) and ``images``
     (form page -> image) are read from the file at ``pdf`` when not given. Raises ``form_incomplete`` /
     ``form_unconfirmed`` (``DraftingFailed``, resumable) for SMD."""
-    s = served_set(job_dir, index)
+    s = served_set(task_dir, index)
     if s.get("checked"):
         return list(s["checked"])  # SMD confirmed it, or an earlier read did: never read twice
     texts = texts if texts is not None else [str(t) for t in pdf_mod.page_texts(pdf or "")]
@@ -194,13 +194,13 @@ def read_served_form(
     record: dict[str, Any] = {"set": index, "form_pages_found": [n + 1 for n in found]}
     if found != list(range(PAGES)):
         missing = [n + 1 for n in range(PAGES) if n not in found]
-        raise _stop(job_dir, record, "form_incomplete", f"the served form is missing form page(s) {missing}")
+        raise _stop(task_dir, record, "form_incomplete", f"the served form is missing form page(s) {missing}")
     rev = revision_of(texts)
     record["revision"] = rev
     try:
         cat = load(DISC_001, rev or "")
     except CatalogueError:
-        raise _stop(job_dir, record, "form_unconfirmed", f"the form's revision ({rev}) is not one we carry") from None
+        raise _stop(task_dir, record, "form_unconfirmed", f"the form's revision ({rev}) is not one we carry") from None
     images = images if images is not None else checkbox.form_pages(Path(pdf or "").read_bytes())
     # A page the pixel read cannot register is read from the PDF's drawn lines (``vector.py``).
     seen = vector.fill(checkbox.pixel_read(images, cat=cat), pdf, cat)
@@ -209,9 +209,9 @@ def read_served_form(
         try:
             price(box_read.STAGE if blind else STAGES[0], *plan_tokens(len(blind)))
         except LimitHold as exc:
-            raise _stop(job_dir, record, "form_unconfirmed", f"reading its boxes would pass the cap ({exc.reason})")
+            raise _stop(task_dir, record, "form_unconfirmed", f"reading its boxes would pass the cap ({exc.reason})")
         except BudgetError as exc:
-            raise _stop(job_dir, record, "form_unconfirmed", f"reading its boxes cannot be priced ({exc})") from None
+            raise _stop(task_dir, record, "form_unconfirmed", f"reading its boxes cannot be priced ({exc})") from None
     pngs = [encode(images[n]) for n in range(PAGES) if n in images]
     reads = [_one_read(doorway, st, model, pngs, cat) for st in STAGES]
     seed = f"{s.get('source') or ''}:{index}"
@@ -231,10 +231,10 @@ def read_served_form(
     if not why and isinstance(count, int) and count != len(rec.checked):
         why.append(f"{len(rec.checked)} boxes are checked but the set's count is {count}")
     if why:
-        raise _stop(job_dir, record, "form_unconfirmed", "; ".join(why)[:300])
+        raise _stop(task_dir, record, "form_unconfirmed", "; ".join(why)[:300])
     record["outcome"] = "agreed"
-    save_record(job_dir, record)
-    raw = json.loads((Path(job_dir) / SERVED).read_text(encoding="utf-8"))
+    save_record(task_dir, record)
+    raw = json.loads((Path(task_dir) / SERVED).read_text(encoding="utf-8"))
     raw["sets"][index].update(
         form=cat.form,
         form_revision=cat.revision,
@@ -247,8 +247,8 @@ def read_served_form(
         raw["sets"][index].update(drafted_by=served_mod.OPERATOR, request_count=len(rec.checked))
         for k in (served_mod.HELD, served_mod.PAPER):  # an Operator set is never held (``served.parse``)
             raw["sets"][index].pop(k, None)
-        _unhold_report(job_dir, str(raw["sets"][index]["source"]), len(rec.checked))
-    _write(Path(job_dir) / SERVED, raw)
+        _unhold_report(task_dir, str(raw["sets"][index]["source"]), len(rec.checked))
+    _write(Path(task_dir) / SERVED, raw)
     log(f"  form read: {len(rec.checked)} boxes checked ({compact(rec.checked, cat)}), every read agrees")
     return list(rec.checked)
 
@@ -262,8 +262,8 @@ def _boxes_record(b: box_read.BoxRead) -> dict[str, Any]:
     }
 
 
-def _report_rows(job_dir: Path) -> list[dict[str, Any]]:
-    p = Path(job_dir) / FOUND
+def _report_rows(task_dir: Path) -> list[dict[str, Any]]:
+    p = Path(task_dir) / FOUND
     try:
         doc = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     except ValueError:
@@ -272,19 +272,19 @@ def _report_rows(job_dir: Path) -> list[dict[str, Any]]:
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
 
-def _held_for_count(job_dir: Path, s: Any) -> bool:
+def _held_for_count(task_dir: Path, s: Any) -> bool:
     """A form set the finder held because no source could count its checks:
     SMD's, no count, no checked boxes, and the finder's report says it held it
     (``served_formset.HELD``). A set SMD wrote as its own is never one."""
     if not (isinstance(s, dict) and served_mod.held(s)) or served_mod.COUNT in s or s.get("checked"):
         return False
-    return any(r.get(HELD) and str(r.get("id")) == str(s["source"]) for r in _report_rows(job_dir))
+    return any(r.get(HELD) and str(r.get("id")) == str(s["source"]) for r in _report_rows(task_dir))
 
 
-def _unhold_report(job_dir: Path, source: str, count: int) -> None:
+def _unhold_report(task_dir: Path, source: str, count: int) -> None:
     """The finder's report row for a held set the box read counted: its hold
     lifted, the count's source named."""
-    p = Path(job_dir) / FOUND
+    p = Path(task_dir) / FOUND
     if not p.is_file():
         return
     doc = json.loads(p.read_text(encoding="utf-8"))
@@ -336,14 +336,14 @@ def _unread_operator_form(s: Any) -> bool:
     )
 
 
-def _to_read(job_dir: Path, s: Any) -> bool:
+def _to_read(task_dir: Path, s: Any) -> bool:
     """A form set the read stage reads: the Operator's and unread, or held by the finder for no count."""
-    return _unread_operator_form(s) or _held_for_count(job_dir, s)
+    return _unread_operator_form(s) or _held_for_count(task_dir, s)
 
 
 def read_found(
     data: Path,
-    job_dir: Path,
+    task_dir: Path,
     doorway: Any,
     model: str,
     *,
@@ -362,43 +362,43 @@ def read_found(
     another set to draft; only a job with none left stops, on its first
     failure. A form set the finder held for no count is read too
     (``_held_for_count``). Returns the indexes read, in order."""
-    p = Path(job_dir) / SERVED
+    p = Path(task_dir) / SERVED
     if not by_operator or not p.is_file():
         return []
     sets = json.loads(p.read_text(encoding="utf-8")).get("sets") or []
     paths, done, failed = _source_paths(data), [], []
-    held = records(job_dir)
+    held = records(task_dir)
     for i, s in enumerate(sets):
-        if not _to_read(job_dir, s) or _held_before(held.get(str(i), {}), s):
+        if not _to_read(task_dir, s) or _held_before(held.get(str(i), {}), s):
             continue  # a set this job already held for SMD is never read (and paid for) again on a resume
         try:
-            read_served_form(_form_file(paths, job_dir, i, s), job_dir, i, doorway, model, log=log, price=price)
+            read_served_form(_form_file(paths, task_dir, i, s), task_dir, i, doorway, model, log=log, price=price)
         except DraftingFailed as exc:
             failed.append((i, exc))
             continue
         done.append(i)
     if failed:
-        _settle(job_dir, failed, log)
+        _settle(task_dir, failed, log)
     return done
 
 
-def _form_file(paths: dict[str, Path], job_dir: Path, i: int, s: dict[str, Any]) -> Path:
+def _form_file(paths: dict[str, Path], task_dir: Path, i: int, s: dict[str, Any]) -> Path:
     pdf = paths.get(str(s["source"]))
     if pdf is None or not pdf.is_file():
-        raise _stop(job_dir, {"set": i}, "form_incomplete", f"the served form's file {s['source']} is not on disk")
+        raise _stop(task_dir, {"set": i}, "form_incomplete", f"the served form's file {s['source']} is not on disk")
     return pdf
 
 
-def _settle(job_dir: Path, failed: list[tuple[int, DraftingFailed]], log: Callable[[str], None]) -> None:
+def _settle(task_dir: Path, failed: list[tuple[int, DraftingFailed]], log: Callable[[str], None]) -> None:
     """Every form set whose read stopped is held for SMD when, with all reads done,
     the job still has a set the Operator drafts (a text set, or a form set now
     carrying ``checked``); else the first stop ends the job, nothing held."""
-    sets = json.loads((Path(job_dir) / SERVED).read_text(encoding="utf-8")).get("sets") or []
+    sets = json.loads((Path(task_dir) / SERVED).read_text(encoding="utf-8")).get("sets") or []
     bad = {i for i, _exc in failed}
     if not any(_drafted(s) for j, s in enumerate(sets) if j not in bad):
         raise failed[0][1]
     for i, exc in failed:
-        _hold(job_dir, i, str(exc))
+        _hold(task_dir, i, str(exc))
         log(f"  form read: set {i + 1} held for SMD, the job drafts the other sets ({exc})")
 
 
@@ -410,18 +410,18 @@ def _drafted(s: Any) -> bool:
     )  # fmt: skip
 
 
-def _hold(job_dir: Path, index: int, why: str) -> None:
+def _hold(task_dir: Path, index: int, why: str) -> None:
     """A served form set no read could confirm is SMD's (``drafted_by`` smd): the
     job drafts the other sets and the reply lists this one as being prepared by
     us; its ``form-read.json`` record keeps every read and why it was held
     (2026-11-30: one unreadable form set must not stop a job before any draft).
     It names why (``served.HELD``) like every other hold, so with
     ``served_holds.TELL_FIRM`` off the firm reads no line for it (2026-12-02 review)."""
-    raw = json.loads((Path(job_dir) / SERVED).read_text(encoding="utf-8"))
+    raw = json.loads((Path(task_dir) / SERVED).read_text(encoding="utf-8"))
     raw["sets"][index]["drafted_by"] = "smd"
     raw["sets"][index][served_mod.HELD] = " ".join(why.split())[:300] or "No read could confirm the form's boxes."
-    _write(Path(job_dir) / SERVED, raw)
-    save_record(job_dir, {"set": index, "held_for_smd": why[:300], "source": raw["sets"][index].get("source")})
+    _write(Path(task_dir) / SERVED, raw)
+    save_record(task_dir, {"set": index, "held_for_smd": why[:300], "source": raw["sets"][index].get("source")})
 
 
 def _held_before(record: dict[str, Any], s: Any) -> bool:

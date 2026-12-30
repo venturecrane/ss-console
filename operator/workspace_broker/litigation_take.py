@@ -2,7 +2,7 @@
 
 The litigation status list moves onto the firm's workspace the way the chronology, the records kind, the
 negotiation watch and the demand did (``lane_take``): the seat's runner holds a waiting job unrun under its
-revoked lane proof with a same-state note (``queued``, reason ``lane_unproven: litigation-status``), the
+revoked lane proof with a same-state note (``queued``, reason ``task_for_workspace: litigation-status``), the
 workspace takes it (``running``, a ``workrunner`` reason), notes its stage while it runs it, and may give it
 back to wait (``litigation_ledger.RELEASE_EDGE``).
 

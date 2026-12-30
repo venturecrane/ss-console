@@ -37,7 +37,7 @@ from .broker_context import BrokerContext
 from .library_setup_choose import SCOPE, spool
 
 VERBS = ("library_edit_submit", "library_edit_status")
-LANES = frozenset({"drafting", "demand"})
+WORK_KINDS = frozenset({"drafting", "demand"})
 FIRM_MADE = "firm_made"
 #: A version code wrote with a firm's layout rules in it (``runners/tasks/tasks/
 #: drafting/layout_into_library``), behind ``logic_in_code.layout_into_library``.
@@ -100,7 +100,7 @@ def submission(acc: dict[str, Any], run_id: str) -> dict[str, Any]:
 def submit(store: Any, request: dict[str, Any]) -> dict[str, Any]:
     if store is None:
         raise ValueError("the establishment spool is not configured on this broker")
-    if request.get("lane") not in LANES or not str(request.get("job_id") or ""):
+    if request.get("lane") not in WORK_KINDS or not str(request.get("job_id") or ""):
         raise ValueError("library_edit_submit names a drafting or demand job")
     try:
         data = base64.b64decode(str(request.get("data_b64") or ""), validate=True)

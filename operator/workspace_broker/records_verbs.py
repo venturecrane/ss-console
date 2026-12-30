@@ -1,4 +1,4 @@
-"""The ``records_job_submit`` broker verb: a staff member asked by email for papers from one matter's file.
+"""The ``records_task_submit`` broker verb: a staff member asked by email for papers from one matter's file.
 
 It checks who may ask and hands the request to the firm's workspace, whose roles find the papers and send them in
 their one reply (``task_intake``, ADR 0102). There is no records job, queue or ledger on the seat (deleted
@@ -24,7 +24,7 @@ from . import task_intake, records_owed, seat_config
 from .broker_context import BrokerContext
 from .litigation_intake import initiation_allows
 
-VERBS = ("records_job_submit",)
+VERBS = ("records_task_submit",)
 SKILL_NAME = "matter-records"
 CONFIG_BLOCK = "matter_file_delivery"
 WITH_SMD = records_owed.WITH_SMD

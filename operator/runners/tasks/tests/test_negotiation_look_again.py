@@ -50,8 +50,8 @@ def _read(seat: Any, capsys: Any, fid: str, blob: bytes, day: int, lists: Any) -
     """One email saved, said yes to, and read: how many emails the firm is sent."""
     _save(seat, fid, blob, day)
     first, _plan, _dry = _slot(seat, capsys, {fid: True})
-    job, _plan, _dry = _slot(seat, capsys, {}, lists)
-    return len(seat.notices(first)) + len(seat.notices(job))
+    task, _plan, _dry = _slot(seat, capsys, {}, lists)
+    return len(seat.notices(first)) + len(seat.notices(task))
 
 
 def _split(fid: str, message: int = 0, **other: Any) -> list[dict[str, Any]]:
@@ -252,12 +252,12 @@ def test_an_email_asked_about_three_times_with_no_answer_is_read(tmp_path, monke
     _save(seat, "e2", carrier_email("Hello.", 5), mid=M2)
     seen = []
     for _ in range(3):
-        _job, plan, _dry = _slot(seat, capsys, {"e1": None})  # e2 was not carried by the call
+        _task, plan, _dry = _slot(seat, capsys, {"e1": None})  # e2 was not carried by the call
         seen.append((_asked(plan), _state(seat, state_mod.ATTEMPTS)))
     assert seen == [(["e1", "e2"], {"look:e1": 1}), (["e1", "e2"], {"look:e1": 2}), (["e1", "e2"], {})]
-    job, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
+    task, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
     assert (plan["planned"], _asked(plan)) == (["e1"], ["e2"])
-    assert _amounts(seat) == ["15000"] and len(seat.notices(job)) == 1
+    assert _amounts(seat) == ["15000"] and len(seat.notices(task)) == 1
 
 
 @pytest.mark.parametrize("answer", [True, False])
@@ -313,16 +313,16 @@ def test_a_demand_and_the_email_that_sent_it_are_read_together_and_the_email_add
     _save(seat, "e1", eml(FIRM, CARRIER, AT, f"Attached. Dana Example. {DEMAND}"))
     sent = {"by": "email", "file": "e1", "message": 0, "words": "Attached."}
     said = event([("l1", 0)], DEMAND, "demand", 250000, "2026-10-05", date_words="October 5, 2026", sent=sent)
-    _job, plan, _dry = _slot(seat, capsys, {"e1": True}, both(said))
+    _task, plan, _dry = _slot(seat, capsys, {"e1": True}, both(said))
     assert (plan["planned"], [d["file_id"] for d in plan["earlier"]], _asked(plan)) == (["l1"], ["e1"], ["e1"])
     rows = seat.sb.tabs[M1][0]["rows"]
     assert [(r["demand_amount"], r["demand_date"]) for r in rows.values()] == [("250000", "2026-10-05")]
     writes, held = len(seat.sb.writes), len(_held(seat))
     own = event([("e1", 0)], DEMAND, "demand", 250000, "2026-10-05",
                 sent=sent | {"words": "Attached."}, row=1)  # fmt: skip
-    job, plan, _dry = _slot(seat, capsys, {}, both(own))
+    task, plan, _dry = _slot(seat, capsys, {}, both(own))
     assert (plan["planned"], [d["file_id"] for d in plan["earlier"]]) == (["e1"], ["l1"])
-    assert (len(seat.sb.writes), seat.notices(job), len(_held(seat))) == (writes, [], held)
+    assert (len(seat.sb.writes), seat.notices(task), len(_held(seat))) == (writes, [], held)
 
 
 def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_firm_once(tmp_path, monkeypatch, capsys):
@@ -332,11 +332,11 @@ def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_fi
     _save(seat, "o1", carrier_email(OFFER, 5), name="Offer")
     _save(seat, "e1", carrier_email(OFFER, 5))
     said = event([("o1", 0), ("e1", 0)], OFFER, "offer", 15000, "2026-10-05")
-    job, _plan, _dry = _slot(seat, capsys, {"e1": True}, both(said))
-    (notice,) = seat.notices(job)
+    task, _plan, _dry = _slot(seat, capsys, {"e1": True}, both(said))
+    (notice,) = seat.notices(task)
     assert notice["status"] == "not_entered" and "$15,000" in notice["text"]
-    job, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
-    assert plan["planned"] == ["e1"] and seat.notices(job) == [] and len(_held(seat)) == 1
+    task, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
+    assert plan["planned"] == ["e1"] and seat.notices(task) == [] and len(_held(seat)) == 1
 
 
 @pytest.mark.parametrize("answer", [True, False])
@@ -348,10 +348,10 @@ def test_an_offer_found_only_in_the_nearby_email_is_entered_from_it_at_the_next_
     _since(seat)
     _letter(seat, "Settlement letter", "Please see the attached.")
     _save(seat, "e1", carrier_email(OFFER, 5))
-    job, _plan, _dry = _slot(seat, capsys, {"e1": answer}, both(_offer("e1")))
-    assert _amounts(seat) == [] and seat.notices(job) == []
-    job, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
-    assert plan["planned"] == ["e1"] and _amounts(seat) == ["15000"] and len(seat.notices(job)) == 1
+    task, _plan, _dry = _slot(seat, capsys, {"e1": answer}, both(_offer("e1")))
+    assert _amounts(seat) == [] and seat.notices(task) == []
+    task, plan, _dry = _slot(seat, capsys, {}, both(_offer("e1")))
+    assert plan["planned"] == ["e1"] and _amounts(seat) == ["15000"] and len(seat.notices(task)) == 1
 
 
 def test_many_nearby_emails_take_no_offers_place_and_come_after_the_offer_papers(tmp_path, monkeypatch, capsys):
@@ -362,7 +362,7 @@ def test_many_nearby_emails_take_no_offers_place_and_come_after_the_offer_papers
     for n in range(30):
         seat.sb.add_file(f"m{n:02d}", "CLM-0042", carrier_email(f"note {n}", 5), f"2026-10-05T18:{n + 1:02d}:00Z")
     seat.sb.add_file("far", "CLM-0042", carrier_email("note", 5), "2026-10-05T19:01:00Z")
-    _job, plan, _dry = _slot(seat, capsys)
+    _task, plan, _dry = _slot(seat, capsys)
     assert plan["planned"] == ["o1"]
     # The nearest first after the offer papers: what the readers have no room for goes from the end.
     assert [d["file_id"] for d in plan["earlier"]] == ["dem", *(f"m{n:02d}" for n in range(19))]
@@ -377,5 +377,5 @@ def test_one_email_saved_near_two_matters_offers_keeps_neither_out(tmp_path, mon
         _save(seat, fid, carrier_email(words, 5), mid=mid, name="Offer")
         _save(seat, f"e-{fid}", carrier_email("Our letters are attached.", 5), mid=mid)
         lists[mid] = both(event([(fid, 0), (f"e-{fid}", 0)], words, "offer", amount, "2026-10-05"))
-    job, _plan, _dry = _slot(seat, capsys, {}, lists)
-    assert (_amounts(seat), _amounts(seat, M2)) == (["15000"], ["22000"]) and len(seat.notices(job)) == 2
+    task, _plan, _dry = _slot(seat, capsys, {}, lists)
+    assert (_amounts(seat), _amounts(seat, M2)) == (["15000"], ["22000"]) and len(seat.notices(task)) == 2

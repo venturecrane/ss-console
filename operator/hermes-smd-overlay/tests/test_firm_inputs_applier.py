@@ -119,7 +119,7 @@ def world(tmp_path: Path):
         lane_state_dir=tmp_path / "run/smd-kinds",
         validator=validator,
         chown=lambda p, uid, gid: owned.append((p, gid)),
-        group_id=lambda g: {"jobs": 1001, "workspace-broker": 1002}[g],
+        group_id=lambda g: {"tasks": 1001, "workspace-broker": 1002}[g],
         now=lambda: "2026-11-04T12:00:00Z",
         validator_ready=lambda path: True,
     )
@@ -149,7 +149,7 @@ def test_etag8_and_the_authored_set() -> None:
 
 def test_the_attorney_roster_is_validated_by_its_module_and_readable_by_every_uid(world) -> None:
     """The case-system connector reads the roster in the gateway, so its copy
-    is root-owned and world-READABLE; every lane's stays root:jobs 0750/0640.
+    is root-owned and world-READABLE; every lane's stays root:tasks 0750/0640.
     FALSIFIER: own the roster like a lane (0640) and the gateway cannot read it."""
     applier, vault, validator, _ = world
     validator.code_override = 0

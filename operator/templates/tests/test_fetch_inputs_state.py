@@ -1,11 +1,11 @@
 """The lane fetch records its verdict where the in-image self-test reads it.
 
-``entrypoint-fetch-inputs.sh`` is SOURCED here and ``_fetch_lane_inputs`` run
+``entrypoint-fetch-inputs.sh`` is SOURCED here and ``_fetch_kind_inputs`` run
 against a fake ``aws`` whose answers each case scripts. ``install`` and
 ``sleep`` are shimmed (an unprivileged runner cannot ``install -o root``, and
 the retry backoff would cost 15 s a case). The state file
-``<SMD_LANE_INPUTS_STATE_DIR>/<lane>.inputs`` is what ``selftest.sh
-lane_authored`` narrows on: only a clean ``absent`` turns a lane's presence
+``<SMD_KIND_INPUTS_STATE_DIR>/<lane>.inputs`` is what ``selftest.sh
+kind_authored`` narrows on: only a clean ``absent`` turns a lane's presence
 check off, so the fetch must never write ``absent`` for a vault it could not
 list (the 2026-10-14 A&P v141 falsifier), and a stale earlier verdict must not
 survive a boot whose write failed.
@@ -65,7 +65,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     _shim(shims, "sleep", "#!/bin/sh\nexit 0\n")
     return {
         "PATH": f"{shims}:/usr/bin:/bin",
-        "SMD_LANE_INPUTS_STATE_DIR": str(tmp_path / "run/smd-kinds"),
+        "SMD_KIND_INPUTS_STATE_DIR": str(tmp_path / "run/smd-kinds"),
         "DEST": str(tmp_path / "config/demand"),
         "FAKE_CP": "fail",
         "FAKE_LS_MARKER": "fail",
@@ -78,12 +78,12 @@ def _fetch(env: dict[str, str], **over: str) -> tuple[int, str]:
         'log() { echo "$*" >&2; }\n'
         "R2_BUCKET_CONFIG=b CUSTOMER_SLUG=pilot R2_ACCESS_KEY_ID=k R2_SECRET_ACCESS_KEY=s _seed_endpoint=http://e\n"
         f'. "{HELPER}"\n'
-        '_fetch_lane_inputs demand "$DEST" demand-firm.yaml\n'
+        '_fetch_kind_inputs demand "$DEST" demand-firm.yaml\n'
     )
     done = subprocess.run(  # noqa: S603 - the repo's own entrypoint helper, against a tmp tree
         ["bash", "-c", script], env={**env, **over}, capture_output=True, text=True, timeout=60
     )
-    state = Path(env["SMD_LANE_INPUTS_STATE_DIR"]) / "demand.inputs"
+    state = Path(env["SMD_KIND_INPUTS_STATE_DIR"]) / "demand.inputs"
     return done.returncode, state.read_text().strip() if state.exists() else "<none>"
 
 
@@ -111,7 +111,7 @@ def test_a_failed_fetch_over_an_earlier_copy_records_kept(env: dict[str, str]) -
 
 
 def test_an_earlier_verdict_never_survives_a_boot_that_could_not_record(env: dict[str, str]) -> None:
-    state_dir = Path(env["SMD_LANE_INPUTS_STATE_DIR"])
+    state_dir = Path(env["SMD_KIND_INPUTS_STATE_DIR"])
     state_dir.mkdir(parents=True)
     (state_dir / "demand.inputs").write_text("absent\n")
     # This boot's write fails (mktemp refuses); the stale "absent" must be gone.

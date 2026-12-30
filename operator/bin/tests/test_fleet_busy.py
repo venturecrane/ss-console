@@ -478,7 +478,7 @@ def _fleet_busy(binary: _FlyBinary, *extra: str) -> tuple[int, list[str]]:
 
 def test_zero_machines_is_idle_not_a_tooling_error(capsys: pytest.CaptureFixture[str]) -> None:
     # FALSIFIER: on the unfixed gate this raised "hermes-smd-guide has no Machine to
-    # run a command on" (exit 3), and a first provision needed FLEET_FORCE_MID_JOB=1.
+    # run a command on" (exit 3), and a first provision needed FLEET_FORCE_MID_TASK=1.
     binary = _FlyBinary(Result(0, "[]", ""))
     verdict = _gate(_real_fly(binary)).probe("smd-guide")  # type: ignore[arg-type]
     assert not verdict.busy and verdict.reasons == [busy.NO_MACHINE_REASON]
@@ -491,7 +491,7 @@ def test_zero_machines_is_idle_not_a_tooling_error(capsys: pytest.CaptureFixture
 
 def test_a_failed_machine_listing_is_a_tooling_error_never_idle(capsys: pytest.CaptureFixture[str]) -> None:
     # FALSIFIER: read "could not list" as "no Machines" and a seat that cannot be
-    # reached mid-job is restarted by a reprovision.
+    # reached mid-task is restarted by a reprovision.
     for failure in (
         Result(1, "", "Error: unauthorized (Request ID: 01M5WVSBZ3EP8ENTTX85MA964K-lax)"),
         Result(1, "", FLY_API_EOF),
@@ -902,7 +902,7 @@ def _probe_children(tmp_path: Path, btime: float) -> list[dict]:
 
 
 def test_a_pidfile_from_before_this_boot_naming_a_live_pid_is_stale_not_busy(tmp_path: Path) -> None:
-    # Re-review 2026-11-22: a daemon killed mid-job leaves child.pid, and after a
+    # Re-review 2026-11-22: a daemon killed mid-task leaves child.pid, and after a
     # reboot its pid can belong to any process. FALSIFIER (fails on 1bfdc755b):
     # the probe believed any live pid, so the forward gate held for its whole
     # wait and a rollback was deferred.

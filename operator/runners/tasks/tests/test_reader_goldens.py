@@ -32,7 +32,7 @@ the exception; and every file under each store root and each site's own dir.
 
 ``goldens/reader/<cell>.json`` holds each one. A difference fails, except the
 dotted paths ``allowed-changes.json`` names for that cell (``golden-integrity.py``
-regenerates every cell from the merge-base tree). ``JOBS_WRITE_KIT_GOLDENS=1``
+regenerates every cell from the merge-base tree). ``TASKS_WRITE_KIT_GOLDENS=1``
 rewrites them (then read the diff).
 """
 
@@ -52,13 +52,12 @@ FAMILY = "reader"
 ROOT = gk.GOLDENS / FAMILY
 ALLOWED = gk.allowed(FAMILY)
 #: Every store a reader may write through an environment variable, pointed at
-#: the test's own directory (never ``/opt/data``). ``JOBS_TEXTCACHE_DIR`` is the
+#: the test's own directory (never ``/opt/data``). ``TASKS_TEXTCACHE_DIR`` is the
 #: one store of paid page text wave 5 adds: it is set now, so the cell that
 #: first sees it written records it (``env_stores``).
 STORE_ENV = {
-    "JOBS_DATA_DIR": "volume",
-    "JOBS_TEXTCACHE_DIR": "page-store",
-    "JOBS_LITIGATION_TEXTCACHE_DIR": "litigation-textcache",
+    "TASKS_DATA_DIR": "volume",
+    "TASKS_TEXTCACHE_DIR": "page-store",
     "SMOKEBALL_EXTRACT_CACHE_DIR": "connector-cache",
     "SMD_POST_JOURNAL_DIR": "post-journal",
 }
@@ -72,7 +71,7 @@ def _stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _cells() -> dict[str, Callable[[Path, Any], Any]]:
     out: dict[str, Callable[[Path, Any], Any]] = {}
-    for lane, fn in reader_lanes.LANES.items():
+    for lane, fn in reader_lanes.WORK_KINDS.items():
         out[f"lanes/{lane}"] = fn
     for site in reader_pulls.SITES:
         for scenario in reader_pulls.SCENARIOS:

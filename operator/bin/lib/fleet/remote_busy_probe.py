@@ -137,8 +137,8 @@ def boot_time():
 
 def children(errors):
     """Each lane's job-child pidfile. Believed only when its pid is alive AND it
-    was written this boot, the same test as seat-checks.sh lane_idle_cmd: a
-    daemon SIGKILLed mid-job leaves one behind, and a reused pid is not our
+    was written this boot, the same test as seat-checks.sh kind_idle_cmd: a
+    daemon SIGKILLed mid-task leaves one behind, and a reused pid is not our
     child. Such a file is reported stale, and stale is not busy."""
     out = []
     booted = boot_time()

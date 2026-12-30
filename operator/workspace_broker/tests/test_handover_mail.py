@@ -117,9 +117,9 @@ def test_the_workspace_reads_the_request_and_its_thread_by_id_up_to_its_claim(tm
     later = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     broker = _broker(tmp_path, _thread_box(later))
     owed = _open(str(broker.audit_db_path), GRAPH_ID)
-    row = broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)["row"]
+    row = broker.handle({"action": "handed_row", "owed_id": owed}, **ROOT)["row"]
     assert (row["request_graph_id"], row["conversation_id"]) == (GRAPH_ID, "CONV-1")
-    got = broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
+    got = broker.handle({"action": "handed_mail", "owed_id": owed}, **ROOT)
     assert got["request"]["text"] == "Please send me the notice."
     assert [m["graph_message_id"] for m in got["thread"]] == ["AAMkEARLIER00000000001=", GRAPH_ID]
     # The email after the claim is not part of this row: its own row waits behind it.
@@ -130,18 +130,18 @@ def test_a_request_the_mailbox_does_not_hold_is_refused_and_the_mail_is_root_onl
     box.present = False
     broker = _broker(tmp_path, box)
     owed = _open(str(broker.audit_db_path), GRAPH_ID)
-    assert broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT) == {
+    assert broker.handle({"action": "handed_mail", "owed_id": owed}, **ROOT) == {
         "ok": False,
         "error": "request_not_found",
     }
     with pytest.raises(PermissionError):
-        broker.handle({"action": "handover_mail", "owed_id": owed}, peer_pid=42, peer_uid=1000)
+        broker.handle({"action": "handed_mail", "owed_id": owed}, peer_pid=42, peer_uid=1000)
 
 
 def test_the_seats_sweep_fills_the_ids_before_the_tick_reads_them(tmp_path) -> None:
     broker = _broker(tmp_path, _thread_box("2020-01-02T00:00:00Z"))
     owed = _open(str(broker.audit_db_path), GRAPH_ID)
-    assert broker.handle({"action": "handover_sweep"}, **ROOT)["ok"] is True
+    assert broker.handle({"action": "handed_sweep"}, **ROOT)["ok"] is True
     assert _row(str(broker.audit_db_path), owed)["conversation_id"] == "CONV-1"
 
 
@@ -160,8 +160,8 @@ def _earlier(**over) -> dict:
 def _mail(tmp_path, box: FakeMailbox) -> dict:
     broker = _broker(tmp_path, box)
     owed = _open(str(broker.audit_db_path), GRAPH_ID)
-    broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
-    return broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
+    broker.handle({"action": "handed_row", "owed_id": owed}, **ROOT)
+    return broker.handle({"action": "handed_mail", "owed_id": owed}, **ROOT)
 
 
 def test_every_message_lists_its_files_in_the_threads_own_read_the_request_emails_included(tmp_path) -> None:

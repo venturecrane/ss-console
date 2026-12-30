@@ -477,7 +477,7 @@ HELD = "held_for_smd"
 #: not have, numbered other than served, a request restated other than
 #: served); ``unread``: the file, or a part to change, does not read (Word's
 #: tracked changes in it); ``over_cap``: the change costs more than the job's
-#: cap; ``staff_edit``: the change would lose a sentence staff saved mid-job;
+#: cap; ``staff_edit``: the change would lose a sentence staff saved mid-task;
 #: ``check_failed``: an answer written from the records failed its check twice;
 #: ``revise_base_moved``: a document was saved again after the job read it,
 #: found just before the first upload (``set_run._base_moved``); ``stage_left``:

@@ -56,7 +56,7 @@ def _seat(
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
     doc = {
         "customer_id": "guide-test",
-        "seat": {"kind": "internal", "product": "operator", "role": "guide"},
+        "seat": {"kind": "internal", "role": "guide"},
         "sender_enrollment": {"enabled": True},
         "scope": {"inbound_allow_from": [ADMIN], "admins": [ADMIN] if admins is None else admins},
         "personas": [{"slug": "guide", "skills": [{"name": "rep-training", "enabled": True}]}],

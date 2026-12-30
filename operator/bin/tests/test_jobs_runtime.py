@@ -1,4 +1,4 @@
-"""operator/templates/jobs-runtime.sh: the job runtime is built by one script, and it is the old build.
+"""operator/templates/tasks-runtime.sh: the job runtime is built by one script, and it is the old build.
 
 ADR 0100 W3 moved the connector-venv loop and the jobs venv out of the
 Dockerfile's RUN lines into one script, because a second build (CI's `jobs`
@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 OPERATOR = Path(__file__).resolve().parents[2]
-SCRIPT = OPERATOR / "templates" / "jobs-runtime.sh"
+SCRIPT = OPERATOR / "templates" / "tasks-runtime.sh"
 DOCKERFILE = OPERATOR / "templates" / "Dockerfile"
 
 # The build-time import smoke, from the replaced RUN line (Dockerfile:712 at 84f47cbc2), less the
@@ -108,7 +108,7 @@ def _run(box: dict[str, Path], *args: str, extra: dict[str, str] | None = None) 
     env = {
         "PATH": str(box["stubs"]),
         "SRC": str(box["src"]),
-        "JOBS_RUNTIME_OPT": str(box["opt"]),
+        "TASKS_RUNTIME_OPT": str(box["opt"]),
         "LOG": str(box["log"]),
         **(extra or {}),
     }
@@ -133,7 +133,7 @@ def test_connectors_runs_exactly_the_replaced_connector_loop(box: dict[str, Path
 
 
 def test_tasks_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> None:
-    res = _run(box, "jobs")
+    res = _run(box, "tasks")
     assert res.returncode == 0, res.stderr + res.stdout
     py = "/opt/tasks/.venv/bin/python"
     assert _log(box) == [
@@ -166,14 +166,14 @@ def _expected_connector_lines() -> list[str]:
 def test_the_pricing_table_is_copied_beside_the_venv_when_asked(box: dict[str, Path]) -> None:
     pricing = box["tmp"] / "anthropic_pricing.json"
     pricing.write_text('{"x": 1}')
-    assert _run(box, "jobs", extra={"PRICING_JSON": str(pricing)}).returncode == 0
+    assert _run(box, "tasks", extra={"PRICING_JSON": str(pricing)}).returncode == 0
     assert (box["opt"] / "tasks/anthropic_pricing.json").read_text() == '{"x": 1}'
 
 
 def test_the_build_fails_without_its_assertions_met(box: dict[str, Path]) -> None:
     """FALSIFIERS: each assertion the replaced RUN lines made still fails the build."""
     (box["stubs"] / "antiword").unlink()
-    res = _run(box, "jobs")
+    res = _run(box, "tasks")
     assert res.returncode != 0 and "antiword is missing" in res.stdout
     (box["src"] / "requirements/connector-smokeball.txt").unlink()
     res = _run(box, "connectors")
@@ -203,18 +203,18 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
     """The image builds the connectors the bundle does not carry, and no job venv at all (ADR 0100 W5)."""
     lines = [ln for ln in DOCKERFILE.read_text().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
     at = {ln: i for i, ln in enumerate(lines)}
-    copy_script = at["COPY operator/templates/jobs-runtime.sh /app/jobs-runtime.sh"]
-    run_conn = at["RUN sh /app/jobs-runtime.sh image-connectors"]
+    copy_script = at["COPY operator/templates/tasks-runtime.sh /app/tasks-runtime.sh"]
+    run_conn = at["RUN sh /app/tasks-runtime.sh image-connectors"]
     mounts = at["RUN install -d -o root -g root -m 0755 /opt/tasks /opt/connectors/smokeball && ln -s tasks /opt/jobs"]
     assert at["COPY operator/requirements/ /app/requirements/"] < run_conn
     assert at["COPY operator/connectors/ /app/connectors/"] < copy_script < run_conn < mounts
     assert at["COPY operator/runners/ /app/runners/"] < mounts
-    assert "RUN sh /app/jobs-runtime.sh jobs" not in at
-    assert "RUN sh /app/jobs-runtime.sh connectors" not in at
-    assert at["COPY operator/templates/jobs-bundle-paths.txt /app/jobs-bundle-paths.txt"] < max(
+    assert "RUN sh /app/tasks-runtime.sh tasks" not in at
+    assert "RUN sh /app/tasks-runtime.sh connectors" not in at
+    assert at["COPY operator/templates/tasks-bundle-paths.txt /app/tasks-bundle-paths.txt"] < max(
         i for ln, i in at.items() if "gen-image-capabilities.py /app/image-capabilities.json" in ln
     )
     code = "\n".join(lines)
     for gone in ("uv venv /opt/tasks", "/opt/connectors/${name}", "tasks.records.emails", "command -v antiword"):
-        assert gone not in code, f"the Dockerfile builds the job runtime itself again ({gone}); use jobs-runtime.sh"
+        assert gone not in code, f"the Dockerfile builds the job runtime itself again ({gone}); use tasks-runtime.sh"
     assert os.access(SCRIPT, os.R_OK)

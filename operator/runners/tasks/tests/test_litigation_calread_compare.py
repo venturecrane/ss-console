@@ -15,7 +15,7 @@ import pytest
 
 from litigation_testkit import read_as
 
-JOBS = Path(__file__).parents[1]
+TASKS = Path(__file__).parents[1]
 #: Each entry's words, day, and what the hand-work session answers (None: it left it out).
 ENTRIES: dict[str, list[tuple[str, str, Any]]] = {
     "m1": [("Zeta Trial binders", "2027-02-20", read_as("trial", itself=False)), ("Zeta Trial", "2027-03-01", read_as("trial")),
@@ -55,11 +55,11 @@ def before(tmp_path: Path) -> Path:
     """A checkout from before the reader: links to this code, with its own ``courtdates`` and no ``calread``."""
     code = tmp_path / "checkout" / "operator" / "runners" / "tasks" / "tasks"
     (code / "litigation").mkdir(parents=True)
-    for there, here in ((JOBS / "tasks", code), (JOBS / "tasks" / "litigation", code / "litigation")):
+    for there, here in ((TASKS / "tasks", code), (TASKS / "tasks" / "litigation", code / "litigation")):
         for p in there.iterdir():
             if p.name not in ("litigation", "courtdates.py", "calread.py", "__pycache__"):
                 (here / p.name).symlink_to(p)
-    ours = (JOBS / "tasks" / "litigation" / "courtdates.py").read_text(encoding="utf-8")
+    ours = (TASKS / "tasks" / "litigation" / "courtdates.py").read_text(encoding="utf-8")
     (code / "litigation" / "courtdates.py").write_text(ours + RULE, encoding="utf-8")
     return tmp_path / "checkout"
 
@@ -82,10 +82,10 @@ def data(tmp_path: Path) -> Path:
 
 
 def _tool(what: str, data: Path, *more: str) -> subprocess.CompletedProcess[str]:
-    cmd = [sys.executable, "-B", str(JOBS / "tests" / "tools" / "calread_free.py"), what, str(data)]
+    cmd = [sys.executable, "-B", str(TASKS / "tests" / "tools" / "calread_free.py"), what, str(data)]
     cmd += ["--readings", str(data.parent / "readings.json"), "--model", "m", *more]
     return subprocess.run(  # noqa: S603 - no shell: this Python, our own script and a test's folder
-        cmd, capture_output=True, text=True, check=False, env={**os.environ, "PYTHONPATH": str(JOBS)}
+        cmd, capture_output=True, text=True, check=False, env={**os.environ, "PYTHONPATH": str(TASKS)}
     )
 
 
@@ -132,4 +132,4 @@ def test_it_stops_on_a_checkout_that_has_the_reader_and_on_readings_that_answer_
     (data.parent / "readings.json").write_text("{}", encoding="utf-8")
     assert "no entry has a reading" in _tool("compare", data, "--before", str(before)).stderr
     _read_by_hand(data)
-    assert "already holds the calendar reader" in _tool("compare", data, "--before", str(JOBS.parents[2])).stderr
+    assert "already holds the calendar reader" in _tool("compare", data, "--before", str(TASKS.parents[2])).stderr

@@ -72,16 +72,16 @@ def test_a_file_never_served_has_its_three_tries_and_the_other_matters_offer_is_
     offer = event([("good", 0)], OFFER, "offer", 15000, "2026-10-05")
     told, tries = [], []
     for n in range(4):
-        job = seat.submit()
-        seat.take(job)
-        plan = seat.plan(job, capsys)
+        task = seat.submit()
+        seat.take(task)
+        plan = seat.plan(task, capsys)
         docs = {d["file_id"]: d for d in plan["documents"]}
         assert ("bad" in docs) == (n < 3)
         failed = ("bad",) if "bad" in docs else ()
         assert all(docs[f]["unreadable"] == "not_available" for f in failed)
-        rec = seat.record(job, plan, {M2: both(*([offer] if n == 0 else []))}, failed)
-        assert seat.enter(job, rec, capsys)[0] == 0
-        told.append([n["matter_number"] for n in seat.notices(job)])
+        rec = seat.record(task, plan, {M2: both(*([offer] if n == 0 else []))}, failed)
+        assert seat.enter(task, rec, capsys)[0] == 0
+        told.append([n["matter_number"] for n in seat.notices(task)])
         tries.append(state_mod.load(seat.state / state_mod.ATTEMPTS, {}).get("bad"))
     assert [r["offer_amount"] for r in seat.sb.tabs[M2][0]["rows"].values()] == ["15000"]
     assert (told, tries) == ([["935993"], [], ["915260"], []], [1, 2, None, None])
@@ -93,8 +93,8 @@ def test_a_file_never_served_has_its_three_tries_and_the_other_matters_offer_is_
 )  # fmt: skip
 def test_a_sign_in_or_a_busy_vendor_is_asked_again_and_counts_no_try(tmp_path, monkeypatch, capsys, fault):
     seat = _seat(tmp_path, monkeypatch, fault)
-    job = seat.submit()
-    seat.take(job)
-    assert pbw.workspace_plan.run(seat.lane, job, pbw.READER, by=WR) == RETRY
+    task = seat.submit()
+    seat.take(task)
+    assert pbw.workspace_plan.run(seat.lane, task, pbw.READER, by=WR) == RETRY
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["retry"] is True
     assert state_mod.load(seat.state / state_mod.ATTEMPTS, {}) == {}

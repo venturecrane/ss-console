@@ -6,9 +6,8 @@ every file and re-sent every scanned page to vision. Three lists over the same
 module here from ``tasks/litigation/`` and added the page store every lane
 reads through (``matter/store``).
 
-On the volume (``$JOBS_DATA_DIR/litigation/textcache/``, the runner's own;
-``STORE_ENV`` names it, ``JOBS_LITIGATION_TEXTCACHE_DIR`` is the
-older name the litigation lane still hands its child)::
+On the volume (``$TASKS_DATA_DIR/litigation/textcache/``, the runner's own;
+``STORE_ENV`` names it)::
 
     <sha256>.txt          the litigation lane's extracted text of the file with that content
     <sha256>.json         {method_version, scanned_pages, chars, matter_ids[], job_id, at}
@@ -53,12 +52,9 @@ from .litigation import extract as extract_mod
 from .matter import store as page_store
 from .stages.pleading_margin import strip_document
 
-#: The older name of the store's dir, which the litigation lane hands its
-#: child (``litigation_work_kind.TEXTCACHE_ENV``).
-ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 #: The store's dir on every lane seat; set, it also switches the page store on.
 STORE_ENV = page_store.ENV
-DATA_ENV = "JOBS_DATA_DIR"
+DATA_ENV = "TASKS_DATA_DIR"
 DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
 #: The rehearsal's counting OCR stub marks every page it did not transcribe
 #: with this; such text is never cached or seeded.
@@ -75,9 +71,8 @@ def storage_error_text(text: str) -> bool:
 def cache_dir(explicit: str | Path | None = None) -> Path:
     if explicit:
         return Path(explicit)
-    for name in (STORE_ENV, ENV):
-        if os.environ.get(name):
-            return Path(os.environ[name])
+    if os.environ.get(STORE_ENV):
+        return Path(os.environ[STORE_ENV])
     return Path(os.environ.get(DATA_ENV) or DEFAULT_DATA_DIR) / "litigation" / "textcache"
 
 
@@ -319,10 +314,10 @@ def _scanned(mdir: Path, fid: str) -> int:
     return int((recs[-1] if recs else {}).get("scanned_pages") or 0)
 
 
-def seed_task(cache: TextCache, job_dir: Path) -> dict[str, int]:
+def seed_task(cache: TextCache, task_dir: Path) -> dict[str, int]:
     from .stages.base import read_jsonl
 
-    data = Path(job_dir) / "data"
+    data = Path(task_dir) / "data"
     out: dict[str, int] = {"seeded": 0, "already": 0, "skipped_no_sha": 0, "skipped_no_text": 0}
     for mdir in sorted((data / "m").iterdir()) if (data / "m").is_dir() else []:
         mid = mdir.name
@@ -395,7 +390,7 @@ def _arg(args: list[str], flag: str) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m tasks.textcache seed --job <job_dir> [--dry-run] [--model M |
+    """``python -m tasks.textcache seed --job <task_dir> [--dry-run] [--model M |
     --inputs DIR] [--dir CACHE]``, ``purge --matter <id> [--dry-run] [--dir
     CACHE]``, ``purge --sha <sha256> [--dry-run] [--dir CACHE]``, ``probe
     --matter <id> [--dir CACHE]`` (exit 1 while anything names it) or ``stats

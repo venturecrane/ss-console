@@ -26,8 +26,8 @@ from ..work_kind_proof import WORKSPACE_STATE
 from ..proof import watch
 
 #: ``--by`` for the work runner's own delivery (``workrunner_adapters/seat_calls.py`` ``BY``).
-WORKRUNNER = "workrunner"
-WORKRUNNER_EVENT = "workrunner_delivery"
+DOCUMENT_DELIVERABLES = "workrunner"
+DOCUMENT_DELIVERABLES_EVENT = "workrunner_delivery"
 
 
 def recordable_row(d: Any, job_id: str, *, same: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
@@ -38,7 +38,7 @@ def recordable_row(d: Any, job_id: str, *, same: Callable[[dict[str, Any]], bool
         noun="demand",
         recordable=frozenset(),
         resumable_daemon=frozenset({WORKSPACE_STATE}),
-        refused_why="the work runner records a delivery only for a demand the firm's workspace took",
+        refused_why="the Document Deliverables System records a delivery only for a demand the firm's workspace took",
         requester_keys=("requested_by", "request_ref"),
         reply_kind="demand_job",
         finishable=same,
@@ -46,7 +46,7 @@ def recordable_row(d: Any, job_id: str, *, same: Callable[[dict[str, Any]], bool
     )
     if row.get("state") == "delivered":
         return row  # this tool's own write, cut short: the checks below held when it landed
-    if not str(row.get("reason") or "").startswith(WORKRUNNER):
+    if not str(row.get("reason") or "").startswith(DOCUMENT_DELIVERABLES):
         raise Refused(f"job {job_id} is running but not in the firm's workspace (no workrunner reason)")
     return row
 
@@ -64,18 +64,18 @@ def plan(
     """The workspace's delivery of ``checked`` (each file read back by id and sha256). Raises Refused."""
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in checked]
     row = recordable_row(d, job_id, same=same)
-    cents = spend.recorded_cents(d.job_dir(job_id), d.LANE, int(row.get("cents") or 0))
+    cents = spend.recorded_cents(d.task_dir(job_id), d.WORK_KIND, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = []
     if row.get("state") != "delivered":
         delivery = {"files": files, "coverage_report": any(f["role"] == "coverage_report" for f in files)}
-        delivery.update(cents=cents, delivered_by=WORKRUNNER, by=WORKRUNNER)
-        run = run_record.block(WORKRUNNER_EVENT, by="code", with_release=True)
+        delivery.update(cents=cents, delivered_by=DOCUMENT_DELIVERABLES, by=DOCUMENT_DELIVERABLES)
+        run = run_record.block(DOCUMENT_DELIVERABLES_EVENT, by="code", with_release=True)
         records.append(("delivered", {"cents": cents, "folder_id": folder_id, "delivery": delivery, "run": run}))
     if notify:
         email = f"the Operator WILL email the requester: {hand_notify.subject_of(str(env.get('request_ref') or ''))}"
     else:
         email = hand_notify.NO_EMAIL
-    wake = {"cents": cents, "folder_id": folder_id, "files": files, "delivered_by": WORKRUNNER}
+    wake = {"cents": cents, "folder_id": folder_id, "files": files, "delivered_by": DOCUMENT_DELIVERABLES}
     task = d._compose_wake(job_id, "delivered", wake)
     return {
         "job_id": job_id,
@@ -87,7 +87,7 @@ def plan(
         "proof": hand_delivery.proof_request(d, job_id, checked, review="released", attempt=watch._attempt(d, job_id)),
         "state": {
             "state": "delivered",
-            "delivered_by": WORKRUNNER,
+            "delivered_by": DOCUMENT_DELIVERABLES,
             "reason": None,
             "wake": hand_notify.wake(task, notify),
         },
@@ -100,4 +100,4 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     smd_stop.set_aside_queue_copy(d, p["job_id"], "delivered by the firm's workspace")
 
 
-__all__ = ["WORKRUNNER", "WORKRUNNER_EVENT", "apply", "plan", "recordable_row"]
+__all__ = ["DOCUMENT_DELIVERABLES", "DOCUMENT_DELIVERABLES_EVENT", "apply", "plan", "recordable_row"]

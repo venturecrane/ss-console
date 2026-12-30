@@ -38,8 +38,14 @@ def _menu(harness: Any, config: dict[str, Any], platform: str) -> set[str]:
 
 def _always_refused(menu: set[str]) -> set[str]:
     from shared.action_classes import ActionClass, classify_tool
+    from shared.mcp_tool_names import canonical_tool_name
 
-    return {name for name in menu if classify_tool(name).action_class is ActionClass.REFUSED}
+    # Through the door every hook's name goes through (the overlay's ``__init__``).
+    return {
+        name
+        for name in menu
+        if classify_tool(canonical_tool_name(name)).action_class is ActionClass.REFUSED
+    }
 
 
 @pytest.fixture

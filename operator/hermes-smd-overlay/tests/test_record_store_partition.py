@@ -57,7 +57,6 @@ def _seat_yaml(volume: Path) -> str:
         customer_id: guide-test
         seat:
           kind: internal
-          product: operator
           role: guide
         sender_enrollment:
           enabled: true

@@ -120,12 +120,14 @@ class Firm:
 
     def run(self, job: str) -> dict[str, Any]:
         """The queued job as the daemon runs it, and its verdict through the lane's own report."""
-        jd = self.lane.job_dir(job)
+        jd = self.lane.task_dir(job)
         jd.mkdir(parents=True, exist_ok=True)
         (self.lane.queue_dir / f"{job}.json").replace(jd / "envelope.json")
         self.lane._write_job(job)
         self.broker.handle(
-            {"action": "litigation_job_record", "job_id": job, "state": "running", "fields": {}}, peer_pid=1, peer_uid=0
+            {"action": "litigation_task_record", "job_id": job, "state": "running", "fields": {}},
+            peer_pid=1,
+            peer_uid=0,
         )
         out = json.loads(task_run(jd, Path(self.lane.inputs_dir), self.vendor).run().to_json())
         (jd / "verdict.json").write_text(json.dumps(out))

@@ -4,8 +4,8 @@
 # the broker and the jobs daemon launch. It decides which lanes this seat
 # runs (ADR 0100) and builds only their tree: the chronology runner's firm config
 # and controls, the runner's run dir and bind mount, each authored lane's dirs.
-# Exports SMD_AUTHORED_LANES and lane_on for the entrypoint and the lane files.
-# Reads AUDIT_BIND_DB, CONFIG_DIR, LIVE_CUSTOMER_YAML, JOBS_DATA_DIR, CUSTOMER_SLUG,
+# Exports SMD_AUTHORED_KINDS and kind_on for the entrypoint and the lane files.
+# Reads AUDIT_BIND_DB, CONFIG_DIR, LIVE_CUSTOMER_YAML, TASKS_DATA_DIR, CUSTOMER_SLUG,
 # R2_* and _seed_endpoint from the entrypoint.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # _seed_endpoint, CUSTOMER_SLUG and the R2_* names are set by entrypoint.sh, which sources this file
@@ -35,16 +35,16 @@ setpriv --reuid=workspace-broker --regid=workspace-broker --init-groups --no-new
 # inherits it, the gateway included, and seat-probe rebuilds the gateway's env by
 # word-splitting; a space-separated value broke every probe on smd-staging
 # (2026-10-31). tests/operator-entrypoint.test.ts pins the separator.
-_ALL_LANES="medchron,demand,drafting,litigation,negotiation"
-if _lanes="$(${SMD_LAYOUT_HERMES_PYTHON} -I -m shared.capabilities lanes "${LIVE_CUSTOMER_YAML}")"; then
-  SMD_AUTHORED_LANES="$(printf '%s' "${_lanes}" | paste -sd, -)"
+_ALL_KINDS="medchron,demand,drafting,litigation,negotiation"
+if _kinds="$(${SMD_LAYOUT_HERMES_PYTHON} -I -m shared.capabilities work-kinds "${LIVE_CUSTOMER_YAML}")"; then
+  SMD_AUTHORED_KINDS="$(printf '%s' "${_kinds}" | paste -sd, -)"
 else
-  SMD_AUTHORED_LANES="${_ALL_LANES}"
-  log "WARN: could not read authored lanes; booting every lane (${_ALL_LANES})"
+  SMD_AUTHORED_KINDS="${_ALL_KINDS}"
+  log "WARN: could not read authored lanes; booting every lane (${_ALL_KINDS})"
 fi
-export SMD_AUTHORED_LANES
-log "authored job lanes: ${SMD_AUTHORED_LANES:-none}"
-lane_on() { case ",${SMD_AUTHORED_LANES}," in *",$1,"*) return 0 ;; esac; return 1; }
+export SMD_AUTHORED_KINDS
+log "authored job lanes: ${SMD_AUTHORED_KINDS:-none}"
+kind_on() { case ",${SMD_AUTHORED_KINDS}," in *",$1,"*) return 0 ;; esac; return 1; }
 # Every lane's broker env is passed on below whether or not the lane booted; an
 # empty queue dir makes its verbs answer fail-closed (medchron_verbs.py build).
 SMD_MEDCHRON_QUEUE_DIR="" SMD_DEMAND_QUEUE_DIR="" SMD_DRAFTING_QUEUE_DIR="" SMD_LITIGATION_QUEUE_DIR=""
@@ -74,7 +74,7 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # explains why). queue/ is written by the broker uid (submit) and read by root
 # (the daemon); jobs/ is root only; both reach their users through the bind
 # mount, exactly like the audit ledger. The Smokeball refresh token becomes
-# group-shared (setgid dir, 0660 file) so the jobs uid can mint and rotate
+# group-shared (setgid dir, 0660 file) so the tasks uid can mint and rotate
 # it alongside the connector; the connector preserves that mode on rotation.
 #
 # >>> jobs-volume (tests/operator-entrypoint.test.ts runs this block as written)
@@ -95,10 +95,10 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # and after to <tree>/volume-epoch.state (root-owned, on the volume), and seat-checks.sh
 # fails the self-test when the two differ. A seat that had no old tree to move
 # records outcome=none with the count it booted with.
-# SMD_JOBS_VOLUME_ROOT is a test seam only (like entrypoint-bundles.sh's
+# SMD_TASKS_VOLUME_ROOT is a test seam only (like entrypoint-bundles.sh's
 # SMD_BUNDLE_TARGET_ROOT): empty on a seat.
-_SMD_JV="${SMD_JOBS_VOLUME_ROOT:-}"
-JOBS_RUN_DIR="${_SMD_JV}${SMD_LAYOUT_TASKS_RUN}"
+_SMD_JV="${SMD_TASKS_VOLUME_ROOT:-}"
+TASKS_RUN_DIR="${_SMD_JV}${SMD_LAYOUT_TASKS_RUN}"
 _jv_refused="" _jv_outcome="" _jv_before="" _jv_after=""
 _jv_new="${_SMD_JV}${SMD_LAYOUT_TASKS_DATA}"
 _jv_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
@@ -149,33 +149,33 @@ for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/jobs"; do
     fi
   fi
 done
-export JOBS_DATA_DIR="${_jv_new}"
+export TASKS_DATA_DIR="${_jv_new}"
 if [ -n "${_jv_refused}" ]; then
-  log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_LANES:-none}); a root hand must leave exactly one of the two trees"
-  SMD_AUTHORED_LANES=""
-  export SMD_AUTHORED_LANES
+  log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must leave exactly one of the two trees"
+  SMD_AUTHORED_KINDS=""
+  export SMD_AUTHORED_KINDS
 fi
 # ADR 0100: the lane tree exists only on a seat that authors a lane.
-if [ -n "${SMD_AUTHORED_LANES//,/}" ]; then
-install -d -o root -g root -m 0755 "${JOBS_DATA_DIR}"
-mkdir -p "${JOBS_RUN_DIR}"
-mountpoint -q "${JOBS_RUN_DIR}" \
-  || mount --bind "${JOBS_DATA_DIR}" "${JOBS_RUN_DIR}" \
-  || { log "FATAL: could not bind-mount ${JOBS_DATA_DIR} -> ${JOBS_RUN_DIR}"; exit 1; }
+if [ -n "${SMD_AUTHORED_KINDS//,/}" ]; then
+install -d -o root -g root -m 0755 "${TASKS_DATA_DIR}"
+mkdir -p "${TASKS_RUN_DIR}"
+mountpoint -q "${TASKS_RUN_DIR}" \
+  || mount --bind "${TASKS_DATA_DIR}" "${TASKS_RUN_DIR}" \
+  || { log "FATAL: could not bind-mount ${TASKS_DATA_DIR} -> ${TASKS_RUN_DIR}"; exit 1; }
 # The run dir's name before this release: paths the seat saved under it, and the
 # firm's workspace and our tools, which are released on their own. /opt/jobs is
 # its twin in the image.
-ln -sfn "${JOBS_RUN_DIR##*/}" "${JOBS_RUN_DIR%/*}/smd-jobs"
+ln -sfn "${TASKS_RUN_DIR##*/}" "${TASKS_RUN_DIR%/*}/smd-jobs"
 fi
 # The move's record: written by the boot that moved the tree (again, if a
 # rollback put it back and a later boot moved it once more), or once on a seat
 # that had nothing to move. Every other boot finds it and leaves it alone.
-_jv_state="${JOBS_DATA_DIR}/volume-epoch.state"
+_jv_state="${TASKS_DATA_DIR}/volume-epoch.state"
 # A record that outlived a second move would vouch for a move it never saw.
 if [ "${_jv_outcome}" = moved ]; then rm -f "${_jv_state}"; fi
-if [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
+if [ -z "${_jv_refused}" ] && [ -d "${TASKS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
   if [ -z "${_jv_before}" ]; then
-    _jv_before="$(_jv_files "${JOBS_DATA_DIR}")"
+    _jv_before="$(_jv_files "${TASKS_DATA_DIR}")"
     _jv_after="${_jv_before}"
   fi
   if printf 'epoch=2\noutcome=%s\nfiles_before=%s\nfiles_after=%s\nrecorded_at=%s\n' \
@@ -183,36 +183,34 @@ if [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}"
      && mv "${_jv_state}.tmp" "${_jv_state}"; then
     log "jobs volume: recorded ${_jv_state} (outcome ${_jv_outcome:-none}, ${_jv_before} files before, ${_jv_after} after)"
   else
-    log "WARN: could not write ${_jv_state}; the self-test's jobs-volume-move-counts-equal check fails on a seat that authors a lane"
+    log "WARN: could not write ${_jv_state}; the self-test's tasks-volume-move-counts-equal check fails on a seat that authors a lane"
   fi
 fi
 unset -f _jv_files _jv_held
-unset _rd _smd_jobs_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_state
+unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_state
 # <<< jobs-volume
 # The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):
 # every page a lane paid a model to read, kept by file sha, page and method so no
 # lane pays for it again. On EVERY lane seat, not only a litigation one: the
 # chronology, demand, drafting and negotiation lanes read pages too, and
-# JOBS_TEXTCACHE_DIR is what switches the page store on (the daemon passes it to
+# TASKS_TEXTCACHE_DIR is what switches the page store on (the daemon passes it to
 # each child, CHILD_ENV_PASS). Same dir as the litigation text cache, so one
 # purge covers both: transcribed matter text, child-only 0700, its parent
-# root:jobs 0750 so the child could not make it itself. Survives reprovision by
+# root:tasks 0750 so the child could not make it itself. Survives reprovision by
 # design; a matter leaves it with `python -m tasks.textcache purge --matter <id>`.
-# JOBS_LITIGATION_TEXTCACHE_DIR is the older name, kept for one release.
-if [ -n "${SMD_AUTHORED_LANES//,/}" ]; then
-  install -d -o root -g jobs -m 0750 "${JOBS_DATA_DIR}/litigation"
-  install -d -o jobs -g jobs -m 0700 "${JOBS_DATA_DIR}/litigation/textcache"
-  export JOBS_TEXTCACHE_DIR="${JOBS_RUN_DIR}/litigation/textcache"
-  export JOBS_LITIGATION_TEXTCACHE_DIR="${JOBS_TEXTCACHE_DIR}"
+if [ -n "${SMD_AUTHORED_KINDS//,/}" ]; then
+  install -d -o root -g tasks -m 0750 "${TASKS_DATA_DIR}/litigation"
+  install -d -o tasks -g tasks -m 0700 "${TASKS_DATA_DIR}/litigation/textcache"
+  export TASKS_TEXTCACHE_DIR="${TASKS_RUN_DIR}/litigation/textcache"
 fi
-if lane_on medchron; then
-install -d -o root -g workspace-broker -m 0770 "${JOBS_DATA_DIR}/queue"
+if kind_on medchron; then
+install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/queue"
 # jobs/: root-owned, group jobs EXECUTE-ONLY (0710) — the driver child
 # must traverse it to reach its own job dir (live-caught 2026-08-31: 0700
 # gave the child PermissionError on its job.yaml) but must not be able to
 # list or open sibling jobs; each job dir is 0700 jobs.
-install -d -o root -g jobs -m 0710 "${JOBS_DATA_DIR}/jobs"
-export SMD_MEDCHRON_QUEUE_DIR="${JOBS_RUN_DIR}/queue"
+install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/jobs"
+export SMD_MEDCHRON_QUEUE_DIR="${TASKS_RUN_DIR}/queue"
 fi
 # The chronology runner's INSTALL-level artifacts — the scanned-page
 # classifier's authored control pages (`controls.json` + the PDFs it names) and
@@ -227,9 +225,9 @@ fi
 # with one loud line. Root-owned, group jobs read-only: the child reads
 # its falsifier and can never rewrite it (a classifier that can edit its own
 # controls measures nothing).
-MEDCHRON_CONTROLS_DIR="${JOBS_DATA_DIR}/controls"
+MEDCHRON_CONTROLS_DIR="${TASKS_DATA_DIR}/controls"
 rm -rf "${MEDCHRON_CONTROLS_DIR}.r2.tmp"
-if ! lane_on medchron; then
+if ! kind_on medchron; then
   :
 elif AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" \
      AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?}" \
@@ -250,7 +248,7 @@ else
 fi
 rm -rf "${MEDCHRON_CONTROLS_DIR}.r2.tmp"
 if [ -d "${MEDCHRON_CONTROLS_DIR}" ]; then
-  chown -R root:jobs "${MEDCHRON_CONTROLS_DIR}"
+  chown -R root:tasks "${MEDCHRON_CONTROLS_DIR}"
   find "${MEDCHRON_CONTROLS_DIR}" -type d -exec chmod 0750 {} +
   find "${MEDCHRON_CONTROLS_DIR}" -type f -exec chmod 0640 {} +
 fi
@@ -263,30 +261,30 @@ fi
 
 # The chronology's firm config (declared above), fetched here so the bundle's
 # validator judges it before the swap. Every name it uses is defined above.
-rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/medchron.inputs"
-if lane_on medchron; then
-  _lane_inputs_legacy "${MEDCHRON_FIRM_CONFIG}" || log "WARN: could not convert ${MEDCHRON_FIRM_CONFIG} to a versioned copy"
-  _lane_inputs_label "vaults/${CUSTOMER_SLUG}/medchron-firm.yaml"
+rm -f "${SMD_KIND_INPUTS_STATE_DIR:-/run/smd-kinds}/medchron.inputs"
+if kind_on medchron; then
+  _kind_inputs_legacy "${MEDCHRON_FIRM_CONFIG}" || log "WARN: could not convert ${MEDCHRON_FIRM_CONFIG} to a versioned copy"
+  _kind_inputs_label "vaults/${CUSTOMER_SLUG}/medchron-firm.yaml"
 fi
-if ! lane_on medchron; then
+if ! kind_on medchron; then
   log "medchron lane not authored; medchron-firm.yaml not fetched"
 elif _r2 s3 cp --only-show-errors "${_vault}medchron-firm.yaml" "${MEDCHRON_FIRM_CONFIG}.r2.tmp" 2>/dev/null; then
   # Versioned (medchron-firm.v<etag8>.yaml) and validated by tasks.medchron.config
   # before the symlink swap; a refused copy keeps the live one and says so.
-  _record_lane_inputs_state medchron fetched || true
-  _adopt_lane_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp" || true
+  _record_kind_inputs_state medchron fetched || true
+  _adopt_kind_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp" || true
 elif [ -f "${MEDCHRON_FIRM_CONFIG}" ]; then
-  _record_lane_inputs_state medchron kept || true
+  _record_kind_inputs_state medchron kept || true
   log "WARN: R2 fetch of medchron-firm.yaml failed; keeping the existing root-owned copy"
 elif ! _r2 s3 ls "${_vault}medchron-firm.yaml" >/dev/null 2>&1 && _r2 s3 ls "${_vault}" >/dev/null 2>&1; then
-  _record_lane_inputs_state medchron absent || true
+  _record_kind_inputs_state medchron absent || true
   log "No medchron-firm.yaml in the vault for ${CUSTOMER_SLUG}; the chronology runner will refuse jobs"
 else
-  _record_lane_inputs_state medchron unreachable || true
+  _record_kind_inputs_state medchron unreachable || true
   log "WARN: medchron-firm.yaml could not be fetched and the vault could not be read cleanly; the chronology runner will refuse jobs"
 fi
 rm -f "${MEDCHRON_FIRM_CONFIG}.r2.tmp" 2>/dev/null || true
 if [ -f "${MEDCHRON_FIRM_CONFIG}" ]; then
-  chown root:jobs "${MEDCHRON_FIRM_CONFIG}"
+  chown root:tasks "${MEDCHRON_FIRM_CONFIG}"
   chmod 0640 "${MEDCHRON_FIRM_CONFIG}"
 fi

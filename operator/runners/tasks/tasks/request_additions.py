@@ -7,7 +7,7 @@ nothing carried it: ``request_text`` is fixed in the envelope at admission and
 each process loads the job once. The first fix was by hand (stop, edit, resume).
 
 THE TWO HALVES, split as ``resume.py`` splits them and for the same reason. The
-broker cannot read a job dir (``jobs/`` is root:jobs 0710), so it cannot tell how
+broker cannot read a job dir (``jobs/`` is root:tasks 0710), so it cannot tell how
 far a job has got. It drops ``queue/.add-<job>-<key>.json`` and waits for
 ``queue/.added-<job>-<key>.json``; the root daemon answers. The lane thread sits
 in ``child.run_child`` for as long as a job runs, so ``take`` runs from that
@@ -94,7 +94,7 @@ class DoorUnopenable(OSError):
     ends the attempt as a named, resumable failure, never ``unexpected``."""
 
 
-def _shareable(fd: int, job_dir: Path) -> None:
+def _shareable(fd: int, task_dir: Path) -> None:
     """Make the lock file openable by both sides, whoever created it.
 
     WHY (2026-11-24, A&P). The root daemon created the lock when an attorney
@@ -108,7 +108,7 @@ def _shareable(fd: int, job_dir: Path) -> None:
     st = os.fstat(fd)
     me = os.geteuid()
     if me == 0:
-        dst = os.stat(job_dir)
+        dst = os.stat(task_dir)
         if (st.st_uid, st.st_gid) != (dst.st_uid, dst.st_gid):
             os.fchown(fd, dst.st_uid, dst.st_gid)
     if (me == 0 or st.st_uid == me) and st.st_mode & 0o777 != 0o644:
@@ -117,20 +117,20 @@ def _shareable(fd: int, job_dir: Path) -> None:
 
 
 @contextlib.contextmanager
-def _door_lock(job_dir: Path) -> Iterator[None]:
+def _door_lock(task_dir: Path) -> Iterator[None]:
     """Held across one decision. Read-only is enough for ``flock``, which lets
     root and the job's uid share a lock file either of them created
     (:func:`_shareable` keeps it so)."""
-    fd = os.open(job_dir / LOCK, os.O_RDONLY | os.O_CREAT, 0o644)
+    fd = os.open(task_dir / LOCK, os.O_RDONLY | os.O_CREAT, 0o644)
     try:
-        _shareable(fd, job_dir)
+        _shareable(fd, task_dir)
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
         os.close(fd)
 
 
-def close_door(job_dir: Path | str) -> None:
+def close_door(task_dir: Path | str) -> None:
     """The child, before the first stage that reads the request. The caller
     reloads its job file after this: no write can follow it.
 
@@ -139,7 +139,7 @@ def close_door(job_dir: Path | str) -> None:
     second file would let it write words this process never reads. The next
     attempt opens it, because the daemon gives the whole job dir to the child's
     uid before every run (``daemon._chown_child``)."""
-    jd = Path(job_dir)
+    jd = Path(task_dir)
     try:
         with _door_lock(jd):
             (jd / DOOR).touch()
@@ -165,12 +165,12 @@ def _digest(doc: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _ended(d: Any, job_id: str, job_dir: Path) -> bool:
+def _ended(d: Any, job_id: str, task_dir: Path) -> bool:
     st = d._daemon_state(job_id)
     state = st.get("state")
     if state in TERMINAL or (state == "held" and not st.get("held_paused")):
         return True
-    return job_dir.is_dir() and smd_stop.read(job_dir) is not None
+    return task_dir.is_dir() and smd_stop.read(task_dir) is not None
 
 
 def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> dict[str, Any]:
@@ -201,7 +201,7 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
 def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
     """The answer to one marker. Nothing here stops, resumes or restarts a job."""
     task_id = str(req["job_id"])
-    jd = d.job_dir(task_id)
+    jd = d.task_dir(task_id)
     env, queued = jd / ENVELOPE, d.queue / f"{task_id}.json"
     if _ended(d, task_id, jd):
         return {"result": TASK_ENDED}

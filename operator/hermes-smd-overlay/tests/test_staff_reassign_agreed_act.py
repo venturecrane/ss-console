@@ -79,7 +79,7 @@ class Seat:
         self.trust, self.enforce, _calls = _gate(
             monkeypatch, lambda e: {e.ActionClass.COMMITMENT: e.Ceiling.CONFIRM}
         )
-        self.lanes = load_plugin("hermes-smd-lanes").staff_reassign
+        self.lanes = load_plugin("hermes-smd-tasks").staff_reassign
         self.establishment = load_plugin("hermes-smd-establishment")
         monkeypatch.setattr(act_broker, "verdict", REAL_VERDICT)
         monkeypatch.setattr(broker_socket, "request", self._request)
@@ -108,7 +108,7 @@ class Seat:
         return json.dumps(answer).encode() + b"\n"
 
     def _record(self, job: str, state: str, **fields: Any) -> None:
-        req = {"action": "litigation_job_record", "job_id": job, "state": state, "fields": fields}
+        req = {"action": "litigation_task_record", "job_id": job, "state": state, "fields": fields}
         self.broker.handle(req, peer_pid=1, peer_uid=0)
 
     def _list(self) -> str:

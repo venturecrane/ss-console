@@ -145,9 +145,9 @@ def library(root: Path, ending: str, mp: Any) -> Scene:
     return Scene(seat, run, name, root)
 
 
-LANES: dict[str, Callable[[Path, str, Any], Scene]] = {
+WORK_KINDS: dict[str, Callable[[Path, str, Any], Scene]] = {
     "litigation": litigation,
     "library": library,
 }
 
-__all__ = ["LANES", "MATTER", "Scene", "shaped"]
+__all__ = ["WORK_KINDS", "MATTER", "Scene", "shaped"]

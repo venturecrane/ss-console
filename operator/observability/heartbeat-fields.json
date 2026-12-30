@@ -69,7 +69,7 @@
       "sample": 1
     },
     {
-      "name": "scheduler_job_count",
+      "name": "scheduler_routine_count",
       "column": "scheduler_routine_count",
       "sample": 3
     },
@@ -286,12 +286,12 @@
       "sample": "sha256:parity"
     },
     {
-      "name": "jobs_running",
+      "name": "tasks_running",
       "column": "tasks_running",
       "sample": 1
     },
     {
-      "name": "jobs_queued",
+      "name": "tasks_queued",
       "column": "tasks_queued",
       "sample": 2
     },
@@ -316,7 +316,7 @@
         "warned_count": 1,
         "failed_streak": 2,
         "failed": ["retired-skills-absent"],
-        "warned": ["jobs-daemon-idle"]
+        "warned": ["tasks-daemon-idle"]
       }
     },
     {

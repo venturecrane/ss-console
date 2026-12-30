@@ -17,7 +17,7 @@ for a row that changed after SMD read it matches nothing.
 USAGE, as root on the seat::
 
     python -m shared.matter_file_review list
-    python -m shared.matter_file_review approve <id> <digest> [--job <id> | --no-job]
+    python -m shared.matter_file_review approve <id> <digest> [--job <id> | --no-task]
     python -m shared.matter_file_review reject <id> <digest> --reason <wrong_file|wrong_pages|missing_file|other>
     python -m shared.matter_file_review history           (every row, read-only)
     python -m shared.matter_file_review mark-smd <id>     (a hand reply SMD wrote)
@@ -30,7 +30,7 @@ WHICH JOB A RELEASE ANSWERS (2026-11-06). A reply that is a job's reply (a
 completion SMD sends by hand) is recorded as that job's bound reply when it is
 sent, so a later ``jobs rewake`` cannot email the requester a second
 completion: hold it with ``job=`` or approve it with ``--job <id>``. An approve
-of SMD's own reply that says neither ``--job`` nor ``--no-job`` is refused, and
+of SMD's own reply that says neither ``--job`` nor ``--no-task`` is refused, and
 so is any unmarked approve in a thread with a finished job whose reply is not
 recorded (``shared.review_task``).
 
@@ -385,15 +385,15 @@ def _rewrite(row: dict[str, Any], base: Path) -> dict[str, Any]:
 
 
 def _with_task(
-    row: dict[str, Any], job: dict[str, str] | None, no_job: bool, base: Path
+    row: dict[str, Any], job: dict[str, str] | None, no_task: bool, base: Path
 ) -> dict[str, Any]:
     """The row an approve releases, with which job it is the reply of settled
     (2026-11-06; ``shared.review_task`` says why). Refused when that is unknown."""
-    if job is not None and no_job:
-        raise ReviewError("--job and --no-job are two different answers; give one")
+    if job is not None and no_task:
+        raise ReviewError("--job and --no-task are two different answers; give one")
     current = row_task(row)
     if current is not None:
-        if no_job or (job is not None and job != current):
+        if no_task or (job is not None and job != current):
             raise ReviewError(
                 f"this reply is already held as the reply of {review_task.named(current)}"
             )
@@ -407,18 +407,18 @@ def _with_task(
         new = {**row, "job": dict(job)}
         new["digest"] = digest(new)
         return _rewrite(new, base)
-    if no_job:
+    if no_task:
         return _rewrite({**row, "job": TASK_NONE}, base)
     if smd_authored(row):
         raise ReviewError(
-            "this is SMD's own reply: say which job it answers (--job <id>) or that it answers none (--no-job)"
+            "this is SMD's own reply: say which job it answers (--job <id>) or that it answers none (--no-task)"
         )
     owed = review_task.unreplied_tasks(str(row.get("message_id") or ""))
     if owed:
         names = ", ".join(f"{review_task.named(j)} ({j['state']})" for j in owed)
         raise ReviewError(
             f"this reply's thread has a finished job with no reply recorded: {names}. "
-            "If this is its reply, approve with --job <id>; if not, with --no-job"
+            "If this is its reply, approve with --job <id>; if not, with --no-task"
         )
     return row
 
@@ -431,7 +431,7 @@ def decide(
     directory: Path | None = None,
     reviews: Path | None = None,
     job: dict[str, str] | None = None,
-    no_job: bool = False,
+    no_task: bool = False,
     reason: str = "",
 ) -> Path:
     """Root writes the decision file the gateway acts on.
@@ -441,7 +441,7 @@ def decide(
 
     An approve settles which job the reply is the reply of first
     (:func:`_with_job`): ``job`` records it as that job's reply when it is sent;
-    ``no_job`` says it answers none. Naming a job changes the row's digest (the
+    ``no_task`` says it answers none. Naming a job changes the row's digest (the
     job is digested), so the decision names the new one."""
     if word not in DECISIONS:
         raise ReviewError("the decision is approve or reject")
@@ -459,7 +459,7 @@ def decide(
             "that reply has expired (its files are gone from the broker's spool); nothing was sent"
         )
     if word == "approve":
-        row = _with_task(row, job, no_job, reviews or review_dir())
+        row = _with_task(row, job, no_task, reviews or review_dir())
         dig = str(row["digest"])
     return decision_file(directory, row_id, dig, word, reason if word == "reject" else "")
 
@@ -485,7 +485,7 @@ def _parser() -> argparse.ArgumentParser:
                 help="the job this reply is the reply of (<kind>:<id>, or the bare id): "
                 "recorded as its reply when sent",
             )
-            p.add_argument("--no-job", action="store_true", help="this reply answers no job")
+            p.add_argument("--no-task", action="store_true", help="this reply answers no job")
         else:
             p.add_argument(
                 "--reason",
@@ -539,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
             args.cmd,
             args.digest,
             job=review_task.resolve_task(task_text) if task_text else None,
-            no_job=bool(getattr(args, "no_job", False)),
+            no_task=bool(getattr(args, "no_task", False)),
             reason=str(getattr(args, "reason", "") or ""),
         )
     except (ReviewError, OSError) as exc:

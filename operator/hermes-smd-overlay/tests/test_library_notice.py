@@ -176,7 +176,7 @@ def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     doc = dedent(
         f"""
         customer_id: guide-test
-        seat: {{kind: internal, product: operator, role: guide}}
+        seat: {{kind: internal, role: guide}}
         sender_enrollment: {{enabled: true}}
         scope:
           inbound_allow_from: [{ADMIN}]

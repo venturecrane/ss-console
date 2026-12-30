@@ -47,22 +47,22 @@ def _skill(root: Path) -> Path:
     (d / "SKILL.md").write_text(
         "---\nname: demo-skill\nmetadata:\n  smd:\n    action_class: read + internal_write + one reply # prose\n---\n"
         "Call `email_search`, then `mcp_smokeball_create_memo`. Never `mcp_agentmail_send_message`.\n"
-        "Submit with `note_job_status`. To execute the plan, check health.\n"
+        "Submit with `note_task_status`. To execute the plan, check health.\n"
         "Run `python3 operator/templates/drafting/drafting_gate_check.py` and read /opt/data/x and /app/skills/y.\n"
     )
     (d / "references" / "r.md").write_text("Uses /opt/connectors/smokeball/.venv/bin/python.\n")
-    (d / "pre_run.py").write_text('BROKER = {"action": "medchron_job_status"}\nprint("execute")\n')
-    (d / "tests" / "test_x.py").write_text('X = "/app/never/a/need"\nY = "demand_job_submit"\n')
+    (d / "pre_run.py").write_text('BROKER = {"action": "medchron_task_status"}\nprint("execute")\n')
+    (d / "tests" / "test_x.py").write_text('X = "/app/never/a/need"\nY = "demand_task_submit"\n')
     return d
 
 
 def test_needs_are_references_not_prose(tmp_path: Path) -> None:
     d = _skill(tmp_path)
     tools, classes = skill_needs.tool_universe_from_source(ACTION_CLASSES_SRC)
-    verbs = {"note_job_status", "medchron_job_status", "demand_job_submit", "execute", "health"}
+    verbs = {"note_task_status", "medchron_task_status", "demand_task_submit", "execute", "health"}
     needs = skill_needs.needs_for(d, tools, verbs, classes)
     assert needs["tools"] == ["email_search", "mcp_smokeball_create_memo"]  # banned tool is no need
-    assert needs["verbs"] == ["medchron_job_status", "note_job_status"]  # prose "execute"/"health" are not
+    assert needs["verbs"] == ["medchron_task_status", "note_task_status"]  # prose "execute"/"health" are not
     assert needs["action_classes"] == ["internal_write", "read"]
     assert needs["paths"] == [
         "/app/operator/templates/drafting/drafting_gate_check.py",

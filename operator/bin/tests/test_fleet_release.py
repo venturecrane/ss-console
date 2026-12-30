@@ -390,7 +390,7 @@ def test_work_kind_inputs_changed_refuses_unless_accepted() -> None:
     assert "lane medchron" in next(iter(w.store.rollouts.values()))["detail"]
     assert w.fly.deploys == []
     w2 = _work_kind_world()
-    w2.release_all(only="ap-staging", accept_lane_inputs=True)
+    w2.release_all(only="ap-staging", accept_kind_inputs=True)
     assert w2.store.states()["ap-staging"] == "done"
 
 
@@ -455,9 +455,9 @@ def test_force_mid_task_skips_the_gate_loudly() -> None:
     w.fly.probe_facts["ap-staging"] = [
         {"lanes": [], "children": [{"file": "child.pid", "pid": "9", "alive": True}], "crons": [], "errors": []}
     ]
-    w.release_all(only="ap-staging", force_mid_job=True)
+    w.release_all(only="ap-staging", force_mid_task=True)
     assert w.store.states()["ap-staging"] == "done"
-    assert any("--force-mid-job" in line for line in w.logs)
+    assert any("--force-mid-task" in line for line in w.logs)
 
 
 def test_only_unknown_seat_refuses() -> None:

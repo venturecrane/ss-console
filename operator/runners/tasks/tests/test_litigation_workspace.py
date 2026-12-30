@@ -29,7 +29,7 @@ from litigation_testkit import make_inputs
 from tasks.hand_delivery import Refused
 from tasks.work_kind_proof import HOLD_PREFIX
 from tasks.litigation import workspace_task as wj
-from tasks.litigation_work_kind import LitigationBroker, LitigationLane
+from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
 
 KEY = "litigation-status"
 
@@ -75,7 +75,7 @@ def seat(tmp_path):
     tc = tmp_path / "textcache"
     (tc / "pages" / "ab").mkdir(parents=True)
     (tc / "pages" / "ab" / "1.json").write_text('{"text": "invented page"}')
-    work_kind = LitigationLane(
+    work_kind = LitigationWorkKind(
         run_dir=run_dir,
         broker=LitigationBroker(_Client(broker)),
         runner_cmd=[sys.executable, "-c", "raise SystemExit(9)"],
@@ -94,7 +94,7 @@ def seat(tmp_path):
 
 def _record(broker, jid: str, state: str, fields: dict) -> None:
     broker.handle(
-        {"action": "litigation_job_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+        {"action": "litigation_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
     )
 
 
@@ -190,7 +190,7 @@ def test_a_held_verdict_is_recorded_held_with_its_stage_as_the_seats_route_held_
 def test_a_list_the_old_route_runs_is_never_taken_read_or_delivered_by_the_workspace(seat, tmp_path) -> None:
     broker, work_kind, _db = seat
     jid = _waiting(seat)
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (work_kind.queue / f"{jid}.json").replace(jd / "envelope.json")  # the old lane's claim
     _record(broker, jid, "running", {})

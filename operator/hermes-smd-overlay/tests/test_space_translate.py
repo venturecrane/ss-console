@@ -22,7 +22,6 @@ from tests.test_bootstrap_translate import VALID_YAML, _seed_repo
 PEOPLE = """
 seat:
   kind: internal
-  product: hosted-agent
 people:
   - id: p1
     name: Ana
@@ -108,7 +107,7 @@ def test_couples_role_drops_shell_code_subagent_and_file(tmp_path):
         "internal_write: autonomous\n        code_execution: autonomous",
     ).replace(
         "backend: mcp:gmail\n    enabled: true", "backend: mcp:gmail\n    enabled: false"
-    ) + PEOPLE.replace("product: hosted-agent", "product: hosted-agent\n  role: couples")
+    ) + PEOPLE.replace("kind: internal", "kind: internal\n  role: couples")
     assert "role: couples" in body and "code_execution: autonomous" in body
     disabled = _config(tmp_path, body)["agent"]["disabled_toolsets"]
     for ts in (
@@ -129,9 +128,7 @@ def test_couples_role_drops_shell_code_subagent_and_file(tmp_path):
 
 
 def test_couples_role_with_refused_code_lists_each_toolset_once(tmp_path):
-    body = VALID_YAML + PEOPLE.replace(
-        "product: hosted-agent", "product: hosted-agent\n  role: couples"
-    )
+    body = VALID_YAML + PEOPLE.replace("kind: internal", "kind: internal\n  role: couples")
     disabled = _config(tmp_path, body)["agent"]["disabled_toolsets"]
     assert disabled.count("terminal") == 1
     assert disabled.count("smd_couples_no_file_writes") == 1
@@ -143,7 +140,7 @@ def test_seat_without_people_keeps_its_file_tools(tmp_path):
 
 
 def test_a_role_other_than_couples_is_unchanged(tmp_path):
-    seat = "seat:\n  kind: customer\n  product: hosted-agent\n"
+    seat = "seat:\n  kind: customer\n"
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     with_role = _rendered(tmp_path / "a", VALID_YAML + seat + "  role: open-house\n")

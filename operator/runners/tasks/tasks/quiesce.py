@@ -56,7 +56,7 @@ def read(d: Any) -> dict[str, Any] | None:
         d,
         f"live:{until}:{doc.get('by')}",
         "%s lane quiesced until %s by %s: %s",
-        d.LANE,
+        d.WORK_KIND,
         until,
         doc.get("by"),
         doc.get("reason"),

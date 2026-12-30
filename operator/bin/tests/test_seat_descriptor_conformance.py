@@ -31,7 +31,6 @@ _OP = Path(__file__).resolve().parents[2]
 _CUSTOMERS = _OP / "customers"
 
 _KINDS = {"customer", "proving", "sandbox", "internal", "preprod", "demo"}
-_PRODUCTS = {"operator", "hosted-agent"}
 
 
 def _customer_files() -> list[Path]:
@@ -51,11 +50,17 @@ def test_every_customer_declares_a_seat_descriptor() -> None:
         seat = _load(path).get("seat")
         assert isinstance(seat, dict), (
             f"{path.relative_to(_OP)} does not declare `seat:`. Every seat must say what it is — "
-            "kind (customer / proving / sandbox / internal / preprod / demo) and product. Templates "
+            "kind (customer / proving / sandbox / internal / preprod / demo). Templates "
             "included: a template's value is what a new seat inherits before anyone thinks about it."
         )
         assert seat.get("kind") in _KINDS, f"{path.relative_to(_OP)}: seat.kind={seat.get('kind')!r}"
-        assert seat.get("product") in _PRODUCTS, f"{path.relative_to(_OP)}: seat.product={seat.get('product')!r}"
+
+
+def test_no_seat_says_how_it_was_bought() -> None:
+    """``seat.product`` was read by nothing and is gone (2026-12-30); a retired seat's file stays as it was."""
+    for path in _customer_files():
+        if ".decommissioned." not in path.parent.name:
+            assert "product" not in _load(path)["seat"], path.relative_to(_OP)
 
 
 def test_seat_descriptor_carries_no_lifecycle_state() -> None:

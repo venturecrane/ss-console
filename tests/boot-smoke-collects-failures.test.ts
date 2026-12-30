@@ -184,7 +184,7 @@ for a in "$@"; do
 done
 [ -n "$file" ] || exit 1
 case "$prog" in
-  # lane_skill_enabled: the skills the seat file enables, one a line. A skill's own "enabled:" line decides.
+  # kind_skill_enabled: the skills the seat file enables, one a line. A skill's own "enabled:" line decides.
   *enabled_skills*)
     awk '/- name:/ {if (n) print n; n=$3; next} n && /enabled: *false/ {n=""} END {if (n) print n}' "$file" ;;
   # The authored guest: cpu_kind, cpus, memory_mb, one a line.
@@ -302,7 +302,7 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
       medchronAuthored: true,
     })
     expect(out).toContain('FAIL: medchron-controls-present')
-    expect(out).toContain('FAIL: jobs-uid-reads-controls-cannot-write')
+    expect(out).toContain('FAIL: tasks-uid-reads-controls-cannot-write')
     expect(out).toMatch(/(PASS|FAIL): medchron-icd-tables-present/)
     expect(out).not.toContain('medchron-firm-config-absent')
     expect(code).not.toBe(0)

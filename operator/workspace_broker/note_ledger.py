@@ -105,7 +105,7 @@ class NoteLedger(ReplyOnce):
     DDL and its one write (a note is born ``delivered``, so it has no
     transition), with the reply-once mark."""
 
-    JOBS = "note_tasks"
+    TASKS = "note_tasks"
 
     def __init__(self, db_path: str) -> None:
         super().__init__(db_path)

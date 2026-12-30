@@ -28,7 +28,7 @@ from typing import Any
 
 from shared import inbound
 from shared.reply_could_not import LOOK_INTO
-from shared.tasks_client import JobsBrokerClient
+from shared.tasks_client import TasksBrokerClient
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +122,7 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
         origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(session_id)
         if origin is None or not origin.conversation_id or not origin.message_id:
             return ""
-        broker = client if client is not None else JobsBrokerClient()
+        broker = client if client is not None else TasksBrokerClient()
         return render(broker.thread_recent(origin.message_id))
     except Exception as exc:  # noqa: BLE001 - no block is the old behaviour, never a failed turn
         logger.warning("thread_recent: no thread context this turn (%s)", type(exc).__name__)

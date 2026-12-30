@@ -287,7 +287,7 @@ def test_a_draft_to_anyone_else_is_held(lane) -> None:
 
 def test_a_hold_in_a_jobs_wake_names_the_job(lane) -> None:
     """The daemon's reply watch pages on this row instead of twenty minutes
-    later (A&P 964966, 2026-10-20). FALSIFIER: drop the wake_job stamp in _held."""
+    later (A&P 964966, 2026-10-20). FALSIFIER: drop the wake_task stamp in _held."""
     mod, d1, _broker, _ = lane
     _wake(mod)
     _bind(mod, {"job_id": JOB})
@@ -531,7 +531,7 @@ def test_a_demand_wake_may_call_no_send_tool(lane, tool) -> None:
 def test_the_bound_reply_path_stays_open_in_a_wake(lane) -> None:
     mod, _d1, _broker, _ = lane
     _wake(mod)
-    for tool in ("reply_bind", "mcp_msgraph_mail_create_draft", "demand_job_status"):
+    for tool in ("reply_bind", "mcp_msgraph_mail_create_draft", "demand_task_status"):
         assert mod.on_pre_tool_call(tool_name=tool, args={}, session_id=WAKE) is None, tool
 
 
@@ -705,7 +705,7 @@ def test_a_drafting_wake_bind_by_email_id_is_refused_before_the_broker(lane, arg
 def test_the_bound_reply_path_stays_open_in_a_drafting_wake(lane) -> None:
     mod, _d1, _broker, _ = lane
     _drafting_wake(mod)
-    for tool in ("reply_bind", "mcp_msgraph_mail_create_draft", "drafting_job_status"):
+    for tool in ("reply_bind", "mcp_msgraph_mail_create_draft", "drafting_task_status"):
         assert mod.on_pre_tool_call(tool_name=tool, args={}, session_id=WAKE) is None, tool
     assert (
         mod.on_pre_tool_call(tool_name="reply_bind", args={"job_id": JOB}, session_id=WAKE) is None

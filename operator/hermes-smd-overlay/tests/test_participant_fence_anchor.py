@@ -1,5 +1,5 @@
 """The participant fence, overlay half: which request a send answers (the
-ANCHOR) and which authored lane sends it (the LANE), decided by code.
+ANCHOR) and which authored lane sends it (the WORK_KIND), decided by code.
 
 ss-console ``workspace_broker/participant_fence.py`` enforces the rule: a firm
 person gets Operator mail only if they were on the request, or the firm

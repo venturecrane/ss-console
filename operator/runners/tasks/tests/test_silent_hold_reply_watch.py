@@ -55,7 +55,7 @@ def _after_deadline(lane) -> None:
 
 
 def _drafting(tmp_path, script):
-    work_kind, client = dl._lane(tmp_path, script=script)
+    work_kind, client = dl._work_kind(tmp_path, script=script)
     dl._submit(work_kind, client, DRAFT_TASK)
     return work_kind, client
 
@@ -77,7 +77,7 @@ def test_a_held_drafting_task_arms_no_watch_and_never_pages_reply_unproven(tmp_p
 def test_a_held_litigation_task_arms_no_watch_and_never_pages_reply_unproven(tmp_path):
     """Rules 1 and 2, the other silent kind. Its hold paged ``gate_held`` when
     it was recorded; that page is SMD's notice and stays."""
-    work_kind, client = ls._lane(tmp_path, ll.HELD)
+    work_kind, client = ls._work_kind(tmp_path, ll.HELD)
     ll._submit(work_kind, client)
     assert work_kind.tick() == "held"
     watch.arm_reply_watch(work_kind, LIT_TASK)
@@ -102,12 +102,14 @@ def test_a_delivered_drafting_task_keeps_its_watch_and_pages_when_no_reply_follo
 def test_the_silent_kinds_are_the_generated_list_and_only_those_work_kinds_skip(tmp_path):
     """Rule 4 (the runner's half): the skip reads the generated constant, so a
     lane leaves the silence by one edit to operator/contracts/work-kinds.yaml."""
-    assert set(work_kinds.SILENT_STOP_JOB_KINDS) == {"drafting_job", "litigation_job"}
+    assert set(work_kinds.SILENT_STOP_TASK_KINDS) == {"drafting_job", "litigation_job"}
 
     class _D:
-        LANE = ""
+        WORK_KIND = ""
 
     d = _D()
-    for work_kind in work_kinds.JOB_LANES:
-        d.LANE = work_kind
-        assert watch.held_reply_refused(d) is (work_kinds.LANE_JOB_KIND[work_kind] in work_kinds.SILENT_STOP_JOB_KINDS)
+    for work_kind in work_kinds.WORK_KINDS:
+        d.WORK_KIND = work_kind
+        assert watch.held_reply_refused(d) is (
+            work_kinds.KIND_TASK_KIND[work_kind] in work_kinds.SILENT_STOP_TASK_KINDS
+        )

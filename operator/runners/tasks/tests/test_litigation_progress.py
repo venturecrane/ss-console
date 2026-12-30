@@ -68,7 +68,7 @@ def test_a_run_logs_progress_for_every_long_stage_and_never_a_name(tmp_path):
 def test_the_work_kind_heartbeat_is_a_timer_not_the_log():
     import inspect
 
-    from tasks.litigation_work_kind import LitigationLane
+    from tasks.litigation_work_kind import LitigationWorkKind
 
-    src = inspect.getsource(LitigationLane._beat)
+    src = inspect.getsource(LitigationWorkKind._beat)
     assert "stop.wait" in src and "self.heartbeat" in src and "log" not in src

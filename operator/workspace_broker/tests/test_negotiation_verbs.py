@@ -85,7 +85,7 @@ def call(broker, action, *, pid=CRON_PID, uid=AGENT_UID, **req):
 
 
 def submit(broker, **kw):
-    return call(broker, "negotiation_job_submit", envelope={"trigger": "scheduled"}, **kw)
+    return call(broker, "negotiation_task_submit", envelope={"trigger": "scheduled"}, **kw)
 
 
 def audit_types(db: str) -> list[str]:
@@ -153,10 +153,10 @@ def test_a_turn_never_submits(seat):
     broker, _db, _y, _q = seat
     with pytest.raises(PermissionError):
         broker.negotiation.handle(
-            "negotiation_job_submit", {"envelope": {"trigger": "scheduled"}}, AGENT_UID, from_gateway=True
+            "negotiation_task_submit", {"envelope": {"trigger": "scheduled"}}, AGENT_UID, from_gateway=True
         )
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_job_submit", pid=GATEWAY_PID, envelope={"trigger": "scheduled"})
+        call(broker, "negotiation_task_submit", pid=GATEWAY_PID, envelope={"trigger": "scheduled"})
 
 
 def test_the_agent_uid_needs_the_live_cron_row_root_does_not(seat):
@@ -186,22 +186,24 @@ def test_each_submit_check_refuses(seat, over, needle):
 def test_a_spent_month_refuses(seat):
     broker, _db, _y, _q = seat
     task = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="delivered", fields={"cents": 2500, "notices": []})
+    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={})
+    call(
+        broker, "negotiation_task_record", uid=0, job_id=task, state="delivered", fields={"cents": 2500, "notices": []}
+    )
     # The ledger stamps rows with the wall clock, so the month is read on it too:
     # a clock pinned to October read a $0 month from November on.
     broker.negotiation._now = lambda: datetime.now(timezone.utc)
     assert "budget is spent" in submit(broker)["reason"]
-    assert call(broker, "negotiation_job_status", uid=0)["month_cents"] == 2500
+    assert call(broker, "negotiation_task_status", uid=0)["month_cents"] == 2500
 
 
 def test_a_delivery_writes_one_notice_per_offer_once(seat):
     broker, db, _y, _q = seat
     task = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={})
     out = call(
         broker,
-        "negotiation_job_record",
+        "negotiation_task_record",
         uid=0,
         job_id=task,
         state="delivered",
@@ -209,9 +211,9 @@ def test_a_delivery_writes_one_notice_per_offer_once(seat):
     )
     ids = out["notice_ids"]
     assert len(ids) == 2 and len(set(ids)) == 2
-    again = call(broker, "negotiation_job_record", uid=0, job_id=task, state="delivered", fields={"notices": [NOTICE]})
+    again = call(broker, "negotiation_task_record", uid=0, job_id=task, state="delivered", fields={"notices": [NOTICE]})
     assert again["notice_ids"] == ids
-    status = call(broker, "negotiation_job_status", pid=GATEWAY_PID, job_id=ids[0])["job"]
+    status = call(broker, "negotiation_task_status", pid=GATEWAY_PID, job_id=ids[0])["job"]
     assert (
         status["kind"] == "notice"
         and status["message"] == NOTICE["text"]
@@ -224,9 +226,9 @@ def test_record_and_resume_are_root_only(seat):
     broker, _db, _y, _q = seat
     task = submit(broker)["job_id"]
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_job_record", job_id=task, state="running", fields={})
+        call(broker, "negotiation_task_record", job_id=task, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_job_resume", job_id=task, reason="x")
+        call(broker, "negotiation_task_resume", job_id=task, reason="x")
 
 
 def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
@@ -236,18 +238,18 @@ def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
     task = submit(broker)["job_id"]
     call(
         broker,
-        "negotiation_job_record",
+        "negotiation_task_record",
         uid=0,
         job_id=task,
         state="queued",
-        fields={"reason": "lane_unproven: negotiation"},
+        fields={"reason": "task_for_workspace: negotiation"},
     )
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running",
+    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running",
          fields={"reason": "workrunner: taken by the firm's workspace (negotiation)"})  # fmt: skip
     call(
-        broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={"stage": "reading", "cents": 40}
+        broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={"stage": "reading", "cents": 40}
     )
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={"wake": {"pending": False}})
+    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={"wake": {"pending": False}})
     assert audit_types(db)[1:] == [
         "NEGOTIATION_TASK_KIND_HELD",
         "NEGOTIATION_TASK_RUNNING",
@@ -258,15 +260,15 @@ def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
 def test_roots_status_carries_the_seats_settings_for_a_run_with_no_task(seat):
     broker, _db, yaml_path, _q = seat
     yaml_path.write_text(_yaml().replace("scope:\n", "scope:\n  inbound_allow_from:\n    - '@FirmLaw.example'\n"))
-    assert "settings" not in call(broker, "negotiation_job_status", uid=0)
-    out = call(broker, "negotiation_job_status", uid=0, settings=True)
+    assert "settings" not in call(broker, "negotiation_task_status", uid=0)
+    out = call(broker, "negotiation_task_status", uid=0, settings=True)
     assert out["settings"] == {
         "firm_domains": ["firmlaw.example"],
         "firm_names": [],
         "negotiation_design": DESIGN,
         "matter_statuses": ["Open"],
     }
-    assert "settings" not in call(broker, "negotiation_job_status", pid=GATEWAY_PID, settings=True)
+    assert "settings" not in call(broker, "negotiation_task_status", pid=GATEWAY_PID, settings=True)
 
 
 def test_an_acceptance_is_not_called_a_new_offer_in_its_subject():

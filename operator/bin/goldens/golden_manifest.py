@@ -236,7 +236,8 @@ def cases() -> dict[str, list[str]]:
             out[key] = sorted("/".join(c) if isinstance(c, tuple) else str(c) for c in getattr(m, attr))
     ledgers = _module("ledger_golden_kit")
     if ledgers is not None:
-        out["ledgers.lanes"] = sorted(ledgers.LANES)
+        kinds = getattr(ledgers, "WORK_KINDS", None) or ledgers.LANES  # the merge-base's copy may say the old name
+        out["ledgers.lanes"] = sorted(kinds)
     out.update(decision_cases())
     return out
 

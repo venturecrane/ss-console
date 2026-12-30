@@ -217,7 +217,7 @@ def _printout(pdf: Path, finals: list[dict[str, Any]], lay: Layout | None = None
 
 def run(
     data: Path,
-    job_dir: Path,
+    task_dir: Path,
     xlsx: Path,
     finals: list[dict[str, Any]],
     in_scope: list[dict[str, Any]],
@@ -244,7 +244,7 @@ def run(
     # The code review is re-run on every attempt, so a redo needs nothing
     # forgotten; consuming it here would forget the record just saved and
     # read as "missing", never "held" (2026-10-13 integration review).
-    status, rec = proof_review.gate(data, job_dir, consume_redo=False)
+    status, rec = proof_review.gate(data, task_dir, consume_redo=False)
     if status == "held":
         raise LitigationFailed(proof_review.held_reason(rec or {}))
     return "released" if status == "released" else "code_only"

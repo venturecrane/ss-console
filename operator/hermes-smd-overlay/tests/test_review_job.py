@@ -164,7 +164,7 @@ def test_approve_with_task_records_it_on_the_row_and_its_digest(tmp_path) -> Non
 def test_approve_with_no_task_is_the_explicit_answer(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
-    rev.decide(row["id"], "approve", row["digest"], no_job=True)
+    rev.decide(row["id"], "approve", row["digest"], no_task=True)
     (held,) = rev.rows()
     assert held["job"] == rev.TASK_NONE and held["digest"] == row["digest"]
     assert rev.row_task(held) is None
@@ -175,7 +175,7 @@ def test_task_and_no_task_together_and_a_split_reply_are_refused(tmp_path) -> No
     row = _row(author=rev.AUTHOR_SMD)
     task = {"kind": "drafting_job", "job_id": JOB}
     with pytest.raises(rev.ReviewError, match="two different"):
-        rev.decide(row["id"], "approve", row["digest"], job=task, no_job=True)
+        rev.decide(row["id"], "approve", row["digest"], job=task, no_task=True)
     split = _row(
         author=rev.AUTHOR_SMD,
         batches=[[{"name": "a", "sha256": "a" * 64, "handle": "b" * 32}]] * 2,
@@ -191,7 +191,7 @@ def test_a_row_held_with_its_task_needs_no_flag(tmp_path) -> None:
     assert rev.decide(row["id"], "approve", row["digest"]).exists()
     with pytest.raises(rev.ReviewError, match="already held"):
         other = _row(author=rev.AUTHOR_SMD, job=task)
-        rev.decide(other["id"], "approve", other["digest"], no_job=True)
+        rev.decide(other["id"], "approve", other["digest"], no_task=True)
 
 
 def test_resolve_task_refuses_an_unknown_or_malformed_id(tmp_path) -> None:

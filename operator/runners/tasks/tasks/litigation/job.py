@@ -2,7 +2,7 @@
 the lane stamps before every run (the seat's slug, the month's litigation
 spend, read fresh, and the two caps from the firm config).
 
-The envelope (the broker's ``litigation_job_submit`` writes exactly this)::
+The envelope (the broker's ``litigation_task_submit`` writes exactly this)::
 
     {"kind": "litigation", "job_id": ULID, "trigger": "request"|"scheduled",
      "requester": email, "message_ref": str, "request_text": str,
@@ -68,7 +68,7 @@ class People:
 
 @dataclass(frozen=True)
 class LitigationTask:
-    job_dir: Path
+    task_dir: Path
     job_id: str
     slug: str
     trigger: str
@@ -101,7 +101,7 @@ class LitigationTask:
 
     @property
     def data(self) -> Path:
-        return self.job_dir / "data"
+        return self.task_dir / "data"
 
 
 def _str(data: dict[str, Any], key: str, *, empty_ok: bool = False) -> str:
@@ -198,7 +198,7 @@ def _court_only(data: dict[str, Any], report: str) -> bool:
     return columns is not None
 
 
-def parse(data: Any, job_dir: Path) -> LitigationTask:
+def parse(data: Any, task_dir: Path) -> LitigationTask:
     if not isinstance(data, dict) or data.get("kind") != "litigation":
         raise LitigationTaskError("not a litigation job (kind must be 'litigation')")
     job_id = _str(data, "job_id")
@@ -228,7 +228,7 @@ def parse(data: Any, job_dir: Path) -> LitigationTask:
             "month_cents_used must be stamped (a non-negative int) before a run; unmetered is refused"
         )
     return LitigationTask(
-        job_dir=job_dir,
+        task_dir=task_dir,
         job_id=job_id,
         slug=_str(data, "slug"),
         trigger=str(trigger),
@@ -252,10 +252,10 @@ def parse(data: Any, job_dir: Path) -> LitigationTask:
     )
 
 
-def load(job_dir: Path) -> LitigationTask:
-    path = Path(job_dir) / TASK_FILE
+def load(task_dir: Path) -> LitigationTask:
+    path = Path(task_dir) / TASK_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise LitigationTaskError(f"{path}: {exc}") from exc
-    return parse(data, Path(job_dir))
+    return parse(data, Path(task_dir))

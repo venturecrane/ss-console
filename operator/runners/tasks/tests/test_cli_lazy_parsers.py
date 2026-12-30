@@ -114,7 +114,7 @@ def test_a_parsed_command_reaches_its_real_handler(monkeypatch):
     monkeypatch.setattr(cli, "_dispatch", lambda a: seen.setdefault("args", a) and 0)
     cli._cmd_later(argparse.Namespace(cmd="library-setup", rest=["/tmp/job", "--inputs", "/x"]))
     a = seen["args"]
-    assert (a.cmd, a.job_dir, a.inputs) == ("library-setup", "/tmp/job", "/x")
+    assert (a.cmd, a.task_dir, a.inputs) == ("library-setup", "/tmp/job", "/x")
     assert a.fn.__module__ == "tasks.library_setup.cli"
 
 

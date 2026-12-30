@@ -46,7 +46,6 @@ export interface SeatEntry {
   kind: string
   /** seat.yaml `purpose` (ADR 0107), with a twin's client: `release-twin of ashton-price`. */
   purpose: string
-  product: string
   role: string | null
   vertical: string
 }
@@ -67,7 +66,6 @@ export function buildSeatRoster(customersRoot: string): SeatEntry[] {
       slug,
       kind: str(seat.kind) ?? 'unset',
       purpose: purposeLabel(inventory.get(slug)),
-      product: str(seat.product) ?? 'unset',
       role: str(seat.role),
       vertical: str(doc.vertical) ?? 'unset',
     }
@@ -97,11 +95,9 @@ export function renderSeatRoster(entries: SeatEntry[]): string {
   ]
   for (const kind of kinds) {
     lines.push(`**${KIND_LABELS[kind] ?? `Kind \`${kind}\``}**`, '')
-    lines.push('| Seat | Purpose | Product | Role | Vertical |', '|---|---|---|---|---|')
+    lines.push('| Seat | Purpose | Role | Vertical |', '|---|---|---|---|')
     for (const e of entries.filter((x) => x.kind === kind))
-      lines.push(
-        `| \`${e.slug}\` | ${e.purpose} | ${e.product} | ${e.role ?? 'none'} | ${e.vertical} |`
-      )
+      lines.push(`| \`${e.slug}\` | ${e.purpose} | ${e.role ?? 'none'} | ${e.vertical} |`)
     lines.push('')
   }
   lines.push(END)

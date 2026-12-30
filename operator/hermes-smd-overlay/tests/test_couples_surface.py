@@ -57,9 +57,7 @@ def resolve(config: dict, platform: str) -> set[str]:
     return tools
 
 
-COUPLES = VALID_YAML + PEOPLE.replace(
-    "product: hosted-agent", "product: hosted-agent\n  role: couples"
-)
+COUPLES = VALID_YAML + PEOPLE.replace("kind: internal", "kind: internal\n  role: couples")
 
 
 @pytest.fixture

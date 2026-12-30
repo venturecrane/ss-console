@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# lane-proofs-publish.sh: the one home of how a seat's authored proofs
+# kind-proofs-publish.sh: the one home of how a seat's authored proofs
 # (operator/customers/<slug>/lane-proofs.yaml) reach its vault object,
 # vaults/<slug>/lane-proofs.yaml. Sourced, never run, by:
 #   scripts/ci-publish-customer-configs.sh   every merge to main (Deploy)
@@ -9,7 +9,7 @@
 # The seat adopts the object live: the root config applier's poll loop
 # (operator/hermes-smd-overlay/config_applier/work_kind_proofs.py) HEADs it every
 # tick and installs a changed copy root-owned 0644 at
-# <JOBS_DATA_DIR>/lane-proofs.yaml, where the proof gate reads it on every
+# <TASKS_DATA_DIR>/lane-proofs.yaml, where the proof gate reads it on every
 # claim. Before 2026-12-09 only the provisioner wrote the object, so a merged
 # revocation reached no seat until someone re-ran it (PR #4475).
 #
@@ -20,12 +20,12 @@
 
 _LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-lane_proofs_key() { printf 'vaults/%s/lane-proofs.yaml' "$1"; }
+kind_proofs_key() { printf 'vaults/%s/lane-proofs.yaml' "$1"; }
 
 # The seat adopter's cap (MAX_BYTES in
 # operator/hermes-smd-overlay/config_applier/work_kind_proofs.py). A file over it is
 # refused here, so the vault never holds bytes every seat would refuse.
-LANE_PROOFS_MAX_BYTES=262144
+KIND_PROOFS_MAX_BYTES=262144
 
 # lane_proofs_validate <file>: exit 0 when the seat's validator accepts it.
 lane_proofs_validate() {
@@ -87,17 +87,17 @@ _lane_proofs_remove() {
   fi
 }
 
-# lane_proofs_publish <slug> <file> <work dir>: validate and publish <file>, or
+# kind_proofs_publish <slug> <file> <work dir>: validate and publish <file>, or
 # remove the vault object when <file> is absent. 0 on success or no change, 1
 # (with the reason on stderr) on a refused file or an R2 fault that wrote
 # nothing, 2 when an upload was sent but its state is unknown.
-lane_proofs_publish() {
+kind_proofs_publish() {
   local slug="$1" file="$2" work="$3" key
   if [[ ! "$slug" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]]; then
     echo "refusing to publish lane proofs for suspicious slug: ${slug}" >&2
     return 1
   fi
-  key="$(lane_proofs_key "$slug")"
+  key="$(kind_proofs_key "$slug")"
   if [[ ! "$key" =~ ^vaults/[a-z0-9][a-z0-9-]{0,38}[a-z0-9]/lane-proofs\.yaml$ ]]; then
     echo "refusing to write R2 key outside the lane-proofs key space: ${key}" >&2
     return 1
@@ -108,8 +108,8 @@ lane_proofs_publish() {
   fi
   local size
   size=$(wc -c <"$file" | tr -d ' ')
-  if [[ "$size" -gt "$LANE_PROOFS_MAX_BYTES" ]]; then
-    echo "${file} is ${size} bytes, over the seat adopter's ${LANE_PROOFS_MAX_BYTES}-byte cap; not publishing it" >&2
+  if [[ "$size" -gt "$KIND_PROOFS_MAX_BYTES" ]]; then
+    echo "${file} is ${size} bytes, over the seat adopter's ${KIND_PROOFS_MAX_BYTES}-byte cap; not publishing it" >&2
     return 1
   fi
   lane_proofs_validate "$file" || {

@@ -1,4 +1,4 @@
-"""`jobs litigate --rehearse <report.json> --read-matters <numbers> <job_dir>`
+"""`jobs litigate --rehearse <report.json> --read-matters <numbers> <task_dir>`
 on a discovery12 job: the breakdown's PROOF on named cases (2026-10-29).
 
 The real reads, at the real (batch) price, on the named matters only, then the
@@ -39,7 +39,7 @@ NO_CASE = "(no reused case)"
 
 class Discovery12Proof(Discovery12Run):
     def __init__(
-        self, job_dir: Path, *, report_path: Path, seat_factory: Any = None, reuse_check: bool = False, **kw: Any
+        self, task_dir: Path, *, report_path: Path, seat_factory: Any = None, reuse_check: bool = False, **kw: Any
     ) -> None:
         def read_only() -> Any:
             if seat_factory is not None:
@@ -48,7 +48,7 @@ class Discovery12Proof(Discovery12Run):
 
             return ReadOnlySeat(open_seat(self.job.slug))
 
-        super().__init__(job_dir, seat_factory=read_only, **kw)
+        super().__init__(task_dir, seat_factory=read_only, **kw)
         self.reuse_check = self.kept_readings_only = reuse_check
         self.ocr_skipped = 0
         if not self.only and not reuse_check:

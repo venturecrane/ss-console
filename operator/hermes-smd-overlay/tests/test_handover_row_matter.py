@@ -50,7 +50,7 @@ def broker(monkeypatch, tmp_path):
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n  - could_not_reply\n  - no_reply\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
     found = broker_kit._broker(tmp_path / "broker")
     monkeypatch.setattr(owed_client, "_request", lambda payload: broker_kit._call(found, **payload))
     matter_binding._reset_for_tests()

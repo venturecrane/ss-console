@@ -23,13 +23,13 @@ def test_the_runtime_read_serves_the_brokers_open_items(monkeypatch) -> None:
 
     def broker(payload):
         sent.append(payload)
-        return {"ok": True, "owed": [{"id": "o-1"}], "owed_jobs": [{"id": "j-1"}]}
+        return {"ok": True, "owed": [{"id": "o-1"}], "owed_tasks": [{"id": "j-1"}]}
 
     monkeypatch.setattr(smd_owed, "_request", broker)
     monkeypatch.setenv("SMD_WORKSPACE_BROKER_SOCKET", "/run/x.sock")
     page = runtime_read.read_runtime("smd_owed", db_path=None)
     assert sent == [{"action": "smd_owed_open"}]
-    assert page == {"entries": [{"id": "o-1"}], "owed_jobs": [{"id": "j-1"}], "cursor": None}
+    assert page == {"entries": [{"id": "o-1"}], "owed_tasks": [{"id": "j-1"}], "cursor": None}
 
 
 def test_a_record_is_true_only_when_the_broker_says_so() -> None:

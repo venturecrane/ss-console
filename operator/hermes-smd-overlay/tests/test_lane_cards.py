@@ -1,4 +1,4 @@
-"""The lane-proof gate's page (shared/work_kind_proofs.py, the lane_unproven cards in
+"""The lane-proof gate's page (shared/work_kind_proofs.py, the task_for_workspace cards in
 shared/request_cards.py).
 
 The seat half of "SMD hears about a new kind of ask immediately": a job the
@@ -25,8 +25,8 @@ from tests.test_request_cards import IMID, NOW, VID, _Ledger, _request
 HELD = "01M4RW99P9XHWPJ228MSSWEXGG"
 # The console's key pattern (ss-console src/lib/operator/request-card.ts).
 CONSOLE_KEY_RE = re.compile(
-    r"^[0-9a-f]{64}:(?:(replied|no_reply)|(job_done)(?::(?:delivered|failed|held)-[1-9]\d{0,3})?"
-    r"|(lane_unproven):([a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?))$"
+    r"^[0-9a-f]{64}:(?:(replied|no_reply)|(task_done)(?::(?:delivered|failed|held)-[1-9]\d{0,3})?"
+    r"|(task_for_workspace):([a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?))$"
 )
 
 
@@ -64,7 +64,7 @@ def _hold(led: _Ledger, table: str, key: str, *, ref=IMID, state="submitted", jo
             "2026-10-07T11:58:30Z",
             state,
             ref,
-            f"lane_unproven: {key}",
+            f"task_for_workspace: {key}",
         ),
     )
     if table in ("demand_tasks", "drafting_tasks", "medchron_tasks"):
@@ -81,7 +81,7 @@ def _decide(led, requests, proofs, done=()):
 
 
 def _work_kind_cards(cards):
-    return [c for c in cards if c["kind"] == "lane_unproven"]
+    return [c for c in cards if c["kind"] == "task_for_workspace"]
 
 
 def test_a_held_task_is_carded_under_its_request_at_once(ledger, tmp_path):
@@ -89,14 +89,16 @@ def test_a_held_task_is_carded_under_its_request_at_once(ledger, tmp_path):
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path)))
     assert len(cards) == 1
     c = cards[0]
-    assert c["lane"] == {
+    assert c["work_kind"] == {
         "key": "document-drafter.discovery_set",
-        "job_lane": "drafting",
-        "held_job": HELD,
+        "task_work_kind": "drafting",
+        "held_task": HELD,
         "why": "never_proven",
     }
-    assert c["card_key"].startswith(hashlib.sha256(VID.encode()).hexdigest() + ":lane_unproven:")
-    assert CONSOLE_KEY_RE.match(c["card_key"]) and c["job"] is None
+    assert c["card_key"].startswith(
+        hashlib.sha256(VID.encode()).hexdigest() + ":task_for_workspace:"
+    )
+    assert CONSOLE_KEY_RE.match(c["card_key"]) and c["task"] is None
     assert c["who"] == "paralegal@firm.example" and c["matter"] == "2024-0042"
     # done: never again; proven since: never at all
     assert (
@@ -117,9 +119,10 @@ def test_a_scheduled_hold_with_no_request_is_carded_on_its_own(ledger, tmp_path)
     assert len(cards) == 1
     assert (
         cards[0]["card_key"]
-        == hashlib.sha256(f"job:{HELD}".encode()).hexdigest() + ":lane_unproven:negotiation-watch"
+        == hashlib.sha256(f"job:{HELD}".encode()).hexdigest()
+        + ":task_for_workspace:negotiation-watch"
     )
-    assert cards[0]["lane"]["job_lane"] == "negotiation" and CONSOLE_KEY_RE.match(
+    assert cards[0]["work_kind"]["task_work_kind"] == "negotiation" and CONSOLE_KEY_RE.match(
         cards[0]["card_key"]
     )
 
@@ -130,7 +133,7 @@ def test_an_unreadable_record_still_pages_a_hold_and_says_so(ledger, tmp_path):
     broken.mkdir()
     (broken / "lane-proofs.yaml").write_text("lanes: [x]")
     cards = _work_kind_cards(_decide(ledger, [_request()], work_kind_proofs.load(broken)))
-    assert cards and cards[0]["lane"]["why"] == "unreadable"
+    assert cards and cards[0]["work_kind"]["why"] == "unreadable"
 
 
 def test_a_note_that_is_not_a_hold_is_not_a_card(ledger, tmp_path):
@@ -149,16 +152,16 @@ def test_an_unproven_in_turn_skill_is_carded_once_per_seat(ledger, tmp_path):
     reqs = [_request(minutes_ago=10), _request(minutes_ago=8, vendor_message_id="graph-msg-2")]
     cards = _work_kind_cards(_decide(ledger, reqs, _proofs(tmp_path)))
     assert len(cards) == 1
-    assert cards[0]["lane"] == {
+    assert cards[0]["work_kind"] == {
         "key": "rep-letter-request",
-        "job_lane": None,
-        "held_job": None,
+        "task_work_kind": None,
+        "held_task": None,
         "why": "never_proven",
     }
     assert (
         cards[0]["card_key"]
         == hashlib.sha256(b"lane:rep-letter-request").hexdigest()
-        + ":lane_unproven:rep-letter-request"
+        + ":task_for_workspace:rep-letter-request"
     )
 
 
@@ -209,7 +212,7 @@ def test_the_leg_pages_a_scheduled_hold_with_an_empty_index(ledger, tmp_path, mo
         now_fn=lambda: NOW.timestamp(),
         proofs_dir=str(tmp_path / "proofs"),
     )
-    assert landed == 1 and posted[0]["kind"] == "lane_unproven"
+    assert landed == 1 and posted[0]["kind"] == "task_for_workspace"
 
 
 def test_the_rule_matches_the_contract_cases_ss_console_also_reads(tmp_path):
@@ -255,10 +258,10 @@ def test_a_runtime_revocation_reads_revoked_with_its_why_and_when(ledger, tmp_pa
         _decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path, events=events))
     )
     assert len(cards) == 1
-    assert cards[0]["lane"] == {
+    assert cards[0]["work_kind"] == {
         "key": "medical-chronology-maintainer",
-        "job_lane": "medchron",
-        "held_job": HELD,
+        "task_work_kind": "medchron",
+        "held_task": HELD,
         "why": "revoked",
         "revoked_why": CLOSED_WHY,
         "revoked_at": "2026-12-07T15:02:11Z",
@@ -280,10 +283,13 @@ def test_an_authored_revocation_carries_its_why(ledger, tmp_path):
         )
     )
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], work_kind_proofs.load(d)))
-    assert cards[0]["lane"]["why"] == "revoked" and cards[0]["lane"]["revoked_why"] == CLOSED_WHY
-    assert cards[0]["lane"]["revoked_at"] == ""
+    assert (
+        cards[0]["work_kind"]["why"] == "revoked"
+        and cards[0]["work_kind"]["revoked_why"] == CLOSED_WHY
+    )
+    assert cards[0]["work_kind"]["revoked_at"] == ""
     # No taker named: the console's closed-kind card, never the work runner's.
-    assert "revoked_taken_by" not in cards[0]["lane"]
+    assert "revoked_taken_by" not in cards[0]["work_kind"]
 
 
 @pytest.mark.parametrize(
@@ -306,7 +312,7 @@ def test_only_a_revocation_naming_the_work_runner_carries_its_taker(
     )
     work_kind = _work_kind_cards(
         _decide(ledger, [_request(minutes_ago=2)], work_kind_proofs.load(d))
-    )[0]["lane"]
+    )[0]["work_kind"]
     assert work_kind.get("revoked_taken_by") == carried
 
 
@@ -367,11 +373,11 @@ def test_a_new_request_of_a_revoked_skill_still_pages(ledger, tmp_path):
     """A request whose job waits on the closed lane (the gate's hold note) is
     still news; so is one with no job at all."""
     _in_turn(ledger, SKILL)
-    ledger.job("demand_tasks", "submitted", 1, reason=f"lane_unproven: {SKILL}")
+    ledger.job("demand_tasks", "submitted", 1, reason=f"task_for_workspace: {SKILL}")
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
-    in_turn = [c for c in cards if c["lane"]["held_job"] is None]
-    assert [c["lane"]["key"] for c in in_turn] == [SKILL]
-    assert in_turn[0]["lane"]["why"] == "revoked"
+    in_turn = [c for c in cards if c["work_kind"]["held_task"] is None]
+    assert [c["work_kind"]["key"] for c in in_turn] == [SKILL]
+    assert in_turn[0]["work_kind"]["why"] == "revoked"
     bare = _Ledger(tmp_path / "bare.db")
     _in_turn(bare, SKILL)
     proofs = _revoked_proofs(tmp_path / "bare")

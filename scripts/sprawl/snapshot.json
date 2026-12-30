@@ -623,7 +623,7 @@
       ]
     },
     {
-      "literal": "JOBS_DATA_DIR",
+      "literal": "TASKS_DATA_DIR",
       "kind": "env",
       "files": 15,
       "testFiles": 7,
@@ -956,7 +956,7 @@
       ]
     },
     {
-      "literal": "JOBS_RUN_DIR",
+      "literal": "TASKS_RUN_DIR",
       "kind": "env",
       "files": 9,
       "testFiles": 3,
@@ -1140,7 +1140,7 @@
       ]
     },
     {
-      "literal": "JOBS_DRAFTING_INPUTS",
+      "literal": "TASKS_DRAFTING_INPUTS",
       "kind": "env",
       "files": 8,
       "testFiles": 4,
@@ -1322,7 +1322,7 @@
       ]
     },
     {
-      "literal": "SMD_AUTHORED_LANES",
+      "literal": "SMD_AUTHORED_KINDS",
       "kind": "env",
       "files": 7,
       "testFiles": 1,
@@ -1560,7 +1560,7 @@
       ]
     },
     {
-      "literal": "JOBS_LITIGATION_INPUTS",
+      "literal": "TASKS_LITIGATION_INPUTS",
       "kind": "env",
       "files": 6,
       "testFiles": 5,
@@ -2063,7 +2063,7 @@
       ]
     },
     {
-      "literal": "JOBS_DEMAND_INPUTS",
+      "literal": "TASKS_DEMAND_INPUTS",
       "kind": "env",
       "files": 5,
       "testFiles": 4,

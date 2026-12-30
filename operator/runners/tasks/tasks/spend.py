@@ -12,7 +12,7 @@ two figures are equal, so its row is unchanged.
 
 WHICH LEDGERS (:func:`ledgers`). Exactly the ones the lane's own runner
 budgets, named per lane, never a glob of the job dir: ``jobs rehearse`` copies
-a medchron job's ledgers into ``<job_dir>/rehearsal/<stamp>/data/``, and a glob
+a medchron job's ledgers into ``<task_dir>/rehearsal/<stamp>/data/``, and a glob
 counted every copy as the job's spend, debited to the firm's month.
 
 THE SWEEP (:func:`sweep`). The money is watched by code, not by a session: at
@@ -46,7 +46,7 @@ UNKNOWN_PRICE_TABLE = "price table unreadable"
 UNKNOWN_USAGE = "usage ledger unpriceable"
 
 
-def ledgers(job_dir: Path | str, lane: str) -> list[Path]:
+def ledgers(task_dir: Path | str, lane: str) -> list[Path]:
     """The usage ledgers lane ``lane``'s runner budgets for this job, named,
     never globbed. Two lanes differ from the rest: the chronology, whose seat
     run was removed 2026-12-12 (the firm's workspace makes every chronology, and
@@ -54,7 +54,7 @@ def ledgers(job_dir: Path | str, lane: str) -> list[Path]:
     no paid calls. Every other lane's runner budgets the one
     ledger under its job's ``data/`` (``<lane>/run.py``: ``self.job.data /
     "usage-ledger.jsonl"``)."""
-    jd = Path(job_dir)
+    jd = Path(task_dir)
     if not lane:
         raise ValueError("a lane name is required to say which ledgers a job's runner budgets")
     if lane in ("medchron", "note"):
@@ -62,7 +62,7 @@ def ledgers(job_dir: Path | str, lane: str) -> list[Path]:
     return [jd / "data" / LEDGER_NAME]
 
 
-def priced(job_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
+def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
     """What the job's paid calls cost, from the ledgers its lane's runner
     budgets (:func:`ledgers`), priced the way the cap prices them
     (``budget.Pricing``): ``(cents, None)``, or ``(None, why)`` when the figure
@@ -73,10 +73,10 @@ def priced(job_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
     from .ledger import read_rows
 
     try:
-        paths = [p for p in ledgers(job_dir, lane) if p.is_file()]
+        paths = [p for p in ledgers(task_dir, lane) if p.is_file()]
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_USAGE}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, job_dir, why)
+        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
         return None, why
     if not paths:
         return 0, None  # no paid call was made: nothing to price, whatever the card
@@ -85,7 +85,7 @@ def priced(job_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
         pricing = Pricing.load(card)
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_PRICE_TABLE}: {card}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, job_dir, why)
+        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
         return None, why
     try:
         dollars = 0.0
@@ -94,22 +94,22 @@ def priced(job_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
                 dollars += float(pricing.price_row(row))
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_USAGE}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, job_dir, why)
+        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
         return None, why
     return int(round(dollars * 100)), None
 
 
-def priced_cents(job_dir: Path | str, lane: str) -> int | None:
+def priced_cents(task_dir: Path | str, lane: str) -> int | None:
     """:func:`priced`'s figure alone: None when it cannot be read (the cause is
     logged; a caller that records the ending reads :func:`priced`)."""
-    return priced(job_dir, lane)[0]
+    return priced(task_dir, lane)[0]
 
 
-def recorded_cents(job_dir: Path | str, lane: str, reported: int | None) -> int:
+def recorded_cents(task_dir: Path | str, lane: str, reported: int | None) -> int:
     """The cents a job's row records: the runner's reported figure, or its
     budgeted usage ledgers priced by the seat's rate card when they show more.
     An unreadable figure keeps the reported one."""
-    return max(int(reported or 0), priced_cents(job_dir, lane) or 0)
+    return max(int(reported or 0), priced_cents(task_dir, lane) or 0)
 
 
 #: The watermark's file name, under the lane's run dir (the generated seat path's).
@@ -150,7 +150,7 @@ def _check(d: Any, job_id: str, ending: str) -> bool:
     when a figure could not be read and the next sweep should try again."""
     from .proof import watch
 
-    priced = priced_cents(d.job_dir(job_id), d.LANE)
+    priced = priced_cents(d.task_dir(job_id), d.WORK_KIND)
     if priced is None:
         return False
     if priced == 0:
@@ -158,14 +158,14 @@ def _check(d: Any, job_id: str, ending: str) -> bool:
     try:
         row = d.broker.status(job_id)
     except Exception as exc:  # noqa: BLE001 - a broker error is retried next sweep, never fatal
-        logger.warning("%s job %s: could not read its row for the spend sweep: %s", d.LANE, job_id, exc)
+        logger.warning("%s job %s: could not read its row for the spend sweep: %s", d.WORK_KIND, job_id, exc)
         return False
     if not isinstance(row, dict):
-        logger.warning("%s job %s: no row to compare its spend with", d.LANE, job_id)
+        logger.warning("%s job %s: no row to compare its spend with", d.WORK_KIND, job_id)
         return True
     if int(row.get("cents") or 0) > 0:
         return True
-    detail = f"{d.LANE} job {job_id}: usage {priced} cents, recorded 0 cents"
+    detail = f"{d.WORK_KIND} job {job_id}: usage {priced} cents, recorded 0 cents"
     return watch.alert(d, job_id, ALERT_CODE, detail, unit=f"spend:{ending}")
 
 
