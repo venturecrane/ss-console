@@ -33,6 +33,7 @@ import { seatSlugs } from '../scripts/lib/seat-inventory'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { validate } from '../src/lib/operator/customer-yaml'
+import { PERMISSION_SCALE } from '../src/lib/operator/permission-scale'
 import { validateRoutineGrid } from '../src/lib/operator/routine-grid'
 import { isCeiling, restrictiveness } from '../src/lib/operator/vertical-floors'
 
@@ -111,7 +112,7 @@ describe('shipped customer configs validate (projection parity)', () => {
  * commitments (letter-pinned values, the exposure_ceiling derivation) that this
  * generic join cannot know.
  */
-const TIER_VOCAB = ['flag-only', 'prepare-and-route', 'auto-handle'] as const
+const TIER_VOCAB = PERMISSION_SCALE.map((l) => l.word)
 
 function gridSlugs(): string[] {
   return slugs.filter((slug) => existsSync(join(CUSTOMERS_DIR, slug, 'routine-grid.yaml')))

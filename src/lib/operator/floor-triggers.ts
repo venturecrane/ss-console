@@ -9,7 +9,7 @@
  * chase signature block renders `customer_name` / `personas[].signature`
  * VERBATIM into every chase body, so a firm authored as "X, Attorneys at Law"
  * would have every autonomous chase silently downgrade to a held draft -- a
- * config choice that quietly breaks the auto-handle commitment (#1878's
+ * config choice that quietly breaks the Handles it commitment (#1878's
  * failure class, entering through the sign-off instead of the body).
  *
  * So the words are refused where they are AUTHORED, with a corrective message,
