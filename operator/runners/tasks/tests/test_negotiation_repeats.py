@@ -191,3 +191,19 @@ def test_the_plan_counts_every_paper_with_text_missing_new_and_earlier(tmp_path,
     seat.sb.add_file("r9", "Offer r9", _reply(9), "2026-10-09T18:00:00Z")
     plan = seat.plan(seat.submit(), capsys)
     assert ([d["file_id"] for d in plan["documents"]], plan["not_read"]) == (["e1", "r9"], 3)
+
+
+def test_a_paper_that_never_opens_stays_counted_after_its_last_try(tmp_path, monkeypatch, capsys):
+    """Three tries, then it is an earlier paper with no text to hand the readers: still not read."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("e1", "Offer e1", b"", "2026-10-05T18:00:00Z", ext=".pdf")
+    counts, new = [], []
+    for k in range(5):
+        seat.sb.add_file(f"r{k}", f"Offer r{k}", _reply(k + 6), f"2026-10-{k + 6:02d}T18:00:00Z")
+        job = seat.submit()
+        seat.take(job)
+        plan = seat.plan(job, capsys)
+        new.append("e1" in [d["file_id"] for d in plan["documents"]])
+        counts.append(plan["not_read"])
+        assert seat.enter(job, seat.record(job, plan, both(), failed=("e1",) if new[-1] else ()), capsys)[0] == 0
+    assert (new, counts) == ([True, True, True, False, False], [1, 1, 1, 1, 1])

@@ -58,6 +58,8 @@ class View:
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Each planned matter's earlier papers, as read, newest saved first.
     earlier: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    #: How many earlier papers gave no text at all, so ``earlier`` does not hold them.
+    unopened: int = 0
     #: What is known of each planned matter (``seat_view.Known``), for the readers.
     known: dict[str, dict[str, Any]] = field(default_factory=dict)
     left: int = 0
@@ -179,6 +181,7 @@ def _fill(
             for fid in back.memo("earlier", mid, lambda m=v.matters[mid]: _earlier_ids(m, new))
         ]  # fmt: skip
         v.earlier[mid] = [d for d in got if "unreadable" not in d]
+        v.unopened += len(got) - len(v.earlier[mid])
     for mid in mids if known else ():
         v.known[mid] = ck.memo(
             "known",
@@ -357,7 +360,7 @@ def to_json(v: View, firm: quotes.Firm) -> dict[str, Any]:
         "documents": new,
         "earlier": earlier,
         #: Of both, how many give no text or have a page or attachment without any: the run's ending line.
-        "not_read": sum("unreadable" in d or doc_text.as_doc(d).unread for d in [*new, *earlier]),
+        "not_read": v.unopened + sum("unreadable" in d or doc_text.as_doc(d).unread for d in [*new, *earlier]),
         "matters": [
             {
                 "matter_id": mid,
