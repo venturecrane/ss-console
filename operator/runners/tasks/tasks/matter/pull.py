@@ -227,7 +227,9 @@ def retryable(row: dict[str, Any]) -> bool:
 
 
 def refused(row: dict[str, Any]) -> bool:
-    return row.get("http_status") == HTTP_REFUSED or bool(re.search(r"HTTP 403\b", str(row.get("error") or "")))
+    """Smokeball will not serve the file. A refused sign-in is not that (``retryable``)."""
+    error = str(row.get("error") or "")
+    return row.get("http_status") == HTTP_REFUSED or ("HTTP 403" in error and not _SIGN_IN.search(error))
 
 
 def pull_rows(
