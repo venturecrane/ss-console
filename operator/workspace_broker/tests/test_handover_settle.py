@@ -24,6 +24,7 @@ from workspace_broker import (
     smd_owed,
 )
 from workspace_broker.handover_return import Refused
+from workspace_broker.html_canon import plain_html
 from workspace_broker.tests.test_reply_binding import GRAPH_ID, IMID, MAILBOX, RECEIVED, FakeMailbox, _broker, ledger_at
 
 SHA = "b" * 64
@@ -115,7 +116,7 @@ def test_the_workspaces_message_is_the_reply_sent_word_for_word(tmp_path) -> Non
     sent = broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "sent"
     (body,) = box.bodies
-    assert body["comment"] == f"{LEGAL}\n\n{delivered_matter.SIGN_OFF}"
+    assert body["message"]["body"]["content"] == plain_html(f"{LEGAL}\n\n{delivered_matter.SIGN_OFF}")
     # A retry after a failed send re-renders from the record: the same words, whatever the second call says.
     assert _deliver(broker, owed, form="answer", files=[], message="Other words.")["delivered"] is False
     row = handover_return.HandoverLedger(broker.audit_db_path).read(owed)
