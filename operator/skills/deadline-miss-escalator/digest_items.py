@@ -269,7 +269,7 @@ def rebalance_bands(sub: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 #: A client surname as the matter title carries it: letters, then letters,
-#: spaces, apostrophes, hyphens and periods ("O'Neil", "Cruz-Hernandez",
+#: spaces, apostrophes, hyphens and periods ("O'Neil", "Vale-Okoro",
 #: "St. John"). Anything else (a digit, a comma, a slash) is not a name.
 _SURNAME_RE = re.compile(r"[A-Za-z][A-Za-z' .\-]{0,39}")
 

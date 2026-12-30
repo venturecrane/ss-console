@@ -104,7 +104,7 @@ def turn_key(session_id: str, wake: tuple[str, str] | None) -> str:
     """The :class:`JobReplies` key for one turn's wake: session and job.
 
     Never the job alone: a job's later wake (its delivery after a failed run,
-    A&P 201617, 2026-11-30) is a new session and owes its own reply. Keyed on
+    A&P 299003, 2026-11-30) is a new session and owes its own reply. Keyed on
     the job, the failure wake's settle made the delivery wake skip its send
     until a gateway restart."""
     return f"{session_id}:{wake[1]}" if wake is not None else ""

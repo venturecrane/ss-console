@@ -103,7 +103,7 @@ def titles(
 ) -> dict[str, str]:
     """Every exhibit's title, decided by code from the records alone, so the same records always give the same
     titles whatever the agent proposed: the agent never sets a title (2026-12-10, rerun 9: 201146 exhibit 1 came
-    out under the system's name in one run and the hospital's in another, and 202924's under a department's).
+    out under the system's name in one run and the hospital's in another, and 299009's under a department's).
 
     ``pool``: every name the job saw that may title an exhibit (code's first-pass names, the providers and page
     labels code read, the names the agent proposed, never one refused as not printed or as a stamp), each a
@@ -111,7 +111,7 @@ def titles(
     (``page_texts``: every page of the file read, its cover too; rerun 10: a therapist's name printed on all three
     of her files was in no visit row). An exhibit's members are its files' code names that may title one: never
     ``shut`` (the client's name, a form's title, a copy vendor's stamp), Unattributed or a placeholder, and never
-    a name no clinical page (``clinical``) of its own files prints (201143: four unattributed files titled
+    a name no clinical page (``clinical``) of its own files prints (299008: four unattributed files titled
     a name refused as not printed). Then:
 
     1. a merge of several members takes the candidate printed on every member file that is printed on the most
