@@ -133,9 +133,20 @@ def _asked(broker: BrokerContext, sender: str, request: dict[str, Any]) -> dict[
     return email
 
 
+def _twin(
+    broker: BrokerContext, email: dict[str, str], sender: str, rule_id: str, found: dict[str, dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The same rule as one this email took back, still kept for somebody else who stated it too."""
+    for r in rule_said.undone(str(broker.audit_db_path), sender):
+        if r["rule_id"] == rule_id and r["request_ref"] == email["internet_message_id"]:
+            same = (fold(r["words"]), json.loads(r["reach_json"]))
+            return next((f for f in found.values() if (fold(str(f["text"])), rule_said.reach(f)) == same), None)
+    return None
+
+
 def _done(broker: BrokerContext, email: dict[str, str], sender: str, rule: dict[str, Any]) -> dict[str, Any]:
-    say = rule_said.undone_sentence(rule["text"])
-    rule_said.note(str(broker.audit_db_path), email, sender, rule, rule_said.UNDONE, say)
+    say = rule_said.undone_sentence(rule)
+    say = rule_said.note(str(broker.audit_db_path), email, sender, rule, rule_said.UNDONE, say)
     return {"ok": True, "accepted": True, "say": say}
 
 
@@ -168,7 +179,7 @@ def _undo(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     with broker._establish_lock:
         preference_purge.read_back(broker)
         found = rules_for(broker, sender)
-        rule = found.get(rule_id)
+        rule = found.get(rule_id) or _twin(broker, email, sender, rule_id, found)
         if rule is None:
             gone = next((r for r in _again(broker, sender, found) if r["id"] == rule_id), None)
             if gone is None:
@@ -177,7 +188,7 @@ def _undo(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
                 raise ForSmd("the rule is gone, and another in the same words still applies")
             return _done(broker, email, sender, gone)
         if rule["whose"] == THEIRS:
-            say = rule_said.someone_elses(rule["text"])
+            say = rule_said.someone_elses(rule)
             rule_said.note(str(broker.audit_db_path), email, sender, rule, rule_said.LEFT, say)
             return {"ok": True, "accepted": True, "say": say}
         return _remove(broker, rule, email, sender)

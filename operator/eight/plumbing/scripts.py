@@ -167,7 +167,7 @@ print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
     "person_ways": """
 import json, os, sqlite3, sys
 path, who, store, emails = sys.argv[1:]
-out, all_ = {"ok": True, "ways": []}, "the client's rule for every email, never a document; a line of the person's own wins"
+out, all_ = {"ok": True, "ways": []}, "the client's rule for every email, never a document; a later listed one wins, the person's own over all"
 try:
     rules = [r for r in json.load(open(store))["rules"] if emails in r["doc_kinds"]]
     out["ways"] = [[all_, r.get("stated_on") or "on no date", r["text"], None] for r in rules]

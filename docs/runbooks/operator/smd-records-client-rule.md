@@ -23,7 +23,8 @@ complaint) is recorded under one fixed value, `named_in_the_rule`: the rule's ow
 the agents that make and check a document read it for every request and judge. A rule about the
 Operator's emails ("when you email us, ...") is kept in the same store under one fixed value, `operator_emails`, for
 everyone and with no document kind, attorney or reader beside it: every email reply to the client's people follows it
-and no document does. How one person wants the emails to them alone is that person's preference, not a rule, and wins
+and no document does. The same words may be a rule for documents and another for the
+emails, each taken back on its own. How one person wants the emails to them alone is that person's preference, not a rule, and wins
 in those emails. A rule for one
 attorney's own documents comes from that attorney or an administrator, and the
 roster must have them as a signing attorney. Before anything is recorded a model
@@ -100,7 +101,7 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 `format` for a layout rule). `--doc-kinds` is one or more of the wording store's
 kinds, comma separated, or `named_in_the_rule` when his words name a kind not on
 that list (the text you record must then hold those words),
-or `operator_emails` alone, with `voice`, for how the Operator writes its emails to everyone there; `--attorney "<name>"` limits the rule to his documents.
+or `operator_emails` alone, with `voice` (anything beside it is refused), for how the Operator writes its emails to everyone there; `--attorney "<name>"` limits the rule to his documents.
 The dry run prints the rule, the subject, the email it cites and a digest, and
 writes nothing. The live run must repeat that digest. It prints the new rule's
 id and its install run. One rule per run: five rules are five dry runs and five

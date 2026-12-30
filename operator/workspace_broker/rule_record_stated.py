@@ -15,11 +15,11 @@ THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview`` an
 received message from them in this mailbox, logged arriving, and every piece of the rule is word for word in what they
 wrote. That the pieces say the whole rule, and nothing else, the seat's model reads before it asks
 (``shared/rule_reading.py``). The rule carries the mark of one a person stated themselves (``preference_marker``),
-which is what lets them take it back (``rule_undo``). Nothing replaces an installed rule, and the same words for the
-same documents are one rule, whoever says them second.
+which is what lets them take it back (``rule_undo``). The same words for the same documents are one rule, whoever says
+them second. One said again after a later one for some of the same documents is the latest again (:func:`_latest`),
+as the later of two that disagree wins.
 
-A rule said again after a later one for the same documents goes to SMD: which of the two stands is not code's to guess.
-So does every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail (:func:`may_state`).
+Every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail, goes to SMD (:func:`may_state`).
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
 not one the seat records (not about a document or its emails, no one kind, not theirs to state, not certain), so it
@@ -98,6 +98,17 @@ def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request:
     }
 
 
+def _latest(p: dict[str, Any], rule: dict[str, Any], sender: str) -> dict[str, Any] | None:
+    """The reach and the rules replaced that make ``rule``, said again after another took its place, the latest one:
+    the same rule recorded anew. It replaces the first when ``sender`` stated that too; somebody else's stays beside
+    it, since only a person's own is ever replaced (``rule_record_replace``). None when it already holds as it is."""
+    again = rule_record_verbs.stated_at(p["email"]["received_at"])
+    if not rule_said.overtaken(rule) or again <= str(rule.get("at") or ""):
+        return None
+    subject = {**p["subject"], "property": rule["property"], "doc_kinds": rule["doc_kinds"]}
+    return {"subject": subject, "replaces": [rule["rule_id"]] if rule.get("instructed_by") == sender else []}
+
+
 def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     with broker._establish_lock:
         preference_purge.read_back(broker)  # a rule just taken back is gone before its words are looked for
@@ -106,15 +117,16 @@ def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     email, _own = rule_record_verbs._evidence(broker, sender, message_id)
     subject = _subject(broker, email, sender, request)
     fields = {"sender": sender, "message_id": message_id, "text": request.get("text"), "subject": subject}
-    p = rule_record_verbs.preview(broker, {**fields, "recorded_by": RECORDED_BY, "reason": REASON})
+    fields |= {"recorded_by": RECORDED_BY, "reason": REASON}
+    p = rule_record_verbs.preview(broker, fields)
     if p["replacing"]:
         raise ForSmd("the rule would replace an installed rule; SMD decides that")
     rule = rule_said.installed(p["text"], p["subject"])
     held = str(rule.get("rule_id") or "") if rule else ""
     if held and preference_purge.leaving(broker, held):
         raise RecordRefused(f"rule {held} with these words is being removed now")
-    if rule and rule_said.overtaken(rule):
-        raise ForSmd("these words are already a rule, and one stated after it covers some of the same documents")
+    if rule and (latest := _latest(p, rule, sender)):
+        p, held = rule_record_verbs.preview(broker, {**fields, **latest}), ""
     out = (
         {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": held}
         if held

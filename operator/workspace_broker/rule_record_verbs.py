@@ -280,10 +280,6 @@ def _replaced_ids(p: dict[str, Any]) -> frozenset[str]:
     return frozenset(r["proposal_id"] for r in p["replacing"])
 
 
-def _of_emails(subject: dict[str, Any]) -> bool:
-    return rule_said.wording_rules_store.OPERATOR_EMAILS in (subject.get("doc_kinds") or ())
-
-
 def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) -> dict[str, Any] | None:
     """The INSTALLED rule this would duplicate, or None. The same words
     committed under another subject, or committed and not installed, refuse.
@@ -299,7 +295,7 @@ def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) 
         "exclude": _replaced_ids(p),
     }
     done = pending.find_committed_duplicate(**words, subject=p["subject"]) or pending.find_committed_duplicate(**words)
-    if done is None or _of_emails(done["subject"]) != _of_emails(p["subject"]):
+    if done is None or rule_said.of_emails(done["subject"]) != rule_said.of_emails(p["subject"]):
         return None
     if _canon(done["subject"]) != _canon(p["subject"]):
         raise RecordRefused(
