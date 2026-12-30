@@ -71,6 +71,14 @@ DRAFT_TOOLS: frozenset[str] = frozenset(
     }
 )
 
+#: Drafts that are a message to a person, whose plain dashes the trust gate fixes.
+#: Every other write (a file, a memory, a file note, a task) may hold copied words
+#: and is never edited.
+MESSAGE_DRAFT_TOOLS: frozenset[str] = DRAFT_TOOLS | {
+    "partner_message_send",
+    "workspace_gmail_create_draft",
+}
+
 #: Body-argument spellings, in PRECEDENCE ORDER. One field is digested, not a
 #: concatenation: ``text`` and ``html`` on a draft are two renderings of one
 #: message, and hashing both together would produce a digest that matches
@@ -229,6 +237,7 @@ def extract(tool_name: str, args: Any, result: Any) -> dict[str, Any]:
 __all__ = [
     "DRAFT_TOOLS",
     "MEMO_WRITE_TOOLS",
+    "MESSAGE_DRAFT_TOOLS",
     "TOOL_CREATE_MEMO",
     "TOOL_DELIVER_DRAFT",
     "TOOL_GET_FILES",

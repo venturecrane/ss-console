@@ -1009,7 +1009,7 @@ def check_outbound_draft(
         # Not a body-bearing draft tool; the outbound gate doesn't apply.
         return None
 
-    if tool_name in _MESSAGE_DRAFT_TOOLS:
+    if tool_name in object_identity.MESSAGE_DRAFT_TOOLS:
         _fix_dashes(args)
     body = _extract_body(args)
     if body is None or not body.strip():
@@ -1171,14 +1171,6 @@ _BODY_REQUIRED_SEND_TOOLS: frozenset[str] = frozenset(
 )
 
 
-#: Drafts that are a message to a person. Every other write (a file, a memory, a
-#: file note, a task) may hold copied words and is never edited.
-_MESSAGE_DRAFT_TOOLS: frozenset[str] = object_identity.DRAFT_TOOLS | {
-    "partner_message_send",
-    "workspace_gmail_create_draft",
-}
-
-
 def _fix_dashes(args: dict | None) -> None:
     """Fix the plain dashes in a message's body, in place.
 
@@ -1186,9 +1178,7 @@ def _fix_dashes(args: dict | None) -> None:
     is what is delivered. A dash once refused the last warning about a court date
     (2026-08-19) and a partner's first message (2026-10-25); it is never a reason
     to refuse. The subject is left: it may be the thread's own."""
-    if not isinstance(args, dict):
-        return
-    for key in _BODY_ARG_KEYS:
+    for key in _BODY_ARG_KEYS if isinstance(args, dict) else ():
         value = args.get(key)
         if isinstance(value, str) and value:
             args[key] = report_render.normalize_dashes(value)
