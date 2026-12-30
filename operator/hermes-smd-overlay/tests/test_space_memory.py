@@ -15,7 +15,7 @@ import pytest
 
 from shared import space
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
+from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (
     A_EMAIL,
@@ -31,6 +31,7 @@ from tests.couples_fixtures import (
     telegram_group,
     write_seat,
 )
+from tests.email_turn import email_arrived, turn_of
 
 A_SECRET = "Ana is planning a surprise trip to Lisbon for Ben's birthday"
 SHARED_FACT = "Anniversary dinner is booked at Quince on June 3"
@@ -52,30 +53,26 @@ def mod(monkeypatch, tmp_path):
     space._reset_cache_for_tests()
 
 
-def _turn_context(mod, session_id: str, sender: str) -> str:
-    out = mod.on_pre_llm_call(session_id=session_id, sender_id=sender, platform="telegram")
+def _turn_context(mod, session_id: str, sender: str, message: str = "") -> str:
+    out = mod.on_pre_llm_call(
+        session_id=session_id, sender_id=sender, platform="telegram", user_message=message
+    )
     return (out or {}).get("context", "")
 
 
-def _call(mod, session_id: str, tool: str, args: dict, status: str = "ok") -> dict | None:
-    """One tool call the way Hermes runs it: pre_tool_call, then (if not
-    blocked) post_tool_call; a blocked call still reaches post_tool_call with
-    status="blocked" (model_tools.py ``_emit(..., status="blocked")``)."""
-    blocked = mod.on_pre_tool_call(tool_name=tool, args=args, session_id=session_id)
-    mod.on_post_tool_call(
-        tool_name=tool,
-        args=args,
-        session_id=session_id,
-        result="{}",
-        status="blocked" if blocked else status,
-    )
-    return blocked
+def _call(mod, session_id: str, tool: str, args: dict) -> dict:
+    """One tool call the way Hermes runs it: the handler, handed the session id."""
+    handler = {
+        "remember": mod.remember_tool,
+        "record_peer_preference": mod.record_peer_preference_tool,
+    }[tool]
+    return json.loads(handler(args, session_id=session_id))
 
 
 def _a_keeps_a_secret(mod, monkeypatch):
     telegram_dm(monkeypatch, A_TG)
     _turn_context(mod, "dm-a", A_TG)
-    assert _call(mod, "dm-a", "remember", {"fact": A_SECRET}) is None
+    assert _call(mod, "dm-a", "remember", {"fact": A_SECRET}) == {"ok": True, "fact": A_SECRET}
 
 
 # ---------------------------------------------------------------------------
@@ -151,24 +148,17 @@ def test_group_memory_is_shared_with_both(mod, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_unresolved_space_refuses_remember_and_writes_nothing(mod, monkeypatch):
-    """FALSIFIER: drop ``if resolve(session_id) is None`` in pre_tool_block AND
-    the ``space is None`` check in write."""
+@pytest.mark.parametrize(
+    "tool,args", [("remember", {"fact": "x"}), ("record_peer_preference", {"preference": "x"})]
+)
+def test_unresolved_space_refuses_and_writes_nothing(mod, monkeypatch, tool, args):
+    """FALSIFIER: drop the ``space is None`` check in space_memory.remember, or the
+    ``current is None`` one in the preference tool."""
+    telegram_dm(monkeypatch, A_TG)
+    _turn_context(mod, "s", A_TG)
     telegram_group(monkeypatch, A_TG, chat=OTHER_GROUP)
-    blocked = _call(mod, "other", "remember", {"fact": "x"})
-    assert (
-        blocked and blocked["action"] == "block" and "could not be resolved" in blocked["message"]
-    )
-    assert mod._D1.query("SELECT COUNT(*) AS n FROM peer_preferences")[0]["n"] == 0
-
-
-def test_write_side_refuses_unresolved_even_if_pre_hook_did_not_run(mod, monkeypatch):
-    """The second fence: post_tool_call resolves again. FALSIFIER: drop the
-    ``space is None`` check in space_memory.write."""
-    telegram_dm(monkeypatch, "3003")
-    mod.on_post_tool_call(
-        tool_name="remember", args={"fact": "x"}, session_id="s", result="{}", status="ok"
-    )
+    out = _call(mod, "s", tool, args)
+    assert out["ok"] is False and "could not be resolved" in out["error"]
     assert mod._D1.query("SELECT COUNT(*) AS n FROM peer_preferences")[0]["n"] == 0
 
 
@@ -178,24 +168,14 @@ def test_unresolved_space_injects_nothing(mod, monkeypatch):
     assert mod.on_pre_llm_call(session_id="x", sender_id="3003") is None
 
 
-def test_a_call_another_hook_blocked_is_not_written(mod, monkeypatch):
-    """FALSIFIER: drop the ``status in ("blocked", "error")`` check in write."""
-    telegram_dm(monkeypatch, A_TG)
-    _turn_context(mod, "dm-a", A_TG)
-    mod.on_post_tool_call(
-        tool_name="remember", args={"fact": "x"}, session_id="dm-a", result="{}", status="blocked"
-    )
-    assert mod._D1.query("SELECT COUNT(*) AS n FROM peer_preferences")[0]["n"] == 0
-
-
 def test_tainted_turn_refuses_remember(mod, monkeypatch):
     """In the shared group a tainted turn keeps nothing. (In a person's own DM it
     may keep a fact in their own space, marked from the web: test_space_taint.)"""
     telegram_group(monkeypatch, A_TG)
     _turn_context(mod, "grp", A_TG)
     SESSION_TAINT.mark("grp", "unknown_external")
-    blocked = _call(mod, "grp", "remember", {"fact": "planted"})
-    assert blocked and "outside the conversation" in blocked["message"]
+    out = _call(mod, "grp", "remember", {"fact": "planted"})
+    assert out["ok"] is False and "outside the conversation" in out["error"]
     assert mod._D1.query("SELECT COUNT(*) AS n FROM peer_preferences")[0]["n"] == 0
 
 
@@ -241,10 +221,11 @@ def test_preference_follows_the_person_across_channels(mod, monkeypatch):
     """Telegram id and email unify to person:p1. FALSIFIER: return
     ``sender_id`` instead of ``space.key`` in space_memory.speaker."""
     email_turn(monkeypatch, "mail-a", A_EMAIL)
-    _turn_context(mod, "mail-a", "webhook:agentmail")
-    _call(
-        mod, "mail-a", "record_peer_preference", {"preference": "Short replies", "source": "stated"}
-    )
+    with turn_of("<mail-a@mail>"):
+        email_arrived(InboundOrigin(sender_address=A_EMAIL, message_id="<mail-a@mail>"))
+        _turn_context(mod, "mail-a", "webhook:agentmail", "Short replies please")
+    kept = {"preference": "Short replies", "source": "stated", "quote": "Short replies"}
+    assert _call(mod, "mail-a", "record_peer_preference", kept)["ok"]
     telegram_dm(monkeypatch, A_TG)
     assert "Short replies" in _turn_context(mod, "dm-a", A_TG)
     rows = mod._D1.query("SELECT peer_id, space FROM peer_preferences")
@@ -281,9 +262,10 @@ def test_group_speaker_who_is_not_a_person_records_nothing(mod, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_remember_tool_acks_and_validates(mod):
-    assert json.loads(mod.space_memory.remember_tool({"fact": " x "})) == {"ok": True, "fact": "x"}
-    assert json.loads(mod.space_memory.remember_tool({}))["ok"] is False
+def test_remember_tool_acks_and_validates(mod, monkeypatch):
+    telegram_dm(monkeypatch, A_TG)
+    assert _call(mod, "s", "remember", {"fact": " x "}) == {"ok": True, "fact": "x"}
+    assert _call(mod, "s", "remember", {})["ok"] is False
 
 
 def test_remember_is_registered_only_on_a_space_mode_seat(monkeypatch, tmp_path):
@@ -301,14 +283,6 @@ def test_remember_is_registered_only_on_a_space_mode_seat(monkeypatch, tmp_path)
     ctx2 = FakePluginContext()
     m2.register(ctx2)
     assert "remember" not in ctx2.tools and m2._SPACE_MODE is False
-
-
-def test_non_space_seat_pre_tool_call_is_a_no_op(monkeypatch, tmp_path):
-    """REGRESSION: on a seat without people:, the new hook never blocks."""
-    m = load_plugin("hermes-smd-peer-memory")
-    assert m._SPACE_MODE is False
-    telegram_dm(monkeypatch, "3003")
-    assert m.on_pre_tool_call(tool_name="record_peer_preference", args={}, session_id="s") is None
 
 
 def test_ensure_schema_migrates_a_table_created_before_spaces(tmp_path):

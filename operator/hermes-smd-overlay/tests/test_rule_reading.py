@@ -98,6 +98,6 @@ def test_every_saved_case_is_one_the_operator_could_send():
     """Its pieces stand in the email in order, and a missing one names lines the pieces do not all have."""
     for case in rule_run.cases():
         email = "\n".join(case["email"])
-        assert stated_rules._own_words(case["quote"], {"own_text": email}), case["id"]
+        assert stated_rules.own_words(case["quote"], email), case["id"]
         assert bool(case.get("lines")) == (case["want"] == rule_reading.MISSING), case["id"]
         assert all(1 <= n <= len(case["email"]) for n in case.get("lines", [])), case["id"]
