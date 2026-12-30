@@ -105,7 +105,9 @@ def _docs(v: view_mod.View, recs: list[dict[str, Any]]) -> dict[str, quotes.Doc]
 def _papers(v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes.Firm) -> votes.Papers:
     docs = {**{d["file_id"]: view_mod.doc_text.as_doc(d) for d in v.earlier.get(mid) or []}, **new}
     split = {fid: messages.split(d.text, d.ext) for fid, d in docs.items()}
-    return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm)
+    m = v.matters[mid]
+    near = frozenset(str(f["id"]) for f in m.files if str(f["id"]) in docs and not m.offer_paper(f)) - set(new)
+    return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm, near)
 
 
 def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Firm) -> list[dict[str, Any]]:
@@ -121,7 +123,7 @@ def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Fi
         mid: _papers(v, mid, {fid: doc for fid, doc in docs.items() if where[fid] == mid}, firm) for mid in v.matters
     }
 
-    looked = {mid: _looked(v, m, fields["looked"]) for mid, m in v.matters.items()}
+    looked = {mid: _looked(v, m, fields["looked"], reads.get(mid) or [], ctx.attempts) for mid, m in v.matters.items()}
 
     def planned() -> list[dict[str, Any]]:
         return [
@@ -143,13 +145,22 @@ def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Fi
     return out
 
 
-def _looked(v: view_mod.View, m: scan_mod.Matter, answers: dict[str, bool | None]) -> look.Looked:
-    """What came of the emails of ``m`` this run looks at."""
+def _looked(
+    v: view_mod.View, m: scan_mod.Matter, answers: dict[str, bool | None], reads: list[dict[str, Any]],
+    tries: dict[str, int],
+) -> look.Looked:  # fmt: skip
+    """What came of the emails of ``m`` this run looks at. One with no answer to its third look is a yes. So is one
+    that a reader, given it as background, finds an event in and in no other paper: nothing rests on it this run."""
     mine = {str(f["id"]) for f in m.emails} & set(v.emails)
     gone = mine & v.gone
     unread = {fid for fid in mine if "unreadable" in v.emails[fid]}
-    given = {fid: answers[fid] for fid in mine - unread if fid in answers}
-    return look.Looked(given, frozenset(unread - gone), frozenset(gone))
+    asked = {fid: answers[fid] for fid in mine - unread if fid in answers}
+    missed = {fid for fid, moves in asked.items() if moves is None}
+    last = {fid for fid in missed if int(tries.get(state_mod.LOOK + fid) or 0) + 1 >= scan_mod.MAX_ATTEMPTS}
+    shown = [{f for f, _n in votes.sources_of(e)} for r in reads for e in r["events"]]
+    found = last | {fid for files in shown if files <= mine for fid in files}
+    given = {fid: fid in found or bool(moves) for fid, moves in asked.items() if fid in found or moves is not None}
+    return look.Looked(given, frozenset(missed - set(given)), frozenset(unread - gone), frozenset(gone))
 
 
 def _twice(

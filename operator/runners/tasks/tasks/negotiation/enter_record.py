@@ -6,9 +6,9 @@ listed for each matter. Pure.
      "documents": [{"file_id", "sha256"} a new document read | {"file_id", "failed": <code>}
                    | {"file_id", "later": <code>} one left for the next sitting (the spend limit)],
      "matters": [{"matter": <matter id>, "reads": [<one list per reader>]}],
-     "looked"?: {<file id>: true | false | null}}   the emails it was asked about (``look``) and answered
+     "looked"?: {<file id>: true | false | null}}   the emails its look asked about; null, no answer
 
-``looked`` is absent on a workspace that asks no such question, or whose question found no answer: those emails wait.
+``looked`` is absent on a workspace that asks no such question. An email it does not name was not asked about, and waits.
 
 A reader's list is ``{"events": [...], "set_aside": [...]}`` in the shape its instructions ask for
 (packs/law_ca/negotiation/briefs), a document's number already its ``file`` id. A value of the wrong kind is
@@ -114,7 +114,7 @@ def _doc(raw: Any) -> dict[str, Any]:
 
 
 def _looked(raw: Any) -> dict[str, bool | None]:
-    """The answers, by file id; anything but yes or no is neither."""
+    """The answers, by file id; anything but yes or no is none."""
     given = raw if isinstance(raw, dict) else {}
     return {fid: moves if isinstance(moves, bool) else None for fid, moves in given.items() if _ID.match(str(fid))}
 

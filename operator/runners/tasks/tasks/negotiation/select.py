@@ -1,6 +1,8 @@
 """Which newly saved documents the negotiation watch reads at once: an offer-related
 file NAME, in a format it can read. Every other newly saved EMAIL is looked at
 first (``look``), and one that moves money between the sides is read next run.
+The emails saved near a paper to read (``near``) go with it as background, for
+one may be what sent it (``view``).
 
 COVERAGE GAP (named on purpose, in the skill doc too): a scan, PDF or Word file
 is chosen by name alone. An offer made only in one saved as "Scan_0042.pdf" or
@@ -11,7 +13,9 @@ backfill measured; a generic name is the residue.
 
 from __future__ import annotations
 
+import datetime as dt
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from .. import filing
@@ -24,6 +28,8 @@ NAME = re.compile(
 )
 EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".msg", ".eml"})
 EMAILS = frozenset({".msg", ".eml"})
+#: How long before or after a file an email is saved to go with it.
+NEAR = dt.timedelta(hours=1)
 
 
 #: The extension lower-cased with its dot (``tasks/filing.folded_ext``).
@@ -43,4 +49,26 @@ def select(f: dict[str, Any]) -> bool:
     return extension(f) in EXTENSIONS and bool(NAME.search(str(f.get("name") or "")))
 
 
-__all__ = ["EMAILS", "EXTENSIONS", "NAME", "extension", "full_name", "select"]
+def saved_at(f: dict[str, Any]) -> dt.datetime | None:
+    """When a file was saved (its creation time, else its modification time); None when neither can be read."""
+    try:
+        when = dt.datetime.fromisoformat(
+            str(f.get("created") or f.get("modified") or "").strip().replace("Z", "+00:00")
+        )
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+
+
+def near(files: Iterable[dict[str, Any]], anchors: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The live emails among ``files`` saved within ``NEAR`` of one of ``anchors``, the nearest first."""
+    at = [t for a in anchors if (t := saved_at(a))]
+    found = []
+    for f in files:
+        when = None if f.get("deleted") or extension(f) not in EMAILS else saved_at(f)
+        if when and at and (gap := min(abs(when - t) for t in at)) <= NEAR:
+            found.append((gap, str(f.get("id") or ""), f))
+    return [f for _gap, _id, f in sorted(found, key=lambda x: x[:2])]
+
+
+__all__ = ["EMAILS", "EXTENSIONS", "NAME", "NEAR", "extension", "full_name", "near", "saved_at", "select"]

@@ -341,13 +341,13 @@ def test_one_call_asks_of_every_email_first_and_the_record_carries_ids_and_answe
     record = _run(ctx)
     assert [k for k, _n in ctx.calls] == ["look", "read:1:1", "read:2:1"]
     assert ctx.asked[0] == {"n": 1, "email": _emails(1)[0]["text"]} and len(ctx.asked) == 5
-    assert record["looked"] == {"e1": True, "e2": False, "e3": None}  # the ones left out wait on the seat
+    assert record["looked"] == {"e1": True, "e2": False, "e3": True, "e4": None, "e5": None}  # null: no answer
     assert ctx.results["read"]["usage_micros"] == 2_500 and len(record["matters"]) == 1
 
 
-def test_an_email_answered_both_ways_is_neither(tmp_path: Path) -> None:
+def test_an_email_answered_both_ways_moves(tmp_path: Path) -> None:
     said = {"emails": [{"n": 1, "moves": False}, {"n": 1, "moves": True}, {"n": 1, "moves": False}]}
-    assert sift.answers(said, ["e1"]) == {"e1": None}
+    assert sift.answers(said, ["e1"]) == {"e1": True}
 
 
 def test_a_slot_of_emails_alone_is_looked_at(tmp_path: Path) -> None:
@@ -357,11 +357,13 @@ def test_a_slot_of_emails_alone_is_looked_at(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("looked", [None, {"emails": "all of them"}, [1, 2]])
-def test_a_look_with_no_usable_answer_leaves_the_readers_as_they_were(tmp_path: Path, looked: Any) -> None:
+def test_a_look_with_no_usable_answer_says_which_it_asked_and_leaves_the_readers_as_they_were(
+    tmp_path: Path, looked: Any
+) -> None:
     ctx = Ctx(tmp_path, [_doc("f1", [MARK])], emails=_emails(2))
     ctx.looked = looked
     record = _run(ctx)
-    assert "looked" not in record and [m["matter"] for m in record["matters"]] == ["m-1"]
+    assert record["looked"] == {"e1": None, "e2": None} and [m["matter"] for m in record["matters"]] == ["m-1"]
 
 
 @pytest.mark.parametrize("emails", [None, []])
@@ -376,13 +378,28 @@ def test_a_workspace_that_makes_no_direct_calls_asks_nothing(tmp_path: Path) -> 
 
 
 def test_the_look_never_takes_the_money_a_matter_needs(tmp_path: Path) -> None:
-    """FALSIFIER: pay for the look first, and a matter that fits the job alone stops it over its cap."""
+    """FALSIFIER: pay for the look first, and a matter that fits the job alone stops it over its cap. Ask about all
+    the emails or none, and one long day of them is never looked at."""
     docs, emails = [_doc("f1", [_body(20_000) + MARK])], _emails(60, 12_000)
     alone = batches.estimate_micros([len(docs[0]["text"]) + 2_000], 2)
-    ctx = Ctx(tmp_path, docs, cap_left=sift.cost(emails) + alone // 2, emails=emails)
-    assert len(_run(ctx)["matters"]) == 1 and ctx.asked == []
+    ctx = Ctx(tmp_path, docs, cap_left=alone, emails=emails)
+    assert len(_run(ctx)["matters"]) == 1 and len(ctx.asked) < 5
+    ctx = Ctx(tmp_path / "some", docs, cap_left=alone + sift.cost(emails[:10]), emails=emails)
+    record = _run(ctx)
+    assert 10 <= len(ctx.asked) < 60 and list(record["looked"]) == [e["file_id"] for e in emails[: len(ctx.asked)]]
     ctx = Ctx(tmp_path / "room", docs, cap_left=sift.cost(emails) + 2 * alone, emails=emails)
     assert len(_run(ctx)["matters"]) == 1 and len(ctx.asked) == 60
+
+
+@pytest.mark.parametrize("count", [5, 60])
+def test_the_look_leaves_no_matter_for_the_next_sitting(tmp_path: Path, count: int) -> None:
+    """FALSIFIER: take the look's cost off what the matters are fitted to, and one of three waits a slot for it."""
+    size = 90_000
+    docs = [_doc(f"f{n}", _long(size), f"m-{n}") for n in range(3)]
+    cap = batches.estimate_micros([len(d["text"]) + 2_000 for d in docs], 2)
+    record = _run(Ctx(tmp_path, docs, cap_left=cap, emails=_emails(count, 12_000)))
+    assert [m["matter"] for m in record["matters"]] == ["m-0", "m-1", "m-2"]
+    assert not any("later" in d for d in record["documents"])
 
 
 def test_no_more_emails_are_asked_about_than_one_call_carries() -> None:

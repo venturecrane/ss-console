@@ -76,12 +76,13 @@ then enters each one and records each notice.
    carry out a money position between the two sides? When it may, it is read in the
    next slot like an offer letter; when it does not, it is let go. A slot looks at
    60 emails at most, taken from the matters in turn, and the rest wait for the
-   next. One that cannot be fetched is tried three times. **Coverage gap:** a scan,
+   next. One that cannot be fetched is tried three times; one asked about three
+   times with no answer is read. **Coverage gap:** a scan,
    PDF or Word file saved under a generic name (for example "Scan_0042.pdf") is
    never read as new, so an offer made only there is neither entered nor announced.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
    a time, for every matter with a new document, the new documents, the matter's other
-   offer papers saved in the last 60 days (20 at most, none of them new) and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
+   offer papers saved in the last 60 days and the emails saved within an hour of a new one (20 at most, none of them new) and the matter's tabs as they stand, and returns the finished list of every offer, demand and acceptance
    with the words that show it, and what it set aside and why. The seat's code
    holds each entry to the papers (the quoted words, the amount in its words, the
    date in its words, the side against an email's sender, the tab and the row)
@@ -126,8 +127,8 @@ then enters each one and records each notice.
    amount, the readers differ on its date or row, a tab the firm keeps, a full
    tab, an entry Smokeball did not show when checked) IS a notice the first time
    it is seen, saying it was not entered and to check the letter. A later email
-   or letter about it is not: when an earlier paper shows it too, only SMD is
-   told. So is a document the Operator could not read after three tries a
+   or letter about it is not: when an earlier paper shows it too, or the firm was
+   already sent it, only SMD is told. So is a document the Operator could not read after three tries a
    notice. Our own figure that could not be entered is SMD's.
 
 One sitting decides: a document that was read is never read again to settle a

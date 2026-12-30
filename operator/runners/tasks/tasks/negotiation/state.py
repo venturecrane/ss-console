@@ -2,7 +2,8 @@
 
     <state>/arrivals/negotiation/manifest/<matter_id>.json
                           the matter's file cursor (``arrivals``)
-    <state>/attempts.json {file id: failed reads}: a document that could not be read, up to three tries
+    <state>/attempts.json {file id: failed reads}: a document that could not be read, up to three tries,
+                          and ``look:<file id>``, the looks at an email that gave no answer
     <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
     <state>/held.json     what was not entered and why, for SMD (``offer_check.remember``)
     <state>/retrying.json {matter id: {number, title, files: {file id: [keys]}}}
@@ -37,6 +38,8 @@ from .. import arrivals
 LANE = "negotiation"
 STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
 ATTEMPTS = "attempts.json"
+#: Its counters of the looks at an email that gave no answer: this, then the file id.
+LOOK = "look:"
 QUIET = "seed-quiet.json"
 HELD = "held.json"
 HANDLED = "handled.json"
@@ -127,7 +130,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
                 dump(state / name, {k: v for k, v in got.items() if k != matter_id})
     attempts = load(state / ATTEMPTS, {})
     if isinstance(attempts, dict):
-        drop = {k for k in attempts if k in fids or held_file(k) in fids}
+        drop = {k for k in attempts if k.removeprefix(LOOK) in fids or held_file(k) in fids}
         out["attempts"] = len(drop)
         if drop and not dry_run:
             dump(state / ATTEMPTS, {k: v for k, v in attempts.items() if k not in drop})
@@ -168,6 +171,7 @@ if __name__ == "__main__":
 
 __all__ = [
     "HANDLED",
+    "LOOK",
     "MOVES",
     "NOT_READ",
     "QUIET",

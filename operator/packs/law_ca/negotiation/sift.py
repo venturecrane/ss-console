@@ -2,10 +2,11 @@
 of each whether it moves a money position between the two sides (briefs/sift_v1.txt). The seat makes a yes a document
 the next slot's readers get (runners/tasks/tasks/negotiation/look.py, which also cuts each email to size).
 
-IT NEVER COSTS THE READERS ANYTHING THEY NEED. Its expected cost comes off what the documents are fitted to; when no
-matter would then fit, no email is asked about. An email that gets no answer is left out of the record and waits on the
-seat for the next slot: one past what a call can carry, all of them when the call gives nothing usable, and all of them
-on a workspace that cannot make direct calls. What is kept of the answers is each email's file id and yes or no.
+IT NEVER COSTS THE READERS ANYTHING: the matters are fitted first, and it asks about as many emails as what is left
+pays for and one call carries. The record names every email asked about: yes (also for an answer that is neither yes nor
+no, or both), no, or null when the call gave no answer for it, which the seat counts as a try. An email not asked about
+is not in it and waits on the seat: one past the call or the money, and all of them on a workspace that cannot make
+direct calls. What is kept of the answers is each email's file id and yes or no.
 """
 
 from __future__ import annotations
@@ -20,13 +21,13 @@ KEY = "look"
 
 
 def taken(emails: list[dict[str, Any]], most_chars: int, left: int) -> list[dict[str, Any]]:
-    """The emails one call asks about, in the seat's order: as many as it can carry; none when it could not be paid."""
+    """The emails one call asks about, in the seat's order: as many as it can carry and ``left`` pays for."""
     out: list[dict[str, Any]] = []
     for e in emails:
-        if cost_chars([*out, e]) > most_chars:
+        if cost_chars([*out, e]) > most_chars or cost([*out, e]) > left:
             break
         out.append(e)
-    return out if cost(out) <= left else []
+    return out
 
 
 def cost_chars(emails: list[dict[str, Any]]) -> int:
@@ -47,21 +48,20 @@ def kept(ctx: Any, emails: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def answers(said: Any, file_ids: list[str]) -> dict[str, bool | None]:
-    """Each answered email's yes or no; None for an answer that is neither, or both."""
+    """Each email's yes or no, a yes for an answer that is neither, or both; None for one with no answer."""
     rows = said.get("emails") if isinstance(said, dict) else None
-    out: dict[str, bool | None] = {}
+    out: dict[str, bool | None] = dict.fromkeys(file_ids)
     for row in rows if isinstance(rows, list) else []:
         n = row.get("n") if isinstance(row, dict) else None
         if type(n) is not int or not 1 <= n <= len(file_ids):
             continue
-        moves, fid = row.get("moves"), file_ids[n - 1]
-        moves = moves if isinstance(moves, bool) else None
-        out[fid] = moves if out.get(fid, moves) is moves else None
+        fid = file_ids[n - 1]
+        out[fid] = bool(out[fid]) or row.get("moves") is not False
     return out
 
 
 def look(ctx: Any, asked: dict[str, Any] | None, brief: str, timeout_s: int) -> tuple[dict[str, bool | None], int]:
-    """The answers, and what the call cost. No usable answer is no answer: never asked twice in one slot."""
+    """The answers, and what the call cost. Never asked twice in one slot."""
     if not asked:
         return {}, 0
     reply = direct.work(ctx, KEY, brief, reads=[common.ref(asked["ref"], EMAILS)], answer=ANSWER, timeout_s=timeout_s,

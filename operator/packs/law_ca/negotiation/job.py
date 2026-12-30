@@ -11,7 +11,8 @@ Steps (kind.toml declares them):
    index and what the seat knows of it (batches.py says what goes in and what is cut), and the job's route
    recorded (``calls``, chronology/direct.py ``planned``). Reads expected to cost more than the job may still spend
    leave earlier documents out, then leave matters for the next sitting (``later``); when not one matter fits, the
-   declared stop ``over_cap``, before anything is read. The slot's other new emails are kept for one look (sift.py).
+   declared stop ``over_cap``, before anything is read. What is then left pays for one look at the slot's
+   other new emails (sift.py).
 2. ``read`` (paid): first, on a job planned on direct calls, the one look at those emails (sift.py), whose failure
    stops nothing. Then as many readers as the seat asks for (its plan's ``readers``) on the same documents and the
    same brief, keys ``read:<r>:<batch>``, none seeing another's answer, a batch's reads one after another so the
@@ -100,12 +101,8 @@ def documents_step(ctx: Ctx) -> Outcome:
         return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
     about, calls, left = laid["about"], direct.planned(ctx), _cap_left(ctx)
     room = BATCH_CHARS - len(json.dumps(about, ensure_ascii=False))
-    emails = sift.taken(laid.get("emails") or [], BATCH_CHARS, left) if calls == direct.DIRECT else []
     matters = batches.matters_of(laid["documents"])
-    read, later = batches.fit(matters, room, readers, left - sift.cost(emails))
-    if emails and matters and not read:
-        emails, matters = [], batches.matters_of(laid["documents"])
-        read, later = batches.fit(matters, room, readers, left)
+    read, later = batches.fit(matters, room, readers, left)
     if matters and not read:
         sizes = [batches.size_of(b) for b in batches.calls_of(matters[0], room)]
         return NeedHelp(
@@ -114,8 +111,11 @@ def documents_step(ctx: Ctx) -> Outcome:
             f"expected to cost ${batches.estimate_micros(sizes, readers) / 1e6:.2f}, over the ${left / 1e6:.2f} the "
             "job may spend, and no other fits",
         )
+    asked = [c for m in read for c in batches.calls_of(m, room)]
+    left -= batches.estimate_micros([batches.size_of(c) for c in asked], readers)
+    emails = sift.taken(laid.get("emails") or [], BATCH_CHARS, left) if calls == direct.DIRECT else []
     kept: list[dict[str, Any]] = []
-    for b, batch in enumerate((c for m in read for c in batches.calls_of(m, room)), start=1):
+    for b, batch in enumerate(asked, start=1):
         index = [e for e, _t in batch]
         kept.append(
             {

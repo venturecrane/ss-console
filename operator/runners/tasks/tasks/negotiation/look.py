@@ -31,8 +31,8 @@ def item(text: str) -> str:
     (_none, own), *attached = messages.sections(text)
     out = [own.strip()[:TEXT_CHARS]]
     for name, said in attached:
-        said = said.strip()
-        opening = messages.NO_TEXT if not said or said.startswith(messages.UNOPENED) else said[:ATTACHMENT_CHARS]
+        said, words = said.strip(), messages.clean_body(said.splitlines())
+        opening = messages.NO_TEXT if not words or said.startswith(messages.UNOPENED) else said[:ATTACHMENT_CHARS]
         out.append(f"[ATTACHMENT] {name}\n{opening}")
     return "\n\n".join(out)
 
@@ -44,17 +44,18 @@ def in_turn(matters: Iterable[list[Any]]) -> list[Any]:
 
 @dataclass(frozen=True)
 class Looked:
-    """What came of one matter's emails this run. ``answers``: ``{file id: moves}``; None, an answer that is neither
-    yes nor no, is taken for a yes."""
+    """What came of one matter's emails this run. ``answers``: ``{file id: moves}``."""
 
-    answers: dict[str, bool | None] = field(default_factory=dict)
+    answers: dict[str, bool] = field(default_factory=dict)
+    #: Asked about and not answered, with tries left.
+    unanswered: frozenset[str] = frozenset()
     #: Not fetched for now, to be asked for again; and past their tries, or never to be opened: let go.
     again: frozenset[str] = frozenset()
     gone: frozenset[str] = frozenset()
 
     @property
     def yes(self) -> set[str]:
-        return {fid for fid, moves in self.answers.items() if moves is not False}
+        return {fid for fid, moves in self.answers.items() if moves}
 
 
 #: A matter with no email looked at.

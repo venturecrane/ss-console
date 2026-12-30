@@ -14,8 +14,10 @@ Read only. Two ways to choose the documents:
   past the seat call's timeout on a held set of unknown size (2026-12-13).
 
 With each matter that has a document to read go its EARLIER papers: its other offer papers (named for an offer, or
-emails a look said move money) saved in the last ``EARLIER_DAYS`` days, the newest first, at most ``EARLIER_MOST``, so
-the readers see the whole negotiation (the demand an offer answers). They are never new, whatever this run made of them. One that cannot be read is left out.
+emails a look said move money) saved in the last ``EARLIER_DAYS`` days, the newest first, then the emails saved near a
+document to read (``select.near``: one may be what sent it), at most ``EARLIER_MOST`` in all, so the readers see the
+whole negotiation (the demand an offer answers). They are never new, whatever this run made of them. One that cannot be
+read is left out.
 
 ``seen`` is a digest of what the workspace's reads rest on (the documents, new and earlier, their bytes'
 hashes, the tabs of their matters): the seat writer works the run out again and writes nothing when it differs. The
@@ -35,6 +37,7 @@ from .. import arrivals, hand_delivery
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
 from . import doc_text, look, plan_budget, quotes, scan as scan_mod, seat_view, state as state_mod
+from .select import near
 from .votes import ASKS, READERS
 
 EARLIER_DAYS, EARLIER_MOST = 60, 20
@@ -148,7 +151,9 @@ def _earlier_ids(m: scan_mod.Matter, planned: set[str]) -> list[str]:
         and seat_view.saved_on_or_after({"created": f.get("created") or f.get("modified")}, since)
     ]
     found.sort(key=scan_mod.saved_key, reverse=True)
-    return [str(f["id"]) for f in found[:EARLIER_MOST]]
+    # After the offer papers: past a limit, here or at the readers, the emails go first.
+    found += [f for f in near(m.files, (f for f in m.files if str(f["id"]) in planned)) if str(f["id"]) not in new]
+    return list(dict.fromkeys(str(f["id"]) for f in found))[:EARLIER_MOST]
 
 
 def _read_softly(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str, Any]:
@@ -187,6 +192,8 @@ def _fill(
         )
         pace.line("docs", k=k, of=len(v.planned))
     mids, new = sorted({mid for mid, _ in v.planned}), {fid for _, fid in v.planned}
+    emails = list(emails)
+    looked_at = {fid for _, fid in emails}
     for mid in mids:
         got = [
             back.memo("docs", fid, lambda m=v.matters[mid], fid=fid, pace=pace: pace.step(
@@ -194,7 +201,7 @@ def _fill(
             for fid in back.memo("earlier", mid, lambda m=v.matters[mid]: _earlier_ids(m, new))
         ]  # fmt: skip
         v.earlier[mid] = [d for d in got if "unreadable" not in d]
-        v.unopened += len(got) - len(v.earlier[mid])
+        v.unopened += sum(1 for d in got if "unreadable" in d and d["file_id"] not in looked_at)
     for mid in mids if known else ():
         v.known[mid] = ck.memo(
             "known",

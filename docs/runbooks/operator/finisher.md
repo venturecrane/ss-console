@@ -282,10 +282,12 @@ revoked for the work runner in `lane-proofs.yaml`.
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document, one matter a call: the new documents, its other offer papers of the last 60 days
+  document, one matter a call: the new documents, its other offer papers of the last 60 days, the emails
+  saved within an hour of a new one (one may be what sent it)
   and its tabs as they stand. Before them, one call looks at the slot's other new emails (60 at most) and says
   which move money between the two sides; the seat keeps those (`moves.json`) and gives them to the readers in the
-  next slot. A workspace that cannot make direct model calls looks at none, and they wait. Each returns the finished list of the matter's
+  next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave. A
+  workspace that cannot make direct model calls looks at none, and they wait. Each returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
   needs both readers to give the identical entry (`tasks/negotiation/votes.py`,

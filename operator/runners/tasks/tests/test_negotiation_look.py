@@ -112,12 +112,11 @@ def _amounts(seat: Seat, mid: str = M1) -> list[str]:
     return [r["offer_amount"] for r in seat.sb.tabs[mid][0]["rows"].values()]
 
 
-@pytest.mark.parametrize("answer", [True, None], ids=["yes", "neither-yes-nor-no"])
-def test_an_offer_in_an_email_named_for_a_claim_number_is_entered_and_announced(tmp_path, monkeypatch, capsys, answer):
+def test_an_offer_in_an_email_named_for_a_claim_number_is_entered_and_announced(tmp_path, monkeypatch, capsys):
     """FALSIFIER: choose by names alone, and the offer is on no tab and nobody hears of it."""
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "e1", carrier_email(OFFER, 5))
-    job, plan, _dry = _slot(seat, capsys, {"e1": answer})
+    job, plan, _dry = _slot(seat, capsys, {"e1": True})
     assert (plan["planned"], _asked(plan)) == ([], ["e1"]) and OFFER in plan["emails"][0]["text"]
     assert _state(seat, state_mod.MOVES) == {"since": TODAY, M1: ["e1"]}
     assert _state(seat, state_mod.HELD) == {} and seat.notices(job) == []
@@ -142,13 +141,13 @@ def test_a_no_lets_the_email_go_and_only_its_id_is_kept(tmp_path, monkeypatch, c
 
 @pytest.mark.parametrize("answer", [None, {}, {"someone-elses": True}, "words"])
 def test_an_email_with_no_answer_waits_and_holds_no_offer_back(tmp_path, monkeypatch, capsys, answer):
-    """A workspace of the release before sends no answers at all; a failed look sends none."""
+    """A workspace of the release before sends no answers at all; an email no call carried is in none. No try counts."""
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "o1", carrier_email(OFFER, 5), name="Offer")
     _save(seat, "e1", carrier_email("Hello.", 5))
     job, plan, _dry = _slot(seat, capsys, answer, both(_offer("o1")))
     assert plan["planned"] == ["o1"] and [n["status"] for n in seat.notices(job)] == ["entered"]
-    assert _state(seat, state_mod.MOVES) == {} and _state(seat, state_mod.RETRYING) == {}
+    assert [_state(seat, n) for n in (state_mod.MOVES, state_mod.RETRYING, state_mod.ATTEMPTS)] == [{}, {}, {}]
     _job, plan, _dry = _slot(seat, capsys)
     assert (plan["planned"], _asked(plan)) == ([], ["e1"])
 
