@@ -375,7 +375,7 @@ def deliver(
     conn = _connect(db_path)
     try:
         lane = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-        handover_settle.quiet_ok(conn, lane, form, ops, answered_by)
+        handover_settle.quiet_ok(lane, form, ops, answered_by)
     finally:
         conn.close()
     handover_settle.vet(ops, lane, papers)
