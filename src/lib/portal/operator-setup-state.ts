@@ -6,8 +6,12 @@
 
 import type { D1Database } from '@cloudflare/workers-types'
 import { getIntakeByEntity, type OnboardingIntakeRow } from '../db/onboarding-intake'
-import { getProductSubscription, listProductRoles, type SubscriptionRow } from './product-access'
-import { ONLINE_PURCHASE_PRODUCT_SLUG } from './operator-setup-access'
+import {
+  ONLINE_PRODUCT_SLUG,
+  getProductSubscription,
+  listProductRoles,
+  type SubscriptionRow,
+} from './product-access'
 
 export type OperatorSetupSurfaceState = 'no_subscription' | 'setup' | 'paused' | 'live' | 'no_role'
 
@@ -56,12 +60,12 @@ export async function resolveOperatorSetupState(
   entityId: string,
   userId: string
 ): Promise<OperatorSetupState> {
-  const subscription = await getProductSubscription(db, entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
+  const subscription = await getProductSubscription(db, entityId, ONLINE_PRODUCT_SLUG)
   if (!subscription) {
     return deriveOperatorSetupState({ subscription: null, roles: [], intake: null })
   }
   const [roles, intake] = await Promise.all([
-    listProductRoles(db, userId, entityId, ONLINE_PURCHASE_PRODUCT_SLUG),
+    listProductRoles(db, userId, entityId, ONLINE_PRODUCT_SLUG),
     getIntakeByEntity(db, entityId),
   ])
   return deriveOperatorSetupState({ subscription, roles, intake })

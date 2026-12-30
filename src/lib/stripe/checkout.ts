@@ -9,7 +9,7 @@
  *   * **Resolve-or-create product + coupon by fixed identity.** No dashboard
  *     prerequisites: the shared "SMD Self-serve Operator" product is resolved by a
  *     metadata marker (created on first use), and the founding-seat coupon is
- *     created with a FIXED id (`hosted-agent-founding`) so Stripe enforces
+ *     created with a FIXED id (online-purchase-wire.ts) so Stripe enforces
  *     both the 25-redemption cap and the for-life ($30 off forever) discount
  *     atomically. Test and live mode each materialize their own objects.
  *   * **Coupon-exhausted fallback.** Session creation is attempted WITH the
@@ -29,6 +29,11 @@
 
 import { captureWarning } from '../observability/sentry'
 import { STRIPE_API_BASE, stripeHeaders } from './client'
+import {
+  FOUNDING_COUPON_ID,
+  STRIPE_PRODUCT_MARKER,
+  STRIPE_PURCHASE_MARKER,
+} from './online-purchase-wire'
 
 /** Published launch pricing (ADR 0067). Cents. */
 const ONLINE_PRICE_CENTS = 7900
@@ -43,17 +48,14 @@ const FOUNDING_SEATS = 25
  */
 const SAAS_TAX_CODE = 'txcd_10103000'
 
-const PRODUCT_MARKER = { key: 'smd_product', value: 'hosted-agent' } as const
 /** What the buyer reads on Checkout and receipts (ADR 0100 W6: one product, the
  * Operator; called "SMD Hosted Agent" until 2026-10-31 and "SMD Self-serve
- * Operator" until 2026-12-27). The marker above, not the name, is the product's
+ * Operator" until 2026-12-27). STRIPE_PRODUCT_MARKER, not the name, is the product's
  * identity; a changed name reaches Stripe at the next checkout. */
 const PRODUCT_NAME = 'SMD Operator'
-/** Fixed coupon id — Stripe treats coupon ids as idempotent identities. */
-const FOUNDING_COUPON_ID = 'hosted-agent-founding'
 
 async function resolveOnlinePurchaseProductId(apiKey: string): Promise<string> {
-  const query = `metadata['${PRODUCT_MARKER.key}']:'${PRODUCT_MARKER.value}'`
+  const query = `metadata['${STRIPE_PRODUCT_MARKER.key}']:'${STRIPE_PRODUCT_MARKER.value}'`
   const searchRes = await fetch(
     `${STRIPE_API_BASE}/products/search?query=${encodeURIComponent(query)}`,
     { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } }
@@ -80,7 +82,7 @@ async function resolveOnlinePurchaseProductId(apiKey: string): Promise<string> {
   }
   const body = new URLSearchParams()
   body.append('name', PRODUCT_NAME)
-  body.append(`metadata[${PRODUCT_MARKER.key}]`, PRODUCT_MARKER.value)
+  body.append(`metadata[${STRIPE_PRODUCT_MARKER.key}]`, STRIPE_PRODUCT_MARKER.value)
   body.append('tax_code', SAAS_TAX_CODE)
   const res = await fetch(`${STRIPE_API_BASE}/products`, {
     method: 'POST',
@@ -172,8 +174,9 @@ async function createSession(
   body.append('cancel_url', params.cancel_url)
   body.append('client_reference_id', params.clerk_user_id)
   body.append('customer_email', params.customer_email)
-  body.append('metadata[product_slug]', 'hosted-agent')
-  body.append('subscription_data[metadata][product_slug]', 'hosted-agent')
+  const { key, value } = STRIPE_PURCHASE_MARKER
+  body.append(`metadata[${key}]`, value)
+  body.append(`subscription_data[metadata][${key}]`, value)
   body.append('subscription_data[metadata][smd_clerk_user_id]', params.clerk_user_id)
   if (couponId) {
     body.append('discounts[0][coupon]', couponId)
