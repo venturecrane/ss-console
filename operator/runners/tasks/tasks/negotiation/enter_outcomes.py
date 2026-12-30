@@ -52,7 +52,7 @@ counted, nothing is entered or sent to the firm, and SMD hears once per document
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -288,7 +288,7 @@ def _earlier(sources: list[votes.Source], p: Papers) -> bool:
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,
-         event: dict[str, Any] | None = None, firm_reason: str = "", days: Iterable[str] = ()) -> None:  # fmt: skip
+         event: dict[str, Any] | None = None, firm_reason: str = "", days: Collection[str] = ()) -> None:  # fmt: skip
     """SMD told once, and the firm as well when ``event`` is given: "not entered, please check".
     ``days``: every day a reader gives it, when they give more than one."""
     fid = sources[0][0] if sources else ""
