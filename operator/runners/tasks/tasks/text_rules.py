@@ -32,7 +32,7 @@ import shutil
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
-from email.message import EmailMessage
+from email.message import MIMEPart
 from pathlib import Path
 from typing import Callable
 
@@ -115,7 +115,7 @@ def html_text(raw: bytes | str) -> str:
     return "\n".join(line.strip() for line in soup.get_text("\n").splitlines() if line.strip())
 
 
-def part_text(part: EmailMessage) -> str:
+def part_text(part: MIMEPart) -> str:
     """An email part's own words. One naming a character set Python does not know is read all the same, a character it
     cannot place shown as such: its figures and dates are plain characters in every set."""
     try:
