@@ -34,7 +34,7 @@ _WRITE_CLASSES = frozenset(
 #: Write-class tools that keep only the Operator's own state (the module's rule), each by what it writes.
 OWN_STATE_WRITES = frozenset(
     {
-        "todo",  # Hermes's to-do list, under its name before ``todo_list``
+        "todo_list",  # Hermes's own to-do list
         "remember",  # a fact in the turn's own space memory
         "record_peer_preference",  # a person's preference in the seat's own memory
         "record_store_write",  # a record in the seat's own managed store

@@ -574,15 +574,23 @@ def test_translate_emits_disabled_toolsets_fleet_default(tmp_path):
     )
     config = yaml.safe_load((hermes_home / "profiles" / "marcus" / "config.yaml").read_text())
     disabled = config["agent"]["disabled_toolsets"]
-    for ts in ("browser", "session_search", "tts", "computer_use", "workspace"):
+    for ts in (
+        "browser",
+        "session_search",
+        "tts",
+        "computer_use",
+        "workspace",
+        "memory",
+        "connections",
+    ):
         assert ts in disabled
     # Load-bearing surfaces must never appear here: web is fenced-safe in
-    # client-verification-tracker, and skills/file/memory/todo are core. The
+    # client-verification-tracker, and skills/file/todo are core. The
     # web assertion is ROLE-SCOPED (ADR 0099): only the marketing role drops
     # the native web toolset (test_translate_marketing_role_disables_native_web).
     # ``jobs`` left this list 2026-12-15 (#2368): its one way in is a
     # code_execution call this persona is refused (test_refused_toolsets.py).
-    for ts in ("web", "skills", "file", "memory", "todo", "escalation"):
+    for ts in ("web", "skills", "file", "todo", "escalation"):
         assert ts not in disabled
 
 
@@ -606,14 +614,13 @@ def test_translate_marketing_role_disables_native_web(tmp_path, monkeypatch):
     config = yaml.safe_load((hermes_home / "profiles" / "marcus" / "config.yaml").read_text())
     disabled = config["agent"]["disabled_toolsets"]
     assert "web" in disabled
-    for ts in ("skills", "file", "memory", "todo", "escalation"):
+    for ts in ("skills", "file", "todo", "escalation"):
         assert ts not in disabled
 
 
 def test_translate_guide_role_disables_outside_sources(tmp_path, monkeypatch):
     """A guide seat answers only from its skill's library (ss ADR 0105): the
-    native web toolset, the native memory toolset and the establishment toolset
-    come off its menu; reading the library (file, skills) stays."""
+    native web toolset and the establishment toolset come off its menu; reading the library (file, skills) stays."""
     body = VALID_YAML.replace(
         "customer_id:",
         "seat:\n  kind: internal\n  product: operator\n  role: guide\ncustomer_id:",
@@ -630,7 +637,7 @@ def test_translate_guide_role_disables_outside_sources(tmp_path, monkeypatch):
     profile = hermes_home / "profiles" / "marcus"
     config = yaml.safe_load((profile / "config.yaml").read_text())
     disabled = config["agent"]["disabled_toolsets"]
-    for ts in ("web", "memory", "establishment"):
+    for ts in ("web", "establishment"):
         assert ts in disabled
     for ts in ("skills", "file", "todo", "escalation"):
         assert ts not in disabled

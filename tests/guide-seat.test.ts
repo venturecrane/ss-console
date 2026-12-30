@@ -122,8 +122,6 @@ describe('smd-guide seat config (ADR 0105)', () => {
     ])
     expect((seat.memory as Doc).peer_memory_enabled).toBe(false)
     expect((seat.escalation as Doc).request_card_text).toBe(false)
-    expect(seat.memory.memory_enabled).toBe(false)
-    expect(seat.memory.user_profile_enabled).toBe(false)
   })
 })
 

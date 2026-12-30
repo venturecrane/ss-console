@@ -346,5 +346,3 @@ memory:
   d1_namespace: '[SLUG]'
   r2_vault_path: 'vaults/[SLUG]/'
   vectorize_index: 'hermes-[SLUG]-vault'
-  memory_enabled: false
-  user_profile_enabled: false

@@ -8,12 +8,8 @@
  * overlay enforces that at runtime; this file is the pre-merge half, and its
  * rules are the ones a config could break without any runtime noticing:
  *
- *   1. `people` requires `spaces`, `memory.memory_enabled: false`,
- *      `memory.user_profile_enabled: false`, and a `space` on every cron entry.
- *      Native Hermes memory is one identity-blind store per profile, so a seat
- *      that left it on would hold both partners' words in one place the model
- *      reads. A cron run with no space would have no delivery target and no
- *      readable space.
+ *   1. `people` requires `spaces`, and a `space` on every cron entry. A cron run
+ *      with no space would have no delivery target and no readable space.
  *   2. A cron `space` names a person id or `shared`. A space on a seat with no
  *      `people:` is rejected too: nothing could resolve it, and an authored key
  *      with no effect is the silent-drop class the block registry exists for.
@@ -357,7 +353,7 @@ function checkRecordStoreReaders(root: Record<string, unknown>, errors: Validati
   })
 }
 
-/** Rule 1: the blocks and memory switches a space-mode seat must author. */
+/** Rule 1: the block a space-mode seat must author. */
 function checkSpaceModePrerequisites(
   root: Record<string, unknown>,
   errors: ValidationError[]
@@ -365,17 +361,6 @@ function checkSpaceModePrerequisites(
   const spaces = root['spaces']
   if (spaces === undefined || spaces === null) {
     err('spaces', 'spaces is required on a seat that authors people: (ADR 0091)', errors)
-  }
-  const memory = isPlainObject(root['memory']) ? root['memory'] : {}
-  for (const key of ['memory_enabled', 'user_profile_enabled'] as const) {
-    if (memory[key] !== false) {
-      err(
-        `memory.${key}`,
-        `memory.${key} must be false on a seat that authors people: native Hermes memory is ` +
-          'one identity-blind store per profile (ADR 0091 enforcement point 1)',
-        errors
-      )
-    }
   }
 }
 

@@ -103,7 +103,7 @@ def test_mission_critical_native_reads_are_reachable(tool_name) -> None:
 @pytest.mark.parametrize(
     "tool_name",
     [
-        "todo",
+        "todo_list",
         "record_peer_preference",
         "clarify",
         "write_file",
