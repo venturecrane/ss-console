@@ -50,7 +50,7 @@ const KNOWN: Record<Fn, Known> = {
     ]),
   },
   formatCentsUngrouped: {
-    replaces: 'formatCents(cents) in lib/admin/medchron-jobs-read.ts',
+    replaces: 'formatCents(cents) in lib/admin/medchron-tasks-read.ts',
     cases: zip(CENTS_IN, [
       '$0.00',
       '$0.01',

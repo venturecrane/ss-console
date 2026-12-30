@@ -13,7 +13,7 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/package.json
   - label: ESLint config - the enforced coding rules
     href: https://github.com/venturecrane/ss-console/blob/main/eslint.config.js
-  - label: The job lanes, declared once
+  - label: The kinds of work, declared once
     href: operator/contracts/work-kinds.yaml
   - label: Shared Python helpers and their stamped copies
     href: operator/contracts/skill-shared-modules.yaml
@@ -133,7 +133,7 @@ number to pass, give the idea one home.
 
 Three facts that used to be copied by hand are now declared once and generated,
 and CI fails a PR whose copies disagree with the declaration. A kind of work
-(the code calls it a job lane) is declared once in `operator/contracts/work-kinds.yaml` (its skill, its run-dir
+is declared once in `operator/contracts/work-kinds.yaml` (its skill, its run-dir
 names, whether it has a request card, firm inputs, a wake word and so on);
 `python3 operator/bin/gen-work-kinds.py` writes it into each Python install tree,
 the console's TypeScript and a shell file, and `--check` runs in

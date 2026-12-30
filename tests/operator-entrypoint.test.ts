@@ -41,13 +41,13 @@ const ENTRYPOINT_CODE = ENTRYPOINT.split('\n')
   .filter((l) => !/^\s*#/.test(l))
   .join('\n')
 
-// ADR 0100: the lanes' shared boot work (authored lanes, the chronology firm config
+// ADR 0100: the boot work every kind of work shares (authored kinds of work, the chronology firm config
 // and controls, the run dir and its bind mount) is sourced from entrypoint-work-kinds.sh.
-const LANES_CODE = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
+const KINDS_CODE = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
   .split('\n')
   .filter((l) => !/^\s*#/.test(l))
   .join('\n')
-const BOOT_CODE = `${ENTRYPOINT_CODE}\n${LANES_CODE}`
+const BOOT_CODE = `${ENTRYPOINT_CODE}\n${KINDS_CODE}`
 
 describe('Operator customer Machine entrypoint — broker respawn supervisor', () => {
   it('defines the broker launch once, as a reusable function', () => {
@@ -191,7 +191,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
       /install -d -o root -g workspace-broker -m 0770 "\$\{JOBS_DATA_DIR\}\/queue"/
     )
     expect(BOOT_CODE).toMatch(
-      // 0710 group jobs: the driver child traverses to its own job dir but
+      // 0710 group jobs: the driver child traverses to its own task dir but
       // cannot list or open siblings (live-caught 2026-08-31 at 0700).
       /install -d -o root -g jobs -m 0710 "\$\{JOBS_DATA_DIR\}\/jobs"/
     )
@@ -220,7 +220,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
       /_vault="s3:\/\/\$\{R2_BUCKET_CONFIG\}\/vaults\/\$\{CUSTOMER_SLUG\}\/"/
     )
     expect(BOOT_CODE).toMatch(/"\$\{_vault\}medchron-firm\.yaml"/)
-    // The verdict is recorded like every lane's inputs, so the self-test can tell a
+    // The verdict is recorded like every kind of work's inputs, so the self-test can tell a
     // cleanly empty vault (a note) from an unreachable one (a failure).
     for (const verdict of ['fetched', 'kept', 'absent', 'unreachable']) {
       expect(BOOT_CODE).toMatch(new RegExp(`_record_lane_inputs_state medchron ${verdict}`))
@@ -231,7 +231,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   })
 
   // 2026-09-04: the classifier's controls and the ICD tables are INSTALL-level
-  // (a job's data_root is fresh per job and can never carry them), so the
+  // (a task's data_root is fresh per task and can never carry them), so the
   // entrypoint seeds them from the vault on every boot, fail-static like the
   // firm config, into a root-owned tree the jobs uid can read and not
   // write. Boot smoke asserts the result on the seat; this pins the shape.
@@ -251,27 +251,27 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     expect(BOOT_CODE).toMatch(/the chronology runner will refuse the classify stage of every job/)
     // Seeded AFTER the data dir is established (inside entrypoint-work-kinds.sh) and
     // BEFORE the daemon forks (the entrypoint sources the fragment before it).
-    const seedIdx = LANES_CODE.indexOf('medchron-controls/')
+    const seedIdx = KINDS_CODE.indexOf('medchron-controls/')
     expect(seedIdx).toBeGreaterThan(
-      LANES_CODE.indexOf('install -d -o root -g root -m 0755 "${JOBS_DATA_DIR}"')
+      KINDS_CODE.indexOf('install -d -o root -g root -m 0755 "${JOBS_DATA_DIR}"')
     )
     expect(ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')).toBeGreaterThan(-1)
     expect(ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')).toBeLessThan(
       ENTRYPOINT_CODE.indexOf('-m tasks.daemon')
     )
     // No FATAL arm anywhere in the controls block (it runs to the end of the fragment).
-    expect(LANES_CODE.slice(seedIdx)).not.toMatch(/FATAL/)
+    expect(KINDS_CODE.slice(seedIdx)).not.toMatch(/FATAL/)
   })
 
-  // 2026-10-31: a space-separated lane list was exported, reached the gateway's
+  // 2026-10-31: a space-separated list of kinds of work was exported, reached the gateway's
   // env, and seat-probe (which rebuilds that env by word-splitting) broke on
   // smd-staging. FALSIFIER: join with spaces again and these fail.
-  it('exports the authored-lane list with commas, never spaces', () => {
-    expect(LANES_CODE).toMatch(/_ALL_LANES="[a-z,]+"/)
-    expect(LANES_CODE).toMatch(
+  it('exports the authored-kinds list with commas, never spaces', () => {
+    expect(KINDS_CODE).toMatch(/_ALL_LANES="[a-z,]+"/)
+    expect(KINDS_CODE).toMatch(
       /SMD_AUTHORED_LANES="\$\(printf '%s' "\$\{_lanes\}" \| paste -sd, -\)"/
     )
-    expect(LANES_CODE).toMatch(/lane_on\(\) \{ case ",\$\{SMD_AUTHORED_LANES\}," in \*",\$1,"\*\)/)
+    expect(KINDS_CODE).toMatch(/lane_on\(\) \{ case ",\$\{SMD_AUTHORED_LANES\}," in \*",\$1,"\*\)/)
   })
 
   it('launches the daemon from its own venv under an import-gated respawn loop, before the exec-drop', () => {
@@ -300,7 +300,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     const launch = ENTRYPOINT_CODE.indexOf('-m tasks.daemon')
     const open = ENTRYPOINT_CODE.lastIndexOf('( _mc_stop=', launch)
     const close = ENTRYPOINT_CODE.indexOf('done ) &', launch)
-    expect(launch > -1 && open > -1 && close > launch, 'the jobs respawn loop').toBe(true)
+    expect(launch > -1 && open > -1 && close > launch, 'the task daemon respawn loop').toBe(true)
     const body = ENTRYPOINT_CODE.slice(open, close + 'done ) &'.length)
       .replace(/\/usr\/bin\/env \$\([\s\S]*?-m tasks\.daemon/, '"$STUB"')
       .replace(/sleep 5/, 'sleep 0')
@@ -327,7 +327,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     expect(run([0, 1, 130]), 'a clean exit is respawned').toBe(3)
   })
 
-  it('passes the authored lane memory caps to every daemon start', () => {
+  it('passes the authored per-kind memory caps to every daemon start', () => {
     // Inside the respawn loop, so each start re-reads the config; an unscrubbed
     // env (never env -i), since the daemon copies its child allow-list from it.
     expect(ENTRYPOINT_CODE).toMatch(
@@ -565,11 +565,11 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
 })
 
 /**
- * ADR 0100 W3: the jobs bundle. A seat that authors a job lane installs the
+ * ADR 0100 W3: the jobs bundle. A seat that authors a kind of work installs the
  * published bundle (overlay bundle_installer) and bind-mounts it over
  * /opt/tasks and /opt/connectors/smokeball BEFORE anything runs either: the
- * lane fragments (each checks its inputs with /opt/tasks's python), the
- * jobs daemon, and the gateway (which spawns the Smokeball MCP from
+ * kind-of-work fragments (each checks its inputs with /opt/tasks's python), the
+ * tasks daemon, and the gateway (which spawns the Smokeball MCP from
  * /opt/connectors/smokeball). The behavioural half drives the real fragment
  * with mount/setpriv stubbed, so it proves what is called in each case rather
  * than that the source contains certain words.
@@ -581,29 +581,29 @@ describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
     .filter((l) => !/^\s*#/.test(l))
     .join('\n')
 
-  it('is sourced after the authored lanes are known and before every user of the job code', () => {
-    const lanesSource = LANES_CODE.indexOf('. /app/entrypoint-bundles.sh')
-    expect(lanesSource).toBeGreaterThan(LANES_CODE.indexOf('export SMD_AUTHORED_LANES'))
-    // The last thing the lanes file does, but for the chronology firm config's
+  it('is sourced after the authored kinds of work are known and before every user of the task code', () => {
+    const kindsSource = KINDS_CODE.indexOf('. /app/entrypoint-bundles.sh')
+    expect(kindsSource).toBeGreaterThan(KINDS_CODE.indexOf('export SMD_AUTHORED_LANES'))
+    // The last thing the kinds-of-work file does, but for the chronology firm config's
     // adoption, which runs after it so the bundle's validator judges the copy
     // before the swap (2026-11-04, versioned firm inputs).
-    const after = LANES_CODE.slice(lanesSource).trim()
+    const after = KINDS_CODE.slice(kindsSource).trim()
     expect(after.startsWith('. /app/entrypoint-bundles.sh\n')).toBe(true)
     expect(after.split('\n').slice(1).join('\n').trim()).toMatch(
       /^rm -f "\$\{SMD_LANE_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/medchron\.inputs"\n[\s\S]*chmod 0640 "\$\{MEDCHRON_FIRM_CONFIG\}"\nfi$/
     )
-    const lanes = ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')
+    const kinds = ENTRYPOINT_CODE.indexOf('. /app/entrypoint-work-kinds.sh')
     for (const later of [
-      'for _lane in fetch-inputs', // the lane fragments (each runs /opt/tasks python)
+      'for _lane in fetch-inputs', // the kind-of-work fragments (each runs /opt/tasks python)
       '-m tasks.daemon', // the runner launch
       'smd_supervisor_boot', // the gateway fork (it later spawns the Smokeball MCP)
     ]) {
-      expect(ENTRYPOINT_CODE.indexOf(later), later).toBeGreaterThan(lanes)
+      expect(ENTRYPOINT_CODE.indexOf(later), later).toBeGreaterThan(kinds)
     }
-    expect(ENTRYPOINT_CODE.search(/^smd_supervise$/m)).toBeGreaterThan(lanes)
+    expect(ENTRYPOINT_CODE.search(/^smd_supervise$/m)).toBeGreaterThan(kinds)
   })
 
-  it('is in the image, beside the lanes file', () => {
+  it('is in the image, beside the kinds-of-work file', () => {
     const dockerfile = readFileSync(resolve('operator/templates/Dockerfile'), 'utf8')
     expect(dockerfile).toMatch(
       /^COPY operator\/templates\/entrypoint-bundles\.sh \/app\/entrypoint-bundles\.sh$/m
@@ -623,7 +623,7 @@ describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
   })
 
   type Case = {
-    lanes: string
+    kinds: string
     out?: 'none' | 'empty-dir' | 'v1'
     failMountOf?: string
     unreachable?: boolean
@@ -656,7 +656,7 @@ umount() { echo "umount $1" >> "${calls}"; rm -f "${dir}/m\${1//\\//_}"; }
 setpriv() { echo "setpriv $1" >> "${calls}"; ${c.unreachable ? 'return 1' : 'return 0'}; }
 mkdir -p "${dir}/root/opt/tasks" "${dir}/root/opt/connectors/smokeball" "${dir}/empty"
 mkdir -p "${dir}/v1/tasks" "${dir}/v1/connectors/smokeball"
-SMD_AUTHORED_LANES="${c.lanes}"
+SMD_AUTHORED_LANES="${c.kinds}"
 SMD_BUNDLE_STATE_DIR="${dir}/state"
 SMD_BUNDLE_PYTHON="${py}"
 SMD_BUNDLE_TARGET_ROOT="${dir}/root"
@@ -672,15 +672,15 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
     return { calls: log, state }
   }
 
-  it('a seat that authors no lane runs no installer, mounts nothing and reports no bundle', () => {
-    const r = runFragment({ lanes: ' ', out: 'v1' })
+  it('a seat that authors no kind of work runs no installer, mounts nothing and reports no bundle', () => {
+    const r = runFragment({ kinds: ' ', out: 'v1' })
     expect(r.calls).not.toMatch(/^(installer|mount|setpriv) /m)
     expect(r.calls).toMatch(/authors no job lane/)
     expect(r.state).toBeNull()
   })
 
   it('an installer that names nothing leaves the image copy, reported as image', () => {
-    const r = runFragment({ lanes: 'medchron', out: 'none' })
+    const r = runFragment({ kinds: 'medchron', out: 'none' })
     expect(r.calls).toMatch(/installer -I -m bundle_installer jobs/)
     expect(r.calls).not.toMatch(/^mount /m)
     expect(r.calls).toMatch(/JOBS BUNDLE NOT MOUNTED/)
@@ -688,13 +688,13 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
   })
 
   it('a version dir without both trees mounts nothing: never half a bundle', () => {
-    const r = runFragment({ lanes: 'note', out: 'empty-dir' })
+    const r = runFragment({ kinds: 'note', out: 'empty-dir' })
     expect(r.calls).not.toMatch(/^mount --bind/m)
     expect(r.state).toBe('image\n')
   })
 
   it('the happy path: both bind mounts, the read-only remounts, both uid probes, the version', () => {
-    const r = runFragment({ lanes: 'jobs demand', out: 'v1' })
+    const r = runFragment({ kinds: 'jobs demand', out: 'v1' })
     expect(r.calls).toMatch(/mount --bind \S+\/v1\/tasks \S+\/root\/opt\/tasks\n/)
     expect(r.calls).toMatch(
       /mount --bind \S+\/v1\/connectors\/smokeball \S+\/root\/opt\/connectors\/smokeball\n/
@@ -706,14 +706,14 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
   })
 
   it('a failed second mount unmounts the first: the image copy runs whole', () => {
-    const r = runFragment({ lanes: 'medchron', out: 'v1', failMountOf: 'smokeball' })
+    const r = runFragment({ kinds: 'medchron', out: 'v1', failMountOf: 'smokeball' })
     expect(r.calls).toMatch(/umount \S+\/opt\/tasks/)
     expect(r.calls).toMatch(/JOBS BUNDLE NOT MOUNTED/)
     expect(r.state).toBe('image\n')
   })
 
-  it('a mount the job uids cannot run is taken down again', () => {
-    const r = runFragment({ lanes: 'medchron', out: 'v1', unreachable: true })
+  it('a mount the task uids cannot run is taken down again', () => {
+    const r = runFragment({ kinds: 'medchron', out: 'v1', unreachable: true })
     expect(r.calls).toMatch(/umount \S+\/opt\/connectors\/smokeball/)
     expect(r.calls).toMatch(/umount \S+\/opt\/tasks/)
     expect(r.state).toBe('image\n')
@@ -760,7 +760,7 @@ SMD_AUTHORED_LANES=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON
 })
 
 /**
- * ADR 0103 R2: the jobs volume tree's rename, behind JOBS_VOLUME_EPOCH in
+ * ADR 0103 R2: the task volume tree's rename, behind JOBS_VOLUME_EPOCH in
  * entrypoint-work-kinds.sh. The block between its markers is run as written, with
  * mount/install stubbed and a fake root for /opt/data and /run, across two boots
  * of the same volume (a fresh /run each time). The falsifiers: a move that
@@ -768,11 +768,11 @@ SMD_AUTHORED_LANES=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON
  * a second boot that moves again, a link planted under /opt/data, an old tree with a file in it
  * removed as if it were empty, and a move whose file counts are not recorded.
  */
-describe('entrypoint-lanes: the jobs volume epoch (ADR 0103)', () => {
-  const LANES_RAW = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
-  const start = LANES_RAW.indexOf('# >>> jobs-volume')
-  const end = LANES_RAW.indexOf('# <<< jobs-volume')
-  const BLOCK = LANES_RAW.slice(start, end)
+describe('entrypoint-kinds: the task volume epoch (ADR 0103)', () => {
+  const KINDS_RAW = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
+  const start = KINDS_RAW.indexOf('# >>> jobs-volume')
+  const end = KINDS_RAW.indexOf('# <<< jobs-volume')
+  const BLOCK = KINDS_RAW.slice(start, end)
 
   it('the block is there to run', () => {
     expect(start).toBeGreaterThan(0)
@@ -795,7 +795,7 @@ describe('entrypoint-lanes: the jobs volume epoch (ADR 0103)', () => {
     )
   })
 
-  const boot = (root: string, lanes = 'medchron,records') => {
+  const boot = (root: string, kinds = 'medchron,records') => {
     const run = mkdtempSync(join(tmpdir(), 'jobs-volume-run-'))
     const calls = join(run, 'calls')
     const driver = join(run, 'driver.sh')
@@ -806,7 +806,7 @@ log() { echo "log $*" >> "${calls}"; }
 install() { mkdir -p "\${@: -1}"; }
 mountpoint() { [ -f "${run}/m\${2//\\//_}" ]; }
 mount() { echo "mount $*" >> "${calls}"; touch "${run}/m\${3//\\//_}"; }
-SMD_AUTHORED_LANES="${lanes}"
+SMD_AUTHORED_LANES="${kinds}"
 JOBS_DATA_DIR="${root}/opt/data/tasks"
 SMD_JOBS_VOLUME_ROOT="${root}"
 ${BLOCK}
@@ -890,7 +890,7 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     renameSync(join(root, 'opt/data/tasks'), join(root, 'opt/data/medchron'))
     writeFileSync(join(root, 'opt/data/medchron/queue/q2.json'), 'x')
     const log = boot(root)
-    // Three job files and the first record, which rode back with the tree.
+    // Three task files and the first record, which rode back with the tree.
     expect(log).toContain('(4 files before, 4 after)')
     expect(state(root)).toMatchObject({ outcome: 'moved', files_before: '4', files_after: '4' })
   })
@@ -911,7 +911,7 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(links(join(root, 'opt/data'))).toEqual([])
   })
 
-  it('with both trees refuses the lanes and merges nothing', () => {
+  it('with both trees refuses the kinds of work and merges nothing', () => {
     const root = volume([...HELD, 'opt/data/tasks/queue/other.json'])
     const log = boot(root)
     expect(log).toMatch(
@@ -1026,7 +1026,7 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(state(root)).toMatchObject({ outcome: 'none', files_before: '0', files_after: '0' })
   })
 
-  it('on a seat with no lane and no tree makes neither a tree nor a record', () => {
+  it('on a seat with no kind of work and no tree makes neither a tree nor a record', () => {
     const root = volume([])
     const log = boot(root, '')
     expect(log).not.toMatch(/^mount /m)
@@ -1035,18 +1035,18 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
 })
 
 /**
- * Firm inputs adopt live (2026-11-04): every lane's inputs land as a VERSIONED
+ * Firm inputs adopt live (2026-11-04): every kind of work's inputs land as a VERSIONED
  * copy behind a symlink, validated by the runner's own validator BEFORE the
- * swap. The helpers in entrypoint-fetch-inputs.sh are run as the lane fragments
+ * swap. The helpers in entrypoint-fetch-inputs.sh are run as the kind-of-work fragments
  * call them, against a fake vault (aws), a stub validator and a fake root; the
  * root firm-inputs applier (overlay firm_inputs_applier) does the same live.
  * The falsifiers: swap before validating (a refused copy goes live), `rm -rf;
  * mv` (no symlink, no version), and a refusal that removes the live copy.
  */
-describe('entrypoint lane fragments: versioned firm inputs, validated before the swap', () => {
+describe('entrypoint kind-of-work fragments: versioned firm inputs, validated before the swap', () => {
   const HELPER = resolve('operator/templates/entrypoint-fetch-inputs.sh')
-  const LANE_CODE = (lane: string) =>
-    readFileSync(resolve(`operator/templates/entrypoint-${lane}.sh`), 'utf8')
+  const KIND_CODE = (kind: string) =>
+    readFileSync(resolve(`operator/templates/entrypoint-${kind}.sh`), 'utf8')
       .split('\n')
       .filter((l) => !/^\s*#/.test(l))
       .join('\n')
@@ -1056,12 +1056,12 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     litigation: 'JOBS_LITIGATION_INPUTS',
   }
 
-  for (const [lane, env] of Object.entries(INPUTS_ENV)) {
-    it(`the ${lane} fragment adopts through the versioned helper, never rm -rf + mv`, () => {
-      const f = LANE_CODE(lane)
+  for (const [kind, env] of Object.entries(INPUTS_ENV)) {
+    it(`the ${kind} fragment adopts through the versioned helper, never rm -rf + mv`, () => {
+      const f = KIND_CODE(kind)
       const V = `"\${${env}}"`
-      expect(f).toContain(`_lane_inputs_begin ${lane} ${V}`)
-      expect(f).toContain(`_adopt_lane_inputs ${lane} ${V} "\${${env}}.r2.tmp"`)
+      expect(f).toContain(`_lane_inputs_begin ${kind} ${V}`)
+      expect(f).toContain(`_adopt_lane_inputs ${kind} ${V} "\${${env}}.r2.tmp"`)
       expect(f.indexOf('_lane_inputs_begin')).toBeLessThan(f.indexOf('if _fetch_lane_inputs'))
       expect(f).not.toContain(`rm -rf ${V}\n`)
       expect(f).not.toContain(`mv "\${${env}}.r2.tmp" ${V}`)
@@ -1069,12 +1069,12 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
   }
 
   it('the chronology config is adopted after the bundle mounts, through the same helper', () => {
-    const lanes = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
-    const adopt = lanes.indexOf(
+    const kinds = readSeatScript('operator/templates/entrypoint-work-kinds.sh')
+    const adopt = kinds.indexOf(
       '_adopt_lane_inputs medchron "${MEDCHRON_FIRM_CONFIG}" "${MEDCHRON_FIRM_CONFIG}.r2.tmp"'
     )
-    expect(adopt).toBeGreaterThan(lanes.indexOf('. /app/entrypoint-bundles.sh'))
-    expect(lanes).not.toContain('mv -f "${MEDCHRON_FIRM_CONFIG}.r2.tmp" "${MEDCHRON_FIRM_CONFIG}"')
+    expect(adopt).toBeGreaterThan(kinds.indexOf('. /app/entrypoint-bundles.sh'))
+    expect(kinds).not.toContain('mv -f "${MEDCHRON_FIRM_CONFIG}.r2.tmp" "${MEDCHRON_FIRM_CONFIG}"')
   })
 
   const world = () => {

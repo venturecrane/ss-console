@@ -18,7 +18,7 @@ import { serializeJsonLd } from '../lib/seo/json-ld'
  * to THIS page only; the consulting funnel and the Operator never publish
  * prices.
  *
- * The page sells named day-one jobs and the safety posture, states the
+ * The page sells named day-one tasks and the safety posture, states the
  * launch constraints plainly (no public inbound address, drafts for
  * anything outbound to third parties, customer-owned Anthropic key), and
  * routes the buy CTA to /api/checkout/operator (Stripe-hosted
@@ -138,7 +138,7 @@ const checkoutStatus = Astro.url.searchParams.get('checkout')
       </div>
     </section>
 
-    <!-- Day-one jobs -->
+    <!-- Day-one tasks -->
     <section class="border-t-[3px] border-[color:var(--ss-color-text-primary)]">
       <div class="max-w-5xl mx-auto px-6 py-12 md:py-16">
         <h2

@@ -75,7 +75,7 @@ describe('selftest_failing', () => {
     expect(s?.detail).toContain('boot self-test')
   })
 
-  // Firm inputs adopt live (2026-11-04): a lane whose live symlink disagrees
+  // Firm inputs adopt live (2026-11-04): a kind of work whose live symlink disagrees
   // with the applier's state (the heartbeat's firm_inputs) fails
   // jobs-firm-inputs-current, and that failure pages like any jobs-* check.
   it('a boot run failing jobs-firm-inputs-current pages and names it', () => {

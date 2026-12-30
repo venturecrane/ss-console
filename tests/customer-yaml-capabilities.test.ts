@@ -5,13 +5,13 @@
  *
  * 1. TABLES. WORK_KIND_SKILL and CONNECTOR_BACKENDS equal the Python's, read by the
  *    Python itself, and BLOCK_OWNERS equals the registry's `owner:` fields.
- * 2. PREDICATE. On every repo seat, the authored lanes and the Smokeball
+ * 2. PREDICATE. On every repo seat, the authored kinds of work and the Smokeball
  *    connector answer the same in both languages (the Python runs on the parsed
  *    document, so no PyYAML is needed).
  * 3. ENFORCEMENT. A capability's block on a seat that does not author the
  *    capability is refused by validate(); every repo seat still validates
  *    clean of that refusal.
- * 4. REQUEST CARDS. The lanes a card may name are exactly the authorable lanes.
+ * 4. REQUEST CARDS. The kinds of work a card may name are exactly the authorable kinds of work.
  */
 
 import { describe, expect, it } from 'vitest'

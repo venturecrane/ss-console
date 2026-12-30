@@ -46,7 +46,7 @@ ALERT_TO_EMAIL = "team@smd.services"
 # A seat is red when its last heartbeat is older than this. Matches the
 # customer.yaml observability defaults (period 60s + grace 5m).
 HEARTBEAT_RED_SECONDS = "300"
-# A job overdue past its next_run_at by more than this fires work_overdue.
+# A routine overdue past its next_run_at by more than this fires work_overdue.
 # MUST match src/lib/admin/fleet-status.ts WORK_OVERDUE_RED_SECONDS (the admin
 # roster and this worker are separate packages; the shared 900 default is a
 # documented contract, not a cross-package import).

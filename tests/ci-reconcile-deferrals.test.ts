@@ -78,7 +78,7 @@ describe('overdue deferrals', () => {
 
   it('replay: #3852-shaped unmet rows surface; a CI-only PR citing it with its own met row does not discharge them', () => {
     const prs = [
-      { number: 3852, cls: 'client-lane', body: UNMET, mergedAt: '2026-11-06T20:21:02Z' },
+      { number: 3852, cls: 'client-work', body: UNMET, mergedAt: '2026-11-06T20:21:02Z' },
       {
         number: 3909,
         cls: 'none',
@@ -90,12 +90,12 @@ describe('overdue deferrals', () => {
     const { findings, discharged } = findOverdue(prs, NOW, { replayUnmet: true })
     expect(discharged).toBe(0)
     expect(findings.map((f) => [f.number, f.cls, f.rows.length])).toEqual([
-      [3852, 'client-lane', 2],
+      [3852, 'client-work', 2],
     ])
     // A client-surface PR that cites it with a met row does discharge it.
     prs.push({
       number: 3950,
-      cls: 'client-lane',
+      cls: 'client-work',
       body: `Switches on #3852.\n\n${MET_FOR_10}`,
       mergedAt: '2026-11-09T19:00:00Z',
     })
@@ -108,7 +108,7 @@ describe('overdue deferrals', () => {
         {
           number: 10,
           mergedAt: '2026-10-20T00:00:00Z',
-          cls: 'client-lane',
+          cls: 'client-work',
           rows: [{ ac: 'a', enforceBy: '2026-11-01', replayed: false }],
         },
         {
@@ -122,7 +122,7 @@ describe('overdue deferrals', () => {
     )
     expect(text).toMatch(/2 row\(s\) on 2 PR\(s\), 1 of them on a client surface/)
     expect(text).toMatch(/never labelled `client`/)
-    expect(text).toMatch(/^#10 \(merged 2026-10-20, client-lane\)$/m)
+    expect(text).toMatch(/^#10 \(merged 2026-10-20, client-work\)$/m)
   })
 })
 

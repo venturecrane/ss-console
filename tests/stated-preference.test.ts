@@ -38,7 +38,7 @@ describe('a rule kept from an attorney revision request', () => {
     expect(STATED_IN_REVISION_ACTOR).toBe('stated-in-revision')
   })
 
-  it('the recorder row reads as the one line, and the install row as nothing', () => {
+  it('the row that records it reads as the one line, and the install row as nothing', () => {
     const recorded = row('RULE_RECORDED_BY_SMD', STATED_IN_REVISION_ACTOR)
     const installed = row('ESTABLISHMENT_RESULT', STATED_IN_REVISION_ACTOR)
     expect(clientSummaryFor(recorded)).toBe(STATED_PREFERENCE_LINE)

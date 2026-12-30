@@ -108,7 +108,7 @@ export function overdueRows(body, mergedAt, now, opts = {}) {
  * carries at least one `met` runtime row, and, when the deferring PR touched a
  * client surface, touches one too. The last clause is from the replay: #3909, a
  * CI-only PR, cited #3852 as an example and carried a met row of its own, which
- * would otherwise have "discharged" #3852's two client-lane rows.
+ * would otherwise have "discharged" #3852's two client-work rows.
  * @param {{ number: number, mergedAt: string }} pr
  * @param {{ number: number, body: string, mergedAt: string }[]} prs
  * @param {(p: { number: number }) => string} clsOf - the touch class of a PR
@@ -165,7 +165,7 @@ export function formatReport(findings, meta) {
       `${meta.discharged} overdue PR(s) were discharged by a later PR with a met runtime row.` +
       (meta.replayUnmet ? ' REPLAY MODE: unmet rows read as deferred to their merge date.' : ''),
     '',
-    'Only rows on PRs that touched a client surface (send-path, client-lane, seat) are work owed to a client;',
+    'Only rows on PRs that touched a client surface (send-path, client-work, seat) are work owed to a client;',
     'the rest are process items. This issue is never labelled `client` and the register does not import it.',
     'To clear a row: prove it in a new PR whose body references the PR number and carries the row as `met`',
     'with a crane_verify ID, or set a new `enforce_by` in the original PR body.',

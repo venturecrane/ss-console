@@ -100,7 +100,7 @@ def fig2():
         o += [R(32, ys[k], 196, 44, "bx"), T(44, ys[k] + 18, "t", t), T(44, ys[k] + 34, "s", s)]
     mid = [("Front door", "verifies every inbound message"), ("Broker", "holds send credentials; checks recipients"),
            ("Audit record", "one entry per action; append-only, chained"), ("Memory + config", "what it has learned; config it cannot edit"),
-           ("Agent", "does the work; cannot send on its own keys"), ("Jobs runner", "queued tasks: cost-limited, reviewed, proven")]
+           ("Agent", "does the work; cannot send on its own keys"), ("Task programs", "queued tasks: cost-limited, reviewed, proven")]
     for k, (t, s) in enumerate(mid):
         o += [R(362, ys[k], 246, 44, "seat"), T(372, ys[k] + 18, "t", t), T(372, ys[k] + 34, "s", s)]
     right = [("Client portal", "pause, activity, limit settings"), ("Pager + hourly triage", "watches every seat"),

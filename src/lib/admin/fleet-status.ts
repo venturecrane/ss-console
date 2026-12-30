@@ -60,9 +60,9 @@ export interface FleetStatusRow {
   sticky_stop_condition: string | null
   /** Scheduler self-check verdict (WP-2): 1 healthy / 0 broken / NULL unreported. */
   scheduler_ok: number | null
-  /** Enabled scheduled-job count the gate could read this beat; NULL unreported. */
+  /** Enabled routine count the gate could read this beat; NULL unreported. */
   scheduler_routine_count: number | null
-  /** Max seconds any enabled job is past its next_run_at; NULL unreported. */
+  /** Max seconds any enabled routine is past its next_run_at; NULL unreported. */
   scheduler_max_overdue_seconds: number | null
   /** Per-MCP-server health map JSON (ADR 0080); NULL = not reported this beat. */
   connectors_json: string | null

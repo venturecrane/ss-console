@@ -448,10 +448,10 @@ export function formatViolations(violations) {
 /*
  * THE TOUCH RULE (2026-11-09, wave 2 PR 1).
  *
- * Everything above reads the body, so a PR that changes a client lane and
+ * Everything above reads the body, so a PR that changes a kind of work and
  * writes no `(runtime)` row at all has nothing to check and passes. The touch
  * rule looks from the diff side: scripts/lib/touch-map.mjs classifies the PR's
- * changed paths into send-path, client-lane, seat or none, and the rule reads
+ * changed paths into send-path, client-work, seat or none, and the rule reads
  * the body against that class.
  *
  * What it holds:
@@ -498,7 +498,7 @@ export function naReason(row) {
  *
  * @param {string} body - the pull request description
  * @param {string[]} paths - the PR's changed files
- * @returns {{ cls: 'send-path' | 'client-lane' | 'seat' | 'none', clientSurface: boolean, byClass: Record<string, string[]>, blocking: string[] }}
+ * @returns {{ cls: 'send-path' | 'client-work' | 'seat' | 'none', clientSurface: boolean, byClass: Record<string, string[]>, blocking: string[] }}
  */
 export function checkTouchRule(body, paths) {
   const touch = classifyPaths(paths)

@@ -486,7 +486,7 @@ function lockedFromCurrent(current: CustomerYaml): Pick<
     // client-editable in this portal flow yet. Preserve verbatim.
     mcp_connector: current.mcp_connector,
     digest: current.digest,
-    // relationship (ADR 0048 authored behavioral lane) is SMD/provisioning-set —
+    // relationship (ADR 0048 authored behavioral part) is SMD/provisioning-set —
     // per-person working preferences are not a client self-serve config. Preserve
     // verbatim across portal edits.
     relationship: current.relationship,

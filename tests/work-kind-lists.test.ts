@@ -4,7 +4,7 @@
  * The declaration is generated into src/lib/operator/work-kinds.generated.ts.
  * Each list below was a hand copy; this compares it with the generated constant
  * (by the column that says how it differs), through what each module does with
- * it, so a lane added to the yaml and missed here, or a hand list edited
+ * it, so a kind of work added to the yaml and missed here, or a hand list edited
  * alone, fails.
  */
 import { describe, expect, it } from 'vitest'
@@ -27,43 +27,43 @@ import { KIND_INPUTS } from '../scripts/lib/seat-spec'
 
 const ENTRY = { verdict: 'fetched', etag8: '1a2b3c4d', applied_at: null }
 
-describe('the console job-lane lists equal the declaration', () => {
-  it('the capability table names every lane with its skill, in declared order', () => {
+describe('the console kind-of-work lists equal the declaration', () => {
+  it('the capability table names every kind of work with its skill, in declared order', () => {
     expect(Object.entries(WORK_KIND_SKILL)).toEqual(Object.entries(LANE_SKILL))
   })
 
-  it('the heartbeat accepts exactly the firm-input lanes and the extras', () => {
-    for (const lane of [...FIRM_INPUT_LANES, ...FIRM_INPUT_EXTRAS]) {
-      expect(parseFirmInputs({ [lane]: ENTRY }), lane).not.toBeNull()
+  it('the heartbeat accepts exactly the firm-input kinds of work and the extras', () => {
+    for (const kind of [...FIRM_INPUT_LANES, ...FIRM_INPUT_EXTRAS]) {
+      expect(parseFirmInputs({ [kind]: ENTRY }), kind).not.toBeNull()
     }
-    for (const lane of WORK_KINDS.filter((l) => !FIRM_INPUT_LANES.includes(l))) {
-      expect(parseFirmInputs({ [lane]: ENTRY }), lane).toBeNull()
+    for (const kind of WORK_KINDS.filter((l) => !FIRM_INPUT_LANES.includes(l))) {
+      expect(parseFirmInputs({ [kind]: ENTRY }), kind).toBeNull()
     }
   })
 
-  it('a job card says what a person calls each lane, and a lane with no label by its name', () => {
-    for (const lane of WORK_KINDS) {
+  it('a task card says what a person calls each kind of work, and a kind of work with no label by its name', () => {
+    for (const kind of WORK_KINDS) {
       const card = {
         kind: 'job_done',
-        task: { workKind: lane, state: 'delivered' },
+        task: { workKind: kind, state: 'delivered' },
         minutes: 1,
         who: 'someone@firm.example',
         subject: 's',
       } as unknown as RequestCard
-      const word = (LANE_EMAIL_LABEL as Record<string, string>)[lane] ?? lane
+      const word = (LANE_EMAIL_LABEL as Record<string, string>)[kind] ?? kind
       expect(cardSubject('seat', card)).toContain(`: ${word} delivered: `)
     }
   })
 
-  it('the seat-spec compiler knows each firm-input lane by its module and manifest', () => {
+  it('the seat-spec compiler knows each firm-input kind of work by its module and manifest', () => {
     const expected = Object.fromEntries(
-      FIRM_INPUT_LANES.map((lane) => [
-        lane,
+      FIRM_INPUT_LANES.map((kind) => [
+        kind,
         {
-          module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[lane].replaceAll('.', '/')}.py`,
-          manifest: FIRM_INPUT_FILE_LANES.includes(lane)
-            ? `${lane}-firm.yaml`
-            : `${lane}/${lane}-firm.yaml`,
+          module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
+          manifest: FIRM_INPUT_FILE_LANES.includes(kind)
+            ? `${kind}-firm.yaml`
+            : `${kind}/${kind}-firm.yaml`,
         },
       ])
     )

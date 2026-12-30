@@ -1,20 +1,20 @@
 /**
- * The entrypoint's Machine-stop supervisor (fleet job-safe restarts), run for
+ * The entrypoint's Machine-stop supervisor (fleet task-safe restarts), run for
  * real: bash sourcing operator/runners/supervisor/entrypoint-supervisor.sh,
- * python stand-ins for the jobs daemon, a job child and the gateway, and
+ * python stand-ins for the task daemon, a task child and the gateway, and
  * the stop delivered the way tini `-g` delivers it, to the entrypoint's whole
  * process group.
  *
  * What it proves, in the order a stop happens: the quiesce file is written;
  * the daemon is signalled and the supervisor waits for its drain BEFORE the
- * gateway is touched; a job child in its own session survives the group signal;
+ * gateway is touched; a task child in its own session survives the group signal;
  * the gateway gets SIGTERM only then, and the supervisor exits with its code.
  * Plus the held-gateway contract: the gateway's pid IS SMD_GATEWAY_PID, it runs
  * in its own session, and its environment is the entrypoint's FINAL one (an
  * unset after the fork never reaches it).
  *
- * The falsifier runs the pre-change shape (exec into the gateway, job child in
- * the shared group) under the same group signal and shows the job child dying
+ * The falsifier runs the pre-change shape (exec into the gateway, task child in
+ * the shared group) under the same group signal and shows the task child dying
  * at once and the gateway stopping before the daemon drained.
  *
  * `setpriv` and `setsid` are stubbed on PATH (no root here, and macOS has no
@@ -63,7 +63,7 @@ while True:
     time.sleep(0.1)
 `
 
-// A daemon that, like tasks.daemon, starts a job child (in its own session
+// A daemon that, like tasks.daemon, starts a task child (in its own session
 // unless OLD_SHAPE), drains for a while on SIGTERM, then exits 130.
 const DAEMON_PY = `
 import json, os, signal, subprocess, sys, time
@@ -164,7 +164,7 @@ function scenario(dir: string, body: string, env: Record<string, string> = {}) {
  * or times out. A vitest killed outright (a hook timeout, a ctrl-C) runs no
  * afterEach, so each scenario also gets a detached reaper that outlives vitest
  * and kills everything running out of its scratch directory, including the
- * daemon and job stand-ins, which leave the group on purpose (setsid).
+ * daemon and task stand-ins, which leave the group on purpose (setsid).
  */
 const REAP_AFTER_SECONDS = 180
 
@@ -277,7 +277,7 @@ const bashOk =
   }).status === 0
 
 describe.skipIf(!bashOk)('entrypoint supervisor: the Machine stop drains before it stops', () => {
-  it('quiesces, drains the daemon, spares the job child, THEN stops the gateway and exits with its code', async () => {
+  it('quiesces, drains the daemon, spares the task child, THEN stops the gateway and exits with its code', async () => {
     const r = await runStop(NEW_SHAPE())
     const order = r.events.map((e) => e.e)
     expect(r.code, r.log).toBe(0) // the gateway's own exit code
@@ -288,12 +288,12 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the Machine stop drains before 
       'the gateway is stopped only after the daemon drained'
     ).toBeGreaterThan(order.indexOf('daemon-exit'))
     expect(r.events.find((e) => e.e === 'gateway-term')?.daemon_exited).toBe(true)
-    expect(order, 'a job child in its own session never sees the group signal').not.toContain(
+    expect(order, 'a task child in its own session never sees the group signal').not.toContain(
       'job-term'
     )
-    const jobPid = Number(readFileSync(`${r.dir}/job.pid`, 'utf8'))
-    expect(alive(jobPid)).toBe(true)
-    process.kill(jobPid, 'SIGKILL')
+    const taskPid = Number(readFileSync(`${r.dir}/job.pid`, 'utf8'))
+    expect(alive(taskPid)).toBe(true)
+    process.kill(taskPid, 'SIGKILL')
     const q = JSON.parse(readFileSync(`${r.dir}/run/quiesce`, 'utf8'))
     expect(q.by).toBe('machine-stop')
     expect(q.until).toBeGreaterThan(Date.now() / 1000 + 500)
@@ -313,8 +313,8 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the Machine stop drains before 
     expect(q.until).toBe(until)
     expect(r.log).toMatch(/live quiesce stands/)
     expect(r.log).toMatch(/jobs daemon drained/)
-    const jobPid = Number(readFileSync(`${r.dir}/job.pid`, 'utf8'))
-    if (alive(jobPid)) process.kill(jobPid, 'SIGKILL')
+    const taskPid = Number(readFileSync(`${r.dir}/job.pid`, 'utf8'))
+    if (alive(taskPid)) process.kill(taskPid, 'SIGKILL')
   }, 30000)
 
   it('runs the gateway as the held pid, in its own session, with the FINAL environment', async () => {
@@ -370,7 +370,7 @@ SUPERVISOR_PID=$!
     process.kill(Number(readFileSync(`${r.dir}/job.pid`, 'utf8')), 'SIGKILL')
   }, 30000)
 
-  it('FALSIFIER: the pre-change shape (exec into the gateway, shared group) kills the job child at once', async () => {
+  it('FALSIFIER: the pre-change shape (exec into the gateway, shared group) kills the task child at once', async () => {
     const r = await runStop(
       `
 export OLD_SHAPE=1
@@ -446,7 +446,7 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the held gateway and the quiesc
   })
 
   // 2026-11-19 and 11-22: a release's marker overwritten by machine-stop at the
-  // stop, then deleted by the next boot, so the lanes claimed mid-release.
+  // stop, then deleted by the next boot, so the kinds of work claimed mid-release.
   it('a Machine stop leaves a live fleet marker standing, and the next boot keeps it', () => {
     const now = Math.floor(Date.now() / 1000)
     for (const [by, until, kept] of [
@@ -658,7 +658,7 @@ describe('entrypoint.sh wires the supervisor', () => {
 
   it('the broker respawn loop ignores the group stop signal, so the broker outlives the gateway', () => {
     // 2026-10-20: tini -g signals this group at a Machine stop; the broker has
-    // no handler and died at once while the gateway and the jobs daemon
+    // no handler and died at once while the gateway and the task daemon
     // drained for minutes with nothing to record to.
     expect(code).toMatch(/\( trap '' TERM INT\n\s+while true; do\n\s+if launch_broker; then/)
   })

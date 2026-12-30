@@ -1,8 +1,8 @@
 # Email team@smd.services about the state of the WORK on every live seat.
 #
 # WHY (Captain, 2026-10-13). Machine health pages within minutes; the work was
-# not watched: a job stuck "running" looked like progress forever, the seat's
-# NO REPLY card went quiet once any job existed and had never fired in
+# not watched: a task stuck "running" looked like progress forever, the seat's
+# NO REPLY card went quiet once any task existed and had never fired in
 # production, the daily reconcilers wrote to GitHub issues nobody read
 # (#2593, #2693), and an idle dead Smokeball token stayed silent 42 hours. This
 # run reads every live seat and emails the work that needs a person.

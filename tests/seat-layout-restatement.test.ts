@@ -1,5 +1,5 @@
 /**
- * The jobs path family is spelled in one place: operator/contracts/seat-layout.yaml.
+ * The task path family is spelled in one place: operator/contracts/seat-layout.yaml.
  *
  * Code reads /run/smd-tasks, /opt/data/tasks, /opt/tasks and every path declared
  * under them from the generated layout of its own tree (a Python `seat_layout`
@@ -32,7 +32,7 @@ const TOKEN = /(?<![\w.-])(\/run\/smd-tasks|\/opt\/data\/tasks|\/opt\/tasks)(?![
 const DECLARATION = 'operator/contracts/seat-layout.yaml'
 const JOBS_IDS_PREFIX = /^(tasks_|demand_|drafting_|litigation_|negotiation_)/
 
-/** Why each file may still spell a jobs-family path in code, beyond the yaml's `restated:` list. */
+/** Why each file may still spell a task-family path in code, beyond the yaml's `restated:` list. */
 const ALLOWED: Record<string, string> = {
   'scripts/sprawl/snapshot.json':
     'the sprawl census of the tree: data that counts where each literal still appears',
@@ -139,7 +139,7 @@ function spellers(): string[] {
     .sort()
 }
 
-describe('the jobs path family is spelled only in the seat layout', () => {
+describe('the task path family is spelled only in the seat layout', () => {
   it('no code line outside the declaration, the restated files and ALLOWED spells one', () => {
     const allowed = new Set([...restatedFiles(), ...Object.keys(ALLOWED)])
     const stray = spellers().filter((p) => !allowed.has(p))

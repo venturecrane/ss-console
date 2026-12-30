@@ -19,7 +19,7 @@ import { classifyPath, classifyPaths } from '../scripts/lib/touch-map.mjs'
 
 interface ReplayPr {
   number: number
-  class: 'send-path' | 'client-lane' | 'seat' | 'none'
+  class: 'send-path' | 'client-work' | 'seat' | 'none'
   hasRuntimeRow: boolean
   paths: string[]
 }
@@ -90,26 +90,26 @@ describe('touch map: single paths', () => {
     ['operator/workspace_broker/reply_binding.py', 'send-path'],
     ['operator/connectors/msgraph-mail/msgraph_mail_connector/send.py', 'send-path'],
     ['operator/contracts/send-render.yaml', 'send-path'],
-    ['operator/runners/tasks/tasks/drafting/run.py', 'client-lane'],
-    ['operator/connectors/smokeball/smokeball_connector/page_finder.py', 'client-lane'],
-    ['operator/skills/matter-inbox-router/SKILL.md', 'client-lane'],
-    ['operator/workspace_broker/verbs.py', 'client-lane'],
-    ['operator/hermes-smd-overlay/shared/heartbeat.py', 'client-lane'],
-    ['operator/packs/law_ca/documents/format_strict.py', 'client-lane'],
-    ['operator/workrunner/core/work.py', 'client-lane'],
-    ['operator/workrunner_adapters/chron_layout.py', 'client-lane'],
-    ['operator/eight/plumbing/take.py', 'client-lane'],
-    ['operator/eight/pages/worker.md', 'client-lane'],
+    ['operator/runners/tasks/tasks/drafting/run.py', 'client-work'],
+    ['operator/connectors/smokeball/smokeball_connector/page_finder.py', 'client-work'],
+    ['operator/skills/matter-inbox-router/SKILL.md', 'client-work'],
+    ['operator/workspace_broker/verbs.py', 'client-work'],
+    ['operator/hermes-smd-overlay/shared/heartbeat.py', 'client-work'],
+    ['operator/packs/law_ca/documents/format_strict.py', 'client-work'],
+    ['operator/workrunner/core/work.py', 'client-work'],
+    ['operator/workrunner_adapters/chron_layout.py', 'client-work'],
+    ['operator/eight/plumbing/take.py', 'client-work'],
+    ['operator/eight/pages/worker.md', 'client-work'],
     ['operator/eight/tests/test_finish.py', 'none'],
-    ['operator/ops-machine/finisher/candidates.py', 'client-lane'],
+    ['operator/ops-machine/finisher/candidates.py', 'client-work'],
     // The workspace programs that run a client's job, by the component they
     // belong to; ops-finisher-claim, workrunner-agent and finisher-walls are
     // the variations the rule was not written from.
-    ['operator/ops-machine/bin/ops-monitor', 'client-lane'],
-    ['operator/ops-machine/bin/ops-finisher-claim', 'client-lane'],
-    ['operator/ops-machine/bin/ops-workrunner-run', 'client-lane'],
-    ['operator/ops-machine/bin/workrunner-agent', 'client-lane'],
-    ['operator/ops-machine/bin/finisher-walls', 'client-lane'],
+    ['operator/ops-machine/bin/ops-monitor', 'client-work'],
+    ['operator/ops-machine/bin/ops-finisher-claim', 'client-work'],
+    ['operator/ops-machine/bin/ops-workrunner-run', 'client-work'],
+    ['operator/ops-machine/bin/workrunner-agent', 'client-work'],
+    ['operator/ops-machine/bin/finisher-walls', 'client-work'],
     ['operator/ops-machine/workspaces.json', 'seat'],
     // The workspace's own upkeep runs no client job.
     ['operator/ops-machine/bin/ops-triage', 'none'],

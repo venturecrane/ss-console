@@ -47,14 +47,14 @@ export interface ClientActivityCategory {
 }
 
 /**
- * History of a retired lane, for display only. The case file manager lane
+ * History of a retired kind of work, for display only. The case file manager
  * (casefile) was retired on 2026-12-09, removal not migration: nothing writes
  * these action types any more (they are not in AUDIT_ACTION_TYPES), but the
- * rows it wrote stay on the seat's ledger, and removing the lane does not
+ * rows it wrote stay on the seat's ledger, and removing the kind does not
  * remove the firm's record of what it did. Frozen and read-only: the words it
  * showed before, so an old row still reads as it did.
  */
-const RETIRED_LANE_LANGUAGE: Readonly<Record<string, (entry: AuditEntry) => string>> =
+const RETIRED_KIND_LANGUAGE: Readonly<Record<string, (entry: AuditEntry) => string>> =
   Object.freeze({
     CASEFILE_TASK_SUBMITTED: () => 'Started bringing case files up to date',
     CASEFILE_TASK_RUNNING: () => 'Is bringing case files up to date',
@@ -169,7 +169,7 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'LITIGATION_TASK_DELIVERED',
       'LITIGATION_TASK_FAILED',
       'LITIGATION_TASK_RESUME_REQUESTED',
-      ...Object.keys(RETIRED_LANE_LANGUAGE),
+      ...Object.keys(RETIRED_KIND_LANGUAGE),
       'NEGOTIATION_TASK_SUBMITTED',
       'NEGOTIATION_TASK_RUNNING',
       'NEGOTIATION_TASK_DELIVERED',
@@ -270,13 +270,13 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   MEDCHRON_ALLOWANCE_CREDITED:
     'INTERNAL. SMD waived pages from the cycle page allowance; a billing record. The firm sees the result in its used and remaining pages, not a feed row with no authored wording.',
   DELIVERY_PROOF_FAILED:
-    'INTERNAL. Proven delivery: a job whose delivery could not be proven (its review held it, its read-back failed, or the requester reply was not seen in Sent Items). It pages SMD to act; the job itself shows on this feed through its own held or failed line.',
+    'INTERNAL. Proven delivery: a task whose delivery could not be proven (its review held it, its read-back failed, or the requester reply was not seen in Sent Items). It pages SMD to act; the task itself shows on this feed through its own held or failed line.',
   DELIVERY_PROVEN:
-    'INTERNAL. Proven delivery: the evidence a delivered job rests on (files re-read by id, size and hash; the review status and its cost). The filing shows on this feed through its own line: the task’s delivered line, or for a request handed to the firm’s workspace its filed line (TASK_FILED).',
+    'INTERNAL. Proven delivery: the evidence a delivered task rests on (files re-read by id, size and hash; the review status and its cost). The filing shows on this feed through its own line: the task’s delivered line, or for a request handed to the firm’s workspace its filed line (TASK_FILED).',
   DELIVERY_CORRECTED:
     'INTERNAL. SMD recorded that a file a request delivered was corrected on the matter, by file id and hash, so a later note and the next request use the corrected one. The save itself is on the audit record as a Smokeball write.',
   HAND_FILING_NONE:
-    'INTERNAL. SMD recorded that a drafting job it stopped gets no hand filing (withdrawn, answered by email, or redone by the Operator as a new job). A record for SMD; the job shows on this feed through its own line.',
+    'INTERNAL. SMD recorded that a drafting task it stopped gets no hand filing (withdrawn, answered by email, or redone by the Operator as a new task). A record for SMD; the task shows on this feed through its own line.',
   // Invite-code enrollment (ADR 0106): guide seats only, which are SMD's own.
   SENDER_ENROLLMENT_ATTEMPT:
     'INTERNAL. An invite-code attempt on a guide seat, accepted or refused, with its outcome. Guide seats are SMD-run seats with no client feed; the welcome itself shows through its sent line. Complete in the audit record.',
@@ -321,41 +321,41 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DECOMMISSION_STEP_FAILED: 'INTERNAL. Per-step decommission marker for the compliance trail.',
   DECOMMISSION_FINAL: 'INTERNAL. Decommission pipeline boundary, run by us.',
   DRAFTING_TASK_PROGRESS:
-    'INSTRUMENT. A running drafting job moved a stage or a files-pulled count, for SMD to tell a long pull from a stuck one. The firm sees the job start and finish, already mapped.',
+    'INSTRUMENT. A running drafting task moved a stage or a files-pulled count, for SMD to tell a long pull from a stuck one. The firm sees the task start and finish, already mapped.',
   MEDCHRON_TASK_RELEASED:
-    'INTERNAL. The firm’s workspace handed a chronology it took back to the wait for its kind of job. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+    'INTERNAL. The firm’s workspace handed a chronology it took back to the wait for its kind of work. The firm sees the task’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
   NEGOTIATION_TASK_RELEASED:
-    'INTERNAL. The firm’s workspace handed a check for new offers it took back to the wait for its kind of job. The firm sees the check’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+    'INTERNAL. The firm’s workspace handed a check for new offers it took back to the wait for its kind of work. The firm sees the check’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
   NEGOTIATION_TASK_KIND_HELD:
     'INTERNAL. The wait note on a check for new offers that has not started yet. The firm sees the check’s own started line, already mapped.',
   NEGOTIATION_TASK_PROGRESS:
     'INSTRUMENT. A check for new offers the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long check from a stuck one. The firm sees the check start and finish, already mapped.',
   MEDCHRON_COVERAGE_BACKFILLED:
-    'INTERNAL. SMD recorded what a chronology delivered before coverage was kept covers. Bookkeeping on our record of the job, not an act on the matter.',
+    'INTERNAL. SMD recorded what a chronology delivered before coverage was kept covers. Bookkeeping on our record of the task, not an act on the matter.',
   MEDCHRON_UNITS_BACKFILLED:
-    'INTERNAL. SMD kept an older chronology job’s count of document units. Bookkeeping on our record of the job.',
+    'INTERNAL. SMD kept an older chronology task’s count of document units. Bookkeeping on our record of the task.',
   MEDCHRON_COVERAGE_RECOMPUTED:
-    'INTERNAL. SMD recomputed a delivered chronology’s coverage record. Bookkeeping on our record of the job.',
+    'INTERNAL. SMD recomputed a delivered chronology’s coverage record. Bookkeeping on our record of the task.',
   MEDCHRON_TASK_KIND_HELD:
-    'INSTRUMENT. A waiting chronology is held until its kind of job is proven on the seat (or that hold cleared), recorded so SMD’s miss collector and the work runner’s pickup read it. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+    'INSTRUMENT. A waiting chronology is held until its kind of work is proven on the seat (or that hold cleared), recorded so SMD’s miss collector and the Coordinator’s pickup read it. The firm sees the task’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
   MEDCHRON_DELIVERY_ADDED:
-    'INTERNAL. SMD added files by hand to a chronology already delivered (its missing exhibits), kept on our record of that delivery. The firm sees the job’s own finished line, already mapped; a second "delivered" line here is what this row replaced.',
+    'INTERNAL. SMD added files by hand to a chronology already delivered (its missing exhibits), kept on our record of that delivery. The firm sees the task’s own finished line, already mapped; a second "delivered" line here is what this row replaced.',
   MEDCHRON_TASK_PROGRESS:
-    'INSTRUMENT. A chronology the firm’s workspace runs recorded its cost so far, a wait on SMD’s approval of pages past the allowance, or that approval. The firm sees the job’s one "Is building" line and its finished line, already mapped.',
+    'INSTRUMENT. A chronology the firm’s workspace runs recorded its cost so far, a wait on SMD’s approval of pages past the allowance, or that approval. The firm sees the task’s one "Is building" line and its finished line, already mapped.',
   DEMAND_TASK_RELEASED:
-    'INTERNAL. The firm’s workspace handed a gap audit and draft demand it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
+    'INTERNAL. The firm’s workspace handed a gap audit and draft demand it took back to the wait for its kind of work. A second "started" line here is what this row replaced.',
   DEMAND_TASK_KIND_HELD:
-    'INTERNAL. The wait note on a gap audit and draft demand that has not started yet. The firm sees the job’s own started line, already mapped.',
+    'INTERNAL. The wait note on a gap audit and draft demand that has not started yet. The firm sees the task’s own started line, already mapped.',
   DEMAND_TASK_PROGRESS:
     'INSTRUMENT. A gap audit and draft demand the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   LITIGATION_TASK_RELEASED:
-    'INTERNAL. The firm’s workspace handed a litigation report it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
+    'INTERNAL. The firm’s workspace handed a litigation report it took back to the wait for its kind of work. A second "started" line here is what this row replaced.',
   LITIGATION_TASK_KIND_HELD:
-    'INTERNAL. The wait note on a litigation report that has not started yet. The firm sees the job’s own started line, already mapped.',
+    'INTERNAL. The wait note on a litigation report that has not started yet. The firm sees the task’s own started line, already mapped.',
   LITIGATION_TASK_PROGRESS:
     'INSTRUMENT. A litigation report the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   DRAFTING_TASK_KIND_HELD:
-    'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
+    'INSTRUMENT. A queued drafting task is held until its kind of work is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the task’s own submitted and finished lines, already mapped.',
 }
 
 /**
@@ -385,7 +385,7 @@ const wordsOfItsKind =
   }
 
 const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
-  ...RETIRED_LANE_LANGUAGE,
+  ...RETIRED_KIND_LANGUAGE,
   DRAFT_CREATED: withSkill('Prepared a draft for your review'),
   DRAFT_APPROVED: () => 'A draft was approved and sent',
   DRAFT_REJECTED: () => 'A draft was declined',
@@ -430,7 +430,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   RULE_LAPSED: () => 'A rule request lapsed unanswered',
   ESTABLISHMENT_SUBMITTED: (e) => (e.actor === 'smd' ? '' : 'Committed a rule you confirmed'),
   // A rule kept from an attorney's own revision request (stated-preference.ts): its
-  // recorder's row says what happened, once, and this row renders nothing.
+  // recorded row says what happened, once, and this row renders nothing.
   ESTABLISHMENT_RESULT: (e) =>
     isStatedInRevision(e) ? '' : 'Applied a rule to how work is written',
   // ss#2536. Two lines for the two halves of an act, and the first one has to

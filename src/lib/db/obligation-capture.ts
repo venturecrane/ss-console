@@ -1,5 +1,5 @@
 /**
- * The letter-capture lane of the obligation register (ADR 0088).
+ * The letter-capture side of the obligation register (ADR 0088).
  *
  * `.claude/bin/register` records obligations stated in client letters and
  * marks them delivered by citing the letter that kept them. Until 2026-09-25 it
@@ -265,7 +265,7 @@ async function moveWithDisposition(
  *
  * Distinct from both closures above. `delivered` says we kept a promise and
  * `cancelled` says the client released one; a retired row says there was no
- * promise to keep: a contract term every job already checks, or a scheduled
+ * promise to keep: a contract term every task already checks, or a scheduled
  * routine another control already grades. Until 2026-10-20 such a row could
  * leave `open` only by being misfiled as one of those two, or by aging into a
  * daily alert about work nobody owed.

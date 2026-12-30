@@ -1,10 +1,10 @@
 /**
  * "My cases" is the asker's own files, never the whole firm (2026-10-24).
  *
- * On 2026-10-23 an attorney asked the litigation lane for the service status of
+ * On 2026-10-23 an attorney asked the litigation kind of work for the service status of
  * his own litigated files and the request ran firm-wide: the skill read "my
  * cases" as every case, and the tool had no scope for it. The tool now takes
- * `mine`, the broker fills the verified sender, and the job finds that person in
+ * `mine`, the broker fills the verified sender, and the task finds that person in
  * the firm's staff list by email. A string gate on the skill body, because the
  * seat reads SKILL.md at turn time and acts on what it says.
  */

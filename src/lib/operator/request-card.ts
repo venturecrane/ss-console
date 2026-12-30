@@ -6,7 +6,7 @@
  * first reply has settled, `no_reply` when nothing answered inside the alarm
  * window, `job_done` when a queued task the request started ends, and
  * `lane_unproven` the moment a request asks for a kind of task not proven on
- * that seat (the lane-proof gate, migration 0125; the task waits until SMD
+ * that seat (the proof gate per kind of work, migration 0125; the task waits until SMD
  * proves the kind, runbook docs/runbooks/operator/work-kind-proof.md), and
  * `held_reply` when the requester writes again in the thread of a request
  * whose task is HELD (migration 0136): the firm's answer to the one question a
@@ -30,7 +30,7 @@
  * A job_done card's `job` may carry `kind` (2026-12-01): the request kind as a
  * kind key (`document-drafter.discovery_response`), code-authored on the seat.
  * It is stored in task_kind (which a lane_unproven card fills with its kind)
- * so `.claude/bin/lanes` can count first-time delivery per kind; the email
+ * so `.claude/bin/kinds` can count first-time delivery per kind; the email
  * does not change. Absent from older seats, read as null.
  *
  * ADR 0052 s5: the card's text fields (who, who_name, subject, request_text,
@@ -43,7 +43,7 @@
  */
 
 import { WORK_KINDS, type WorkKind } from './customer-yaml/sections-capabilities'
-import { HANDED_KINDS, parseHandover, type CardHandover } from './request-card-handover'
+import { HANDED_KINDS, parseHanded, type HandedRequest } from './request-card-handed'
 
 export const CARD_KINDS = [
   'replied',
@@ -52,7 +52,7 @@ export const CARD_KINDS = [
   'lane_unproven',
   'held_reply',
   'followup',
-  // A request handed to the firm's workspace (migration 0155, request-card-handover.ts).
+  // A request handed to the firm's workspace (migration 0155, request-card-handed.ts).
   ...HANDED_KINDS,
 ] as const
 export type CardKind = (typeof CARD_KINDS)[number]
@@ -117,7 +117,7 @@ export interface CardTask {
   /**
    * The kind of request the task was, as a kind key (`document-drafter.discovery_response`),
    * when the seat named it (2026-12-01). Null from a seat that sends none; recordCard
-   * stores it in task_kind so `.claude/bin/lanes` can count first-time delivery per kind.
+   * stores it in task_kind so `.claude/bin/kinds` can count first-time delivery per kind.
    * Optional in the type so a card built by hand without it still compiles.
    */
   taskKind?: string | null
@@ -201,8 +201,8 @@ export interface RequestCard {
   couldNot: CouldNotCode | null
   task: CardTask | null
   unproven: CardUnproven | null
-  /** A handed request's hand-over (migration 0155); null on every other kind. */
-  handover: CardHandover | null
+  /** What the seat says of a handed request (migration 0155); null on every other kind. */
+  handed: HandedRequest | null
   /**
    * The seat authors `escalation.request_card_text: false`: it sent no words
    * (subject, request, reply, matter), and the email must carry none. False on
@@ -308,13 +308,13 @@ function optionalMatch(v: unknown, re: RegExp): string | null | undefined {
 function parseTask(v: unknown): CardTask | null | undefined {
   if (v === null || v === undefined) return null
   if (typeof v !== 'object' || Array.isArray(v)) return undefined
-  const job = v as Record<string, unknown>
-  const workKind = WORK_KINDS.find((k) => k === job.lane)
-  const state = TASK_STATES.find((s) => s === job.state)
+  const sent = v as Record<string, unknown>
+  const workKind = WORK_KINDS.find((k) => k === sent.lane)
+  const state = TASK_STATES.find((s) => s === sent.state)
   if (!workKind || !state) return undefined
-  const reason = optionalMatch(job.reason, TOKEN_RE)
-  const id = optionalMatch(job.id, TASK_ID_RE)
-  const taskKind = optionalMatch(job.kind, TASK_KIND_RE)
+  const reason = optionalMatch(sent.reason, TOKEN_RE)
+  const id = optionalMatch(sent.id, TASK_ID_RE)
+  const taskKind = optionalMatch(sent.kind, TASK_KIND_RE)
   if (reason === undefined || id === undefined || taskKind === undefined) return undefined
   return { workKind, state, reason, id, taskKind }
 }
@@ -338,25 +338,25 @@ function parseHeldTask(v: unknown): string | null | undefined {
 function parseUnproven(v: unknown, keyKind: string | undefined): CardUnproven | null | undefined {
   if (v === null || v === undefined) return null
   if (typeof v !== 'object' || Array.isArray(v)) return undefined
-  const lane = v as Record<string, unknown>
-  if (typeof lane.key !== 'string' || !TASK_KIND_RE.test(lane.key) || lane.key !== keyKind)
+  const sent = v as Record<string, unknown>
+  if (typeof sent.key !== 'string' || !TASK_KIND_RE.test(sent.key) || sent.key !== keyKind)
     return undefined
-  const why = UNPROVEN_WHY.find((w) => w === lane.why)
-  const workKind = parseWorkKind(lane.job_lane)
-  const heldTask = parseHeldTask(lane.held_job)
+  const why = UNPROVEN_WHY.find((w) => w === sent.why)
+  const workKind = parseWorkKind(sent.job_lane)
+  const heldTask = parseHeldTask(sent.held_job)
   if (!why || workKind === undefined || heldTask === undefined) return undefined
   // A held task belongs to a kind of work; an in-turn first use has neither.
   if ((heldTask === null) !== (workKind === null)) return undefined
-  const revokedWhy = revokedText(lane.revoked_why, 300)
-  const revokedAt = revokedText(lane.revoked_at, 40)
+  const revokedWhy = revokedText(sent.revoked_why, 300)
+  const revokedAt = revokedText(sent.revoked_at, 40)
   return {
-    taskKind: lane.key,
+    taskKind: sent.key,
     workKind,
     heldTask,
     why,
     ...(revokedWhy ? { revokedWhy } : {}),
     ...(revokedAt ? { revokedAt } : {}),
-    ...(lane.revoked_taken_by === 'workrunner' ? { revokedTakenBy: 'workrunner' as const } : {}),
+    ...(sent.revoked_taken_by === 'workrunner' ? { revokedTakenBy: 'workrunner' as const } : {}),
   }
 }
 
@@ -447,7 +447,7 @@ interface KindFields {
   couldNot: CouldNotCode | null
   task: CardTask | null
   unproven: CardUnproven | null
-  handover: CardHandover | null
+  handed: HandedRequest | null
 }
 
 /**
@@ -483,9 +483,9 @@ function parseKindFields(
   if (unproven === undefined || (id.kind === 'lane_unproven') !== (unproven !== null)) {
     return { field: 'lane' }
   }
-  const handover = parseHandover(body.handover, id.kind)
-  if (handover === undefined) return { field: 'handover' }
-  return { couldNot, task, unproven, handover }
+  const handed = parseHanded(body.handover, id.kind)
+  if (handed === undefined) return { field: 'handover' }
+  return { couldNot, task, unproven, handed }
 }
 
 /** Parse a card body against the wire contract. Any deviation names its field. */
@@ -507,7 +507,7 @@ export function parseRequestCard(body: Record<string, unknown>): ParseResult {
   if (withheld !== undefined && withheld !== null && typeof withheld !== 'boolean') {
     return { ok: false, field: 'text_withheld' }
   }
-  const { couldNot, task, unproven, handover } = kindFields
+  const { couldNot, task, unproven, handed } = kindFields
   const { keyKind: _keyKind, ...identity } = id
   return {
     ok: true,
@@ -522,7 +522,7 @@ export function parseRequestCard(body: Record<string, unknown>): ParseResult {
       couldNot,
       task,
       unproven,
-      handover,
+      handed,
       textWithheld: withheld === true,
     },
   }
@@ -580,7 +580,7 @@ export async function recordCard(
       card.refused,
       card.failed,
       card.couldNot,
-      card.task?.workKind ?? card.unproven?.workKind ?? card.handover?.workKind ?? null,
+      card.task?.workKind ?? card.unproven?.workKind ?? card.handed?.workKind ?? null,
       card.task?.state ?? null,
       // task_kind: a lane_unproven card's kind, else a job_done card's request kind.
       // TASK_KIND_RE caps a key at 105 characters, the column's CHECK (0156).

@@ -2,15 +2,47 @@
 
 The Captain approved this plan on 2026-12-28 ("yes, approved, start on the consoles and our own tools"). Each restart of the firm's Operator needs his yes when it comes.
 
+## The finish (2026-12-30)
+
+The Captain, 2026-12-30: "I'd rather just put the effort in now to get it done and get it cleaned up and get it over with". This replaces "What is not renamed" and the 2026-12-29 decision on piece 4 below. Every old name goes; nothing waits for a change that happens to open its file.
+
+| Slice | What                                                                                                                                                                             | What it reaches                                 |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| A     | Everything outside `operator/`: the console, tests, scripts, our own tools, current docs                                                                                         | the console                                     |
+| A2    | The stored product name `hosted-agent`. Not a rename: billing tells an Operator bought online from a client's own by it, so how it was bought gets its own field first           | the console and its database                    |
+| B     | Everything in the seat image and bundle. Says the new names and hears both; what is stored does not move                                                                         | one restart of each Operator                    |
+| C     | One image update each of the client's workspace and smd-ops: a launcher in the checkout, the crontab installed whole at boot, `ops-idle-stop` reading its list from that crontab | the workspace and smd-ops                       |
+| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`                                                                  | the workspace, by itself at its first idle pull |
+| E     | The stored names still left, at boot, with a way back to B                                                                                                                       | one restart of each Operator                    |
+| F     | Every reader of both names, the links and the rename tool come out                                                                                                               | the next ordinary release                       |
+
+Order: A now. B and C are built side by side. D merges only after B is live and C is deployed, both read back. E after B. F last. Each restart, image update and the merge of D needs the Captain's yes.
+
+**Names settled:** `operator/eight` is `operator/document_deliverables`; `workrunner` is its `runs`, `workrunner_adapters` its `support`. Handover is "handed". The finisher's pickup is the Coordinator's, its walled account is `walled`, and work SMD finishes by hand stays "hand finish". `ops-monitor` is `ops-supervisor`. `~/workrunner/<row>` is `~/requests/<row>`. `JOBS_*` is `TASKS_*`. The card kind `lane_unproven` is `task_for_workspace`, which is what it means now.
+
+**Found by name in text, so a rename can miss them without anything failing.** Each changes in the same commit as the code, with a test:
+
+- The deny rules in `operator/eight/settings.json` and `ops-machine/finisher/settings.json`, `finisher/sudoers` and `workspace-automode.json`. A rule that names old code stops denying. One test per rule, old spelling and new.
+- The workspace's crontab, which is on the volume and patched by script name, and `ops-idle-stop`, which matches process names cut to 15 characters.
+- The four path lists in `.github/`: a folder missing from them builds no release or skips its tests. A test holds that every folder under `operator/` is on a list or named as excused.
+- The hourly watch on smd-ops, which reads the workspace by path and updates separately: it learns both in B.
+- Module names passed to `python -m`, `PYTHONPATH` lines, briefs and agent-read pages.
+
+**Left as written, on purpose:** past Record entries and the vocabulary that checks them; the saved files of finished tasks on each Operator's disk (many shapes; one missed makes a finished task read as never finished). One generated reader of past names understands both.
+
+**The end check** is one test over every tracked file that fails on an old name, with no list of excused files: only fixed paths (migrations, archives, reviews, saved test inputs) and fixed forms (GitHub Actions' `jobs:`, cron job, Stripe ids).
+
+## Before the finish
+
 **Changed since the design was written:**
 
 - **Pieces 2 and 3 are live on both running Operators since 2026-12-29 (#4978, #4979).** `ashton-price` took piece 2 at 2:22 AM MST and piece 3 at 8:26 AM; the test Operator took each first, and piece 3 there went forward, back and forward again. Every row count on both was the same before and after piece 3. A held Operator in ring 1 stops the automatic release for every later ring, so the test Operator goes first only by hand (`fleet release <image> --only ap-staging`).
 - **Piece 1 touches nothing under `operator/`.** Every file under `operator/bin` is on the image path list, so changing the release tool or a generator there builds an image and restarts the Operators. The release tool's second bundle key, and the two files `operator/bin` generates into `src/lib/operator/` (`job-lanes.generated.ts`, `lane-takers.generated.ts`), move to piece 2. That is soon enough: no Operator writes a new name before piece 3.
 - **The readiness sweep is gone (2026-12-29).** The `readiness_*` files were one hand-run program that replayed past requests; documents have their own replay (`eight.tests.replay_saved`). The one piece another program used, a file's earlier bytes for a rehearsal, is now `workrunner_adapters/rehearse_earlier.py`.
-- **Piece 1 is live (#4967, 2026-12-28).** Three old API addresses redirect to the new ones, and `src/lib/operator/heartbeat-wire-names.ts` reads both heartbeat names. Left for later pieces: the card kinds `job_done` and `lane_unproven` (the table's own check refuses new words, so they need a migration first), and every name an `operator/` or `.github/` file still uses (`.claude/bin/lanes`, `scripts/lanes.ts`, `scripts/lib/lane-proofs-publish.sh`, `medchron-jobs-read.ts`).
+- **Piece 1 is live (#4967, 2026-12-28).** Three old API addresses redirect to the new ones, and `src/lib/operator/heartbeat-wire-names.ts` reads both heartbeat names. Left for later pieces: the card kinds `job_done` and `lane_unproven` (the table's own check refuses new words, so they need a migration first), and every name an `operator/` or `.github/` file still uses (`scripts/lib/lane-proofs-publish.sh`).
 - **The release tool learns the new bundle key before any Operator sends it.** It looks up `jobs` only (`operator/bin/lib/fleet/bundles.py`), so an Operator that reported `tasks` first would never be seen to pass.
 - **The test Operator is not a required first stop.** Stored-name moves are rehearsed on a copy of the data instead.
-- **Emails to SMD say task, kind of work and the Document Deliverables System (#4972, #4973, 2026-12-28).** The console's own code does too. The wire fields and the two stored card kinds keep their old words until every reader accepts both: `operator/bin/work-health.py`, `work_health_revoked.py`, `scripts/lanes.ts`, `scripts/request-cards.ts`. The card key holds the kind and is what stops a second email for one event, so the kind and the key change together.
+- **Emails to SMD say task, kind of work and the Document Deliverables System (#4972, #4973, 2026-12-28).** The console's own code does too. The wire fields and the two stored card kinds keep their old words until every reader accepts both: `operator/bin/work-health.py`, `work_health_revoked.py`, `scripts/kinds.ts`, `scripts/request-cards.ts`. The card key holds the kind and is what stops a second email for one event, so the kind and the key change together.
 - **Piece 2 was measured on 2026-12-28, after the old task store's code was gone.** Across 3,613 Python files, 1,787 distinct names hold "job" or "lane" (21,857 uses). Of those, 193 are also written as text (keys, columns, flags; mostly `job_id`, `lane` and `job`), 17,680 uses. The rename tool changes the other names directly. The 193 need the reader of both names first, because a stored row, a message or another program may still say the old one. Only 6 functions already use both `job` and `task` as names and must be settled by hand.
 
 ## Counts

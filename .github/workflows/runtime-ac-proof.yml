@@ -46,7 +46,7 @@ name: Runtime AC proof
 #
 # TOUCH RULE, 2026-11-09 (wave 2 PR 1). The PR's changed paths come from
 # pulls.listFiles (paginated) and scripts/lib/touch-map.mjs classifies them as
-# send-path, client-lane, seat or none. A client-surface PR with no `(runtime)`
+# send-path, client-work, seat or none. A client-surface PR with no `(runtime)`
 # row is a WARNING and a job-summary line only (replay: 69.7% of 1,120 merged
 # PRs touch a client surface; blocking at that rate buys boilerplate). A
 # client-surface PR with a bare `n/a` runtime row (no reason) FAILS (replay: 0
@@ -55,7 +55,7 @@ name: Runtime AC proof
 # FIX-KIND RULE, 2026-12-10 (Law 19). The same file list, with each file's
 # patch, goes to scripts/fix-kind-proof.mjs. A PR titled `fix` that touches a
 # client surface FAILS without a `## Root cause` section answering three
-# questions (Cause: the root cause and how many past jobs had it; Unseen: a
+# questions (Cause: the root cause and how many past tasks had it; Unseen: a
 # test file changed in this PR and the variation it was not built from; No
 # special lists) and FAILS while an added line that types a value into a list
 # of special cases, or branches on a typed-in name or number, is not answered
@@ -68,7 +68,7 @@ name: Runtime AC proof
 #
 # CAPTAIN-APPROVAL RULE, 2026-12-10 (rule 1, the Captain: "yes, add that
 # check"). The same file list goes to scripts/captain-approval-proof.mjs. A PR
-# that raises or removes a money limit on a client surface (seat config or job
+# that raises or removes a money limit on a client surface (seat config or task
 # code), or changes a file that holds what a client is told about the
 # engagement (the statement-of-work templates, the agreement documents), FAILS
 # without a `Captain approval: "<his words>" (YYYY-MM-DD)` line in its

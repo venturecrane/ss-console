@@ -302,7 +302,7 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
     )
     return home
   }
-  function recorder(home: string): string {
+  function spyScript(home: string): string {
     const seen = join(home, 'seen')
     writeFileSync(
       join(home, 'fakebin', 'real-claude'),
@@ -314,7 +314,7 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
 
   it('an interactive session runs on the key alone, approved, with every token gone and no failover', () => {
     const home = clientHome()
-    const seen = recorder(home)
+    const seen = spyScript(home)
     run(
       'bash',
       [SHIM, '--name', 'ops-x-1', '--remote-control', 'ops-x-1', 'do the task'],
@@ -337,7 +337,7 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
   it('hand work, at a real terminal in a tmux window, runs on the key with every plan token on the Machine', () => {
     // How ops-start opened hand work on the plans until 2026-12-29: marked, interactive, a pty, a pane.
     const home = clientHome()
-    const seen = recorder(home)
+    const seen = spyScript(home)
     run(
       'python3',
       ['-c', 'import pty, sys; pty.spawn(sys.argv[1:])', 'bash', SHIM, '--name', 'ops-x-1'],
@@ -356,7 +356,7 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
 
   it('print mode runs on the key too, and the config dir Claude is given gets the approval', () => {
     const home = clientHome()
-    const seen = recorder(home)
+    const seen = spyScript(home)
     const cfg = join(home, 'cfg')
     mkdirSync(cfg)
     run(
@@ -376,7 +376,7 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
 
   it('refuses to start a session it could not approve the key for, rather than fall to the login', () => {
     const home = clientHome()
-    const seen = recorder(home)
+    const seen = spyScript(home)
     writeFileSync(join(home, '.claude.json'), '{not json')
     expect(() =>
       run(
@@ -410,7 +410,7 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
     writeFileSync(join(home, '.claude-oauth'), "export CLAUDE_OAUTH_TOKEN_C='test-token-c'\n")
     const marker = join(home, 'smd-ops-workspace')
     writeFileSync(marker, 'some-client\n')
-    const seen = recorder(home)
+    const seen = spyScript(home)
     const env = baseEnv(home, {
       ...ALL_TOKENS,
       SMD_OPS_WORKSPACE_MARKER: marker,

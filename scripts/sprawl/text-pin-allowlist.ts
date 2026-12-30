@@ -39,7 +39,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Policy: handbook frontmatter, links, cited files and generated lists agree with the tree.',
   'tests/adr-integrity.test.ts': 'Contract: the ADR index is complete against docs/adr/.',
   'tests/docs-facts.test.ts':
-    'Contract: counts stated in CLAUDE.md, the handbook and the guide product library (kinds of action, connection tools, packs, queued job kinds, seats) agree with the files they count.',
+    'Contract: counts stated in CLAUDE.md, the handbook and the guide product library (kinds of action, connection tools, packs, queued kinds of work, seats) agree with the files they count.',
   'tests/capability-framing.test.ts':
     'Policy: the site, the guide and the sales docs never disclaim a capability by build state and never say a person at SMD reads client files (Captain ruling 2026-11-13).',
   'tests/landing-page.test.ts':
@@ -140,7 +140,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
   'operator/hermes-smd-overlay/tests/test_no_real_addresses_in_source.py':
     'Privacy: no real addresses in overlay source.',
   'operator/hermes-smd-overlay/tests/test_lanes_plugin.py':
-    'Secret: the lanes plugin never reads os.environ.',
+    'Secret: the kinds-of-work plugin never reads os.environ.',
   'operator/hermes-smd-overlay/tests/test_seat_log_level_not_debug.py':
     'Privacy: translate never authors a debug logging level.',
   'operator/hermes-smd-overlay/tests/test_calendar_tools.py':
@@ -162,9 +162,9 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
   'tests/operator-workspace-broker.test.ts':
     'Secret custody (ADR 0045/0044): distinct non-root users, send secrets unset before the drop, passed by path at 0600.',
   'tests/operator-lane-inputs-fetch.test.ts':
-    'Order: the retrying fetch helper is sourced before lane files; inputs land at the right owner and mode.',
+    'Order: the retrying fetch helper is sourced before the firm-input files; inputs land at the right owner and mode.',
   'tests/operator-litigation-textcache.test.ts':
-    'Privacy: the litigation text cache is child-only 0700 and its env name agrees across boot, lane and cache.',
+    'Privacy: the litigation text cache is child-only 0700 and its env name agrees across boot, task code and cache.',
   'tests/operator-skill-deploy.test.ts':
     'Order: the boot skill overlay is additive and never rm -rf the agent-authored skills (ADR 0017).',
   'tests/operator-spec-loader.test.ts':
@@ -277,7 +277,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
   'operator/bin/tests/test_skills_manifest.py':
     'Contract: the runtime-read set equals the TypeScript policy.',
   'operator/runners/tasks/tests/test_lane_registries.py':
-    'Contract: lane registries agree with holds.classify.',
+    'Contract: the kind-of-work registries agree with holds.classify.',
   'operator/runners/tasks/tests/test_drafting_firm_rules.py':
     'Contract: firm-rule refusal codes agree.',
   'operator/runners/tasks/tests/test_skill_load.py':
@@ -299,13 +299,13 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
   'operator/hermes-smd-overlay/tests_e2e/test_guide_desk_rehearsal.py':
     'Contract: every tool the desk procedure names is offered on the email surface.',
   'tests/ops-requests.test.ts':
-    'Contract: every job table is covered by the request index queries.',
+    'Contract: every task table is covered by the request index queries.',
   'operator/hermes-smd-overlay/tests/test_heartbeat.py':
     'Contract: the sender-enrollment action constant agrees.',
   'operator/hermes-smd-overlay/tests/test_dispatch_body_stamp.py':
     "Contract: the send-render mirror is the send verifier's stamp contract.",
   'operator/hermes-smd-overlay/tests/test_rule_reader_registry.py':
-    'Model-read rule: a client is told a rule is in effect only where a lane applies it.',
+    'Model-read rule: a client is told a rule is in effect only where a kind of work applies it.',
   'operator/connectors/smokeball/tests/test_render_docx_template.py':
     'Policy: shipped document skeletons pass the content gate.',
   'operator/skills/post-intake-daily-list/tests/test_post_intake_daily_list.py':
@@ -334,7 +334,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
   'tests/matter-records-procedure.test.ts':
     'Model-read rule: records queued not done in the turn, any ask for documents from the file named or by kind, never files listed in the turn (2026-11-24); files to staff only; matter number never a Smokeball id (ADR 0102).',
   'tests/medchron-skill-hold-routing.test.ts':
-    'Model-read rule: DELIVER binds by job id; nothing sent on a refused bind or held job; no partial to the attorney.',
+    'Model-read rule: DELIVER binds by task id; nothing sent on a refused bind or held task; no partial to the attorney.',
   'tests/medchron-skill-update-into-delivered.test.ts':
     'Model-read rule: an update goes into the delivered chronology; only the runner removes the old one.',
   'tests/medchron-skill-update-reply.test.ts':

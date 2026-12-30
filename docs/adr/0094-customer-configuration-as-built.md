@@ -181,6 +181,6 @@ No reconciler or publisher deletes anything. A missing `customer.yaml` is warned
 
 ## Consequences
 
-- An agent asking "how does a config change reach a seat" gets one answer: merge, publish to `vaults/<slug>/customer.yaml`, then allow-listed fields within about 15 seconds and everything else at the next boot, with machine shape only at reprovision; a firm's lane inputs follow the same shape from the other repo: merge to engagements main, published to `vaults/<slug>/<lane>/` validated against the runner the seat runs, adopted live on the seat (amendment 2026-11-05).
+- An agent asking "how does a config change reach a seat" gets one answer: merge, publish to `vaults/<slug>/customer.yaml`, then allow-listed fields within about 15 seconds and everything else at the next boot, with machine shape only at reprovision; a firm's own inputs follow the same shape from the other repo: merge to engagements main, published to `vaults/<slug>/<lane>/` validated against the runner the seat runs, adopted live on the seat (amendment 2026-11-05).
 - ADR 0012 stays in the tree as history. Its git-first principle survives here; its paths, triggers, drift mechanism, offboarding and CLI do not.
 - The `enforced_by` list above is checked by `tests/adr-integrity.test.ts`: a path that is renamed or removed fails the build, so this record cannot silently lose its enforcement the way 0012 did.

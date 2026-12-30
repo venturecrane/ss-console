@@ -16,7 +16,7 @@ depends_on:
 
 Born 2026-12-14, approved by the Captain that afternoon. Overnight sessions drift:
 one spent hours building and fixing its own testing tool instead of making sure
-the job runner was ready for the firm's requests the next morning, and drifted
+the Document Deliverables System was ready for the firm's requests the next morning, and drifted
 sessions apologize in the morning. This skill is the watcher he starts and
 leaves. It redirects; it never controls.
 
@@ -88,7 +88,7 @@ Drift signs:
 - no mission line set.
 
 Mark the session **on mission** or **drifted (on what, since when)**, and
-record what it shipped (a merged PR, a release, a delivered job) in plain words.
+record what it shipped (a merged PR, a release, a delivered task) in plain words.
 When the evidence is thin (an idle session, no commits), say so; idle is not
 drift.
 

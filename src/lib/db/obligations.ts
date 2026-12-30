@@ -16,7 +16,7 @@
  *
  *   2. Transitions are checked against VALID_TRANSITIONS, and `parked` has an
  *      edge back to every working state. The medchron ledger made `failed`
- *      terminal and stranded a job that had actually been delivered
+ *      terminal and stranded a task that had actually been delivered
  *      (medchron_ledger.py:58); the shape of that bug is a state with no way
  *      out, so this table has exactly one terminal state and it is the good one.
  *

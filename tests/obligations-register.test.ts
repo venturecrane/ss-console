@@ -227,7 +227,7 @@ describe('obligation state machine', () => {
 
   it('parked is not terminal and returns to every working state', () => {
     // The medchron bug, stated as a test: `failed` had no outbound edge and a
-    // delivered job stayed stranded. If someone empties this list, this fails.
+    // delivered task stayed stranded. If someone empties this list, this fails.
     for (const target of ['open', 'active', 'awaiting_external'] as ObligationState[]) {
       expect(VALID_TRANSITIONS.parked).toContain(target)
     }

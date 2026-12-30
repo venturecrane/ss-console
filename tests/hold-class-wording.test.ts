@@ -2,7 +2,7 @@
  * No hold is worded to the firm by a skill, and no reply can send the firm back
  * to resubmit or to SMD (2026-10-13; silent on every hold since 2026-12-27).
  *
- * The A&P Operator emailed the firm, on a litigation job held at its gates
+ * The A&P Operator emailed the firm, on a litigation task held at its gates
  * (our own seed data), "did not complete ... tell me whether to resubmit the
  * same request, or send it to SMD". No template produced that: the wake carried
  * counts only and the skill said "surface and ask", so the model improvised.
@@ -13,11 +13,11 @@
  * A string gate on the skill bodies, because the seat reads SKILL.md at turn
  * time and acts on what it says. Pinned:
  *   1. The token set is read from holds.py, so a class added there and listed
- *      for neither lane goes red.
+ *      for neither kind of work goes red.
  *   2. Neither skill's held step carries a sentence for the firm.
  *   3. The phrases that sent the firm back are absent everywhere.
  *
- * 2026-10-24 (the Captain): the CHRONOLOGY lane tells the firm about a
+ * 2026-10-24 (the Captain): the CHRONOLOGY kind of work tells the firm about a
  * chronology only when it is delivered. A held chronology sends nothing, so its
  * hold classes carry no wording at all; the chronology block below pins that
  * instead (the held step sends nothing and no shape asks the firm whose a
@@ -67,7 +67,7 @@ const SKILLS = {
       import.meta.dirname,
       '../operator/skills/litigation-status/references/reply-shapes.md'
     ),
-    // The litigation lane can produce only these (holds._LITIGATION + the default).
+    // The litigation kind of work can produce only these (holds._LITIGATION + the default).
     classes: [
       'smd_finishing',
       'nothing_in_scope',
@@ -85,7 +85,7 @@ const CHRONOLOGY = {
     import.meta.dirname,
     '../operator/skills/medical-chronology-maintainer/references/reply-shapes.md'
   ),
-  // Every class the chronology lane can produce. None is worded to the firm.
+  // Every class the chronology kind of work can produce. None is worded to the firm.
   classes: [
     'smd_finishing',
     'smd_finishing_filed',
@@ -120,7 +120,7 @@ describe('hold classes: the closed set', () => {
     expect(new Set(declared)).toEqual(new Set(CLASSES))
   })
 
-  it('every token belongs to a lane whose page is silent on a hold', () => {
+  it('every token belongs to a kind of work whose page is silent on a hold', () => {
     const covered = new Set<string>([
       ...Object.values(SKILLS).flatMap((s) => [...s.classes]),
       ...CHRONOLOGY.classes,
@@ -291,7 +291,7 @@ describe('no held reply sends the firm back (both skills, both reply-shapes)', (
  * internal tag and the page allowance. He forwarded it to SMD: "Operator is
  * speaking over my head." The mode's wording is fixed; the machinery stays out.
  */
-describe('chronology ANSWER mode: a requester writing on a held job gets fixed plain words', () => {
+describe('chronology ANSWER mode: a requester writing on a held task gets fixed plain words', () => {
   const skill = read(CHRONOLOGY.skill)
   const shapes = flat(read(CHRONOLOGY.shapes))
   const answer = flat(

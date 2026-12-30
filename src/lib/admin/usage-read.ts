@@ -16,7 +16,7 @@
  * - **Live, not durable.** These numbers come from the seat's own store on
  *   every page load. A stopped or unreachable Machine yields an honest
  *   `unreachable`, never a stale figure presented as current. There is no
- *   off-seat mirror; if one is wanted later it is a separate lane.
+ *   off-seat mirror; if one is wanted later it is a separate build.
  * - **Fail-closed parsing.** A row that does not match the expected shape is
  *   dropped, not coerced. A malformed meter must under-report visibly rather
  *   than invent a number a pricing decision might rest on.
@@ -32,7 +32,7 @@ import {
   type RuntimeReadActor,
 } from '../operator/runtime-read'
 
-/** A person (or `system:*` lane) and their totals over the window. */
+/** A person (or `system:*` actor) and their totals over the window. */
 export interface UsageActorTotals {
   actor: string
   /** True when this row is scheduled/delegated work rather than a person. */
@@ -149,7 +149,7 @@ export function aggregateUsage(
   for (const entry of byActor.values()) {
     entry.days.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
   }
-  // People first (the question this surface answers), then the system lanes;
+  // People first (the question this surface answers), then the system actors;
   // within each group, heaviest usage first.
   return [...byActor.values()].sort((a, b) => {
     if (a.isSystem !== b.isSystem) return a.isSystem ? 1 : -1

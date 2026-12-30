@@ -100,7 +100,7 @@ The cost model (backing doc §6) is an estimation _method_. We have **zero meter
 - **New skills carry an `execution_class`**, and a merge-gate lint (build item **B5**) enforces the right strategy per class — so the next skill cannot be authored as the $50 loop.
 - **The prioritized build backlog lives in the framework doc §8** and is recorded here, **not yet scheduled**. A detailed design review precedes any build:
   - **B0** — propagate taint into `delegate_task` children (P0; a _verified_ governance hole — the taint gate keys on `session_id` and a delegated child runs under a fresh, never-tainted session, so it could read untrusted content and then autonomously send/destroy/execute). Fixed first; blocks B2.
-  - **B1** — durable async runner that completes a multi-step job and delivers a retrievable result (the actual "unattended employee" capability; `operator_handoff_task` is wired but dead-ends because no `handoff` route is materialized).
+  - **B1** — durable async runner that completes a multi-step task and delivers a retrievable result (the actual "unattended employee" capability; `operator_handoff_task` is wired but dead-ends because no `handoff` route is materialized).
   - **B2** — bulk mailbox processing in code (`execute_code` cannot reach the managed mailbox today; the receipt task is primarily _this_, not B1).
   - **B3** — confirm the sticky-stop cost cap is wired live in the dispatch path (no verified financial circuit-breaker on the live Machine today).
   - **B5** — encode the taxonomy in SKILL.md frontmatter + the author-time lint.

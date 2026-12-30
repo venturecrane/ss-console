@@ -409,19 +409,19 @@ describe('ops-triage workspace size', () => {
 
 describe('ops-triage miss collector step', () => {
   const QUIET = 'Subject: [SMD Ops] Triage: 1 handled, 0 need you\n\nHANDLED (1)\n- one.\n'
-  const JOB = '01KTJ0BX0000000000000000A1'
+  const TASK = '01KTJ0BX0000000000000000A1'
   const ITEM = JSON.stringify({
     op: 'save',
     seat: 'x',
     lane: 'drafting',
-    job: JOB,
+    job: TASK,
     kind: 'discovery_response',
     stage: 'find',
     code: 'served_none',
     sub: 'none_found',
     release: 'unknown',
   })
-  const REPLAY = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: JOB })
+  const REPLAY = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: TASK })
 
   /** A fake HOME with a heartbeat URL, one workspace, and a queue. */
   function seeded(queue: string[], state: 'started' | 'stopped'): string {
@@ -464,24 +464,24 @@ describe('ops-triage miss collector step', () => {
     const home = seeded([ITEM, REPLAY], 'started')
     writeFileSync(
       join(home, 'fly-ssh-out.txt'),
-      `SAVED drafting ${JOB} job=no final=no\n` +
-        `REPLAY drafting ${JOB} exit=2 release=img:abc1234 why=no_job_copy\n`
+      `SAVED drafting ${TASK} job=no final=no\n` +
+        `REPLAY drafting ${TASK} exit=2 release=img:abc1234 why=no_job_copy\n`
     )
     runTriageSilently(QUIET, '', { home })
     expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8')).toBe('')
     const log = readFileSync(join(home, 'fly-ssh-log'), 'utf8')
-    expect(log).toContain(`ops-case-save save drafting ${JOB} kind=discovery_response`)
+    expect(log).toContain(`ops-case-save save drafting ${TASK} kind=discovery_response`)
     expect(readFileSync(join(home, 'state', 'miss-results.jsonl'), 'utf8')).toContain(
-      `{"job":"${JOB}","exit":2,"release":"img:abc1234"}`
+      `{"job":"${TASK}","exit":2,"release":"img:abc1234"}`
     )
   })
 
   it('runs at most one replay a run, after work-health, and keeps the rest queued', () => {
-    const other = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: `${JOB}B` })
+    const other = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: `${TASK}B` })
     const home = seeded([REPLAY, other, ITEM], 'started')
     writeFileSync(
       join(home, 'fly-ssh-out.txt'),
-      `REPLAY drafting ${JOB} exit=0 release=img:abc1234\n`
+      `REPLAY drafting ${TASK} exit=0 release=img:abc1234\n`
     )
     runTriageSilently(QUIET, '', { home })
     const log = readFileSync(join(home, 'fly-ssh-log'), 'utf8')

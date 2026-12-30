@@ -30,7 +30,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 const SCRIPT = resolve('operator/bin/boot-smoke-test.sh')
 // Literal path constants (never interpolated). The demo seat is the default
-// subject; the client seat is the one case that needs lane skills enabled.
+// subject; the client seat is the one case that needs skills of a kind of work enabled.
 const SEAT_YAMLS = {
   'pilot-smokeball': resolve('operator/customers/pilot-smokeball/customer.yaml'),
   'ashton-price': resolve('operator/customers/ashton-price/customer.yaml'),
@@ -224,7 +224,7 @@ function run(
   failOn: string[],
   opts: {
     medchronAuthored?: boolean
-    staleLane?: string
+    staleKind?: string
     lever?: 'set' | 'unset'
     slug?: Slug
   } = {}
@@ -232,8 +232,8 @@ function run(
   const slug: Slug = opts.slug ?? 'pilot-smokeball'
   const dir = stubDir(failOn, slug)
   if (opts.lever) writeFileSync(join(dir, 'lever.txt'), `SMD_LEVER=${opts.lever}\n`)
-  if (opts.staleLane) {
-    const l = opts.staleLane
+  if (opts.staleKind) {
+    const l = opts.staleKind
     staleCheckout(dir, `operator/customers/pilot-smokeball/${l}/${l}-firm.yaml`)
   }
   if (opts.medchronAuthored) {
@@ -292,7 +292,7 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
 
   // 2026-09-04: a seat that authors a medchron firm config must carry the
   // install-level controls tree the entrypoint seeds from the vault (the
-  // classifier's falsifier and the ICD tables); without it every job refuses
+  // classifier's falsifier and the ICD tables); without it every task refuses
   // at classify_scanned. The check is gated on the SAME authored expectation
   // as the firm-config checks, so it is invisible in the runs above (no
   // medchron authored). This case authors one, proves the three controls
@@ -314,12 +314,12 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
     expect(clean.out).toContain('PASS: medchron-icd-tables-present')
   }, 90_000)
 
-  // 2026-10-15: the shared ~/dev/engagements tree predated A&P's lane dirs, and
+  // 2026-10-15: the shared ~/dev/engagements tree predated A&P's firm-input dirs, and
   // this smoke reported demand/drafting/litigation "absent, by design" on a seat
-  // that authors all three, skipping the presence checks. A lane that
+  // that authors all three, skipping the presence checks. A kind of work that
   // origin/main authors must be checked even when the working tree lacks it.
-  it('a lane authored on engagements origin/main is checked even when the tree is stale', () => {
-    const { out, code } = run(['/var/lib/smd-config/litigation/'], { staleLane: 'litigation' })
+  it('a kind of work authored on engagements origin/main is checked even when the tree is stale', () => {
+    const { out, code } = run(['/var/lib/smd-config/litigation/'], { staleKind: 'litigation' })
     expect(out).toContain('FAIL: litigation-firm-inputs-present')
     expect(out).not.toContain('litigation-firm-inputs-absent')
     expect(code).not.toBe(0)
@@ -330,14 +330,14 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
 
   // 2026-10-23: the in-image self-test failed demand-firm-inputs-present on the
   // pilot while this smoke pass-skipped it, because this smoke asked only the
-  // engagements checkout. A lane is now authored when engagements authors it OR
-  // the seat's customer.yaml enables the lane's skill. The stub dir holds no
+  // engagements checkout. A kind of work is now authored when engagements authors it OR
+  // the seat's customer.yaml enables the kind of work's skill. The stub dir holds no
   // engagements files at all, so the client seat's enabled chronology and demand
   // skills alone must make medchron and demand authored, and marketing, whose
   // skill it does not enable, must stay absent. FALSIFIER: with the customer.yaml
   // branch removed, medchron reads absent here. (Run on ashton-price since
-  // 2026-11-10: the demo seat enables no lane skill, the case below.)
-  it("a lane whose skill the seat's customer.yaml enables is checked with no engagements file", () => {
+  // 2026-11-10: the demo seat enables no kind of work skill, the case below.)
+  it("a kind of work whose skill the seat's customer.yaml enables is checked with no engagements file", () => {
     const { out } = run([], { slug: 'ashton-price' })
     expect(out).not.toContain('medchron-firm-config-absent')
     expect(out).toMatch(/(PASS|FAIL): medchron-controls-present/)
@@ -348,13 +348,13 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
     expect(out).toContain('marketing-firm-inputs-absent')
   }, 90_000)
 
-  // The demo seat (2026-11-10) queues no job of any kind, so with no engagements
-  // file every lane reads absent: the demo can never wait on an unproven lane.
-  it('the demo seat enables no lane skill, so every lane reads absent', () => {
+  // The demo seat (2026-11-10) queues no task of any kind, so with no engagements
+  // file every kind of work reads absent: the demo can never wait on an unproven kind of work.
+  it('the demo seat enables no kind of work skill, so every kind of work reads absent', () => {
     const { out } = run([])
     expect(out).toContain('medchron-firm-config-absent')
-    for (const lane of ['demand', 'drafting', 'litigation']) {
-      expect(out).toContain(`${lane}-firm-inputs-absent`)
+    for (const kind of ['demand', 'drafting', 'litigation']) {
+      expect(out).toContain(`${kind}-firm-inputs-absent`)
     }
   }, 90_000)
 

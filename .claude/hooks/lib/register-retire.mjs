@@ -227,7 +227,7 @@ async function resolveRow(args, cli, required) {
  * `register retire`: the row was NEVER an obligation (-> void).
  *
  * Found 2026-10-20: two A&P rows were a contract term (the monthly page
- * allowance, which every chronology job's pre-flight already checks) and a
+ * allowance, which every chronology task's pre-flight already checks) and a
  * scheduled routine (which work-health already grades per run). Neither was
  * work owed, neither could honestly be delivered or cancelled, and both paged
  * the ops inbox daily as "open with no due date". The reason is required and

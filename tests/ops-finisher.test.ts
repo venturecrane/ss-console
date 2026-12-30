@@ -1,5 +1,5 @@
 /**
- * The work runner's claims on a client ops workspace, and the tick that hands
+ * The Coordinator's claims on a client ops workspace, and the tick that hands
  * them out (docs/runbooks/operator/finisher.md). The scripts keep the drafting
  * finisher's names; the finisher itself (finisher-seat, finisher-session,
  * ops-finisher-run, its pending/settle claims and its candidates branch) was
@@ -11,7 +11,7 @@
  *    and an unreadable seat is a line (its work-runner branches are tested in
  *    operator/ops-machine/finisher/tests/);
  *  - bin/ops-finisher-claim claims once (O_EXCL), expires, caps at two
- *    attempts, honours the disk floor, starts the work runner, keeps the
+ *    attempts, honours the disk floor, starts the Document Deliverables System, keeps the
  *    one-at-a-time groups, and reports held claims once;
  *  - bin/finisher-walls prints a PASS or FAIL line per wall and fails off the
  *    finisher user;
@@ -64,9 +64,9 @@ const tmp = (p: string) => {
   return d
 }
 
-const JOB_A = '01M9AAAAAAAAAAAAAAAAAAAAAA'
-const JOB_B = '01M9BBBBBBBBBBBBBBBBBBBBBB'
-const JOB_C = '01M9CCCCCCCCCCCCCCCCCCCCCC'
+const TASK_A = '01M9AAAAAAAAAAAAAAAAAAAAAA'
+const TASK_B = '01M9BBBBBBBBBBBBBBBBBBBBBB'
+const TASK_C = '01M9CCCCCCCCCCCCCCCCCCCCCC'
 const NOW = '2031-03-04T12:00:00Z'
 
 const workspaces = (kinds: string[]) => ({
@@ -92,16 +92,16 @@ const row = (ts: string, state: string, md: Record<string, unknown>) => ({
 /** A ledger: A a memo still waiting on the seat, B a memo the seat failed. */
 const ROWS = [
   row('2031-03-04T09:00:00Z', 'SUBMITTED', {
-    job_id: JOB_A,
+    job_id: TASK_A,
     document_class: 'memo',
     mode: 'draft',
   }),
   row('2031-03-04T09:00:00Z', 'SUBMITTED', {
-    job_id: JOB_B,
+    job_id: TASK_B,
     document_class: 'memo',
     mode: 'draft',
   }),
-  row('2031-03-04T09:40:00Z', 'FAILED', { job_id: JOB_B, reason: 'unexpected' }),
+  row('2031-03-04T09:40:00Z', 'FAILED', { job_id: TASK_B, reason: 'unexpected' }),
 ]
 
 /** candidates.py on one workspace; `rows` null leaves the seat unreadable (no rows file). */
@@ -118,9 +118,9 @@ function candidates(kinds: string[], rows: unknown[] | null = ROWS): string {
 }
 
 describe('finisher candidates', () => {
-  it("a job still waiting on the seat, of a kind in workrunner.enabled_kinds, is the work runner's", () => {
+  it("a task still waiting on the seat, of a kind in workrunner.enabled_kinds, is the Coordinator's", () => {
     expect(candidates(['memo']).trim().split('\n')).toEqual([
-      `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued`,
+      `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued`,
     ])
     expect(candidates(['discovery_response'])).toBe('')
   })
@@ -142,7 +142,7 @@ interface ClaimEnv {
 
 function claimHome(): string {
   const home = tmp('fin-claim-')
-  // The launch seam records what would have started: job, attempt and mode.
+  // The launch seam records what would have started: task, attempt and mode.
   writeFileSync(join(home, 'launch'), '#!/bin/bash\necho "$1 $2 $3" >> "$HOME/launched"\n')
   chmodSync(join(home, 'launch'), 0o755)
   return home
@@ -176,7 +176,7 @@ const launched = (home: string) =>
     ? readFileSync(join(home, 'launched'), 'utf8').trim().split('\n')
     : []
 
-/** The work runner's wall clock (OPS_WORKRUNNER_WALL_SECONDS, default 25200; the
+/** The Coordinator's wall clock (OPS_WORKRUNNER_WALL_SECONDS, default 25200; the
  * finisher's 2700 s wall went with the finisher) plus the grace: a seat call still
  * running at the wall (900 s), the kill-after (30 s), a filing still asking the
  * seat (1200 s) and a minute more. */
@@ -187,32 +187,34 @@ describe('ops-finisher-claim', () => {
   it('a claim is never expired while its attempt can still be alive', () => {
     // MUTATION: GRACE=900 (the old value) and the claim is taken again mid-filing.
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'memo'])
+    claim(h, ['start', TASK_A, 'memo'])
     const longest = 1_000_000 + 900 + WALL + 30 + 1200 // seat call + wall + kill-after + filing tail
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: longest }).out).toBe(`BUSY ${JOB_A} attempt 1`)
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: 1_000_000 + EXPIRY + 1 }).out).toBe(
-      `STARTED ${JOB_A} attempt 2`
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: longest }).out).toBe(
+      `BUSY ${TASK_A} attempt 1`
+    )
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: 1_000_000 + EXPIRY + 1 }).out).toBe(
+      `STARTED ${TASK_A} attempt 2`
     )
   })
 
   it('claims and starts once; a second start while it runs is refused', () => {
     const h = claimHome()
-    expect(claim(h, ['start', JOB_A, 'memo']).out).toBe(`STARTED ${JOB_A} attempt 1`)
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: 1_000_600 }).out).toBe(
-      `BUSY ${JOB_A} attempt 1`
+    expect(claim(h, ['start', TASK_A, 'memo']).out).toBe(`STARTED ${TASK_A} attempt 1`)
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: 1_000_600 }).out).toBe(
+      `BUSY ${TASK_A} attempt 1`
     )
-    expect(launched(h)).toEqual([`${JOB_A} 1 workrunner`])
+    expect(launched(h)).toEqual([`${TASK_A} 1 workrunner`])
   })
 
   it('a start whose caller is killed between the claim and the launch still launches, once', async () => {
-    // MUTATION: run cmd_start in the caller's own session and the job stands claimed with nothing running.
+    // MUTATION: run cmd_start in the caller's own session and the task stands claimed with nothing running.
     const home = claimHome()
     // The launch holds until the caller is dead, so the cut always lands between the two.
     writeFileSync(
       join(home, 'launch'),
       '#!/bin/bash\ntouch "$HOME/launching"\nuntil [ -e "$HOME/cut" ]; do sleep 0.05; done\necho "$1 $2 $3" >> "$HOME/launched"\n'
     )
-    const caller = spawn('bash', [CLAIM, 'start', JOB_A, 'memo'], {
+    const caller = spawn('bash', [CLAIM, 'start', TASK_A, 'memo'], {
       detached: true, // its own process group, as a connection's commands are, so all of it can be killed
       stdio: 'ignore',
       env: {
@@ -230,188 +232,190 @@ describe('ops-finisher-claim', () => {
     await gone
     writeFileSync(join(home, 'cut'), '')
     await until(() => launched(home).length > 0)
-    expect(claim(home, ['start', JOB_A, 'memo'], { now: 1_000_120 }).out).toBe(
-      `BUSY ${JOB_A} attempt 1`
+    expect(claim(home, ['start', TASK_A, 'memo'], { now: 1_000_120 }).out).toBe(
+      `BUSY ${TASK_A} attempt 1`
     )
-    expect(launched(home)).toEqual([`${JOB_A} 1 workrunner`])
+    expect(launched(home)).toEqual([`${TASK_A} 1 workrunner`])
   }, 60_000)
 
   it('a tick that loses the race for the attempt marker starts nothing', () => {
     const h = claimHome()
     mkdirSync(join(h, 'finisher', 'claims'), { recursive: true })
-    writeFileSync(join(h, 'finisher', 'claims', `${JOB_A}.attempt1`), '1000000\n')
-    expect(claim(h, ['start', JOB_A, 'memo']).out).toBe(`BUSY ${JOB_A} attempt 1`)
+    writeFileSync(join(h, 'finisher', 'claims', `${TASK_A}.attempt1`), '1000000\n')
+    expect(claim(h, ['start', TASK_A, 'memo']).out).toBe(`BUSY ${TASK_A} attempt 1`)
     expect(launched(h)).toEqual([])
   })
 
   it('the attempt marker is created exclusively: a tick that finds it taken starts nothing', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'memo'])
+    claim(h, ['start', TASK_A, 'memo'])
     // Another tick took attempt 2 of the expired claim and has not written the record yet.
-    writeFileSync(join(h, 'finisher', 'claims', `${JOB_A}.attempt2`), '1004000\n')
+    writeFileSync(join(h, 'finisher', 'claims', `${TASK_A}.attempt2`), '1004000\n')
     const later = 1_000_000 + EXPIRY + 1
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: later }).out).toBe(
-      `BUSY ${JOB_A} attempt 2 (claimed by another tick)`
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: later }).out).toBe(
+      `BUSY ${TASK_A} attempt 2 (claimed by another tick)`
     )
-    expect(launched(h)).toEqual([`${JOB_A} 1 workrunner`])
+    expect(launched(h)).toEqual([`${TASK_A} 1 workrunner`])
   })
 
   it('an expired claim is taken again once, and after the second it ends held', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'memo'])
+    claim(h, ['start', TASK_A, 'memo'])
     const later = 1_000_000 + EXPIRY + 1
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: later }).out).toBe(
-      `STARTED ${JOB_A} attempt 2`
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: later }).out).toBe(
+      `STARTED ${TASK_A} attempt 2`
     )
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: later + EXPIRY + 1 }).out).toBe(
-      `ENDED ${JOB_A} held expired`
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: later + EXPIRY + 1 }).out).toBe(
+      `ENDED ${TASK_A} held expired`
     )
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: later + 9999 }).out).toBe(
-      `HELD ${JOB_A} expired`
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: later + 9999 }).out).toBe(
+      `HELD ${TASK_A} expired`
     )
-    expect(launched(h)).toEqual([`${JOB_A} 1 workrunner`, `${JOB_A} 2 workrunner`])
-    expect(claim(h, ['report']).out).toBe(`HELD ${JOB_A} memo 2 expired`)
+    expect(launched(h)).toEqual([`${TASK_A} 1 workrunner`, `${TASK_A} 2 workrunner`])
+    expect(claim(h, ['report']).out).toBe(`HELD ${TASK_A} memo 2 expired`)
   })
 
   it('below the disk floor it skips with one line and claims nothing', () => {
     const h = claimHome()
-    expect(claim(h, ['start', JOB_A, 'memo'], { free: 100 }).out).toBe(
-      `SKIP ${JOB_A} disk 100MB free, floor 4096MB`
+    expect(claim(h, ['start', TASK_A, 'memo'], { free: 100 }).out).toBe(
+      `SKIP ${TASK_A} disk 100MB free, floor 4096MB`
     )
-    expect(existsSync(join(h, 'finisher', 'claims', `${JOB_A}.attempt1`))).toBe(false)
+    expect(existsSync(join(h, 'finisher', 'claims', `${TASK_A}.attempt1`))).toBe(false)
     expect(launched(h)).toEqual([])
   })
 
   it('a done claim is never started again; a held one is reported until acknowledged', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'memo'])
-    claim(h, ['start', JOB_B, 'memo'])
-    expect(claim(h, ['end', JOB_A, '1', 'done', 'accepted']).out).toBe(
-      `ENDED ${JOB_A} done accepted`
+    claim(h, ['start', TASK_A, 'memo'])
+    claim(h, ['start', TASK_B, 'memo'])
+    expect(claim(h, ['end', TASK_A, '1', 'done', 'accepted']).out).toBe(
+      `ENDED ${TASK_A} done accepted`
     )
-    expect(claim(h, ['end', JOB_B, '1', 'held', 'refused_twice:old_not_found']).out).toContain(
+    expect(claim(h, ['end', TASK_B, '1', 'held', 'refused_twice:old_not_found']).out).toContain(
       'held'
     )
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: 9_999_999 }).out).toBe(`DONE ${JOB_A}`)
-    expect(claim(h, ['report']).out).toBe(`HELD ${JOB_B} memo 1 refused_twice:old_not_found`)
-    expect(claim(h, ['ack', JOB_B]).out).toBe(`ACKED ${JOB_B}`)
+    expect(claim(h, ['start', TASK_A, 'memo'], { now: 9_999_999 }).out).toBe(`DONE ${TASK_A}`)
+    expect(claim(h, ['report']).out).toBe(`HELD ${TASK_B} memo 1 refused_twice:old_not_found`)
+    expect(claim(h, ['ack', TASK_B]).out).toBe(`ACKED ${TASK_B}`)
     expect(claim(h, ['report']).out).toBe('')
   })
 
   it('only the attempt holding the claim may end it', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'memo'])
-    expect(claim(h, ['end', JOB_A, '2', 'done', 'accepted']).out).toBe(`STALE ${JOB_A} attempt 2`)
+    claim(h, ['start', TASK_A, 'memo'])
+    expect(claim(h, ['end', TASK_A, '2', 'done', 'accepted']).out).toBe(`STALE ${TASK_A} attempt 2`)
   })
 
-  it('refuses a malformed job id or kind', () => {
+  it('refuses a malformed task id or kind', () => {
     const h = claimHome()
     expect(claim(h, ['start', 'not-a-job', 'memo']).status).toBe(2)
-    expect(claim(h, ['start', JOB_A, 'Memo;rm']).status).toBe(2)
-    expect(claim(h, ['end', JOB_A, '1', 'held', 'two words']).status).toBe(2)
+    expect(claim(h, ['start', TASK_A, 'Memo;rm']).status).toBe(2)
+    expect(claim(h, ['end', TASK_A, '1', 'held', 'two words']).status).toBe(2)
   })
 
-  it('every start is the work runner: `workrunner` or no mode launches it, any other mode is refused', () => {
+  it('every start is the Coordinator: `workrunner` or no mode launches it, any other mode is refused', () => {
     // MUTATION: let another mode through and a claim starts a runner that no longer exists.
     const h = claimHome()
-    expect(claim(h, ['start', JOB_A, 'memo', 'workrunner']).out).toBe(`STARTED ${JOB_A} attempt 1`)
-    expect(claim(h, ['start', JOB_B, 'memo']).out).toBe(`STARTED ${JOB_B} attempt 1`)
-    const refused = claim(h, ['start', JOB_C, 'memo', 'finisher'])
+    expect(claim(h, ['start', TASK_A, 'memo', 'workrunner']).out).toBe(
+      `STARTED ${TASK_A} attempt 1`
+    )
+    expect(claim(h, ['start', TASK_B, 'memo']).out).toBe(`STARTED ${TASK_B} attempt 1`)
+    const refused = claim(h, ['start', TASK_C, 'memo', 'finisher'])
     expect(refused.status).toBe(2)
-    expect(existsSync(join(h, 'finisher', 'claims', `${JOB_C}.json`))).toBe(false)
-    expect(launched(h)).toEqual([`${JOB_A} 1 workrunner`, `${JOB_B} 1 workrunner`])
+    expect(existsSync(join(h, 'finisher', 'claims', `${TASK_C}.json`))).toBe(false)
+    expect(launched(h)).toEqual([`${TASK_A} 1 workrunner`, `${TASK_B} 1 workrunner`])
   })
 
-  it('one at a time: recipe documents run beside each other, a live hand-over or negotiation slot makes the next WAIT', () => {
-    // MUTATION: drop the documents group and a recipe job takes the account a hand-over is using;
+  it('one at a time: recipe documents run beside each other, a live handed request or negotiation slot makes the next WAIT', () => {
+    // MUTATION: drop the documents group and a recipe task takes the account a handed request is using;
     // drop the negotiation group and two slots read and enter the same offers.
     const side = claimHome()
-    expect(claim(side, ['start', JOB_A, 'memo', 'workrunner']).out).toBe(
-      `STARTED ${JOB_A} attempt 1`
+    expect(claim(side, ['start', TASK_A, 'memo', 'workrunner']).out).toBe(
+      `STARTED ${TASK_A} attempt 1`
     )
-    expect(claim(side, ['start', JOB_B, 'discovery_response', 'workrunner']).out).toBe(
-      `STARTED ${JOB_B} attempt 1`
+    expect(claim(side, ['start', TASK_B, 'discovery_response', 'workrunner']).out).toBe(
+      `STARTED ${TASK_B} attempt 1`
     )
 
-    const handover = claimHome()
-    expect(claim(handover, ['start', JOB_C, 'as_asked', 'workrunner']).out).toBe(
-      `STARTED ${JOB_C} attempt 1`
+    const handed = claimHome()
+    expect(claim(handed, ['start', TASK_C, 'as_asked', 'workrunner']).out).toBe(
+      `STARTED ${TASK_C} attempt 1`
     )
-    expect(claim(handover, ['start', JOB_A, 'discovery_response', 'workrunner']).out).toBe(
-      `WAIT ${JOB_A} documents ${JOB_C}`
+    expect(claim(handed, ['start', TASK_A, 'discovery_response', 'workrunner']).out).toBe(
+      `WAIT ${TASK_A} documents ${TASK_C}`
     )
-    expect(existsSync(join(handover, 'finisher', 'claims', `${JOB_A}.json`))).toBe(false)
+    expect(existsSync(join(handed, 'finisher', 'claims', `${TASK_A}.json`))).toBe(false)
 
     const slots = claimHome()
-    expect(claim(slots, ['start', JOB_A, 'negotiation_offers', 'workrunner']).out).toBe(
-      `STARTED ${JOB_A} attempt 1`
+    expect(claim(slots, ['start', TASK_A, 'negotiation_offers', 'workrunner']).out).toBe(
+      `STARTED ${TASK_A} attempt 1`
     )
-    expect(claim(slots, ['start', JOB_B, 'negotiation_offers', 'workrunner']).out).toBe(
-      `WAIT ${JOB_B} negotiation ${JOB_A}`
+    expect(claim(slots, ['start', TASK_B, 'negotiation_offers', 'workrunner']).out).toBe(
+      `WAIT ${TASK_B} negotiation ${TASK_A}`
     )
-    claim(slots, ['end', JOB_A, '1', 'done', 'entered'])
-    expect(claim(slots, ['start', JOB_B, 'negotiation_offers', 'workrunner']).out).toBe(
-      `STARTED ${JOB_B} attempt 1`
+    claim(slots, ['end', TASK_A, '1', 'done', 'entered'])
+    expect(claim(slots, ['start', TASK_B, 'negotiation_offers', 'workrunner']).out).toBe(
+      `STARTED ${TASK_B} attempt 1`
     )
-    expect(launched(slots)).toEqual([`${JOB_A} 1 workrunner`, `${JOB_B} 1 workrunner`])
+    expect(launched(slots)).toEqual([`${TASK_A} 1 workrunner`, `${TASK_B} 1 workrunner`])
   })
 
-  /** A hand-over's keys as candidates.py prints them: m<hex> its matter, t<hex> its thread (invented). */
+  /** A handed request's keys as candidates.py prints them: m<hex> its matter, t<hex> its thread (invented). */
   const MATTER_X = 'm0123456789abcdef'
   const MATTER_Y = 'mfedcba9876543210'
   const thread = (n: number) => `t${String(n).repeat(16)}`
 
   it('three requests opened together, two on one matter and one on another: the one on its own matter starts at once', () => {
-    // MUTATION: let a hand-over wait on any live claim of the documents group (before 2026-12-15) and the
+    // MUTATION: let a handed request wait on any live claim of the documents group (before 2026-12-15) and the
     // third waits behind the first though it files on another matter.
     const h = claimHome()
     expect(
-      claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(1)}`]).out
-    ).toBe(`STARTED ${JOB_A} attempt 1`)
+      claim(h, ['start', TASK_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(1)}`]).out
+    ).toBe(`STARTED ${TASK_A} attempt 1`)
     expect(
-      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', `${MATTER_X},${thread(2)}`]).out
-    ).toBe(`WAIT ${JOB_B} documents ${JOB_A}`)
+      claim(h, ['start', TASK_B, 'as_asked', 'workrunner', `${MATTER_X},${thread(2)}`]).out
+    ).toBe(`WAIT ${TASK_B} documents ${TASK_A}`)
     expect(
-      claim(h, ['start', JOB_C, 'as_asked', 'workrunner', `${MATTER_Y},${thread(3)}`]).out
-    ).toBe(`STARTED ${JOB_C} attempt 1`)
+      claim(h, ['start', TASK_C, 'as_asked', 'workrunner', `${MATTER_Y},${thread(3)}`]).out
+    ).toBe(`STARTED ${TASK_C} attempt 1`)
     // The first ends: the second, on its matter, starts on the next offer.
-    claim(h, ['end', JOB_A, '1', 'done', 'to_monitor'])
+    claim(h, ['end', TASK_A, '1', 'done', 'to_monitor'])
     expect(
-      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', `${MATTER_X},${thread(2)}`]).out
-    ).toBe(`STARTED ${JOB_B} attempt 1`)
+      claim(h, ['start', TASK_B, 'as_asked', 'workrunner', `${MATTER_X},${thread(2)}`]).out
+    ).toBe(`STARTED ${TASK_B} attempt 1`)
     expect(launched(h)).toEqual([
-      `${JOB_A} 1 workrunner`,
-      `${JOB_C} 1 workrunner`,
-      `${JOB_B} 1 workrunner`,
+      `${TASK_A} 1 workrunner`,
+      `${TASK_C} 1 workrunner`,
+      `${TASK_B} 1 workrunner`,
     ])
   })
 
-  it('two hand-overs on different matters both start in one pass', () => {
+  it('two handed requests on different matters both start in one pass', () => {
     const h = claimHome()
-    expect(claim(h, ['start', JOB_A, 'as_asked', 'workrunner', MATTER_X]).out).toBe(
-      `STARTED ${JOB_A} attempt 1`
+    expect(claim(h, ['start', TASK_A, 'as_asked', 'workrunner', MATTER_X]).out).toBe(
+      `STARTED ${TASK_A} attempt 1`
     )
-    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
-      `STARTED ${JOB_B} attempt 1`
+    expect(claim(h, ['start', TASK_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
+      `STARTED ${TASK_B} attempt 1`
     )
   })
 
-  it('a hand-over waits on another in its thread, whatever the matter', () => {
+  it('a handed request waits on another in its thread, whatever the matter', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(4)}`])
+    claim(h, ['start', TASK_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(4)}`])
     expect(
-      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', `${MATTER_Y},${thread(4)}`]).out
-    ).toBe(`WAIT ${JOB_B} documents ${JOB_A}`)
+      claim(h, ['start', TASK_B, 'as_asked', 'workrunner', `${MATTER_Y},${thread(4)}`]).out
+    ).toBe(`WAIT ${TASK_B} documents ${TASK_A}`)
   })
 
-  it('a hand-over whose matter is not known starts beside a live one on some matter', () => {
+  it('a handed request whose matter is not known starts beside a live one on some matter', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(5)}`])
-    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', thread(6)]).out).toBe(
-      `STARTED ${JOB_B} attempt 1`
+    claim(h, ['start', TASK_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(5)}`])
+    expect(claim(h, ['start', TASK_B, 'as_asked', 'workrunner', thread(6)]).out).toBe(
+      `STARTED ${TASK_B} attempt 1`
     )
-    expect(claim(h, ['start', JOB_C, 'as_asked', 'workrunner', '-']).out).toBe(
-      `STARTED ${JOB_C} attempt 1`
+    expect(claim(h, ['start', TASK_C, 'as_asked', 'workrunner', '-']).out).toBe(
+      `STARTED ${TASK_C} attempt 1`
     )
   })
 
@@ -419,91 +423,93 @@ describe('ops-finisher-claim', () => {
     // MUTATION: write the tick's keys into the record on every start (unlocked read, then rename) and a start
     // racing the run's `end` puts a finished claim back to running.
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', thread(7)])
-    const rec = join(h, 'finisher', 'claims', `${JOB_A}.json`)
+    claim(h, ['start', TASK_A, 'as_asked', 'workrunner', thread(7)])
+    const rec = join(h, 'finisher', 'claims', `${TASK_A}.json`)
     const before = readFileSync(rec)
     expect(
-      claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(7)}`], {
+      claim(h, ['start', TASK_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(7)}`], {
         now: 1_000_600,
       }).out
-    ).toBe(`BUSY ${JOB_A} attempt 1`)
+    ).toBe(`BUSY ${TASK_A} attempt 1`)
     expect(readFileSync(rec).equals(before)).toBe(true)
   })
 
-  it('a matter the seat settles while a hand-over is between runs is kept on its next start', () => {
+  it('a matter the seat settles while a handed request is between runs is kept on its next start', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', thread(8)])
-    claim(h, ['end', JOB_A, '1', 'continue', 'continue:prepare.40.1'], { now: 1_000_100 })
+    claim(h, ['start', TASK_A, 'as_asked', 'workrunner', thread(8)])
+    claim(h, ['end', TASK_A, '1', 'continue', 'continue:prepare.40.1'], { now: 1_000_100 })
     expect(
-      claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(8)}`], {
+      claim(h, ['start', TASK_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(8)}`], {
         now: 1_000_200,
       }).out
-    ).toBe(`STARTED ${JOB_A} attempt 1 (continue)`)
+    ).toBe(`STARTED ${TASK_A} attempt 1 (continue)`)
     expect(
-      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_X], { now: 1_000_201 }).out
-    ).toBe(`WAIT ${JOB_B} documents ${JOB_A}`)
+      claim(h, ['start', TASK_B, 'as_asked', 'workrunner', MATTER_X], { now: 1_000_201 }).out
+    ).toBe(`WAIT ${TASK_B} documents ${TASK_A}`)
   })
 
   it('a start given no keys at all (a tick from before 2026-12-15) waits on any live documents claim', () => {
     // MUTATION: read "no keys argument" as "keys given, none known" and, while smd-ops still runs the old
-    // tick, two hand-overs on one matter start together.
+    // tick, two handed requests on one matter start together.
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', MATTER_X])
-    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner']).out).toBe(
-      `WAIT ${JOB_B} documents ${JOB_A}`
+    claim(h, ['start', TASK_A, 'as_asked', 'workrunner', MATTER_X])
+    expect(claim(h, ['start', TASK_B, 'as_asked', 'workrunner']).out).toBe(
+      `WAIT ${TASK_B} documents ${TASK_A}`
     )
-    // And the other way: a live hand-over the old tick started has no keys, its matter not known, so a
+    // And the other way: a live handed request the old tick started has no keys, its matter not known, so a
     // keyed one waits on it.
     const old = claimHome()
-    claim(old, ['start', JOB_A, 'as_asked', 'workrunner'])
-    expect(claim(old, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
-      `WAIT ${JOB_B} documents ${JOB_A}`
+    claim(old, ['start', TASK_A, 'as_asked', 'workrunner'])
+    expect(claim(old, ['start', TASK_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
+      `WAIT ${TASK_B} documents ${TASK_A}`
     )
   })
 
-  it('a hand-over waits on any live recipe document job, whatever its keys: both could file on one matter', () => {
-    // MUTATION: let the keys decide between a hand-over and a recipe job (whose claim has no keys) and a
-    // hand-over runs beside a recipe job on its matter, both filing a revision.
+  it('a handed request waits on any live recipe document task, whatever its keys: both could file on one matter', () => {
+    // MUTATION: let the keys decide between a handed request and a recipe task (whose claim has no keys) and a
+    // handed request runs beside a recipe task on its matter, both filing a revision.
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'mediation_brief', 'workrunner'])
-    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_X]).out).toBe(
-      `WAIT ${JOB_B} documents ${JOB_A}`
+    claim(h, ['start', TASK_A, 'mediation_brief', 'workrunner'])
+    expect(claim(h, ['start', TASK_B, 'as_asked', 'workrunner', MATTER_X]).out).toBe(
+      `WAIT ${TASK_B} documents ${TASK_A}`
     )
-    expect(claim(h, ['start', JOB_C, 'as_asked', 'workrunner', '-']).out).toBe(
-      `WAIT ${JOB_C} documents ${JOB_A}`
+    expect(claim(h, ['start', TASK_C, 'as_asked', 'workrunner', '-']).out).toBe(
+      `WAIT ${TASK_C} documents ${TASK_A}`
     )
   })
 
-  it('a hand-over still waits while any document job waits on a usage limit, whatever its matter', () => {
+  it('a handed request still waits while any document task waits on a usage limit, whatever its matter', () => {
     const h = claimHome()
-    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', MATTER_X])
-    claim(h, ['end', JOB_A, '1', 'waiting', 'waiting_usage:draft'])
-    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
-      `WAIT ${JOB_B} documents ${JOB_A}`
+    claim(h, ['start', TASK_A, 'as_asked', 'workrunner', MATTER_X])
+    claim(h, ['end', TASK_A, '1', 'waiting', 'waiting_usage:draft'])
+    expect(claim(h, ['start', TASK_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
+      `WAIT ${TASK_B} documents ${TASK_A}`
     )
-    expect(claim(h, ['start', JOB_C, 'as_asked', 'workrunner', '-']).out).toBe(
-      `WAIT ${JOB_C} documents ${JOB_A}`
+    expect(claim(h, ['start', TASK_C, 'as_asked', 'workrunner', '-']).out).toBe(
+      `WAIT ${TASK_C} documents ${TASK_A}`
     )
   })
 
-  it('recipe document jobs are as before: beside each other, and each waits on any live hand-over', () => {
+  it('recipe document tasks are as before: beside each other, and each waits on any live handed request', () => {
     const h = claimHome()
-    expect(claim(h, ['start', JOB_A, 'memo', 'workrunner']).out).toBe(`STARTED ${JOB_A} attempt 1`)
-    expect(claim(h, ['start', JOB_B, 'discovery_response', 'workrunner']).out).toBe(
-      `STARTED ${JOB_B} attempt 1`
+    expect(claim(h, ['start', TASK_A, 'memo', 'workrunner']).out).toBe(
+      `STARTED ${TASK_A} attempt 1`
+    )
+    expect(claim(h, ['start', TASK_B, 'discovery_response', 'workrunner']).out).toBe(
+      `STARTED ${TASK_B} attempt 1`
     )
     const other = claimHome()
-    claim(other, ['start', JOB_C, 'as_asked', 'workrunner', MATTER_Y])
-    expect(claim(other, ['start', JOB_A, 'memo', 'workrunner']).out).toBe(
-      `WAIT ${JOB_A} documents ${JOB_C}`
+    claim(other, ['start', TASK_C, 'as_asked', 'workrunner', MATTER_Y])
+    expect(claim(other, ['start', TASK_A, 'memo', 'workrunner']).out).toBe(
+      `WAIT ${TASK_A} documents ${TASK_C}`
     )
   })
 
   it('refuses keys that are not hashes', () => {
     const h = claimHome()
-    expect(claim(h, ['start', JOB_A, 'as_asked', 'workrunner', 'M-7']).status).toBe(2)
-    expect(claim(h, ['start', JOB_A, 'as_asked', 'workrunner', '']).status).toBe(2)
-    expect(existsSync(join(h, 'finisher', 'claims', `${JOB_A}.json`))).toBe(false)
+    expect(claim(h, ['start', TASK_A, 'as_asked', 'workrunner', 'M-7']).status).toBe(2)
+    expect(claim(h, ['start', TASK_A, 'as_asked', 'workrunner', '']).status).toBe(2)
+    expect(existsSync(join(h, 'finisher', 'claims', `${TASK_A}.json`))).toBe(false)
   })
 })
 
@@ -652,7 +658,7 @@ esac
   it('under cron, with the token only in ~/.fly-tokens, it reaches the workspace', () => {
     // MUTATION: drop the ~/.fly-tokens line and fly refuses, so nothing is started.
     const t = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
       report: '',
       tokenInFile: true,
       cleanEnv: true,
@@ -660,12 +666,12 @@ esac
     expect(t.log).not.toContain('cannot list Machines')
     expect(t.log).not.toContain('has no Machine')
     expect(t.read('fly.log')).toContain('machine start m1 -a ops-acme-law')
-    expect(t.log).toContain(`acme-law ${JOB_A} memo (workrunner_queued): STARTED`)
+    expect(t.log).toContain(`acme-law ${TASK_A} memo (workrunner_queued): STARTED`)
   })
 
   it('while an earlier tick holds the lock it runs nothing and logs who holds it, stuck past its bound', async () => {
     const t = setup({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
       report: '',
     })
     mkdirSync(join(t.home, 'state'))
@@ -704,7 +710,7 @@ esac
     'a fly call that never returns (%s) is stopped, and the tick ends with its lock free',
     (_name, hangs) => {
       const t = run({
-        cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+        cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
         report: '',
         started: true,
         hangs,
@@ -724,34 +730,34 @@ esac
 
   it('a start whose answer never comes is not started again: the next tick finds the claim BUSY', async () => {
     const cands =
-      `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n` +
-      `CAND\tacme-law\tops-acme-law\t${JOB_B}\tmemo\tworkrunner_queued\n`
+      `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n` +
+      `CAND\tacme-law\tops-acme-law\t${TASK_B}\tmemo\tworkrunner_queued\n`
     const t = setup({ cands, report: '', started: true, hangs: 'ops-finisher-claim start' })
     mkdirSync(join(t.home, 'workspace'))
     const tick = (env = t.env) =>
       execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], { env, stdio: 'pipe' })
     tick()
     await until(() => t.read('launched') !== '') // claimed and launched, though nothing was heard
-    expect(t.read('launched')).toMatch(new RegExp(`^${JOB_A} .*\\n$`))
+    expect(t.read('launched')).toMatch(new RegExp(`^${TASK_A} .*\\n$`))
     expect(t.read('logs/finisher-tick.log')).toContain(
       'acme-law: no answer in 5s; not asked again until the next tick'
     )
-    expect(t.read('fly.log')).not.toContain(`start ${JOB_B}`) // down for the rest of this tick
+    expect(t.read('fly.log')).not.toContain(`start ${TASK_B}`) // down for the rest of this tick
     // The workspace answers again.
     const fly = join(t.home, 'fakebin', 'fly')
     writeFileSync(fly, readFileSync(fly, 'utf8').replace(/^hangs=.*$/m, 'hangs='))
     tick({ ...t.env, OPS_FLY_SECONDS: '60' })
-    expect(t.read('logs/finisher-tick.log')).toContain(`${JOB_A} memo (workrunner_queued): BUSY`)
+    expect(t.read('logs/finisher-tick.log')).toContain(`${TASK_A} memo (workrunner_queued): BUSY`)
     const launched = t.read('launched').trim().split('\n')
-    expect(launched.filter((l) => l.includes(JOB_A))).toHaveLength(1)
-    expect(launched.filter((l) => l.includes(JOB_B))).toHaveLength(1)
+    expect(launched.filter((l) => l.includes(TASK_A))).toHaveLength(1)
+    expect(launched.filter((l) => l.includes(TASK_B))).toHaveLength(1)
   }, 120_000)
 
   it('a command the tick started that outlives it does not hold the lock', () => {
     // MUTATION: let the tick's commands inherit the lock (fd 9 of the shell, before 2026-12-09) and
     // the leftover child holds it: every later tick logs "previous tick still running" and does nothing.
     const t = setup({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
       report: '',
     })
     writeFileSync(join(t.home, 'spawn-child'), '')
@@ -771,20 +777,20 @@ esac
   it('wakes the newest Machine, not the first listed (the workspace moved Machines 2026-12-02)', () => {
     // MUTATION: pick the first listed and it starts "old", which Fly cannot place.
     const t = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
       report: '',
       list: 'moved',
     })
     expect(t.read('fly.log')).toContain('machine start m2 -a ops-acme-law')
     expect(t.read('fly.log')).not.toContain('machine start old')
-    expect(t.log).toContain(`acme-law ${JOB_A} memo (workrunner_queued): STARTED`)
+    expect(t.log).toContain(`acme-law ${TASK_A} memo (workrunner_queued): STARTED`)
   })
 
   it('a failed Machine list says fly failed, masks the token, and wakes nothing', () => {
     for (const list of ['fail', 'garbage'] as const) {
       const t = run({
-        cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
-        report: `HELD ${JOB_B} memo 1 no_submit\n`,
+        cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
+        report: `HELD ${TASK_B} memo 1 no_submit\n`,
         list,
       })
       expect(t.log).toContain('acme-law: cannot list Machines for ops-acme-law (fly failed:')
@@ -797,7 +803,7 @@ esac
       expect(t.log.match(/cannot list Machines/g)).toHaveLength(1)
     }
     const f = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tx\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tx\n`,
       report: '',
       list: 'fail',
     })
@@ -806,7 +812,7 @@ esac
 
   it('a successful empty Machine list still says "has no Machine"', () => {
     const t = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
       report: '',
       list: 'empty',
     })
@@ -851,18 +857,18 @@ esac
 
   it('wakes a stopped workspace and hands it each candidate', () => {
     const t = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
       report: '',
     })
     const fly = t.read('fly.log')
     expect(fly).toContain('machine start m1 -a ops-acme-law')
-    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${JOB_A} memo workrunner`)
-    expect(t.log).toContain(`acme-law ${JOB_A} memo (workrunner_queued): STARTED`)
+    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${TASK_A} memo workrunner`)
+    expect(t.log).toContain(`acme-law ${TASK_A} memo (workrunner_queued): STARTED`)
   })
 
   it('refuses a candidate line that is not ids and codes, and wakes nothing for it', () => {
     const t = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo; rm -rf /\tx\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo; rm -rf /\tx\n`,
       report: '',
     })
     expect(t.read('fly.log')).not.toContain('ops-finisher-claim start')
@@ -870,7 +876,7 @@ esac
   })
 
   it('mails each held claim once, then acknowledges it', () => {
-    const t = run({ cands: '', report: `HELD ${JOB_B} memo 2 refused_twice:old_not_found\n` })
+    const t = run({ cands: '', report: `HELD ${TASK_B} memo 2 refused_twice:old_not_found\n` })
     // Not woken for a report: it reads only a running workspace.
     expect(t.read('sent')).toBe('')
     writeFileSync(join(t.home, 'started'), '')
@@ -886,19 +892,19 @@ esac
       stdio: 'pipe',
     })
     expect(t.read('sent').trim()).toBe(
-      `[SMD Ops] Finisher held: acme-law drafting job ${JOB_B.slice(-8)}`
+      `[SMD Ops] Finisher held: acme-law drafting job ${TASK_B.slice(-8)}`
     )
     const body = t.read('sent-body')
-    expect(body).toContain(`Job: ${JOB_B}`)
+    expect(body).toContain(`Job: ${TASK_B}`)
     expect(body).toContain('Why it held: refused_twice:old_not_found')
-    expect(t.read('acked')).toContain(`ops-finisher-claim ack ${JOB_B}`)
+    expect(t.read('acked')).toContain(`ops-finisher-claim ack ${TASK_B}`)
   })
 
   it.each(['finisher_partial', 'filing_in_flight', 'sent_unanswered'])(
     'a hold where a filing may be on the matter is mailed "do not finish by hand": %s',
     (reason) => {
       // MUTATION: mail every hold as SMD's to finish by hand and SMD files beside the Operator.
-      const t = run({ cands: '', report: `HELD ${JOB_B} memo 1 ${reason}\n`, started: true })
+      const t = run({ cands: '', report: `HELD ${TASK_B} memo 1 ${reason}\n`, started: true })
       const body = t.read('sent-body')
       expect(body).toContain('Do not finish by hand')
       expect(body).toContain('drafting_job_finish_resume')
@@ -909,14 +915,14 @@ esac
   )
 
   it("any other hold is mailed as SMD's to finish by hand", () => {
-    const plain = run({ cands: '', report: `HELD ${JOB_B} memo 1 no_submit\n`, started: true })
+    const plain = run({ cands: '', report: `HELD ${TASK_B} memo 1 no_submit\n`, started: true })
     expect(plain.read('sent-body')).toContain("SMD's to finish by hand")
   })
 
   it('a send that fails is not acknowledged, so the next tick mails it', () => {
     const t = run({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
-      report: `HELD ${JOB_B} memo 1 no_submit\n`,
+      cands: `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued\n`,
+      report: `HELD ${TASK_B} memo 1 no_submit\n`,
       mailOk: false,
     })
     expect(t.read('sent')).toContain('Finisher held')
@@ -924,16 +930,16 @@ esac
     expect(t.log).toContain('mail not sent; tried again next tick')
   })
 
-  it('a hand-over with no keys known passes "-", so the claim knows the tick gave it keys; other kinds pass none', () => {
+  it('a handed request with no keys known passes "-", so the claim knows the tick gave it keys; other kinds pass none', () => {
     const t = run({
       cands:
-        `CAND\tacme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\n` +
-        `CAND\tacme-law\tops-acme-law\t${JOB_B}\tmemo\tworkrunner_queued\n`,
+        `CAND\tacme-law\tops-acme-law\t${TASK_A}\tas_asked\thandover\n` +
+        `CAND\tacme-law\tops-acme-law\t${TASK_B}\tmemo\tworkrunner_queued\n`,
       report: '',
     })
     const fly = t.read('fly.log')
-    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${JOB_A} as_asked workrunner -`)
-    expect(fly).toMatch(new RegExp(`ops-finisher-claim start ${JOB_B} memo workrunner(?! )`))
+    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${TASK_A} as_asked workrunner -`)
+    expect(fly).toMatch(new RegExp(`ops-finisher-claim start ${TASK_B} memo workrunner(?! )`))
   })
 
   it("two requests on different matters start in the same pass; a second on the first one's matter waits", () => {
@@ -943,9 +949,9 @@ esac
     const my = 'mfedcba9876543210'
     const t = setup({
       cands:
-        `CAND\tacme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\t${mx},t1111111111111111\n` +
-        `CAND\tacme-law\tops-acme-law\t${JOB_B}\tas_asked\thandover\t${my},t2222222222222222\n` +
-        `CAND\tacme-law\tops-acme-law\t${JOB_C}\tas_asked\thandover\t${mx},t3333333333333333\n`,
+        `CAND\tacme-law\tops-acme-law\t${TASK_A}\tas_asked\thandover\t${mx},t1111111111111111\n` +
+        `CAND\tacme-law\tops-acme-law\t${TASK_B}\tas_asked\thandover\t${my},t2222222222222222\n` +
+        `CAND\tacme-law\tops-acme-law\t${TASK_C}\tas_asked\thandover\t${mx},t3333333333333333\n`,
       report: '',
     })
     mkdirSync(join(t.home, 'workspace'))
@@ -954,9 +960,11 @@ esac
       stdio: 'pipe',
     })
     const log = t.read('logs/finisher-tick.log')
-    expect(log).toContain(`acme-law ${JOB_A} as_asked (handover): STARTED ${JOB_A} attempt 1`)
-    expect(log).toContain(`acme-law ${JOB_B} as_asked (handover): STARTED ${JOB_B} attempt 1`)
-    expect(log).toContain(`acme-law ${JOB_C} as_asked (handover): WAIT ${JOB_C} documents ${JOB_A}`)
+    expect(log).toContain(`acme-law ${TASK_A} as_asked (handover): STARTED ${TASK_A} attempt 1`)
+    expect(log).toContain(`acme-law ${TASK_B} as_asked (handover): STARTED ${TASK_B} attempt 1`)
+    expect(log).toContain(
+      `acme-law ${TASK_C} as_asked (handover): WAIT ${TASK_C} documents ${TASK_A}`
+    )
   })
 
   it("the tick's schedule has one home: smd-ops's crontab, which the entrypoint copies into the volume", () => {

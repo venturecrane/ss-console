@@ -4,7 +4,7 @@
  *
  * The replay fixture is two real sessions, reduced to PR numbers, changed paths
  * and parsed row kinds (no titles, no AC text: the repo is public):
- *   - the document-library session, which merged client-lane and seat builds
+ *   - the document-library session, which merged client-work and seat builds
  *     with no runtime row: every one of them must be named not READY;
  *   - the wave-1 session (#3909-#3913), process tooling only: nothing listed.
  */
@@ -37,7 +37,7 @@ describe('eos-ready replay', () => {
     expect(client.every((r) => !r.ready)).toBe(true)
     const text = report(lib, { source: 'fixture' })
     expect(text).toMatch(/^Shipped, not READY:$/m)
-    expect(text).toMatch(/^- #3906 .*\[client-lane\]: no \(runtime\) row$/m)
+    expect(text).toMatch(/^- #3906 .*\[client-work\]: no \(runtime\) row$/m)
   })
 
   it('names #3882 and #3883 not READY: their runtime rows were never met', () => {
