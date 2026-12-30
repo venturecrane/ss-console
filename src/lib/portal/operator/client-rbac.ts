@@ -14,9 +14,9 @@
  *
  * Re-derived from the role definitions in client-portal §2 — deliberately NOT
  * inherited from the legacy dashboard-roles.md permission matrix (foundations
- * §8 marks that artifact "do not adopt"). The role vocabulary is
- * `principal | staff | compliance` (foundations §2; the `staff` value replaced
- * the legacy `operator` to stop colliding with the product name).
+ * §8 marks that artifact "do not adopt"). The Product
+ * Definition has two kinds of people at a client, administrators (stored as
+ * `principal`) and staff.
  *
  * Pure — no I/O, no D1. The matrix is operability only; read access is governed
  * separately by canClientRead (authority.ts) and is on for every domain except
@@ -31,30 +31,24 @@ import {
   SWITCHABLE_AUTHORITY_DOMAINS,
   type SwitchableAuthorityDomain,
 } from '../../operator/authority'
+import { ACCEPTED_USER_ROLES, type UserRole } from '../../operator/customer-yaml/types'
 
-/** The client-internal roles (client-portal §2). Mirrors ACCEPTED_USER_ROLES
- * in the customer.yaml validator; kept as a local const so this module stays
- * pure of the validator graph. */
-export const CLIENT_ROLES = ['principal', 'staff', 'compliance'] as const
-export type ClientRole = (typeof CLIENT_ROLES)[number]
+/** The client-internal roles, most privileged first: the customer.yaml list. */
+export const CLIENT_ROLES = ACCEPTED_USER_ROLES
+export type ClientRole = UserRole
 
-/** What a person reads for each stored role. The Product Definition has two kinds
- * of people at a client, administrators and staff. `compliance` is stored for
- * old grants only: nobody new is offered it (OFFERED_CLIENT_ROLES). */
+/** What a person reads for each stored role. */
 export const CLIENT_ROLE_LABELS: Record<ClientRole, string> = {
   principal: 'Administrator',
   staff: 'Staff',
-  compliance: 'Compliance',
 }
 
-export const OFFERED_CLIENT_ROLES: readonly ClientRole[] = ['principal', 'staff']
-
-export function clientRoleLabel(role: string): string {
-  return isClientRole(role) ? CLIENT_ROLE_LABELS[role] : role
+export function clientRoleLabel(role: ClientRole): string {
+  return CLIENT_ROLE_LABELS[role]
 }
 
-export function isClientRole(value: string): value is ClientRole {
-  return (CLIENT_ROLES as readonly string[]).includes(value)
+export function isClientRole(value: unknown): value is ClientRole {
+  return typeof value === 'string' && (CLIENT_ROLES as readonly string[]).includes(value)
 }
 
 /**
@@ -71,10 +65,6 @@ export function isClientRole(value: string): value is ClientRole {
  *     (§4.2: "Read for all; limited actions (ack, pause) gated by Layer 2").
  *     Configuration, governance, connectors, memory, people, and compliance are
  *     not the day-to-day role's to operate.
- *   - compliance — "read-only audit + evidence access; separation of duties"
- *     (§2). The one action this role performs is exporting an evidence packet
- *     (§5.5), which is the operable half of the `compliance` domain. Everything
- *     else is read-only by definition of the role.
  *
  * Absent (false) by construction: a role with no `true` cell for a domain
  * cannot operate it even when the authority switch is on. Fail-closed.
@@ -82,7 +72,6 @@ export function isClientRole(value: string): value is ClientRole {
 const OPERABILITY: Readonly<Record<ClientRole, ReadonlySet<SwitchableAuthorityDomain>>> = {
   principal: new Set<SwitchableAuthorityDomain>(SWITCHABLE_AUTHORITY_DOMAINS),
   staff: new Set<SwitchableAuthorityDomain>(['runtime', 'observability']),
-  compliance: new Set<SwitchableAuthorityDomain>(['compliance']),
 }
 
 /**

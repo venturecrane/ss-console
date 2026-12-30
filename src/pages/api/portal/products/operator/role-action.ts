@@ -5,9 +5,8 @@ import { getProductSubscription, listProductRoles } from '../../../../../lib/por
 import {
   grantProductRole,
   revokeProductRole,
-  isOperatorRole,
-  type OperatorRole,
 } from '../../../../../lib/portal/product-roles-mutations'
+import { isClientRole, type ClientRole } from '../../../../../lib/portal/operator/client-rbac'
 import type { PortalUserRow } from '../../../../../lib/auth/clerk-bridge'
 import type { Entity } from '../../../../../lib/db/entities'
 import {
@@ -28,7 +27,7 @@ import { errorResponse } from '../../../../../lib/api/helpers'
  *
  *   action:  'grant' | 'revoke'  — which mutation to run
  *   userId:  TEXT                — target user's local users.id
- *   role:    'principal' | 'staff' | 'compliance'
+ *   role:    'principal' | 'staff'
  *
  * Authorization:
  *   - Clerk session required (middleware enforces)
@@ -108,7 +107,7 @@ async function authorize(
 interface ParsedAction {
   kind: 'grant' | 'revoke'
   targetUserId: string
-  role: OperatorRole
+  role: ClientRole
 }
 
 function parseForm(formData: FormData): ParsedAction | string {
@@ -117,7 +116,7 @@ function parseForm(formData: FormData): ParsedAction | string {
   const role = formData.get('role')
   if (action !== 'grant' && action !== 'revoke') return 'invalid_action'
   if (typeof targetUserId !== 'string' || targetUserId === '') return 'invalid_user'
-  if (!isOperatorRole(role)) return 'invalid_role'
+  if (!isClientRole(role)) return 'invalid_role'
   return { kind: action, targetUserId, role }
 }
 

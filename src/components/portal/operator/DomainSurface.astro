@@ -46,7 +46,7 @@ interface Props {
   authority: AuthorityPosture | null
   /** The domain this surface governs. */
   domain: AuthorityDomain
-  /** The acting user's client-internal roles (principal | staff | compliance). */
+  /** The acting user's client-internal roles (CLIENT_ROLES). */
   roles: readonly string[]
   /** Same-origin path the change-request form returns to. Defaults to operator root. */
   returnTo?: string

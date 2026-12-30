@@ -10,9 +10,8 @@
  *                                                no_subscription / provisioning / paused state)
  *   4. Caller holds at least one allowed role → otherwise landing page (no_role state)
  *
- * Each surface differs only in which roles it accepts. Drafts, matters, and calendar are
- * for active users (staff or principal); audit is open to all three roles since
- * compliance is the dedicated viewer; settings is principal-only.
+ * Each surface differs only in which roles it accepts: both client roles, or
+ * administrators only (stored as `principal`).
  *
  * Status check: this helper treats provisioning, active, and paused subscriptions as
  * "exists" — same posture as `getProductSubscription`. Surfaces render their empty
@@ -23,6 +22,7 @@
 import type { Entity } from '../db/entities'
 import type { PortalUserRow } from '../auth/clerk-bridge'
 import { getPortalClient } from './session'
+import type { ClientRole } from './operator/client-rbac'
 import {
   getOperatorSubscriptionByInstance,
   listProductRoles,
@@ -43,7 +43,7 @@ export type OperatorAccess =
       user: PortalUserRow
       client: Entity
       subscription: SubscriptionRow
-      roles: string[]
+      roles: ClientRole[]
       /** The addressed instance's slug (= config.customer_slug). */
       customerSlug: string
       /** The addressed instance's config — callers use this instead of re-reading. */
@@ -52,11 +52,10 @@ export type OperatorAccess =
 
 export interface ResolveOperatorAccessOptions {
   /**
-   * Roles that grant access to the surface. Any one match is enough. Pass the
-   * canonical product_roles vocabulary values (`principal`, `staff`,
-   * `compliance`) — typos will silently 401 every visitor.
+   * Roles that grant access to the surface. Any one match is enough. Pass
+   * CLIENT_ROLES for a surface open to everyone on the account.
    */
-  allowedRoles: readonly string[]
+  allowedRoles: readonly ClientRole[]
   /**
    * Which operator INSTANCE is being addressed (its customer_slug, from the
    * `[instance]` route segment). Multi-operator: an entity may own several, so

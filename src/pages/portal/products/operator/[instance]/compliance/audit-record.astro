@@ -37,16 +37,14 @@ import { env } from 'cloudflare:workers'
  * lib deliberately mirrors the wire until it lands rather than inventing a name
  * the seam does not serve.
  *
- * WHO REACHES IT. `principal` (the role the signed agreements call a Named
- * Administrator) and `compliance` (the firm's reviewer, where separation of
- * duties is in use). `staff` cannot: the record carries digests and hash-chain
+ * WHO REACHES IT. Administrators (stored as `principal`; the signed agreements
+ * say Named Administrator). `staff` cannot: the record carries digests and hash-chain
  * material across every reference the reader names, which is an officer read.
  *
  * NOT GATED ON `compliance_enabled`. That flag is the opt-in for the dedicated
  * compliance DASHBOARD, not for the record itself. §4.5 is owed to every firm
- * on the agreement, so this page is reachable whether or not the firm has stood
- * up a separate compliance reviewer, and the dashboard's not-enabled state
- * links here.
+ * on the agreement, so this page is reachable whether or not the dashboard is
+ * on, and the dashboard's not-enabled state links here.
  *
  * WHAT IT WILL NOT DO. It will not render a clean zero. A reference with no
  * rows, when unattributed rows exist in the same window, says so with the
@@ -60,15 +58,13 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'compliance'],
+  allowedRoles: ['principal'],
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {
   return Astro.redirect(access.to)
 }
-const { user, client, roles } = access
-
-const actorRole = roles.includes('principal') ? 'principal' : 'compliance'
+const { user, client } = access
 
 const ref = (Astro.url.searchParams.get('ref') ?? '').trim()
 const from = (Astro.url.searchParams.get('from') ?? '').trim() || null
@@ -87,7 +83,7 @@ const record: ObjectAuditRecord | null =
           actorUserId: user.id,
         },
         instance,
-        { actor: user.email, actorRole },
+        { actor: user.email, actorRole: 'principal' },
         { ref, from, to }
       )
 

@@ -26,7 +26,6 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: false,
       vertical: 'law-firm',
       auditLogDaysOverride: null,
-      callerRoles: ['compliance'],
     })
     expect(view.enabled).toBe(false)
   })
@@ -36,7 +35,6 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: true,
       vertical: 'law-firm',
       auditLogDaysOverride: null,
-      callerRoles: ['compliance'],
     })
     expect(view.enabled).toBe(true)
   })
@@ -46,7 +44,6 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: true,
       vertical: 'law-firm',
       auditLogDaysOverride: null,
-      callerRoles: ['compliance'],
     })
     expect(view.retention).not.toBeNull()
     expect(view.retention?.vertical).toBe('law-firm')
@@ -60,7 +57,6 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: true,
       vertical: 'marketing-agency',
       auditLogDaysOverride: null,
-      callerRoles: ['compliance'],
     })
     expect(view.retention?.defaultDays).toBe(1095)
     expect(view.retention?.effectiveDays).toBe(1095)
@@ -71,7 +67,6 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: true,
       vertical: 'law-firm',
       auditLogDaysOverride: 3650,
-      callerRoles: ['compliance'],
     })
     expect(view.retention?.defaultDays).toBe(2555)
     expect(view.retention?.overrideDays).toBe(3650)
@@ -83,7 +78,6 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: true,
       vertical: 'law-firm',
       auditLogDaysOverride: 0,
-      callerRoles: ['compliance'],
     })
     expect(view.retention?.overrideDays).toBeNull()
     expect(view.retention?.effectiveDays).toBe(2555)
@@ -94,19 +88,8 @@ describe('resolveComplianceView (#895)', () => {
       complianceEnabled: true,
       vertical: null,
       auditLogDaysOverride: null,
-      callerRoles: ['compliance'],
     })
     expect(view.retention).toBeNull()
-  })
-
-  it('echoes caller roles for the view to render the principal banner', () => {
-    const view = resolveComplianceView({
-      complianceEnabled: true,
-      vertical: 'law-firm',
-      auditLogDaysOverride: null,
-      callerRoles: ['principal'],
-    })
-    expect(view.callerRoles).toEqual(['principal'])
   })
 })
 

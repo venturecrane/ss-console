@@ -8,7 +8,7 @@
  * Authorization is by ROW, not by key shape. The document's D1 row names the
  * entity that owns it, so a key belonging to another firm fails on identity
  * rather than on a prefix-string comparison that a future key-scheme change
- * could quietly loosen. The role requirement (principal or compliance)
+ * could quietly loosen. The role requirement (administrators only)
  * mirrors the Compliance page that links the document, so the download door
  * is not wider than the page.
  *
@@ -23,10 +23,6 @@ import {
   listOperatorAgreementDocuments,
   type OperatorAgreementDocument,
 } from '../db/operator-agreements'
-
-/** Roles that may read the firm's executed paper. Same set the Compliance
- * page admits, for the same reason: this is governance, not matter data. */
-export const AGREEMENT_READER_ROLES = ['principal', 'compliance'] as const
 
 export type AgreementKeyDecision =
   | { kind: 'allowed'; document: OperatorAgreementDocument }
@@ -49,8 +45,7 @@ export async function getOperatorAgreementForKey(
   if (row.org_id !== args.orgId || row.entity_id !== args.entityId) return { kind: 'forbidden' }
 
   const roles = await listProductRoles(db, args.userId, args.entityId, 'operator')
-  const permitted = AGREEMENT_READER_ROLES.some((r) => roles.includes(r))
-  if (!permitted) return { kind: 'forbidden' }
+  if (!roles.includes('principal')) return { kind: 'forbidden' }
 
   return { kind: 'allowed', document: row }
 }

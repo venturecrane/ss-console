@@ -41,14 +41,14 @@ function row(over: Record<string, unknown> = {}) {
 }
 
 describe('aggregateMembers', () => {
-  it('collapses per-role rows into one member with roles ordered principal→staff→compliance', () => {
+  it('collapses per-role rows into one member with roles ordered, an old role skipped', () => {
     const members = aggregateMembers([
       row({ id: 'u-1', role: 'compliance' }),
       row({ id: 'u-1', role: 'principal' }),
       row({ id: 'u-1', role: 'staff' }),
     ])
     expect(members).toHaveLength(1)
-    expect(members[0].roles).toEqual(['principal', 'staff', 'compliance'])
+    expect(members[0].roles).toEqual(['principal', 'staff'])
   })
 
   it('falls back to email when name is empty — never a blank member', () => {

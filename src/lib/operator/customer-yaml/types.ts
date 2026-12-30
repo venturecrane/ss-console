@@ -292,7 +292,9 @@ export interface SkillInitiation {
   webhook: boolean
 }
 
-export const ACCEPTED_USER_ROLES = ['principal', 'staff', 'compliance'] as const
+/** The two kinds of people at a client: administrators (stored as `principal`)
+ * and staff. The one list; the portal's CLIENT_ROLES is this. */
+export const ACCEPTED_USER_ROLES = ['principal', 'staff'] as const
 export type UserRole = (typeof ACCEPTED_USER_ROLES)[number]
 
 /**
@@ -1426,23 +1428,10 @@ export interface CustomerYaml {
   /**
    * Whether the Compliance dashboard view is enabled for this firm.
    *
-   * Defaults to `false` when the field is omitted. Sub-50-attorney PI
-   * firms typically don't retain ethics counsel, so the Compliance role
-   * is folded into the principal. When `false`, users with the
-   * `compliance` product_role still authenticate and can hit the audit
-   * surface (RBAC unchanged), but the dedicated Compliance dashboard
-   * view does NOT render — the firm has not opted in to the separation
-   * of duties this view represents.
-   *
-   * When `true`, the Compliance dashboard view is the primary surface
-   * for compliance-role users: audit log entry, evidence packet
-   * generation, retention controls. The principal can see it too as a
-   * read-only summary.
-   *
-   * Wiring this through customer.yaml (rather than auto-deriving from
-   * "does any user have role: compliance") preserves the explicit-config
-   * posture: separation of duties is a deliberate firm decision, not a
-   * side effect of seat provisioning.
+   * Defaults to `false` when the field is omitted: the view shows its
+   * not-enabled state, and the activity log is unaffected. When `true`,
+   * the firm's administrators see the audit log entry, retention posture
+   * and evidence packet together on one page.
    */
   compliance_enabled: boolean
   /**
