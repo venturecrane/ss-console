@@ -14,9 +14,8 @@ clients and owns the SIGUSR1 reload signal; that wiring is out of scope here.
 
 Two layers:
 
-* :mod:`config_applier.safety` — pure decision functions: ceiling direction
-  classification, vertical/content floor preservation, the live-writable
-  allow-list (rebuild-class fields are rejected on the live path), and the
+* :mod:`config_applier.safety` — pure decision functions: vertical/content floor
+  preservation, the live-writable allow-list (rebuild-class fields are rejected on the live path), and the
   monotonic config-epoch counter.
 * :mod:`config_applier.applier` — orchestration: pull → validate → safety →
   atomic write → audit, returning a structured :class:`ApplyResult`.
@@ -31,23 +30,17 @@ from config_applier.applier import (
     pull_config,
 )
 from config_applier.safety import (
-    CEILING_ORDER,
-    Direction,
-    classify_direction,
     floor_preserving,
     live_writable,
     next_epoch,
 )
 
 __all__ = [
-    "CEILING_ORDER",
     "ApplyOutcome",
     "ApplyResult",
     "ConfigApplyError",
-    "Direction",
     "apply",
     "atomic_write",
-    "classify_direction",
     "floor_preserving",
     "live_writable",
     "next_epoch",

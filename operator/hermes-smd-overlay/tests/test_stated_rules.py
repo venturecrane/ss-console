@@ -41,7 +41,7 @@ DECLARED = {"about": "wording", "doc_kinds": ["discovery_set"], "whose": "everyo
 
 @pytest.fixture
 def stated(seat, monkeypatch):  # noqa: F811
-    mod, state = seat("enforce")
+    mod, state = seat()
     state.update(
         rules=[],
         undo=[{"ok": True, "accepted": True, "say": DONE}],
@@ -343,10 +343,9 @@ def test_a_one_time_ask_is_kept_for_smd_and_the_reply_says_nothing_of_rules(stat
     assert [o["kind"] for o in state["owed"]] == [smd_owed.KIND_RULE]
 
 
-@pytest.mark.parametrize("mode", ["enforce", None])
-def test_every_seat_offers_the_rule_tool_and_the_undo(seat, mode):  # noqa: F811
+def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811
     """The old switch in a seat's file decides nothing. The rule tool asks for the agent's own reading."""
-    mod, _state = seat(mode)
+    mod, _state = seat()
     tools: dict = {}
 
     class Ctx:

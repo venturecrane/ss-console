@@ -428,13 +428,13 @@ def test_apply_defers_rebuild_class_when_allowed(tmp_path):
 
 def test_apply_applies_live_writable_ceiling_change(tmp_path):
     # ADR 0056: persona exposure is live-writable. Tightening internal_write
-    # (no vertical floor) from autonomous → draft_for_review should APPLY.
+    # (no vertical floor) from autonomous → refused should APPLY.
     volume = tmp_path / "customer.yaml"
     current_doc = _valid_doc()
     current_doc["personas"][0]["entitlements"]["exposure"]["internal_write"] = "autonomous"
     volume.write_bytes(yaml.safe_dump(current_doc, sort_keys=False).encode())
     new_doc = _valid_doc()
-    new_doc["personas"][0]["entitlements"]["exposure"]["internal_write"] = "draft_for_review"
+    new_doc["personas"][0]["entitlements"]["exposure"]["internal_write"] = "refused"
     new = yaml.safe_dump(new_doc, sort_keys=False).encode()
 
     result = apply(

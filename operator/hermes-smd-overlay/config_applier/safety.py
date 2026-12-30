@@ -1,30 +1,21 @@
 """Live-apply safety semantics — pure decision functions (ADR 0044 WS3).
 
 These functions decide whether one ``customer.yaml`` may replace another *on a
-running Machine* (the live path), and how the change is directed. They are
-pure: they take two already-parsed config dicts (or scalar ceiling values) and
-return a verdict. No I/O, no global state. Every function fails CLOSED — when
-the shape is unexpected or a comparison is ambiguous, the safer answer is
-returned (reject / not-live-writable / tightening).
+running Machine* (the live path). They are pure: they take two already-parsed
+config dicts and return a verdict. No I/O, no global state. Every function fails
+CLOSED — when the shape is unexpected or a comparison is ambiguous, the safer
+answer is returned (reject / not-live-writable).
 
-Three concerns:
+Two concerns:
 
-1. **Ceiling direction.** A trust ceiling moves along
-   ``refused < draft_for_review < autonomous`` (least → most permissive).
-   :func:`classify_direction` reports whether ``new`` is *tightening* (more
-   restrictive), *widening* (more permissive), or *same* relative to ``old``.
-   The caller branches: a tightening change must apply-or-fail-loud (a narrower
-   safety posture must take effect immediately); a widening change may be
-   deferred to a Captain-supervised re-provision.
-
-2. **Floor preservation.** A vertical pack may pin an action class to a
+1. **Floor preservation.** A vertical pack may pin an action class to a
    non-raisable ceiling (``shared.action_classes.VERTICAL_FLOORS``; currently
    empty — the law-firm external-send floor was removed 2026-07 per ADR 0035).
    :func:`floor_preserving` rejects any diff that would raise an effective
    ceiling *above* a declared floor. A live apply can never widen past a
    compliance floor.
 
-3. **Live-writability.** Only an explicit allow-list of fields may change on the
+2. **Live-writability.** Only an explicit allow-list of fields may change on the
    live path. Rebuild-class fields (``vertical``, ``model``, ``memory.*``,
    persona OAuth, connector backends) require a full re-provision and are
    rejected here so the live path can never silently diverge from the image the
@@ -37,78 +28,23 @@ applied config.
 
 from __future__ import annotations
 
-import enum
 from collections.abc import Mapping
 from typing import Any
 
+from shared import seat_config
 from shared.action_classes import VERTICAL_FLOORS as _SHARED_VERTICAL_FLOORS
-
-# ---------------------------------------------------------------------------
-# Ceiling permissiveness ordering
-#
-# The three content classes per ADR 0035. Ordered least → most permissive:
-# ``refused`` (no action) < ``draft_for_review`` (human reviews) < ``autonomous``
-# (fires on its own). A higher index == MORE permissive == WIDER. Mirrors the
-# string values in ``hermes-smd-trust/enforce.py`` Ceiling enum so the two
-# enforcement surfaces agree on the vocabulary.
-# ---------------------------------------------------------------------------
-
-CEILING_ORDER: tuple[str, ...] = ("refused", "draft_for_review", "autonomous")
-_CEILING_RANK: dict[str, int] = {name: i for i, name in enumerate(CEILING_ORDER)}
-
-
-class Direction(str, enum.Enum):
-    """Direction of a ceiling change from old → new."""
-
-    TIGHTENING = "tightening"  # new is MORE restrictive (toward refused)
-    WIDENING = "widening"  # new is MORE permissive (toward autonomous)
-    SAME = "same"  # no change in permissiveness
-
-
-class CeilingValueError(ValueError):
-    """A ceiling string is not one of :data:`CEILING_ORDER`."""
 
 
 def _rank(ceiling: object) -> int:
-    """Permissiveness rank of a ceiling string. Fail closed on anything unknown.
+    """How permissive a level is, from the seat's one order (``shared.seat_config.LEVELS``).
 
-    An unrecognized or non-string ceiling is treated as the *most permissive*
-    value possible — ``len(CEILING_ORDER)`` — so that:
-
-    * comparing a known ceiling *against* a garbled one reads as the garbled
-      side being wider (a widening change → deferred / rejected, never silently
-      applied as a tightening), and
-    * a floor check sees a garbled effective ceiling as ABOVE every real floor,
-      so :func:`floor_preserving` rejects it.
-
-    Both directions land on the safe side: an unparseable ceiling never sneaks
-    through as a no-op or a tightening.
+    An unrecognized or non-string value ranks above every level, so
+    :func:`floor_preserving` reads it as above any floor and rejects it.
     """
-    if isinstance(ceiling, str):
-        rank = _CEILING_RANK.get(ceiling.strip().lower())
-        if rank is not None:
-            return rank
-    return len(CEILING_ORDER)
-
-
-def classify_direction(old: object, new: object) -> Direction:
-    """Classify a ceiling change ``old → new`` by permissiveness.
-
-    Returns :attr:`Direction.TIGHTENING` when ``new`` is more restrictive than
-    ``old`` (moved toward ``refused``), :attr:`Direction.WIDENING` when more
-    permissive (moved toward ``autonomous``), or :attr:`Direction.SAME`.
-
-    Unknown values fail closed via :func:`_rank` (treated as maximally
-    permissive), so an unparseable ``new`` reads as widening — deferred or
-    rejected by the caller, never applied as a silent tightening.
-    """
-    old_rank = _rank(old)
-    new_rank = _rank(new)
-    if new_rank < old_rank:
-        return Direction.TIGHTENING
-    if new_rank > old_rank:
-        return Direction.WIDENING
-    return Direction.SAME
+    known = ceiling.strip().lower() if isinstance(ceiling, str) else None
+    if known not in seat_config.LEVELS:
+        return len(seat_config.LEVELS)
+    return len(seat_config.LEVELS) - 1 - seat_config.LEVELS.index(known)
 
 
 # ---------------------------------------------------------------------------
@@ -532,11 +468,7 @@ def next_epoch(prev: object) -> int:
 
 
 __all__ = [
-    "CEILING_ORDER",
-    "CeilingValueError",
-    "Direction",
     "changed_paths",
-    "classify_direction",
     "floor_preserving",
     "live_writable",
     "next_epoch",

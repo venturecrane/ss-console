@@ -112,7 +112,7 @@ personas:
       - "Use the firm's own words (matter, served, propounded, verification, lien), never software vocabulary. You are a case manager working every open file: you carry the work, the attorneys decide it, and you never confuse the two."
     permissions:
       set:
-        internal_write: prepares_it
+        internal_write: handles_it
         external_send: prepares_it
         external_send_as_staff: asks_first
         external_send_internal: handles_it
@@ -591,9 +591,6 @@ scope:
     - ss-probe-runner@agentmail.to
   admins:
     - ss-probe-admin@agentmail.to
-    - ScottDurgan@smdopslab.onmicrosoft.com
-    - scott@smd.services
-  rule_requests_to:
     - ScottDurgan@smdopslab.onmicrosoft.com
     - scott@smd.services
   ops_reply_from:

@@ -14,7 +14,7 @@ import pytest
 
 from workspace_broker import bound_replies, fixed_wording, handover, handover_reply, handover_return, smd_owed
 from workspace_broker.reply_binding import BindingRefused
-from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, FakeMailbox, _broker, _call, _send
+from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, FakeMailbox, _broker, _call, _send, ledger_at
 
 SHA = "a" * 64
 FILED = [{"file_id": "F-1", "name": "Brief (revised).docx", "bytes": 1200, "sha256": SHA, "revises": "F-0"}]
@@ -37,7 +37,7 @@ def db(tmp_path):
         pages.append({"type": row["action_type"], **json.loads(row["metadata"])})
         return f"row{len(pages)}"
 
-    return str(tmp_path / "audit.db"), append, pages
+    return ledger_at(tmp_path), append, pages
 
 
 def _open(path: str, append, ref: str = GRAPH_ID, code: str = "prior_filed_by_smd") -> str:
@@ -333,7 +333,7 @@ def test_row_g_hands_one_request_over_once(db, switched) -> None:
 
 def _delivered(tmp_path: Path, monkeypatch) -> str:
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     assert smd_owed.owe_not_fulfilled(path, lambda r: "row", GRAPH_ID, "looking_into") is True
     conn = sqlite3.connect(path)
     owed = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
@@ -368,7 +368,7 @@ def test_a_hand_over_reply_in_other_words_is_refused_and_keeps_its_one_reply(tmp
 
 def test_an_undelivered_hand_over_has_no_reply(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     smd_owed.owe_not_fulfilled(path, lambda r: "row", GRAPH_ID, "looking_into")
     conn = sqlite3.connect(path)
     owed = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
@@ -391,7 +391,7 @@ def test_the_broker_sends_a_delivered_hand_overs_reply_in_code_once(tmp_path, mo
 
 def test_a_hand_over_back_with_smd_is_never_replied_to(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     smd_owed.owe_not_fulfilled(path, lambda r: "row", GRAPH_ID, "looking_into")
     conn = sqlite3.connect(path)
     owed = conn.execute("SELECT id FROM smd_owed").fetchone()[0]

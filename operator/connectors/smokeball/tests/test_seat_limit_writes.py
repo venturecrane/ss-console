@@ -58,7 +58,7 @@ def limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None
             con.commit()
             con.close()
 
-    put("draft_for_review")
+    put("autonomous")
     return put
 
 
@@ -113,7 +113,7 @@ def test_a_save_the_client_turned_down_is_refused_and_goes_when_they_turn_it_bac
     limit("autonomous", "refused")
     with pytest.raises(wr.SeatNotPermitted):
         new_file(firm.client)
-    limit("autonomous", "draft_for_review")
+    limit("autonomous", "autonomous")
     new_file(firm.client)
     assert firm.writes() == [f"POST {FILES}", "PUT store"]
 
@@ -142,12 +142,9 @@ def test_the_words_survive_a_cut_message(limit: Any) -> None:
 # -- never refused -----------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("level", ["draft_for_review", "autonomous"])
 @pytest.mark.parametrize("save", SAVES, ids=lambda s: s.__name__)
-def test_the_levels_live_seats_have_save_as_today(
-    save: Callable[..., Any], level: str, firm: Firm, broker: Broker, limit: Any
-) -> None:
-    limit(level)
+def test_the_level_live_seats_have_saves(save: Callable[..., Any], firm: Firm, broker: Broker, limit: Any) -> None:
+    limit("autonomous")
     save(firm.client)
     assert firm.writes() and broker.rows[0]["phase"] == "intent"
 

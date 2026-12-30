@@ -134,6 +134,17 @@ describe('parseProvisioningForm', () => {
 })
 
 describe('buildCandidateDoc + validateCandidate', () => {
+  it.each(trustCeilingOptions())('picking %s authors saving as done or refused', (level) => {
+    const { result } = validateCandidate(
+      buildCandidateDoc({ ...validInput(), exposure_level: level })
+    )
+    if (!result.ok) throw new Error(JSON.stringify(result.errors))
+    expect(result.value.personas[0].entitlements?.exposure).toEqual({
+      internal_write: level === 'refused' ? 'refused' : 'autonomous',
+      external_send: level,
+    })
+  })
+
   it('a complete authored input validates clean', () => {
     const { result } = validateCandidate(buildCandidateDoc(validInput()))
     expect(result.ok).toBe(true)

@@ -421,11 +421,11 @@ describe('authority view (console blueprint §4 — entitlements as one honest v
   it('grid mode carries the same authority block', () => {
     const model = resolveOperatorWork({
       routine_grid: { adr: '0075', seat: 's', persona: 'p', source_letter: 'x', rows: [row()] },
-      personas: [persona({ entitlements: { exposure: { internal_write: 'draft_for_review' } } })],
+      personas: [persona({ entitlements: { exposure: { internal_write: 'autonomous' } } })],
     } as unknown as CustomerConfigRow)
     expect(model.mode).toBe('grid')
     expect(model.authority).toEqual([
-      { label: 'Writing inside your systems', sentence: 'Prepares it' },
+      { label: 'Writing inside your systems', sentence: 'Handles it' },
     ])
   })
 })

@@ -23,7 +23,6 @@ describe('parseScope', () => {
       inbound_allow_from: [],
       outbound_roster: [],
       admins: [],
-      rule_requests_to: [],
       ops_reply_from: [],
       staff_send_as: [],
       device_senders: [],

@@ -22,9 +22,12 @@
 
 import {
   ACCEPTED_EXPOSURE_CEILINGS,
+  SAVING_LEVEL_RULE,
+  isSavingLevel,
   EXPOSURE_ACTION_CLASSES,
   SEND_ACTION_CLASSES,
 } from './customer-yaml/types'
+import { readLevel } from './customer-yaml/settings-names'
 import { isRecord } from '../api/helpers'
 import {
   PERMISSION_SCALE,
@@ -269,7 +272,8 @@ function reqExposureKeys(
     return {}
   }
   const out: Record<string, string> = {}
-  for (const [k, val] of Object.entries(v)) {
+  for (const [k, stored] of Object.entries(v)) {
+    const val = readLevel(k, stored)
     if (!(EXPOSURE_ACTION_CLASSES as readonly string[]).includes(k)) {
       errors.push({
         code: 'InvalidActionClass',
@@ -277,6 +281,14 @@ function reqExposureKeys(
         message:
           `${path}.${k} is not an action class the Operator can honor; ` +
           `must be one of: ${EXPOSURE_ACTION_CLASSES.join(', ')}`,
+      })
+      continue
+    }
+    if (k === 'internal_write' && !isSavingLevel(val)) {
+      errors.push({
+        code: 'InvalidActionCeiling',
+        path: `${path}.${k}`,
+        message: `${path}.${k}: ${SAVING_LEVEL_RULE}`,
       })
       continue
     }

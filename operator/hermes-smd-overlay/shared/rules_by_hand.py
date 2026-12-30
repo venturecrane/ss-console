@@ -14,7 +14,7 @@ A rule the seat does not record itself goes to SMD (``shared.smd_owed``, kind
 pages (``rule_stated_unrecorded``); the person is then told nothing about later work.
 
 THE NAME. ``logic_in_code.rules_by_hand`` switched this on seat by seat while a rule
-was still read back and confirmed. That route is gone, so nothing reads the setting.
+was still read back and confirmed. That route is gone, and so is the setting.
 
 Never raises.
 """

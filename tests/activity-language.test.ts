@@ -93,6 +93,9 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         // rows the broker writes on the runner's report. All render: the one
         // that matters most to the firm is the hold, and a hold that shows
         // nothing on the feed reads exactly like a package that never came.
+        // A request the firm's workspace makes: started, and its documents filed.
+        'TASK_STARTED',
+        'TASK_FILED',
         'MEDCHRON_TASK_SUBMITTED',
         'MEDCHRON_TASK_RUNNING',
         'MEDCHRON_TASK_HELD',
@@ -272,12 +275,12 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
     ['LIBRARY_SETUP_ACCEPTED', "Made and filed a library file from the firm's own document"],
     ['LIBRARY_SETUP_HELD', 'Paused setting up a library file for SMD to look at'],
     ['LIBRARY_SETUP_FAILED', 'Could not finish setting up a library file'],
-    ['LITIGATION_TASK_SUBMITTED', 'Started a litigation status list'],
-    ['LITIGATION_TASK_RUNNING', 'Is preparing a litigation status list'],
-    ['LITIGATION_TASK_HELD', 'Paused a litigation status list and surfaced why'],
-    ['LITIGATION_TASK_DELIVERED', 'Filed a litigation status list in the firm library'],
-    ['LITIGATION_TASK_FAILED', 'Could not finish a litigation status list'],
-    ['LITIGATION_TASK_RESUME_REQUESTED', 'Was asked to resume a litigation status list'],
+    ['LITIGATION_TASK_SUBMITTED', 'Started a litigation report'],
+    ['LITIGATION_TASK_RUNNING', 'Is preparing a litigation report'],
+    ['LITIGATION_TASK_HELD', 'Paused a litigation report and surfaced why'],
+    ['LITIGATION_TASK_DELIVERED', 'Filed a litigation report in the firm library'],
+    ['LITIGATION_TASK_FAILED', 'Could not finish a litigation report'],
+    ['LITIGATION_TASK_RESUME_REQUESTED', 'Was asked to resume a litigation report'],
     ['NEGOTIATION_TASK_SUBMITTED', 'Started a check for new offers'],
     ['NEGOTIATION_TASK_RUNNING', 'Is checking for new offers'],
     ['NEGOTIATION_TASK_DELIVERED', 'Checked for new offers and kept Negotiation Details current'],

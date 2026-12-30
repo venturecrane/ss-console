@@ -61,7 +61,7 @@ personas:
       send_identity: { provider: <agentmail|msgraph>, address: <email> }
       # agentmail_identity: <address> is the older form, still accepted; author one, never both
     entitlements: # ADR 0056; replaces the retired trust_ceiling
-      exposure: # per action class: autonomous | confirm | draft_for_review | refused
+      exposure: # per action class: autonomous | confirm | draft_for_review | refused; internal_write: autonomous | refused (an older draft_for_review is read as autonomous)
         internal_write: autonomous
         external_send: draft_for_review
       exposure_ceiling: {} # OPTIONAL; the bound the portal's permission control may raise to
@@ -110,7 +110,7 @@ scope:
   #   agreements call Named Administrator. Person addresses only; an @domain or a duplicate
   #   is refused. Empty or absent: nobody can instruct the Operator as an admin. Changed by PR.
   # Also validated here: outbound_roster, staff_send_as (ADR 0089), note_recipients,
-  # device_senders, rule_requests_to (accepted, no longer read), ops_reply_from. Rules in sections-scope.ts and its imports.
+  # device_senders, ops_reply_from. Rules in sections-scope.ts and its imports.
 
 escalation: # REQUIRED
   red_flag_recipients: <list<email>> # at least one
@@ -333,7 +333,6 @@ logic_in_code:
   library_edit_notice: observe # or enforce
   status_from_events: observe # or enforce
   layout_into_library: observe # or enforce
-  rules_by_hand: observe # or enforce
   paper_revise: observe # or enforce
   library_examples: observe # or enforce
 ```
@@ -349,7 +348,7 @@ Optional. Each switch governs one mechanism that can refuse an act or change wha
 - **`library_edit_notice`** is whether a drafted document's reply tells the firm that its own save of its library file was not used. `observe` tells the firm nothing; SMD is paged either way.
 - **`status_from_events` is the litigation list's** (`tasks/litigation/`), read once when a task starts and kept for that task, from the connector's copy of the reader in the runner's venv. In `observe` the firm's list is what it was: a read also reports the dated events, and each run records what the derivation would have printed and held under the litigation state dir (`status_shadow/`, `python -m tasks.litigation.statusshadow`). In `enforce` a defendant's status comes from its events.
 - **`layout_into_library`** is whether a firm's layout rule is written into its accepted library Word file as a new version, recorded in the library ledger as written by code (`layout_rule:<id>`), and whether the rule's read-back says that a later change the firm makes to the same thing in that file is used from then on (`tasks/drafting/layout_into_library.py`). `observe` records on each drafting task what it would write and writes nothing; the rule is laid onto each document as before, and the read-back is unchanged. A value that cannot be read writes nothing. The order of layout precedence itself (a court rule first, then the later of the firm's rule and the firm's own edit of its file) is not behind this switch: it acts only on a document made in an accepted library file whose current version is the firm's own edit.
-- **`rules_by_hand` and `paper_revise`** are read by nothing: what each switched on is now simply what the seat does, or was removed. No seat sets them, and they are accepted only until every seat runs a config without them.
+- **`paper_revise`** is read by nothing. No seat sets it, and it is accepted only until every seat runs a config without it.
 - **`library_examples`** is whether the root-side library writer (`establish_intake/library_accept.py`, and `library_stock.py` through it) accepts an example: one of the firm's own finished documents that a first draft of the same kind and set type follows for its format and voice. A seat on an image from before the example contract reads a ledger holding one as unusable and stops drafting, so it stays off until every seat runs the release that reads it. Only an exact `enforce` turns it on; `observe`, absent or a value that cannot be read refuses the example and writes nothing. A base file is not affected.
 
 ## Multi-person seats: `people`, `spaces` and roles (ADR 0090, ADR 0091)

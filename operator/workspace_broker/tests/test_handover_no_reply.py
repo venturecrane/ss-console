@@ -13,6 +13,7 @@ import pytest
 
 from workspace_broker import bound_replies, handover, handover_return, smd_owed, thread_answered
 from workspace_broker.tests.test_handover import ledger, proofs  # noqa: F401 - pytest finds the imported fixtures by name
+from workspace_broker.tests.test_reply_binding import ledger_at
 
 REQUEST = "<CAnoreply1@mail.firm.example>"
 OTHER = "<CAnoreply2@mail.firm.example>"
@@ -124,7 +125,7 @@ def test_any_reply_since_the_request_arrived_refuses_the_workspaces_answer(ledge
 def test_once_the_workspace_answered_a_late_plain_reply_of_the_seats_is_refused(tmp_path) -> None:
     """The other direction: the workspace's bound reply claims the request email, and the broker's plain
     reply path refuses any later reply to that email (``transmit_verbs.msgraph`` ``reply_unless_bound``)."""
-    db = str(tmp_path / "audit.db")
+    db = ledger_at(tmp_path)
     assert bound_replies.claimed_for_graph_id(db, "graph-request-1") is False
     assert bound_replies.claim(db, "handover_job:01J0000000000000000000000A", "graph-request-1", REQUEST, "")
     assert bound_replies.claimed_for_graph_id(db, "graph-request-1") is True

@@ -17,6 +17,7 @@ import { stringify } from 'yaml'
 import {
   SETTINGS_NAMES,
   canonicalSettings,
+  inOldWords,
   settingsNameConflicts,
   usesNewSettingsNames,
   validate,
@@ -103,8 +104,38 @@ describe('every real file', () => {
     const read = canonicalSettings(doc)
     expect(usesNewSettingsNames(read)).toBe(false)
     expect(canonicalSettings(read)).toBe(read)
-    if (!usesNewSettingsNames(doc)) expect(read).toBe(doc)
     expect(settingsNameConflicts(doc)).toEqual([])
+  })
+
+  // Seats that take the new word with their next image. One that has moved must come off this list.
+  const STILL_TO_MOVE = ['ashton-price-marketing', 'pilot-smokeball']
+
+  it.each(LIVE)(
+    '%s sets no level its kind of action no longer has, unless it is still to move',
+    (slug) => {
+      const named = inOldWords(seatConfig(slug))
+      // The same object: neither spelling of an older level was there to be read as another.
+      expect(canonicalSettings(named) === named).toBe(!STILL_TO_MOVE.includes(slug))
+    }
+  )
+
+  it.each(LIVE)('%s still holding the older saving level reads as one that saves', (slug) => {
+    const at = (level: string): unknown => {
+      const doc = structuredClone(asRead(slug)) as {
+        personas: { entitlements: Record<string, Record<string, string> | undefined> }[]
+      }
+      for (const { entitlements: granted } of doc.personas) {
+        for (const key of ['exposure', 'exposure_ceiling']) {
+          granted[key] = { ...granted[key], internal_write: level }
+        }
+      }
+      return doc
+    }
+    const now = sql(valid(at('autonomous')))
+    const older = at('draft_for_review')
+    expect(usesNewSettingsNames(older)).toBe(false)
+    expect(sql(valid(older))).toBe(now)
+    expect(sql(valid(inNewNames(older)))).toBe(now)
   })
 })
 
@@ -249,6 +280,10 @@ describe('the seat reads the same words (the Python twin)', () => {
     const docs = LIVE.flatMap((s, i) =>
       [1, 2, 3].map((k) => inNewNames(seatConfig(s), coin(i * 7 + k)))
     )
+    for (const level of ['draft_for_review', 'prepares_it']) {
+      const levels = { internal_write: level, external_send: level }
+      docs.push({ personas: [{ entitlements: { exposure: levels, exposure_ceiling: levels } }] })
+    }
     const r = spawnSync(
       'python3',
       [

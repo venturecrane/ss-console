@@ -192,6 +192,12 @@ def _broker(tmp_path: Path, mailbox: FakeMailbox, yaml_text: str = YAML, *, inbo
     return broker
 
 
+def ledger_at(folder: Path) -> str:
+    """The path of a seat's database with its ledger in it, as the broker's own start leaves it."""
+    LedgerWriter(str(folder / "audit.db"))
+    return str(folder / "audit.db")
+
+
 def _rows(broker: Broker, action_type: str) -> list[dict]:
     conn = sqlite3.connect(broker.audit_db_path)
     try:
