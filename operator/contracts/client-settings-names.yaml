@@ -49,3 +49,11 @@ values:
     map: { handles_it: autonomous, asks_first: confirm, prepares_it: draft_for_review }
   - at: 'users[].role'
     map: { administrator: principal }
+
+# A level a kind of action no longer has, and the level it is read as, wherever a
+# level of that kind is read: what is set, the limit, a routine list, and a change
+# the seat saved. Applied after `values`, so either spelling is read; written by
+# no program. Saving is done or not done: a save the settings said to prepare was
+# always made at once.
+older_levels:
+  internal_write: { draft_for_review: autonomous }

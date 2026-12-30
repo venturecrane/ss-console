@@ -55,6 +55,10 @@ const compile = (actionClass: string, level: string, levels = live()) =>
 const codeOf = (result: ReturnType<typeof compile>) =>
   result.kind === 'rejected' ? result.rejection.code : result.kind
 
+it('a change the seat stored at the older saving level shows as what it does', () => {
+  expect(live({ internal_write: 'draft_for_review' }).exposure.internal_write).toBe('autonomous')
+})
+
 describe('the level a routine runs at', () => {
   it('a routine with no kind to send under stands at its agreed level wherever it may write', () => {
     // Refused and unset are no level.

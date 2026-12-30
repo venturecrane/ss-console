@@ -14,6 +14,7 @@ interface Contract {
   scale: { word: string; value: string; older: string[] }[]
   keys: { at: string; new: string; old: string }[]
   values: { at: string; each_value?: boolean; map: Record<string, string> }[]
+  older_levels: Record<string, Record<string, string>>
 }
 
 export const CONTRACT = parseYaml(

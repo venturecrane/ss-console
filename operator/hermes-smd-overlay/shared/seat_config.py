@@ -85,18 +85,17 @@ SETTING_VALUES: tuple[tuple[str, bool, dict[str, str]], ...] = (
     ("personas[].entitlements.exposure_ceiling", True, _LEVEL_WORDS),
     ("users[].role", False, {"administrator": "principal"}),
 )
+#: {kind of action: {a level it no longer has: the level that is read as}}: its ``older_levels``. A save the settings
+#: said to prepare was always made at once.
+OLDER_LEVELS = {SAVING: {"draft_for_review": "autonomous"}}
 
 
 def changed_level(action_class: str, stored: Any) -> str | None:
     """The level a client's own change, as the seat stored it, stands for; None when it is no level.
-
-    A change that put saving at ``draft_for_review`` saved at once, so it stands for ``autonomous``;
-    the caller holds it at the agreed limit like any other."""
+    An older level is read as it is in the settings, and the caller holds it at the agreed limit like any other."""
     if stored not in LEVELS:
         return None
-    if action_class == SAVING and stored == "draft_for_review":
-        return "autonomous"
-    return str(stored)
+    return OLDER_LEVELS.get(action_class, {}).get(stored, stored)
 
 
 class _Rule:
@@ -105,6 +104,7 @@ class _Rule:
     def __init__(self) -> None:
         self.keys: dict[str, str] = {}  # new word -> old, for a mapping here
         self.words: dict[str, str] = {}  # new word -> old, for a value here
+        self.older: dict[str, str] = {}  # a level no longer had here -> what it is read as
         self.under: dict[str, _Rule] = {}  # by the key's old word
         self.each: _Rule | None = None  # every value of a mapping here
         self.item: _Rule | None = None  # every item of a list here
@@ -127,9 +127,12 @@ def _rules() -> _Rule:
     for where, each, words in SETTING_VALUES:
         rule = at(where)
         if each:
-            rule.each = rule.each or _Rule()
+            rule.each = _Rule()
+            for kind, older in OLDER_LEVELS.items():
+                own = at(f"{where}.{kind}")
+                own.words, own.older = words, older
             rule = rule.each
-        rule.words.update(words)
+        rule.words = words
     return root
 
 
@@ -168,9 +171,11 @@ def _translate(value: Any, rule: _Rule | None, where: str, seen: _Seen) -> Any:
     if isinstance(value, list):
         items = [_translate(v, rule.item, f"{where}[{i}]", seen) for i, v in enumerate(value)]
         return items if any(a is not b for a, b in zip(items, value, strict=True)) else value
-    if isinstance(value, str) and value in rule.words:
-        seen.renamed = True
-        return rule.words[value]
+    if isinstance(value, str):
+        if value in rule.words:
+            seen.renamed = True
+            value = rule.words[value]
+        return rule.older.get(value, value)
     return value
 
 
@@ -307,11 +312,16 @@ def load(path: str | os.PathLike[str], *, encoding: str | None, on_missing: str)
 __all__ = [
     "ALT_SLUG_VAR",
     "FILE_VAR",
+    "LEVELS",
+    "OLDER_LEVELS",
+    "SAVING",
+    "SAVING_LEVELS",
     "SETTINGS_NAMES",
     "SETTING_KEYS",
     "SETTING_VALUES",
     "SLUG_VAR",
     "canonical",
+    "changed_level",
     "load",
     "name_conflicts",
     "parse",

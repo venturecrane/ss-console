@@ -255,7 +255,9 @@ describe('readGovernanceConfig', () => {
             slug: 'marcus',
             status: 'active',
             name: 'Marcus',
-            entitlements: { exposure: { external_send: 'draft_for_review' } },
+            entitlements: {
+              exposure: { external_send: 'draft_for_review', internal_write: 'draft_for_review' },
+            },
             skills: [
               {
                 name: 'inbox-triage',
@@ -271,7 +273,11 @@ describe('readGovernanceConfig', () => {
     expect(res.ok).toBe(true)
     if (!res.ok) return
     expect(res.vertical).toBe('law-firm')
-    expect(res.personas[0].exposure).toEqual({ external_send: 'draft_for_review' })
+    // The older saving level, in a row projected before it went, reads as what it does.
+    expect(res.personas[0].exposure).toEqual({
+      external_send: 'draft_for_review',
+      internal_write: 'autonomous',
+    })
     expect(res.personas[0].skills[0].initiation).toEqual({
       manual: true,
       scheduled: false,

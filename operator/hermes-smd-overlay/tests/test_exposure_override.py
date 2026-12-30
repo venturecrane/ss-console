@@ -236,16 +236,27 @@ def test_enforce_honors_lowered_override(seat) -> None:
     assert exposure[enforce.ActionClass.INTERNAL_WRITE] is enforce.Ceiling.REFUSED
 
 
-@pytest.mark.parametrize("level", ["draft_for_review", "confirm"])
-def test_saving_cannot_be_changed_to_a_level_it_does_not_have(seat, level) -> None:
+def test_saving_cannot_be_changed_to_confirm(seat) -> None:
     with pytest.raises(ValueError, match="internal_write.*write autonomous or refused"):
         exposure_override.set_overrides(
             persona="marcus",
-            changes=[{"action_class": "internal_write", "ceiling": level}],
+            changes=[{"action_class": "internal_write", "ceiling": "confirm"}],
             actor_id="user-1",
             reason="attempt",
         )
     assert exposure_override.read_overrides("marcus") == {}
+
+
+def test_a_change_to_the_older_saving_level_is_stored_as_what_it_does(seat) -> None:
+    done = exposure_override.set_overrides(
+        persona="marcus",
+        changes=[{"action_class": "internal_write", "ceiling": "draft_for_review"}],
+        actor_id="user-1",
+        reason="older word",
+    )
+    assert done["applied"] == [{"action_class": "internal_write", "ceiling": "autonomous"}]
+    with sqlite3.connect(str(seat)) as conn:
+        assert conn.execute("SELECT ceiling FROM exposure_override").fetchall() == [("autonomous",)]
 
 
 @pytest.mark.parametrize(
@@ -262,7 +273,7 @@ def test_saving_cannot_be_changed_to_a_level_it_does_not_have(seat, level) -> No
 def test_a_change_stored_at_draft_for_review_still_saves_within_the_limit(
     seat, tmp_path, authored, limit, saves
 ) -> None:
-    """The writer no longer takes that value; one stored before it stopped must not stop every save."""
+    """A value stored while saving still had that level must not stop every save."""
     entitlements = {
         "exposure": {"external_send_client": "draft_for_review"},
         "exposure_ceiling": {},

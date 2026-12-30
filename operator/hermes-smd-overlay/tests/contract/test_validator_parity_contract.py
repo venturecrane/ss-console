@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from bootstrap.validate import validate_customer_yaml
+from shared import seat_config
 
 _MANIFEST = (
     Path(__file__).resolve().parents[4]
@@ -38,7 +39,7 @@ _MANIFEST = (
 # (src/lib/operator/customer-yaml/__contract__/validator-parity.test.ts); both
 # read the one manifest above since the 2026-10-22 fold. Update both pins
 # whenever the fixture data changes.
-_PINNED_CONTENT_SHA256 = "47c5ff59e9be970273567aee137d51b0ba3653d402f071d0165216457e7f1dd4"
+_PINNED_CONTENT_SHA256 = "440d60f485de10ca5036cc015798bd53ad26186f08b3cf2b8dea549a885b0a86"
 
 
 def _load() -> dict:
@@ -91,3 +92,12 @@ def test_a_saving_level_that_does_not_exist_is_refused_with_what_to_write(tmp_pa
         path.write_text(fixture["yaml"])
         (error,) = validate_customer_yaml(path)
         assert "write handles_it (autonomous), or refused" in error, fixture["name"]
+
+
+def test_the_older_saving_level_means_autonomous():
+    older = [f for f in _load()["fixtures"] if f["name"].endswith("_read_as_autonomous")]
+    assert len(older) == 4
+    for fixture in older:
+        granted = seat_config.parse(fixture["yaml"])["personas"][0]["entitlements"]
+        key = "exposure_ceiling" if "_limit_" in fixture["name"] else "exposure"
+        assert granted[key]["internal_write"] == "autonomous", fixture["name"]

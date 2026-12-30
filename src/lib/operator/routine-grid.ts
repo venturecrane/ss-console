@@ -27,6 +27,7 @@ import {
   EXPOSURE_ACTION_CLASSES,
   SEND_ACTION_CLASSES,
 } from './customer-yaml/types'
+import { readLevel } from './customer-yaml/settings-names'
 import { isRecord } from '../api/helpers'
 import {
   PERMISSION_SCALE,
@@ -271,7 +272,8 @@ function reqExposureKeys(
     return {}
   }
   const out: Record<string, string> = {}
-  for (const [k, val] of Object.entries(v)) {
+  for (const [k, stored] of Object.entries(v)) {
+    const val = readLevel(k, stored)
     if (!(EXPOSURE_ACTION_CLASSES as readonly string[]).includes(k)) {
       errors.push({
         code: 'InvalidActionClass',

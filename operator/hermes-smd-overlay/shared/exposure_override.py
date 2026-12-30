@@ -179,9 +179,11 @@ def set_overrides(
         if action not in _OVERRIDABLE_ACTIONS:
             rejections.append(f"unknown action class {action!r}")
             continue
-        if value not in seat_config.LEVELS:
+        level = seat_config.changed_level(action, value)
+        if level is None:
             rejections.append(f"unknown ceiling {value!r} for {action}")
             continue
+        value = level
         if action == seat_config.SAVING and value not in seat_config.SAVING_LEVELS:
             rejections.append(f"{action}: saving is done or not done; write autonomous or refused")
             continue

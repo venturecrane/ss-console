@@ -55,7 +55,7 @@ GOOD: dict[str, Any] = {
             "status": "active",
             "name": "Operator",
             "title": "AI Associate",
-            "entitlements": {"exposure": {"internal_write": "autonomous", "external_send": "draft_for_review"}},
+            "entitlements": {"exposure": {"internal_write": "draft_for_review", "external_send": "draft_for_review"}},
             "skills": [
                 {
                     "name": GOOD_SKILL,
