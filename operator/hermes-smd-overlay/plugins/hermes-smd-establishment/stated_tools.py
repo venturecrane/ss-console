@@ -49,10 +49,16 @@ PROPOSE_SCHEMA: dict[str, Any] = {
         },
         "doc_kinds": {
             "type": "array",
-            "items": {"type": "string", "enum": list(wording_rules_store.KINDS)},
+            "items": {
+                "type": "string",
+                "enum": [*wording_rules_store.KINDS, wording_rules_store.NAMED_IN_RULE],
+            },
             "description": (
                 "The kinds of document they mean, every kind when they mean all documents. In a "
-                "thread about one demand letter, 'the letter' is that demand letter. Empty when "
+                "thread about one demand letter, 'the letter' is that demand letter. "
+                f"'{wording_rules_store.NAMED_IN_RULE}' is for a kind not on this list, when the "
+                "words in `quote` name it ('every complaint should ...'), alone or beside kinds "
+                "that are; never for one that is. Empty when "
                 "they do not say and it is plainly the work this thread is about."
             ),
         },

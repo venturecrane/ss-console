@@ -363,6 +363,9 @@ DECLARED_ACTION_TYPES = frozenset(
         # SMD's record that a stopped drafting job gets no hand filing, and why
         # (operator/workspace_broker/audit_verbs.py hand_filing_none_append).
         "HAND_FILING_NONE",
+        # SMD's record that a file a handed-over request delivered was corrected on the
+        # matter (operator/workspace_broker/handover_correct.py).
+        "DELIVERY_CORRECTED",
         # The demand job (gap audit + draft demand), same shape as the chronology's:
         # one broker-written row per transition (operator/workspace_broker/demand_verbs.py).
         "DEMAND_TASK_SUBMITTED",

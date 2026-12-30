@@ -37,13 +37,13 @@ def _submit(monkeypatch, answer: dict, **args: Any) -> dict:
     return json.loads(drafting.drafting_job_submit(call, session_id=SESSION))
 
 
-def test_a_request_with_no_matter_number_asks_for_it_in_a_fixed_sentence(mod, monkeypatch) -> None:  # noqa: F811
+def test_a_request_with_no_matter_number_asks_nothing_and_is_owed(mod, monkeypatch) -> None:  # noqa: F811
     _email()
     out = _submit(monkeypatch, {"accepted": True}, matter_number="")
     assert out == {
         "accepted": False,
         "code": "matter_number_missing",
-        "say": "Received. Which matter is this for? Please reply with the matter number.",
+        "say": "Let me look into that. I'll reply in this thread.",
     }
 
 

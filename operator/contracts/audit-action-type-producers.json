@@ -437,6 +437,11 @@
       "producerFile": "operator/workspace_broker/delivery_proof.py",
       "reason": "Proven delivery (2026-10-13): the evidence a delivered job rests on (files re-read by id, size and sha256; the review status) and the review's spend, written once per delivered job by the runner daemon's root-only delivery_proof_record."
     },
+    "DELIVERY_CORRECTED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/handover_correct.py",
+      "reason": "SMD saved a corrected file over one a handed-over request delivered (2026-12-29). The root-only handover_correct verb writes one row (the hand-over row's id, each file's id, its earlier and new sha256) and records the new sha256 on the delivery, so a note may cite the corrected file and the matter's next request starts from it."
+    },
     "HAND_FILING_NONE": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/audit_verbs.py",

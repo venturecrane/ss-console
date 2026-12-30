@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from packs.law_ca.chronology import common, direct as DR
-from workrunner.api import Ctx
+from workrunner.api import Ctx, NeedHelp
 
 #: Reads an answer: the shape code uses, or None when it is not that shape.
 Valid = Callable[[Any, int], Any]
@@ -28,6 +28,15 @@ class Failed(Exception):
     def __init__(self, key: str, why: str) -> None:
         super().__init__(f"{key}: {why}")
         self.key, self.why = key, why
+
+    def help(self) -> NeedHelp:
+        """The step's stop on it: after a clearance this answer is asked anew, the step's others replay."""
+        return NeedHelp("work_failed", tried=f"{self.key}: {self.why}", stopped_on=self.key)
+
+
+class Unread(Failed):
+    """The run was answered both times, and neither answer could be read: asking again is no help, another way of
+    reading the same pages may be. Never raised for a run the model did not answer."""
 
 
 class Runs:
@@ -91,12 +100,13 @@ class Runs:
         if proposes:
             self.empty.append(key)
             return None
-        raise Failed(key, f"no usable {answer}, twice")
+        raise Unread(key, f"no usable {answer}, twice")
 
     def call(self, key: str, asked: dict[str, Any], answer: str, valid: Valid | None, proposes: bool) -> Any:
         """One direct call's answer, as ``run`` reads a session's: asked once more (``:again``) when it left no
         usable answer, with the larger token cap when it was cut off."""
         self.requests[key] = asked
+        silent = ""
         for n, k in enumerate((key, f"{key}:again")):
             reply = self.ctx.model(k, asked)
             self.spent += max(int(reply.cost_micros), 0)
@@ -109,11 +119,14 @@ class Runs:
                 self.again.append(key)
             if cut:
                 asked = {**asked, "max_tokens": DR.RETRY_MAX_TOKENS}
+            silent = silent or str(reply.content.get("error") or "")
         if proposes:
             if key not in self.empty:
                 self.empty.append(key)
             return None
-        raise Failed(key, f"no usable {answer}, twice")
+        if silent:
+            raise Failed(key, f"no usable {answer}, twice (the model did not answer: {silent})")
+        raise Unread(key, f"no usable {answer}, twice")
 
     def follow(self, key: str, first: str, task: str, answer: str, valid: Valid | None = None,
                proposes: bool = False) -> Any:  # fmt: skip

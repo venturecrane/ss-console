@@ -284,7 +284,7 @@ hand_work_task() {
   local work="$home (inputs/request/ is the request and its thread, could_not.seen what stopped it)"
   if [ "$1" = to_monitor ]; then
     prefix=monitor how="as operator/eight/README.md says"
-    head="A firm person's job request was passed to this workspace at intake; nothing else has run on it. It is the eight components' to do, never a person's (operator/eight/README.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
+    head="A firm person's job request was passed to this workspace; what the Operator already did or said on it is in the request's thread. It is the eight components' to do, never a person's (operator/eight/README.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
     work="$home, laid out by their own tool (python -m eight.tool)"
   fi
   [ ! -e "$mark" ] || return 0

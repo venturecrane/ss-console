@@ -275,10 +275,29 @@ def test_a_document_the_worker_could_not_make_is_smds_at_once(stand: Stand, at: 
     assert stand.steps()[-1] == at and not stand.seat.files()
 
 
-def test_what_the_checker_still_finds_wrong_after_one_fix_is_smds(stand: Stand) -> None:
+@pytest.mark.parametrize("again", ["", " refused"])
+def test_a_slip_a_fix_brought_is_fixed_too_and_the_work_is_saved(stand: Stand, again: str) -> None:
+    """FALSIFIER: end at the first confirm, and a finished document is lost over one wrong page number."""
     fixed_once(stand)
-    stand.does["confirm"] = lambda: WRONG
-    assert stand.smds() == "still_wrong" and stand.steps() == STEPS and not stand.seat.files()
+    if again:
+        stand.makes(words=SSN)
+        stand.does.pop("checker")
+        stand.makes("fix refused", words="The mended draft, page 8.")
+    slip = "WRONG: page 8 is page 9.\nVERDICT: WRONG"
+    stand.does["confirm" + again] = lambda: slip
+    stand.makes("fix 2" + again, words="The mended draft, page 9.")
+    assert stand.go() == "filed" and len(stand.seat.files()) == len(stand.replies()) == 1
+    assert stand.steps()[-4:] == [s + again for s in ("fix", "confirm", "fix 2", "confirm 2")]
+    assert slip in stand.given("fix 2" + again) and slip in stand.given("confirm 2" + again)
+    # The second check may only say "that was not fixed", so what was first found goes with it.
+    first = stand.rec.state["refused"] if again else WRONG
+    assert first in stand.given("fix 2" + again) and first in stand.given("confirm 2" + again)
+
+
+def test_what_the_checker_still_finds_wrong_after_two_fixes_is_smds(stand: Stand) -> None:
+    fixed_once(stand)
+    stand.does["confirm"] = stand.does["confirm 2"] = lambda: WRONG
+    assert stand.smds() == "still_wrong" and stand.steps() == [*STEPS, "fix 2", "confirm 2"] and not stand.seat.files()
 
 
 @pytest.mark.parametrize("mended", [True, False])
@@ -613,6 +632,16 @@ def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> 
     assert "smd-notes.txt, read it." in worker and "It is never proof for a finding." in checker
     assert "Never quote them, mention them to the client or call them the client's rule." in worker
     assert "beginning NOTE DISAGREES, above the VERDICT line." in checker
+
+
+def test_the_worker_keeps_what_a_paper_stated_and_never_weakens_a_denial() -> None:
+    worker = page("worker.md")
+    assert (
+        "every fact it stated, unless the request undoes one, leaves it out or asks for a cut that takes it." in worker
+    )
+    assert "One the file does not show stays, and the reply says so." in worker
+    assert "A denial, a defense or a point pleaded on information and belief is not such a sentence." in worker
+    assert "filed or sent to the other side names it is the signer's to decide." in worker
 
 
 def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:

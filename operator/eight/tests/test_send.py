@@ -1,9 +1,9 @@
-"""A file over the connector's limit, saved through the real seat's own three steps: begun on the seat, put from this disk,
-ended on the seat. The seat's programs run here against an invented connector over the fake seat's matter."""
+"""A file saved through the real seat's own three steps: begun on the seat, put from this disk to the store, ended on the
+seat. The seat's programs run here against an invented connector over the fake seat's matter."""
 
 from __future__ import annotations
 
-import ast
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,12 +22,12 @@ from eight.tests.test_save import Home, at, code, slept
 
 client = test_seat.client
 __all__ = ["at", "client", "own", "slept"]  # the fixtures
-LIMIT, LARGE = 100_000, b"%PDF-1.7 " + b"x" * 200_000
+LARGE = b"%PDF-1.7 " + b"x" * 200_000
 ADDRESS = "https://store.example.test/put?signature=secret"
 
 
 class Store:
-    """The fake seat, but a large file's send goes by the real one. ``breaks``: the step -> what happens there, before
+    """The fake seat, but a file's send goes by the real one. ``breaks``: the step -> what happens there, before
     (``-``) or after (``+``) it takes effect."""
 
     def __init__(self, seat: FakeSeat, connector: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,15 +36,14 @@ class Store:
         self.address, self._to = ADDRESS, ""
         self.refusals = list[int | BaseException]()  # what the next puts meet in place of being stored
         self.real = real.RealSeat("hermes-example", test_seat.REPO, log=lambda _line: None)
+        monkeypatch.setattr(self.real, "root", lambda _argv, _in=b"": SimpleNamespace(returncode=0))
         connector.begin_add_file, connector.begin_add_file_version = self._new, self._version
         connector.end_upload = self._end
-        monkeypatch.setattr(real, "MOST_BYTES", LIMIT)
         monkeypatch.setattr(real.httpx, "put", self._put)
         monkeypatch.setattr(WorkspaceSeat, "connector", lambda _s, text, *a: self._play(text, *a))
 
     def call(self, op: str, **args: Any) -> dict[str, Any]:
-        large = "path" in args and Path(args["path"]).stat().st_size > LIMIT
-        return (self.real if large else self.seat).call(op, **args)
+        return (self.real if "path" in args else self.seat).call(op, **args)
 
     def _play(self, text: str, *args: str) -> Any:
         if (said := test_seat.play(text, *args)) is None:
@@ -100,15 +99,7 @@ def store(at: Home, client: Any, monkeypatch: pytest.MonkeyPatch) -> Store:
     return made
 
 
-def test_the_limit_is_the_connectors_own() -> None:
-    """Read from its text: the connector has an environment of its own, and this one cannot import it."""
-    source = Path(__file__).parents[2] / "connectors" / "smokeball" / "smokeball_connector" / "client.py"
-    held = {ast.unparse(n.targets[0]): ast.unparse(n.value) for n in ast.parse(source.read_bytes()).body
-            if isinstance(n, ast.Assign)}  # fmt: skip
-    assert held["_MAX_DOWNLOAD_BYTES"] == "25 * 1024 * 1024" and real.MOST_BYTES == 25 * 1024 * 1024
-
-
-def test_a_large_new_file_is_saved_once_with_its_receipt_first(at: Home, store: Store) -> None:
+def test_a_new_file_is_saved_once_with_its_receipt_first(at: Home, store: Store) -> None:
     at.new("Large.pdf", LARGE)
     on_disk, step = list[bool](), store._step
     store._step = lambda name: (on_disk.append(save.began(at.home)), step(name))[1]  # type: ignore[method-assign]
@@ -213,17 +204,76 @@ def test_a_put_that_may_have_landed_is_never_made_again(
     assert store.steps == ["begin", *["put"] * (before + 1), "end"]
 
 
-def test_a_large_version_refused_once_is_one_new_version_of_that_file(at: Home, store: Store) -> None:
+def a_version(at: Home, store: Store) -> str:
     at.seat = store.seat
     fid = at.version(data=LARGE, name="B.pdf")
-    at.seat, store.refusals = store, [502]  # type: ignore[assignment]
+    at.seat = store  # type: ignore[assignment]
+    return fid
+
+
+@pytest.mark.parametrize("no", [403, httpx.ConnectError(ADDRESS), httpx.ConnectTimeout(ADDRESS)])
+def test_a_version_refused_once_is_begun_anew_and_is_one_new_version_of_that_file(
+    at: Home, store: Store, no: int | BaseException
+) -> None:
+    fid = a_version(at, store)
+    store.refusals = [no]
+    assert code(at.go) == "seat_error_version_refused" and not save.began(at.home)
     (saved,) = at.go()
-    assert saved["file_id"] == fid and store.steps == ["begin", "put", "put", "end"]
+    assert saved["file_id"] == fid and store.steps == ["begin", "put", "end"] * 2
     (f,) = store.seat.files()
     assert (f["id"], f["version"], f["sha256"]) == (fid, 2, sha(LARGE))
 
 
-def test_a_large_version_is_sent_once_and_only_over_what_the_work_was_made_from(at: Home, store: Store) -> None:
+def test_a_version_the_store_kept_and_answered_500_is_found_and_not_taken_for_the_clients_edit(
+    at: Home, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    f, put = store.seat.matters[MATTER]["files"][a_version(at, store)], store._put
+    monkeypatch.setattr(real.httpx, "put", lambda url, **kw: (put(url, **kw), httpx.Response(500))[1])
+    assert at.go() and at.go() and store.steps == ["begin", "put", "end"] and f["version"] == 2
+
+
+def test_what_the_client_saved_while_a_put_was_refused_is_never_saved_over(at: Home, store: Store) -> None:
+    """FALSIFIER: make a version's put again to the address it has, and the client's own edit is under ours."""
+    f = store.seat.matters[MATTER]["files"][a_version(at, store)]
+    store.refusals = [403]
+    assert code(at.go) == "seat_error_version_refused"
+    f.update(data=b"the client's own", version=2)
+    assert code(at.go) == "client_changed_the_file" and f["data"] == b"the client's own" and f["version"] == 2
+
+
+def test_a_version_whose_begin_got_no_answer_was_not_sent_and_is_begun_again(at: Home, store: Store) -> None:
+    a_version(at, store)
+    store.breaks["begin+"] = real.SeatError("seat call returned no payload")
+    assert code(at.go) == "seat_error_version_refused" and not save.began(at.home)
+    assert at.go() and store.steps == ["begin", "begin", "put", "end"]
+
+
+LOST = [None, subprocess.TimeoutExpired("fly", 900), OSError("lost"), RuntimeError("a release holds the seat")]
+
+
+@pytest.mark.parametrize("lost", LOST, ids=["an_error", "a_timeout", "no_connection", "draining"])
+@pytest.mark.parametrize("version", [False, True])
+def test_a_seat_out_of_reach_before_the_begin_was_sent_nothing_and_is_asked_again(
+    at: Home, store: Store, monkeypatch: pytest.MonkeyPatch, version: bool, lost: BaseException | None
+) -> None:
+    if version:
+        a_version(at, store)
+    else:
+        at.new("Large.pdf", LARGE)
+
+    def root(_argv: list[str], _in: bytes = b"") -> Any:
+        if lost:
+            raise lost
+        return SimpleNamespace(returncode=255)
+
+    with monkeypatch.context() as out:
+        out.setattr(store.real, "root", root)
+        assert code(at.go) == "seat_error_seat_unreachable:nothing_placed"
+        assert not store.steps and not save.began(at.home)
+    assert at.go() and store.steps == ["begin", "put", "end"] and len(store.seat.files()) == 1
+
+
+def test_a_version_is_sent_once_and_only_over_what_the_work_was_made_from(at: Home, store: Store) -> None:
     fake, at.seat = store, store.seat
     fid = at.version(data=LARGE, name="B.pdf")
     at.seat = fake  # type: ignore[assignment]
@@ -256,4 +306,4 @@ def test_ten_new_files_one_of_them_large_are_ten_saves_and_one_reply(
     own.does["worker"] = makes
     assert own.go() == "filed" and own.replies() == ["They are there."]
     assert len(own.seat.files()) == len(own.seat.deliveries[ROW]["files"]) == 10
-    assert own.sent() == ["send_file"] * 9 and store.steps == ["begin", "put", "end"]
+    assert store.steps == ["begin", "put", "end"] * 10

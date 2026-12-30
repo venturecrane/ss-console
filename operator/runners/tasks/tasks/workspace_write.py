@@ -20,7 +20,7 @@ ONCE. A live run starts writing only for an open take (``workspace_take.mine``, 
 then (a lane's apply may end the job itself before ``written`` is saved). The record's digest and the plan are saved in the job's daemon state
 (``writing``) BEFORE the first write, so a repeat of that confirm after a lost answer reuses the saved plan
 and never re-plans: the lane's ``apply`` finishes what was cut short and writes nothing twice. When the
-lane's ``apply`` returns, ``written`` holds the digest; a repeat then writes nothing and says so. Once a
+lane's ``apply`` returns, ``written`` holds the digest; asked again, with any record, the job writes nothing and says so. Once a
 write began, its saved plan is finished keyed by the job alone (review item 8, 2026-12-09): the record handed
 in is not read again, a dry run prints the saved digests (``"finishing": true``), and only a confirm that
 repeats them writes, so a crash never strands the job until the identical record is sent and one record per
@@ -53,13 +53,12 @@ import json
 import logging
 import os
 import sys
-import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import hand_delivery, task_lock, work_kind_proof, seat_bound, smd_stop, workspace_take
+from . import hand_delivery, retention, task_lock, work_kind_proof, seat_bound, smd_stop, workspace_take
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
@@ -179,14 +178,16 @@ def plan(lane: Any, job_id: str, rec: Any, w: Writer, *, by: str, scratch: Path,
         # until the identical record is sent again, and one record per job still holds, since only the saved
         # plan is ever written.
         return {"job_id": job_id, "digest": begun["digest"], "plan": begun["plan"], "finishing": True}
+    if done := lane._daemon_state(job_id).get(WRITTEN):
+        # Finished: keyed by the job alone too. The record may be in a form this version does not read (the workspace
+        # and the seat are released apart), and whatever it says nothing is written from it.
+        return {"job_id": job_id, "digest": done, "already": True}
     env = workspace_take.envelope(lane, job_id)
     if not env:
         raise Refused(f"job {job_id} has no envelope on this seat; nothing is written")
     fields = w.parse(rec, job_id, env)
     dig = w.digest(env, fields)
     st = lane._daemon_state(job_id)
-    if st.get(WRITTEN) == dig:
-        return {"job_id": job_id, "digest": dig, "already": True}
     if dry_run and not st.get(WRITING):
         waiting_or_taken(lane, job_id, w.binding)
     else:
@@ -270,7 +271,7 @@ def run(
             raise Refused(f"this seat runs no {w.binding.noun} lane; nothing was written")
         if dry_run:
             # In the seat's run dir, root's own: a waiting job has no job dir yet, and the folder goes either way.
-            with tempfile.TemporaryDirectory(prefix=f"ws-{w.verb}-{job_id}-", dir=lane.run_dir) as tmp:
+            with retention.workspace_scratch(lane, f"{w.verb}-{job_id}") as tmp:
                 p = plan(lane, job_id, rec, w, by=by, scratch=Path(tmp), dry_run=True)
         else:
             if not confirm or not plan_seen:

@@ -1332,5 +1332,62 @@
   "reader": null,
   "want": "same",
   "why": "they do not say which documents: the thread's kind stands"
+ },
+ {
+  "id": "kind-not-listed-named",
+  "email": [
+   "Thanks for this.",
+   "Every motion to compel should attach the meet and confer letter."
+  ],
+  "quote": [
+   "Every motion to compel should attach the meet and confer letter."
+  ],
+  "doc_kinds": [
+   "named_in_the_rule"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "same",
+  "why": "the rule names its documents"
+ },
+ {
+  "id": "kind-not-listed-heading-left-out",
+  "email": [
+   "For trial briefs from now on:",
+   "Start with the issues list.",
+   "Thanks"
+  ],
+  "quote": [
+   "Start with the issues list."
+  ],
+  "doc_kinds": [
+   "named_in_the_rule"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "missing",
+  "lines": [
+   1
+  ],
+  "why": "only the heading names the documents"
+ },
+ {
+  "id": "kind-not-listed-never-named",
+  "email": [
+   "Looks good. Going forward, no headings please."
+  ],
+  "quote": [
+   "Going forward, no headings please."
+  ],
+  "doc_kinds": [
+   "named_in_the_rule"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "missing",
+  "lines": [
+   1
+  ],
+  "why": "nothing names the documents"
  }
 ]

@@ -521,29 +521,6 @@ def test_an_offer_in_an_email_passed_by_its_name_is_entered_or_the_firm_told(
     assert plan["planned"] == ["d2"] and "e1" in [d["file_id"] for d in plan["earlier"]]
 
 
-def test_the_same_letter_saved_again_is_not_told_again(tmp_path, monkeypatch, capsys):
-    seat = _seat(tmp_path, monkeypatch)
-    seat.sb.tabs[M1][0] |= {"rows": {0: {"row": 0, "offer_amount": "9000"}}, "details": "Ours."}
-    _save(seat, "o1", "Offer", carrier_email(OFFER, 5), 5)
-    first, _dry = seat.run(both(_offer("o1")), capsys)
-    held = len(_held(seat))
-    _save(seat, "o2", "Offer copy", carrier_email(OFFER, 5), 8)
-    job, _dry = seat.run(
-        both({**_offer("o2"), "sources": [*_offer("o2")["sources"], *_offer("o1")["sources"]]}), capsys
-    )
-    assert len(seat.notices(first)) == 1 and seat.notices(job) == [] and len(_held(seat)) == held
-
-
-def test_an_email_near_an_offer_that_cannot_be_read_is_nobodys_alarm(tmp_path, monkeypatch, capsys):
-    seat = _seat(tmp_path, monkeypatch)
-    _save(seat, "o1", "Offer", carrier_email(OFFER, 5), 5)
-    _save(seat, "x1", "Lunch Friday", b"", 5)
-    for n in range(4):
-        job, _dry = seat.run(both(*([_offer("o1")] if not n else [])), capsys, failed=("x1",) if n < 3 else ())
-        assert ["Lunch" in x["text"] for x in seat.notices(job)] == ([False] if not n else [])
-    assert _held(seat) == [] and "x1" not in state_mod.load(seat.state / state_mod.ATTEMPTS, {})
-
-
 def test_emails_saved_in_bulk_keep_no_offer_waiting_and_no_demand_from_the_readers(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "dem", "Demand letter", docx(DEMAND), 1, ext=".docx")

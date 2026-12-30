@@ -42,6 +42,7 @@ DIRECT = (
     "firm_answer_file",
     "firm_answer_thread",
     "handover_answered",
+    "handover_correct",
     "handover_deliver",
     "handover_end",
     "handover_mail",

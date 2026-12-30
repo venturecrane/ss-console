@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import io
+import zipfile
+
 from records_contract.filing_check import Checks, Document, check, ready
 
 DOC = Document(name="Brief.docx", data=b"PK-brief", matter="M-1")
@@ -79,3 +82,25 @@ def test_the_scrub_is_for_office_files_and_a_scrub_that_raises_blocks() -> None:
     assert ready(pdf, Checks(ready=boom)) == pdf
     found = check([DOC], matter="M-1", handed_files=None, checks=Checks(**{**CLEAN.__dict__, "ready": boom}))
     assert {"code": "check_failed", "file": "Brief.docx", "part": "ready"} in found
+
+
+def test_a_version_that_says_it_is_another_matters_is_checked_and_filed_with_nothing_hidden() -> None:
+    """The check reads the bytes that are filed: a version keeps what it hides only while it names this matter."""
+
+    def paper(matter: str) -> bytes:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            z.writestr("docProps/custom.xml", f'<p><property name="MatterId"><v>{matter}</v></property></p>')
+            z.writestr("docProps/core.xml", "<c><dc:title>Kept</dc:title></c>")
+        return out.getvalue()
+
+    seen: list[bytes] = []
+    checks = Checks(format=lambda n, d, e: [], marks=lambda d: seen.append(d) or [])  # type: ignore[func-returns-value]
+    for named, same in (("m-1", True), ("m-2", False)):
+        doc = Document(name="Brief.docx", data=paper(named), matter="M-1", revises="F-1")
+        check([doc], matter="M-1", handed_files=frozenset({"F-1"}), checks=checks)
+        filed = ready(doc, checks).data
+        assert filed == seen.pop()
+        assert (filed == doc.data) is same and (
+            b"Kept" in zipfile.ZipFile(io.BytesIO(filed)).read("docProps/core.xml")
+        ) is same

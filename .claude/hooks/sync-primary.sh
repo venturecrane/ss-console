@@ -37,6 +37,16 @@ GIT_TERMINAL_PROMPT=0 git fetch -q origin main 2>/dev/null || {
 # Quiet when already current.
 git merge-base --is-ancestor origin/main HEAD 2>/dev/null && exit 0
 
+# On a client workspace the agents of a running request read their pages and code from this checkout until
+# they end, so it is not moved under them; the workspace's own tick moves it when none runs. The rule and
+# its test for a running request have one home. No request ever runs on a laptop: no lock, so it answers no.
+lib=operator/ops-machine/bin/ops-checkout-lib.sh
+# shellcheck source=../../operator/ops-machine/bin/ops-checkout-lib.sh
+if [ -f "$lib" ] && . "$lib" && requests_running; then
+  echo "worktree-guard: a client request is running from this checkout, so it was not moved to origin/main; the workspace moves it when none runs."
+  exit 0
+fi
+
 before=$(git rev-parse --short HEAD)
 if git merge --ff-only -q origin/main 2>/dev/null; then
   echo "worktree-guard: primary checkout fast-forwarded $before -> $(git rev-parse --short HEAD) (origin/main)."

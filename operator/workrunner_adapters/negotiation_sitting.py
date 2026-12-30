@@ -33,7 +33,7 @@ from typing import Any
 from workrunner.ports.errors import ReceiverError
 from workrunner_adapters import sitting
 from workrunner_adapters.lane_sitting import LaneSitting
-from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.seat_home import count_not_read, write_whole
 from workrunner_adapters.sitting_end import read_ending
 
 KIND = "negotiation_offers"
@@ -114,6 +114,7 @@ def lay_out(s: LaneSitting) -> str | None:
             return read_ending("plan", got.get("error") or "refused")
         write_whole(kept, json.dumps(got))
     plan = json.loads(kept.read_text(encoding="utf-8"))
+    count_not_read(s.home, int(plan.get("not_read") or 0))  # the seat's own count (tasks/negotiation/view.py)
     folder = s.home / DOCUMENTS
     folder.mkdir(parents=True, exist_ok=True)
     write_whole(folder / "documents.json", json.dumps(laid_out(plan)))

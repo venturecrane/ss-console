@@ -7,7 +7,7 @@ From the date a set was served: 30 days (CCP 2030.260(a), 2031.260(a),
 the set's own proof of service: mail +5 calendar days within California, +10
 when an address on the proof is in another state, +20 when one is outside the
 United States (CCP 1013(a)); electronic service +2 court
-days (CCP 1010.6(a)(3)(B)); overnight delivery +2 court days (CCP 1013(c));
+days (CCP 1010.6(a)(3)(B)) until ``ESERVICE_DAYS_END``; overnight delivery +2 court days (CCP 1013(c));
 fax +2 court days (CCP 1013(e)); personal service none. The last day moves to
 the next court day when it is not one (CCP 2016.060, ``courtdays.py``).
 A proof that names no method, or more than one (a printed check-box form), is
@@ -65,6 +65,12 @@ METHODS: dict[str, tuple[re.Pattern[str], int, int, str]] = {
         "CCP 1011",
     ),
 }
+#: The day the two court days electronic service adds are gone: Assembly Bill 540 (Stats. 2026, ch. 263) amends
+#: CCP 1010.6 "to eliminate the two-day extension" (the Judicial Council Rules Committee's notice of 2026-11-13,
+#: https://courts.ca.gov/system/files/file/rules-20261116-noticeandagenda.pdf). Mail, overnight and fax are in
+#: CCP 1013. Whether a set served before that day keeps the two days for a period ending after it is not known to
+#: be settled, so neither side is told a date it could be wrong to rely on (``due_from_service``).
+ESERVICE_DAYS_END = dt.date(2027, 1, 1)
 _POS = re.compile(r"(?i)proof\s+of\s+(electronic\s+)?service")
 #: Where a mailed paper went (CCP 1013(a)): +5 calendar days when the place of
 #: address and of mailing are in California, +10 when either is elsewhere in
@@ -145,9 +151,15 @@ def mail_place(text: str | None) -> str:
     return PLACE_US if states - {"CA"} else PLACE_CA
 
 
-def due_from_service(served: dt.date, method: str | None, place: str = PLACE_CA) -> tuple[dt.date, str]:
+def due_from_service(
+    served: dt.date, method: str | None, place: str = PLACE_CA, ours: bool = True
+) -> tuple[dt.date, str]:
     """(the due date, the rule it was worked out by) for a set served on
-    ``served``; ``place``: where a mailed set went (``mail_place``)."""
+    ``served``; ``place``: where a mailed set went (``mail_place``). ``ours``:
+    the firm's side answers it. Where the two electronic-service days may or
+    may not still count (served before ``ESERVICE_DAYS_END``, ending on or
+    after it), the firm's own response is due on the earlier date and the
+    other side is late only after the later one (``other_reading``: the date not given)."""
     if method is None:
         due = courtdays.roll_forward(served + dt.timedelta(days=RESPONSE_DAYS))
         return (
@@ -157,11 +169,30 @@ def due_from_service(served: dt.date, method: str | None, place: str = PLACE_CA)
     _rx, cal, court, rule = METHODS[method]
     if method == "mail":
         cal = MAIL_DAYS[place]
-    due = served + dt.timedelta(days=RESPONSE_DAYS + cal)
-    due = courtdays.add_court_days(due, court) if court else courtdays.roll_forward(due)
+    last = served + dt.timedelta(days=RESPONSE_DAYS + cal)
+    due = courtdays.add_court_days(last, court) if court else courtdays.roll_forward(last)
+    if method == "electronic" and due >= ESERVICE_DAYS_END:
+        without = courtdays.roll_forward(last)
+        ended = f"the 2 court days for electronic service end {ESERVICE_DAYS_END} (AB 540, Stats. 2026, ch. 263)"
+        if served >= ESERVICE_DAYS_END:
+            return without, f"served by {method}: {RESPONSE_DAYS} days; {ended} ({courtdays.ROLL_RULE})"
+        whose = "the side served answers by the earlier date" if ours else "a response is late after the later date"
+        return without if ours else due, (
+            f"served by {method} before {ESERVICE_DAYS_END}: {RESPONSE_DAYS} days, {whose}; {ended}, and whether they "
+            f"still count for papers served before then is to be confirmed ({courtdays.ROLL_RULE})"
+        )
     extra = f" + {cal} days" if cal else (f" + {court} court days" if court else "")
     where = f" {place}" if method == "mail" and place != PLACE_CA else ""
     return due, f"served by {method}{where}: {RESPONSE_DAYS} days{extra} ({rule}; {courtdays.ROLL_RULE})"
+
+
+def other_reading(served: dt.date, method: str | None, ours: bool) -> dt.date | None:
+    """The second arguable due date of a set whose electronic-service days may or may not still count; None
+    for every set with one date."""
+    if method != "electronic" or served >= ESERVICE_DAYS_END:
+        return None
+    mine, theirs = (due_from_service(served, method, ours=x)[0] for x in (ours, not ours))
+    return theirs if theirs != mine else None
 
 
 def kind_of(set_name: str) -> str | None:

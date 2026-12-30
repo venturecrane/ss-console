@@ -345,7 +345,7 @@ Display tokens (weight 900, negative tracking) apply only to: portal engagement 
 
 ### 4.8 Spacing & Rhythm
 
-**Documentation correction required:** `UI-PATTERNS.md` Rule 6 documents `space-section: 32px` and `space-card: 24px`. Compiled token values are `48px` and `32px`. The compiled values are authoritative. Correct in the next PR touching `UI-PATTERNS.md`. This must not be deferred again.
+**Documentation correction required:** `UI-PATTERNS.md` Rule 6 documented `space-section: 32px` and `space-card: 24px`; the compiled token values, `48px` and `32px`, are authoritative. Corrected 2026-12-29.
 
 | Token           | CSS var              | px     | Use                               |
 | --------------- | -------------------- | ------ | --------------------------------- |
@@ -1204,7 +1204,7 @@ Light-only. `#f5f0e3` cream is the identity, not a light-mode variant. The `--ss
 
 ### 8.8 `UI-PATTERNS.md` Rule 6 Correction (Overdue)
 
-Rule 6 documents `space-section: 32px` and `space-card: 24px`. Live compiled tokens are `48px` and `32px`. The documentation is wrong; the tokens are correct. **Fix in next PR touching `UI-PATTERNS.md`. This must not be deferred again.**
+Rule 6 documents `space-section: 32px` and `space-card: 24px`. Live compiled tokens are `48px` and `32px`. Corrected 2026-12-29.
 
 ---
 

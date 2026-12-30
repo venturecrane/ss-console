@@ -22,7 +22,7 @@ PICTURE_KEY = f"{vs.PICTURE[0]}#{vs.PICTURE[1]}"
 TYPED_KEY = f"{vs.ED}#1"
 
 
-def _mark(ctx: ds.DirectCtx, edit: dict[tuple[str, int], dict[str, Any]]) -> None:
+def _mark(ctx: vs.Ctx, edit: dict[tuple[str, int], dict[str, Any]]) -> None:
     manifest_path = ctx.records / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     for f in manifest["files"]:
@@ -78,3 +78,22 @@ def test_a_failed_image_read_never_takes_the_layer_away() -> None:
     both = VS.with_image("Typed words", "Seen words")
     assert both == f"Typed words\n{VS.FROM_IMAGE}\nSeen words"
     assert VS.with_image("Typed words", both) == both  # a reading the store kept with its layer is used as it is
+
+
+def test_a_page_whose_image_could_not_be_read_is_named_as_read_by_its_layer_alone(tmp_path: Path) -> None:
+    """FALSIFIER: a header over a scan files as read, and nobody is told its body never was."""
+    ctx = vs.Ctx(tmp_path)
+    (ctx.records / "header.txt").write_text(HEADER)
+    _mark(ctx, {vs.PICTURE: {"has_text_layer": True, "text": "header.txt", "also_image": True}})
+    ctx.over["transcribe:0"] = {}
+    vs.measure_passes(ctx)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert ctx.results["labels"]["failed_pages"] == [] and ctx.results["labels"]["image_unread"] == [PICTURE_KEY]
+    named = {"file": vs.PICTURE[0], "page": vs.PICTURE[1], "code": "image_unread"}
+    assert named in VS.left_out(_Results(ctx.results))
+
+
+class _Results:
+    def __init__(self, results: dict[str, Any]) -> None:
+        self.result_of = results.__getitem__

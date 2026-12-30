@@ -51,8 +51,8 @@ class Matter:
     unnamed: list[dict[str, Any]] = field(default_factory=list)
     #: Files an earlier run passed without reading, their names saying nothing of an offer (``state_mod.NOT_READ``).
     passed: set[str] = field(default_factory=set)
-    #: The emails read only for being saved near an offer. Any email of the matter may be one, so one that cannot be
-    #: read, or whose attachment cannot, is nobody's alarm.
+    #: The emails read only for being saved near an offer. Any email of the matter may be one, so the firm is told
+    #: nothing of one that cannot be read; SMD is, as of any other.
     beside: set[str] = field(default_factory=set)
 
     @property

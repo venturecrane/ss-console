@@ -4,7 +4,7 @@ sidebar:
   order: 0
 ---
 
-Functional design specifications and UX documentation for the SMD Services client portal. The canonical design spec is fetched at runtime via `crane_doc('ss', 'design-spec.md')`.
+Functional design specifications and UX documentation for the SMD Services client portal. The look of the site and portals is governed by [`docs/style/UI-PATTERNS.md`](../style/UI-PATTERNS.md).
 
 ## Files
 

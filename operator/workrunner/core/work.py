@@ -364,6 +364,22 @@ def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> list
     return ids
 
 
+def set_aside_named(conn: sqlite3.Connection, job_id: int, step: str, stopped_on: str) -> list[int]:
+    """Inside the caller's transaction (help opening at ``step``): set aside every settled answer, a work run's or a
+    model call's, under the call key the step says it stopped on: the key itself, and keys that carry it on past a
+    ``:`` or ``.`` (its second asking, its parts). No other answer of the step is asked anew. Returns the calls."""
+    rows = conn.execute(
+        "SELECT id, call_key, request_hash FROM calls WHERE job_id = ? AND step = ? AND settled IS NOT NULL",
+        (job_id, step),
+    ).fetchall()
+    under = (f"{stopped_on}:", f"{stopped_on}.")
+    ids = [int(r["id"]) for r in rows if (r["call_key"] == stopped_on or str(r["call_key"]).startswith(under))
+           and not str(r["request_hash"]).endswith(spend.ASIDE)]  # fmt: skip
+    for call_id in ids:
+        _aside(conn, call_id)
+    return ids
+
+
 def runs_to_set_aside(conn: sqlite3.Connection, job_id: int, step: str) -> list[int]:
     """The calls ``set_aside_last_run`` would set aside now, changing nothing (the second agent prices them)."""
     newest = _newest_answer(conn, job_id, step)

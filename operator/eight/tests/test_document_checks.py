@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import Row, files
+from eight.plumbing import CASE_FILES, Row, files
 from eight.reply import with_acts
 from eight.tests.plumbing.fake_seat import MATTER, ROW, Killed
 from eight.tests.stand import Stand, stand
@@ -48,7 +48,7 @@ def fixed_after(stand: Stand, confirm: str, first: str = "WRONG: the date.\nVERD
     stand.makes()
     stand.makes("fix")
     stand.does["checker"] = lambda: first
-    stand.does["confirm"] = lambda: confirm
+    stand.does["confirm"] = stand.does["confirm 2"] = lambda: confirm
 
 
 PLAIN = [
@@ -96,9 +96,11 @@ def test_a_plain_right_is_the_answer_at_the_first_check(stand: Stand, said: str)
 def test_a_last_line_that_is_no_answer_is_asked_for_once_more(stand: Stand, said: str, then: str) -> None:
     """FALSIFIER: take it for WRONG, and the finished document goes to SMD; take RIGHT and more for right."""
     fixed_after(stand, said)
-    stand.does["verdict of confirm"] = lambda: then
-    assert stand.go() == ("filed" if then == "VERDICT: RIGHT" else "person:still_wrong")
-    assert stand.steps() == ["lead", "worker", "checker", "fix", "confirm", "verdict of confirm"]
+    stand.does["verdict of confirm"] = stand.does["verdict of confirm 2"] = lambda: then
+    right = then == "VERDICT: RIGHT"
+    assert stand.go() == ("filed" if right else "person:still_wrong")
+    more = [] if right else ["fix 2", "confirm 2", "verdict of confirm 2"]
+    assert stand.steps() == ["lead", "worker", "checker", "fix", "confirm", "verdict of confirm", *more]
     asked = stand.given("verdict of confirm")
     assert "answer with that one line alone" in asked and said in asked
 
@@ -115,14 +117,14 @@ def test_the_first_check_is_asked_once_more_too(stand: Stand, then: str) -> None
 @pytest.mark.parametrize("said", ["VERDICT: RIGHT\nOn a second look: VERDICT: WRONG", "VERDICT: RIGHT\nWRONG: page 2."])
 def test_a_second_thought_below_the_verdict_never_passes_unasked(stand: Stand, said: str) -> None:
     fixed_after(stand, said)
-    stand.does["verdict of confirm"] = lambda: "VERDICT: WRONG"
+    stand.does["verdict of confirm"] = stand.does["verdict of confirm 2"] = lambda: "VERDICT: WRONG"
     assert stand.smds() == "still_wrong"
 
 
 @pytest.mark.parametrize("said", ["VERDICT: WRONG", "VERDICT: RIGHT\n- VERDICT: WRONG", "**Verdict: wrong.**"])
 def test_a_plain_wrong_is_the_answer_and_is_not_asked_again(stand: Stand, said: str) -> None:
     fixed_after(stand, said)
-    assert stand.smds() == "still_wrong" and stand.steps()[-1] == "confirm"
+    assert stand.smds() == "still_wrong" and stand.steps()[-3:] == ["confirm", "fix 2", "confirm 2"]
 
 
 @pytest.mark.parametrize("mark", ["", "- ", "* ", "1. ", "2) ", "### ", "**", "> - "])
@@ -183,12 +185,37 @@ def test_a_fix_that_also_drops_a_paragraph_shows_it_at_the_confirm(stand: Stand)
     stand.does["checker"] = lambda: "WRONG: the caption.\nVERDICT: WRONG"
     stand.does["fix"] = hands_back(stand, CAPTION, LAST)
     seen = list[str]()
-    stand.does["confirm"] = lambda: seen.append(listed(stand)) or "WRONG: a ground is gone.\nVERDICT: WRONG"
+    says = stand.does["confirm 2"] = lambda: "WRONG: a ground is gone.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: seen.append(listed(stand)) or says()
     assert stand.smds() == "still_wrong" and not stand.seat.files()
     assert "beside the copy the Checker read (" in seen[0] and f"LEFT OUT, body 2: {BODY}" in seen[0]
     assert f"NOW: {CAPTION}" in seen[0] and LAST not in seen[0]
     assert "What code lists for you" in stand.given("confirm")
     assert "What code lists for you" not in stand.given("checker")  # a first draft: there is nothing beside it
+
+
+def test_a_paper_nobody_read_is_put_to_the_checker_once(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fetched for the work and never looked at; one more comes with the fix, and only that one is new to the confirm."""
+    here, texts = stand.row_home / CASE_FILES, {b"%PDF-1": ["", ""], b"%PDF-2": ["", ""]}
+    monkeypatch.setattr(files, "_layers", lambda path: texts.get(path.read_bytes()))
+    seen, makes = list[str](), hands_back(stand, CAPTION, BODY)
+
+    def brings(n: int) -> None:
+        makes()
+        here.mkdir(parents=True, exist_ok=True)
+        (here / f"f-{n} Letter {n}.pdf").write_bytes(b"%%PDF-%d" % n)
+
+    def reads() -> None:  # one of the two pages the Checker was already given: the paper is not put to it again
+        (page := stand.row_home / "pages" / "f-1" / "1.txt").parent.mkdir(parents=True)
+        page.write_text(f"=== Letter 1.pdf | page 1 | {files.BY_AGENT} ===\nSeen.\n")
+
+    stand.does |= {"worker": lambda: brings(1), "fix": lambda: (brings(2), reads())}
+    stand.does["checker"] = lambda: seen.append(listed(stand)) or "WRONG: page 1 says it.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: seen.append(listed(stand)) or "VERDICT: RIGHT"
+    assert stand.go() == "filed"
+    assert "NOT READ: pages 1-2 of " in seen[0] and "Letter 1.pdf" in seen[0]
+    assert "What code lists for you" in stand.given("checker")
+    assert "NOT READ: pages 1-2 of " in seen[1] and "Letter 2.pdf" in seen[1] and "Letter 1.pdf" not in seen[1]
 
 
 def test_the_copy_the_checker_read_outlives_a_kill_in_the_fix(stand: Stand) -> None:
@@ -273,7 +300,7 @@ def test_a_wrong_total_the_fix_left_as_it_was_is_still_said_to_be_wrong(stand: S
     given = [total("$1,500.00", "$1,000.00")]
     stand.does["worker"] = stand.does["fix"] = hands_back(stand, "Total $1,500.00", totals=given)
     stand.does["checker"] = lambda: "WRONG: the total.\nVERDICT: WRONG"
-    stand.does["confirm"] = lambda: "WRONG: the total.\nVERDICT: WRONG"
+    stand.does["confirm"] = stand.does["confirm 2"] = lambda: "WRONG: the total.\nVERDICT: WRONG"
     assert stand.smds() == "still_wrong"
     assert "nothing changed" in listed(stand)
     assert (

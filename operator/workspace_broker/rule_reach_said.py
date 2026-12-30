@@ -5,7 +5,8 @@ against the broker's own records, and the reply then says back exactly what was 
 and taken back:
 
 * ABOUT: how the client's documents are written, wording or layout. Anything else is SMD's.
-* THE KINDS (:func:`kinds`): each one a kind the firm's rules are kept for. With none declared, the rule is for the one
+* THE KINDS (:func:`kinds`): each one a kind the firm's rules are kept for, or the one value for the documents the
+  rule's own words name. With none declared, the rule is for the one
   kind of all the work in the email's thread.
 * WHOSE (:func:`whose`): everyone's, the sender's own when the roster has them as a signing attorney, or another
   attorney's own when one of the firm's administrators says so.
@@ -76,7 +77,9 @@ def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
 def kinds(broker: BrokerContext, internet_id: str, declared: Any) -> list[str]:
     """The kinds the rule covers. Raises :class:`ForSmd` for one that is not known, or when there is none."""
     asked = [str(k) for k in declared] if isinstance(declared, list) else []
-    if set(asked) - set(rule_said.wording_rules_store.KINDS):
+    if set(asked) >= set(rule_said.wording_rules_store.KINDS):  # every document, so also any the rule names itself
+        asked = [k for k in asked if k != rule_said.wording_rules_store.NAMED_IN_RULE]
+    if set(asked) - {*rule_said.wording_rules_store.KINDS, rule_said.wording_rules_store.NAMED_IN_RULE}:
         raise ForSmd("it is for a kind of document the firm's rules are not kept for")
     if asked:
         return rule_said.wording_rules_store.in_order(asked)

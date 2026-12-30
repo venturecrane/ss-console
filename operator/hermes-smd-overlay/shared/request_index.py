@@ -119,6 +119,8 @@ _ADDED_COLUMNS = (
     ("turn_lost_at", "REAL"),
     # ... and when its turn last ended (hermes-smd-reply turn_over).
     ("turn_ended_at", "REAL"),
+    # 2026-12-29: when its turn last finished a tool call: the sign that it is still being worked on.
+    ("turn_acted_at", "REAL"),
     # 2026-12-28: what shared.reply_reader read in it. Item ids, answers and line numbers, never words.
     ("readings", "TEXT"),
 )
@@ -141,6 +143,7 @@ _READ_COLUMNS = (
     "reply_text",
     "turn_lost_at",
     "turn_ended_at",
+    "turn_acted_at",
 )
 #: The text columns custody nulls after TEXT_RETENTION_DAYS.
 _TEXT_COLUMNS = (
@@ -426,6 +429,13 @@ def mark_turn_ended(vendor_message_id: str, *, path: str | None = None) -> int:
     )
 
 
+def mark_turn_acted(vendor_message_id: str, *, path: str | None = None) -> int:
+    """Record that this request's turn just finished a tool call (hermes-smd-reply ``turn_over``)."""
+    return _mark(
+        "UPDATE requests SET turn_acted_at=? WHERE vendor_message_id=?", [vendor_message_id], path
+    )
+
+
 def _mark(sql: str, vendor_message_ids: list[str], path: str | None) -> int:
     try:
         conn = _connect(path or db_path())
@@ -437,7 +447,7 @@ def _mark(sql: str, vendor_message_ids: list[str], path: str | None) -> int:
         finally:
             conn.close()
     except Exception:  # noqa: BLE001 — the half-hour check still finds them
-        logger.error("request_index: a turn's end was not recorded", exc_info=True)
+        logger.error("request_index: a turn's mark was not recorded", exc_info=True)
         return 0
 
 

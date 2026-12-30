@@ -130,7 +130,7 @@ def test_a_row_the_tab_refused_reaches_smd_as_well_as_the_firm(tmp_path, monkeyp
 # -- the seat and the workspace updated minutes apart ----------------------------------------------
 
 
-@pytest.mark.parametrize("asks", [None, "", "v2", "v3"])
+@pytest.mark.parametrize("asks", [None, "", "v3", "v4"])
 def test_a_record_read_under_other_instructions_is_read_again_and_only_smd_hears(tmp_path, monkeypatch, capsys, asks):
     seat = _seat(tmp_path, monkeypatch)
     seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")

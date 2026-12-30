@@ -101,7 +101,7 @@ def test_a_freehand_chronology_after_the_recipe_can_no_longer_resume_is_not_meas
     """FALSIFIER (the 2026-12-21 request): take the bar out of result_check.run and this stages."""
     home = home_of(tmp_path)
     recipe(home, 1, "failed:help_work_failed")
-    recipe(home, 2, "failed:step_in:help_work_failed")
+    recipe(home, 2, "failed:step_in:help_measure_void")
     check(home, row(), staged(tmp_path, chronology(entries(30, first=40))))
     (got,) = bar_findings(home)
     assert got["code"] == "chronology_not_measured" and got["fixable"] is False and "the measured run" in got["say"]
@@ -112,7 +112,7 @@ def test_a_freehand_chronology_after_the_recipe_can_no_longer_resume_is_not_meas
     ["failed:deadline"],
     ["failed:help_work_failed", "failed:matter_listing_seat_unreachable"],  # a seat that did not answer is no failure
     ["failed:help_work_failed", "failed:no_client", "refused:over_cap"],  # nor a mistyped name, nor a refusal
-    ["failed:step_in:help_work_failed", "failed:stalled"],  # a later run began afresh
+    ["failed:step_in:help_measure_void", "failed:stalled"],  # a later run began afresh
 ])  # fmt: skip
 def test_while_the_recipe_can_be_run_again_the_lead_is_sent_back_to_it(tmp_path, ends) -> None:
     home = home_of(tmp_path)
@@ -420,7 +420,7 @@ def test_the_program_passes_a_measured_run_with_its_debit_and_other_work_with_no
     assert code == 3 and "chronology_unread" in line
 
 
-@pytest.mark.parametrize(("ending", "code"), [("failed:deadline", 1), ("failed:step_in:help_work_failed", 3)])
+@pytest.mark.parametrize(("ending", "code"), [("failed:deadline", 1), ("failed:step_in:help_measure_void", 3)])
 def test_the_program_says_who_puts_an_unmeasured_one_right(tmp_path, monkeypatch, capsys, ending, code) -> None:
     home = home_of(tmp_path)
     recipe(home, 1, ending)

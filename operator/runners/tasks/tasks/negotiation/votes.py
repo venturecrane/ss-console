@@ -10,11 +10,12 @@ MEANS, and which papers show one event. Code never pairs, merges or guesses that
   text: an entry needs a printed amount and date, and ``VOTES`` readers.
 * IT COUNTS. An event is AGREED when ``VOTES`` readers give an entry with the identical tab, side,
   offer-or-acceptance, amount (or none), date, and row (or none). A list that gives the same entry twice does
-  not vote on it.
+  not vote on it. One shown sent only at second hand has nothing of ours in its way as well (``_in_the_way``).
 
 Everything else is a QUESTION for a person, and one reader is enough to raise one: an entry the others do not
 give is one. Silence needs ``VOTES`` readers too, each setting the same thing aside for the same harmless reason
-(``SILENT``).
+(``SILENT``); a figure called a mere mention is silent only when a row or an agreed event holds its amount. A
+question about a mention is SMD's once per matter, side and amount (``Question.mention``).
 
 What rests only on papers saved EARLIER is neither entered nor asked about: they were judged when new. An event
 needs a new document among its sources.
@@ -23,7 +24,7 @@ needs a new document among its sources.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from . import messages as msgs, quotes
@@ -32,11 +33,13 @@ from .rows import real_date, same_amount
 #: How many readers read each matter, and how many must give the identical entry. The two numbers live here
 #: alone: the plan tells the workspace the first, and the record must hold that many lists.
 READERS, VOTES = 2, 2
-#: The instructions these answers are to (packs/law_ca/negotiation/briefs/read_v4.txt). A record made under
+#: The instructions these answers are to (packs/law_ca/negotiation/briefs/read_v5.txt). A record made under
 #: any other decides nothing.
-ASKS = "v4"
+ASKS = "v5"
 
 ACCEPTANCE = "acceptance"
+#: The proof that the firm's figure went out when no email or delivery line shows it: the other side answers it.
+ANSWERED = "answered"
 KINDS = {
     "ours": frozenset({"demand", "counter_offer", "998_offer_by_us"}),
     "theirs": frozenset({"offer", "counter_offer", "998_offer_to_us", "policy_limits_tender", ACCEPTANCE}),
@@ -44,6 +47,8 @@ KINDS = {
 #: The reasons that need no person when enough readers give the same one: the firm's own figure that
 #: never went out, a letter between other people, a mere mention.
 SILENT = {"draft": "unsent", "not_sent": "unsent", "not_between_sides": "others", "second_hand": "mention"}
+#: The reasons that say a paper only mentions an event made elsewhere.
+MENTIONS = ("second_hand", "not_on_tab")
 WHY = {
     "draft": "a reader took it for a draft",
     "not_sent": "nothing shows it was sent",
@@ -58,6 +63,8 @@ WHY = {
     "cannot_tell": "the papers do not settle it",
 }
 UNSENT_VERSIONS = "the file holds different versions of the firm's demand and nothing shows which was sent"
+SECOND_HAND = "only a quoted copy or an answer shows it was sent, and another figure of ours has its amount or day"
+OWN_ANSWER = "a reader says the firm itself wrote the paper that is called the other side's answer"
 NOT_AGREED = "the readers do not agree on it"
 
 Source = tuple[str, int]
@@ -93,7 +100,10 @@ class Entry:
 
     @property
     def sources(self) -> list[Source]:
-        return sources_of(self.said)
+        """What it rests on: the messages that show it, then the one that shows it was sent, which may be the only
+        new one."""
+        at = self.said["sent"] or {}
+        return [*sources_of(self.said), *([(at["file"], at["message"])] if at.get("file") else [])]
 
 
 @dataclass(frozen=True)
@@ -101,6 +111,8 @@ class Agreed:
     """An event enough readers gave identically: their entries, the first one's words leading."""
 
     entries: list[Entry]
+    #: Why it is not entered as a new row, or "" (``_in_the_way``).
+    barred: str = ""
 
     @property
     def sources(self) -> list[Source]:
@@ -120,6 +132,8 @@ class Question:
     firm: bool = False
     #: The day enough readers give it, else "".
     date: str = ""
+    #: It is only mentioned: every later paper that mentions it again would ask the same.
+    mention: bool = False
 
 
 def sources_of(said: dict[str, Any]) -> list[Source]:
@@ -149,8 +163,7 @@ def _printed(words: str, sources: list[Source], p: Papers, whole: bool = False) 
 def _amount_wrong(e: dict[str, Any], cents: int | None, p: Papers) -> str:
     sources = sources_of(e)
     if cents is None:
-        first = sources[0][0]
-        if p.docs[first].unread or any(x.unread for x in p.messages[first]):
+        if p.docs[sources[0][0]].unread:
             return "a page or attachment has no readable text, so whether an amount is stated is not known"
         states = e["kind"] != ACCEPTANCE and not e["limits"] and quotes.sentence_cents(e["sentence"])
         return "the reader gives no amount; the quoted sentence states one" if states else ""
@@ -209,6 +222,33 @@ def _dated(e: dict[str, Any], near: list[Source], p: Papers) -> bool:
     return False
 
 
+def _addressed(m: msgs.Message) -> bool:
+    """The message's header says who wrote it and to whom; a letter has none. Whose a name with no address is, the
+    readers say."""
+    return bool(m.sender.strip() and m.to.strip())
+
+
+def _unanswered(e: dict[str, Any], p: Papers) -> str:
+    """Why the entry does not show the other side answering the firm's figure, or "". Its day is the one the figure's
+    own message prints. An enclosed letter is its email's: that email's header shows who wrote it and when.
+    A letter standing alone shows neither to code: whose it is is the readers', as for the other side's offer in one
+    (``_in_the_way`` holds them to it), and its day is not checked."""
+    sent, first = e["sent"], sources_of(e)[0]
+    at = (sent["file"], sent["message"])
+    m, made = p.at(at), p.at(first)
+    by = p.at((at[0], 0)) if m is not None and m.form == msgs.ATTACHMENT else m
+    if m is None or by is None or made is None or at == first:
+        return "the reader names no message that answers the firm's figure"
+    if not by.is_letter and (not _addressed(by) or p.firm.only(by.sender)):
+        return "the reader names no message of the other side's that answers the firm's figure"
+    if not quotes.in_body(sent["words"], p.docs[at[0]], m, quotes.MIN_QUOTE):
+        return "the words quoted for the answer are not in that message"
+    if not by.is_letter and (by.sent or "") < e["date"]:
+        return "that answer is not dated on or after the firm's figure"
+    printed = made.sent == e["date"] if made.sent else quotes.in_body(e["date_words"], p.docs[first[0]], made)
+    return "" if printed else "the other side answered it, and it does not print that day itself"
+
+
 def _unsent(e: dict[str, Any], p: Papers) -> str:
     """Why the entry does not show the firm's figure went out on its date, or ""."""
     sent = e["sent"] or {}
@@ -221,7 +261,7 @@ def _unsent(e: dict[str, Any], p: Papers) -> str:
     doc = p.docs[sent["file"]]
     if not (quotes.in_header(sent["words"], m) or quotes.in_body(sent["words"], doc, m)):
         return "the words quoted for the sending are not in that email"
-    if p.firm.other(m.sender) or p.firm.only(m.to) or not m.to.strip():
+    if not _addressed(m) or p.firm.other(m.sender) or p.firm.only(m.to):
         return "that email's header does not show the firm sending it outside the firm"
     return "" if m.sent == e["date"] else "that email was not sent on the date given"
 
@@ -231,6 +271,8 @@ def _day(e: dict[str, Any], p: Papers) -> str:
     date = real_date(e["date"])
     if date is None or quotes.quoted_date(e["date_words"]) != date:
         return "the words quoted for the date do not print that one date"
+    if e["side"] == "ours" and (e["sent"] or {}).get("by") == ANSWERED:
+        return _unanswered(e, p)
     sources = sources_of(e)
     first = p.at(sources[0])
     if e["side"] == "theirs" and first is not None and first.sent and first.sent != date:
@@ -242,6 +284,34 @@ def _day(e: dict[str, Any], p: Papers) -> str:
     if not _dated(e, near, p):
         return "the words quoted for the date are not in its messages"
     return _unsent(e, p) if e["side"] == "ours" else ""
+
+
+def _answered(e: Entry) -> bool:
+    return (e.said["sent"] or {}).get("by") == ANSWERED
+
+
+def _second_hand(e: Entry) -> bool:
+    """Only a copy quoted in another message, or the other side's answer, shows the firm's figure went out."""
+    sent = e.said["sent"] or {}
+    return _answered(e) or (sent.get("by") == "email" and sent["message"] > 0)
+
+
+def _in_the_way(a: Agreed, entries: list[Entry], firms: set[Source], p: Papers) -> str:
+    """Why an event of the firm's that no reader proves first hand is not entered, or "": it may be another copy of
+    one already there, so no row of its tab, and no other entry any reader gives for it, may have its amount or its
+    day. ``firms``: the messages a reader says the firm wrote, none of which is an answer to it."""
+    e, own = a.entries[0], {id(x) for x in a.entries}
+    if e.said["side"] != "ours" or not all(_second_hand(x) for x in a.entries):
+        return ""
+    if any((x.said["sent"]["file"], x.said["sent"]["message"]) in firms for x in a.entries if _answered(x)):
+        return OWN_ANSWER
+    tab, day = _tab(e.said["tab"], len(p.tabs)), e.said["date"]
+    rows = [r for t in (p.tabs if tab == "all" else [tab_of(tab, p)]) for r in t.get("rows") or []]
+    held = any(same_amount(r, "ours", e.cents) or str(r.get("demand_date") or "")[:10] == day for r in rows)
+    others = [x for x in entries if id(x) not in own and x.said["side"] == "ours"]
+    if tab != "all":
+        others = [x for x in others if _tab(x.said["tab"], len(p.tabs)) in (tab, "all", None)]
+    return SECOND_HAND if held or any(x.cents == e.cents or x.said["date"] == day for x in others) else ""
 
 
 def tab_of(tab: Any, p: Papers) -> dict[str, Any]:
@@ -297,7 +367,16 @@ def _not_entered(left: list[Entry], p: Papers) -> list[Question]:
     return out
 
 
-def _harmless(a: dict[str, Any], asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed]) -> bool:
+def _known(cents: int, agreed: list[Agreed], p: Papers) -> bool:
+    """An agreed event, or a row of the matter's tabs, holds this amount, on either side: a set-aside says who wrote
+    the paper, not whose figure it mentions."""
+    rows = (r for t in p.tabs for r in t.get("rows") or [])
+    return any(a.entries[0].cents == cents for a in agreed) or any(
+        same_amount(r, side, cents) for r in rows for side in KINDS
+    )
+
+
+def _harmless(a: dict[str, Any], asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p: Papers) -> bool:
     """Whether one set-aside needs no person: enough readers give its reason for its message and amount, whatever
     else they set aside there."""
     reason, cents, sources = SILENT.get(a["why"]), cents_of(a["amount"]), set(sources_of(a))
@@ -308,6 +387,8 @@ def _harmless(a: dict[str, Any], asides: list[tuple[int, dict[str, Any]]], agree
     # A figure someone other than the firm wrote is silent only as a letter between other people.
     if not (a["from_firm"] or cents is None or reason == "others"):
         return False
+    if reason == "mention" and cents is not None and not _known(cents, agreed, p):
+        return False
     alike = {r for r, b in asides if (SILENT.get(b["why"]), cents_of(b["amount"])) == (reason, cents)
              and sources & set(sources_of(b))}  # fmt: skip
     return len(alike) >= VOTES
@@ -316,12 +397,13 @@ def _harmless(a: dict[str, Any], asides: list[tuple[int, dict[str, Any]]], agree
 def _set_aside(asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p: Papers) -> list[Question]:
     out = []
     for _r, a in asides:
-        if not _harmless(a, asides, agreed):
+        if not _harmless(a, asides, agreed, p):
             why = WHY.get(a["why"], WHY["cannot_tell"])
             if a["why"] == "not_on_tab" and a["row"] is not None:
                 why += f"; it would complete row {a['row']}"
             said = {"side": "ours" if a["from_firm"] else "theirs", "kind": "", "payer": "", "sources": a["sources"]}
-            out.append(Question([why], sources_of(a), cents_of(a["amount"]), said))
+            mention = a["why"] in MENTIONS and a["amount"] is not None
+            out.append(Question([why], sources_of(a), cents_of(a["amount"]), said, mention=mention))
     unsent = [a for _r, a in asides if SILENT.get(a["why"]) == "unsent" and a["from_firm"] and a["amount"] is not None]
     if len({a["amount"] for a in unsent}) > 1:
         sources = list(dict.fromkeys(s for a in unsent for s in sources_of(a)))
@@ -336,9 +418,11 @@ def _fresh(sources: list[Source], p: Papers) -> bool:
 
 
 def _alike(a: Question, b: Question) -> bool:
-    """One amount in one message, or in none that is named; two tabs the firm hears of are told apart."""
+    """One amount in one message, or in none that is named, or only mentioned in each; two tabs the firm hears of
+    are told apart."""
     apart = a.firm and b.firm and a.tab != b.tab
     at = bool(set(a.sources) & set(b.sources)) or not (a.sources or b.sources)
+    at = at or (a.mention and b.mention and a.said["side"] == b.said["side"])
     return a.cents == b.cents and at and not apart
 
 
@@ -353,6 +437,7 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
             out.append(q)
             continue
         same.why += [w for w in q.why if w not in same.why]
+        same.mention = same.mention and q.mention
         same.sources = list(dict.fromkeys([*same.sources, *q.sources]))
         if q.firm and not same.firm:
             same.firm, same.said, same.tab, same.date = True, q.said, q.tab, q.date
@@ -369,6 +454,9 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     carried = {id(e) for a in agreed for e in a.entries}
     left = [e for e in entries if id(e) not in carried]
     questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
+    said = [e.said for e in entries if e.said["side"] == "ours"] + [a for _r, a in asides if a["from_firm"]]
+    firms = {s for x in said for s in sources_of(x)[:1]}
+    agreed = [replace(a, barred=_in_the_way(a, entries, firms, p)) for a in agreed]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 

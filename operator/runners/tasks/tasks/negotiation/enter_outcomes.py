@@ -9,26 +9,32 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
   before the watch show, are entered with none.
 * AGREED AND ALREADY ROW N, which holds that amount: it is on the tab, whatever its date. Nothing is written and
   the firm is told nothing; SMD is told once when the dates differ, with both.
-* AGREED, NOT ENTERABLE (row N lacks the amount; another row already holds that amount and date; no tab, a tab
-  the firm keeps, ten rows full): nothing is written. SMD is told, and the firm gets "not entered, please check
-  the letter" when it is the other side's and no row holds that amount and date.
+* AGREED, NOT ENTERABLE (row N lacks the amount; another row already holds that amount and date; ours, shown
+  sent only at second hand, ``votes._in_the_way``; no tab, a tab the firm keeps, ten rows full): nothing is written.
+  SMD is told, and the firm gets "not entered, please check the letter" when it is the other side's and no row holds
+  that amount and date.
 * NOT AGREED, OR SET ASIDE WITH A QUESTION (``votes.Question``): nothing is written and SMD is told. The firm
   is told as well when enough readers give the same figure of the other side's for the same tab, and do not
   name a row that holds it.
+* ONLY MENTIONED, NOT MADE, IN THESE PAPERS: SMD is told once per matter, side and amount, however many papers
+  mention it.
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
   paper was new. SMD is told, an agreed event once (``_Matter.heard``); what is not agreed may be a new thing about
   the same papers, so it is told each time.
-* A NEW OFFER-NAMED DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, neither held here nor a source of a row
-  entered: held for SMD, the firm told nothing.
+* A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, not a source of a row entered: held for SMD, also
+  when an event of it is held for another reason; the firm told nothing. An EARLIER one is not told: it was judged
+  when it was new, and whether it gave a row then is not known here.
 * ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
   LIMIT: one email saved to two matters in different runs, or as files whose bytes differ, is entered on both.
-* AN OFFER-NAMED DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
+* A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told; SMD
+  alone of an email read only for being saved near an offer (``scan.Matter.beside``).
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
 only on papers saved earlier is not entered and told to no one: they were judged when they were new.
 
-SMD hears by count, with the matter's number (``events_for_smd``, which the delivered verdict's proof block
-carries to the hourly triage: ``offer_check.proof``); what each one is about is kept in ``held.json``.
+SMD hears by count, with the matter's number (``events_for_smd``, of which ``papers_for_smd`` are papers that
+could not be read, which the delivered verdict's proof block carries to the hourly triage:
+``offer_check.proof``); what each one is about is kept in ``held.json``.
 
 A DOCUMENT LEFT FOR THE NEXT SITTING (``later``: this one's reads would have passed the job's spend limit) stays
 NEW, no try is counted, and SMD hears once per document.
@@ -122,6 +128,7 @@ class _Matter:
     def hold(self, fid: str, about: dict[str, Any], reason: str, files: list[str]) -> None:
         """One thing SMD looks at (``held.json``), counted for the run's proof block."""
         self.counts["events_for_smd"] += 1
+        self.counts["papers_for_smd"] += int(about["kind"] == "unread")
         self.held.append({"matter_id": self.m.id, "matter_number": self.matter["number"], "file_id": fid,
                           "file": self.meta(fid)["name"], "files": files, **about, "reason": reason,
                           "held_by": "code"})  # fmt: skip
@@ -135,6 +142,11 @@ class _Matter:
             and all(h.get(k) == about[k] for k in same)
             for h in self.ctx.holds
         )  # fmt: skip
+
+    def asked(self, about: dict[str, Any]) -> bool:
+        """SMD was already told of a mention of this side's figure on this matter, whatever paper mentions it."""
+        same = {"matter_id": self.m.id, **{k: about[k] for k in ("kind", "side", "cents")}}
+        return any(all(h.get(k) == v for k, v in same.items()) for h in self.ctx.holds)
 
     def outcome(self, status: str, about: dict[str, Any], sources: list[votes.Source], reason: str = "") -> None:
         fid, message = sources[0] if sources else ("", -1)
@@ -194,6 +206,8 @@ def _blocked(pm: _Matter, a: Agreed, t: _Tab | None, p: Papers) -> str:
     at = t.holder(e.said["side"], e.cents, e.said["date"])
     if at is not None:
         return f"row {at + 1} of the tab already holds that amount and date"
+    if a.barred:
+        return a.barred
     return FULL if max(t.rows, default=-1) + 1 >= ROWS else ""
 
 
@@ -292,20 +306,21 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
 
 def _asked(pm: _Matter, q: Question, p: Papers) -> None:
     said, why = q.said, "; ".join(q.why)
-    about = {"tab": q.tab, "side": said.get("side", ""), "kind": said.get("kind", ""), "cents": q.cents,
-             "date": q.date, "row": None}  # fmt: skip
+    kind = "mention" if q.mention else said.get("kind", "")
+    about = {"tab": q.tab, "side": said.get("side", ""), "kind": kind, "cents": q.cents, "date": q.date, "row": None}
     pm.outcome("surfaced", about, q.sources, why)
+    if q.mention and pm.asked(about):
+        return
     event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if q.firm else None
     _say(pm, p, q.sources, about, why, event, UNSETTLED)
 
 
 def _unread(pm: _Matter, read: list[str], p: Papers) -> None:
-    """Each document read in this run that has a page or attachment without text, unless this run held it for SMD
-    or entered a row from it."""
-    seen = {f for h in pm.held for f in h["files"]}
-    seen |= {f for o in pm.outcomes if o["status"] == "enter" for f in o["files"]}
+    """Each document read in this run that has a page or attachment without text, unless this run entered a row
+    from it."""
+    gave = {f for o in pm.outcomes if o["status"] == "enter" for f in o["files"]}
     for fid in read:
-        if fid not in seen | pm.m.beside and (p.docs[fid].unread or any(x.unread for x in p.messages[fid])):
+        if fid not in gave and p.docs[fid].unread:
             pm.hold(fid, {"side": "", "kind": "unread", "cents": None, "date": "", "row": None}, NO_TEXT, [fid])
 
 
@@ -317,10 +332,8 @@ def _failed(pm: _Matter, fid: str) -> None:
         pm.kept.add(fid)
         return
     pm.attempts[fid] = None
-    if fid in pm.m.beside:
-        return
     pm.hold(fid, {"side": "", "kind": "unread", "cents": None, "date": "", "row": None}, GAVE_UP, [fid])
-    if fid not in pm.m.quiet:
+    if fid not in pm.m.quiet | pm.m.beside:
         rec = {"unread": True, "status": "not_entered", "reason": GAVE_UP}
         text = notice_mod.compose(pm.matter, pm.meta(fid), rec)
         pm.notices.append({"type": "fixed", "text": text, "matter": pm.matter})

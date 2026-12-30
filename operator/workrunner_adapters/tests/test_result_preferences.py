@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from workrunner_adapters import firm_rules, result_preferences as rp
+from workrunner_adapters import firm_rules, lead_says, result_preferences as rp
 
 SIGNER = "Avery Quill"
 ME = "avery@firm.example"
@@ -355,7 +355,25 @@ def test_too_long_is_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> N
     assert [n["what"] for n in _check(home, long.strip(), "")[1]] == [rp.SIZE, rp.NOT_THEIR_WORDS]
     assert _check(home, more, kind="letter") == ([{"quote": more, "kind": "letter", "about": "wording",
                                                    "signer": SIGNER}], [])  # a kind the row never laid: kept  # fmt: skip
-    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]  # the lead can fix these: never listed
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"quote": SAYS * 9, "kind": KIND},  # too long
+        {"quote": SAYS, "kind": KIND, "about": "process"},  # neither wording nor layout
+        {"quote": "Always sign for me.", "kind": KIND},  # not as they wrote it
+        SAYS,  # no kind at all
+    ],
+)
+def test_one_dropped_for_any_reason_is_listed_until_a_check_keeps_it(tmp_path: Path, entry: object) -> None:
+    """FALSIFIER: list only the reasons that have a code of their own, and these four vanish without a line."""
+    home = _home(tmp_path, SAYS)
+    assert [n["code"] for n in rp.checked(home, {"preferences": [entry]})] == ["preference_dropped"]
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.NOT_KEPT]]
+    _check(home, SAYS)
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
 
 
 def test_five_are_kept_and_a_sixth_is_dropped_and_listed(tmp_path: Path) -> None:
@@ -377,6 +395,20 @@ def test_a_kind_the_store_cannot_hold_is_a_note_and_a_listed_line(tmp_path: Path
     assert SAYS not in "\n".join(rp.listed(tmp_path))  # ids and codes only
     _check(home, SAYS)  # a later check of the row that keeps it clears the line
     assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+def test_one_that_cannot_be_kept_is_told_to_stay_in_the_result_and_stays_listed_there(tmp_path: Path) -> None:
+    """Told to take it out and check again, the session wiped the only trace SMD had. FALSIFIER: say "drop it"."""
+    other = "Write the caption in capitals every time."
+    home = _home(tmp_path, f"{SAYS}\n\n{other}")
+    for _ in range(3):  # each check of the row, the last one the check before filing
+        given = [{"quote": SAYS, "kind": "a kind nobody lists"}, {"quote": other, "kind": KIND}]
+        notes = rp.checked(home, {"form": "new_document", "preferences": given})
+        assert [n["code"] for n in notes] == ["preference_dropped"]
+        assert [p["quote"] for p in json.loads((home / rp.KEPT).read_text())] == [other]
+        assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_store_kind"]]
+    told = lead_says.SAYS["preference_dropped"]
+    assert "cannot be kept stays in the list" in told and "otherwise drop it" not in told
 
 
 def test_the_most_kept_matches_the_seats_rules_per_attorney_and_kind() -> None:

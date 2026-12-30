@@ -52,7 +52,7 @@ class Doc:
     text: str
     saved: str = ""
     transcriptions: tuple[str, ...] = ()
-    #: A page of it, or of an attachment, is a scan no kept transcription gives the words of.
+    #: A page or an attachment of it has no readable text (``doc_text.as_doc``).
     unread: bool = False
 
 

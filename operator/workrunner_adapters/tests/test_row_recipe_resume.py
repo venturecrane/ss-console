@@ -1,7 +1,7 @@
 """row_tools recipe: a run that did not finish keeps its work, and the recipe run again resumes it. The same job home
 and runner job, settled calls replayed free, one clearance only (a ``work_failed`` stop), the reservation covering the
-job's first cap less what it paid, settled at what it paid since; and the kept state deleted at ``done``, at step-in
-and with the row. The seat, the agent and the kind are stand-ins; every value is invented."""
+job's first cap less what it paid, settled at what it paid since; and the kept state deleted at ``done``, at a step-in
+no resume can clear and with the row. The seat, the agent and the kind are stand-ins; every value is invented."""
 
 from __future__ import annotations
 
@@ -208,13 +208,25 @@ def test_the_resume_clears_the_failed_call_once_by_the_runners_signal(tmp_path: 
                                 "clearance": "recipe run again: the run that failed is asked anew"}  # fmt: skip
 
 
-def test_past_its_clears_the_run_ends_step_in_its_state_deleted_and_the_next_starts_fresh(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_a_run_past_its_clears_keeps_its_paid_reading_and_is_asked_anew(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER: two stops of an outage, then one bad answer, and the state with every paid reading is deleted."""
     home = _home(tmp_path)
     _capped(home)
     job_home = _failed_once(home, monkeypatch, "work_failed", mode="step_in")
-    assert (home / "recipe" / "recipe-1" / "ending").read_text() == "failed:step_in:help_work_failed"
+    assert (home / "recipe" / "recipe-1" / "ending").read_text() == "failed:help_work_failed"
+    assert job_home.is_dir() and row_recipe._kept(home, "person") == "recipe-1"
+    _route(monkeypatch, "help_work_failed", spent=0.5)
+    _begun(home, monkeypatch)
+    row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
+    (sent,) = _signals(prepare_reads.matter_side(home) / "recipe" / "recipe-2" / "state" / "whitcombe" / "state.db")
+    assert json.loads(sent)["type"] == "help_clear"
+
+
+def test_a_step_in_no_resume_can_clear_ends_the_run_its_state_deleted(tmp_path: Path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    _capped(home)
+    job_home = _failed_once(home, monkeypatch, "invented_other_stop", mode="step_in")
+    assert (home / "recipe" / "recipe-1" / "ending").read_text() == "failed:step_in:help_invented_other_stop"
     assert not job_home.exists() and row_recipe._kept(home, "person") is None
 
 

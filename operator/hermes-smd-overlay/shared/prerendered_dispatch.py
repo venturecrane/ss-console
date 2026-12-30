@@ -379,6 +379,29 @@ def _looks_draft_routed(reason: str) -> bool:
     return _DRAFT_ROUTED_MARK in (reason or "").lower()
 
 
+def _closed_note(result, skill: str, who: str) -> str | None:
+    """What the turn is told when nothing more may go for this alert this run:
+    no skeleton and no appends. ``None`` for every other ending."""
+    if getattr(result, "outcome_unknown", False):
+        # The request reached the broker and the answer was lost: the alert may be
+        # out, and a skeleton would be a second message to the same people. The
+        # items re-fire next run if it never arrived, and the broker's intent row
+        # is what SMD's reconciler settles it from.
+        return (
+            f"Your {skill} alert to {who} may or may not have gone out: "
+            "the connection to the mail service failed after it was handed over. "
+            "Do not compose, resend, or record anything for it; SMD is checking. "
+            "Report that in one plain line and send nothing else."
+        )
+    if result.reason == send_dispatch.PAUSED:
+        # The pause landed after the pre_run, which writes no envelope on a paused seat.
+        return (
+            f"The Operator is paused, so your {skill} alert to {who} was "
+            "not sent. Do not compose, resend, or record anything for it."
+        )
+    return None
+
+
 def _recipients_phrase(recipients) -> str:
     return ", ".join(recipients) if recipients else "(no recipient)"
 
@@ -584,18 +607,9 @@ def dispatch_prerendered(session_id: str) -> str | None:
                     note += f"; {written} of {attempted} item record(s) written"
                 lines.append(note + ". Do not send this alert and do not record these items again.")
                 continue
-            if getattr(result, "outcome_unknown", False):
-                # The request reached the broker and the answer was lost: the
-                # alert may be out. The skeleton below would be a second message
-                # to the same people, so nothing more goes. No appends either:
-                # the items re-fire next run if it never arrived, and the
-                # broker's intent row is what SMD's reconciler settles it from.
-                lines.append(
-                    f"Your {routine.skill} alert to {who} may or may not have gone out: "
-                    "the connection to the mail service failed after it was handed over. "
-                    "Do not compose, resend, or record anything for it; SMD is checking. "
-                    "Report that in one plain line and send nothing else."
-                )
+            closed = _closed_note(result, routine.skill, who)
+            if closed:
+                lines.append(closed)
                 continue
             if _looks_confirm_withheld(result.reason):
                 # Held for the owner's approval — a legitimate authored

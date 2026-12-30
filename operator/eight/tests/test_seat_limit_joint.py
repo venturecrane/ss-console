@@ -23,9 +23,9 @@ from eight.tests.plumbing.test_seat_takes import record
 from eight.tests.plumbing.test_seat_takes import seat as seat
 from eight.tests.test_seat_pause_joint_lot_c import FOLDER, SLUG, M, Here, ask, saves
 from eight.tests.test_seat_pause_joint_lot_c import here as here
-from eight.tests.test_seat_pause_joint_lot_c import large as large
 from eight.tests.test_seat_pause_joint_lot_c import ours as ours
 from eight.tests.test_seat_pause_joint_lot_c import paper as paper
+from eight.tests.test_seat_pause_joint_lot_c import stored as stored
 
 REFUSED, UNREAD = "seat_not_permitted", "seat_limit_unread"
 #: The settings file as it may stand, and the code the workspace holds a save with.
@@ -38,56 +38,38 @@ STANDS = {
 stands = pytest.mark.parametrize(("text", "code"), STANDS.values(), ids=STANDS.keys())
 
 
-def sends(here: Here, paper: str) -> dict[str, object]:
-    """The real ``send_file`` through ``WorkspaceSeat.connector``, its file placed as the workspace places it."""
-    placed = here.at / "smd-workrunner-0123"
-    placed.write_bytes(Path(paper).read_bytes())
-    try:
-        return WorkspaceSeat(SLUG, probe=__file__).connector(
-            PROGRAMS["send_file"], M, FOLDER, "Work", str(placed), "A.pdf"
-        )
-    finally:
-        assert not placed.exists()
+def begins(here: Here) -> dict[str, object]:
+    """The real ``begin_send_file`` through ``WorkspaceSeat.connector``."""
+    seat = WorkspaceSeat(SLUG, probe=__file__)
+    return seat.connector(PROGRAMS["begin_send_file"], M, FOLDER, "Work", "A.pdf", "0" * 64)
 
 
 @stands
-def test_the_real_send_file_the_limit_refuses_ends_as_its_own_word(
-    here: Here, paper: str, text: str, code: str
-) -> None:
+def test_the_real_begin_the_limit_refuses_ends_as_its_own_word(here: Here, text: str, code: str) -> None:
     """FALSIFIER: read every refusal as the client's pause, and SMD is never told: the request waits for a resume nobody
     will press."""
     here.settings.write_text(text)
     with pytest.raises(SeatError) as caught:
-        sends(here, paper)
+        begins(here)
     (done,) = here.done
     assert f"refused ({code})" in done.stdout + done.stderr
     assert isinstance(caught.value, SeatPaused) and real.error_code(caught.value) == code
     assert code in PAUSED and not here.log.exists()  # the client's system was asked for nothing, a read neither
 
 
-def test_the_same_send_file_where_the_limit_allows_it_saves(here: Here, paper: str) -> None:
+def test_the_same_begin_where_the_limit_allows_it_is_given_its_address(here: Here) -> None:
     here.settings.write_text(SETTINGS.format(exposure=ALLOWS))
-    assert sends(here, paper) == {"ok": True, "folder_id": FOLDER}
-    assert [w.partition(" ")[0] for w in here.writes()] == ["POST", "PUT"]
+    assert begins(here)["ok"] is True and [w.partition(" ")[0] for w in here.writes()] == ["POST"]
 
 
 @stands
 @saves
 def test_every_save_the_limit_refuses_is_asked_once_and_sends_nothing(
-    here: Here, ours: real.RealSeat, paper: str, op: str, text: str, code: str
+    here: Here, ours: real.RealSeat, stored: list[str], paper: str, op: str, text: str, code: str
 ) -> None:
     here.settings.write_text(text)
     assert ask(ours, op, paper) == {"ok": False, "error": code}
-    assert here.writes() == [] and len(here.done) == 1
-
-
-@pytest.mark.parametrize("op", ["send_file", "send_version"])
-def test_a_large_file_the_limit_refuses_is_held_by_its_own_word(
-    here: Here, ours: real.RealSeat, paper: str, large: list[str], op: str
-) -> None:
-    here.settings.write_text(STANDS["no limit written"][0])
-    assert ask(ours, op, paper) == {"ok": False, "error": REFUSED}
-    assert here.writes() == [] and large == []
+    assert here.writes() == stored == [] and len(here.done) == 1
 
 
 def test_a_limit_the_client_tightened_refuses_and_a_change_to_another_kind_does_not(

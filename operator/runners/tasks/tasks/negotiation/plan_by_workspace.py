@@ -31,7 +31,7 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
   Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
   ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);
 * ``asks`` and ``readers`` (``votes``: the instructions and how many readers), ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
-  ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
+  ``max_docs``, ``left``, ``not_read`` (how many of both lists' papers have text missing), ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
 
 EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now (the same command again goes on).
@@ -43,11 +43,10 @@ import argparse
 import functools
 import json
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
-from .. import workspace_plan, workspace_take, workspace_write
+from .. import retention, workspace_plan, workspace_take, workspace_write
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..workspace_write import Transient
@@ -87,7 +86,7 @@ def read(
         with pace.bounding():
             seat = open_seat(lane)
             firm = pace.step("open", lambda: firm_of(env, seat))
-            with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
+            with retention.workspace_scratch(lane, f"plan-{job_id}") as tmp:
                 v = view_mod.job_view(lane, env, seat, Path(tmp), ck, pace)
     except Exception as exc:
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
@@ -115,7 +114,7 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
     env = view_mod.env_of_seat(lane)
     seat = open_seat(lane)
     firm = firm_of(env, seat)
-    with tempfile.TemporaryDirectory(prefix="ws-plan-given-", dir=lane.run_dir) as tmp:
+    with retention.workspace_scratch(lane, "plan-given") as tmp:
         v = view_mod.given_view(lane, env, seat, Path(tmp), ids)
     return view_mod.to_json(v, firm)
 

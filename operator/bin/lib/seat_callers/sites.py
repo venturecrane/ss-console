@@ -225,7 +225,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
         "kwargs": lambda c, m: {"customer_yaml": c.path, "profile_config": _profile_config(c)},
     },
     "operator/hermes-smd-overlay/shared/logic_in_code.py::load_switch": {
-        "kwargs": lambda c, m: {"key": sorted(m.KEYS)[0], "path": str(c.path)},
+        "kwargs": lambda c, m: {"key": m.PRINTED_SOURCE_CHECK, "path": str(c.path)},
     },
     "operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles": {
         "kwargs": lambda c, m: _booted_home(c),
