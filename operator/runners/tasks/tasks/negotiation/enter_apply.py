@@ -118,11 +118,11 @@ def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str
         if status != "nothing_to_write":  # nothing written: the tab is as it was read
             view = res.get("negotiation") or {} if status == "written" else None
     entered = any(e is not None and e["status"] == "written" for e in out)
-    stale = entered and view is not None and not refresh_summary(layout, mid, g["pidx"], view)
+    stale = entered and view is not None and not _refresh_summary(layout, mid, g["pidx"], view)
     return {"entries": out, "summary_stale": stale}
 
 
-def refresh_summary(layout: Any, mid: str, pidx: int, view: dict[str, Any]) -> bool:
+def _refresh_summary(layout: Any, mid: str, pidx: int, view: dict[str, Any]) -> bool:
     """An Operator-written summary brought in line with the tab (``summary``); False only when such a
     summary was left stale. A firm-written summary is never touched. A pause is raised, so the file is not kept
     as done and the same confirm writes the summary after resume."""
@@ -272,15 +272,4 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
 
 
-__all__ = [
-    "ENTERING",
-    "EVENT",
-    "FINISH",
-    "GAVE_WAY",
-    "TAB_CHANGED",
-    "WRITES",
-    "apply",
-    "notices",
-    "refresh_summary",
-    "write_group",
-]
+__all__ = ["ENTERING", "EVENT", "FINISH", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "notices", "write_group"]

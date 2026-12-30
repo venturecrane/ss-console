@@ -10,12 +10,14 @@ from typing import Any
 
 import pytest
 from negotiation_ws_kit import M1, Seat, both, carrier_email, event
+from test_negotiation_give_way import Watch, cut_short
 from smokeball_connector import layout_tools as lt, write_record as wr
 from smokeball_connector.layout_sections import DETAILS_KEY, negotiation_view, row_key
 
 from tasks import arrivals
-from tasks.negotiation import plan_by_workspace, rows as R, state as state_mod, take_back as T
+from tasks.negotiation import plan_by_workspace, rows as R, seat_view, state as state_mod, take_back as T
 
+BIND = seat_view.bind_layout  # the real one: the kit's seat puts its own in its place
 HEAD = "Entered 3/4/31 from the offer letters and emails saved in this file."
 DOC = {"name": "Letter 1", "ext": ".pdf"}
 DEMAND = {
@@ -73,7 +75,7 @@ def sb(tmp_path, monkeypatch) -> Smokeball:
     monkeypatch.setattr(lt, "SLEEP", lambda _s: None)
     monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _lane: SimpleNamespace(client=vendor))
     monkeypatch.setenv("SMD_DIRECT_WRITE_ACTOR", "pat")
-    vendor.lane = SimpleNamespace(state_dir=str(tmp_path), broker=SimpleNamespace(settings=dict))  # type: ignore[attr-defined]
+    vendor.lane = SimpleNamespace(state_dir=str(tmp_path), broker=SimpleNamespace(settings=dict, recent=list))  # type: ignore[attr-defined]
     vendor.tab(0, [DEMAND, FIRST, WRONG], f"{HEAD} Latest: Sample Mutual offer of $11,000 (3/4/31).")
     return vendor
 
@@ -116,15 +118,14 @@ def test_a_confirm_of_a_tab_that_changed_since_its_dry_run_writes_nothing(sb, ca
     "change",
     [
         {"note": "Adjuster called"},
-        {"note": f"{WRONG['note']} (wrong case?)"},
         {"note": None},
         {"demand_amount": "15000"},
         {"offer_amount": None, "offer_date": None},
     ],
 )
-def test_a_row_someone_changed_is_no_longer_the_operators_to_take_back(sb, capsys, change):
+def test_a_row_without_the_form_of_the_operators_entry_is_refused(sb, capsys, change):
     sb.tabs[0].update({row_key(2, k): v for k, v in change.items()})
-    assert go(sb, "row", "--row", "3") == 2 and "is not an entry the Operator made" in capsys.readouterr().err
+    assert go(sb, "row", "--row", "3") == 2 and "does not have the form" in capsys.readouterr().err
 
 
 def test_an_empty_row_and_an_unsaid_plaintiff_are_refused(sb, capsys):
@@ -163,7 +164,9 @@ def test_a_clear_that_does_not_read_back_leaves_the_summary_and_says_so(sb, caps
     p = shown(sb, capsys, "row", "--row", "3")
     sb.sticks = False
     assert go(sb, "row", "--row", "3", confirm=p["digest"]) == 3
-    assert "not confirmed as cleared" in capsys.readouterr().err and len(sb.patches) == 1
+    err = capsys.readouterr().err
+    assert "not confirmed as cleared" in err and "If the row now reads empty, run the summary command" in err
+    assert len(sb.patches) == 1
     assert kept(sb)[0]["status"] == "readback_mismatch" and kept(sb)[0]["clears"] == p["clears"]
 
 
@@ -190,7 +193,74 @@ def test_a_row_added_by_hand_is_followed_by_the_summary_command_which_writes_the
     assert p["summary_after"] == f"{HEAD} Latest: offer of $13,000 (4/5/31)."
     assert go(sb, "summary", confirm=p["digest"]) == 0
     assert [keys for _path, keys in sb.patches] == [[DETAILS_KEY]]
+    (was,) = kept(sb)
+    assert was["summary_now"] == p["summary_now"] and was["status"] == "written" and "row" not in was
     assert go(sb, "summary") == 2 and "already says" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        f"CLIENT REJECTED 4/2 - {WRONG['note']}",
+        "Sample Mutual offer; answers our counter by phone, adjuster to call back; from 'Letter 1' letter",
+    ],
+)
+def test_whose_words_they_are_is_asked_of_whoever_reads_the_dry_run(sb, capsys, note):
+    """A person's words can keep the Operator's form: the dry run shows them in full and asks."""
+    firm = f"{sb.tabs[0][DETAILS_KEY]} Client will not go below $50,000."
+    sb.tabs[0].update({row_key(2, "note"): note, DETAILS_KEY: firm})
+    assert go(sb, "row", "--row", "3") == 0
+    lines = capsys.readouterr().out.splitlines()
+    after = f"{HEAD} Latest: Sample Mutual offer of $7,000 (2/3/31)."
+    assert lines[-4:] == [f"NOTE: {note}", f"SUMMARY NOW: {firm}", f"SUMMARY AFTER: {after}", T.ASK]
+    assert go(sb, "summary") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == T.ASK and sb.patches == []
+
+
+@pytest.mark.parametrize("verb", ["row", "summary"])
+def test_words_added_to_the_summary_after_the_confirm_read_it_are_not_written_over(sb, capsys, monkeypatch, verb):
+    if verb == "summary":
+        sb.tabs[0][DETAILS_KEY] = HEAD
+    args = ["row", "--row", "3"] if verb == "row" else ["summary"]
+    p = shown(sb, capsys, *args)
+    edited = f"{p['summary_now']} Client will not go below $50,000."
+    real = T._keep  # called once the confirm has read the tab, just before the first write
+
+    def edit(*a: Any) -> None:
+        real(*a)
+        sb.tabs[0][DETAILS_KEY] = edited
+
+    monkeypatch.setattr(T, "_keep", edit)
+    assert go(sb, *args, confirm=p["digest"]) == 3
+    assert sb.view()["details"] == edited and "run the summary command" in capsys.readouterr().err
+    assert kept(sb)[0]["summary_now"] == p["summary_now"]
+
+
+def test_a_row_added_while_the_summary_is_written_is_not_left_out_of_it(sb, capsys, monkeypatch):
+    p = shown(sb, capsys, "row", "--row", "3")
+    real = T._keep
+    late = {row_key(4, "offer_amount"): "14000", row_key(4, "offer_date"): "2031-05-06"}
+    monkeypatch.setattr(T, "_keep", lambda *a: (real(*a), sb.tabs[0].update(late)))
+    assert go(sb, "row", "--row", "3", confirm=p["digest"]) == 3
+    assert "rows changed meanwhile" in capsys.readouterr().err and sb.view()["details"] == p["summary_now"]
+
+
+@pytest.mark.parametrize("args", [["row", "--row", "3"], ["summary"]])
+def test_nothing_is_taken_back_while_a_run_is_entering_and_could_put_it_back(sb, tmp_path, capsys, monkeypatch, args):
+    """Over the real ledger: a run cut short while entering refuses it, and once it is finished it goes on."""
+    seat = Watch(tmp_path / "seat", monkeypatch)
+    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _lane: seat.sb)
+    job, rec, dry, down = cut_short(seat, capsys, monkeypatch)
+    entering = seat.lane.broker.recent
+    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _lane: SimpleNamespace(client=sb))
+    monkeypatch.setattr(T.seat_view, "bind_layout", BIND)
+    sb.lane.broker.recent = entering
+    sb.tabs[0][DETAILS_KEY] = HEAD
+    assert go(sb, *args) == 2
+    err = capsys.readouterr().err
+    assert job in err and "workrunner: entering the offers" in err and sb.patches == []
+    seat.ledger.record(job, "failed", {"reason": "ended by hand"})
+    assert go(sb, *args) == 0
 
 
 def test_what_was_taken_back_leaves_with_its_matter(sb, capsys):

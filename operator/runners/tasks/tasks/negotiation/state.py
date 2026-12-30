@@ -9,7 +9,7 @@
                           documents kept new (they could not be read, or were read under other
                           instructions), so a matter that leaves Open is still planned
     <state>/not-read.json {matter id: [file ids]} new files whose names are not offer-related
-    <state>/taken-back.json {matter id: [what each row SMD took back held, so it can be put back]}
+    <state>/taken-back.json {matter id: [what each row SMD took back, or summary it rebuilt, held]}
                           (``take_back``)
 
 LEFT BY EARLIER RELEASES, read past and still purged: ``handled.json`` and ``read-kept.json`` (offers and reads
