@@ -163,10 +163,9 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
    new email, the recipient and subject; the words verbatim either way. Record a
    `crane_verify` with that observation.
 2. Record what was promised or delivered in the obligation register:
-   `.claude/bin/register deliver` (or `register add` with a verbatim quote of the
-   note) for the client.
-3. Archive the sent note in the engagements repo's correspondence for the
-   client.
+   `.claude/bin/register deliver` (or `register add`) for the client, citing the sent
+   note by sender, date and subject with a short quote from it. The note stays
+   in the mailbox; no copy is saved.
 
 ## Known gaps
 

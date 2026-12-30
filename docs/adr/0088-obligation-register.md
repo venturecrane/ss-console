@@ -4,6 +4,8 @@ Status: Accepted (Captain decision 2026-09-17), amended the same day, 2026-09-18
 
 **Amendment, 2026-09-17.** As first built, the register carried two admin pages: a per-client panel on the client hub and a fleet-wide `/admin/obligations`. Both were deleted hours later on the Captain's instruction. He works in terminal sessions and does not open the admin console to look things up, so the pages answered a question nobody was going to ask there — and one of them shipped with no nav entry at all, which is how the mismatch surfaced. The register is read from the terminal (`.claude/bin/register list`). Nothing else changed: the table, the grounded capture, the reconciler, and the alerting into `cost_anomaly_alerts` are unaffected. The design error was mine, not the Captain's: "queryable and visible on demand" was read as "a web page" without asking where the reading happens.
 
+**Amendment, 2026-12-30.** The register cites an email, not a letter file (Captain: the email itself is the record, keep no copies of emails). `add`, `deliver`, `await`, `cancel` and `reopen` take its sender, date and subject and a short verbatim quote; the email stays in the mailbox, so code no longer compares that quote to its source, and says so. Rows recorded before this keep their letter path and still work. The schema is unchanged.
+
 Related: ADR 0075 (commitments pinned from a letter), ADR 0083 (output classes), migrations `0117_client_obligations.sql` / `0118_alert_source_obligation.sql`, `scripts/ci-reconcile-obligations.ts`, `.claude/bin/register`, Law 9 (done means the client can do it), Law 12 (a check that cannot fail has measured nothing), Law 14 (a program's report about the world is a claim)
 
 ## Context
