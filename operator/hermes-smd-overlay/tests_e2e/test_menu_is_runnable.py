@@ -16,6 +16,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests_e2e._seat import SHADOW_PLUGIN
+
 PLATFORMS = ("cron", "telegram", "webhook")
 
 
@@ -29,7 +31,8 @@ def _menu(harness: Any, config: dict[str, Any], platform: str) -> set[str]:
         disabled_toolsets=config["agent"]["disabled_toolsets"],
         quiet_mode=True,
     )
-    planted = set(harness.tool_owners) - set(harness.overlay_tools())
+    planted = {name for name, owner in harness.tool_owners.items() if owner == SHADOW_PLUGIN.name}
+    assert planted, "the planted plugin registered nothing under its own name"
     return {tool["function"]["name"] for tool in offered} - planted
 
 

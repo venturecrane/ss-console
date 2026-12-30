@@ -32,8 +32,8 @@
       "adapterPath": "operator/customers/_template/presets/couples/customer.yaml",
       "overlayPath": "tests/fixtures/roles/couples/customer.yaml",
       "syncNote": "2026-11-09: machine.size raised to shared-cpu-2x on both twins (seat CPU floor; captain-mark watchdog loop). Twins changed together.",
-      "sha256": "5804ce17e483ad10c4f8ce257b4f30615552ed0b03ab284f06a2aa1f3cea552c",
-      "overlaySha256": "5804ce17e483ad10c4f8ce257b4f30615552ed0b03ab284f06a2aa1f3cea552c"
+      "sha256": "1778f9c0b1bdf2b82210d1a0d3da02357f2d8c52ddb77933942d41b8c2960646",
+      "overlaySha256": "1778f9c0b1bdf2b82210d1a0d3da02357f2d8c52ddb77933942d41b8c2960646"
     }
   ]
 }

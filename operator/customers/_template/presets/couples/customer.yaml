@@ -17,8 +17,8 @@ schema_version: 1
 #     operator/customers/{slug}/customer.yaml
 #
 # Hard rules for this role (do not loosen per couple):
-#   - people: turns on space mode. The validator then requires spaces:, both
-#     memory switches false, no authored cron for the skills the couple
+#   - people: turns on space mode. The validator then requires spaces:,
+#     no authored cron for the skills the couple
 #     schedules in conversation (rule 9), scope.inbound_allow_from
 #     exactly the people's emails, and a bound telegram_id on both telegram lists.
 #   - telegram_id stays '' until that partner gives SMD their Telegram id;
