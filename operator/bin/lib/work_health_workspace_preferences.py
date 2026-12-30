@@ -8,8 +8,8 @@ workspace's own checkout prints, with no seat call,
 * ``PREFERENCE <epoch> <row> <code>``: one line for each preference of a row dropped by the check for a kind the
   firm's rules cannot be kept for (``not_store_kind``) or past the most one request keeps (``too_many``), refused by
   the seat (``seat_refused``) or never answered by it in all its tries (``seat_unanswered``), dropped by a check that
-  could not run (``not_checked``), not kept by the Document Deliverables System (``not_kept``: the Checker did not name it
-  as right, it was not text of 300 characters or less, or the seat did not take it), or a record that cannot
+  could not run (``not_checked``), not kept for any other reason (``not_kept``: the Checker did not name it as right, it
+  was not their words in 300 characters or less, or the seat did not take it), or a record that cannot
   be read (``unreadable``, never read as clean); the epoch is when that row's record was last written;
 * ``PREFERENCESLISTED`` last, only when it ran.
 
@@ -45,8 +45,8 @@ _SAYS = {
     "seat_refused": "was refused by the seat",
     "seat_unanswered": "was never answered by the seat",
     "not_checked": "could not be checked",
-    "not_kept": "was not named as right by the Checker, was not text of 300 characters or less, or was not taken by "
-    "the seat",
+    "not_kept": "was not named as right by the Checker, was not their own words in 300 characters or less, or was not "
+    "taken by the seat",
     "unreadable": "has a record that cannot be read",
 }
 
