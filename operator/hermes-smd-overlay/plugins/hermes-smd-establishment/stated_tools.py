@@ -38,6 +38,7 @@ PROPOSE_SCHEMA: dict[str, Any] = {
             "enum": [
                 "wording",
                 "layout",
+                "files",
                 stated_rules.ABOUT_EMAILS,
                 stated_rules.ABOUT_PERSON,
                 "something_else",
@@ -45,14 +46,15 @@ PROPOSE_SCHEMA: dict[str, Any] = {
             "description": (
                 "What the sentence is about. 'wording': what the client's documents say and how. "
                 "'layout': how they look on the page (order, headings, tables, fonts). "
+                "'files': what is made or saved along with them, what files are named and which "
+                "folder of the matter they go in ('save a PDF beside every demand letter'). "
                 f"'{stated_rules.ABOUT_EMAILS}': how the emails you write to people here read, "
                 "their paragraphs and order included ('when you email us, ...'). "
                 f"'{stated_rules.ABOUT_PERSON}': how else you work with this person themselves. "
                 "'something_else': anything else, such as copying someone ('cc me on every demand "
                 "letter'), approval or permission ('nothing goes out until I have seen it', 'you "
-                "can file these without asking'), and sending, saving, naming or holding documents "
-                "('put them in the Drafts folder', 'hold the letters until Friday'), even when the "
-                "sentence names a kind of document."
+                "can file these without asking'), and sending or holding documents ('hold the letters "
+                "until Friday'), even when the sentence names a kind of document."
             ),
         },
         "doc_kinds": {
@@ -97,8 +99,8 @@ PROPOSE_SCHEMA: dict[str, Any] = {
 }
 
 PROPOSE_DESCRIPTION = (
-    "Record a standing rule: how the person wants documents, or your emails to people here, "
-    "written from now on, not only this once. Call it once per rule. Read what they mean and "
+    "Record a standing rule: how the person wants documents made and saved, or your emails to "
+    "people here written, from now on, not only this once. Call it once per rule. Read what they mean and "
     "declare it in the fields: code only checks that it is allowed. It returns the one sentence "
     "your reply carries, which says back what was recorded, so a wrong reading is seen and taken "
     "back. Never ask them which documents or whose."

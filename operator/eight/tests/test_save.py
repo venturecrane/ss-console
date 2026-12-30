@@ -117,6 +117,51 @@ def test_what_was_never_placed_is_simply_sent_the_next_time(at: Home, op: str, e
     assert at.go() and [w["op"] for w in at.seat.writes(landed=True)].count(op) == 1
 
 
+@pytest.mark.parametrize("count", [2, 7])
+def test_however_many_new_files_the_whole_list_of_the_matter_is_read_as_often_as_for_one(at: Home, count: int) -> None:
+    """Reading it takes over a minute on a large matter: before the sends once, once for the folder, and per look."""
+    for n in range(count):
+        at.new(f"Paper {n}.pdf", b"words %d" % n, folder="Fresh")
+    at.seat.late_files = 1
+    saved = at.go()
+    ops = [c.op for c in at.seat.calls]
+    assert ops.count("send_file") == count == len({f["file_id"] for f in saved})
+    assert ops.count("matter_listing") <= 3 and ops.count("matter_folders") == 2 and ops.count("make_folder") == 1
+
+
+def test_one_of_several_lost_on_the_way_is_sent_the_next_time_and_the_others_are_not(at: Home) -> None:
+    for n in range(3):
+        at.new(f"Paper {n}.pdf", b"words %d" % n)
+    at.seat.fail(BEFORE, "seat_unreachable:nothing_placed", "send_file")
+    assert code(at.go).startswith("seat_error_")
+    assert len({f["file_id"] for f in at.go()}) == 3 == len(at.seat.files())
+    assert [w["op"] for w in at.seat.writes(landed=True)].count("send_file") == 3
+
+
+def test_two_folders_whose_names_look_alike_each_get_their_own_file(at: Home) -> None:
+    folders(at.seat, a=("Drafts", ""), b=("DRAFTS", ""))
+    at.new("A.pdf", b"words a", folder="Drafts").new("B.pdf", b"words b", folder="DRAFTS").go()
+    held = {f["name"]: f["folder"] for f in at.seat.files()}
+    assert (held["A.pdf"], held["B.pdf"]) == ("a", "b")
+
+
+@pytest.mark.parametrize("copy_first", [True, False])
+def test_a_copy_of_the_new_version_asked_for_beside_it_is_a_file_of_its_own(at: Home, copy_first: bool) -> None:
+    if copy_first:
+        at.new("Final copy.docx", b"their words and ours")
+    at.version()
+    if not copy_first:
+        at.new("Final copy.docx", b"their words and ours")
+    saved = at.go()
+    assert len({f["file_id"] for f in saved}) == 2 == len(at.seat.files()) and saved == at.go()
+
+
+def test_the_same_bytes_twice_are_one_file(at: Home) -> None:
+    at.seat.late_files = 1
+    one, two = at.new("A.pdf").new("B.pdf").go()
+    assert one["file_id"] == two["file_id"] and sent(at.seat) == ["send_file"]
+
+
 def test_a_file_already_there_with_these_bytes_is_the_one_saved(at: Home) -> None:
     """In any folder and under any name, and no folder is made for it. One of its name with other bytes is not it."""
     at.seat.add_file("Work.docx", b"old words")
@@ -181,7 +226,7 @@ def test_a_version_the_reads_are_slow_to_show_is_waited_for_and_never_sent_again
     at.version()
     at.seat.late_versions = 5
     assert at.go()[0]["sha256"] == sha(b"their words and ours") and sent(at.seat) == ["send_version"]
-    assert slept == [save.READBACK_PAUSE_SECONDS] * 5
+    assert [s for s in slept if s] == [save.READBACK_PAUSE_SECONDS] * 5
 
 
 def test_a_version_not_shown_for_longer_than_that_is_found_later_and_still_never_sent_again(at: Home) -> None:

@@ -10,7 +10,7 @@ email is the confirmation. The rule goes in through the same path a confirmed
 "yes" takes, and nobody is written to about it. He judges the next document.
 
 **A rule stated in an email.** A rule anyone on the client's staff
-(`scope.inbound_allow_from`) writes in an email about the client's documents, or about how the Operator writes its own
+(`scope.inbound_allow_from`) writes in an email about the client's documents or what is saved with them, or about how the Operator writes its own
 emails to everyone there, is recorded by the seat itself in that
 turn, from their own words, through these same checks and this same install path
 (`workspace_broker/rule_record_stated.py`, the agent's `rule_record_stated` verb;
@@ -46,8 +46,8 @@ SMD gets the rest, and the person is promised nothing. When the words
 did not say the rule by themselves or could not be read, the reply says it was not set
 up as a standing rule; for a one-time ask it says nothing about rules:
 
-- `rule_stated`: a rule the seat leaves to SMD (not about how a document or
-  the Operator's emails are written, no single kind, not theirs to state), one the reading did not find to be
+- `rule_stated`: a rule the seat leaves to SMD (not about how a document is written, what is
+  saved with it, its name or its folder, nor how the Operator's emails are written, no single kind, not theirs to state), one the reading did not find to be
   a rule or whose words still did not say it by themselves, and the same words again
   after a later rule for the same documents. Read the email and record it here.
 - `rule_stated_unrecorded`, which pages: the write or the reading failed, or a rule was to be

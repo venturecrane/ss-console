@@ -26,11 +26,18 @@ MISSING = "missing"
 NOT_A_RULE = "not_a_rule"
 UNREAD = "unread"
 
+#: What a rule was declared to be about, as the model is shown it.
+ABOUT = {
+    "files": "what is made or saved with them, file names and folders",
+    "something_else": "something else",
+}
+
 
 def message(own: list[str], text: str, declared: dict[str, Any]) -> str:
     """What the model is shown: their lines, numbered, the rule, and what it was declared to cover."""
     reader = declared.get("reader")
     covers = {
+        "about": ABOUT.get(str(declared.get("about")), "how they are written"),
         "documents": kinds_said(declared.get("doc_kinds") or [])
         or "the kind of document this email thread is about",
         "whose": {"sender": "the sender's own"}.get(declared.get("whose"), declared.get("whose")),
