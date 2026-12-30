@@ -131,9 +131,9 @@ describe('records is delivery of documents, never a question about them (tie-bre
     expect(router).not.toMatch(/asking for named records on one matter/)
   })
 
-  it("a judgement of delivered work is the workspace's to answer, a plain fact about it the turn's", () => {
+  it("a question about the substance of a document we made is the workspace's, a plain fact about it the turn's", () => {
     expect(rubric).toMatch(
-      /^18\. [^\n]*the whole reply is the look-into line; a plain fact about it \(when it was sent, where it is saved\) you answer/m
+      /^18\. [^\n]*write the look-into line in place of that question, and do or submit anything else the email asks\. A plain fact about it \(when it was sent, where it is saved\) you answer/m
     )
   })
 
