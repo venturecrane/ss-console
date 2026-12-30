@@ -215,7 +215,7 @@ skill ever replies to is the requester, through the seat's reply lane.
 Bring it to the matter's assigned staff and to the requester, per the case-alert routing
 rule (`deadline-miss-escalator/references/case-alert-routing.md`), when the premise
 check finds the file cannot carry a demand, or when a message asks for the demand to go
-to a carrier: surface and ask. A failed job is SMD's, never the firm's.
+to a carrier: say which, and that it was not done, and ask nothing. A failed job is SMD's.
 
 ## Delivery channels + refusal fallback (law seat rule)
 

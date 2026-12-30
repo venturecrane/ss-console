@@ -96,8 +96,8 @@ confirms it. The read-not-compute invariant is untouched.
    and it writes nothing before the confirm.
 
 If the provenance of a read date cannot be determined (the engine source tag is not yet
-configured), the skill does not guess: it surfaces the date and asks whether it is
-engine-computed or human-authored, rather than silently treating an engine date as settled.
+configured), the skill does not guess: it surfaces the date and says its source
+is not known, rather than silently treating an engine date as settled.
 
 ## Permissions
 

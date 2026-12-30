@@ -181,8 +181,8 @@ anyone else, so tell them who can).
 To keep guidance:
 
 1. Read the record the guidance belongs in (`record_store_list`,
-   `record_store_read`). If the sender's words could fit two places, ask which
-   and change nothing.
+   `record_store_read`). If the sender's words could fit two places, name
+   both and change nothing.
 2. **Write before reading anything outside.** Change only what was asked, in
    the sender's words, and add a dated line at the end under `Change log`
    naming the sender and the change. Write it back with `record_store_write`
