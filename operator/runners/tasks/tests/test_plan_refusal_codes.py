@@ -33,7 +33,7 @@ from tasks.negotiation import plan_by_workspace as pbw
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from workrunner_adapters import seat_negotiation, sitting
 
-JOBS = Path(workspace_plan.__file__).resolve().parent
+TASKS = Path(workspace_plan.__file__).resolve().parent
 
 
 def _seat(tmp_path, monkeypatch) -> Seat:
@@ -168,14 +168,14 @@ def _bare_refusals(path: Path) -> list[str]:
 
 def test_no_plan_read_module_raises_a_refusal_without_a_code():
     """FALSIFIER: put back ``raise Refused("...")`` in workspace_plan ``gate``: this fails."""
-    bad = [b for rel in PLAN_READ_MODULES for b in _bare_refusals(JOBS / rel)]
+    bad = [b for rel in PLAN_READ_MODULES for b in _bare_refusals(TASKS / rel)]
     assert bad == []
 
 
 def test_every_literal_plan_refusal_code_in_the_tasks_tree_is_registered():
     """Any lane's ``PlanRefused("<code>", ...)``, wherever it is raised (demand, negotiation's send path too)."""
     bad: list[str] = []
-    for f in sorted(JOBS.rglob("*.py")):
+    for f in sorted(TASKS.rglob("*.py")):
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and _name(node) == "PlanRefused":
                 bad += _unregistered(f, node)

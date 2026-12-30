@@ -86,11 +86,11 @@ class _Broker:
         return {}
 
 
-class _Lane(daemon.Daemon):
-    LANE = "drafting"
+class _WorkKind(daemon.Daemon):
+    WORK_KIND = "drafting"
 
     def _write_job(self, job_id: str) -> Path:
-        return self.job_dir(job_id)
+        return self.task_dir(job_id)
 
     def _report(self, job_id: str, code: int, out: str) -> str:
         return "delivered"
@@ -100,13 +100,13 @@ def _run(
     tmp_path: Path, monkeypatch, stamp: dict[str, Any], kept: dict[str, Any] | None
 ) -> tuple[_Broker, dict[str, str]]:
     broker = _Broker()
-    work_kind = _Lane(run_dir=tmp_path, broker=broker, runner_cmd=["runner"], customer_slug="example")
-    jd = work_kind.job_dir("J1")
+    work_kind = _WorkKind(run_dir=tmp_path, broker=broker, runner_cmd=["runner"], customer_slug="example")
+    jd = work_kind.task_dir("J1")
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps({"job_id": "J1", **stamp}))
     seen: dict[str, str] = {}
 
-    def child(_lane, _job, _argv, *, cwd, env, log, pidfile, preexec):
+    def child(_work_kind, _job, _argv, *, cwd, env, log, pidfile, preexec):
         seen.update(env)
         if kept is not None:  # the child's paid session kept its limits as they stood
             Path(env[limits_mod.FILE_ENV]).write_text(json.dumps(kept))
@@ -132,7 +132,7 @@ def test_every_task_ends_with_its_limits_on_its_row_and_only_a_stamped_one_is_li
     assert env[limits_mod.FILE_ENV].endswith(task_measures.KEPT)
     assert (env.get(limits_mod.LIFT_ENV) == limits_mod.LIFT) is bool(stamp)
     (sent,) = broker.sent
-    assert sent == {"action": "job_measures_record", "lane": "drafting", "job_id": "J1", "limits": KEPT}
+    assert sent == {"action": "task_measures_record", "lane": "drafting", "job_id": "J1", "limits": KEPT}
 
 
 def test_a_task_that_read_pages_from_the_store_reports_them(tmp_path, monkeypatch) -> None:
@@ -157,6 +157,6 @@ def test_a_broker_that_cannot_be_reached_never_breaks_the_ending(tmp_path) -> No
     (jd / task_measures.KEPT).write_text(json.dumps({"cap_cents": 1}))
 
     class D:
-        LANE, broker = "demand", Down()
+        WORK_KIND, broker = "demand", Down()
 
     assert task_measures.send(D(), "J2", jd) is None

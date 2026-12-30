@@ -6,7 +6,7 @@ this file) carried its own copy of all of it, and a change to how a job
 moves had to be made nine times. Now a lane declares what is its own and
 nothing else:
 
-* ``JOBS`` and ``ID``: its jobs table and that table's key column;
+* ``TASKS`` and ``ID``: its jobs table and that table's key column;
 * ``_create(conn)``: its DDL, verbatim (no statement text changes here; a
   lane's schema is its own and an aged seat file must migrate exactly as it
   did);
@@ -21,7 +21,7 @@ the lane's own table of moves, the lane's guard, ONE clock read, the spend
 increase dated at that instant, the lane's UPDATE, commit, the row after.
 Any refusal inside rolls back, so a refused record writes nothing.
 
-A LANE'S RULES ARE ITS MODULE'S. The clock (``_iso_utc``) and the table of
+A WORK_KIND'S RULES ARE ITS MODULE'S. The clock (``_iso_utc``) and the table of
 moves (``_ALLOWED_NEXT``; a lane whose table has another name overrides
 ``_next``) are read from the lane module's globals at call time, never bound
 here, so a test (or the golden kit's fixed clock) that patches the lane
@@ -81,27 +81,27 @@ class WorkKindLedger:
     shared-memory file would need both to write it."""
 
     #: The lane's jobs table and its key column.
-    JOBS: ClassVar[str]
+    TASKS: ClassVar[str]
     ID: ClassVar[str] = "id"
     #: The table each record's cents increase is dated in (None: the lane meters no spend here).
     SPEND: ClassVar[str | None] = None
     #: The statement that opens a record's transaction (None: the lane takes no write lock first).
     BEGIN: ClassVar[str | None] = "BEGIN IMMEDIATE"
-    #: The module holding the lane's rules (set from the class that declares ``JOBS``).
+    #: The module holding the lane's rules (set from the class that declares ``TASKS``).
     RULES_MODULE: ClassVar[str]
     #: The shared half's statements for this lane (``_statements``).
     _SQL: ClassVar[dict[str, str]]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        if "JOBS" in cls.__dict__:
+        if "TASKS" in cls.__dict__:
             if "RULES_MODULE" not in cls.__dict__:
                 cls.RULES_MODULE = cls.__module__
             # The table names are formatted into SQL (an identifier takes no bound parameter).
-            for name in (cls.JOBS, cls.ID, cls.SPEND or "x"):
+            for name in (cls.TASKS, cls.ID, cls.SPEND or "x"):
                 if not _IDENT.match(name):
                     raise TypeError(f"{cls.__name__}: {name!r} is not a plain table or column name")
-            cls._SQL = _statements(cls.JOBS, cls.ID, cls.SPEND)
+            cls._SQL = _statements(cls.TASKS, cls.ID, cls.SPEND)
 
     def __init__(self, db_path: str, queue_dir: str | Path | None = None) -> None:
         self._db_path = db_path
@@ -132,7 +132,7 @@ class WorkKindLedger:
         conn = self._connect()
         try:
             self._create(conn)
-            task_measures.ensure(conn, self.JOBS)  # every job's measurements and limits (task_measures.py)
+            task_measures.ensure(conn, self.TASKS)  # every job's measurements and limits (task_measures.py)
             conn.commit()
         finally:
             conn.close()

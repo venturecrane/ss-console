@@ -1,4 +1,4 @@
-"""``drafting_job_add_to_request``: the broker's half of a requester adding to a
+"""``drafting_task_add_to_request``: the broker's half of a requester adding to a
 drafting job that is still running (2026-11-05, A&P; the runner's half and the
 reasons for the split are in ``runners/tasks/tasks/request_additions.py``).
 
@@ -22,7 +22,7 @@ documents already filed on the matter (a delivered job of the same class, or a
 failed one SMD filed by hand) that comments on them reaches every draft of that
 class still running on the matter too: the attorney's "the interrogatories need
 follow-up questions" is about the kind of set, not only the five he was reading.
-The overlay sends it after its submit (``underway_job_id``) or when this verb
+The overlay sends it after its submit (``underway_task_id``) or when this verb
 answers ``filed_in_thread``. Then the job's own thread and requester are not
 required; instead the email's thread must hold a filed job of the target's class
 on the target's matter that the sender asked for (``filed_job``).
@@ -31,7 +31,7 @@ WORDS THE DOOR REFUSED WAIT FOR THE JOB (2026-12-02). A running job reads its
 request once, early (a change job about 30 seconds in); words that arrive after
 that are kept as a WAITING change of this job (``drafting_waiting``) and run as
 its revision when it delivers, so they are made, not only named in the reply.
-The answer then carries ``queued_job_id`` and the overlay says the revise
+The answer then carries ``queued_task_id`` and the overlay says the revise
 acknowledgment. When the change cannot be kept (a job filed to another
 matter, whose filing target the row does not hold, or words that do not make a
 request) it is work SMD owes, recorded in the same step with its envelope
@@ -310,7 +310,7 @@ def _by_kind(
     own = kind == ASK and result == "compose_started" and not filed
     queued = keep_waiting(db, row, ref, by, words, keep) if own else ""
     if queued:
-        out["queued_job_id"] = queued
+        out["queued_task_id"] = queued
     elif own or (kind == OTHER and (filed or result == "compose_started")):
         # An ASK that could not wait (told), or an OTHER (SMD's, nothing said).
         owed = bool(owe_left is not None and owe_left(_left_envelope(row, ref, by, words)))

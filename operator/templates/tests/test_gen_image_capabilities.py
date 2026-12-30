@@ -38,6 +38,19 @@ def test_verbs_parse_equals_the_broker_table() -> None:
     assert parsed == sorted(TABLE)
 
 
+def test_a_skill_of_the_release_before_finds_the_names_it_says() -> None:
+    """Every verb the broker takes by its older name is one the image says it provides, and nothing else is added."""
+    mod = _module()
+    from workspace_broker.verbs import OLDER, TABLE
+
+    assert mod.also_heard(sorted(TABLE)) == sorted({*TABLE, *OLDER})
+    assert mod.also_heard(["drafting_task_submit", "email_search"]) == [
+        "drafting_job_submit",  # the old name
+        "drafting_task_submit",
+        "email_search",
+    ]
+
+
 def test_empty_verb_table_refuses() -> None:
     with pytest.raises(SystemExit):
         _module().verbs_from_table("nothing here")
@@ -110,7 +123,7 @@ def test_bundle_paths_are_recorded_only_under_a_mount_root_the_image_leaves(tmp_
     # ADR 0100 W5: the image carries no runner; a skill citing the bundle's
     # python must still pass the skills release. FALSIFIER: an image with no
     # mount root (a pre-W3 tree, or a mistyped list line) claims nothing.
-    listing = OPERATOR / "templates" / "jobs-bundle-paths.txt"
+    listing = OPERATOR / "templates" / "tasks-bundle-paths.txt"
     mod = _module()
     assert mod.bundle_paths(listing, str(tmp_path)) == []
     (tmp_path / "tasks").mkdir()
@@ -129,7 +142,7 @@ def test_every_bundle_path_a_skill_cites_is_guaranteed() -> None:
 
     listed = {
         "/opt/" + ln.strip()
-        for ln in (OPERATOR / "templates" / "jobs-bundle-paths.txt").read_text().splitlines()
+        for ln in (OPERATOR / "templates" / "tasks-bundle-paths.txt").read_text().splitlines()
         if ln.strip() and not ln.startswith("#")
     }
     cited = {

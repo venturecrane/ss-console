@@ -96,7 +96,7 @@ def _authors(doc: dict, owner: str) -> bool:
     """The same predicate boot asks (shared/capabilities.py): a lane key is
     authored when a persona enables its skill, a connector key when an
     enabled connector binds one of its backends."""
-    if owner in capabilities.JOB_LANES:
+    if owner in capabilities.WORK_KINDS:
         return capabilities.authors_work_kind(doc, owner)
     return capabilities.authors_connector(doc, owner)
 
@@ -118,7 +118,7 @@ def _refusals(doc: dict) -> list[str]:
 
 
 def test_every_owner_names_a_capability_or_core() -> None:
-    known = set(capabilities.JOB_LANES) | set(capabilities.CONNECTOR_BACKENDS) | {"core"}
+    known = set(capabilities.WORK_KINDS) | set(capabilities.CONNECTOR_BACKENDS) | {"core"}
     for name, spec in (_registry().get("top_level") or {}).items():
         owner = spec.get("owner", "core")
         assert owner in known, f"top_level.{name}: owner {owner!r} is not a lane, a connector capability or core"

@@ -35,6 +35,6 @@ if [ -f "${DRAFTING_INPUTS_DIR}/drafting-firm.yaml" ]; then
     || die "the drafting firm inputs for ${SLUG} were not published (publish-firm-inputs exit $?: 1 refused by this checkout's runner, 3 R2, 4 the validator could not run; the lines above say which)"
   log "R2 upload OK (drafting firm inputs)"
 else
-  assert_lane_not_on_main "operator/customers/${SLUG}/drafting/drafting-firm.yaml"
+  assert_kind_not_on_main "operator/customers/${SLUG}/drafting/drafting-firm.yaml"
 fi
 # <<< drafting-inputs-stage

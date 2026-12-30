@@ -1,16 +1,16 @@
 """The drafting lane: the root daemon's third slot, for drafting jobs.
 
 The chronology daemon with the demand lane's swaps made again. It imports no
-demand LANE code (``demand_work_kind.py`` is the model, owned by the demand lane);
+demand WORK_KIND code (``demand_work_kind.py`` is the model, owned by the demand lane);
 the drafting CHILD imports demand's kind-agnostic stages, pinned by
 ``tests/test_drafting_demand_contract.py``.
 
 * its own queue (``SMD_DRAFTING_QUEUE_DIR``, written by the broker's
-  ``drafting_job_submit`` as ``<queue>/<job_id>.json``) and its own job dirs
+  ``drafting_task_submit`` as ``<queue>/<job_id>.json``) and its own job dirs
   (``<run_dir>/drafting-jobs``);
-* the broker's DRAFTING verbs (``drafting_job_status`` / ``drafting_job_record``
+* the broker's DRAFTING verbs (``drafting_task_status`` / ``drafting_task_record``
   / ``drafting_allowance``, root only, the same shapes as demand's);
-* its child: ``jobs draft <job_dir>``, with the drafting firm inputs on the
+* its child: ``jobs draft <task_dir>``, with the drafting firm inputs on the
   allow-listed env and ``job.json`` stamped fresh before every run with the
   seat's slug, the month's drafting spend and the jobs left this cycle. Not the
   records vendor's env: no drafting stage uses it;
@@ -71,7 +71,7 @@ from . import seat_layout
 logger = logging.getLogger("tasks.drafting")
 
 QUEUE_ENV = "SMD_DRAFTING_QUEUE_DIR"
-INPUTS_ENV = "JOBS_DRAFTING_INPUTS"
+INPUTS_ENV = "TASKS_DRAFTING_INPUTS"
 MEMORY_ENV = "SMD_DRAFTING_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "document-drafter"
@@ -135,11 +135,11 @@ class DraftingBroker:
         self.client = client
 
     def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.client._request({"action": "drafting_job_status", "job_id": job_id}).get("job")
+        return self.client._request({"action": "drafting_task_status", "job_id": job_id}).get("job")
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self.client._request(
-            {"action": "drafting_job_record", "job_id": job_id, "state": state, "fields": fields}
+            {"action": "drafting_task_record", "job_id": job_id, "state": state, "fields": fields}
         )
 
     def month_state(self, exclude_job_id: str) -> tuple[int, int]:
@@ -159,10 +159,10 @@ def drafting_runner_cmd() -> list[str]:
 
 
 @dataclass
-class DraftingLane(Daemon):
+class DraftingWorkKind(Daemon):
     queue_dir: Path = field(default_factory=lambda: Path(seat_layout.DRAFTING_QUEUE))
     inputs_dir: str | None = None
-    LANE = "drafting"
+    WORK_KIND = "drafting"
     #: Checkpoints only between stages; the filing step (``drafting/run.py`` ``_file``) has none.
     DRAINS_FOR_RELEASE = True
     HEARTBEAT = "drafting-heartbeat"
@@ -204,7 +204,7 @@ class DraftingLane(Daemon):
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:
-        jd = self.job_dir(job_id)
+        jd = self.task_dir(job_id)
         env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
         cents, remaining = self.broker.month_state(job_id)
         doc = {
@@ -308,7 +308,7 @@ class DraftingLane(Daemon):
         a job that defers every hour and tells no one."""
         first = str(exc).split(";")[0][:300]
         reason = f"config_missing: the drafting firm inputs are not usable on this seat: {first}"
-        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)
+        cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)
         try:
             self.broker.record(job_id, "running", {})
             self.broker.record(
@@ -358,7 +358,7 @@ class DraftingLane(Daemon):
         if proof_watch.in_proof_run(self):
             return False
         fields: dict[str, Any] = {"reason": verdict_mod.lost(code)}
-        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)
+        cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)
         if cents:
             fields["cents"] = cents
         return requeue.maybe_requeue(self, job_id, [], "failed", fields, None)
@@ -373,7 +373,7 @@ class DraftingLane(Daemon):
         return v
 
     def _report(self, job_id: str, code: int, out: str) -> str:
-        outcomes = verdict_mod.read(self.job_dir(job_id), out)
+        outcomes = verdict_mod.read(self.task_dir(job_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
         if v is None:
             if code < 0 and self._requeue_killed(job_id, code):
@@ -381,7 +381,9 @@ class DraftingLane(Daemon):
             state, v = "failed", self._no_verdict(job_id, code)
         else:
             state = {"delivered": "delivered", "held": "held"}.get(str(v.get("outcome")), "failed")
-        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, int(round(float(v.get("dollars") or 0) * 100)))
+        cents = spend.recorded_cents(
+            self.task_dir(job_id), self.WORK_KIND, int(round(float(v.get("dollars") or 0) * 100))
+        )
         fields: dict[str, Any] = {
             "cents": cents,
             "caption_discrepancies": list(v.get("caption_discrepancies") or []),
@@ -400,7 +402,7 @@ class DraftingLane(Daemon):
             with (Path(self.run_dir) / RELEASES).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row) + "\n")
         if state == "delivered":
-            form_saved.keep(self.run_dir, job_id, self.job_dir(job_id) / "data")  # what a change revises
+            form_saved.keep(self.run_dir, job_id, self.task_dir(job_id) / "data")  # what a change revises
             fields["folder_id"] = str(v.get("folder_id") or "")
             fields["delivery"] = {"files": list(v.get("files") or []), "cents": cents}
             if v.get("served_sets"):
@@ -411,17 +413,17 @@ class DraftingLane(Daemon):
                 got = (v.get("proof") or {}).get(key)
                 if isinstance(got, list) and got:
                     fields["delivery"][key] = [str(x) for x in got]
-            fields["delivery"].update(_delivery_notes(self.job_dir(job_id) / "data"))
-        if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
+            fields["delivery"].update(_delivery_notes(self.task_dir(job_id) / "data"))
+        if state != "delivered" and _uploads_started(self.task_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.
             fields["delivery"] = {"uploads_started": True}
         fields.update(
-            page_store_mod.task_fields(self.job_dir(job_id))
+            page_store_mod.task_fields(self.task_dir(job_id))
         )  # the job's page-store counts, for its audit row
         if self.DRAFTING_STEPS:
             # Its stage timings and expected finish outlive the run dir (``drafting/progress.py``).
-            fields.update(progress_mod.final_fields(self.job_dir(job_id)))
+            fields.update(progress_mod.final_fields(self.task_dir(job_id)))
         state, fields = proof_watch.settle(self, job_id, outcomes or [v], state, fields)
         try:
             self.broker.record(job_id, state, fields)
@@ -445,7 +447,7 @@ class DraftingLane(Daemon):
         file name, never the runner's free-text reason."""
         env: dict[str, Any] = {}
         try:
-            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
         files = (
@@ -483,14 +485,14 @@ class DraftingLane(Daemon):
         request_additions.take(self)
 
 
-def build_lane(d: Daemon) -> DraftingLane | None:
+def build_work_kind(d: Daemon) -> DraftingWorkKind | None:
     """The lane beside a built chronology daemon, or None when this seat has no
     drafting queue (an image whose entrypoint predates the lane)."""
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the drafting lane is not started", QUEUE_ENV)
         return None
-    return DraftingLane(
+    return DraftingWorkKind(
         run_dir=d.run_dir,
         broker=DraftingBroker(d.broker.client if isinstance(d.broker, DraftingBroker) else d.broker),
         runner_cmd=drafting_runner_cmd(),
@@ -507,13 +509,13 @@ def build_lane(d: Daemon) -> DraftingLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    work_kind = build_lane(d)
+    work_kind = build_work_kind(d)
     if work_kind is None:
         return None
-    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="drafting-lane", daemon=True)
+    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="drafting-kind", daemon=True)
     t.start()
     logger.info("drafting lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
     return t
 
 
-__all__ = ["DraftingBroker", "DraftingLane", "TERMINAL", "build_lane", "start_work_kind"]
+__all__ = ["DraftingBroker", "DraftingWorkKind", "TERMINAL", "build_work_kind", "start_work_kind"]

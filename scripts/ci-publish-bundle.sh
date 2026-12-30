@@ -12,7 +12,7 @@
 # HOW IT IS BUILT. Inside the published core seat image (the image this merge
 # built, else the newest completed image built from main, else the newest one a
 # seat finished its rollout on: `fleet bundle-base`),
-# at the image's own /opt paths, by operator/templates/jobs-runtime.sh, the same
+# at the image's own /opt paths, by operator/templates/tasks-runtime.sh, the same
 # script the Dockerfile runs, from this merge's tree. The paths are the ones a
 # seat bind-mounts the bundle on, so no shebang or venv prefix moves. As root,
 # because the image build ran those steps as root (root:root a+rX).
@@ -20,7 +20,7 @@
 #   fleet/bundles/jobs/<version>.tar.zst   root: jobs/ and connectors/smokeball/
 #   fleet/bundles/jobs/<version>.json      {"name","version","sha256","size","layout",
 #                                           "ss_console_sha","ss_console_seq",
-#                                           "base_image_ref","python","lane_fingerprints",
+#                                           "base_image_ref","python","work_kind_fingerprints",
 #                                           "settings_names"}
 #   fleet/bundles/jobs/layout-<n>/latest.json
 #                                          {"version","manifest_key","manifest_sha256"}
@@ -35,10 +35,10 @@
 # (bundle_installer.decide), which is what lets an image and its bundle change
 # layout in one release.
 #
-# lane_fingerprints is {"<kind>": "<sha256>"} for each kind of work that runs a task
+# work_kind_fingerprints is {"<kind>": "<sha256>"} for each kind of work that runs a task
 # child (operator/bin/lib/work_kind_fingerprints.py): what in this tree shapes that
 # kind's saved stage outputs and resume path. The same map, byte for byte, is
-# tasks/lane-fingerprints.json in the tarball (/opt/tasks on a seat), so a seat
+# tasks/kind-fingerprints.json in the tarball (/opt/tasks on a seat), so a seat
 # reads it from the mounted bundle (tasks.work_kind_fingerprint) and the release
 # controller from the manifest: a running task is paused and resumed on a new
 # bundle only while its own kind's fingerprint is unchanged.
@@ -52,7 +52,7 @@
 # ss_console_seq is AFTER_SHA's commit number (`fleet commit-seq`, rev-list
 # --count, refused on a shallow clone). A seat has no git, so its self-test
 # orders the mounted bundle against the image's bundle floor by this number
-# (operator/templates/jobs-bundle-commit-probe.py, jobs-bundle-built-for-image).
+# (operator/templates/tasks-bundle-commit-probe.py, tasks-bundle-built-for-image).
 #
 # version = <utc yyyymmddHHMM>-<AFTER_SHA[:8]>, the skills shape; release id
 # bnd-<version>. The tarball goes up first and is read back (sha256 compared)
@@ -68,7 +68,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 AFTER="${AFTER_SHA:?AFTER_SHA required}"
 NAME="jobs"
-LAYOUT=3
+LAYOUT=4
 
 [[ "$AFTER" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::AFTER_SHA must be a 40-hex commit"; exit 1; }
 for tool in docker zstd sha256sum aws; do
@@ -94,7 +94,7 @@ SEQ="$(cd "$REPO_ROOT" && operator/bin/fleet commit-seq --sha "$AFTER")"
 
 # ---------- each lane's fingerprint, from this merge's tree ----------
 mkdir -p "${work}/out"
-python3 "${REPO_ROOT}/operator/bin/lib/work_kind_fingerprints.py" --repo "$REPO_ROOT" --out "${work}/out/lane-fingerprints.json"
+python3 "${REPO_ROOT}/operator/bin/lib/work_kind_fingerprints.py" --repo "$REPO_ROOT" --out "${work}/out/kind-fingerprints.json"
 
 # ---------- the image to build in ----------
 BASE_IMAGE="$(cd "$REPO_ROOT" && operator/bin/fleet bundle-base --sha "$AFTER")"
@@ -118,10 +118,10 @@ docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
     . /src/templates/_seat-layout.generated.sh
     rm -rf "$SMD_LAYOUT_TASKS_BUNDLE" /opt/connectors/smokeball
     export SRC=/tmp/src
-    sh /tmp/src/templates/jobs-runtime.sh connector smokeball
-    PRICING_JSON=/src/adapter/cost_telemetry/anthropic_pricing.json sh /tmp/src/templates/jobs-runtime.sh jobs
-    cp /out/lane-fingerprints.json "$SMD_LAYOUT_TASKS_BUNDLE/lane-fingerprints.json"
-    chmod 0644 "$SMD_LAYOUT_TASKS_BUNDLE/lane-fingerprints.json"
+    sh /tmp/src/templates/tasks-runtime.sh connector smokeball
+    PRICING_JSON=/src/adapter/cost_telemetry/anthropic_pricing.json sh /tmp/src/templates/tasks-runtime.sh tasks
+    cp /out/kind-fingerprints.json "$SMD_LAYOUT_TASKS_BUNDLE/kind-fingerprints.json"
+    chmod 0644 "$SMD_LAYOUT_TASKS_BUNDLE/kind-fingerprints.json"
     "$SMD_LAYOUT_TASKS_PYTHON" -c "import platform; print(platform.python_version())" > /out/python
     "$SMD_LAYOUT_TASKS_PYTHON" -c "from tasks import seat_config; print(seat_config.SETTINGS_NAMES)" > /out/settings-names
     tar --numeric-owner -C /opt -cf /out/bundle.tar tasks connectors/smokeball
@@ -137,8 +137,8 @@ names_read="$(tr -d '[:space:]' < "${work}/out/settings-names")"
 tar -tf "${work}/out/bundle.tar" > "${work}/listing.txt"
 # The guaranteed set is one file (ADR 0100 W5): the image records the same list
 # as bundle_paths, and skills that cite one pass the skills release on it.
-mapfile -t guaranteed < <(grep -vE '^[[:space:]]*(#|$)' "${REPO_ROOT}/operator/templates/jobs-bundle-paths.txt")
-[ "${#guaranteed[@]}" -gt 0 ] || { echo "::error::operator/templates/jobs-bundle-paths.txt lists no path"; exit 1; }
+mapfile -t guaranteed < <(grep -vE '^[[:space:]]*(#|$)' "${REPO_ROOT}/operator/templates/tasks-bundle-paths.txt")
+[ "${#guaranteed[@]}" -gt 0 ] || { echo "::error::operator/templates/tasks-bundle-paths.txt lists no path"; exit 1; }
 for entry in "${guaranteed[@]}"; do
   grep -qxF "${entry}" "${work}/listing.txt" \
     || { echo "::error::the tarball holds no ${entry} ($(wc -l < "${work}/listing.txt") entries; nearest below)"
@@ -146,24 +146,24 @@ for entry in "${guaranteed[@]}"; do
          exit 1; }
 done
 # The fingerprint file rides inside the bundle: the bytes the manifest carries.
-grep -qxF "tasks/lane-fingerprints.json" "${work}/listing.txt" \
-  || { echo "::error::the tarball holds no tasks/lane-fingerprints.json"; exit 1; }
-tar -xOf "${work}/out/bundle.tar" tasks/lane-fingerprints.json > "${work}/fingerprints-in-tarball.json"
-cmp -s "${work}/fingerprints-in-tarball.json" "${work}/out/lane-fingerprints.json" \
-  || { echo "::error::tasks/lane-fingerprints.json in the tarball is not the map this build computed"; exit 1; }
+grep -qxF "tasks/kind-fingerprints.json" "${work}/listing.txt" \
+  || { echo "::error::the tarball holds no tasks/kind-fingerprints.json"; exit 1; }
+tar -xOf "${work}/out/bundle.tar" tasks/kind-fingerprints.json > "${work}/fingerprints-in-tarball.json"
+cmp -s "${work}/fingerprints-in-tarball.json" "${work}/out/kind-fingerprints.json" \
+  || { echo "::error::tasks/kind-fingerprints.json in the tarball is not the map this build computed"; exit 1; }
 zstd -q -19 -T0 "${work}/out/bundle.tar" -o "${work}/bundle.tar.zst"
 SHA256="$(sha256sum "${work}/bundle.tar.zst" | awk '{print $1}')"
 SIZE="$(wc -c < "${work}/bundle.tar.zst" | tr -d ' ')"
 
 python3 - "$NAME" "$VERSION" "$SHA256" "$SIZE" "$LAYOUT" "$AFTER" "$SEQ" "$BASE_IMAGE" "$PYTHON_VERSION" \
-  "$names_read" "${work}/out/lane-fingerprints.json" > "${work}/manifest.json" <<'PY'
+  "$names_read" "${work}/out/kind-fingerprints.json" > "${work}/manifest.json" <<'PY'
 import json, sys
 name, version, sha, size, layout, src, seq, base, python, names, prints = sys.argv[1:]
 with open(prints, encoding="utf-8") as fh:
-    lane_fingerprints = json.load(fh)
+    work_kind_fingerprints = json.load(fh)
 print(json.dumps({"name": name, "version": version, "sha256": sha, "size": int(size), "layout": int(layout),
                   "ss_console_sha": src, "ss_console_seq": int(seq), "base_image_ref": base, "python": python,
-                  "lane_fingerprints": lane_fingerprints, "settings_names": int(names)},
+                  "work_kind_fingerprints": work_kind_fingerprints, "settings_names": int(names)},
                  indent=1, sort_keys=True))
 PY
 MANIFEST_SHA256="$(sha256sum "${work}/manifest.json" | awk '{print $1}')"

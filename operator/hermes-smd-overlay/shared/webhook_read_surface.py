@@ -100,7 +100,7 @@ WEBHOOK_READ_TOOLS: tuple[str, ...] = ("read_file",)
 #: precisely so it cannot be dropped by a failing check — this entry is the
 #: assertion that it was not dropped anyway.
 #:
-#: ``medchron_allowance`` / ``medchron_job_submit`` (ss-console#2616): the pair
+#: ``medchron_allowance`` / ``medchron_task_submit`` (ss-console#2616): the pair
 #: an administrator's emailed chronology-package request runs on. Unlike
 #: ``operator_seat_facts`` these DO carry a ``requires_env``
 #: (``SMD_WORKSPACE_BROKER_SOCKET``), and ``registry.get_definitions`` drops a
@@ -127,7 +127,7 @@ WEBHOOK_READ_TOOLS: tuple[str, ...] = ("read_file",)
 WEBHOOK_EXPECTED_TOOLS: tuple[str, ...] = (
     "operator_seat_facts",
     "medchron_allowance",
-    "medchron_job_submit",
+    "medchron_task_submit",
     "operator_help_signals",
 )
 

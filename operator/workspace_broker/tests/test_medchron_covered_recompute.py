@@ -65,15 +65,15 @@ def _job(v, matter: str, *, deliver: bool = True, covered: dict | None = BROKEN)
         "incident": {"date": "2026-02-01", "source": "administrator_request"},
         "requested_by": "admin@example.test",
     }
-    out = medchron_dispatch(v, "medchron_job_submit", {"envelope": env}, GATEWAY_PID, ROOT)
+    out = medchron_dispatch(v, "medchron_task_submit", {"envelope": env}, GATEWAY_PID, ROOT)
     task_id = out["job_id"]
     medchron_dispatch(
-        v, "medchron_job_record", {"job_id": task_id, "state": "running", "fields": {}}, GATEWAY_PID, ROOT
+        v, "medchron_task_record", {"job_id": task_id, "state": "running", "fields": {}}, GATEWAY_PID, ROOT
     )
     if deliver:
         fields = {"covered": covered} if covered is not None else {}
         medchron_dispatch(
-            v, "medchron_job_record", {"job_id": task_id, "state": "delivered", "fields": fields}, GATEWAY_PID, ROOT
+            v, "medchron_task_record", {"job_id": task_id, "state": "delivered", "fields": fields}, GATEWAY_PID, ROOT
         )
     return task_id
 
@@ -104,7 +104,7 @@ def test_a_delivered_record_is_replaced_once_and_audited_in_counts(v):
     )
     row = _row(v, task_id)
     assert row["covered"]["covered"] == ["a1", "b1"] and row["audits"] == 1
-    status = medchron_dispatch(v, "medchron_job_status", {"matter_id": "m-1"}, GATEWAY_PID, ROOT)["matter"]
+    status = medchron_dispatch(v, "medchron_task_status", {"matter_id": "m-1"}, GATEWAY_PID, ROOT)["matter"]
     assert status["covered_document_ids"] == ["a1", "b1"]
     assert _call(v, task_id)["outcome"] == "unchanged" and _row(v, task_id)["audits"] == 1
     conn = sqlite3.connect(v.db_path)

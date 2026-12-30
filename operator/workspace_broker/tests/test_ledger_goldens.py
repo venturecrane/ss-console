@@ -8,8 +8,8 @@ A change to a ledger must leave each golden equal, except the dotted paths
 reviewed change made in the PR that changes the behaviour (an entry the
 merge-base already carried excuses nothing, ``golden_diff.reviewed``).
 
-``JOBS_WRITE_LEDGER_GOLDENS=1`` rewrites them (read the diff).
-``JOBS_GOLDENS_OUT=<dir>`` writes them under ``<dir>/ledgers`` instead of
+``TASKS_WRITE_LEDGER_GOLDENS=1`` rewrites them (read the diff).
+``TASKS_GOLDENS_OUT=<dir>`` writes them under ``<dir>/ledgers`` instead of
 comparing (the integrity job runs this file on the merge-base tree that way).
 """
 
@@ -45,8 +45,8 @@ def test_a_ledger_matches_its_golden(tmp_path, monkeypatch, lane, golden):
     """MUTATION: change a ledger's schema, a transition, its reply-once rule,
     its month window or a verb's reply, and its golden fails."""
     got = json.loads(json.dumps(CAPTURES[golden](lane, tmp_path, monkeypatch), sort_keys=True, default=str))
-    out = os.environ.get("JOBS_GOLDENS_OUT")
-    if out or os.environ.get("JOBS_WRITE_LEDGER_GOLDENS"):
+    out = os.environ.get("TASKS_GOLDENS_OUT")
+    if out or os.environ.get("TASKS_WRITE_LEDGER_GOLDENS"):
         dest = (Path(out) / "ledgers" if out else GOLDENS) / lane
         dest.mkdir(parents=True, exist_ok=True)
         (dest / f"{golden}.json").write_text(json.dumps(got, indent=1, sort_keys=True) + "\n", encoding="utf-8")

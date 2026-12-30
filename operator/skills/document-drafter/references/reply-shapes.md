@@ -50,7 +50,7 @@ for this is the complaint" but "The source for this is the complaint".
   exactly as filed and where (the client matter, or the firm's library matter
   for a rehearsal), then each of the requester's later words the record carries
   as `additions_not_covered`, then that nothing was sent outside the firm.
-- **failed, held or waiting.** NO reply. One `drafting_job_status` call (for a failed job it
+- **failed, held or waiting.** NO reply. One `drafting_task_status` call (for a failed job it
   raises SMD's shortfall alert) and the turn ends. The firm hears nothing
   about our own machinery.
 - **bind refused.** Nothing to anyone, by any tool. The refusal sentence goes

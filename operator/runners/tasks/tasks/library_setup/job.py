@@ -361,10 +361,10 @@ def run(
     )
 
 
-def run_dir(job_dir: Path, *, inputs_dir: str | None = None, **kw: Any) -> dict[str, Any]:
+def run_dir(task_dir: Path, *, inputs_dir: str | None = None, **kw: Any) -> dict[str, Any]:
     """``run`` on a job dir's ``job.json``; a job file that will not read holds."""
     try:
-        task = json.loads((Path(job_dir) / "job.json").read_text(encoding="utf-8"))
+        task = json.loads((Path(task_dir) / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return _held(BAD_TASK, False)
     if not isinstance(task, dict):
@@ -372,7 +372,7 @@ def run_dir(job_dir: Path, *, inputs_dir: str | None = None, **kw: Any) -> dict[
     if task.get("mode") == "accept":
         from . import accept
 
-        return accept.run(task, Path(job_dir), inputs_dir=inputs_dir, **kw)
+        return accept.run(task, Path(task_dir), inputs_dir=inputs_dir, **kw)
     return run(task, inputs_dir=inputs_dir, **kw)
 
 

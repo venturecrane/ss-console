@@ -25,7 +25,7 @@ from typing import Any
 
 from . import handover, smd_owed
 from .audit_ledger import LedgerWriter
-from .work_kinds import LANE_SKILL
+from .work_kinds import KIND_SKILL
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ def _kind(row: Any, env: dict[str, Any], tasks: list[dict[str, Any]]) -> str:
     several, or for one that is not the seat's."""
     of_row = str(env.get("kind") or smd_owed._LANE.get(row["kind"], ""))
     kind = _one([str(t["lane"] or of_row) for t in tasks])
-    return kind if kind in LANE_SKILL else ""
+    return kind if kind in KIND_SKILL else ""
 
 
 def _write(db_path: str, action: str, row: Any, on: list[dict[str, Any]], env: dict[str, Any], **counts: Any) -> None:
@@ -58,7 +58,7 @@ def _write(db_path: str, action: str, row: Any, on: list[dict[str, Any]], env: d
         "action_type": action,
         "actor": "workspace-broker",
         "actor_role": "broker",
-        "skill_name": LANE_SKILL.get(kind),
+        "skill_name": KIND_SKILL.get(kind),
         "matter_ref": matter if smd_owed._MATTER_ID.match(matter) else None,  # an id, never a name kept as one
         "metadata": json.dumps(
             {"owed_id": row["id"], "work_kind": kind, **counts}, sort_keys=True, separators=(",", ":")
@@ -80,7 +80,7 @@ def started(db_path: str, row: Any) -> None:
             tasks = _tasks(db_path, env)
             _write(db_path, STARTED, row, tasks, env, tasks=len(tasks))
     except Exception:  # whatever went wrong, the claim stands
-        logger.exception("handover_record: the start of %s was not written", row["id"])
+        logger.exception("handed_record: the start of %s was not written", row["id"])
 
 
 def filed(db_path: str, row: Any, tasks: list[dict[str, Any]], files: list[dict[str, Any]]) -> None:
@@ -98,7 +98,7 @@ def filed(db_path: str, row: Any, tasks: list[dict[str, Any]], files: list[dict[
         for task, n in counts.items():
             _write(db_path, FILED, row, by_id.get(task, tasks), env, files=n, **({"task": task} if task else {}))
     except Exception:  # whatever went wrong, the delivery stands
-        logger.exception("handover_record: the filing of %s was not written", row["id"])
+        logger.exception("handed_record: the filing of %s was not written", row["id"])
 
 
 __all__ = ["FILED", "STARTED", "filed", "started"]

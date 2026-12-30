@@ -20,7 +20,7 @@ pass a measured ratio when one exists. The projection is a range: ``high``
 against, and ``over_cap`` says when it exceeds ``budget.per_job_cap_usd``;
 ``low`` takes 1.5x the ratio and no repairs.
 
-``python -m tasks.drafting.evidence_cost <job_dir> [--inputs DIR]
+``python -m tasks.drafting.evidence_cost <task_dir> [--inputs DIR]
 [--pricing FILE] [--class CLS] [--chars-per-token R]`` prints the projection
 over a job's ``data/extracted.jsonl``: the $0 step, no model call, no seat,
 and no exemplar files needed (only the config is read; pins are not checked).
@@ -220,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m tasks.drafting.evidence_cost")
-    ap.add_argument("job_dir")
+    ap.add_argument("task_dir")
     ap.add_argument("--inputs", default=None, help="the drafting inputs dir (default: the seat's)")
     ap.add_argument("--pricing", default=None, help="the rate card (default: the one the lane bills from)")
     ap.add_argument("--class", dest="cls", default="mediation_brief")
@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     except PricingNotFound as exc:
         print(f"evidence_cost: {exc}", file=sys.stderr)
         return 2
-    rows_path = Path(a.job_dir) / "data" / "extracted.jsonl"
+    rows_path = Path(a.task_dir) / "data" / "extracted.jsonl"
     rows = [json.loads(ln) for ln in rows_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     out = project(rows, data, load_pricing(card), a.cls, a.chars_per_token)
     scanned = sum(

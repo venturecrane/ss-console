@@ -103,8 +103,8 @@ def test_a_task_that_builds_its_exhibits_reads_its_own_proof_key():
     from tasks import work_kind_proof
 
     env = {"document_class": "discovery_response"}
-    assert work_kind_proof.lane_key("drafting", {**env, "exhibits": True}) == exhibit_stage.KEY
-    assert work_kind_proof.lane_key("drafting", env) == "document-drafter.discovery_response"
+    assert work_kind_proof.work_kind_key("drafting", {**env, "exhibits": True}) == exhibit_stage.KEY
+    assert work_kind_proof.work_kind_key("drafting", env) == "document-drafter.discovery_response"
 
 
 # ---- an exhibit named and not delivered --------------------------------------------------------------

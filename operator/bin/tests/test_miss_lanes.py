@@ -23,7 +23,7 @@ from bin.lib import miss_subs as mx
 
 OPERATOR = Path(__file__).resolve().parents[2]
 J1 = "01KTJ0BX0000000000000000A1"
-LANES = ("medchron", "demand", "negotiation", "litigation", "records")
+WORK_KINDS = ("medchron", "demand", "negotiation", "litigation", "records")
 
 
 @pytest.fixture(scope="module")
@@ -109,12 +109,12 @@ def _request_ending_codes() -> dict[str, set[str]]:
 def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
     codes = _request_ending_codes()
     assert codes[ms.ANY_WORK_KIND] == {"job_stopped", "duplicate_reply", "superseded"}  # each still in its source
-    assert codes["drafting"] == {"no_job_created", "none", "asked_back"}
+    assert codes["drafting"] == {"no_task_created", "no_job_created", "none", "asked_back"}  # old name too
     from bin.lib import miss_history as mh
 
     history = mh.with_census(reg)
     assert sorted(c for cs in codes.values() for c in cs if not history.known("drafting", c)) == []
-    assert all(reg.known(work_kind, c) for work_kind in LANES for c in codes[ms.ANY_WORK_KIND])
+    assert all(reg.known(work_kind, c) for work_kind in WORK_KINDS for c in codes[ms.ANY_WORK_KIND])
     # The census's codes are known to a history run only: live, no lane writes them (r38 P3).
     assert not any(reg.known("drafting", c) for c in codes["drafting"])
 
@@ -231,7 +231,12 @@ def test_a_hold_on_a_work_kind_not_closed_for_the_workspace_is_a_miss_as_draftin
     rows = [_row("MEDCHRON_TASK_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
             _row("MEDCHRON_TASK_KIND_HELD", 2, job_id=J1, state="submitted", reason=NOTE)]  # fmt: skip
     (miss,) = md.Deriver(reg).feed(rows).misses()
-    assert (miss.request, miss.event, miss.stage, miss.code) == ("<chron@firm>", "held", "lane_gate", "lane_unproven")
+    assert (miss.request, miss.event, miss.stage, miss.code) == (
+        "<chron@firm>",
+        "held",
+        "work_kind_gate",
+        "lane_unproven",
+    )
 
 
 def test_the_old_shape_note_is_never_a_miss_as_on_main(reg):
@@ -273,7 +278,7 @@ def test_the_hourly_collector_reads_the_seats_workspace_work_kinds(tmp_path, mon
 def test_without_the_seats_work_kind_proofs_the_wait_is_a_miss(tmp_path, monkeypatch, reg):
     _seat_file(tmp_path, monkeypatch, None)
     (miss,) = _collector()._seat_misses("seat-a", _whole("MEDCHRON_TASK_KIND_HELD"), reg, {}).misses
-    assert (miss.event, miss.stage, miss.code) == ("held", "lane_gate", "lane_unproven")
+    assert (miss.event, miss.stage, miss.code) == ("held", "work_kind_gate", "lane_unproven")
 
 
 def test_the_history_proof_reads_the_named_seats_workspace_work_kinds(tmp_path, monkeypatch):

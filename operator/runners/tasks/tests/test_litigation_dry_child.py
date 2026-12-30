@@ -1,4 +1,4 @@
-"""The litigation job as a $0 dry sitting's child runs it (``JOBS_SEAT=dry``, ``JOBS_MODEL_CLIENT=stub``):
+"""The litigation job as a $0 dry sitting's child runs it (``TASKS_SEAT=dry``, ``TASKS_MODEL_CLIENT=stub``):
 the real job, the real filing and read-back, on a seat that takes reads and never a write, and a model client
 that calls nothing.
 

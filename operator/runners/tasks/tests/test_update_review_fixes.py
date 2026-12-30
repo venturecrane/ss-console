@@ -22,14 +22,14 @@ def test_the_vision_pass_merges_an_image_page_into_the_document_text() -> None:
 
 
 def test_the_vision_stage_reads_only_the_image_pages_of_a_text_layer_pdf(
-    job_dir: Path, firm_config_path: Path, data_root: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path
 ) -> None:
     from tasks.stages import vision
     from jobs_testkit import make_pdf
     from test_paid_stages import Scripted, _msg, _seed_scan, _sr
 
     client = Scripted(lambda p: _msg("HANDWRITING: no\nImage page text read by vision."))
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _seed_scan(sr, {"m1": ("mixed.pdf", make_pdf(["typed one", "", "typed three"]))})
     q = json.loads((sr.slug_dir / "scan_queue.json").read_text())
     q[0].pop("scan")
@@ -55,7 +55,7 @@ def test_capitalised_words_after_patient_are_not_a_name() -> None:
 
 # ---- fix 14: the handwriting field is required -------------------------------------
 def test_the_vision_reply_carries_a_required_handwriting_field(
-    job_dir: Path, firm_config_path: Path, data_root: Path
+    task_dir: Path, firm_config_path: Path, data_root: Path
 ) -> None:
     from tasks.stages import vision
     from tasks.stages.transcript import split_pages
@@ -66,7 +66,7 @@ def test_the_vision_reply_carries_a_required_handwriting_field(
         ["HANDWRITING: yes\nFlowsheet BP 142/102 pulse 88", "HANDWRITING: no\nTyped letter", "Typed, no field"]
     )
     client = Scripted(lambda p: _msg(next(replies)))
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _seed_scan(sr, {"h1": ("flowsheet.pdf", make_pdf(["", "", ""]))})
     assert vision.run(sr) == 0
     pages = {n: t for n, (_, t) in split_pages((sr.slug_dir / "text" / "h1.txt").read_text()).items()}

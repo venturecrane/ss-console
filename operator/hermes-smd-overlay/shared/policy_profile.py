@@ -74,7 +74,7 @@ ON. Exactly what each fault resolves to:
 A MARKETING MARK is seat-local state that no customer.yaml or role.yaml read
 produces, written by ``operator/templates/entrypoint-marketing.sh`` at boot:
 the firm's registers at :func:`marketing_registers_path`, or the lane state
-file ``${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/marketing.inputs``. The
+file ``${SMD_KIND_INPUTS_STATE_DIR:-/run/smd-kinds}/marketing.inputs``. The
 entrypoint fetches the registers, and records the fetch's state, only when the
 boot customer.yaml selects ``marketing`` or cannot be evaluated, and it removes
 them on a seat whose customer.yaml parsed to another role. ``/run`` is a tmpfs,
@@ -144,7 +144,7 @@ ADVERTISING_ROLES: frozenset[str] = frozenset({"marketing"})
 MARKETING_REGISTERS_DEFAULT = seat_layout.MARKETING_REGISTERS
 MARKETING_REGISTERS_ENV = "SMD_MARKETING_REGISTERS"
 LANE_STATE_DIR_DEFAULT = "/run/smd-kinds"
-LANE_STATE_DIR_ENV = "SMD_LANE_INPUTS_STATE_DIR"
+LANE_STATE_DIR_ENV = "SMD_KIND_INPUTS_STATE_DIR"
 
 #: What seat facts and the audit row call the identifier posture.
 MODE_BLOCK = "block"

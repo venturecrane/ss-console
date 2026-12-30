@@ -15,7 +15,7 @@ the bytes. Two backends implement it, and the stages cannot tell them apart:
   cannot build a client, and pretending otherwise would fail at the first
   mint. The bytes still move S3 -> local over https, never through ssh.
 
-`FakeSeat` lives in the tests. Which backend runs is `JOBS_SEAT`
+`FakeSeat` lives in the tests. Which backend runs is `TASKS_SEAT`
 (`client`, the default, or `ssh`); nothing here guesses.
 
 Fetching is shared and deliberately narrow: https only, no redirects, streamed
@@ -38,8 +38,8 @@ import httpx
 
 from . import case_turn, seat_bound
 
-SEAT_ENV = "JOBS_SEAT"
-SEAT_PROBE_ENV = "JOBS_SEAT_PROBE"
+SEAT_ENV = "TASKS_SEAT"
+SEAT_PROBE_ENV = "TASKS_SEAT_PROBE"
 PAGE = 500
 MINT_PAUSE_SECONDS = 0.25
 LIST_PAUSE_SECONDS = 0.3
@@ -355,7 +355,7 @@ class SshSeat:
 
 
 def open_seat(customer_slug: str) -> Seat:
-    """The backend `JOBS_SEAT` names: `client` (default), `ssh`, `workspace` (the firm's workspace:
+    """The backend `TASKS_SEAT` names: `client` (default), `ssh`, `workspace` (the firm's workspace:
     `ssh` plus the connector's client and its writes, run on the seat, `workspace_seat.py`), or `dry` (a $0
     dry sitting's child: `workspace` for reads, every write logged and never sent, `dry_seat.py`)."""
     kind = (os.environ.get(SEAT_ENV) or "client").strip().lower()

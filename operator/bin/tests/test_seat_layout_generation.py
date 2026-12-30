@@ -60,7 +60,7 @@ PINNED = {
         },
     },
     "bundle_mount": {
-        "number": "3",
+        "number": "4",
         "paths": {"tasks_bundle": "/opt/tasks", "smokeball_bundle": "/opt/connectors/smokeball"},
     },
 }

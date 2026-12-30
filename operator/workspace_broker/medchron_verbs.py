@@ -8,12 +8,12 @@ rows and this module's ``VERBS`` tuple agree, so the two cannot drift.
 
 Peer gating, per verb:
 
-    medchron_job_submit    gateway PID (an agent tool call) OR uid 0 (root on
+    medchron_task_submit    gateway PID (an agent tool call) OR uid 0 (root on
                            the box: the rehearsal, the Captain-side skill)
-    medchron_job_status    gateway PID, agent uid, or uid 0
+    medchron_task_status    gateway PID, agent uid, or uid 0
     medchron_allowance     gateway PID, agent uid, or uid 0
-    medchron_job_list      agent uid (the runtime-read gate process) or uid 0
-    medchron_job_record    uid 0 only (the runner daemon)
+    medchron_task_list      agent uid (the runtime-read gate process) or uid 0
+    medchron_task_record    uid 0 only (the runner daemon)
     medchron_backfill_covered
                            uid 0 only, and with NO agent tool at all (ss#2834).
                            It writes what a delivered chronology covered, and an
@@ -37,7 +37,7 @@ Peer gating, per verb:
                            skips what the record covers, so a conversation
                            must never reach it.
                            A ``redo`` (``medchron_redo``) is uid 0 only.
-    medchron_job_resume    uid 0 only, and with NO agent tool (ss#2903). Asks the
+    medchron_task_resume    uid 0 only, and with NO agent tool (ss#2903). Asks the
                            runner daemon to re-run a FAILED job from the stages
                            its state file has not finished, instead of paying for
                            a fresh one. Requires a reason and the stages the fix
@@ -114,15 +114,15 @@ from .medchron_update import cited_block, delivered_count, delivered_refusal
 _BACKFILL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 VERBS = (
-    "medchron_job_submit",
-    "medchron_job_status",
+    "medchron_task_submit",
+    "medchron_task_status",
     "medchron_allowance",
-    "medchron_job_list",
-    "medchron_job_record",
+    "medchron_task_list",
+    "medchron_task_record",
     "medchron_backfill_covered",
     "medchron_units_backfill",
     "medchron_covered_recompute",
-    "medchron_job_resume",
+    "medchron_task_resume",
     "medchron_allowance_credit",
     "medchron_update_files",
 )
@@ -243,11 +243,11 @@ class MedchronVerbs:
         is_root = peer_uid == 0
         is_gateway = peer_pid == self.gateway_pid
         ok = {
-            "medchron_job_submit": is_gateway or is_root,
-            "medchron_job_status": is_gateway or is_root or self._is_agent(peer_uid),
+            "medchron_task_submit": is_gateway or is_root,
+            "medchron_task_status": is_gateway or is_root or self._is_agent(peer_uid),
             "medchron_allowance": is_gateway or is_root or self._is_agent(peer_uid),
-            "medchron_job_list": is_root or self._is_agent(peer_uid),
-            "medchron_job_record": is_root,
+            "medchron_task_list": is_root or self._is_agent(peer_uid),
+            "medchron_task_record": is_root,
             # ROOT only, and deliberately with no agent tool. This verb writes
             # what a delivered chronology covered, and an update SKIPS whatever
             # it says was covered -- so a path the agent could reach is a path a
@@ -267,7 +267,7 @@ class MedchronVerbs:
             # good" -- is one only a person can make. An Operator that could
             # resume its own failures is the loop the daemon already learned
             # about on 2026-08-31, when a cap-refused hold re-ran every tick.
-            "medchron_job_resume": is_root,
+            "medchron_task_resume": is_root,
             # ROOT only, no agent tool: a credit lowers what the firm is billed.
             "medchron_allowance_credit": is_root,
             # Read-only: the documents an update reads (``medchron_progress``).
@@ -317,9 +317,9 @@ class MedchronVerbs:
             raise ValueError("medchron ledger not configured on this broker")
         if action == "medchron_allowance":
             return {"ok": True, **self.allowance_state(str(request.get("exclude_job_id") or "") or None)}
-        if action == "medchron_job_status":
+        if action == "medchron_task_status":
             return self._status(request, peer_uid)
-        if action == "medchron_job_list":
+        if action == "medchron_task_list":
             return {
                 "ok": True,
                 "jobs": [_counted(self._db.project(r)) for r in self._db.list_recent(200)],
@@ -329,9 +329,9 @@ class MedchronVerbs:
             }
         if action == "medchron_allowance_credit":
             return self._credit(request)
-        if action == "medchron_job_submit":
+        if action == "medchron_task_submit":
             return self._submit(request, peer_uid)
-        if action == "medchron_job_record":
+        if action == "medchron_task_record":
             return self._record(request)
         if action == "medchron_backfill_covered":
             return self._backfill(request)
@@ -339,7 +339,7 @@ class MedchronVerbs:
             return self._units_backfill(request)
         if action == "medchron_covered_recompute":
             return self._covered_recompute(request)
-        if action == "medchron_job_resume":
+        if action == "medchron_task_resume":
             return self._resume(request)
         if action == "medchron_update_files":
             return medchron_progress.update_files(self._db, request)
@@ -372,7 +372,7 @@ class MedchronVerbs:
         return {"ok": True, "credit": credit, "allowance": state}
 
     def _status(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
-        """``medchron_job_status``: one job, one matter's coverage, or the recent list."""
+        """``medchron_task_status``: one job, one matter's coverage, or the recent list."""
         task_id = str(request.get("job_id") or "")
         matter_id = str(request.get("matter_id") or "")
         if task_id and matter_id:
@@ -380,7 +380,7 @@ class MedchronVerbs:
             # both does not know which answer it is getting, and silently
             # picking one would hand an update a delta measured against the
             # wrong thing.
-            raise ValueError("medchron_job_status takes job_id or matter_id, not both")
+            raise ValueError("medchron_task_status takes job_id or matter_id, not both")
         if task_id:
             row = self._db.read(task_id)
             if row is None:
@@ -416,7 +416,7 @@ class MedchronVerbs:
         (`limit_raised`), from where it stopped.
 
         This writes a MARKER into the queue dir and nothing else. It cannot do
-        the re-queue itself: `jobs/` is root:jobs 0710 and this process is
+        the re-queue itself: `jobs/` is root:tasks 0710 and this process is
         workspace-broker (uid 10001, groups workspace-connectors and
         audit-readers), so it can neither read a job's envelope nor tell a wiped
         job dir from a present one. The daemon is root, owns `jobs/`, and is the
@@ -433,15 +433,15 @@ class MedchronVerbs:
         reason = str(request.get("reason") or "").strip()
         redo = request.get("redo")
         if not task_id:
-            raise ValueError("medchron_job_resume requires job_id")
+            raise ValueError("medchron_task_resume requires job_id")
         # ADR 0088: a park without a reason is the same stranding under a
         # friendlier name. A resume that does not say why is the same again.
         if not reason:
             raise ValueError(
-                "medchron_job_resume requires a reason: what was fixed, and why the done stages still hold"
+                "medchron_task_resume requires a reason: what was fixed, and why the done stages still hold"
             )
         if not isinstance(redo, list) or any(not isinstance(s, str) or not s.strip() for s in redo):
-            raise ValueError("medchron_job_resume requires redo: a list of stage names, [] when the fix reopens none")
+            raise ValueError("medchron_task_resume requires redo: a list of stage names, [] when the fix reopens none")
         row = self._db.read(task_id)
         if row is None:
             raise ValueError(f"no such job {task_id}")
@@ -658,7 +658,7 @@ class MedchronVerbs:
         state = str(request.get("state") or "")
         fields = dict(request.get("fields") or {})
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("medchron_job_record requires job_id, a known state, and a fields object")
+            raise ValueError("medchron_task_record requires job_id, a known state, and a fields object")
         wake = fields.pop("wake", None)  # audit-only metadata (a lost deliver wake), never a column
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)

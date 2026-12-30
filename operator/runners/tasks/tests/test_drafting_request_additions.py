@@ -14,7 +14,7 @@ from pathlib import Path
 from drafting_testkit import envelope, make_inputs, make_job
 from tasks import request_additions as ra
 from tasks import smd_stop
-from tasks.drafting_work_kind import DraftingBroker, DraftingLane
+from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 
 JOB = "01DRAFTJ0B000000000000000A"
 WORDS = "All appropriate topics, including those listed."
@@ -24,15 +24,15 @@ class _Client:
     def _request(self, req: dict) -> dict:
         if req["action"] == "drafting_allowance":
             return {"ok": True, "used": 0, "remaining": 5, "cents_used": 0}
-        if req["action"] == "drafting_job_status":
+        if req["action"] == "drafting_task_status":
             return {"ok": True, "job": {"state": "submitted"}}
         return {"ok": True}
 
 
-def _lane(tmp_path: Path) -> DraftingLane:
+def _work_kind(tmp_path: Path) -> DraftingWorkKind:
     q = tmp_path / "run" / "drafting-queue"
     q.mkdir(parents=True)
-    return DraftingLane(
+    return DraftingWorkKind(
         run_dir=tmp_path / "run",
         broker=DraftingBroker(_Client()),
         runner_cmd=["python3", "-c", "pass"],
@@ -46,9 +46,9 @@ def _lane(tmp_path: Path) -> DraftingLane:
     )
 
 
-def _claimed(lane: DraftingLane) -> Path:
+def _claimed(lane: DraftingWorkKind) -> Path:
     """A job past its claim, with the job file the lane stamps and paid stages done."""
-    jd = lane.job_dir(JOB)
+    jd = lane.task_dir(JOB)
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
     make_job(jd, cls="discovery_set", job_id=JOB)
@@ -58,19 +58,19 @@ def _claimed(lane: DraftingLane) -> Path:
     return jd
 
 
-def _mark(lane: DraftingLane, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
+def _mark(lane: DraftingWorkKind, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
     key = ra.key_of(ref)
     marker = {"job_id": JOB, "key": key, "by": "admin@firm.example", "at": "2026-11-05T17:01:00Z", "words": words}
     (lane.queue / ra.marker_name(JOB, key)).write_text(json.dumps(marker))
     return key
 
 
-def _answer(lane: DraftingLane, key: str) -> dict:
+def _answer(lane: DraftingWorkKind, key: str) -> dict:
     return json.loads((lane.queue / ra.answer_name(JOB, key)).read_text())
 
 
 def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> None:
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
     _mark(work_kind)
     ra.take(work_kind)
@@ -81,7 +81,7 @@ def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> N
 
 
 def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
     work_kind._write_state(JOB, state="delivered")
     was = (jd / "envelope.json").read_bytes()
@@ -94,7 +94,7 @@ def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
 
 
 def test_a_held_task_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     _claimed(work_kind)
     work_kind._write_state(JOB, state="held")
     key = _mark(work_kind)
@@ -107,7 +107,7 @@ def test_a_held_task_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
 
 
 def test_a_stopped_task_is_ended(tmp_path) -> None:
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
     smd_stop.request(jd, by="scott", why="duplicate", at=1.0)
     key = _mark(work_kind)
@@ -116,7 +116,7 @@ def test_a_stopped_task_is_ended(tmp_path) -> None:
 
 
 def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     key = _mark(work_kind)
     (work_kind.queue / ra.marker_name(JOB, "bad")).write_text("{not json")
     ra.take(work_kind)
@@ -127,7 +127,7 @@ def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(
 def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
     """FALSIFIER: the lane thread sits in ``run_child`` for the whole job, so
     without the poll inside that wait the words wait for the job to end."""
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     work_kind.runner_cmd = [
         os.environ.get("PYTHON", "python3"),
         "-c",
@@ -152,7 +152,7 @@ def test_the_daemons_lock_under_its_umask_stays_openable_by_the_child(tmp_path) 
     """2026-11-24, A&P: root's ``umask 027`` made the lock 0640, which the
     jobs-uid child (to that file, "other") cannot open, and a paid job died at
     compose. FALSIFIER: drop the ``fchmod`` in ``_shareable`` and this lock is 0640."""
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
     key = _mark(work_kind)
     was = os.umask(0o027)
@@ -165,7 +165,7 @@ def test_the_daemons_lock_under_its_umask_stays_openable_by_the_child(tmp_path) 
 
 
 def test_a_narrowed_lock_already_there_is_widened_by_its_owner(tmp_path) -> None:
-    work_kind = _lane(tmp_path)
+    work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
     (jd / ra.LOCK).touch()
     (jd / ra.LOCK).chmod(0o640)

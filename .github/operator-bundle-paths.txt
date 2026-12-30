@@ -3,11 +3,11 @@
 # from, by operator/bin/substrate-paths-changed.py, and builds one when any
 # path here moved. The bundle holds what the image installs at /opt/tasks
 # (the runner venv and the pricing table) and /opt/connectors/smokeball (the
-# connector venv), built by operator/templates/jobs-runtime.sh.
+# connector venv), built by operator/templates/tasks-runtime.sh.
 #
 # Since the cut (2026-10-31) the runner, the Smokeball connector and their two
 # requirement pins are also in .github/operator-artifact-paths.txt, so a change
-# to them builds no image. The SDK, jobs-runtime.sh and the pricing table stay
+# to them builds no image. The SDK, tasks-runtime.sh and the pricing table stay
 # image paths too, because the image builds or reads them for itself. The image
 # keeps a seed copy either way (the seat's bundle installer,
 # operator/hermes-smd-overlay/bundle_installer, falls back to N-1 first).
@@ -30,5 +30,5 @@ operator/requirements/medchron.txt
 operator/requirements/connector-smokeball.txt
 operator/adapter/cost_telemetry/anthropic_pricing.json
 # The build itself: a change to how the bundle is built builds a new bundle.
-operator/templates/jobs-runtime.sh
+operator/templates/tasks-runtime.sh
 scripts/ci-publish-bundle.sh

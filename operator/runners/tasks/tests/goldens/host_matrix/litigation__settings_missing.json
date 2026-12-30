@@ -108,7 +108,7 @@
     },
     "job_files": {},
     "log": [
-      "WARNING tasks.litigation litigation inputs not usable yet, deferring <ULID1> once: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)"
+      "WARNING tasks.litigation litigation inputs not usable yet, deferring <ULID1> once: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)"
     ],
     "readers": {
       "busy_probe": {
@@ -231,7 +231,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       }
@@ -268,7 +268,7 @@
           "job_id": "<ULID1>",
           "matters_reread": null,
           "matters_total": null,
-          "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+          "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
           "stage": "config",
           "state": "failed",
           "trigger": "request"
@@ -282,7 +282,7 @@
         "metadata": {
           "attempt": 1,
           "code": "job_stopped",
-          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane is",
+          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane i",
           "job_id": "<ULID1>",
           "lane": "litigation"
         },
@@ -302,7 +302,7 @@
         "proof_alerts": {
           "job_stopped:litigation_job:<ULID1>:1:failed": "<CLOCK+3601.0>"
         },
-        "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+        "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
         "retry_after": null,
         "state": "failed",
         "wake": {
@@ -314,7 +314,7 @@
     },
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon litigation job <ULID1>: proof alert job_stopped raised (failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or de)"
+      "WARNING tasks.daemon litigation job <ULID1>: proof alert job_stopped raised (failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or d)"
     ],
     "readers": {
       "busy_probe": {
@@ -398,7 +398,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {},
           "job_id": "<ULID1>",
           "state": "running"
@@ -417,7 +417,7 @@
             "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
-            "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+            "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
             "reply_sent_at": null,
             "report": "status",
             "requester": "admin@firm.example",
@@ -429,10 +429,10 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {
             "cents": 0,
-            "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+            "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
             "stage": "config"
           },
           "job_id": "<ULID1>",
@@ -452,7 +452,7 @@
             "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
-            "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+            "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
             "reply_sent_at": null,
             "report": "status",
             "requester": "admin@firm.example",
@@ -481,7 +481,7 @@
               "measures_json": null,
               "over_allowance_ref": null,
               "plan_json": null,
-              "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+              "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
               "reassign_json": null,
               "reply_key": null,
               "reply_sent_at": null,
@@ -503,7 +503,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -516,7 +516,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "job_stopped",
-          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane is",
+          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane i",
           "job_id": "<ULID1>",
           "lane": "litigation"
         }
@@ -538,7 +538,7 @@
         "proof_alerts": {
           "job_stopped:litigation_job:<ULID1>:1:failed": "<CLOCK+3601.0>"
         },
-        "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set JOBS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
+        "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
         "retry_after": null,
         "state": "failed",
         "wake": {

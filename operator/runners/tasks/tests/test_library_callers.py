@@ -14,7 +14,7 @@ GUARD 1, THROUGH THE RESOLVER. Read from the source with ``ast``:
   :data:`ENTRY_POINTS`), every chain of callers is walked upward through the
   whole connector and jobs runner, and must end at a caller, pass only through
   functions that carry the resolver's answer as a parameter, or end at an
-  exemption that names its reason. A NEW LANE THAT RENDERS A .docx WITHOUT THE
+  exemption that names its reason. A NEW WORK_KIND THAT RENDERS A .docx WITHOUT THE
   RESOLVER FAILS HERE: its function is a chain end none of the lists names;
 * every module that writes Word bytes by hand (python-docx ``save``, a zip
   written) is a renderer above or an exemption with its reason.
@@ -48,48 +48,48 @@ TREES = {
 }
 REGISTRY = OP / "contracts" / "document-kinds.yaml"
 CONNECTOR = "connectors/smokeball/smokeball_connector"
-JOBS = "runners/tasks/tasks"
+TASKS = "runners/tasks/tasks"
 
 #: Each producing path's adapter: the one function in it that calls ``resolve``.
 ADAPTERS = {
     "chat_tool": (f"{CONNECTOR}/library_pick.py", "chat_base"),
-    "drafting_job": (f"{JOBS}/drafting/library_pick.py", "pick_base"),
+    "drafting_job": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
 }
 #: A function that asks an adapter on its callers' behalf and adds to its answer
 #: (the drafting job's ``ranked`` asks ``pick_base`` and decides the order of
 #: layout precedence in the file). A caller of it asks the adapter through it.
-WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafting/library_pick.py", "ranked")]}
+WRAPPERS = {(f"{TASKS}/drafting/library_pick.py", "pick_base"): [(f"{TASKS}/drafting/library_pick.py", "ranked")]}
 #: Where each path makes its documents: the functions that ask the adapter.
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
     # The seat's drafting run that made drafting_job documents (finish.py, placing.py) went 2026-12-14;
     # the firm frame's gate still reads the file the resolver chose.
-    "drafting_job": [(f"{JOBS}/drafting/firm_frame.py", "at_gate")],
+    "drafting_job": [(f"{TASKS}/drafting/firm_frame.py", "at_gate")],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
     (f"{CONNECTOR}/docx_format.py", "render_document"),
     (f"{CONNECTOR}/render.py", "render_markdown_to_docx"),
-    (f"{JOBS}/drafting/brief_base.py", "render_into"),
-    (f"{JOBS}/demand/house.py", "render"),
-    (f"{JOBS}/demand/house_numbered.py", "render"),
+    (f"{TASKS}/drafting/brief_base.py", "render_into"),
+    (f"{TASKS}/demand/house.py", "render"),
+    (f"{TASKS}/demand/house_numbered.py", "render"),
 }
 #: Between a caller and a renderer: each carries the resolver's answer in the
 #: parameter named, so it renders on what its caller was given.
 THROUGH = {
-    (f"{JOBS}/drafting/render.py", "render"): "base",
-    (f"{JOBS}/drafting/base_lay.py", "lay_out"): "styles",
+    (f"{TASKS}/drafting/render.py", "render"): "base",
+    (f"{TASKS}/drafting/base_lay.py", "lay_out"): "styles",
 }
 #: Chain ends that are not a firm's document made from a library file, each with its reason.
 EXEMPT = {
-    (f"{JOBS}/drafting/firm_rules.py", "_probe_fails"): (
+    (f"{TASKS}/drafting/firm_rules.py", "_probe_fails"): (
         "a layout rule's dry probe on a throwaway path: proves a rule can be laid, files nothing"
     ),
-    (f"{JOBS}/drafting/layout_props.py", "_probe_values"): (
+    (f"{TASKS}/drafting/layout_props.py", "_probe_values"): (
         "reads a library file's layout values by laying a throwaway document in a copy of it: "
         "measures the file, files nothing and is never a firm document"
     ),
-    (f"{JOBS}/drafting/layout_rehearse.py", "_margins_hold"): (
+    (f"{TASKS}/drafting/layout_rehearse.py", "_margins_hold"): (
         "the $0 rehearsal of the order of layout precedence: lays a fictional brief in a copy of the "
         "file to ask the format check about its margins, files nothing"
     ),
@@ -108,49 +108,49 @@ WORD_WRITERS = {
         "firm forms: render_firm_form_letter and its siblings open the firm's own form from the "
         "library by its authored name and refuse when it is missing; their file is the form itself"
     ),
-    f"{JOBS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
-    f"{JOBS}/demand/review.py": "the review's own report to SMD, not a firm document",
-    f"{JOBS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
-    f"{JOBS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
-    f"{JOBS}/drafting/memo_charts.py": (
+    f"{TASKS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
+    f"{TASKS}/demand/review.py": "the review's own report to SMD, not a firm document",
+    f"{TASKS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
+    f"{TASKS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
+    f"{TASKS}/drafting/memo_charts.py": (
         "a chartless memo's chart look while it is adopted (the firm's own chart memo's styles merged "
         "into its styles part); called only by memo_base.adopt, never a document of a kind"
     ),
-    f"{JOBS}/drafting/pleading.py": "edits the rendered file in place (pleading paper)",
-    f"{JOBS}/drafting/frontpage.py": "edits the rendered file in place (front-page spacing)",
-    f"{JOBS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
-    f"{JOBS}/drafting/response_page.py": "edits the rendered file in place (a response's page on plain paper)",
-    f"{JOBS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
-    f"{JOBS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",
-    f"{JOBS}/library_setup/make.py": (
+    f"{TASKS}/drafting/pleading.py": "edits the rendered file in place (pleading paper)",
+    f"{TASKS}/drafting/frontpage.py": "edits the rendered file in place (front-page spacing)",
+    f"{TASKS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
+    f"{TASKS}/drafting/response_page.py": "edits the rendered file in place (a response's page on plain paper)",
+    f"{TASKS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
+    f"{TASKS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",
+    f"{TASKS}/library_setup/make.py": (
         "makes the firm's library file from a document the administrator chose (drops its custom XML); "
         "it is the file later drafts are made in, never a document made from one"
     ),
-    f"{JOBS}/library_setup/styles_make.py": (
+    f"{TASKS}/library_setup/styles_make.py": (
         "makes a firm's styles base from one of its filed documents (`jobs firmbase make`), the body "
         "cleared; it is the file later drafts are made in, never a document made from one"
     ),
-    f"{JOBS}/library_setup/frame_make.py": (
+    f"{TASKS}/library_setup/frame_make.py": (
         "makes a firm's discovery library file from one of its filed papers (`jobs library-stock`): its "
         "styles base with its standard wording blanked; it is the file later drafts are made in"
     ),
-    f"{JOBS}/library_setup/demand_make.py": (
+    f"{TASKS}/library_setup/demand_make.py": (
         "makes a firm's demand library file from its tagged house reference (`jobs library-stock`): "
         "each prototype keeps its formatting and only its tag; it is the file later demands are made in"
     ),
-    f"{JOBS}/library_setup/chronology_make.py": (
+    f"{TASKS}/library_setup/chronology_make.py": (
         "makes a firm's chronology base from one of its finished chronologies (`jobs library-stock`): "
         "its headings and table header row kept, the case removed; it is the file later chronologies are made in"
     ),
-    f"{JOBS}/library_setup/fonts.py": (
+    f"{TASKS}/library_setup/fonts.py": (
         "drops the font files Word saved inside a library file (`jobs library-stock`), the font names kept; "
         "it writes the library file, never a document made from one"
     ),
-    f"{JOBS}/library_setup/links.py": (
+    f"{TASKS}/library_setup/links.py": (
         "drops the links that leave a library file (`jobs library-stock`), the linked text kept; "
         "it writes the library file, never a document made from one"
     ),
-    f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
+    f"{TASKS}/firmbase/base.py": "repackages a firm base's document part",
 }
 
 
@@ -378,11 +378,11 @@ def test_every_word_render_reaches_the_resolver_or_names_its_exemption(graph):
 def test_a_new_work_kind_that_renders_without_the_resolver_fails(graph):
     """The falsifier: one more function calling the renderer, as a new lane would."""
     callers, params = graph
-    work_kind = (f"{JOBS}/new_lane.py", "render_a_letter")
+    work_kind = (f"{TASKS}/new_lane.py", "render_a_letter")
     render_document = (f"{CONNECTOR}/docx_format.py", "render_document")
     widened = ({**callers, render_document: callers[render_document] | {work_kind}}, params)
     assert _ends(widened, render_document, set()) == [work_kind]
-    through = (f"{JOBS}/drafting/render.py", "render")
+    through = (f"{TASKS}/drafting/render.py", "render")
     widened = ({**callers, through: callers[through] | {work_kind}}, params)
     assert _ends(widened, render_document, set()) == [work_kind]
 

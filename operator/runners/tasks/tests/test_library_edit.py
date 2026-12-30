@@ -213,13 +213,13 @@ FONT = "Example Serif"
 
 
 class Daemon:
-    LANE = "drafting"
+    WORK_KIND = "drafting"
 
     def __init__(self, root: Path, answers: dict[str, list[dict]]):
         self.root, self.answers, self.sent, self.paged = root, answers, [], []
         self.clock = lambda: 0.0
 
-    def job_dir(self, job_id: str) -> Path:
+    def task_dir(self, job_id: str) -> Path:
         return self.root / job_id
 
     def _request(self, payload: dict) -> dict:
@@ -250,7 +250,7 @@ def _left_by_child(d: Daemon, tmpl_bytes: bytes, saved: bytes | None) -> None:
     sha = hashlib.sha256(tmpl_bytes).hexdigest()
     used = UsedFile("acc-1", "acc-1-v1", sha, MARKED, FIRM_FILE, "admin@firm.example", "2026-11-01T00:00:00Z")
     res = Resolution("resolved", CLS, file=used, newer=NewerVersion("acc-1-v1", "acc-1-v2"), data=tmpl_bytes)
-    E.leave(d.job_dir("j1") / "data", res, E.consider(res, lib, CLS))
+    E.leave(d.task_dir("j1") / "data", res, E.consider(res, lib, CLS))
 
 
 def test_a_used_save_is_handed_to_the_root_writer_and_nothing_pages(daemon, tmpl):

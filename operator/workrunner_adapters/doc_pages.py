@@ -74,7 +74,7 @@ def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[in
     (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
     store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
-    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no task runner here, the layers as they are. Nothing is paid.
+    seat's own (``TASKS_TEXTCACHE_DIR``); off, or no task runner here, the layers as they are. Nothing is paid.
     ``filled``: a list the pages a store filled are added to."""
     try:
         from tasks.matter import paid, readable  # pyright: ignore[reportMissingImports] - the task runner

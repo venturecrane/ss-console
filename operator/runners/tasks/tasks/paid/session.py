@@ -17,7 +17,7 @@ LEDGER_NAME = "usage-ledger.jsonl"
 
 
 def pricing_path(explicit: str | Path | None = None) -> Path:
-    """The rate card: the path a caller names, else ``$JOBS_PRICING_JSON``,
+    """The rate card: the path a caller names, else ``$TASKS_PRICING_JSON``,
     else the seat's card. Read at call time, so a test that points either
     elsewhere is honoured."""
     return Path(explicit or os.environ.get(budget_mod.PRICING_ENV) or budget_mod.PRICING_DEFAULT)
@@ -89,7 +89,7 @@ class PaidSession:
 #: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the job
 #: never does (workrunner_adapters/wrapper_api.py; the litigation job on the workspace, 2026-12-12); ``stub``, a
 #: $0 dry sitting's client, which calls nothing and shuts every other paid path in the process (stub_client.py).
-CLIENT_ENV = "JOBS_MODEL_CLIENT"
+CLIENT_ENV = "TASKS_MODEL_CLIENT"
 
 
 def env_client() -> Any:

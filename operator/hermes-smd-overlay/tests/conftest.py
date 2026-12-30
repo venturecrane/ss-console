@@ -192,7 +192,7 @@ def write_seat_yaml(
 
     from shared import capabilities
 
-    names = [capabilities.JOB_LANES[work_kind] for work_kind in lanes] + list(skills)
+    names = [capabilities.WORK_KINDS[work_kind] for work_kind in lanes] + list(skills)
     doc: dict[str, Any] = {
         "customer_id": "test-seat",
         "personas": [{"name": "operator", "skills": [{"name": n} for n in names]}],
@@ -210,7 +210,7 @@ def authors_everything(monkeypatch, tmp_path_factory) -> Path:
 
     path = write_seat_yaml(
         tmp_path_factory.mktemp("seat") / "customer.yaml",
-        lanes=list(capabilities.JOB_LANES),
+        lanes=list(capabilities.WORK_KINDS),
         smokeball=True,
     )
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
@@ -268,3 +268,11 @@ def reader(monkeypatch) -> StubReader:
     stub = StubReader()
     monkeypatch.setattr(reply_reader, "read", stub.read)
     return stub
+
+
+def offered(names) -> set[str]:
+    """What registering ``names`` puts on the menu: each, and a renamed one under its earlier name too
+    (records_contract/older_names.py, until step F)."""
+    from records_contract.older_names import older_name
+
+    return {*names, *map(older_name, names)}

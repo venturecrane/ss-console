@@ -1,4 +1,4 @@
-"""REVISE OR DRAFT: ``drafting_job_submit``'s routing step (``drafting_verbs``
+"""REVISE OR DRAFT: ``drafting_task_submit``'s routing step (``drafting_verbs``
 check 7), decided from the job store, never by the model.
 
 A request is a revision when a draft of its class was DELIVERED on its matter
@@ -60,7 +60,7 @@ from typing import Any, Callable
 
 from . import drafting_ask_words as words, drafting_new_ask, drafting_revise_units as revise_units
 from .drafting_threads import ThreadUnknown
-from .work_kinds import LANE_SKILL
+from .work_kinds import KIND_SKILL
 from .work_kind_takers import taken_by_workspace
 
 
@@ -205,7 +205,7 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
 def _workspace_takes(klass: str, taken: Callable[[str], bool]) -> bool:
     """The firm's workspace takes this class's revisions on this seat (``work_kind_takers``: the seat closed
     ``document-drafter.revise_<class>`` with ``taken_by: workrunner``, the runner gate's key)."""
-    return taken(f"{LANE_SKILL['drafting']}.revise_{klass}")
+    return taken(f"{KIND_SKILL['drafting']}.revise_{klass}")
 
 
 def _for_workspace(db: Any, delivered: list[dict[str, Any]], prior: dict[str, Any], got: dict[str, Any]) -> dict:

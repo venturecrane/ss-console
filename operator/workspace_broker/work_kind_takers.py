@@ -32,11 +32,11 @@ from typing import Any
 from . import seat_layout
 
 #: The directory both files are in, and the name that moves it (the overlay's and the runner's own).
-DIR_ENV = "SMD_LANE_PROOFS_DIR"
+DIR_ENV = "SMD_KIND_PROOFS_DIR"
 AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"
 #: The one taker a revocation may name (``work_kind_proof.TAKERS``).
-WORKRUNNER = "workrunner"
+DOCUMENT_DELIVERABLES = "workrunner"
 
 
 def _dir() -> Path:
@@ -83,9 +83,9 @@ def taken_by_workspace(key: str) -> bool:
     base = _dir()
     authored = _authored(base, key)
     if authored is not None:
-        return authored == WORKRUNNER
+        return authored == DOCUMENT_DELIVERABLES
     last = _runtime(base, key)
-    return bool(last and last.get("event") == "revoked" and last.get("taken_by") == WORKRUNNER)
+    return bool(last and last.get("event") == "revoked" and last.get("taken_by") == DOCUMENT_DELIVERABLES)
 
 
 def authored_list(key: str) -> list[str]:
@@ -101,4 +101,4 @@ def authored_list(key: str) -> list[str]:
     return [str(v) for v in found if isinstance(v, str)] if isinstance(found, list) else []
 
 
-__all__ = ["AUTHORED_NAME", "DIR_ENV", "RUNTIME_NAME", "WORKRUNNER", "authored_list", "taken_by_workspace"]
+__all__ = ["AUTHORED_NAME", "DIR_ENV", "RUNTIME_NAME", "DOCUMENT_DELIVERABLES", "authored_list", "taken_by_workspace"]

@@ -6,7 +6,7 @@
     python -m tasks.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
 The first is a run (waiting, or taken by the work runner: ``tasks.workspace_plan``): the slot's new
-offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, and its other new emails to look at (``view.job_view``). The other two
+offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, and its other new emails to look at (``view.task_view``). The other two
 are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
 holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
@@ -89,7 +89,7 @@ def read(
             seat = open_seat(lane)
             firm = pace.step("open", lambda: firm_of(env, seat))
             with retention.workspace_scratch(lane, f"plan-{job_id}") as tmp:
-                v = view_mod.job_view(lane, env, seat, Path(tmp), ck, pace)
+                v = view_mod.task_view(lane, env, seat, Path(tmp), ck, pace)
     except Exception as exc:
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
             raise plan_budget.BudgetSpent("reading", ck.count()) from None
@@ -124,9 +124,10 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
 
 def _gate(lane: Any, by: str) -> None:
     """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
-    if by != workspace_write.WORKRUNNER:
+    if by != workspace_write.DOCUMENT_DELIVERABLES:
         raise workspace_plan.PlanRefused(
-            "bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})"
+            "bad_by",
+            f"only the Document Deliverables System reads this way (--by {workspace_write.DOCUMENT_DELIVERABLES})",
         )
     if lane is None:
         raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
@@ -167,7 +168,9 @@ def main(argv: list[str] | None = None) -> int:
         prog="tasks.negotiation.plan_by_workspace", description=(__doc__ or "").split("\n\n")[0]
     )
     ap.add_argument("job_id", nargs="?", default=None)
-    ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
+    ap.add_argument(
+        "--by", required=True, help=f"'{workspace_write.DOCUMENT_DELIVERABLES}': the Document Deliverables System"
+    )
     ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
     ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
     ap.add_argument(

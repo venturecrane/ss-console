@@ -92,7 +92,7 @@ def test_freeze_writes_the_folded_rules(tmp_path, monkeypatch) -> None:
         {**_rule("wr-old", ["discovery_response"], words="One rule."), "at": "2026-11-18T00:00:00Z"},
     ]
     _store(spec, rows)
-    monkeypatch.setenv("JOBS_SPEC_DIR", str(spec))
+    monkeypatch.setenv("TASKS_SPEC_DIR", str(spec))
     data = tmp_path / "data"
     data.mkdir()
     got = firm_wording.freeze(data, "discovery_response", None)

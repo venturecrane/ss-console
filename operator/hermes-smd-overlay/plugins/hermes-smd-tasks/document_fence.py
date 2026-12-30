@@ -21,7 +21,7 @@ and SMD's own tools reach the connector), and every turn on a seat that does not
 
 Cost. ``pre_tool_call`` is in Hermes's fail-closed timeout set (``docs/hook-surface.md``), so nothing slow runs in
 it: a call with none of the arguments returns at once, and only one that carries one reads the switch, a local file
-on the seat's volume (``$SMD_LANE_PROOFS_DIR``/``lane-proofs.yaml``, the file every lane reader reads), and the
+on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``lane-proofs.yaml``, the file every lane reader reads), and the
 turn's email id, an in-process register. No broker call, no network.
 """
 
@@ -40,7 +40,7 @@ DOCUMENT_ARGS: tuple[str, ...] = ("draft_markdown", "skeleton_markdown", "sheets
 
 REFUSAL = (
     "Nothing was made or filed. On this seat the firm's workspace makes documents, not this email's turn. Submit "
-    "this email's request with its lane's submit (drafting_job_submit for a litigation document; leave "
+    "this email's request with its lane's submit (drafting_task_submit for a litigation document; leave "
     "document_class out when none of its classes fits) and follow the answer's say. If no submit fits, reply only "
     '"Let me look into that. I\'ll reply in this thread." Send nothing else for this email.'
 )
@@ -70,13 +70,13 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         email_turn = bool(inbound.turn_email_id(kwargs.get("session_id")))
     except Exception:  # noqa: BLE001 - a switched seat that cannot tell the turn refuses the document
         logger.exception(
-            "hermes-smd-lanes: document fence could not read the turn; refusing %s", tool_name
+            "hermes-smd-tasks: document fence could not read the turn; refusing %s", tool_name
         )
         return {"action": "block", "message": REFUSAL}
     if not email_turn:
         return None
     logger.info(
-        "hermes-smd-lanes: refused %s, a document made in an email turn on a seat that hands over",
+        "hermes-smd-tasks: refused %s, a document made in an email turn on a seat that hands over",
         tool_name,
     )
     return {"action": "block", "message": REFUSAL}

@@ -65,7 +65,7 @@ def task_dir_for(job_id: str) -> Path:
     if not re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", job_id or ""):
         raise SystemExit(f"served: {job_id!r} is not a job id")
     run = Path(os.environ.get(RUN_DIR_ENV) or seat_layout.TASKS_RUN)
-    return run / work_kinds.LANE_JOBS_DIR["drafting"] / job_id
+    return run / work_kinds.KIND_TASKS_DIR["drafting"] / job_id
 
 
 def template() -> dict[str, Any]:
@@ -124,7 +124,7 @@ def check_task(job_id: str, jd: Path, client: Any) -> None:
         cls = None
     if cls != "discovery_response":
         raise SystemExit(f"served: job {job_id} is a {cls or 'unknown'} job, not discovery responses")
-    row = (client._request({"action": "drafting_job_status", "job_id": job_id}) or {}).get("job") or {}
+    row = (client._request({"action": "drafting_task_status", "job_id": job_id}) or {}).get("job") or {}
     if row.get("state") not in ACTABLE:
         raise SystemExit(
             f"served: job {job_id} is {row.get('state') or 'unknown'}; only a stopped job takes served sets"
@@ -284,7 +284,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
         c = _client(client)
         check_task(a.job_id, jd, c)
         try:
-            req = {"action": "drafting_job_resume", "job_id": a.job_id, "reason": a.why.strip(), "by": a.by.strip()}
+            req = {"action": "drafting_task_resume", "job_id": a.job_id, "reason": a.why.strip(), "by": a.by.strip()}
             out = c._request(req)
         except BrokerError as exc:
             print(f"served: {exc}", file=sys.stderr)

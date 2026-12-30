@@ -490,14 +490,14 @@ def model_for(firm: Any) -> str:
 
 
 def decide(
-    data: Path, job_dir: Path, fresh: Callable[[], tuple[list[Finding], str]], log: Callable[[str], None]
+    data: Path, task_dir: Path, fresh: Callable[[], tuple[list[Finding], str]], log: Callable[[str], None]
 ) -> dict[str, Any]:
     """The review's decision for this attempt: SMD's redo or release applied,
     the review run when there is no record, and a hold raised as
     ``review_held`` (failed, resumable, nothing filed)."""
     from ..demand.review import decide as shared
 
-    status, rec = shared(data, job_dir, fresh, lane="drafting")
+    status, rec = shared(data, task_dir, fresh, lane="drafting")
     log(f"  review: {rec['must_fix']} must-fix, {rec['should_fix']} should-fix, {rec['notes']} note(s): {status}")
     if status == "held":
         raise DraftingFailed(held_reason(rec))

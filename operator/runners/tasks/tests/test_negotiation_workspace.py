@@ -41,9 +41,9 @@ def _seeded(tmp_path, monkeypatch, rows=None) -> Seat:
 
 
 def _ready(seat: Seat, capsys) -> tuple[str, dict]:
-    job = seat.submit()
-    seat.take(job)
-    return job, seat.plan(job, capsys)
+    task = seat.submit()
+    seat.take(task)
+    return task, seat.plan(task, capsys)
 
 
 # ---- the take and the ledger's release edge ---------------------------------------------------
@@ -51,17 +51,17 @@ def _ready(seat: Seat, capsys) -> tuple[str, dict]:
 
 def test_a_taken_run_goes_back_to_waiting_and_the_old_route_cannot_use_the_edge(tmp_path, monkeypatch):
     seat = _seeded(tmp_path, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
-    assert seat.row(job)["state"] == "running" and seat.row(job)["reason"].startswith("workrunner")
-    wj.release(seat.lane, job, by="workrunner")
-    assert seat.row(job)["state"] == "queued" and seat.row(job)["reason"].startswith("lane_unproven: ")
+    task = seat.submit()
+    seat.take(task)
+    assert seat.row(task)["state"] == "running" and seat.row(task)["reason"].startswith("workrunner")
+    wj.release(seat.lane, task, by="workrunner")
+    assert seat.row(task)["state"] == "queued" and seat.row(task)["reason"].startswith("task_for_workspace: ")
     assert seat.client.audit_types()[-1] == "NEGOTIATION_TASK_RELEASED"
-    other = seat.ledger.read_job(job)
+    other = seat.ledger.read_task(task)
     assert other is not None
-    seat.ledger.record(job, "running", {"reason": "claimed by the seat's own route"})
+    seat.ledger.record(task, "running", {"reason": "claimed by the seat's own route"})
     try:
-        seat.ledger.record(job, "queued", {"reason": "lane_unproven: negotiation"})
+        seat.ledger.record(task, "queued", {"reason": "task_for_workspace: negotiation"})
     except ValueError as exc:
         assert "illegal transition running -> queued" in str(exc)
     else:
@@ -70,12 +70,12 @@ def test_a_taken_run_goes_back_to_waiting_and_the_old_route_cannot_use_the_edge(
 
 def test_the_take_and_its_end_carry_their_run_record_to_the_audit_row(tmp_path, monkeypatch):
     seat = _seeded(tmp_path, monkeypatch)
-    job = seat.submit()
-    seat.take(job)
-    wj.end(seat.lane, job, by="workrunner", code="no_capacity", cents=30)
+    task = seat.submit()
+    seat.take(task)
+    wj.end(seat.lane, task, by="workrunner", code="no_capacity", cents=30)
     rows = [json.loads(r["metadata"]) for r in seat.client.audit]
     assert rows[-2]["run"]["event"] == "start" and rows[-1]["run"]["event"] == "stop"
-    assert seat.row(job)["state"] == "failed" and seat.row(job)["cents"] == 30
+    assert seat.row(task)["state"] == "failed" and seat.row(task)["cents"] == 30
 
 
 # ---- the plan reads and writes nothing --------------------------------------------------------
@@ -85,9 +85,9 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
     seat.sb.add_file("f2", "Medical records", b"records", "2026-10-06T00:00:00Z", ext=".pdf")
-    job = seat.submit()
+    task = seat.submit()
     before = arrivals.cursor("negotiation", M1, data=seat.state)
-    plan = seat.plan(job, capsys)  # a waiting job: a hold-and-check run reads it before any take
+    plan = seat.plan(task, capsys)  # a waiting job: a hold-and-check run reads it before any take
     m = plan["matters"][0]
     assert plan["planned"] == ["f1"] and [d["file_id"] for d in plan["documents"]] == ["f1"]
     doc = plan["documents"][0]
@@ -101,7 +101,7 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
         "other_matters": [],
     } and (plan["asks"], plan["readers"]) == (votes.ASKS, votes.READERS)
     assert arrivals.cursor("negotiation", M1, data=seat.state) == before
-    assert seat.row(job)["state"] == "queued" and seat.sb.writes == []
+    assert seat.row(task)["state"] == "queued" and seat.sb.writes == []
 
 
 # ---- the writer -------------------------------------------------------------------------------
@@ -110,21 +110,21 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
 def test_an_offer_is_entered_and_the_firm_gets_one_email(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
-    dry = seat.dry(job, rec, capsys)
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(task, rec, capsys)
     assert [(o["status"], o["side"], o["kind"], o["row"]) for o in dry["outcomes"]] == [("enter", "theirs", "offer", 1)]
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
     assert seat.sb.tabs[M1][0]["rows"][0]["offer_amount"] == "15000"
     assert seat.sb.tabs[M1][0]["rows"][0]["offer_date"] == "2026-10-05"
-    texts = [n["text"] for n in seat.notices(job)]
+    texts = [n["text"] for n in seat.notices(task)]
     assert texts == [
         'New offer on matter 200123, "Doe v. Example".\n'
         'Sample Mutual offer of $15,000 dated 10/5/26, per "Offer 10-05.eml" email.\n'
         "Entered in Negotiation Details, row 1."
     ]
-    assert seat.row(job)["state"] == "delivered" and len(seat.wakes()) == 1
+    assert seat.row(task)["state"] == "delivered" and len(seat.wakes()) == 1
     assert arrivals.cursor("negotiation", M1, data=seat.state).keys() == {"f0", "f1"}
 
 
@@ -135,30 +135,30 @@ def test_a_write_cut_short_after_one_row_finishes_with_the_same_confirm_once(tmp
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
     _one_offer(seat, "f2", "Offer 10-09", 9, OFFER2)
-    job, plan = _ready(seat, capsys)
+    task, plan = _ready(seat, capsys)
     reads = both(
         event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05"),
         event([("f2", 0)], OFFER2, "offer", 22500, "2026-10-09"),
     )
-    rec = seat.record(job, plan, reads)
-    dry = seat.dry(job, rec, capsys)
+    rec = seat.record(task, plan, reads)
+    dry = seat.dry(task, rec, capsys)
     seat.sb.crash_on = 1
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == PARTWAY, out
-    assert seat.notices(job) == [] and len(seat.sb.tabs[M1][0]["rows"]) == 1
+    assert seat.notices(task) == [] and len(seat.sb.tabs[M1][0]["rows"]) == 1
     with pytest.raises(Refused):  # an entry begun holds the take: only its own confirm finishes it
-        wj.release(seat.lane, job, by="workrunner")
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+        wj.release(seat.lane, task, by="workrunner")
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
     rows = seat.sb.tabs[M1][0]["rows"]
     assert sorted(rows) == [0, 1] and [len(w[1]) for w in seat.sb.writes] == [1, 1]
-    notices = seat.notices(job)
+    notices = seat.notices(task)
     assert len(notices) == 2 and all(n["status"] == "entered" for n in notices)
     assert "row 1." in notices[0]["text"] and "row 2." in notices[1]["text"]
     assert len(seat.wakes()) == 2
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE and out.get("already") is True
-    assert len(seat.notices(job)) == 2 and len(seat.wakes()) == 2
+    assert len(seat.notices(task)) == 2 and len(seat.wakes()) == 2
 
 
 @pytest.mark.parametrize("asks", ["v0", "v999", None])
@@ -168,24 +168,24 @@ def test_a_finished_run_asked_again_in_a_form_this_seat_does_not_read_is_already
     """The workspace and the seat are released apart: the record is of an older or a newer version's instructions."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
-    dry = seat.dry(job, rec, capsys)
-    assert seat.enter(job, rec, capsys, dry=dry)[0] == DONE
-    before = (len(seat.sb.writes), len(seat.notices(job)), len(seat.wakes()))
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(task, rec, capsys)
+    assert seat.enter(task, rec, capsys, dry=dry)[0] == DONE
+    before = (len(seat.sb.writes), len(seat.notices(task)), len(seat.wakes()))
     other = {**rec, "asks": asks, "matters": "a shape of its own"}
-    assert seat.dry(job, other, capsys).get("already") is True
-    code, out = seat.enter(job, other, capsys, dry=dry)
+    assert seat.dry(task, other, capsys).get("already") is True
+    code, out = seat.enter(task, other, capsys, dry=dry)
     assert code == DONE and out.get("already") is True
-    assert (len(seat.sb.writes), len(seat.notices(job)), len(seat.wakes())) == before == (1, 1, 1)
+    assert (len(seat.sb.writes), len(seat.notices(task)), len(seat.wakes())) == before == (1, 1, 1)
 
 
 def test_a_confirm_cut_short_after_the_delivered_record_finishes_with_no_second_email(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
-    dry = seat.dry(job, rec, capsys)
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(task, rec, capsys)
     calls = []
 
     def cut(lane, path, job_id, why):
@@ -194,29 +194,29 @@ def test_a_confirm_cut_short_after_the_delivered_record_finishes_with_no_second_
             raise OSError("the volume answered EIO")
 
     monkeypatch.setattr(enter_apply.smd_stop, "set_aside", cut)
-    code, _out = seat.enter(job, rec, capsys, dry=dry)
-    assert code == PARTWAY and seat.row(job)["state"] == "delivered"
+    code, _out = seat.enter(task, rec, capsys, dry=dry)
+    assert code == PARTWAY and seat.row(task)["state"] == "delivered"
     (nid,) = seat.wakes()
     sent = seat.lane._daemon_state(nid)["wake"]
     seat.lane._write_state(nid, wake={**sent, "pending": False, "outcome": "sent"})  # the daemon sent it
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
-    assert [n["id"] for n in seat.notices(job)] == [nid] and seat.wakes() == [] and len(seat.sb.writes) == 1
+    assert [n["id"] for n in seat.notices(task)] == [nid] and seat.wakes() == [] and len(seat.sb.writes) == 1
 
 
 def test_a_tab_changed_between_the_plan_and_the_confirm_exits_5_and_writes_nothing(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
-    dry = seat.dry(job, rec, capsys)
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(task, rec, capsys)
     seat.sb.tabs[M1][0]["rows"][0] = {"demand_amount": "90000", "demand_date": "2026-10-01", "note": "typed by staff"}
     cursor = arrivals.cursor("negotiation", M1, data=seat.state)
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == CHANGED and out["changed"] is True
-    assert seat.sb.writes == [] and seat.notices(job) == []
+    assert seat.sb.writes == [] and seat.notices(task) == []
     assert arrivals.cursor("negotiation", M1, data=seat.state) == cursor
-    assert seat.row(job)["state"] == "running"
+    assert seat.row(task)["state"] == "running"
 
 
 def test_a_tab_edited_between_the_plan_and_the_confirm_exits_5_even_when_the_rows_would_not_move(
@@ -232,12 +232,12 @@ def test_a_tab_edited_between_the_plan_and_the_confirm_exits_5_even_when_the_row
     }
     seat = _seeded(tmp_path, monkeypatch, rows=[demand])
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     seat.sb.tabs[M1][0]["rows"][0]["note"] = "Our demand, per 'D.pdf' letter; called the adjuster 10/6"
-    code, out = seat.enter(job, rec, capsys)
+    code, out = seat.enter(task, rec, capsys)
     assert code == CHANGED and "changed since the workspace read it" in out["reason"]
-    assert seat.sb.writes == [] and seat.notices(job) == []
+    assert seat.sb.writes == [] and seat.notices(task) == []
 
 
 def test_the_cursor_never_moves_past_a_file_not_handled(tmp_path, monkeypatch, capsys):
@@ -253,10 +253,10 @@ def test_the_cursor_never_moves_past_a_file_not_handled(tmp_path, monkeypatch, c
             f"2026-10-05T{n:02d}:00:00Z",
         )
     seat.sb.add_file("x1", "Records", b"records", "2026-10-07T00:00:00Z", ext=".pdf")
-    job, plan = _ready(seat, capsys)
+    task, plan = _ready(seat, capsys)
     assert len(plan["planned"]) == 20 and plan["left"] == 2
-    rec = seat.record(job, plan, both(), failed=("o03",))
-    code, out = seat.enter(job, rec, capsys)
+    rec = seat.record(task, plan, both(), failed=("o03",))
+    code, out = seat.enter(task, rec, capsys)
     assert code == DONE, out
     cur = arrivals.cursor("negotiation", M1, data=seat.state)
     assert {"o03", "o20", "o21"}.isdisjoint(cur)
@@ -275,14 +275,14 @@ def test_a_carriers_acceptance_enters_its_own_row_and_its_email(tmp_path, monkey
     }
     seat = _seeded(tmp_path, monkeypatch, rows=[demand])
     seat.sb.add_file("a1", "Settlement acceptance", carrier_email(ACCEPT, 12), "2026-10-12T17:00:00Z")
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("a1", 0)], ACCEPT, "acceptance", None, "2026-10-12", answers_row=1)))
-    code, out = seat.enter(job, rec, capsys)
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("a1", 0)], ACCEPT, "acceptance", None, "2026-10-12", answers_row=1)))
+    code, out = seat.enter(task, rec, capsys)
     assert code == DONE, out
     row = seat.sb.tabs[M1][0]["rows"][1]
     assert row["offer_date"] == "2026-10-12" and "offer_amount" not in row
     assert row["note"].startswith("Sample Mutual acceptance; accepts our 9/1/26 figure of $100,000")
-    assert [n["text"] for n in seat.notices(job)] == [
+    assert [n["text"] for n in seat.notices(task)] == [
         'Acceptance on matter 200123, "Doe v. Example".\n'
         'Sample Mutual accepted our demand dated 9/1/26, per "Settlement acceptance.eml" email.\n'
         "Entered in Negotiation Details, row 2."
@@ -292,10 +292,10 @@ def test_a_carriers_acceptance_enters_its_own_row_and_its_email(tmp_path, monkey
 def test_a_record_that_leaves_out_a_planned_file_is_refused(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     rec["documents"] = []
-    code, out = seat.enter(job, rec, capsys)
+    code, out = seat.enter(task, rec, capsys)
     assert code == REFUSED and "leaves out" in out["refused"]
     assert seat.sb.writes == []
 
@@ -303,10 +303,10 @@ def test_a_record_that_leaves_out_a_planned_file_is_refused(tmp_path, monkeypatc
 def test_a_file_changed_after_it_was_read_exits_5(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     seat.sb.blobs["f1"] = carrier_email(OFFER2)
-    code, out = seat.enter(job, rec, capsys)
+    code, out = seat.enter(task, rec, capsys)
     assert code == CHANGED and seat.sb.writes == []
 
 
@@ -320,12 +320,12 @@ def test_the_firms_own_letter_reciting_an_offer_enters_nothing(tmp_path, monkeyp
         eml("Pat Lawyer <pat@firmlaw.example>", "Lien Desk <liens@provider.example>", when, body),
         "2026-10-08T17:00:00Z",
     )
-    job, plan = _ready(seat, capsys)
+    task, plan = _ready(seat, capsys)
     code, out = seat.enter(
-        job, seat.record(job, plan, both(asides=[aside([("l1", 0)], "not_between_sides", 15000, firm=True)])), capsys
+        task, seat.record(task, plan, both(asides=[aside([("l1", 0)], "not_between_sides", 15000, firm=True)])), capsys
     )
     assert code == DONE, out
-    assert seat.sb.writes == [] and seat.notices(job) == []
+    assert seat.sb.writes == [] and seat.notices(task) == []
     assert "l1" in arrivals.cursor("negotiation", M1, data=seat.state)  # settled: not read again, SMD not told
     assert seat.client.alerts == [] and not state_mod.load(seat.state / "held.json", [])
 
@@ -338,12 +338,12 @@ def test_a_run_whose_envelope_names_no_firm_domain_decides_nothing(tmp_path, mon
     assert firm.domains == {"firmlaw.example"} and firm.names == ("Example Law Group",)
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    env_path = seat.lane.job_dir(job) / "envelope.json"
+    task, plan = _ready(seat, capsys)
+    env_path = seat.lane.task_dir(task) / "envelope.json"
     env = json.loads(env_path.read_text())
     env_path.write_text(json.dumps({**env, "firm_domains": []}))
     code, out = seat.enter(
-        job, seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05"))), capsys
+        task, seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05"))), capsys
     )
     assert code == REFUSED and "firm mail domain" in out["refused"] and seat.sb.writes == []
 
@@ -356,9 +356,9 @@ def test_a_crash_between_the_delivered_record_and_the_wake_files_finishes_with_t
     SAME ids, so each notice gets its one wake and the firm one email, never a second."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job, plan = _ready(seat, capsys)
-    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
-    dry = seat.dry(job, rec, capsys)
+    task, plan = _ready(seat, capsys)
+    rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(task, rec, capsys)
     real, calls = seat.lane._notice_wake, []
 
     def cut(nid: str) -> None:
@@ -368,11 +368,11 @@ def test_a_crash_between_the_delivered_record_and_the_wake_files_finishes_with_t
         real(nid)
 
     monkeypatch.setattr(seat.lane, "_notice_wake", cut)
-    code, _out = seat.enter(job, rec, capsys, dry=dry)
-    assert code == PARTWAY and seat.row(job)["state"] == "delivered" and seat.wakes() == []
-    code, out = seat.enter(job, rec, capsys, dry=dry)
+    code, _out = seat.enter(task, rec, capsys, dry=dry)
+    assert code == PARTWAY and seat.row(task)["state"] == "delivered" and seat.wakes() == []
+    code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
-    (notice,) = seat.notices(job)
+    (notice,) = seat.notices(task)
     assert calls == [notice["id"], notice["id"]] and seat.wakes() == [notice["id"]]
 
 
@@ -382,9 +382,9 @@ def test_a_matter_whose_contacts_name_nobody_still_enters_what_the_readers_agree
     seat = _seeded(tmp_path, monkeypatch)
     seat.sb.other[M1] = []
     seat.sb.add_file("a1", "Settlement acceptance", carrier_email(ACCEPT, 12), "2026-10-12T17:00:00Z")
-    job, plan = _ready(seat, capsys)
+    task, plan = _ready(seat, capsys)
     code, out = seat.enter(
-        job, seat.record(job, plan, both(event([("a1", 0)], ACCEPT, "acceptance", None, "2026-10-12"))), capsys
+        task, seat.record(task, plan, both(event([("a1", 0)], ACCEPT, "acceptance", None, "2026-10-12"))), capsys
     )
     assert code == DONE and [o["status"] for o in out["outcomes"]] == ["enter"], out
 
@@ -396,7 +396,7 @@ def _given(seat, capsys, ids):
     return out
 
 
-def test_a_hold_and_check_plans_and_decides_given_files_with_no_job_and_writes_nothing(tmp_path, monkeypatch, capsys):
+def test_a_hold_and_check_plans_and_decides_given_files_with_no_task_and_writes_nothing(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat, "f2", "Offer 10-09", 9, OFFER2)  # listed first, saved later
     _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
@@ -480,7 +480,7 @@ def test_the_held_index_names_each_held_files_matter_and_failed_reads_and_fetche
 
 
 def test_a_slot_reads_at_most_so_many_documents_whatever_its_backlog_and_its_retries(tmp_path, monkeypatch, capsys):
-    # The weekday slot (``job_view``): days of new offers on two matters and files the watch is still retrying
+    # The weekday slot (``task_view``): days of new offers on two matters and files the watch is still retrying
     # (``held:<file>`` counters, ``retrying.json``) are fetched at most ``scan.MAX_DOCS`` at a time, oldest first;
     # the rest wait for the next slot. Nothing a held count grows to reaches one plan read.
     monkeypatch.setattr(pbw.view_mod.scan_mod, "MAX_DOCS", 20)
@@ -602,10 +602,10 @@ def test_a_taken_slot_keeps_its_envelope_for_the_plan(tmp_path, monkeypatch, cap
     take keeps the envelope in the job's own folder and a copy in the queue, so the plan read finds it."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job = seat.submit()
-    seat.take(job)
-    assert pbw.workspace_take.envelope(seat.lane, job)
-    assert seat.plan(job, capsys)["planned"] == ["f1"]
+    task = seat.submit()
+    seat.take(task)
+    assert pbw.workspace_take.envelope(seat.lane, task)
+    assert seat.plan(task, capsys)["planned"] == ["f1"]
 
 
 def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path, monkeypatch):
@@ -643,18 +643,18 @@ def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path,
     assert doc_text.read(None, M1, f, tmp_path, None)["transcriptions"] == []
 
 
-def test_a_dry_read_plans_an_ended_job_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):
+def test_a_dry_read_plans_an_ended_task_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):
     """A past request replayed at $0 (a dry sitting) is no waiting job: ``--dry`` reads its
     plan whatever its state, read only; without it the reader refuses and says why, never only an exit code."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
-    job = seat.submit()
-    seat.take(job)
-    wj.end(seat.lane, job, by="workrunner", code="no_capacity", cents=0)
-    code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
+    task = seat.submit()
+    seat.take(task)
+    wj.end(seat.lane, task, by="workrunner", code="no_capacity", cents=0)
+    code = pbw.workspace_plan.run(seat.lane, task, pbw.READER, by="workrunner")
     refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == pbw.workspace_plan.REFUSED and refused["code"] == "not_waiting"
-    code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner", dry=True)
+    code = pbw.workspace_plan.run(seat.lane, task, pbw.READER, by="workrunner", dry=True)
     plan = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 0 and plan["planned"] == ["f1"]
-    assert seat.row(job)["state"] == "failed"  # read only: the row never moved
+    assert seat.row(task)["state"] == "failed"  # read only: the row never moved

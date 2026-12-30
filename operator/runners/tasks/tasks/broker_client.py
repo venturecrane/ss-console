@@ -34,14 +34,14 @@ class BrokerClient:
         return resp
 
     def status(self, job_id: str) -> dict[str, Any] | None:
-        return self._request({"action": "medchron_job_status", "job_id": job_id}).get("job")
+        return self._request({"action": "medchron_task_status", "job_id": job_id}).get("job")
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
-        return self._request({"action": "medchron_job_record", "job_id": job_id, "state": state, "fields": fields})
+        return self._request({"action": "medchron_task_record", "job_id": job_id, "state": state, "fields": fields})
 
-    def handover_sweep(self) -> dict[str, Any]:
-        """End the hand-over rows past their deadline (the broker's ``handover_sweep``, root only)."""
-        return self._request({"action": "handover_sweep"})
+    def handed_sweep(self) -> dict[str, Any]:
+        """End the hand-over rows past their deadline (the broker's ``handed_sweep``, root only)."""
+        return self._request({"action": "handed_sweep"})
 
     def allowance(self, exclude_job_id: str | None = None) -> dict[str, Any]:
         """The month's page allowance and spend as the broker counts them now.

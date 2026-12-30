@@ -30,7 +30,6 @@ customer_name: 'Brannock & Ferreira LLP (SMD demo, fictional)'
 # together.
 seat:
   kind: demo
-  product: operator
 
 # ---- OUTPUT CLASSES (ADR 0083) ----
 # The fictional firm's approved voice is one artifact, the Delta Card at

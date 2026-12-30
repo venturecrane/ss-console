@@ -238,7 +238,7 @@ class Deriver:
             # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
             # closed for the firm's workspace: that job waits for it on purpose.
             code = "lane_unproven"
-            _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
+            _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "work_kind_gate", code,
                                   subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,
                                   job.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED" and "state" not in md:

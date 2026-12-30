@@ -246,7 +246,7 @@ def test_a_file_named_without_its_size_is_refused_and_ends_nothing(seat: FakeSea
 
 def test_one_lanes_documents_need_their_own_block(seat: FakeSeat) -> None:
     own, name = _today("workspace_broker.handover_chron"), fake_seat._block_name()
-    seat.rows[ROW]["envelope"] = {"lane": own.LANE}
+    seat.rows[ROW]["envelope"] = {"lane": own.WORK_KIND}
     what = record(seat)
     refused = [
         deliver(seat, what | more)["error"] for more in ({}, {name: {}}, {name: {"covered": {"covered": ["f"]}}})

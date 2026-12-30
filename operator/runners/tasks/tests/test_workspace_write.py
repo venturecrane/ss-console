@@ -50,7 +50,7 @@ class Lane:
     def _write_state(self, job_id: str, **kw: Any) -> None:
         self.states.setdefault(job_id, {}).update(kw)
 
-    def job_dir(self, job_id: str) -> Path:
+    def task_dir(self, job_id: str) -> Path:
         return self.run_dir / "jobs" / job_id
 
 
@@ -93,19 +93,19 @@ WRITER = ww.Writer(
 def _waiting(tmp_path: Path) -> Lane:
     lane = Lane(tmp_path)
     (lane.queue / f"{JOB}.json").write_text(json.dumps({"requester": "staff@firm.test"}))
-    lane.broker.rows[JOB] = {"state": "queued", "reason": "lane_unproven: tally"}
+    lane.broker.rows[JOB] = {"state": "queued", "reason": "task_for_workspace: tally"}
     return lane
 
 
 def _taken(tmp_path: Path) -> Lane:
     lane = _waiting(tmp_path)
-    lane.states[JOB] = {"state": ww.WORKRUNNER, "taken_by": ww.WORKRUNNER, "claimed": False}
+    lane.states[JOB] = {"state": ww.DOCUMENT_DELIVERABLES, "taken_by": ww.DOCUMENT_DELIVERABLES, "claimed": False}
     lane.broker.rows[JOB] = {"state": "running", "reason": "workrunner: taken by the firm's workspace (tally)"}
     return lane
 
 
 def _run(lane: Lane, capsys, rec: Any, **kw: Any) -> tuple[int, dict[str, Any]]:
-    kw.setdefault("by", ww.WORKRUNNER)
+    kw.setdefault("by", ww.DOCUMENT_DELIVERABLES)
     code = ww.run(lane, JOB, rec, WRITER, **kw)
     return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
@@ -228,9 +228,13 @@ def test_a_work_kind_whose_apply_ends_the_task_is_finished_by_the_same_confirm_a
             raise OSError("killed after the delivered record")
 
     w = ww.Writer(**{**WRITER.__dict__, "apply": ends_then_dies})
-    code = ww.run(lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.WORKRUNNER, plan_seen=dry["plan"])
+    code = ww.run(
+        lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.DOCUMENT_DELIVERABLES, plan_seen=dry["plan"]
+    )
     assert code == ww.PARTWAY and ww.WRITTEN not in lane.states[JOB]
-    code = ww.run(lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.WORKRUNNER, plan_seen=dry["plan"])
+    code = ww.run(
+        lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.DOCUMENT_DELIVERABLES, plan_seen=dry["plan"]
+    )
     assert code == ww.DONE and len(calls) == 2 and lane.written == [3, 4, 5]
     assert lane.states[JOB][ww.WRITTEN] == dry["digest"]
     capsys.readouterr()
@@ -248,13 +252,13 @@ def test_a_record_that_is_not_one_is_refused(tmp_path, capsys) -> None:
     code, out = _run(lane, capsys, {"job_id": JOB}, dry_run=True, confirm=None)
     assert code == ww.REFUSED and "not a tally record" in out["refused"]
     code, out = _run(lane, capsys, REC, dry_run=True, confirm=None, by="someone")
-    assert code == ww.REFUSED and "only the work runner" in out["refused"]
+    assert code == ww.REFUSED and "only the Document Deliverables System" in out["refused"]
 
 
 READER = wp.Reader(binding=BINDING, read=lambda lane, job_id, env: {"base": lane.seat_base, "to": env["requester"]})
 
 
-def _read(lane: Lane, capsys, by: str = ww.WORKRUNNER) -> tuple[int, dict[str, Any]]:
+def _read(lane: Lane, capsys, by: str = ww.DOCUMENT_DELIVERABLES) -> tuple[int, dict[str, Any]]:
     code = wp.run(lane, JOB, READER, by=by)
     return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 

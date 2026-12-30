@@ -70,7 +70,7 @@ CENSUS_CAUSES = tuple(f"c{n:02d}" for n in range(1, 24))
 #: asked the sender back. No lane writes them, so they are known only in a
 #: history run (:func:`with_census`), never in the hourly registry, where a live
 #: reason reading "none" is a new cause (review r38 P3).
-CENSUS_STOP_CODES = ("no_job_created", "none", "asked_back")
+CENSUS_STOP_CODES = ("no_task_created", "no_job_created", "none", "asked_back")  # the second: its old name
 
 
 def with_census(reg: ms.Registry) -> ms.Registry:

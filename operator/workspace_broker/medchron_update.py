@@ -105,7 +105,7 @@ UPDATE_SHAPE = (
     'resubmit as an UPDATE: update: {"into": "delivered_chronology", "chronology_file_id": '
     '"<the delivered chronology document id, when read off the matter>"}, with '
     "selection.include_file_ids naming only the documents the delivery did not cover "
-    "(medchron_job_status with this matter_id lists covered_document_ids)"
+    "(medchron_task_status with this matter_id lists covered_document_ids)"
 )
 
 

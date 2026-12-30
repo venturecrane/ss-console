@@ -48,7 +48,6 @@ firm_identity:
   website: www.smd-lab-law.invalid
 seat:
   kind: preprod
-  product: operator
 # The twin carries its client's limits setting (2026-12-08), so the release that
 # turns it on is rehearsed here first.
 # The Captain's standing order for the firm this seat twins (2026-12-08, "we are lifting all of

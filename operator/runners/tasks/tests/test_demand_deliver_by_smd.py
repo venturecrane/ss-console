@@ -29,7 +29,7 @@ from workspace_broker.server import Broker
 from tasks import daemon as daemon_mod, demand_work_kind
 from tasks.broker_client import BrokerError
 from tasks.demand import deliver_by_smd as dbs
-from tasks.demand_work_kind import DemandBroker, DemandLane
+from tasks.demand_work_kind import DemandBroker, DemandWorkKind
 from tasks.proof import readback
 
 GATEWAY_PID = 4242
@@ -145,7 +145,7 @@ def seat(tmp_path):
     client = _Client(broker)
     run_dir = tmp_path / "run"
     (run_dir / "demand-queue").mkdir(parents=True)
-    work_kind = DemandLane(
+    work_kind = DemandWorkKind(
         run_dir=run_dir,
         broker=DemandBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), "-c", "raise SystemExit(9)"],
@@ -165,17 +165,17 @@ def _ended(seat, how: str = "stopped") -> str:
     ``how``: failed, stopped by SMD (``tasks.stop``), or held."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
-        {"action": "demand_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
+        {"action": "demand_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert out["accepted"], out
     jid = out["job_id"]
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
 
     def record(state, fields):
         broker.handle(
-            {"action": "demand_job_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+            {"action": "demand_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
         )
 
     record("running", {})
@@ -219,7 +219,7 @@ def _plan(lane, jid, matter=None, **kw):
 def _cli(monkeypatch, lane, ms=None):
     ms = ms or _MatterSeat()
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(demand_work_kind, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(demand_work_kind, "build_work_kind", lambda _d: lane)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     monkeypatch.setattr(dbs.hand_notify, "_seat_client", lambda: ms)
 
@@ -347,7 +347,7 @@ def test_files_in_two_folders_are_refused(seat):
 def test_a_write_cut_short_is_finished_by_a_re_run(seat):
     broker, client, work_kind, _db, _q = seat
     jid = _ended(seat)
-    client.fail_once.add("demand_job_record")
+    client.fail_once.add("demand_task_record")
     with pytest.raises(BrokerError):
         dbs.apply(work_kind, _plan(work_kind, jid))
     dbs.apply(work_kind, _plan(work_kind, jid))
@@ -358,7 +358,7 @@ def test_another_live_demand_on_the_matter_is_refused(seat):
     broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
     env = {**_envelope(), "request_ref": "<demand-two@mail.firm.example>"}
-    again = broker.handle({"action": "demand_job_submit", "envelope": env}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
+    again = broker.handle({"action": "demand_task_submit", "envelope": env}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
     assert again["accepted"], again
     with pytest.raises(dbs.Refused, match=f"job {again['job_id']} is live"):
         _plan(work_kind, jid)

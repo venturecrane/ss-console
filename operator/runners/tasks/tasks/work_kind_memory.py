@@ -2,7 +2,7 @@
 
 Every lane child runs under a memory cgroup cap, and the caps plus a 512 MiB
 gateway reserve must fit the Machine (boot smoke
-``lane-memory-caps-leave-gateway-reserve``). The code defaults (medchron
+``kind-memory-caps-leave-gateway-reserve``). The code defaults (medchron
 2.5 GiB, the demand cgroup 1 GiB) assume a 4 GB guest. A seat on a smaller
 guest authors lower caps instead of paying for a bigger one:
 
@@ -37,7 +37,7 @@ MAX_MIB = 8192
 
 #: The env each authored lane cap becomes. The demand cgroup is shared, so
 #: every lane that can create it reads the same value.
-LANE_ENVS: dict[str, tuple[str, ...]] = {
+WORK_KIND_ENVS: dict[str, tuple[str, ...]] = {
     "medchron": ("SMD_MEDCHRON_MEMORY_MAX_BYTES",),
     "demand": (
         "SMD_DEMAND_MEMORY_MAX_BYTES",
@@ -55,7 +55,7 @@ def authored_bytes(doc: Any) -> dict[str, int]:
     if not isinstance(work_kinds, dict):
         return {}
     out: dict[str, int] = {}
-    for work_kind in LANE_ENVS:
+    for work_kind in WORK_KIND_ENVS:
         mib = work_kinds.get(work_kind)
         if isinstance(mib, int) and not isinstance(mib, bool) and MIN_MIB <= mib <= MAX_MIB:
             out[work_kind] = mib * 1024 * 1024
@@ -66,7 +66,10 @@ def env_words(doc: Any) -> list[str]:
     """The ``NAME=BYTES`` words the daemon's environment gets."""
     caps = authored_bytes(doc)
     return [
-        f"{name}={caps[work_kind]}" for work_kind, names in LANE_ENVS.items() if work_kind in caps for name in names
+        f"{name}={caps[work_kind]}"
+        for work_kind, names in WORK_KIND_ENVS.items()
+        if work_kind in caps
+        for name in names
     ]
 
 

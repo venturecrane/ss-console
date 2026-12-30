@@ -2034,7 +2034,7 @@ def test_an_ask_naming_no_task_carries_no_concern(plugin):
 def test_the_operations_tool_offers_the_task_work_kinds_and_steers_allowances_to_the_task(plugin):
     mod, _state = plugin
     props = mod._OPERATIONS_TOOL_SCHEMA["properties"]
-    assert set(props["lane"]["enum"]) == set(capabilities.JOB_LANES)
+    assert set(props["lane"]["enum"]) == set(capabilities.WORK_KINDS)
     assert (
         "allowance" in mod._OPERATIONS_TOOL_DESCRIPTION
         and "submit the job" in mod._OPERATIONS_TOOL_DESCRIPTION

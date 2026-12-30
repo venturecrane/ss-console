@@ -1,6 +1,6 @@
 """The package has no runtime dependency, and the copy of the overlay's capitals list matches it.
 
-Two venvs with different closures (the Hermes venv and the jobs-bundle venv)
+Two venvs with different closures (the Hermes venv and the tasks-bundle venv)
 install this package, so it may import the standard library and nothing else.
 FALSIFIER: add ``import yaml`` to any module, or a name to ``dependencies``,
 and the first two tests fail.

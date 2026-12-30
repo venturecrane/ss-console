@@ -32,8 +32,8 @@ PAID = frozenset({"read", "compose"})
 WAIT_SECONDS = 30.0
 
 
-def _control(job_dir: Path) -> Path:
-    return job_dir.parent.parent / "drain-control"
+def _control(task_dir: Path) -> Path:
+    return task_dir.parent.parent / "drain-control"
 
 
 def _hold(ctl: Path, at: str, stage: str) -> None:
@@ -51,12 +51,12 @@ def _hold(ctl: Path, at: str, stage: str) -> None:
         time.sleep(0.05)
 
 
-def walk(job_dir: Path, lane: str) -> None:
+def walk(task_dir: Path, lane: str) -> None:
     from tasks import stop_request
 
-    ctl = _control(job_dir)
+    ctl = _control(task_dir)
     ctl.mkdir(exist_ok=True)
-    saved = job_dir / "walk.json"
+    saved = task_dir / "walk.json"
     done = json.loads(saved.read_text(encoding="utf-8")) if saved.exists() else []
     for stage in STAGES:
         if stage in done:

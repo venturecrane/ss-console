@@ -212,7 +212,7 @@ COMPOUND_HEADS = frozenset(
 #: "dangerous condition of public property"), and "a/an/another/other" point at
 #: something other than the defined one ("an incident" before or after his).
 #: 2026-11-05: the caps pass wrote "pavement CONDITION rating", "a dangerous
-#: CONDITION of the SUBJECT BIKE LANE" and "an INCIDENT", the last changing what
+#: CONDITION of the SUBJECT BIKE WORK_KIND" and "an INCIDENT", the last changing what
 #: a request asked for.
 _DETERMINERS = frozenset(
     "the this that these those such said its their his her your our my all any each every no same subject "

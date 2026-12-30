@@ -328,7 +328,7 @@ def test_a_chronology_held_by_its_review_or_a_dry_run_resumes_with_a_release(tmp
     mt, v, queue = _medchron(tmp_path)
     j = mt._held_task(v, reason)
     out = mt.call(
-        v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="read it; file it", redo=[], release_review=True
+        v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="read it; file it", redo=[], release_review=True
     )
     assert out["queued"] is True
     marker = json.loads((queue / f".resume-{j}.json").read_text())
@@ -338,7 +338,7 @@ def test_a_chronology_held_by_its_review_or_a_dry_run_resumes_with_a_release(tmp
 def test_a_chronology_resume_with_redo_review_adds_the_review_stage_once(tmp_path):
     mt, v, queue = _medchron(tmp_path)
     j = mt._held_task(v, "review_held: 1 MUST-FIX")
-    mt.call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="fixed", redo=["review"], redo_review=True)
+    mt.call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="fixed", redo=["review"], redo_review=True)
     assert json.loads((queue / f".resume-{j}.json").read_text())["redo"] == ["review"]
 
 
@@ -348,7 +348,7 @@ def test_a_chronology_resume_refuses_both_decisions_and_writes_nothing(tmp_path)
     with pytest.raises(ValueError):
         mt.call(
             v,
-            "medchron_job_resume",
+            "medchron_task_resume",
             peer_uid=ROOT,
             job_id=j,
             reason="x",
@@ -357,7 +357,7 @@ def test_a_chronology_resume_refuses_both_decisions_and_writes_nothing(tmp_path)
             redo_review=True,
         )
     with pytest.raises(ValueError):
-        mt.call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review="true")
+        mt.call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review="true")
     assert not (queue / f".resume-{j}.json").exists()
 
 
@@ -367,7 +367,7 @@ def test_a_review_release_on_a_hold_that_is_not_the_reviews_is_refused(tmp_path)
     mt, v, queue = _medchron(tmp_path)
     j = mt._held_task(v, "refused: the firm must decide which folder")
     with pytest.raises(ValueError, match="release_review does not apply"):
-        mt.call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
+        mt.call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
 
 
 def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
@@ -389,11 +389,11 @@ def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
     )
     task = rb._job(tmp_path, ["running"])
     DemandLedger(db, queue).record(task, "failed", {"reason": "review_held: a false declaration"})
-    out = dt.call(broker, "demand_job_resume", uid=ROOT, job_id=task, reason="read; file it", release_review=True)
+    out = dt.call(broker, "demand_task_resume", uid=ROOT, job_id=task, reason="read; file it", release_review=True)
     assert out["queued"] is True
     assert json.loads((queue / f".resume-{task}.json").read_text())["release_review"] is True
     with pytest.raises(ValueError):
-        dt.call(broker, "demand_job_resume", uid=ROOT, job_id=task, reason="x", release_review=True, redo_review=True)
+        dt.call(broker, "demand_task_resume", uid=ROOT, job_id=task, reason="x", release_review=True, redo_review=True)
 
 
 # ---- AgentMail seats: dispatched sends are the reply evidence ---------------------

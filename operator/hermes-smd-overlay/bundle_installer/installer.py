@@ -94,7 +94,7 @@ MANIFEST_FILE = "manifest.json"
 VERSION_FILE = "VERSION"
 #: The image's import check (bundle-release, ADR 0100 W2): the same script the
 #: Dockerfile and the CI bundle build run, so the three cannot drift apart.
-DEFAULT_JOBS_RUNTIME = "/app/jobs-runtime.sh"
+DEFAULT_TASKS_RUNTIME = "/app/tasks-runtime.sh"
 #: Absolute symlink targets a bundle may carry. A venv's ``bin/python`` points
 #: at the base interpreter under /usr; nothing in a bundle points into the
 #: agent's volume, /tmp or /run.
@@ -270,7 +270,7 @@ def extract(tar_path: Path, dest: Path, spec: BundleSpec) -> None:
                 _harden(path, 0o755)
 
 
-def run_import_check(python: Path, *, runtime: str = DEFAULT_JOBS_RUNTIME) -> tuple[bool, str]:
+def run_import_check(python: Path, *, runtime: str = DEFAULT_TASKS_RUNTIME) -> tuple[bool, str]:
     """``sh <runtime> import-check <python>``: the image's own module list."""
     if not os.path.isfile(runtime):
         return False, f"{runtime} is not in this image"
@@ -516,7 +516,7 @@ def decide(
 
 __all__ = [
     "DEFAULT_HOME",
-    "DEFAULT_JOBS_RUNTIME",
+    "DEFAULT_TASKS_RUNTIME",
     "BundleError",
     "Decision",
     "decide",

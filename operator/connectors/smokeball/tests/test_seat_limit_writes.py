@@ -96,7 +96,7 @@ def test_a_limit_that_cannot_be_read_holds_with_a_word_of_its_own(
     assert firm.writes() == [] and broker.rows == []
 
 
-@pytest.mark.parametrize("writer", [*WRITERS, "jobs-daemon:finish"])
+@pytest.mark.parametrize("writer", [*WRITERS, "tasks-daemon:finish"])
 def test_every_named_writer_is_asked(
     writer: str, firm: Firm, broker: Broker, limit: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

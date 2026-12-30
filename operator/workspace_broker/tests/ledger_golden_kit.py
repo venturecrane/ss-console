@@ -9,7 +9,7 @@ Per lane (``goldens/ledgers/<lane>/``):
   ``aged.json`` (``bin/goldens/ledger-aged-schemas.py``) after today's class
   opened it;
 * ``transitions.json``: every state x every target state, each on a fresh
-  ledger driven to the state through the ``<lane>_job_record`` verb: the
+  ledger driven to the state through the ``<lane>_task_record`` verb: the
   reply (or refusal text), the row after, every row of every table the lane
   owns, and the audit rows the verb appended; plus ``project()`` and
   ``recent()`` of the rows;
@@ -105,7 +105,7 @@ class Lane:
 
     @property
     def record(self) -> str:
-        return "drafting_job_record" if self.name == "library_setup" else f"{self.name}_job_record"
+        return "drafting_task_record" if self.name == "library_setup" else f"{self.name}_task_record"
 
 
 def _sub_medchron(b: Any, n: int) -> str:
@@ -192,7 +192,7 @@ def _sub_negotiation(b: Any, n: int) -> str:
 
 
 FILE = {"name": "Out.xlsx", "role": "report", "size": 900, "sha256": "b" * 64}
-LANES: dict[str, Lane] = {
+WORK_KINDS: dict[str, Lane] = {
     "medchron": Lane("medchron", "medchron", "medchron_ledger", ("medchron_jobs", "medchron_page_credits"),
                      _sub_medchron, {"cents": 500, "documents": 4, "pages": 30, "folder_id": "folder-9",
                                      "delivery": {"files": [{"bytes": 10, "confirmed": True, "name": "A.docx", "sha256": "ab"}]}},
@@ -209,15 +209,15 @@ LANES: dict[str, Lane] = {
                           {"cents": 0, "report": {"counts": {"found": 2}, "setup_outcome": "proposed"}}, None),
     "litigation": Lane("litigation", "litigation", "litigation_ledger", ("litigation_jobs", "litigation_spend"), _sub_litigation,
                        {"cents": 500, "files": [FILE], "flags_new": 0, "folder_id": "folder-7", "matters_reread": 0,
-                        "matters_total": 9, "stage": "report"}, ("litigation_job_status", {})),
+                        "matters_total": 9, "stage": "report"}, ("litigation_task_status", {})),
     "negotiation": Lane("negotiation", "negotiation", "negotiation_ledger",
                         ("negotiation_jobs", "negotiation_notices", "negotiation_spend"), _sub_negotiation,
                         {"cents": 500, "docs_failed": 0, "docs_read": 2, "matters_seeded": 0, "matters_total": 9, "stage": "report",
                          "notices": [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}]},
-                        ("negotiation_job_status", {})),
+                        ("negotiation_task_status", {})),
 }  # fmt: skip
 #: Every table a lane's ledger owns (the only names ``Seat.tables`` reads).
-OWNED = frozenset(t for lane in LANES.values() for t in lane.tables) | {"note_jobs"}
+OWNED = frozenset(t for lane in WORK_KINDS.values() for t in lane.tables) | {"note_jobs"}
 
 
 def module(lane: Lane) -> Any:
@@ -327,7 +327,7 @@ def normal(doc: Any, root: Path) -> Any:
 
 __all__ = [
     "GOLDENS",
-    "LANES",
+    "WORK_KINDS",
     "Clock",
     "Lane",
     "Seat",

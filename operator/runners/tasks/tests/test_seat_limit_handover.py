@@ -54,15 +54,15 @@ def test_a_delivery_is_refused_before_anything_is_read_then_goes_once(
 
 
 @holds
-@pytest.mark.parametrize("during", ["handover_row", "handover_deliver"])
+@pytest.mark.parametrize("during", ["handed_row", "handed_deliver"])
 def test_a_limit_lowered_during_the_delivery_stops_its_email(
     during: str, level: str, word: str, limit: Any, broker: Any, tmp_path: Path
 ) -> None:
     """FALSIFIER: do not ask on the line before the send, and the email goes from a seat that may send nothing."""
     broker.then[during] = lambda: limit(level)
     out = deliver(record(tmp_path), broker)
-    assert broker.sent == [] and "job_note_send" not in broker.asked
-    assert out == ({**WHOLE, "reply": "failed"} if during == "handover_deliver" else {"ok": False, "error": word})
+    assert broker.sent == [] and "task_note_send" not in broker.asked
+    assert out == ({**WHOLE, "reply": "failed"} if during == "handed_deliver" else {"ok": False, "error": word})
     limit("autonomous")
     assert deliver(record(tmp_path), broker)["reply"] == "sent" and broker.sent == [OWED]
 
@@ -74,7 +74,7 @@ def test_an_ending_that_sends_nothing_still_closes_the_row(
 ) -> None:
     limit(level)
     assert deliver(record(tmp_path, **more), broker)["reply"] == "none"
-    assert broker.asked == ["handover_deliver"] and broker.closed
+    assert broker.asked == ["handed_deliver"] and broker.closed
 
 
 def test_a_pause_is_named_before_the_limit(limit: Any, stop: Any, broker: Any) -> None:

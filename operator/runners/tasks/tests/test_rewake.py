@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 
 from tasks import rewake
-from tasks.work_kind_proof_cli import JOBS
+from tasks.work_kind_proof_cli import TASKS
 from tasks.proof.watch import REPLY_DEADLINE_SECONDS
 from test_upload_daemon import _envelope, _FakeGate, _wake_daemon
 
@@ -98,7 +98,7 @@ def test_it_refuses_a_wake_that_is_still_pending(tmp_path):
 
 def test_a_proven_reply_needs_again_to_email_the_requester_twice(tmp_path, capsys):
     gate, d, broker, now = _stopped(tmp_path)
-    p = d.run_dir / JOBS["medchron"] / "01A" / "daemon.json"
+    p = d.run_dir / TASKS["medchron"] / "01A" / "daemon.json"
     st = json.loads(p.read_text())
     st["reply_watch"].update(done=True, proven_at=now[0])
     p.write_text(json.dumps(st))
@@ -227,7 +227,7 @@ def test_the_cli_refuses_in_one_line_when_the_socket_cannot_be_reached(tmp_path,
 def _drafting_like(tmp_path, gate, answer):
     """A daemon whose lane is drafting, so its DELIVER wake asks first."""
     d, broker = _wake_daemon(tmp_path, gate.url)
-    d.LANE = "drafting"
+    d.WORK_KIND = "drafting"
     d.queue.mkdir(parents=True, exist_ok=True)  # the lane's own queue, by its name
     calls = []
 
@@ -288,7 +288,7 @@ def test_a_hand_delivery_recorded_without_notify_is_never_rewoken(tmp_path, caps
     (the files on his matter, filed today)."""
     from tasks import hand_notify
 
-    jd = tmp_path / JOBS["drafting"] / "01H"
+    jd = tmp_path / TASKS["drafting"] / "01H"
     jd.mkdir(parents=True)
     st = {"state": "delivered", "delivered_by": "smd", "wake": hand_notify.wake("Outcome: delivered.", False)}
     (jd / "daemon.json").write_text(json.dumps(st))

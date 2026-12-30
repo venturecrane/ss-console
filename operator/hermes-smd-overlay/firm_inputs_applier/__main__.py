@@ -103,10 +103,10 @@ def build_loop(*, with_audit: bool = True) -> FirmInputsPollLoop:
         s3_client=s3,
         bucket=bucket,
         slug=slug,
-        lanes=authored_lanes(os.environ.get("SMD_AUTHORED_LANES")),
+        lanes=authored_lanes(os.environ.get("SMD_AUTHORED_KINDS")),
         config_dir=Path(os.environ.get("SMD_FIRM_INPUTS_CONFIG_DIR") or DEFAULT_CONFIG_DIR),
         state_dir=Path(os.environ.get("SMD_FIRM_INPUTS_STATE_DIR") or DEFAULT_STATE_DIR),
-        lane_state_dir=Path(os.environ.get("SMD_LANE_INPUTS_STATE_DIR") or DEFAULT_LANE_STATE_DIR),
+        lane_state_dir=Path(os.environ.get("SMD_KIND_INPUTS_STATE_DIR") or DEFAULT_LANE_STATE_DIR),
         validator_python=os.environ.get("SMD_FIRM_INPUTS_VALIDATOR_PYTHON")
         or DEFAULT_VALIDATOR_PYTHON,
         audit_client=audit,

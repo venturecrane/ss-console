@@ -30,7 +30,7 @@ from typing import Any, NamedTuple
 
 from shared import cost_breaker, model_call, reader_models, request_index
 from shared.reply_text import reply_rows
-from shared.tasks_client import JobsBrokerClient
+from shared.tasks_client import TasksBrokerClient
 
 logger = logging.getLogger(__name__)
 
@@ -247,7 +247,7 @@ def _message(asked: Sequence[Item], rows: Sequence[str], email: str) -> str:
 @lru_cache(maxsize=64)
 def _fetched(message_id: str) -> str:
     """The message of ours that this one answers. Raises when it cannot be read, so only an answer is kept."""
-    return JobsBrokerClient(timeout=EMAIL_SECONDS).thread_answered(message_id).strip()
+    return TasksBrokerClient(timeout=EMAIL_SECONDS).thread_answered(message_id).strip()
 
 
 def _our_email(message_id: str) -> str | None:

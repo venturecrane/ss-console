@@ -23,7 +23,7 @@ question is a different one -- how long before we call it abandoned. Wiping a
 hold at 72 h would destroy a Friday-evening hold before Monday. One working
 week is the answer here: long enough that a person who means to act can, short
 enough that a client's records are never sitting a month later. It is a
-`SMD_JOBS_HELD_WIPE_HOURS` env away from being something else.
+`SMD_TASKS_HELD_WIPE_HOURS` env away from being something else.
 
 WHY THE QUEUE FILE GOES WITH IT. A hard-stopped seat records a job `held` and
 leaves it QUEUED, on purpose, so it runs when the stop clears. Removing the
@@ -55,7 +55,7 @@ from typing import Any
 
 logger = logging.getLogger("tasks.daemon")
 
-HELD_WIPE_HOURS_ENV = "SMD_JOBS_HELD_WIPE_HOURS"
+HELD_WIPE_HOURS_ENV = "SMD_TASKS_HELD_WIPE_HOURS"
 DEFAULT_HELD_WIPE_HOURS = 24 * 7
 
 #: Stopped, waiting for a person. Not terminal, and until 2026-09-24 not wiped.
@@ -95,7 +95,7 @@ def prune_set_aside(d: Any) -> list[str]:
     removed: list[str] = []
     cutoff = d.clock() - float(d.wipe_hours) * 3600
     folders = [(d.queue / name, "") for name in SET_ASIDE_DIRS]
-    folders.append((d.run_dir / HOLDS_SET_ASIDE, f"{d.LANE}-"))
+    folders.append((d.run_dir / HOLDS_SET_ASIDE, f"{d.WORK_KIND}-"))
     for folder, prefix in folders:
         try:
             entries = list(folder.glob(f"{prefix}*.json")) if folder.is_dir() else []
@@ -106,7 +106,7 @@ def prune_set_aside(d: Any) -> list[str]:
         except OSError as exc:
             logger.warning("could not prune %s: %s", folder, exc)
     if removed:
-        logger.info("%s lane: pruned %d set-aside file(s) past %.0f h", d.LANE, len(removed), float(d.wipe_hours))
+        logger.info("%s lane: pruned %d set-aside file(s) past %.0f h", d.WORK_KIND, len(removed), float(d.wipe_hours))
     return removed
 
 
@@ -136,7 +136,9 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
             try:
                 last(path.name)
             except Exception:  # the wipe is the promise: a hook's failure never stops it
-                logger.exception("%s lane: the before-wipe step for %s failed; wiping it anyway", d.LANE, path.name)
+                logger.exception(
+                    "%s lane: the before-wipe step for %s failed; wiping it anyway", d.WORK_KIND, path.name
+                )
         if state not in terminal:
             # Worth a line: a job nobody cleared for a week is a fact about us,
             # not about the job, and the workdir going is the only trace left.
@@ -185,7 +187,9 @@ def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
             shutil.rmtree(ck, ignore_errors=True)
             removed.append(path.name)
     if removed:
-        logger.info("%s lane: removed %d plan checkpoint(s) past %d s", d.LANE, len(removed), PLAN_CHECKPOINT_MAX_AGE_S)
+        logger.info(
+            "%s lane: removed %d plan checkpoint(s) past %d s", d.WORK_KIND, len(removed), PLAN_CHECKPOINT_MAX_AGE_S
+        )
     return removed
 
 
@@ -213,7 +217,7 @@ def wipe_dead_workspace_reads(d: Any, now: float | None = None) -> list[str]:
         shutil.rmtree(path, ignore_errors=True)
         removed.append(path.name)
     if removed:
-        logger.info("%s lane: removed %d folder(s) killed workspace calls left", d.LANE, len(removed))
+        logger.info("%s lane: removed %d folder(s) killed workspace calls left", d.WORK_KIND, len(removed))
     return removed
 
 
@@ -290,7 +294,7 @@ def close_wiped_hold(d: Any, job_id: str, row: dict[str, Any] | None = None) -> 
     wakes and the firm hears nothing. The page uses the code the hold paged
     under (``proof/holds.classify``), keyed to this close. Returns whether the
     row closed; never raises, the wipe has happened either way."""
-    if d.LANE not in CLOSES_WIPED_HOLDS:
+    if d.WORK_KIND not in CLOSES_WIPED_HOLDS:
         return False
     from .proof import holds, watch
 
@@ -308,7 +312,7 @@ def close_wiped_hold(d: Any, job_id: str, row: dict[str, Any] | None = None) -> 
     except Exception as exc:  # noqa: BLE001 - a broker error must not stop the wipe loop
         logger.warning("could not close the wiped hold %s: %s", job_id, exc)
         return False
-    code = holds.classify(d.LANE, was)[1] or "gate_held"
+    code = holds.classify(d.WORK_KIND, was)[1] or "gate_held"
     watch.alert(d, job_id, code, f"{WIPED_HOLD_REASON}; row closed failed; nothing was sent", unit=f"wiped:{job_id}")
     return True
 
@@ -325,7 +329,7 @@ def close_dead_holds(d: Any) -> list[str]:
     and whose hold is older than the parked window: holds wiped before
     ``close_wiped_hold`` existed, or whose close the broker missed. Runs at
     most once an hour per lane. Returns the ids closed; never raises."""
-    if d.LANE not in CLOSES_WIPED_HOLDS:
+    if d.WORK_KIND not in CLOSES_WIPED_HOLDS:
         return []
     now = d.clock()
     if now - float(getattr(d, "_dead_holds_swept_at", 0.0)) < DEAD_HOLD_SWEEP_SECONDS:
@@ -334,7 +338,7 @@ def close_dead_holds(d: Any) -> list[str]:
     from .proof import watch
 
     try:
-        rows = watch._client(d)._request({"action": "medchron_job_list"}).get("jobs") or []
+        rows = watch._client(d)._request({"action": "medchron_task_list"}).get("jobs") or []
     except Exception as exc:  # noqa: BLE001 - a broker error must not stop the tick
         logger.warning("could not list chronology jobs for dead holds: %s", exc)
         return []

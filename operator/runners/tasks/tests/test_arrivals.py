@@ -55,7 +55,7 @@ def test_select_filters_and_listings_skip_the_seat(tmp_path):
 
 
 def test_unparseable_cursor_raises_rather_than_replaying(tmp_path):
-    p = A.lane_dir("lit", tmp_path) / "manifest" / "m1.json"
+    p = A.work_kind_dir("lit", tmp_path) / "manifest" / "m1.json"
     p.parent.mkdir(parents=True)
     p.write_text("{not json", encoding="utf-8")
     with pytest.raises(A.ArrivalsError):
@@ -65,7 +65,7 @@ def test_unparseable_cursor_raises_rather_than_replaying(tmp_path):
 @pytest.mark.parametrize("lane", ["", "Lit", "../x", "a/b"])
 def test_work_kind_name_is_a_plain_identifier(tmp_path, lane):
     with pytest.raises(A.ArrivalsError):
-        A.lane_dir(lane, tmp_path)
+        A.work_kind_dir(lane, tmp_path)
 
 
 def test_matter_id_cannot_escape_the_work_kind_dir(tmp_path):

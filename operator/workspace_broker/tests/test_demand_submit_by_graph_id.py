@@ -129,7 +129,7 @@ def _envelope(**over):
 
 
 def _submit(broker, *, pid=9999, uid=0, **over):
-    return broker.handle({"action": "demand_job_submit", "envelope": _envelope(**over)}, peer_pid=pid, peer_uid=uid)
+    return broker.handle({"action": "demand_task_submit", "envelope": _envelope(**over)}, peer_pid=pid, peer_uid=uid)
 
 
 def test_root_resolves_the_email_and_queues_it(tmp_path: Path) -> None:

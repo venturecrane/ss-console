@@ -31,9 +31,9 @@ class Busy(Exception):
 
 
 @contextmanager
-def held(job_dir: Path | str, *, wait: bool = True) -> Iterator[None]:
+def held(task_dir: Path | str, *, wait: bool = True) -> Iterator[None]:
     """The job's lock, held for the block. Raises ``FileNotFoundError`` when the job dir does not exist."""
-    key = os.path.realpath(job_dir)
+    key = os.path.realpath(task_dir)
     depth: dict[str, int] = getattr(_held, "depth", None) or {}
     _held.depth = depth
     if depth.get(key):

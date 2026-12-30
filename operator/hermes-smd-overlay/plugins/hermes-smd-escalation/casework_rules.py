@@ -20,7 +20,7 @@ from typing import Any
 from shared import casework_ledger, sent_lines
 from shared.casework_acts import COMPLETED, CaseworkActs, Outcome
 from shared.reply_reader import EMAIL_SECONDS, NOT_AN_ANSWER, UNREAD
-from shared.tasks_client import JobsBrokerClient
+from shared.tasks_client import TasksBrokerClient
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ def not_for_a_list(status: str = NOT_AN_ANSWER) -> str:
 def _named_send(message_id: str) -> str:
     """The ``dispatch_ref`` of the send whose message this reply names, or ``""``."""
     try:
-        return JobsBrokerClient(timeout=EMAIL_SECONDS).thread_answered_ref(message_id)
+        return TasksBrokerClient(timeout=EMAIL_SECONDS).thread_answered_ref(message_id)
     except Exception as exc:  # noqa: BLE001 - it is read against each list instead
         logger.warning("casework: the answered send was not found (%s)", type(exc).__name__)
         return ""

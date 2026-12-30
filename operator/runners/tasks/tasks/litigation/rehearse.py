@@ -10,7 +10,7 @@ What a rehearsal guarantees, each pinned by a test:
   dir that has no ``job.json`` gets a synthetic one (scope all, nothing to
   file to, this month's spend 0), so the lane is not involved at all.
 * **No touch of the lane's state.** The state dir is ``--state-dir`` or, when
-  none is given, ``<job_dir>/rehearsal-state``; never the volume's. It is
+  none is given, ``<task_dir>/rehearsal-state``; never the volume's. It is
   seeded ONCE from ``<inputs>/baseline/`` (never overwritten), and nothing is
   committed to it: ``report`` does not run.
 * **Bounded spend.** ``--read-limit N`` reads N matters (the named ones first,
@@ -98,12 +98,12 @@ class ReadOnlySeat:
         raise SeatError("rehearsal: the seat is read-only")
 
 
-def ensure_task(job_dir: Path, slug: str, staff_ids: list[str]) -> None:
+def ensure_task(task_dir: Path, slug: str, staff_ids: list[str]) -> None:
     """A synthetic job.json when the rehearsal dir has none (never replaced)."""
-    path = job_dir / "job.json"
+    path = task_dir / "job.json"
     if path.is_file():
         return
-    job_dir.mkdir(parents=True, exist_ok=True)
+    task_dir.mkdir(parents=True, exist_ok=True)
     doc = {
         "kind": "litigation",
         "job_id": SYNTHETIC_TASK_ID,
@@ -151,7 +151,7 @@ def pick(plan: dict[str, Any], limit: int, named: list[str]) -> list[str]:
 class RehearsalRun(LitigationRun):
     def __init__(
         self,
-        job_dir: Path,
+        task_dir: Path,
         *,
         report_path: Path,
         read_limit: int | None = None,
@@ -171,7 +171,7 @@ class RehearsalRun(LitigationRun):
 
             return ReadOnlySeat(open_seat(self.job.slug))
 
-        super().__init__(job_dir, seat_factory=read_only, **kw)
+        super().__init__(task_dir, seat_factory=read_only, **kw)
         if self.state.resolve() == manifest.state_dir().resolve():
             raise RehearsalError("rehearsal: refused; the state dir is the lane's own (pass --state-dir)")
         self.report_path = Path(report_path)

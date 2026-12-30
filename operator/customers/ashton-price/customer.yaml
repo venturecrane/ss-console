@@ -46,13 +46,12 @@ firm_identity:
   website: 'www.ashtonandprice.com'
 
 # ---- SEAT DESCRIPTOR ----
-# What this seat IS. Kind and product only; lifecycle state is DERIVED from
+# What this seat IS. Kind only; lifecycle state is DERIVED from
 # probes of the running system and is deliberately absent here — a state field
 # is a claim an agent can write, and a claim an agent can write is one that rots.
 # A&P's REAL production Smokeball tenant; a real firm's real matters.
 seat:
   kind: customer
-  product: operator
 
 # ---- OUTPUT CLASSES (ADR 0083) ----
 # Mirrors the proving seat's declaration (pilot-smokeball, fixtures -> pilot ->

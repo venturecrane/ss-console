@@ -71,15 +71,15 @@ def test_the_registry_agrees_with_the_runner_work_kind_skills() -> None:
             and any(isinstance(t, ast.Name) and t.id == "SKILL" for t in node.targets)
             and isinstance(node.value, ast.Constant)
         )
-        assert cap.JOB_LANES[work_kind] == skill, work_kind
+        assert cap.WORK_KINDS[work_kind] == skill, work_kind
     # The note keeps its skill entry (who a new-message note may reach) and its job kind (note_send binds
     # note_job); its daemon lane is removed (2026-12-12), so no runner module carries its SKILL.
     # A records request is made in the firm's workspace, so it has a skill and no runner module either.
-    assert set(cap.JOB_LANES) == {"medchron", "note", "records", *modules}
+    assert set(cap.WORK_KINDS) == {"medchron", "note", "records", *modules}
 
 
 def test_every_work_kind_skill_is_a_shipped_skill() -> None:
-    for skill in cap.JOB_LANES.values():
+    for skill in cap.WORK_KINDS.values():
         assert (OPERATOR / "skills" / skill / "SKILL.md").is_file(), skill
 
 
@@ -99,7 +99,7 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
     path.write_text(
         yaml.safe_dump(_doc("smd-note", connectors={"P": {"backend": "mcp:smokeball"}}))
     )
-    work_kinds = _cli("lanes", str(path))
+    work_kinds = _cli("work-kinds", str(path))
     assert work_kinds.returncode == 0 and work_kinds.stdout.split() == ["note"]
     assert _cli("connector", "smokeball", str(path)).returncode == 0
     (tmp_path / "bare.yaml").write_text("personas: []\n")
@@ -108,7 +108,7 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
 
 def test_an_unreadable_config_is_cannot_evaluate_never_no_work_kinds(tmp_path: Path) -> None:
     """Exit 3, nothing on stdout: boot then starts every lane and the self-test runs every check."""
-    out = _cli("lanes", str(tmp_path / "missing.yaml"))
+    out = _cli("work-kinds", str(tmp_path / "missing.yaml"))
     assert out.returncode == 3 and out.stdout == "" and "cannot read" in out.stderr
 
 
@@ -119,7 +119,7 @@ def test_the_real_seats_author_what_their_configs_say() -> None:
         return cap.read(OPERATOR / "customers" / slug / "customer.yaml") or {}
 
     # Every job lane, records requests included.
-    every_work_kind = list(cap.JOB_LANES)
+    every_work_kind = list(cap.WORK_KINDS)
     assert cap.authored_lanes(seat("ashton-price")) == every_work_kind
     assert cap.authors_connector(seat("ashton-price"), "smokeball")
     assert cap.authors_connector(seat("pilot-smokeball"), "smokeball")

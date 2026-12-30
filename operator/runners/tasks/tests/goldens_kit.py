@@ -7,7 +7,7 @@ test regenerates it and compares. Three things every family needs live here:
   no set order), so two runs of the same code give the same bytes.
 * ``diffs``: the dotted paths where two documents differ, so a difference can be
   allowed by name in ``allowed-changes.json`` and every other difference fails.
-* ``write_or_compare``: the one switch. ``JOBS_WRITE_KIT_GOLDENS=1`` rewrites
+* ``write_or_compare``: the one switch. ``TASKS_WRITE_KIT_GOLDENS=1`` rewrites
   the golden (then read the diff); otherwise any difference outside the allowed
   list fails, naming the paths.
 * ``allowed``: a family's allowed list as this change names it. An entry the
@@ -35,7 +35,7 @@ if str(OPERATOR) not in sys.path:
 from bin.lib.golden_diff import reviewed  # noqa: E402 - needs the tree root on sys.path, set just above
 
 GOLDENS = Path(__file__).resolve().parent / "goldens"
-WRITE_ENV = "JOBS_WRITE_KIT_GOLDENS"
+WRITE_ENV = "TASKS_WRITE_KIT_GOLDENS"
 _ADDRESS = re.compile(r" at 0x[0-9a-f]+")
 
 

@@ -75,8 +75,8 @@
       {
         "argv": [
           "setpriv",
-          "--reuid=jobs",
-          "--regid=jobs",
+          "--reuid=tasks",
+          "--regid=tasks",
           "--init-groups",
           "--no-new-privs",
           "nice",
@@ -92,14 +92,6 @@
           "ANTHROPIC_API_KEY": "value-of-ANTHROPIC_API_KEY",
           "CUSTOMER_SLUG": "example",
           "HOME": "<TMP>/seat/run/litigation-jobs/<ULID1>",
-          "JOBS_DAEMON_JOB_ID": "<ULID1>",
-          "JOBS_DATA_DIR": "value-of-JOBS_DATA_DIR",
-          "JOBS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
-          "JOBS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
-          "JOBS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
-          "JOBS_LITIGATION_TEXTCACHE_DIR": "<TMP>/litigation-textcache",
-          "JOBS_PRICING_JSON": "<TMP>/seat/pricing.json",
-          "JOBS_SEAT": "client",
           "MEDCHRON_FIRM_CONFIG": "value-of-MEDCHRON_FIRM_CONFIG",
           "PATH": "/usr/bin:/bin",
           "SMOKEBALL_ACCOUNT_ID": "value-of-SMOKEBALL_ACCOUNT_ID",
@@ -109,7 +101,14 @@
           "SMOKEBALL_CLIENT_SECRET": "value-of-SMOKEBALL_CLIENT_SECRET",
           "SMOKEBALL_ENVIRONMENT": "value-of-SMOKEBALL_ENVIRONMENT",
           "SMOKEBALL_REFRESH_TOKEN_FILE": "value-of-SMOKEBALL_REFRESH_TOKEN_FILE",
-          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION"
+          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION",
+          "TASKS_DAEMON_TASK_ID": "<ULID1>",
+          "TASKS_DATA_DIR": "value-of-TASKS_DATA_DIR",
+          "TASKS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
+          "TASKS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
+          "TASKS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
+          "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
+          "TASKS_SEAT": "client"
         },
         "job_id": "<ULID1>",
         "lane": "litigation",
@@ -266,7 +265,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -303,7 +302,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "exclude_job_id": "<ULID1>"
         }
       },
@@ -340,7 +339,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "exclude_job_id": "<ULID1>"
         }
       },
@@ -369,7 +368,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {},
           "job_id": "<ULID1>",
           "state": "running"
@@ -429,8 +428,8 @@
       {
         "argv": [
           "setpriv",
-          "--reuid=jobs",
-          "--regid=jobs",
+          "--reuid=tasks",
+          "--regid=tasks",
           "--init-groups",
           "--no-new-privs",
           "nice",
@@ -446,14 +445,6 @@
           "ANTHROPIC_API_KEY": "value-of-ANTHROPIC_API_KEY",
           "CUSTOMER_SLUG": "example",
           "HOME": "<TMP>/seat/run/litigation-jobs/<ULID1>",
-          "JOBS_DAEMON_JOB_ID": "<ULID1>",
-          "JOBS_DATA_DIR": "value-of-JOBS_DATA_DIR",
-          "JOBS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
-          "JOBS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
-          "JOBS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
-          "JOBS_LITIGATION_TEXTCACHE_DIR": "<TMP>/litigation-textcache",
-          "JOBS_PRICING_JSON": "<TMP>/seat/pricing.json",
-          "JOBS_SEAT": "client",
           "MEDCHRON_FIRM_CONFIG": "value-of-MEDCHRON_FIRM_CONFIG",
           "PATH": "/usr/bin:/bin",
           "SMOKEBALL_ACCOUNT_ID": "value-of-SMOKEBALL_ACCOUNT_ID",
@@ -463,7 +454,14 @@
           "SMOKEBALL_CLIENT_SECRET": "value-of-SMOKEBALL_CLIENT_SECRET",
           "SMOKEBALL_ENVIRONMENT": "value-of-SMOKEBALL_ENVIRONMENT",
           "SMOKEBALL_REFRESH_TOKEN_FILE": "value-of-SMOKEBALL_REFRESH_TOKEN_FILE",
-          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION"
+          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION",
+          "TASKS_DAEMON_TASK_ID": "<ULID1>",
+          "TASKS_DATA_DIR": "value-of-TASKS_DATA_DIR",
+          "TASKS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
+          "TASKS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
+          "TASKS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
+          "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
+          "TASKS_SEAT": "client"
         },
         "job_id": "<ULID1>",
         "lane": "litigation",
@@ -592,7 +590,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "exclude_job_id": "<ULID1>"
         }
       },
@@ -629,7 +627,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "exclude_job_id": "<ULID1>"
         }
       },
@@ -658,7 +656,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {},
           "job_id": "<ULID1>",
           "state": "running"
@@ -719,7 +717,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {
             "cents": 500,
             "files": [

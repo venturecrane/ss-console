@@ -44,7 +44,7 @@ def unmarked(tmp_path, monkeypatch) -> Path:
     (entrypoint-fetch-inputs.sh, entrypoint-marketing.sh), not this module's.
     """
     monkeypatch.setenv("SMD_MARKETING_REGISTERS", str(tmp_path / "no-registers.yaml"))
-    monkeypatch.setenv("SMD_LANE_INPUTS_STATE_DIR", str(tmp_path / "run-smd-lanes"))
+    monkeypatch.setenv("SMD_KIND_INPUTS_STATE_DIR", str(tmp_path / "run-smd-lanes"))
     return tmp_path
 
 

@@ -1,4 +1,4 @@
-"""``medchron_job_resume`` with SMD's approved overage (2026-10-28).
+"""``medchron_task_resume`` with SMD's approved overage (2026-10-28).
 
 A chronology held on the cycle page allowance resumes only when the request
 carries an approval (``tasks.medchron.allowance approve`` on the seat, root only, no
@@ -76,14 +76,14 @@ def _held_task(v, reason: str) -> str:
         "incident": {"date": "2026-01-15", "source": "administrator_request"},
         "requested_by": "admin@example.test",
     }
-    j = call(v, "medchron_job_submit", envelope=env)["job_id"]
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
+    j = call(v, "medchron_task_submit", envelope=env)["job_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
     return j
 
 
 def _resume(v, j, peer_uid=ROOT, **extra):
-    return call(v, "medchron_job_resume", peer_uid=peer_uid, job_id=j, reason="approved", redo=[], **extra)
+    return call(v, "medchron_task_resume", peer_uid=peer_uid, job_id=j, reason="approved", redo=[], **extra)
 
 
 def test_an_allowance_hold_still_refuses_a_plain_resume(verbs):
@@ -155,12 +155,12 @@ def _last(db):
 
 
 def _record(v, j, state, **fields):
-    return call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state=state, fields=fields)
+    return call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state=state, fields=fields)
 
 
 def _waiting_task(v, matter: str = "m-2") -> str:
     """Taken by the workspace, then waiting on SMD's approval: RUNNING throughout."""
-    j = call(v, "medchron_job_submit", envelope=_env_of_matter(matter))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["job_id"]
     _record(v, j, "running", reason=TAKEN)
     _record(v, j, "running", reason=WAITS)
     return j
@@ -168,7 +168,7 @@ def _waiting_task(v, matter: str = "m-2") -> str:
 
 def _back(v, j, **over):
     fields = {"reason": BACK, "allowance_overage": {"pages": 200, "by": "Scott"}, **over}
-    return call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields=fields)
+    return call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields=fields)
 
 
 def test_a_workspace_tasks_approval_keeps_it_running_and_is_billed(verbs):
@@ -201,7 +201,7 @@ def test_the_firm_sees_one_building_line_however_often_the_workspace_records(ver
     rest MEDCHRON_TASK_PROGRESS (kept off the firm's feed). FALSIFIER: audit every running record under
     the state's own type and the firm reads that line six times."""
     v, db, _queue = verbs
-    j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-7"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-7"))["job_id"]
     _record(v, j, "running", reason=TAKEN)
     for n, cents in enumerate((40, 90, 150)):
         _record(v, j, "running", stage=f"batch_{n}")  # the stage note alone writes no row, as before
@@ -211,7 +211,7 @@ def test_the_firm_sees_one_building_line_however_often_the_workspace_records(ver
     assert _types(db) == ["MEDCHRON_TASK_SUBMITTED", "MEDCHRON_TASK_RUNNING"] + ["MEDCHRON_TASK_PROGRESS"] * 5
 
 
-NOTE = "lane_unproven: medical-chronology-maintainer"
+NOTE = "task_for_workspace: medical-chronology-maintainer"
 #: Each audit type the firm's portal feed shows, and its line (activity-language.ts CLIENT_LANGUAGE);
 #: every other MEDCHRON_TASK_* type is suppressed there (tests/activity-language.test.ts pins both).
 FEED = {
@@ -227,7 +227,7 @@ def replay(v, matter: str) -> str:
     """A chronology the firm's workspace runs end to end, as the seat records it: submitted, the lane
     gate's note, the take, three stage notes each with its cost, the allowance wait, SMD's approval back,
     a release, the take again, and the delivery."""
-    j = call(v, "medchron_job_submit", envelope=_env_of_matter(matter))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter(matter))["job_id"]
     _record(v, j, "submitted", reason=NOTE)  # the lane gate's same-state note (work_kind_proof.py)
     _record(v, j, "running", reason=TAKEN)
     for n, cents in enumerate((40, 90, 150)):
@@ -267,7 +267,7 @@ def test_the_firm_sees_one_started_and_one_building_line_for_a_whole_workspace_c
 def test_a_cleared_work_kind_note_is_a_note_too(verbs):
     """The gate clears its note when the kind is proven again (reason ""): a note, never a second start."""
     v, db, _queue = verbs
-    j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-10"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-10"))["job_id"]
     _record(v, j, "submitted", reason=NOTE)
     _record(v, j, "submitted", reason="")
     _record(v, j, "running")
@@ -279,7 +279,7 @@ def test_a_cleared_work_kind_note_is_a_note_too(verbs):
 def test_an_old_route_running_record_keeps_its_running_row(verbs):
     """The old route's start writes MEDCHRON_TASK_RUNNING whatever came before, exactly as it did."""
     v, db, _queue = verbs
-    j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-8"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-8"))["job_id"]
     _record(v, j, "running")
     _record(v, j, "running")  # a daemon restart's second start of the same attempt
     assert _types(db) == ["MEDCHRON_TASK_SUBMITTED", "MEDCHRON_TASK_RUNNING", "MEDCHRON_TASK_RUNNING"]
@@ -314,7 +314,7 @@ def test_an_old_route_hold_takes_no_workspace_approval(verbs, hold):
 
 def test_a_workspace_approval_needs_the_wait(verbs):
     v, _db, _queue = verbs
-    j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-3"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=_env_of_matter("m-3"))["job_id"]
     _record(v, j, "running", reason=TAKEN)
     with pytest.raises(ValueError, match="does not wait in the workspace"):
         _back(v, j)
@@ -324,20 +324,20 @@ def test_a_workspace_approval_is_root_only(verbs):
     v, _db, _queue = verbs
     j = _waiting_task(v)
     with pytest.raises(PermissionError):
-        call(v, "medchron_job_record", peer_uid=AGENT_UID, job_id=j, state="running",
+        call(v, "medchron_task_record", peer_uid=AGENT_UID, job_id=j, state="running",
              fields={"reason": BACK, "allowance_overage": {"pages": 200, "by": "Scott"}})  # fmt: skip
 
 
 def test_running_goes_back_to_submitted_only_off_a_workspace_take(verbs):
-    """The release edge: a ``workrunner`` row, back to its lane_unproven note."""
+    """The release edge: a ``workrunner`` row, back to its task_for_workspace note."""
     v, db, _queue = verbs
-    note = {"reason": "lane_unproven: medical-chronology-maintainer"}
-    k = call(v, "medchron_job_submit", envelope=_env_of_matter("m-4"))["job_id"]
+    note = {"reason": "task_for_workspace: medical-chronology-maintainer"}
+    k = call(v, "medchron_task_submit", envelope=_env_of_matter("m-4"))["job_id"]
     _record(v, k, "running")
     with pytest.raises(ValueError, match="illegal transition running -> submitted"):
         _record(v, k, "submitted", **note)
     _record(v, k, "running", reason=TAKEN)
-    with pytest.raises(ValueError, match="lane_unproven note"):
+    with pytest.raises(ValueError, match="task_for_workspace note"):
         _record(v, k, "submitted", reason="back")
     out = _record(v, k, "submitted", **note)
     assert out["job"]["state"] == "submitted"
@@ -357,8 +357,8 @@ def test_the_status_read_marks_the_work_runners_delivery_for_the_seats_reply(ver
     ours, old = _waiting_task(v, "m-5"), _waiting_task(v, "m-6")
     _record(v, ours, "delivered", delivery={"files": [], "by": "workrunner"}, **delivered)
     _record(v, old, "delivered", delivery={"files": []}, **delivered)
-    assert call(v, "medchron_job_status", job_id=ours)["job"]["reply_in_code"] is True
-    assert "reply_in_code" not in call(v, "medchron_job_status", job_id=old)["job"]
+    assert call(v, "medchron_task_status", job_id=ours)["job"]["reply_in_code"] is True
+    assert "reply_in_code" not in call(v, "medchron_task_status", job_id=old)["job"]
 
 
 def test_debit_now_dates_only_a_work_runner_tasks_own_records(verbs, monkeypatch):
@@ -367,8 +367,8 @@ def test_debit_now_dates_only_a_work_runner_tasks_own_records(verbs, monkeypatch
     from workspace_broker import medchron_ledger
 
     v, _db, _queue = verbs
-    ours = call(v, "medchron_job_submit", envelope=_env_of_matter("m-7"))["job_id"]
-    old = call(v, "medchron_job_submit", envelope=_env_of_matter("m-8"))["job_id"]
+    ours = call(v, "medchron_task_submit", envelope=_env_of_matter("m-7"))["job_id"]
+    old = call(v, "medchron_task_submit", envelope=_env_of_matter("m-8"))["job_id"]
     created = v._db.read(ours)["created_at"]
     _record(v, ours, "running", reason=TAKEN)
     _record(v, old, "running")
