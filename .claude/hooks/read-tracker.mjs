@@ -1,17 +1,15 @@
 #!/usr/bin/env node
 /**
- * read-tracker.mjs -- PostToolUse hook on Read. Two jobs:
+ * read-tracker.mjs -- PostToolUse hook on Read and on the two Gmail tools that
+ * open an email. It appends one line per call to a per-session read log:
  *
- *  1. LOG: append the `operator/customers/...` suffix of every Read target to
- *     a per-session read log. The log is what engagement-guard.mjs consults to
- *     decide whether this session has loaded an engagement's dossier before
- *     writing into that engagement.
+ *  1. The `operator/customers/...` suffix of a file read. engagement-guard.mjs
+ *     consults these to decide whether this session has loaded an engagement's
+ *     dossier before writing into that engagement.
  *
- *  2. ADVISE (radar tier, Law 2): a Read of engagement correspondence
- *     without a prior read of that engagement's dossier.md emits an
- *     advisory to the model (exit 2 on PostToolUse surfaces stderr WITHOUT
- *     undoing the Read -- the tool already ran; nothing is blocked). This
- *     covers the analysis path: reviews that never write a file.
+ *  2. `gmail:<tool>:<id>` for an email opened. /eos Check I consults these: a
+ *     promise lives in the email, and the session that read it is the only one
+ *     that can record it. Ids only, never a sender, a subject or a word of it.
  *
  * CROSS-REPO. Engagement material lives in the private `venturecrane/engagements`
  * repo, so the dossier read logged here and the write it later authorizes are
@@ -24,23 +22,13 @@
  * `operator/customers/...` suffix, so worktree, primary-checkout, and
  * engagements-repo absolute paths never mismatch.
  *
- * Incident: 2026-07-26 Christa-reply session -- a client letter was
- * critiqued with the engagement posture unread. See Law 2,
- * docs/doctrine/agent-operating-doctrine.md.
- *
  * Failure posture: FAIL OPEN, silently. This is workflow hygiene in the
  * worktree-guard idiom, not a safety gate.
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  CUSTOMERS_MARKER,
-  findDossier,
-  readLogDir,
-  slugOf,
-  suffixOf,
-} from './lib/engagement-paths.mjs'
+import { readLogDir, suffixOf } from './lib/engagement-paths.mjs'
 
 // Kept 45 days, longer than the obligation-capture-at-close review interval:
 // that review joins these logs against ~/.claude/ss-obligation-journal, and a
@@ -48,20 +36,29 @@ import {
 // 2026-11-16). The log is keyed by session id, so age changes nothing else.
 const LOG_TTL_MS = 45 * 24 * 60 * 60 * 1000 // prune logs older than 45 days
 
+/** `gmail:<tool>:<id>` for a Gmail tool that opens an email, or null. */
+function gmailLine(tool, input) {
+  const opened = /Gmail__(get_thread|get_message)$/.exec(tool ?? '')?.[1]
+  const id = String(input?.threadId ?? input?.messageId ?? '').replaceAll(/[^A-Za-z0-9_-]/g, '')
+  return opened && id ? `gmail:${opened}:${id}` : null
+}
+
+/** The engagement suffix of the file read, or null for any other file. */
+function fileLine(input) {
+  const target = input?.file_path ?? input?.notebook_path
+  return typeof target === 'string' ? suffixOf(target) : null
+}
+
 try {
   const payload = JSON.parse(fs.readFileSync(0, 'utf8'))
-  const target = payload?.tool_input?.file_path ?? payload?.tool_input?.notebook_path
-  if (typeof target !== 'string' || target.length === 0) process.exit(0)
-
-  const suffix = suffixOf(target)
-  if (!suffix) process.exit(0) // only engagement paths are tracked
+  const line = gmailLine(payload?.tool_name, payload?.tool_input) ?? fileLine(payload?.tool_input)
+  if (!line) process.exit(0)
 
   const sessionId =
     typeof payload?.session_id === 'string' && payload.session_id.length > 0
       ? payload.session_id.replaceAll(/[^A-Za-z0-9_-]/g, '')
       : 'unknown-session'
 
-  const projectDir = process.env.CLAUDE_PROJECT_DIR || payload?.cwd || process.cwd()
   const logDir = readLogDir()
   fs.mkdirSync(logDir, { recursive: true })
 
@@ -77,27 +74,7 @@ try {
     }
   }
 
-  const logFile = path.join(logDir, sessionId)
-  const prior = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
-  fs.appendFileSync(logFile, suffix + '\n')
-
-  // Advisory: correspondence read without the engagement dossier loaded.
-  const slug = slugOf(suffix)
-  const isCorrespondence = slug && suffix.includes(`${CUSTOMERS_MARKER}${slug}/correspondence/`)
-  if (isCorrespondence && !slug.startsWith('_')) {
-    const dossierSuffix = `${CUSTOMERS_MARKER}${slug}/dossier.md`
-    const dossierPath = findDossier(dossierSuffix, { targetPath: target, projectDir })
-    if (dossierPath && !prior.includes(dossierSuffix) && !suffix.endsWith('/dossier.md')) {
-      process.stderr.write(
-        `read-tracker (advisory, nothing blocked): you are reading ${slug} correspondence without having read ` +
-          `${dossierSuffix} this session. The dossier carries the relationship map, commercial rationale, and ` +
-          `canonical-document ledger this correspondence answers to. Read it at ${dossierPath} before forming ` +
-          `a view. See Law 2, docs/doctrine/agent-operating-doctrine.md.\n`
-      )
-      process.exit(2)
-    }
-  }
-
+  fs.appendFileSync(path.join(logDir, sessionId), line + '\n')
   process.exit(0)
 } catch {
   process.exit(0) // fail open: a broken tracker must not degrade Reads

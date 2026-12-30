@@ -5,19 +5,18 @@
  *      with its reason stored, and stays there through the nightly import.
  *   2. No recurring row without a window, on every write path.
  *   3. `register await` -- a row waiting on someone else goes to
- *      `awaiting_external` on letter evidence, and such rows (and every
+ *      `awaiting_external` on an email's evidence, and such rows (and every
  *      `external_dependency` row) stop raising the undated aging alert.
  *
  * The database cases run the real migration chain on the test D1, so the SQL
  * the CLI ships is the SQL that is exercised, not a regex over it. The CLI
- * cases reuse register-reopen.test.ts's shape: a real bare origin for the
- * engagements archive and a JSON-file wrangler stand-in. All text is
- * synthetic: this repo is public.
+ * cases use a JSON-file wrangler stand-in. All text is synthetic: this repo is
+ * public.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import {
@@ -297,12 +296,10 @@ describe('await: the state machine and the schema', () => {
 
 // ------------------------------------------------------- the CLI, end to end
 
-const DIR = 'operator/customers/acme-fixture/correspondence'
-const PROMISE = `${DIR}/30_scott-to-client_quote-after-your-answers.md`
-const STATUS = `${DIR}/31_scott-to-client_where-things-stand.md`
-const PROMISE_TEXT = 'We will send the widget quote once you return the three answers.\n'
-const STATUS_TEXT =
-  'Next steps: the inventory (You), the answers (You). The quote follows those. (Us)\n'
+// The shape of every row recorded before 2026-12-30: its source is a letter file.
+const OLD_LETTER = 'operator/customers/acme-fixture/correspondence/30_promise.md'
+const STATUS = { from: 'sender@example.com', sent: '2026-12-15', subject: 'Where things stand' }
+const STATUS_REF = 'email from sender@example.com, 2026-12-15, "Where things stand"'
 const AWAIT_QUOTE = 'the answers (You). The quote follows those.'
 
 const D1_STUB = `#!/usr/bin/env node
@@ -330,17 +327,6 @@ out(db.rows)
 
 let dir: string
 let dbState: string
-const FIXTURE_ENV = Object.fromEntries(
-  Object.entries({ ...process.env, HUSKY: '0' }).filter(([k]) => !k.startsWith('GIT_'))
-)
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-    cwd,
-    encoding: 'utf8',
-    env: FIXTURE_ENV,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-
 const cliRow = (over: Record<string, unknown> = {}) => ({
   obligation_id: 'o-9',
   customer_slug: SLUG,
@@ -348,7 +334,7 @@ const cliRow = (over: Record<string, unknown> = {}) => ({
   stable_key: 'widget-quote',
   origin: 'captured',
   state: 'open',
-  source_ref: PROMISE,
+  source_ref: OLD_LETTER,
   evidence_locator: null,
   disposition: null,
   ...over,
@@ -380,25 +366,11 @@ async function silence<T>(fn: () => Promise<T>): Promise<{ value: T; out: string
 describe('register retire / await / add, through the CLI', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'register-retire-await-'))
-    const origin = join(dir, 'origin.git')
-    const engagements = join(dir, 'engagements')
-    git(dir, 'init', '--quiet', '--bare', '--initial-branch=main', origin)
-    git(dir, 'clone', '--quiet', origin, engagements)
-    git(engagements, 'config', 'user.email', 'test@example.com')
-    git(engagements, 'config', 'user.name', 'test')
-    mkdirSync(join(engagements, DIR), { recursive: true })
-    writeFileSync(join(engagements, PROMISE), PROMISE_TEXT)
-    writeFileSync(join(engagements, STATUS), STATUS_TEXT)
-    git(engagements, 'add', '.')
-    git(engagements, 'commit', '--quiet', '-m', 'archive letters')
-    git(engagements, 'push', '--quiet', 'origin', 'HEAD:main')
-
     dbState = join(dir, 'db.json')
     const stub = join(dir, 'd1.cjs')
     writeFileSync(stub, D1_STUB)
     chmodSync(stub, 0o755)
     setRows([cliRow()])
-    process.env.SS_ENGAGEMENTS_DIR = engagements
     process.env.SS_OBLIGATION_JOURNAL_DIR = join(dir, 'journal')
     process.env.SS_REGISTER_D1_CMD = stub
     process.env.RA_DB = dbState
@@ -406,13 +378,7 @@ describe('register retire / await / add, through the CLI', () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
-    for (const k of [
-      'SS_ENGAGEMENTS_DIR',
-      'SS_OBLIGATION_JOURNAL_DIR',
-      'SS_REGISTER_D1_CMD',
-      'RA_DB',
-      'RA_DROP_WRITE',
-    ]) {
+    for (const k of ['SS_OBLIGATION_JOURNAL_DIR', 'SS_REGISTER_D1_CMD', 'RA_DB', 'RA_DROP_WRITE']) {
       delete process.env[k]
     }
   })
@@ -456,44 +422,47 @@ describe('register retire / await / add, through the CLI', () => {
     expect(err).toMatch(/did not land/)
   })
 
-  it('await: awaiting_external on a quote from the archived letter, locator + quote stored', async () => {
+  it('await: awaiting_external on an email, its reference and the quote stored, for an old letter row', async () => {
     const { main } = await loadLib()
     const { value } = await silence(() =>
-      main(
-        argv('await', { client: SLUG, key: 'widget-quote', evidence: STATUS, quote: AWAIT_QUOTE })
-      )
+      main(argv('await', { client: SLUG, key: 'widget-quote', ...STATUS, quote: AWAIT_QUOTE }))
     )
     expect(value).toBe(0)
     const row = readDb().rows[0]
     expect(row.state).toBe('awaiting_external')
-    expect(String(row.disposition)).toMatch(
-      new RegExp(
-        `^awaiting external: "${AWAIT_QUOTE.replace(/[().]/g, '\\$&')}" \\(venturecrane/engagements@[0-9a-f]{12}:`
-      )
-    )
+    expect(String(row.disposition)).toBe(`awaiting external: "${AWAIT_QUOTE}" (${STATUS_REF})`)
     const update = readDb().sql.find((s) => /^UPDATE/i.test(s)) ?? ''
     expect(update).not.toMatch(/evidence_/)
   })
 
-  it('await: refuses a quote the letter does not hold, and an imported row', async () => {
+  it('await: accepts the email that made the promise', async () => {
+    const { main } = await loadLib()
+    setRows([cliRow({ source_ref: STATUS_REF })])
+    const { value } = await silence(() =>
+      main(argv('await', { client: SLUG, key: 'widget-quote', ...STATUS, quote: AWAIT_QUOTE }))
+    )
+    expect(value).toBe(0)
+    expect(readDb().rows[0].state).toBe('awaiting_external')
+  })
+
+  it('await: refuses an email with no subject, and an imported row', async () => {
     const { main } = await loadLib()
     const bad = await silence(() =>
       main(
         argv('await', {
           client: SLUG,
           key: 'widget-quote',
-          evidence: STATUS,
-          quote: 'we already sent the widget quote to you',
+          from: STATUS.from,
+          sent: STATUS.sent,
+          quote: AWAIT_QUOTE,
         })
       )
     )
     expect(bad.value).toBe(1)
-    expect(bad.err).toMatch(/quote_not_found/)
+    expect(bad.err).toMatch(/email_needs_a_subject/)
     setRows([cliRow({ origin: 'imported' })])
     const imp = await silence(() =>
-      main(
-        argv('await', { client: SLUG, key: 'widget-quote', evidence: STATUS, quote: AWAIT_QUOTE })
-      )
+      main(argv('await', { client: SLUG, key: 'widget-quote', ...STATUS, quote: AWAIT_QUOTE }))
     )
     expect(imp.value).toBe(1)
     expect(imp.err).toMatch(/imported_rows_follow_their_source/)
@@ -509,7 +478,7 @@ describe('register retire / await / add, through the CLI', () => {
           kind: 'recurring',
           key: 'weekly-widget',
           what: 'Send the widget report every week.',
-          source: PROMISE,
+          ...STATUS,
           quote: 'We will send the widget quote once you return',
         })
       )

@@ -2,49 +2,29 @@
  * `register reopen` -- take back a recorded delivery that did not hold
  * (ADR 0088). `delivered -> active`, and no other edge.
  *
- * Found 2026-10-13: a captured row was marked delivered on a sent letter, the
+ * Found 2026-10-13: a captured row was marked delivered on a sent email, the
  * thing delivered was then withdrawn, and the row had no way back. `cancel`
  * refuses from `delivered`, and the nightly reconcile would have certified it
  * `verified`. Each refusal below is paired with the acceptance it must not
- * break. Fixture shape is register-cancel.test.ts's: a real bare origin,
- * because the claim under test is "the letter is on origin/main". All text is
- * synthetic: this repo is public.
+ * break. All text is synthetic: this repo is public.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { execFileSync } from 'child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { VALID_TRANSITIONS, type ObligationState } from '../src/lib/db/obligations'
 
-const DIR = 'operator/customers/acme-fixture/correspondence'
-const PROMISE = `${DIR}/30_scott-to-client_we-will-send-the-draft.md`
-const DELIVERY = `${DIR}/31_scott-to-client_here-is-the-draft.md`
-const WITHDRAWN = `${DIR}/32_client-to-scott_we-wrote-our-own.md`
-const DRAFT = `${DIR}/33_client-to-scott_never-archived.md`
+const PROMISE = 'email from sender@example.com, 2026-10-01, "The widget letter"'
+const DELIVERY = 'email from sender@example.com, 2026-10-08, "The widget letter"'
+const WITHDRAWN = { from: 'client@example.com', sent: '2026-10-12', subject: 'We wrote our own' }
+const WITHDRAWN_REF = 'email from client@example.com, 2026-10-12, "We wrote our own"'
 
-const PROMISE_TEXT = 'We will send you a first draft of the widget letter.\n'
-const DELIVERY_TEXT = 'Here is the first draft of the widget letter.\n'
-const WITHDRAWN_TEXT = 'Thanks, but we went ahead and wrote our own widget letter instead.\n'
 const QUOTE = 'we went ahead and wrote our own widget letter'
 const WHY = 'The draft was withdrawn; the client wrote their own.'
 
 let dir: string
-let engagements: string
-let origin: string
 let dbState: string
-
-const FIXTURE_ENV = Object.fromEntries(
-  Object.entries({ ...process.env, HUSKY: '0' }).filter(([k]) => !k.startsWith('GIT_'))
-)
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-    cwd,
-    encoding: 'utf8',
-    env: FIXTURE_ENV,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
 
 async function loadLib() {
   return await import('../.claude/hooks/lib/register.mjs')
@@ -99,8 +79,8 @@ const deliveredRow = (over: Record<string, unknown> = {}) => ({
   state: 'delivered',
   source_ref: PROMISE,
   evidence_class: 'attested',
-  evidence_surface: 'engagements',
-  evidence_locator: `venturecrane/engagements@000000000000:${DELIVERY}`,
+  evidence_surface: 'email',
+  evidence_locator: DELIVERY,
   evidence_last_verified_at: '2026-10-12 00:00:00',
   ...over,
 })
@@ -122,28 +102,12 @@ async function silence<T>(fn: () => Promise<T>): Promise<{ value: T; out: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'register-reopen-'))
-  origin = join(dir, 'origin.git')
-  engagements = join(dir, 'engagements')
-  git(dir, 'init', '--quiet', '--bare', '--initial-branch=main', origin)
-  git(dir, 'clone', '--quiet', origin, engagements)
-  git(engagements, 'config', 'user.email', 'test@example.com')
-  git(engagements, 'config', 'user.name', 'test')
-  mkdirSync(join(engagements, DIR), { recursive: true })
-  writeFileSync(join(engagements, PROMISE), PROMISE_TEXT)
-  writeFileSync(join(engagements, DELIVERY), DELIVERY_TEXT)
-  writeFileSync(join(engagements, WITHDRAWN), WITHDRAWN_TEXT)
-  git(engagements, 'add', '.')
-  git(engagements, 'commit', '--quiet', '-m', 'archive letters')
-  git(engagements, 'push', '--quiet', 'origin', 'HEAD:main')
-  writeFileSync(join(engagements, DRAFT), WITHDRAWN_TEXT)
-
   dbState = join(dir, 'db.json')
   const stub = join(dir, 'd1.cjs')
   writeFileSync(stub, D1_STUB)
   chmodSync(stub, 0o755)
   setRows([deliveredRow()])
 
-  process.env.SS_ENGAGEMENTS_DIR = engagements
   process.env.SS_OBLIGATION_JOURNAL_DIR = join(dir, 'journal')
   process.env.SS_REGISTER_D1_CMD = stub
   process.env.REOPEN_DB = dbState
@@ -152,7 +116,6 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
   for (const k of [
-    'SS_ENGAGEMENTS_DIR',
     'SS_OBLIGATION_JOURNAL_DIR',
     'SS_REGISTER_D1_CMD',
     'REOPEN_DB',
@@ -166,7 +129,7 @@ const reopenArgs = (over: Record<string, string> = {}) => {
   const a = {
     client: 'acme-fixture',
     key: 'widget-letter',
-    evidence: WITHDRAWN,
+    ...WITHDRAWN,
     quote: QUOTE,
     why: WHY,
     ...over,
@@ -185,11 +148,11 @@ describe('the states a row can be reopened from', () => {
 })
 
 describe('validateReopen', () => {
-  const letter = { ok: true, text: WITHDRAWN_TEXT, suffix: WITHDRAWN, locator: 'x' }
+  const email = { ok: true, ref: WITHDRAWN_REF }
 
-  it('accepts a captured delivered row, a letter, a quote from it and a reason', async () => {
+  it('accepts a captured delivered row, an email, a quote from it and a reason', async () => {
     const { validateReopen } = await loadClose()
-    expect(validateReopen(deliveredRow(), letter, QUOTE, WHY)).toEqual({ ok: true })
+    expect(validateReopen(deliveredRow(), email, QUOTE, WHY)).toEqual({ ok: true })
   })
 
   it('refuses from EVERY state other than delivered (falsifier: walks the whole machine)', async () => {
@@ -199,40 +162,36 @@ describe('validateReopen', () => {
     expect(others.length).toBe(ALL_STATES.length - 1)
     expect(others).toEqual(expect.arrayContaining(['verified', 'closed', 'active', 'open']))
     for (const state of others) {
-      const r = validateReopen(deliveredRow({ state }), letter, QUOTE, WHY)
+      const r = validateReopen(deliveredRow({ state }), email, QUOTE, WHY)
       expect(r, state).toMatchObject({ ok: false, error: 'not_reopenable_from_state', state })
     }
   })
 
   it('refuses an imported row: its source settles it on the nightly run', async () => {
     const { validateReopen } = await loadClose()
-    expect(validateReopen(deliveredRow({ origin: 'imported' }), letter, QUOTE, WHY).error).toBe(
+    expect(validateReopen(deliveredRow({ origin: 'imported' }), email, QUOTE, WHY).error).toBe(
       'imported_rows_close_from_their_source'
     )
   })
 
-  it('refuses a quote that is not in the letter', async () => {
+  it('refuses a quote of a few words, and the email that made the promise', async () => {
     const { validateReopen } = await loadClose()
-    const r = validateReopen(deliveredRow(), letter, 'we never wrote any widget letter at all', WHY)
-    expect(r.error).toBe('quote_not_found')
-  })
-
-  it('refuses the letter that made the promise', async () => {
-    const { validateReopen } = await loadClose()
-    const promise = { ok: true, text: PROMISE_TEXT, suffix: PROMISE, locator: 'x' }
-    expect(
-      validateReopen(deliveredRow(), promise, 'send you a first draft of the widget', WHY).error
-    ).toBe('evidence_is_the_promise')
+    expect(validateReopen(deliveredRow(), email, 'wrote our own', WHY).error).toBe(
+      'quote_too_short'
+    )
+    expect(validateReopen(deliveredRow(), { ok: true, ref: PROMISE }, QUOTE, WHY).error).toBe(
+      'evidence_is_the_promise'
+    )
   })
 
   it('refuses a reopen with no reason', async () => {
     const { validateReopen } = await loadClose()
-    expect(validateReopen(deliveredRow(), letter, QUOTE, '   ').error).toBe('reopen_needs_a_reason')
+    expect(validateReopen(deliveredRow(), email, QUOTE, '   ').error).toBe('reopen_needs_a_reason')
   })
 })
 
 describe('register reopen, end to end', () => {
-  it('moves delivered -> active, clears the delivery receipt, names the letter and the reason', async () => {
+  it('moves delivered -> active, clears the delivery receipt, names the email and the reason', async () => {
     const { main } = await loadLib()
     const { value, out } = await silence(() => main(reopenArgs()))
     expect(value).toBe(0)
@@ -242,9 +201,7 @@ describe('register reopen, end to end', () => {
     // `present` (and refusing to certify an active row every night).
     expect(db.rows[0].evidence_locator).toBeNull()
     expect(db.rows[0].evidence_last_verified_at).toBeNull()
-    expect(db.rows[0].disposition).toMatch(
-      /^delivery reopened: The draft was withdrawn; the client wrote their own\. \(venturecrane\/engagements@[0-9a-f]{12}:/
-    )
+    expect(db.rows[0].disposition).toBe(`delivery reopened: ${WHY} (${WITHDRAWN_REF})`)
     const update = db.sql.find((s) => /^UPDATE/i.test(s)) ?? ''
     expect(update).toContain("SET state = 'active'")
     expect(update).toContain("AND state = 'delivered'")
@@ -252,7 +209,7 @@ describe('register reopen, end to end', () => {
     expect(out).toContain('reopened acme-fixture/deliverable/widget-letter')
   })
 
-  it('then cancels on the same letter: the full path the Captain runs', async () => {
+  it('then cancels on the same email: the full path the Captain runs', async () => {
     const { main } = await loadLib()
     expect((await silence(() => main(reopenArgs()))).value).toBe(0)
     const cancel = reopenArgs().filter((_, i, a) => a[i] !== '--why' && a[i - 1] !== '--why')
@@ -271,22 +228,14 @@ describe('register reopen, end to end', () => {
     expect(readDb().sql.some((s) => /^UPDATE/i.test(s))).toBe(false)
   })
 
-  it('refuses a quote not in the file and writes nothing', async () => {
+  it('refuses an email with no sender and writes nothing', async () => {
     const { main } = await loadLib()
-    const { value, err } = await silence(() =>
-      main(reopenArgs({ quote: 'we never wrote any widget letter at all' }))
-    )
+    const args = reopenArgs()
+    args.splice(args.indexOf('--from'), 2)
+    const { value, err } = await silence(() => main(args))
     expect(value).toBe(1)
-    expect(err).toMatch(/quote_not_found/)
+    expect(err).toMatch(/email_needs_a_sender/)
     expect(readDb().rows[0].state).toBe('delivered')
-    expect(readDb().sql.some((s) => /^UPDATE/i.test(s))).toBe(false)
-  })
-
-  it('refuses an unarchived letter and writes nothing', async () => {
-    const { main } = await loadLib()
-    const { value, err } = await silence(() => main(reopenArgs({ evidence: DRAFT })))
-    expect(value).toBe(1)
-    expect(err).toMatch(/evidence_not_on_main/)
     expect(readDb().sql.some((s) => /^UPDATE/i.test(s))).toBe(false)
   })
 
