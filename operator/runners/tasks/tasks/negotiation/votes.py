@@ -18,8 +18,7 @@ give is one. Silence needs ``VOTES`` readers too, each setting the same thing as
 question about a mention is SMD's once per matter, side and amount (``Question.mention``).
 
 What rests on papers saved EARLIER, none new, is neither entered nor asked about: they were judged when new. An event
-needs a new document among its sources. One resting only on emails there for being saved near an offer (``select.near``)
-is a question for SMD: nobody ever judged those (``Papers.beside``).
+needs a new document among its sources.
 """
 
 from __future__ import annotations
@@ -30,7 +29,6 @@ from typing import Any
 
 from . import messages as msgs, quotes
 from .rows import real_date, same_amount
-from .select import select
 
 #: How many readers read each matter, and how many must give the identical entry. The two numbers live here
 #: alone: the plan tells the workspace the first, and the record must hold that many lists.
@@ -68,7 +66,6 @@ UNSENT_VERSIONS = "the file holds different versions of the firm's demand and no
 SECOND_HAND = "only a quoted copy or an answer shows it was sent, and another figure of ours has its amount or day"
 OWN_ANSWER = "a reader says the firm itself wrote the paper that is called the other side's answer"
 NOT_AGREED = "the readers do not agree on it"
-ONLY_BESIDE = "the readers found it only in an email saved near an offer, not in the offer's own paper"
 
 Source = tuple[str, int]
 
@@ -83,19 +80,16 @@ class Papers:
     new: frozenset[str]
     tabs: list[dict[str, Any]]
     firm: quotes.Firm
+    #: The earlier ones that no run read as new, there only for being saved near a new one (``select.near``).
+    near: frozenset[str] = frozenset()
 
     def at(self, s: Source) -> msgs.Message | None:
         ms = self.messages.get(s[0]) or []
         return ms[s[1]] if 0 <= s[1] < len(ms) else None
 
     def judged(self, fid: str) -> bool:
-        """An earlier offer-named paper: a run read it when it was new."""
-        d = self.docs.get(fid)
-        return d is not None and fid not in self.new and select({"name": d.name, "ext": d.ext})
-
-    def beside(self, sources: list[Source]) -> bool:
-        """Every one of them is an email there only for being saved near an offer."""
-        return bool(sources) and all(f in self.docs and f not in self.new and not self.judged(f) for f, _n in sources)
+        """An earlier paper: a run read it when it was new."""
+        return fid in self.docs and fid not in self.new and fid not in self.near
 
 
 @dataclass(frozen=True)
@@ -144,6 +138,10 @@ class Question:
     firm: bool = False
     #: The day enough readers give it, else "".
     date: str = ""
+    #: Every day a reader gives it.
+    days: frozenset[str] = frozenset()
+    #: A reader set it aside; no reader entered it.
+    aside: bool = False
     #: It is only mentioned: every later paper that mentions it again would ask the same.
     mention: bool = False
 
@@ -375,7 +373,8 @@ def _not_entered(left: list[Entry], p: Papers) -> list[Question]:
         firm = e.said["side"] == "theirs" and readers[(e.figure, "")] >= VOTES and not there
         day = e.said["date"] if readers[(e.figure, e.said["date"])] >= VOTES else ""
         tab = e.figure[0] if e.figure else None
-        out.append(Question([e.why or NOT_AGREED], e.sources, e.cents, e.said, tab, firm, day))
+        days = frozenset({day} if day else (x.said["date"] for x in left if e.figure and x.figure == e.figure))
+        out.append(Question([e.why or NOT_AGREED], e.sources, e.cents, e.said, tab, firm, day, days))
     return out
 
 
@@ -415,19 +414,18 @@ def _set_aside(asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p
                 why += f"; it would complete row {a['row']}"
             said = {"side": "ours" if a["from_firm"] else "theirs", "kind": "", "payer": "", "sources": a["sources"]}
             mention = a["why"] in MENTIONS and a["amount"] is not None
-            out.append(Question([why], sources_of(a), cents_of(a["amount"]), said, mention=mention))
+            out.append(Question([why], sources_of(a), cents_of(a["amount"]), said, aside=True, mention=mention))
     unsent = [a for _r, a in asides if SILENT.get(a["why"]) == "unsent" and a["from_firm"] and a["amount"] is not None]
     if len({a["amount"] for a in unsent}) > 1:
         sources = list(dict.fromkeys(s for a in unsent for s in sources_of(a)))
         said = {"side": "ours", "kind": "demand", "payer": "", "sources": []}
-        out.append(Question([UNSENT_VERSIONS], sources, None, said))
+        out.append(Question([UNSENT_VERSIONS], sources, None, said, aside=True))
     return out
 
 
 def _fresh(sources: list[Source], p: Papers) -> bool:
-    """Whether any of them is a document new in this run (none named, or one no paper is, is told as new), or none
-    was ever judged."""
-    return not sources or any(f in p.new or f not in p.docs for f, _n in sources) or p.beside(sources)
+    """Whether any of them is a document new in this run (none named, or one no paper is, is told as new)."""
+    return not sources or any(f in p.new or f not in p.docs for f, _n in sources)
 
 
 def _alike(a: Question, b: Question) -> bool:
@@ -450,10 +448,10 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
             out.append(q)
             continue
         same.why += [w for w in q.why if w not in same.why]
-        same.mention = same.mention and q.mention
+        same.mention, same.aside = same.mention and q.mention, same.aside and q.aside
         same.sources = list(dict.fromkeys([*same.sources, *q.sources]))
         if q.firm and not same.firm:
-            same.firm, same.said, same.tab, same.date = True, q.said, q.tab, q.date
+            same.firm, same.said, same.tab, same.date, same.days = True, q.said, q.tab, q.date, q.days
     return out
 
 
@@ -471,10 +469,6 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     firms = {s for x in said for s in sources_of(x)[:1]}
     agreed = [replace(a, barred=_in_the_way(a, entries, firms, p)) for a in agreed]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
-    for a in agreed:
-        if p.beside(a.sources) and (e := a.entries[0]).said["row"] is None:
-            questions.append(Question([ONLY_BESIDE], a.sources, e.cents, e.said, date=e.said["date"]))
-    questions = [replace(q, firm=False) if p.beside(q.sources) else q for q in questions]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 
 

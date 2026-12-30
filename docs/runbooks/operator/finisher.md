@@ -282,8 +282,12 @@ revoked for the work runner in `lane-proofs.yaml`.
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document, one matter a call: the new documents, its other offer-named files of the last 60 days,
-  the emails saved within an hour of a new one and its tabs as they stand. Each returns the finished list of the matter's
+  document, one matter a call: the new documents, its other offer papers of the last 60 days, the emails
+  saved within an hour of a new one (one may be what sent it)
+  and its tabs as they stand. Before them, one call looks at the slot's other new emails (60 at most) and says
+  which move money between the two sides; the seat keeps those (`moves.json`) and gives them to the readers in the
+  next slot, as it does one asked about three times with no answer. The look is paid from what the readers leave. A
+  workspace that cannot make direct model calls looks at none, and they wait. Each returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
   needs both readers to give the identical entry (`tasks/negotiation/votes.py`,
@@ -351,8 +355,8 @@ revoked for the work runner in `lane-proofs.yaml`.
   It refuses a row whose note does not have the Operator's form, anything that
   changed since the dry run, and any take-back while a run is still entering
   offers. No row moves up. What the row and the summary held is kept in the
-  lane's `taken-back.json`. The same paper does not enter it again, but a new paper on
-  that matter stating the same offer can, so move a misfiled paper too.
+  lane's `taken-back.json`. Neither the same paper nor a new one stating the same amount and
+  date for that plaintiff enters it again; SMD hears once when a new one does.
 - **A row added by hand.** The summary does not follow by itself: run the same
   command with `summary` in place of `row` and its `--row`. It writes over
   the Operator's own summary only, never one that does not open with the

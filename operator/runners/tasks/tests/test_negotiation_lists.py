@@ -480,23 +480,6 @@ def test_an_email_that_comes_after_its_offer_was_read_enters_nothing_the_firm_to
     assert _rows(seat) == {} and seat.notices(job) == []
 
 
-def test_one_email_saved_near_two_matters_offers_keeps_neither_out(tmp_path, monkeypatch, capsys):
-    """FALSIFIER: count a nearby email as this run's own, and the two offers read as one saved to two matters."""
-    seat, other = _seat(tmp_path, monkeypatch), "22222222-2222-4222-8222-222222222222"
-    seat.sb.matter(other, "935993", "Roe v. Example")
-    arrivals.commit("negotiation", other, [], data=seat.state)
-    both_matters = carrier_email("Our letters are attached.", 5)
-    lists = {}
-    for mid, fid, amount in ((M1, "o1", 15000), (other, "o2", 22000)):
-        words = f"We are authorized to offer ${amount:,} to resolve all claims of Dana Example."
-        seat.sb.add_file(fid, "Offer", carrier_email(words, 5), "2026-10-05T18:00:00Z", mid=mid)
-        _near(seat, f"e-{fid}", both_matters, mid=mid)
-        lists[mid] = both(event([(fid, 0), (f"e-{fid}", 0)], words, "offer", amount, "2026-10-05"))
-    job, _dry = seat.run(lists, capsys)
-    assert [seat.sb.tabs[mid][0]["rows"][0]["offer_amount"] for mid in (M1, other)] == ["15000", "22000"]
-    assert [n["status"] for n in seat.notices(job)] == ["entered", "entered"]
-
-
 @pytest.mark.parametrize("fault", [doc_text.Unreadable("empty"), Transient("could not be fetched now")])
 def test_a_nearby_email_that_cannot_be_had_leaves_the_offer_entered(tmp_path, monkeypatch, capsys, fault):
     seat = _seat(tmp_path, monkeypatch)
@@ -547,21 +530,6 @@ def test_a_fault_of_the_seat_stops_the_run_and_blames_no_file(tmp_path, monkeypa
     assert not _rows(seat) and not _held(seat)
 
 
-def test_many_nearby_emails_take_no_offers_place_and_come_after_the_offer_papers(tmp_path, monkeypatch, capsys):
-    seat = _seat(tmp_path, monkeypatch)
-    _save(seat, "dem", "Demand letter", docx(DEMAND), 1, ext=".docx")
-    seat.run(both(), capsys)
-    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
-    for n in range(30):
-        _near(seat, f"m{n:02d}", carrier_email(f"note {n}", 5), minute=n + 1)
-    job = seat.submit()
-    seat.take(job)
-    plan = seat.plan(job, capsys)
-    assert plan["planned"] == ["o1"] and plan["left"] == 0
-    # The nearest first after the offer papers: what the readers have no room for goes from the end.
-    assert [d["file_id"] for d in plan["earlier"]] == ["dem", *(f"m{n:02d}" for n in range(19))]
-
-
 def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_firm(tmp_path, monkeypatch, capsys):
     """FALSIFIER: take a nearby email for a paper the firm heard of when it was new, and it hears of neither."""
     seat = _seat(tmp_path, monkeypatch)
@@ -571,17 +539,6 @@ def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_fi
     job, _dry = seat.run(both(_offer("o1", "e1")), capsys)
     (notice,) = seat.notices(job)
     assert notice["status"] == "not_entered" and "$15,000" in notice["text"]
-
-
-def test_an_offer_the_readers_give_only_from_its_nearby_email_is_smds_to_look_at(tmp_path, monkeypatch, capsys):
-    """FALSIFIER: drop it as judged earlier, and a real offer is entered nowhere and told to no one."""
-    seat = _seat(tmp_path, monkeypatch)
-    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
-    _near(seat, "e1", carrier_email(OFFER, 5))
-    job, _dry = seat.run(both(_offer("e1")), capsys)
-    assert seat.notices(job) == []
-    (held,) = _held(seat)
-    assert votes.ONLY_BESIDE in held["reason"] and held["cents"] == 1_500_000
 
 
 def test_an_offer_on_the_tab_is_not_asked_about_again_for_a_nearby_email(tmp_path, monkeypatch, capsys):

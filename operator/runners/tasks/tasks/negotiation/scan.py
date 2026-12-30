@@ -4,8 +4,10 @@ anything (``enter_by_workspace``), which refuses to write when the two differ.
 
 For every open matter, and every matter that left Open with a document kept new: its files, its cursor, and its NEW files. A matter the watch has never seen is
 seeded (``seat_view.seed_split``), and its earlier offer-named files are read quietly when its tabs
-hold no offer. Of the new files, the ones whose NAME is offer-related are read. At most ``MAX_DOCS`` named files a run, oldest saved first: the rest
-stay new for the next run.
+hold no offer. Of the new files, the ones whose NAME is offer-related are read, and the emails an earlier look said move
+money (``state.MOVES``). At most ``MAX_DOCS`` a run, those named for an offer first, then oldest saved first: the rest
+stay new for the next run. The other new emails are looked at (``look``), at most ``look.MOST`` a run, one from each
+matter in turn, oldest first; the rest stay new.
 
 Read only: nothing here writes the firm's records or the lane's state.
 """
@@ -21,8 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import plan_budget, seat_view, state as state_mod
-from .select import EXTENSIONS, extension, full_name, select
+from . import look, plan_budget, seat_view, state as state_mod
+from .select import EMAILS, EXTENSIONS, extension, full_name, select
 
 LANE = "negotiation"
 #: The most documents one run reads (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation").
@@ -45,6 +47,8 @@ class Matter:
     #: quietly (entered, never emailed).
     seeded: list[dict[str, Any]] = field(default_factory=list)
     quiet: set[str] = field(default_factory=set)
+    #: Its emails an earlier look said move money: read as a paper named for an offer is.
+    moved: set[str] = field(default_factory=set)
     named: list[dict[str, Any]] = field(default_factory=list)
     unnamed: list[dict[str, Any]] = field(default_factory=list)
 
@@ -56,14 +60,25 @@ class Matter:
     def seed(self) -> bool:
         return self.prior is None
 
+    @property
+    def emails(self) -> list[dict[str, Any]]:
+        """Its new emails to look at, oldest saved first."""
+        return [f for f in self.unnamed if extension(f) in EMAILS]
+
+    def offer_paper(self, f: dict[str, Any]) -> bool:
+        """Named for an offer, or an email a look said moves money."""
+        return select(f) or (str(f["id"]) in self.moved and not f.get("deleted"))
+
 
 @dataclass
 class Scan:
     matters: list[Matter]
-    #: The named files this run reads, oldest saved first, at most ``MAX_DOCS``: (matter id, file id).
+    #: The offer papers this run reads, at most ``MAX_DOCS``: (matter id, file id).
     planned: list[tuple[str, str]]
-    #: Named new files left for a later run (past the cap).
+    #: New offer papers left for a later run (past the cap).
     left: int
+    #: The emails this run looks at, at most ``look.MOST``: (matter id, file id).
+    emails: list[tuple[str, str]] = field(default_factory=list)
     #: Matters this run could not look at (their listing, cursor or tabs did not read): nothing on them
     #: is read, entered or moved; they are looked at again next run. (matter id, the error's type).
     skipped: list[tuple[str, str]] = field(default_factory=list)
@@ -115,9 +130,9 @@ def scan(
     ck: plan_budget.Checkpoint | None = None,
     pace: plan_budget.Pace | None = None,
 ) -> Scan:
-    """Every matter this run plans, its new files, and the named files it reads. ``ck``: the job's kept reads
-    (the open matters and each matter's listing), read back before Smokeball is asked; ``pace``: the try's
-    clock (``plan_budget``), which stops the scan cleanly before a step once its budget is spent and prints a
+    """Every matter this run plans, its new files, the offer papers it reads and the emails it looks at. ``ck``: the
+    job's kept reads (the open matters and each matter's listing), read back before Smokeball is asked; ``pace``: the
+    try's clock (``plan_budget``), which stops the scan cleanly before a step once its budget is spent and prints a
     progress line every ``PROGRESS_EVERY`` matters."""
     ck = ck or plan_budget.Checkpoint(None)
     pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
@@ -143,10 +158,12 @@ def scan(
         matters.append(m)
         if n % PROGRESS_EVERY == 0:
             pace.line("listing", n=n, of=len(rows), skipped=len(skipped))
-    named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: saved_key(x[1]))
+    named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: (not select(x[1]), saved_key(x[1])))
     planned = [(mid, str(f["id"])) for mid, f in named[:MAX_DOCS]]
     pace.line("listed", n=len(rows), skipped=len(skipped), named=len(named), planned=len(planned))
-    return Scan(matters=matters, planned=planned, left=max(0, len(named) - MAX_DOCS), skipped=skipped)
+    waiting = sorted((m for m in matters if m.emails), key=lambda m: saved_key(m.emails[0]))
+    emails = look.in_turn([(m.id, str(f["id"])) for f in m.emails] for m in waiting)[: look.MOST]
+    return Scan(matters, planned, max(0, len(named) - MAX_DOCS), emails, skipped)
 
 
 def _matter(
@@ -164,7 +181,7 @@ def _matter(
     cannot be read."""
     files = arrivals.list_files(seat, mid) if files is None else files
     prior = arrivals.cursor(LANE, mid, data=state)
-    m = Matter(row, files, prior)
+    m = Matter(row, files, prior, moved=set(state_mod.moves(state).get(mid) or []))
     if prior is None:
         m.seeded, early = seat_view.seed_split(
             files, seed_cutoff, lambda mid=mid: seat_view.uncovered(lambda: read_tabs(mid), log)
@@ -175,8 +192,8 @@ def _matter(
         m.quiet = set(quiet_kept.get(mid) or []) if isinstance(quiet_kept, dict) else set()
         base = prior
     new = arrivals.new_since(files, base)
-    m.named = sorted((f for f in new if select(f)), key=saved_key)
-    m.unnamed = sorted((f for f in new if not select(f) and readable(f)), key=saved_key)
+    m.named = sorted((f for f in new if m.offer_paper(f)), key=saved_key)
+    m.unnamed = sorted((f for f in new if not m.offer_paper(f) and readable(f)), key=saved_key)
     if m.named or m.unnamed:
         read_tabs(mid)  # the tabs the run decides against; a matter whose tabs do not read waits
     return m
