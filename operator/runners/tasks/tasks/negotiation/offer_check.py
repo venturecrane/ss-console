@@ -23,12 +23,13 @@ def remember(state: Path, items: list[dict[str, Any]]) -> None:
     state_mod.dump(state / state_mod.HELD, [*have, *(h for h in items if _same(h) not in seen)])
 
 
-def left_off(events: dict[str, int]) -> str:
+def left_off(events: dict[str, int], papers: int = 0) -> str:
     """``{matter number: events}`` as the hourly triage shows it (``bin/lib/work_health_proof.py``): the count
-    and the matters, no client text."""
-    total = sum(events.values())
+    and the matters, no client text. ``papers``: how many of them are papers that could not be read, said apart."""
+    total = sum(events.values()) - papers
     named = ", ".join(sorted(n for n, k in events.items() if n and k))
-    return f"{total} event{'' if total == 1 else 's'} left off; matter{'s' if ', ' in named else ''} {named or 'not named'}"
+    said = f"{total} event{'' if total == 1 else 's'} left off; matter{'s' if ', ' in named else ''} {named or 'not named'}"
+    return f"{said}; {papers} paper{'' if papers == 1 else 's'} could not be read in full" if papers else said
 
 
 def proof(counts: dict[str, int], events: dict[str, int] | None = None) -> dict[str, Any]:
@@ -52,7 +53,7 @@ def proof(counts: dict[str, int], events: dict[str, int] | None = None) -> dict[
         "alerts": alerts,
     }
     if counts.get("events_for_smd") and events:
-        out["alert_details"] = {"review_held": left_off(events)}
+        out["alert_details"] = {"review_held": left_off(events, int(counts.get("papers_for_smd") or 0))}
     if rows == 0:
         out["nothing_to_file"] = True
     return out

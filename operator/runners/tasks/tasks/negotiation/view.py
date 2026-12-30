@@ -58,6 +58,8 @@ class View:
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Each planned matter's earlier papers, as read, newest saved first.
     earlier: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    #: How many earlier papers gave no text at all, so ``earlier`` does not hold them.
+    unopened: int = 0
     #: What is known of each planned matter (``seat_view.Known``), for the readers.
     known: dict[str, dict[str, Any]] = field(default_factory=dict)
     left: int = 0
@@ -179,6 +181,7 @@ def _fill(
             for fid in back.memo("earlier", mid, lambda m=v.matters[mid]: _earlier_ids(m, new))
         ]  # fmt: skip
         v.earlier[mid] = [d for d in got if "unreadable" not in d]
+        v.unopened += len(got) - len(v.earlier[mid])
     for mid in mids if known else ():
         v.known[mid] = ck.memo(
             "known",
@@ -343,6 +346,8 @@ def _other_matters(v: View, mid: str) -> list[dict[str, str]]:
 def to_json(v: View, firm: quotes.Firm) -> dict[str, Any]:
     """The plan the workspace works from."""
     mids = [mid for mid in v.matters if any(p == mid for p, _ in v.planned)]
+    new = [v.docs[fid] for _, fid in v.planned]
+    earlier = [d for mid in mids for d in v.earlier.get(mid) or []]
     return {
         #: The instructions this seat decides on, which the workspace reads with and its record names, and how
         #: many readers each matter gets.
@@ -352,8 +357,10 @@ def to_json(v: View, firm: quotes.Firm) -> dict[str, Any]:
         "planned": [fid for _, fid in v.planned],
         "max_docs": scan_mod.MAX_DOCS,
         "left": v.left,
-        "documents": [v.docs[fid] for _, fid in v.planned],
-        "earlier": [d for mid in mids for d in v.earlier.get(mid) or []],
+        "documents": new,
+        "earlier": earlier,
+        #: Of both, how many give no text or have a page or attachment without any: the run's ending line.
+        "not_read": v.unopened + sum("unreadable" in d or doc_text.as_doc(d).unread for d in [*new, *earlier]),
         "matters": [
             {
                 "matter_id": mid,
