@@ -8,8 +8,6 @@ All of them, and what the image says it provides (``templates/gen-image-capabili
 No list is typed: the older name follows from today's.
 
 Step F of docs/plans/product-definition/code-names.md takes this file and its readers out.
-
-Standard library only: the workspace broker's own venv imports this file (templates/Dockerfile copies it there).
 """
 
 from __future__ import annotations

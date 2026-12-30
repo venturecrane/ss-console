@@ -22,7 +22,7 @@ from bin.lib.fleet.smoke import Check
 from bin.tests.fleet_fakes import DIGEST, OLD_DIGEST, FakeFly, FakeR2, FakeStore, fresh_status
 from bin.tests.test_fleet_parts import ScriptRunner
 from bin.tests.test_fleet_settings_names import BAD, OLD, SEAT, ImageWorld
-from shared.older_names import older_name
+from records_contract.older_names import older_name
 
 NOW, BEFORE = "202612301200-cccccccc", "202612291200-bbbbbbbb"
 NOW_SHA, BEFORE_SHA = "c" * 40, "b" * 40

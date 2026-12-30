@@ -13,11 +13,11 @@ import json
 from typing import Any
 
 import pytest
+from records_contract.older_names import by_older_name, older_name
 
 from shared import own_state_writes, tool_registration
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass, classify_tool
 from shared.mcp_tool_names import canonical_tool_name
-from shared.older_names import by_older_name, older_name
 from shared.tasks_client import SOCKET_ENV, TasksBrokerClient
 from tests import test_reply_turn_say as turn_say
 from tests.conftest import FakePluginContext, load_plugin

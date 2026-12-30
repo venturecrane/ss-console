@@ -107,7 +107,7 @@ def also_heard(names: list[str]) -> list[str]:
     skill of the release before still says the old ones, and this image answers to them: it offers each renamed tool
     under both names (``shared/tool_registration.py``) and the broker takes an old verb as the new one
     (``workspace_broker/verbs.py`` ``OLDER``)."""
-    from shared.older_names import by_older_name
+    from records_contract.older_names import by_older_name
 
     return sorted({*names, *by_older_name(names)})
 

@@ -51,7 +51,7 @@ def _before(store: FleetStore, r2: R2, version: Any, caps: dict[str, Any]) -> st
     """The newest skills published before ``version`` that an image with ``caps`` can run."""
     now = ordering.stamp(version) or ""
     earlier = [
-        v
+        str(v)
         for rel in store.recent_releases(RELEASES_READ)
         if rel.get("kind") == "skills" and (ordering.stamp(v := rel.get("skills_version")) or now) < now
     ]

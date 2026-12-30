@@ -18,7 +18,7 @@ model with empty parameters — the model saw the tool name but could not pass a
 argument (``query``, ``message_id``, ``mailbox``, ...). Routing every registration
 through :func:`register_wrapped_tool` makes that shape impossible to get wrong.
 
-It is also where a renamed tool is offered under its older name (``shared.older_names``),
+It is also where a renamed tool is offered under its older name (``records_contract.older_names``),
 so no plugin has to remember to: a skill of the release before asks whether that name is
 among the tools, and Hermes' "Did you mean" answers only a call.
 """
@@ -28,7 +28,7 @@ from __future__ import annotations
 from functools import wraps
 from typing import Any
 
-from shared.older_names import by_older_argument, older_name
+from records_contract.older_names import by_older_argument, older_name
 
 
 def _hearing_older_arguments(schema: dict[str, Any], handler: Any) -> tuple[dict[str, Any], Any]:
