@@ -340,7 +340,6 @@ WALL = Decision(
         "matter_gate.content_read_refusal",
         "matter_gate.evaluate",
         "matter_gate.mode",
-        "matter_gate.multi_matter_mode",
         "matter_gate.multi_matter_session",
         "read_volume.evaluate_read",
         "search_egress.evaluate",
@@ -360,10 +359,8 @@ WALL = Decision(
         ("_BANNED_REFUSAL_MESSAGE.get", "a constant table read"),
         ("args.clear", "the call's args are recorded on entry and again on return"),
         ("args.update", "the call's args are recorded on entry and again on return"),
-        ("args.get", "the call's args are recorded on entry and again on return"),
         ("copy.deepcopy", "copies a recorded value"),
         ("dataclasses.replace", "rebuilds the recorded enforce() result"),
-        ("fragments.append", "a local list; its contents reach _record_decision"),
         ("<str>.join", "a str method on recorded values"),
     ),
     edges=(

@@ -50,10 +50,10 @@ The gate cannot write the seat's ledger, so a clear writes no `AGENT_RESUMED` ro
 
 ## Audit rows on the seat
 
-| Event                                  | `action_type`         |
-| -------------------------------------- | --------------------- |
-| Entry to `HARD_STOP`                   | `AGENT_STOPPED`       |
-| `clear()` from an agent-process caller | `AGENT_RESUMED`       |
+| Event                                  | `action_type`   |
+| -------------------------------------- | --------------- |
+| Entry to `HARD_STOP`                   | `AGENT_STOPPED` |
+| `clear()` from an agent-process caller | `AGENT_RESUMED` |
 
 Metadata carries `sticky_stop_transition`, `from_state`, `to_state`, `condition_triggered`, `reason` and the sampled counts.
 

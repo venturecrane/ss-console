@@ -154,7 +154,7 @@
     "INVARIANT_VIOLATION": {
       "side": "ss-console",
       "producerFile": "operator/hermes-smd-overlay/shared/interactive_cost_meter.py",
-      "note": "a turn whose cost cannot be priced emits INVARIANT_VIOLATION; invariant_6 also routes here at runtime."
+      "note": "a turn whose cost cannot be priced emits it; invariant_6 also routes here at runtime."
     },
     "INVARIANT_BOOT_CHECK_FAILED": {
       "side": "ss-console",

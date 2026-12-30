@@ -3,7 +3,7 @@
     "operator/customers/ashton-price/customer.yaml": 1
   },
   "noteChars": {
-    "operator/contracts/audit-action-type-producers.json": 3366,
+    "operator/contracts/audit-action-type-producers.json": 3358,
     "operator/contracts/audit-action-vocabulary.json": 2854,
     "operator/contracts/overlay-pairs.json": 1795
   }

@@ -357,7 +357,7 @@ def body_and_facts(
     facts, facts_hold, model_words, args = _facts(session_id, origin, args)
 
     scan_text, send_text, send_html = relay.draft_body(args)
-    if facts is None and matter_file_facts.missing(matter_file_facts.EMPTY, send_text, send_html):
+    if facts is None and matter_file_facts.MARKER in send_text + send_html:
         # Nothing was searched or attached this turn, so nothing fills the marker
         # and the person would read it as written.
         detail = f"the reply carries {matter_file_facts.MARKER} and this turn found no file. Take it out."
