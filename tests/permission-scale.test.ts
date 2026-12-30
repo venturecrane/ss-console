@@ -116,6 +116,15 @@ describe('one home for the scale', () => {
 })
 
 describe('every routine list in the repo', () => {
+  it('stores only the four words', () => {
+    const words: readonly string[] = PERMISSION_SCALE.map((l) => l.word)
+    for (const dir of LISTS) {
+      for (const row of gridFile(dir).rows) {
+        for (const key of TIERS) expect(words, `${dir} ${String(row.routine)}`).toContain(row[key])
+      }
+    }
+  })
+
   it('reads as the words it means, whichever way it is spelled, and is stored back in them', () => {
     expect(LISTS.length).toBeGreaterThan(1)
     for (const dir of LISTS) {
