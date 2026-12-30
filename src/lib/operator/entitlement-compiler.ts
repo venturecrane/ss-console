@@ -1,90 +1,192 @@
 /**
- * Routine-tier → enforcement compiler (#2003, ADR 0075 + ADR 0069 Lock 3).
+ * What the Operator may do, by kind of action: the level in force, the levels
+ * an administrator may pick, and the change a pick compiles to (#2003, ADR 0075).
  *
- * The routine grid RECORDS how each routine's CURRENT tier is enforced
- * (`enforcement.exposure_keys`); it does not DERIVE the enforcement for a
- * different tier. Nothing in the repo did — which is why the portal's
- * entitlement control could not be built: a tier change had no compilable
- * meaning. This module is that missing piece.
+ * A routine has no level of its own. It names the kind of action it sends
+ * under (`enforcement.exposure_keys`), and the seat enforces one level per kind,
+ * so every routine on a kind moves together. The unit of change here is
+ * therefore the kind.
  *
- * Given a seat's grid + live config and a requested (routine, target tier),
- * it returns either a typed config delta (the exact exposure/initiation
- * changes the seat must author) or a typed list of rejections. It is PURE —
- * no I/O, no D1, no git. Persisting the delta and delivering it to the
- * running Machine are separate, sequenced concerns (ADR 0012: git is the
- * source of truth; ADR 0044's live-apply path is REVERTED and unbuilt).
+ * PURE: no I/O, no D1. Persisting a change and delivering it to the Machine is
+ * `src/lib/portal/operator/permission-change.ts`.
  *
- * ## What a tier means, derived not invented
+ * What bounds a pick, the tightest winning, none raisable from the portal:
+ *   - the seat's own bound for the kind (`exposure_ceiling`, else the authored
+ *     exposure, else refused), which the Machine clamps to independently
+ *     (`shared/exposure_override.py` max_allowed);
+ *   - the agreement's ceiling for EVERY routine on the kind, because the change
+ *     moves them all;
+ *   - the vertical floor (ADR 0025; empty today, ADR 0073).
  *
- * The tier vocabulary is the client letter's (ADR 0075). Its enforcement
- * meaning is read off the grid's own authored rows rather than assumed:
- *
- *   - `flag-only`        — the routine only surfaces. Its send action class
- *                          carries NO authored exposure (fail-closed per ADR
- *                          0035: unauthored = refused, never defaulted).
- *   - `prepare-and-route` — the routine prepares work a person sends:
- *                          send class = `draft_for_review`.
- *   - `auto-handle`      — the routine completes on its own:
- *                          send class = `autonomous`.
- *
- * The routine's send action class is discovered from the row's own authored
- * exposure keys (e.g. `external_send_client`, `external_send_vendor`,
- * `external_send`). A row with no send key has NO graduation path — matching
- * what those rows' notes already say ("The skill carries no draft or send
- * tool, so there is no path above flag-only"). Such a row is rejected rather
- * than silently synthesizing a send capability its skills do not have.
- *
- * ## The ceilings, in precedence order
- *
- * 1. **Letter ceiling** (`row.ceiling_tier`) — the client commitment the grid
- *    compiles from a dated letter. NON-RAISABLE here: raising it is a
- *    commitment change, which is the Captain's call and a letter, not a
- *    portal click.
- * 2. **Vertical floor** (ADR 0025, `VERTICAL_FLOORS`) — regulation-compelled,
- *    non-raisable. Empty today (ADR 0073) but checked, so re-adding a floor
- *    binds this path automatically.
- * 3. **No-op** — a request already at its live value compiles to no delta and
- *    is reported as such (never audited as a change that did not happen).
+ * `confirm` is never a pick. A send at that level waits for a yes over the
+ * owner's Telegram channel, and the portal's projection of a seat does not carry
+ * whether it has one, so a pick could leave sends waiting on nobody. A seat
+ * whose file already says `confirm` still shows it.
  */
 
 import {
   changeDirection,
   getVerticalFloor,
+  isCeiling,
   restrictiveness,
   type Ceiling,
   type ChangeDirection,
 } from './vertical-floors'
 import type { RoutineGrid, RoutineGridRow, RoutineTier } from './routine-grid'
-import { ROUTINE_TIERS } from './routine-grid'
-import { EXPOSURE_ACTION_CLASSES } from './customer-yaml/types'
+import { EXPOSURE_ACTION_CLASSES, type AuthoredExposureActionClass } from './customer-yaml/types'
 
-/** Ordering of the tier vocabulary, least → most autonomous. */
-const TIER_RANK: Readonly<Record<RoutineTier, number>> = {
-  'flag-only': 0,
-  'prepare-and-route': 1,
-  'auto-handle': 2,
-}
+/** The four levels, least to most the Operator does on its own. */
+const LEVELS: readonly Ceiling[] = ['refused', 'draft_for_review', 'confirm', 'autonomous']
 
-/**
- * Exposure ceiling a tier implies for a routine's SEND action class.
- * `null` = the class carries no authored exposure at this tier (fail-closed,
- * ADR 0035) — the flag-only posture.
- */
-const TIER_SEND_CEILING: Readonly<Record<RoutineTier, Ceiling | null>> = {
-  'flag-only': null,
+/** The agreement's three routine words, as levels on the one scale. */
+const TIER_LEVEL: Readonly<Record<RoutineTier, Ceiling>> = {
+  'flag-only': 'refused',
   'prepare-and-route': 'draft_for_review',
   'auto-handle': 'autonomous',
 }
 
-/** Action classes that are NOT a routine's send class (internal bookkeeping). */
-const NON_SEND_CLASSES: ReadonlySet<string> = new Set(['internal_write'])
+/** A persona's levels by kind of action, as the seat holds them. */
+export interface LiveExposure {
+  personaSlug: string
+  /** The level in force; a kind nobody set is absent, and absent means no. */
+  exposure: Readonly<Record<string, Ceiling>>
+  /** The most the seat accepts for a kind; absent means `refused`. */
+  bounds: Readonly<Record<string, Ceiling>>
+  /** False when the seat did not answer, so `exposure` is only what is on file. */
+  confirmed: boolean
+}
+
+interface AuthoredPersona {
+  slug: string
+  entitlements: {
+    exposure?: Readonly<Partial<Record<string, Ceiling>>>
+    exposure_ceiling?: Readonly<Partial<Record<string, Ceiling>>>
+  }
+}
+
+const mostRestrictive = (levels: readonly Ceiling[]): Ceiling =>
+  levels.reduce((a, b) => (restrictiveness(b) > restrictiveness(a) ? b : a))
+
+/**
+ * A persona's levels: the settings file, with the seat's saved changes on top.
+ * A saved change above its bound is narrowed to it, as the seat itself does
+ * (`effective_exposure`), so a page never shows more than is enforced.
+ * `null` for the saved changes says the seat could not be asked for them.
+ */
+export function levelsOf(
+  persona: AuthoredPersona | null,
+  overrides: Readonly<Record<string, string>> | null = {}
+): LiveExposure {
+  const exposure: Record<string, Ceiling> = {}
+  const bounds: Record<string, Ceiling> = {}
+  for (const kind of EXPOSURE_ACTION_CLASSES) {
+    const authored = persona?.entitlements.exposure?.[kind]
+    const bound = persona?.entitlements.exposure_ceiling?.[kind] ?? authored ?? 'refused'
+    const saved = overrides?.[kind]
+    const level = isCeiling(saved) ? mostRestrictive([saved, bound]) : authored
+    bounds[kind] = bound
+    if (level) exposure[kind] = level
+  }
+  return { personaSlug: persona?.slug ?? '', exposure, bounds, confirmed: overrides !== null }
+}
+
+/** True when a grid key names a kind of action the seat can hold a level for. */
+function isKindOfAction(key: string): key is AuthoredExposureActionClass {
+  return (EXPOSURE_ACTION_CLASSES as readonly string[]).includes(key)
+}
+
+/**
+ * The kind of action a routine's level comes from: the one exposure key that is
+ * not internal bookkeeping. Null when it has none, so nothing here can move it.
+ */
+export function sendActionClassOf(row: RoutineGridRow): string | null {
+  return Object.keys(row.enforcement.exposure_keys).find((k) => k !== 'internal_write') ?? null
+}
+
+/** The most the agreement lets a routine do, on the one scale. */
+export function agreedLimitOf(row: RoutineGridRow): Ceiling {
+  return TIER_LEVEL[row.ceiling_tier]
+}
+
+export interface RoutineLevel {
+  /** Null when nobody has permitted the routine's kind of action: not a level. */
+  level: Ceiling | null
+  /**
+   * The grid key the seat cannot hold a level for, or null. A config defect,
+   * kept apart from `level: null` so it is never shown as a posture (ss#2314).
+   */
+  unknownActionClass: string | null
+}
+
+/**
+ * The level a routine runs at now, from the live levels and never from the
+ * grid's recorded starting point.
+ *
+ * A routine with no send kind stands at its agreed level wherever it may write.
+ * `internal_write` has two outcomes at the enforcement point, executes or
+ * refused: `draft_for_review` EXECUTES (plugins/hermes-smd-trust/enforce.py
+ * `_enforce_resolved`), so there is no third state to show. Where the write is
+ * refused or unset the routine does nothing, which is not a level either.
+ */
+export function resolveRoutineLevel(row: RoutineGridRow, live: LiveExposure): RoutineLevel {
+  const kind = sendActionClassOf(row)
+  if (kind === null) {
+    const write = live.exposure['internal_write'] ?? 'refused'
+    return {
+      level: write === 'refused' ? null : TIER_LEVEL[row.start_tier],
+      unknownActionClass: null,
+    }
+  }
+  if (!isKindOfAction(kind)) return { level: null, unknownActionClass: kind }
+  return { level: live.exposure[kind] ?? null, unknownActionClass: null }
+}
+
+/** One kind of action an administrator can change, with everything it moves. */
+export interface PermissionKind {
+  actionClass: AuthoredExposureActionClass
+  /** Every routine whose level is this kind's level, in grid order. */
+  routines: readonly string[]
+  /** The level in force; null when nobody has set one, which means no. */
+  level: Ceiling | null
+  /** The most that may be picked: the tightest of the bounds above. */
+  limit: Ceiling
+  /** What may be picked, least to most. `compileLevelChange` accepts only these. */
+  options: readonly Ceiling[]
+}
+
+/** The kinds of action the seat's routines depend on, in the shared kind order. */
+export function permissionKinds(
+  grid: RoutineGrid,
+  live: LiveExposure,
+  vertical: string | null
+): PermissionKind[] {
+  return EXPOSURE_ACTION_CLASSES.flatMap((actionClass) => {
+    const rows = grid.rows.filter((r) => sendActionClassOf(r) === actionClass)
+    if (rows.length === 0) return []
+    const limit = mostRestrictive([
+      live.bounds[actionClass] ?? 'refused',
+      getVerticalFloor(vertical, actionClass) ?? 'autonomous',
+      ...rows.map(agreedLimitOf),
+    ])
+    return [
+      {
+        actionClass,
+        routines: rows.map((r) => r.routine),
+        level: live.exposure[actionClass] ?? null,
+        limit,
+        options: LEVELS.filter(
+          (l) => l !== 'confirm' && restrictiveness(l) >= restrictiveness(limit)
+        ),
+      },
+    ]
+  })
+}
 
 export type RejectionCode =
-  | 'unknown_routine'
-  | 'invalid_tier'
-  | 'above_letter_ceiling'
-  | 'no_graduation_path'
-  | 'below_vertical_floor'
+  | 'above_limit'
+  | 'asks_first_unavailable'
+  | 'invalid_level'
+  | 'not_changeable'
   | 'persona_missing'
   | 'unknown_exposure_key'
 
@@ -93,333 +195,86 @@ export interface Rejection {
   message: string
 }
 
-export interface ExposureChange {
-  /** Persona whose entitlements carry the key. */
-  personaSlug: string
-  /** Exposure action class, e.g. `external_send_client`. */
+/** A request to move one kind of action to one level. */
+export interface LevelRequest {
   actionClass: string
-  /** Live authored value; null when the class is currently unauthored. */
-  from: Ceiling | null
-  /** Target value; null means REMOVE the key (return to fail-closed). */
-  to: Ceiling | null
-  direction: ChangeDirection | 'authorize' | 'deauthorize'
+  level: string
 }
 
-export interface TierChangeDelta {
-  routine: string
-  skills: readonly string[]
-  fromTier: RoutineTier
-  toTier: RoutineTier
-  /** Empty when the request is a no-op at the config layer. */
-  exposureChanges: readonly ExposureChange[]
-  /** True when live config already satisfies the target. */
-  noop: boolean
-}
-
-export type TierChangeResult =
-  { ok: true; delta: TierChangeDelta } | { ok: false; rejections: readonly Rejection[] }
-
-/** Live exposure map for the seat's persona, as authored (may be sparse). */
-export interface LiveExposure {
+export interface LevelChange {
   personaSlug: string
-  exposure: Readonly<Record<string, string>>
+  actionClass: AuthoredExposureActionClass
+  /** Null when nobody had set a level. */
+  from: Ceiling | null
+  to: Ceiling
+  direction: ChangeDirection
 }
 
-function isTier(v: string): v is RoutineTier {
-  return (ROUTINE_TIERS as readonly string[]).includes(v)
-}
+export type LevelChangeResult =
+  | { kind: 'change'; change: LevelChange }
+  | { kind: 'noop' }
+  | { kind: 'rejected'; rejection: Rejection }
 
-function asCeiling(v: string | undefined): Ceiling | null {
-  if (v === 'autonomous' || v === 'confirm' || v === 'draft_for_review' || v === 'refused') {
-    return v
-  }
-  return null
-}
+const reject = (code: RejectionCode, message: string): LevelChangeResult => ({
+  kind: 'rejected',
+  rejection: { code, message },
+})
 
-/**
- * The routine's send action class, discovered from its authored enforcement
- * keys. Returns null when the routine authors no send class at all — the
- * structural signal that it has no graduation path.
- */
-export function sendActionClassOf(row: RoutineGridRow): string | null {
-  for (const key of Object.keys(row.enforcement.exposure_keys)) {
-    if (!NON_SEND_CLASSES.has(key)) return key
-  }
-  return null
-}
-
-/**
- * True when a grid key names an action class the seat's override store can
- * actually hold a row for. Mirrors the Machine's `_OVERRIDABLE_ACTIONS`
- * (`shared/exposure_override.py`) — see `EXPOSURE_ACTION_CLASSES`.
- */
-export function isHonoredActionClass(key: string): boolean {
-  return (EXPOSURE_ACTION_CLASSES as readonly string[]).includes(key)
-}
-
-/**
- * The resolved live tier plus WHY it resolved that way (ss#2314).
- *
- * `flag-only` has two causes that used to be the same value:
- *   - the key is honored and simply carries no authored/override value —
- *     the legitimate fail-closed posture (ADR 0035/0056), and
- *   - the key matches nothing the seat can honor — a CONFIG DEFECT that was
- *     rendering as a safety posture nobody was enforcing.
- *
- * `unknownActionClass` names the offending key in the second case and is null
- * in the first. The tier is fail-closed either way: a broken key never relaxes
- * a posture, it only stops being silent about it.
- */
-export interface LiveTierResolution {
-  tier: RoutineTier
-  /** The grid key the seat cannot honor, or null when the key is fine. */
-  unknownActionClass: string | null
-  /**
-   * True when a DIAL-LESS routine's own writing class is not authorized in the
-   * live exposure (absent, or an explicit `refused`). Such a routine cannot do
-   * anything, so neither its authored tier nor a send-derived tier describes it;
-   * a caller renders "not currently authorized" rather than a level. Always
-   * false for a routine that has a send dial, where the ceiling itself is the
-   * answer.
-   */
-  notAuthorized: boolean
-}
-
-/**
- * The tier a routine is CURRENTLY at, derived from live config rather than
- * from the grid's recorded `start_tier` (which is the letter's starting
- * point, not necessarily today's state after a prior change), together with
- * the key-health signal callers need to tell a posture from a defect.
- */
-export function resolveLiveTier(row: RoutineGridRow, live: LiveExposure): LiveTierResolution {
-  const sendClass = sendActionClassOf(row)
-  // A routine with no send class has no dial: nothing at runtime can move it,
-  // and ADR 0075 composes its tier from person-invoked initiation plus
-  // `internal_write` ("prepare-and-route (work product)", and the medical
-  // chronology's internal-record auto-handle). Two corrections meet here:
-  //
-  //   - Collapsing every dial-less row to flag-only rendered six A&P routines
-  //     one or two levels BELOW their agreement row on the Settings page
-  //     (found 2026-09-17).
-  //   - Returning the authored `start_tier` unconditionally was the opposite
-  //     error and the worse one: it would claim "Handles it" on a client page
-  //     from a historical field while the seat held `internal_write: refused`.
-  //
-  //   - Capping such a row at prepare-and-route whenever `internal_write` was
-  //     not `autonomous` was a THIRD error, and the one that shipped first: it
-  //     invented a middle state the enforcement point does not have.
-  //
-  // `internal_write` has two outcomes where it is decided: the write EXECUTES,
-  // or it is refused. BOTH `autonomous` and `draft_for_review` execute — see the
-  // overlay's `_enforce_resolved` (plugins/hermes-smd-trust/enforce.py), whose
-  // comment records the 2026-08-21 case where a `create_memo` landed on a real
-  // matter in the firm's production Smokeball while its audit row read "draft".
-  // Unlike an external send, an internal write is never withheld for review, so
-  // there is no third level to render. A&P authors `draft_for_review` and its
-  // routines act.
-  //
-  // So: wherever the routine may write, its authored tier stands; an absent or
-  // refused class is not a level at all.
-  if (sendClass === null) {
-    const write = asCeiling(live.exposure['internal_write'])
-    if (write === 'autonomous' || write === 'draft_for_review') {
-      return { tier: row.start_tier, unknownActionClass: null, notAuthorized: false }
-    }
-    return { tier: 'flag-only', unknownActionClass: null, notAuthorized: true }
-  }
-  if (!isHonoredActionClass(sendClass)) {
-    // Fail closed AND say so. The authored value (if any) is deliberately not
-    // consulted — a key the Machine cannot index has no enforced meaning, and
-    // reading one would be inventing a posture from a string.
-    return { tier: 'flag-only', unknownActionClass: sendClass, notAuthorized: false }
-  }
-  const authored = asCeiling(live.exposure[sendClass])
-  if (authored === null) {
-    return { tier: 'flag-only', unknownActionClass: null, notAuthorized: false }
-  }
-  if (authored === 'autonomous') {
-    return { tier: 'auto-handle', unknownActionClass: null, notAuthorized: false }
-  }
-  // `refused` IS flag-only: the runtime dial expresses a flag-only target as
-  // an explicit refused override (the store has no delete verb), which is
-  // enforcement-equivalent to the unauthored key. Mapping it to
-  // prepare-and-route rendered a lowered routine one tier too high — found by
-  // the ss#2003 live probe (portal set flag-only; page re-rendered
-  // prepare-and-route while the Machine correctly held refused).
-  if (authored === 'refused') {
-    return { tier: 'flag-only', unknownActionClass: null, notAuthorized: false }
-  }
-  return { tier: 'prepare-and-route', unknownActionClass: null, notAuthorized: false }
-}
-
-/**
- * Tier-only accessor for callers that genuinely need nothing else. Prefer
- * `resolveLiveTier` on any DISPLAY path: this function cannot distinguish a
- * fail-closed posture from a broken key, which is the ss#2314 defect itself.
- */
-export function liveTierOf(row: RoutineGridRow, live: LiveExposure): RoutineTier {
-  return resolveLiveTier(row, live).tier
-}
-
-/**
- * Compile a requested tier change into a config delta, or reject it.
- *
- * `vertical` feeds the ADR 0025 floor check; pass the seat's authored
- * vertical (null when unknown — no floor then applies, matching
- * `getVerticalFloor`).
- */
-/**
- * Structural + ceiling guards, split out to keep `compileTierChange` inside
- * the 75-line function ceiling. Returns the resolved row/target on success.
- */
-function guardRequest(
+/** Compile a pick into the one change the seat must take, or say why not. */
+export function compileLevelChange(
   grid: RoutineGrid,
   live: LiveExposure,
-  request: { routine: string; targetTier: string }
-): { ok: true; row: RoutineGridRow; target: RoutineTier } | { ok: false; rejections: Rejection[] } {
-  const row = grid.rows.find((r) => r.routine === request.routine)
-  if (!row) {
-    return {
-      ok: false,
-      rejections: [
-        { code: 'unknown_routine', message: `no routine "${request.routine}" in this seat's grid` },
-      ],
-    }
-  }
-  if (!isTier(request.targetTier)) {
-    return {
-      ok: false,
-      rejections: [
-        { code: 'invalid_tier', message: `tier must be one of: ${ROUTINE_TIERS.join(', ')}` },
-      ],
-    }
-  }
-  const target: RoutineTier = request.targetTier
-  const rejections: Rejection[] = []
-
+  request: LevelRequest & { vertical: string | null }
+): LevelChangeResult {
+  const { actionClass, level } = request
   if (live.personaSlug !== grid.persona) {
-    rejections.push({
-      code: 'persona_missing',
-      message: `grid targets persona "${grid.persona}" but live config carries "${live.personaSlug}"`,
-    })
+    return reject('persona_missing', `grid names "${grid.persona}", config "${live.personaSlug}"`)
   }
-  // Ceiling 1: the letter commitment. Non-raisable from this path.
-  if (TIER_RANK[target] > TIER_RANK[row.ceiling_tier]) {
-    rejections.push({
-      code: 'above_letter_ceiling',
-      message: `"${row.routine}" is committed at a ceiling of ${row.ceiling_tier} (${row.ceiling_verbatim}); raising it is a commitment change, not a settings change`,
-    })
+  if (!isKindOfAction(actionClass)) {
+    return reject('unknown_exposure_key', `"${actionClass}" is not a kind the seat can enforce`)
   }
-  const sendClass = sendActionClassOf(row)
-  if (sendClass === null && target !== row.start_tier) {
-    rejections.push({
-      code: 'no_graduation_path',
-      message: `"${row.routine}" authors no send action class, so its level is fixed at ${row.start_tier} by its composition and cannot be changed from this path`,
-    })
+  const kind = permissionKinds(grid, live, request.vertical).find(
+    (k) => k.actionClass === actionClass
+  )
+  if (!kind) return reject('not_changeable', `no routine depends on "${actionClass}"`)
+  if (!isCeiling(level)) return reject('invalid_level', `"${level}" is not a level`)
+  // Unset and refused are the same answer at the seat, so neither is a change from the other.
+  const from = kind.level ?? 'refused'
+  // The level on file is no reason to skip a change the seat may need: it may hold a saved one.
+  if (level === from && live.confirmed) return { kind: 'noop' }
+  if (restrictiveness(level) < restrictiveness(kind.limit)) {
+    return reject('above_limit', `${actionClass} may go no further than ${kind.limit}`)
   }
-  // A key the Machine cannot index is refused BEFORE anything is posted
-  // (ss#2314). The seat would reject the write itself (409, unknown action
-  // class), but only after the console had already computed a `fromTier` from
-  // a lookup that could never hit — so the client saw a generic transport
-  // error for a config defect. Rejecting here names the actual cause, and
-  // covers a grid that reached this path unvalidated (the D1 projection is not
-  // re-run through validateRoutineGrid).
-  if (sendClass !== null && !isHonoredActionClass(sendClass)) {
-    rejections.push({
-      code: 'unknown_exposure_key',
-      message: `"${row.routine}" is configured with the exposure key "${sendClass}", which is not an action class the Operator can enforce; its level cannot be changed until the configuration is corrected`,
-    })
+  if (!kind.options.includes(level)) {
+    return reject('asks_first_unavailable', `${actionClass} cannot be set to ${level} here`)
   }
-  return rejections.length > 0 ? { ok: false, rejections } : { ok: true, row, target }
-}
-
-export function compileTierChange(
-  grid: RoutineGrid,
-  live: LiveExposure,
-  request: { routine: string; targetTier: string; vertical: string | null }
-): TierChangeResult {
-  const guard = guardRequest(grid, live, request)
-  if (!guard.ok) return { ok: false, rejections: guard.rejections }
-  const { row, target } = guard
-  const sendClass = sendActionClassOf(row)
-
-  const fromTier = liveTierOf(row, live)
-  if (fromTier === target) {
-    return {
-      ok: true,
-      delta: {
-        routine: row.routine,
-        skills: row.skills,
-        fromTier,
-        toTier: target,
-        exposureChanges: [],
-        noop: true,
-      },
-    }
-  }
-
-  // sendClass is non-null here: a null sendClass forces fromTier === start_tier
-  // and rejects any other target, so an equal-tier no-op already returned.
-  const actionClass = sendClass as string
-  const fromValue = asCeiling(live.exposure[actionClass])
-  const toValue = TIER_SEND_CEILING[target]
-
-  // Ceiling 2: the vertical floor (non-raisable, ADR 0025). A floor binds the
-  // TARGET value; an unauthored target (flag-only) is always at-or-below any
-  // floor because unauthored is fail-closed.
-  if (toValue !== null) {
-    const floor = getVerticalFloor(request.vertical, actionClass as never)
-    if (floor !== null && restrictiveness(toValue) < restrictiveness(floor)) {
-      return {
-        ok: false,
-        rejections: [
-          {
-            code: 'below_vertical_floor',
-            message: `${actionClass} may not be less restrictive than the ${request.vertical} floor (${floor})`,
-          },
-        ],
-      }
-    }
-  }
-
-  const direction: ExposureChange['direction'] =
-    fromValue === null
-      ? 'authorize'
-      : toValue === null
-        ? 'deauthorize'
-        : changeDirection(fromValue, toValue)
-
   return {
-    ok: true,
-    delta: {
-      routine: row.routine,
-      skills: row.skills,
-      fromTier,
-      toTier: target,
-      exposureChanges: [
-        { personaSlug: live.personaSlug, actionClass, from: fromValue, to: toValue, direction },
-      ],
-      noop: false,
+    kind: 'change',
+    change: {
+      personaSlug: live.personaSlug,
+      actionClass,
+      from: kind.level,
+      to: level,
+      direction: changeDirection(from, level),
     },
   }
 }
 
 /**
- * Every tier a routine may legally be set to from the portal, given its
- * letter ceiling and whether it has a send class at all. Drives the control's
- * option list so a client is never offered a choice the compiler will reject.
+ * The request a Settings page served before 2026-12-29 makes: a routine and one
+ * of its three words. Read as the kind of action that routine depends on, which
+ * is what it always set. Remove one release after the page stopped sending it.
  */
-export function selectableTiers(row: RoutineGridRow): readonly RoutineTier[] {
-  // A dial-less routine offers exactly its fixed level (see resolveLiveTier),
-  // and never above the committed ceiling even if a grid authored it that way
-  // (the parser now rejects that, and this is the belt to its braces).
-  if (sendActionClassOf(row) === null) {
-    return TIER_RANK[row.start_tier] <= TIER_RANK[row.ceiling_tier] ? [row.start_tier] : []
+export function requestFromRoutineForm(
+  grid: RoutineGrid,
+  routine: string,
+  tier: string
+): LevelRequest | null {
+  const row = grid.rows.find((r) => r.routine === routine)
+  const actionClass = row ? sendActionClassOf(row) : null
+  if (actionClass === null) return null
+  return {
+    actionClass,
+    level: Object.hasOwn(TIER_LEVEL, tier) ? TIER_LEVEL[tier as RoutineTier] : tier,
   }
-  return ROUTINE_TIERS.filter((t) => TIER_RANK[t] <= TIER_RANK[row.ceiling_tier])
-}
-
-/** True when the routine has no runtime dial: its level is fixed by composition. */
-export function isFixedLevel(row: RoutineGridRow): boolean {
-  return sendActionClassOf(row) === null
 }

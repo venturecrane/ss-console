@@ -267,8 +267,8 @@ Red-flag to the matter's assigned staff - resolution, fallback, and fail-closed 
 Guardian ad Litem is appointed on a matter headed to compromise; the authored net to
 the minor or another required figure is missing; a lien payoff the disclosure needs is
 outstanding as the hearing approaches; the fund-handling disposition is undecided; or
-a Smokeball write cannot be confirmed by a follow-up read. Fail closed: surface and
-ask; never compute, never judge, never file, never assert an unconfirmed write.
+a Smokeball write cannot be confirmed by a follow-up read. Fail closed: say so, ask
+nothing; never compute, never judge, never file, never assert an unconfirmed write.
 
 ## Delivery channels + refusal fallback (law seat rule)
 

@@ -1,0 +1,13 @@
+---
+/** One kind of action on the Settings page: its name, and every routine it moves. */
+interface Props {
+  label: string
+  routines: readonly string[]
+}
+const { label, routines } = Astro.props
+---
+
+<p class="m-0 font-body font-bold text-[color:var(--ss-color-text-primary)]">{label}</p>
+<p class="mt-1 font-body text-sm leading-snug text-[color:var(--ss-color-text-secondary)]">
+  {routines.length === 1 ? 'Routine' : 'Routines'}: {routines.join(', ')}
+</p>

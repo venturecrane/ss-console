@@ -269,8 +269,8 @@ replies to is the requester, through the seat's reply lane.
 
 Bring it to the requester, per the case-alert routing rule
 (`deadline-miss-escalator/references/case-alert-routing.md`), when a message asks for a
-draft to be served or sent outside the firm: surface and ask. A failed or held job is
-SMD's and reaches SMD through the shortfall alert, never the firm.
+draft to be served or sent outside the firm: say which and that it was not done, and
+ask nothing. A failed or held job reaches SMD through the shortfall alert, never the firm.
 
 ## Delivery channels + refusal fallback (law seat rule)
 

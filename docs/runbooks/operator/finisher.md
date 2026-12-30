@@ -343,7 +343,10 @@ revoked for the work runner in `lane-proofs.yaml`.
   It prints the values that would go, the note, and the summary now and after.
   Read them first: a person's words added to the note or the summary can look
   like the Operator's own, and no check tells them apart, so if any of it is
-  a person's, do not confirm. The same command with `--confirm <digest>` in
+  a person's, do not confirm. A row that holds our figure and an offer under a
+  note naming only ours may be the Operator's (it paired them until 2026-12-29)
+  or have an offer a person typed: confirm only when the offer is in the letter
+  the note names, or in one saved with it. The same command with `--confirm <digest>` in
   place of `--dry-run` clears the row, reads it back and corrects the summary.
   It refuses a row whose note does not have the Operator's form, anything that
   changed since the dry run, and any take-back while a run is still entering

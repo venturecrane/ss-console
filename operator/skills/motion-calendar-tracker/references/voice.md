@@ -53,7 +53,7 @@ merits of any motion.
 **Good - a surfaced gap (anti-fiction):**
 
 > The calendar entry "MSJ" on Aug 14 has no matching filed-MSJ task or note. Cannot
-> show the motion as filed. Confirm whether the MSJ is filed and by whom.
+> show the motion as filed: the record does not say whether it was, or by whom.
 
 **Good - a passed hearing date with no disposition:**
 

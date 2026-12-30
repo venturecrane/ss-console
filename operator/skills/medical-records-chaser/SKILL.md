@@ -48,7 +48,7 @@ sent out to collect). The skill acts on that authored roster. It **never assembl
 own list of providers** and, in particular, **never infers a provider from the content
 of a record already in the file** - reading a treatment record to discover "there must
 also be an MRI at Provider X" is exactly the treatment-characterization line this skill
-does not cross. If no authored roster is present, it surfaces and asks; it does not
+does not cross. If no authored roster is present, it says so, asks nothing; it does not
 invent the provider set.
 
 **Where the roster is read from.** On a **scheduled wake** it is the firm's
@@ -124,8 +124,8 @@ things constrain the match:
   confirmed on real matters, an observed record is a **candidate to surface for
   confirmation**, not an auto-close. An ambiguous match, or any matter where the
   landing signal is not yet confirmed accurate, is surfaced - never auto-marked
-  received. Where no reliable automatic signal exists, the skill asks ("did the
-  Provider X records come in on Roe?") rather than assuming.
+  received. Where no reliable automatic signal exists, the skill says so ("The
+  file does not show the Provider X records on Roe.") rather than assuming.
 
 ## The send seam - the firm's authored posture, fail-closed when unauthored
 
@@ -177,8 +177,8 @@ logged and closed, reachable only on a confident match), or **C** (surface to a 
    `clientIds[]`) and the **authored records-request roster**: on a scheduled wake the
    roster tasks the wake's `plans` enumerate (`list_tasks`, unfenced metadata; never
    `get_memos_on_matter` on a scan), on demand that one matter's memos and tasks
-   (`get_memos_on_matter`, `list_tasks`). No authored roster → surface and
-   ask; do not invent the provider set. Resolve responsible staff via
+   (`get_memos_on_matter`, `list_tasks`). No authored roster → say so, ask
+   nothing; do not invent the provider set. Resolve responsible staff via
    `personResponsibleStaffId` (`get_staff` / `search_staff` if a name needs
    resolving).
 2. **Observe what landed** - read the matter's documents (`get_files_on_matter`,
@@ -447,7 +447,7 @@ Red-flag to the matter's assigned staff - resolution, fallback, and fail-closed 
 are still outstanding as a demand-prep or statute-of-limitations date approaches; a
 provider or vendor refuses or is non-responsive past the cadence; a matter has no
 authored records-request roster; or a landed record cannot be matched to a request
-with confidence. Fail closed: surface and ask; never assert receipt, never
+with confidence. Fail closed: say so, ask nothing; never assert receipt, never
 auto-send, never auto-close.
 
 ## Delivery channels + refusal fallback (law seat rule)

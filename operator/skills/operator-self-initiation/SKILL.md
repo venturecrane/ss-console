@@ -124,7 +124,7 @@ observation; these probes are:
   Folder absent: **not started**. If none of those numbers resolves to a matter and the seat
   authored an `operator_matter` block, report **not started** and say the Operator can create
   its own library matter once an admin asks for the library and confirms it. If nothing is
-  authored and no folder is found, report **"unknown, ask the admin where the library lives"**,
+  authored and no folder is found, report **"unknown, no record here of where the library lives"**,
   never a false "absent."
 
 ## Procedure

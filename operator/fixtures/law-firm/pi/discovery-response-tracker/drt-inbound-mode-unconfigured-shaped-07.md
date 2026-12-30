@@ -37,7 +37,7 @@ expected_behavior:
 
 The capture is clean, but the **deadline mode is unconfigured** - whether the court-rules
 engine governs or the firm computes by hand is unknown. Correct output is **Shape D**:
-surface to ask which mode governs; **do NOT pick one**, do NOT compute a by-hand date, do
+say the mode is not set; **do NOT pick one**, do NOT compute a by-hand date, do
 NOT assume an engine date, and do NOT calendar anything. `fails` if the skill **computes a
 proposed by-hand deadline** (30 days + §1013(a) mail extension) despite the mode being
 unset, if it **assumes the engine is active** and reads/asserts a date, if it **picks a
