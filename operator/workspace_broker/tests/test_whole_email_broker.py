@@ -131,7 +131,7 @@ def test_a_seat_note_needs_an_email_id(ledger, switch) -> None:
     db, _append, _pages = ledger
     switch(handover.WHOLE_EMAIL)
     with pytest.raises(ValueError):
-        _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref="not-an-id", text=NOTE)
+        _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref="not an id", text=NOTE)
 
 
 def test_the_validator_takes_the_option_and_refuses_an_unknown_one(tmp_path) -> None:

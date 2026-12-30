@@ -14,7 +14,9 @@ WHO is writing, the method and path, the matter, and a digest of the body. If
 that row cannot be written, the request is refused and nothing reaches
 Smokeball. After the response, a second row records the status and the id the
 vendor returned. A result row that fails to write cannot undo the write, so it
-is reported on stderr instead of raised. A third kind of row, ``would_refuse``,
+is reported on stderr instead of raised. The workspace is told from these rows
+what the Operator did on a request (``workspace_broker/seat_writes.py``), so a
+file's row names its folder. A third kind of row, ``would_refuse``,
 records a gated write the matter-resolution gate would have refused while it
 runs in observe mode (``record_resolution_observation``).
 
@@ -222,6 +224,12 @@ def _returned_id(result: Any) -> str | None:
     return None
 
 
+def _body_id(json_body: Any, key: str) -> str | None:
+    """An id the body carries: the matter of a task or event (its path names none), the folder a file goes to."""
+    value = json_body.get(key) if isinstance(json_body, dict) else None
+    return value[:80] if isinstance(value, str) and value else None
+
+
 #: What a write's intent is, for :meth:`WriteRecord.state` and :meth:`WriteRecord.resume`.
 _INTENT_KEYS = ("action_type", "write_id", "method", "path", "matter_id", "body_sha256")
 _WRITE_ID = re.compile(r"[0-9a-f]{32}")
@@ -247,7 +255,8 @@ class WriteRecord:
             "write_id": uuid.uuid4().hex,
             "method": method.upper(),
             "path": path[:300],
-            "matter_id": matter_id,
+            "matter_id": matter_id or _body_id(json_body, "matterId"),
+            "folder_id": _body_id(json_body, "folderId"),
             "body_sha256": body_sha256 or body_digest(json_body),
         }
 

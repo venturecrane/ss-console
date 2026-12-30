@@ -601,7 +601,8 @@ def record_verb(
         raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS)}")
     ref = str(request.get("request_ref") or "")
     bound = kind == KIND_NO_REPLY and request.get("at") == AT_READ_BOUND  # a turn still reading offers its email
-    if (kind in SEAT_KINDS or bound) and _MESSAGE_ID.match(ref):  # the seat's word on an email it holds
+    # The seat's word on an email of its own: by its RFC id, or as a look-into row is keyed, the transport's.
+    if (bound and _MESSAGE_ID.match(ref)) or (kind in SEAT_KINDS and _TRANSPORT_ID.match(ref)):
         from . import seat_note
 
         return seat_note.verb(broker.audit_db_path, kind, ref, request)

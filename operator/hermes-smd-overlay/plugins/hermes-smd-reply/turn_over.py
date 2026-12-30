@@ -15,6 +15,10 @@ whoever the check hands the email to, as it always was.
 The half-hour check stays behind it, for a turn whose end is never seen. It counts
 from the turn's last tool call (:func:`acted`), so a long turn still at work is
 left to finish, and one that hangs is taken half an hour after it went quiet.
+
+A turn that says "Let me look into that" hands its email to the workspace and may go on
+filing (2026-12-29). So the email's row is marked while the turn runs (:func:`owe_reply`),
+as ``shared.whole_email`` marks the ones it holds: the workspace's reply waits for the end.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ import logging
 import time
 from typing import Any
 
-from shared import answered_messages, inbound, request_index, whole_email
+from shared import answered_messages, inbound, request_index, smd_owed, whole_email
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +40,20 @@ _UNSENT: dict[str, int] = {}
 ACTED_EVERY = 60.0
 #: When each running turn's email was last written down (monotonic); gone at the turn's end.
 _ACTED: dict[str, float] = {}
+#: The emails whose rows this module marked; each is cleared at the turn's end. A turn whose end is never seen
+#: holds its row no longer than the broker's own limit (``workspace_broker/seat_note.py`` ``TURN_LIMIT``).
+_OWED: set[str] = set()
+
+
+def begun(session_id: Any) -> None:
+    """``pre_tool_call``: the turn an email opened is running, before its first call is over (that call can be the
+    reply). Never raises."""
+    try:
+        email = inbound.SESSION_INBOUND_ORIGIN.turn_prompt_id(inbound.turn_session(session_id))
+        if email:
+            _ACTED.setdefault(email, -ACTED_EVERY)
+    except Exception:  # noqa: BLE001 - a hook never raises; the turn is then known from its first finished call
+        logger.debug("hermes-smd-reply: a turn's start was not noted", exc_info=True)
 
 
 def acted(session_id: Any) -> None:
@@ -50,6 +68,15 @@ def acted(session_id: Any) -> None:
             whole_email.still_at_work(email)
     except Exception:  # noqa: BLE001 - a hook never raises; the half hour then counts from the listing
         logger.warning("hermes-smd-reply: a turn at work was not recorded", exc_info=True)
+
+
+def owe_reply(action_type: str, metadata: dict, *, matter: str | None) -> None:
+    """``smd_owed.owe_reply``; an answer owed is on a row the workspace may take now, so the row is marked while
+    the email's turn runs (it is in :data:`_ACTED`): a reply a sweep sends later has no turn to clear a mark."""
+    email = str(metadata.get("in_reply_to") or "")
+    if smd_owed.owe_reply(action_type, metadata, matter=matter) and email in _ACTED:
+        if smd_owed.seat_turn_open(email):
+            _OWED.add(email)
 
 
 def text_unsent(cfg: Any, origin: Any, text: str) -> None:
@@ -67,6 +94,9 @@ def note(message_id: str, session_id: str, said: bool) -> None:
     counted: ids and a length, never the words."""
     chars = _UNSENT.pop(message_id, 0)
     _ACTED.pop(message_id, None)
+    if message_id in _OWED:
+        _OWED.discard(message_id)
+        smd_owed.seat_note(message_id, "")
     if chars and not said and not answered_messages.answered(message_id):
         logger.warning(
             "hermes-smd-reply: turn text dropped: email=%s session=%s chars=%d",
@@ -93,4 +123,4 @@ def log_lost(message_id: str, session_id: str, status: dict) -> None:
     )
 
 
-__all__ = ["acted", "log_lost", "note", "text_unsent"]
+__all__ = ["acted", "begun", "log_lost", "note", "owe_reply", "text_unsent"]
