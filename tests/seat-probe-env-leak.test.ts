@@ -196,7 +196,7 @@ describe('seat-probe.sh never hands env a bare word (2026-10-18 env dump)', () =
 })
 
 describe("seat-probe.sh bounds a waiting caller's command on the seat (2026-12-13)", () => {
-  // A caller with a wait (the work runner's 900 s) stops only its own fly client when the wait ends; the
+  // A caller with a wait (the Coordinator's 900 s) stops only its own fly client when the wait ends; the
   // command it started would go on running on the seat. Such a caller names the bound the one rule works out
   // (runners/tasks/tasks/seat_bound.py probe_env) in SMD_SEAT_TIMEOUT, and the seat runs the command under it.
   const lastCommand = () =>

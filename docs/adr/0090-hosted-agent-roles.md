@@ -29,7 +29,7 @@ What the couple seat needs is neither posture nor interface nor an industry. It 
 
 ## Decision
 
-**1. A role is a packaged hosted-agent job.** It lives at `operator/roles/<role>/` and contains:
+***1. A role is a packaged job for the Operator on a self-serve seat.** It lives at `operator/roles/<role>/` and contains:
 
 - `role.yaml`: the persona reference, the skills, the default routines, the privacy model (for a multi-person role, the spaces of ADR 0091), the required connections (for calendar and documents, ADR 0092), and the onboarding schema (the fields intake must collect, and which of them need every person's confirmation);
 - the persona prompt and its safety rules;
@@ -37,7 +37,7 @@ What the couple seat needs is neither posture nor interface nor an industry. It 
 
 **2. A seat selects a role with `seat.role: <role>`.** `seat.product` keeps meaning posture (the couples seat is `seat.product: hosted-agent`), and ADR 0084 surfaces keep meaning interface. The three are orthogonal: posture says how the seat is sold and governed, the surface says where the person works, and the role says what job the agent does.
 
-**3. "Pack" stays reserved for `operator/verticals/`.** A role is not a pack. A pack tailors the Operator to an industry; a role defines a job a hosted agent does for a person or a household. The word "role" here means the agent's job. It does not mean a permission role such as `product_roles` or the PRD's Principal/Operator/Compliance roles, and code and docs must not use it for those.
+**3. "Pack" stays reserved for `operator/verticals/`.** A role is not a pack. A pack tailors the Operator to an industry; a role defines a job the Operator does for a person or a household. The word "role" here means the agent's job. It does not mean a permission role such as `product_roles` or the PRD's Principal/Operator/Compliance roles, and code and docs must not use it for those.
 
 **4. (Superseded 2026-10-18, see above.) A role carries its onboarding, and onboarding produces authored config.** Intake collects the role's onboarding schema, and its output becomes the seat's `customer.yaml` through a reviewed PR. That is the ADR 0067 "guided generator from intake fields" seam, built once per role rather than once per seat. The existing validator and provisioning path then run unchanged. Anything the role's schema marks joint is not final until every person on the seat confirms it.
 

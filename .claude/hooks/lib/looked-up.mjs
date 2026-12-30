@@ -150,7 +150,7 @@ export function unreadClaims(msg, turn) {
 }
 
 export const LOOK_IT_UP =
-  'Nothing in this turn looked that up. Look it up now with a tool (read the sent message, the filed document, the job, the clock), ' +
+  'Nothing in this turn looked that up. Look it up now with a tool (read the sent message, the filed document, the task, the clock), ' +
   'then write one line: "Checked:" followed by what you read just now, or "Correction:" followed by the sentence as it should have read. ' +
   'If it cannot be looked up, write "Correction:" and say it is not re-checked and when it was last read. ' +
   'Do NOT repeat the reply. This bounce happens at most once per reply.'

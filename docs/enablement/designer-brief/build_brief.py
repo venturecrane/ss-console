@@ -147,7 +147,7 @@ BODY = f"""
       <tr><td>Audit record</td><td>one entry per action; append-only, chained</td></tr>
       <tr><td>Memory + config</td><td>what it has learned; config it cannot edit</td></tr>
       <tr><td>Agent</td><td>does the work; cannot send on its own keys</td></tr>
-      <tr><td>Jobs runner</td><td>queued tasks: cost-limited, reviewed, proven</td></tr>
+      <tr><td>Task programs</td><td>queued tasks: cost-limited, reviewed, proven</td></tr>
       <tr><td rowspan="4">SMD SERVICES · RUN BY SMD</td><td>Client portal</td><td>pause, activity, limit settings</td></tr>
       <tr><td>Pager + hourly triage</td><td>watches every seat</td></tr>
       <tr><td>Per-client ops workspace</td><td>sealed to one seat; SMD's agents</td></tr>
@@ -170,7 +170,7 @@ BODY = f"""
       <tr><td>7</td><td>Releases + config</td><td>Memory + config</td><td>config changes</td></tr>
       <tr><td>8</td><td>Per-client ops workspace</td><td>the seat</td><td>sealed access</td></tr>
       <tr><td>9</td><td>Agent</td><td>AI processing</td><td>task content</td></tr>
-      <tr><td>9</td><td>Jobs runner</td><td>AI processing</td><td>task content</td></tr>
+      <tr><td>9</td><td>Task programs</td><td>AI processing</td><td>task content</td></tr>
     </tbody>
   </table></div>
   <p>Legend text: zone boundary · on the client's seat · client-owned, outside the seat · run by SMD · third party · see note n below.</p>

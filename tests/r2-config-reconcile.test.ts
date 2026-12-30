@@ -309,6 +309,21 @@ describe('the reconciler judges the signed spec', () => {
     expect(res.out).toContain('not the committed key')
   })
 
+  it("a spec refused for a kind of work is a SPEC finding that carries the compiler's reason", () => {
+    const fx = convergedFixture()
+    // Firm inputs staged for two kinds of work whose schema this checkout and image cannot show.
+    seedObject(fx, 'vaults/seat-alpha/drafting/drafting-firm.yaml', 'schema: 1\n')
+    seedObject(fx, 'vaults/seat-alpha/litigation/litigation-firm.yaml', 'schema: 1\n')
+
+    const res = run(fx)
+
+    expect(res.code, res.out).toBe(2)
+    expect(res.out).toMatch(
+      /SPEC {2}seat-alpha: HEAD's spec is refused: kind of work \w+: .*kind of work \w+: /
+    )
+    expect(res.out).toContain('seat-beta: signed spec current and verified')
+  })
+
   it('a spec stale against HEAD is a SPEC finding even when the yaml bytes match', () => {
     const fx = convergedFixture()
     writeConfig(fx.root, 'seat-alpha', configBody('seat-alpha') + 'notes: changed\n')

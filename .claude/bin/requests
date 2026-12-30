@@ -5,7 +5,7 @@
 #   .claude/bin/requests [--client <slug>] [--since 7d|48h] [--json]
 #
 # One line per card a seat reported (a first reply, a NO REPLY alarm, a queued
-# job ending), newest first, with a footer that counts requests still
+# task ending), newest first, with a footer that counts requests still
 # unanswered. The table holds numbers and keys only (ADR 0052 s5). Who asked,
 # what they asked and the reply live on the seat in /opt/data/requests.db, read
 # from the client's ops workspace (ops-handoff <client>), never Gmail.

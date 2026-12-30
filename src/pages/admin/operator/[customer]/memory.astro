@@ -18,7 +18,7 @@ import { env } from 'cloudflare:workers'
  * Operator pages of the admin portal — the relationship surface (§5.6, ADR 0048):
  * "what I've learned about working with you."
  *
- * The Operator's working relationship is a composition of lanes (ADR 0048):
+ * The Operator's working relationship is made of parts (ADR 0048):
  *   • Authored — per-person working preferences from `customer.yaml` (the
  *     `relationship:` block), read live across the isolation boundary via the
  *     `config_export` seam (ADR 0043 path A). The authored seed of the
@@ -27,10 +27,10 @@ import { env } from 'cloudflare:workers'
  *     loop, read live via `memory_export?table=peer_preferences`. Stated or
  *     demonstrated preferences the operator captured from how each person works
  *     with it; only active (non-superseded) rows surface.
- *   • Inferred — Honcho conclusions are rejected doctrine (2026-06-16); no
- *     inferred lane is rendered.
+ *   • Inferred — Honcho conclusions are rejected doctrine (2026-06-16); nothing
+ *     inferred is rendered.
  *
- * Read-only and fail-closed: the authored lane renders `not_enabled` WITHOUT a
+ * Read-only and fail-closed: the authored part renders `not_enabled` WITHOUT a
  * read when the seam is unconfigured (no audit noise). Relationship state is
  * informational only — this surface never grants the Operator any capability
  * (ADR 0048 §2c).
@@ -96,7 +96,7 @@ if (!notFound) {
             </p>
           </header>
 
-          {/* Lane 1 — Authored preferences (customer.yaml relationship block — the seed) */}
+          {/* Part 1 — Authored preferences (customer.yaml relationship block — the seed) */}
           <section class="bg-white rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-border)] p-card space-y-stack">
             <div>
               <h3 class="text-base font-semibold text-[color:var(--ss-color-text-primary)]">
@@ -167,7 +167,7 @@ if (!notFound) {
             )}
           </section>
 
-          {/* Lane 2 — Learned preferences (peer_preferences memory — what the operator captured) */}
+          {/* Part 2 — Learned preferences (peer_preferences memory — what the operator captured) */}
           <section class="bg-white rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-border)] p-card space-y-stack">
             <div>
               <h3 class="text-base font-semibold text-[color:var(--ss-color-text-primary)]">

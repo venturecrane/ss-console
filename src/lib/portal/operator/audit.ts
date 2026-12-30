@@ -187,7 +187,7 @@ export const AUDIT_ACTION_TYPES = [
   'SEND_AS_FAILED',
   'SEND_AS_REFUSED',
   'SEND_AS_REPLY_NOTICED',
-  // ss#2614 routine 11: one row per chronology-job transition, written by the
+  // ss#2614 routine 11: one row per chronology task transition, written by the
   // workspace broker under its own uid (counts and ids, never the envelope).
   'MEDCHRON_TASK_SUBMITTED',
   'MEDCHRON_TASK_RUNNING',
@@ -196,7 +196,7 @@ export const AUDIT_ACTION_TYPES = [
   // 2026-10-29: SMD waived pages from the cycle page allowance (root-only verb).
   'MEDCHRON_ALLOWANCE_CREDITED',
   'MEDCHRON_TASK_FAILED',
-  // 2026-12-07: the firm's workspace handed a chronology back to its lane gate's wait.
+  // 2026-12-07: the firm's workspace handed a chronology back to its proof gate's wait.
   'MEDCHRON_TASK_RELEASED',
   'MEDCHRON_TASK_PROGRESS',
   'MEDCHRON_TASK_KIND_HELD',
@@ -212,7 +212,7 @@ export const AUDIT_ACTION_TYPES = [
   'DEMAND_TASK_DELIVERED',
   'DEMAND_TASK_FAILED',
   'DEMAND_TASK_RESUME_REQUESTED',
-  // 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait, and its two notes.
+  // 2026-12-11: the firm's workspace handed a demand back to its proof gate's wait, and its two notes.
   'DEMAND_TASK_RELEASED',
   'DEMAND_TASK_KIND_HELD',
   'DEMAND_TASK_PROGRESS',
@@ -241,7 +241,7 @@ export const AUDIT_ACTION_TYPES = [
   'LITIGATION_TASK_DELIVERED',
   'LITIGATION_TASK_FAILED',
   'LITIGATION_TASK_RESUME_REQUESTED',
-  // 2026-12-12: the firm's workspace handed a litigation job back to its lane gate's wait, and its two notes.
+  // 2026-12-12: the firm's workspace handed a litigation task back to its proof gate's wait, and its two notes.
   'LITIGATION_TASK_RELEASED',
   'LITIGATION_TASK_KIND_HELD',
   'LITIGATION_TASK_PROGRESS',
@@ -250,7 +250,7 @@ export const AUDIT_ACTION_TYPES = [
   'NEGOTIATION_TASK_DELIVERED',
   'NEGOTIATION_TASK_FAILED',
   'NEGOTIATION_TASK_RESUME_REQUESTED',
-  // 2026-12-08: the firm's workspace handed a negotiation watch run back to its lane gate's wait.
+  // 2026-12-08: the firm's workspace handed a negotiation watch run back to its proof gate's wait.
   'NEGOTIATION_TASK_RELEASED',
   'NEGOTIATION_TASK_KIND_HELD',
   'NEGOTIATION_TASK_PROGRESS',
@@ -258,12 +258,12 @@ export const AUDIT_ACTION_TYPES = [
   // colleague in her own thread. Written by the workspace broker (note_verbs.py).
   'NOTE_TASK_RECORDED',
   'REPLY_BINDING',
-  // Proven delivery: a job whose delivery could not be proven (SMD is paged),
-  // and the evidence a delivered job rests on. Written by the workspace broker
+  // Proven delivery: a task whose delivery could not be proven (SMD is paged),
+  // and the evidence a delivered task rests on. Written by the workspace broker
   // (delivery_proof.py).
   'DELIVERY_PROOF_FAILED',
   'DELIVERY_PROVEN',
-  // SMD's record that a stopped drafting job gets no hand filing, and why.
+  // SMD's record that a stopped drafting task gets no hand filing, and why.
   // Written by the workspace broker (audit_verbs.py hand_filing_none_append).
   'HAND_FILING_NONE',
   // A request handed to the firm's workspace: it was started, and its documents were

@@ -223,7 +223,7 @@ describe('ops-idle-stop', () => {
     expect(r.stopRequested).toBe(false)
   })
 
-  // 2026-12-16 to 12-23: the monitor's 5-minute tick starts in the same second as this script, was called a job
+  // 2026-12-16 to 12-23: the monitor's 5-minute tick starts in the same second as this script, was called a task
   // every time, and the Machine never stopped.
   const TICK_PS = [
     ...REAL_IDLE_PS,
@@ -342,7 +342,7 @@ describe('ops-idle-stop', () => {
       // A pass of every kind under the rules as they are (the rules file's digest, read with no import).
       JSON.stringify({ complete_at: now() - 3600, started: 0, whole: true, rules: rulesDigest() })
     )
-    // The checkout's code, with the contract package the jobs venv installs; the switch from the fake registry.
+    // The checkout's code, with the contract package the task venv installs; the switch from the fake registry.
     const op = join(REPO_ROOT, 'operator')
     const py = join(root, 'python')
     writeFileSync(

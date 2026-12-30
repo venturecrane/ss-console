@@ -892,7 +892,7 @@ export interface Scope {
   staff_send_as: StaffSendAsEntry[]
   /**
    * Mailboxes that are devices (an office scanner emailing its scans), each
-   * mapped to the person the reply lane answers instead, because a reply sent
+   * mapped to the person a reply answers instead, because a reply sent
    * back to a device reaches nobody. Empty when unauthored: every reply goes to
    * whoever wrote in. See {@link DeviceSenderEntry}.
    */
@@ -997,7 +997,7 @@ export interface LogicInCode {
 
 /**
  * Authored reply-channel send-rate policy (#2070). Governs ONLY the
- * hermes-smd-reply relay — the autonomous/confirm send lane never consults
+ * hermes-smd-reply relay — the autonomous/confirm send path never consults
  * this limiter. The Machine live-reads the block per reply
  * (`shared/send_policy.resolve_send_policy`), whole-block fail-closed: any
  * malformed field resolves the ENTIRE block to the platform defaults
@@ -1240,7 +1240,7 @@ export interface MachineSpec {
 
 /**
  * One person the Operator works with, as authored in the `relationship:` block
- * (ADR 0048). This is the **authored behavioral lane** of the relationship
+ * (ADR 0048). This is the **authored behavioral part** of the relationship
  * model — standing, human-reviewed preferences for HOW to work with a specific
  * person. It is deliberately constrained:
  *
@@ -1250,7 +1250,7 @@ export interface MachineSpec {
  *     (`trust_ceiling.enforce()`). A `prefers:` line that reads like an
  *     entitlement grant ("auto-send routine confirmations") changes nothing the
  *     agent is permitted to do — `enforce()` remains the only gate.
- *   - **Not the style lane (ADR 0048 §2d).** STYLE is a property of an OUTPUT
+ *   - **Not the place for style (ADR 0048 §2d).** STYLE is a property of an OUTPUT
  *     CLASS (ADR 0083 §2-4), authored in `vaults/<slug>/output-classes.json`
  *     and installed on the seat by the spec applier. This block must NOT
  *     duplicate it — keep it to behavioral working preferences (how someone
@@ -1261,7 +1261,7 @@ export interface MachineSpec {
 export interface RelationshipPerson {
   /** Stable per-person key (kebab-case). Ideally matches the person's
    * `operator_voice_corrections.reviewer_user_id` so the style and authored
-   * lanes compose per-person on the relationship surface. */
+   * parts compose per-person on the relationship surface. */
   id: string
   /** Display name shown to the Operator and on the relationship surface. */
   name: string
@@ -1277,7 +1277,7 @@ export interface RelationshipPerson {
 }
 
 /**
- * Authored behavioral lane of the relationship model (`relationship:` block,
+ * Authored behavioral part of the relationship model (`relationship:` block,
  * ADR 0048). Per-person standing preferences, materialized by the overlay into
  * each persona's `SOUL.md` (so the Operator actually works the authored way) and
  * surfaced read-only on the admin relationship view. Absent block ⇒
@@ -1468,7 +1468,7 @@ export interface CustomerYaml {
    */
   mcp_connector: McpConnector
   /**
-   * Authored behavioral lane of the relationship model (ADR 0048). Always
+   * Authored behavioral part of the relationship model (ADR 0048). Always
    * non-null on a validated CustomerYaml: an absent `relationship:` block
    * resolves to `{ people: [] }` via `checkRelationship`. Materialized by the
    * overlay into each persona's `SOUL.md`; surfaced read-only on the admin

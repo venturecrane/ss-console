@@ -10,7 +10,7 @@
 # published and, if so, ends there so the run it starts takes the newer one. A seat is verified by its own
 # heartbeat self-test; there is no ssh boot smoke here, so no verdict is a
 # tooling error that halts and pages. Holds are re-read before every seat. A
-# seat running a client job waits (the busy gate) and a later run picks it up.
+# seat running a client task waits (the busy gate) and a later run picks it up.
 # Code: operator/bin/lib/fleet/tick.py. The laptop `fleet release` stays as the
 # manual fallback (docs/handbook/deployment-release.md).
 #
@@ -39,8 +39,8 @@
 # rolled skills, and five published candidates reached no seat. A run with an
 # explicit image release id steps that image only.
 #
-# WHAT IT NEVER DOES. --force-mid-job (a running client job always wins) and
-# --accept-lane-inputs (a lane schema change is a person's call: the seat is
+# WHAT IT NEVER DOES. --force-mid-job (a running client task always wins) and
+# --accept-lane-inputs (a kind of work's schema change is a person's call: the seat is
 # refused at preflight, the run halts, and someone re-stages, or merges the
 # call once in operator/fleet/work-kind-inputs-accepted.yaml, which the preflight
 # reads from this checkout). The conformance test pins both
@@ -58,15 +58,15 @@
 # which works from a phone) and pick a seat: the release goes to that seat alone,
 # now, with no ring order and no bake. It keeps every other safeguard: the seat's
 # own self-test judges it, a failure rolls the seat back, holds are honored, and a
-# running client job is waited for (up to 30 minutes), never interrupted. It runs
+# running client task is waited for (up to 30 minutes), never interrupted. It runs
 # in its own concurrency lane per seat, so it never queues behind a tick; the seat
 # lease keeps it and a tick from deploying the same seat at once. The seat is then
 # done on that release, so the tick skips it. Usual sequence for an urgent fix:
 # merge, wait for Deploy to build the image (about 6 minutes), run with the seat.
 #
-# JOBS BUNDLE RELEASES (ADR 0100 W3). The same `latest` run then steps the jobs
+# TASKS BUNDLE RELEASES (ADR 0100 W3). The same `latest` run then steps the tasks
 # bundle CI published (deploy.yml publish-bundle), on rings holding only the
-# seats that author a job lane, ONLY when the repo variable
+# seats that author a kind of work, ONLY when the repo variable
 # BUNDLE_RELEASE_ENABLED is 'true'. Off, the step says so and rolls nothing. An
 # urgent one-seat run with ARTIFACT=bundle sends the newest (or the named)
 # bundle to that one seat whatever the switch says: that is how one seat takes
@@ -111,7 +111,7 @@ on:
             ashton-price,
           ]
       artifact:
-        description: 'Urgent one-seat release of: image, or the jobs bundle'
+        description: 'Urgent one-seat release of: image, or the tasks bundle'
         type: choice
         required: false
         default: image
@@ -249,9 +249,9 @@ jobs:
           if [ "$SEAT" != "none" ]; then
             # Urgent one-seat release: the same rollout a tick runs for that seat,
             # judged by the seat's self-test with no ssh fallback, and a running
-            # client job waited for up to 30 minutes.
+            # client task waited for up to 30 minutes.
             if [ "$ARTIFACT" = "bundle" ]; then
-              # The jobs bundle to this one seat: pointer, busy-gated restart,
+              # The tasks bundle to this one seat: pointer, busy-gated restart,
               # heartbeat read-back, rollback. Ignores BUNDLE_RELEASE_ENABLED.
               args=(release --bundle "$RELEASE" --only "$SEAT" --max-idle-wait 1800)
             else
@@ -269,7 +269,7 @@ jobs:
                 else
                   echo "::notice::urgent release: $SEAT is on $RELEASE and passed its self-test"
                 fi ;;
-              4) echo "::error::urgent release: refused before anything ran: another rollout holds $SEAT, the release is unknown, $SEAT is in no ring, the image carries no self-test, or the jobs bundle switch could not be read; the REFUSED line in the log says which" ;;
+              4) echo "::error::urgent release: refused before anything ran: another rollout holds $SEAT, the release is unknown, $SEAT is in no ring, the image carries no self-test, or the tasks bundle switch could not be read; the REFUSED line in the log says which" ;;
               *) echo "::error::urgent release: exit $rc; $SEAT is not on $RELEASE (1 = the seat failed, was refused or rolled back, is still busy after the idle wait, or is held; 3 = a tooling error decided nothing); see the log" ;;
             esac
             exit "$rc"

@@ -8,7 +8,7 @@
  * needs. The scanner reads every tracked source file (TypeScript, JavaScript,
  * Python, shell) and reports every place the signature appears. A hit outside
  * the entry's allowed paths is a second copy of the capability, whatever the
- * file is called, which is the failure the drafting lane (#3093) was: a
+ * file is called, which is the failure the drafting kind of work (#3093) was: a
  * second house style built beside ADR 0083's "nowhere else", that no list of
  * known producers would have named.
  */

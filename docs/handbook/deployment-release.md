@@ -25,7 +25,7 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0024-hermes-consumption-and-update-cadence.md
   - label: operator/bin/lib/fleet/busy.py (the busy gate)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/busy.py
-  - label: operator/fleet/drain-work-kinds.yaml (the kinds of job a release may pause)
+  - label: operator/fleet/drain-work-kinds.yaml (the kinds of work a release may pause)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/fleet/drain-work-kinds.yaml
   - label: operator/bin/lib/fleet/smoke.py (verify classification)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/smoke.py
@@ -57,9 +57,9 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/tick.py
   - label: operator/bin/lib/fleet/skills.py (a skills release, and when a seat may take one)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/skills.py
-  - label: operator/bin/lib/fleet/bundles.py (a jobs bundle release, and which seats take one)
+  - label: operator/bin/lib/fleet/bundles.py (a release of the task programs' bundle, and which seats take one)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/bundles.py
-  - label: operator/bin/lib/fleet/bundle_align.py (the image step points a lane seat at its bundle before it boots)
+  - label: operator/bin/lib/fleet/bundle_align.py (the image step points a seat that does document work at its bundle before it boots)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/bundle_align.py
   - label: operator/templates/jobs-bundle-commit-probe.py (the self-test refuses a bundle older than the image)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/templates/jobs-bundle-commit-probe.py
@@ -143,7 +143,7 @@ deploy:
 - **`build-seat-image`** runs `fleet build` when the merge changed the seat
   image (see "The release controller" below), then starts the release tick.
 - **`publish-bundle`** (`scripts/ci-publish-bundle.sh`) builds and publishes a
-  candidate jobs bundle after `build-seat-image` (see "A jobs bundle release"
+  candidate `jobs` bundle after `build-seat-image` (see "A `jobs` bundle release"
   below).
 
 A separate `ss-web-staging` Worker is declared under `[env.staging]` in
@@ -358,8 +358,8 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   login, so nobody could say whose it was.
 - **Preflight.** The release's required env must all be on the seat (secret
   names or rendered `[env]`); a staged secret the release does not declare is
-  refused (`fly deploy` would apply it); a kind of document work (a lane in the
-  code) whose schema module changed since the seat's current image, where the seat authors it, is put to the
+  refused (`fly deploy` would apply it); a kind of document work
+  whose schema module changed since the seat's current image, where the seat authors it, is put to the
   release's own validator: the seat's staged marker file is read from the
   vault and run through `validate()` from the runner at the release's commit
   (`operator/bin/lib/fleet/work_kind_validate.py`, 2026-11-05). It passes: the kind
@@ -418,7 +418,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 - **New mail waits for the restart too** (2026-12-16). While the marker says `"workspace": true`,
   and whenever the Machine itself is stopping (`gateway-stopping`, written by
   `operator/runners/supervisor/entrypoint-supervisor.sh`), the mail poller forwards nothing; the
-  mail stays in the mailbox and goes through after the boot. An email already being handed over
+  mail stays in the mailbox and goes through after the boot. An email already being handed on
   when the flag goes up counts as busy for up to a minute, so a release never starts over one.
   Once the restart is over the marker also says `"restarted": true` and mail goes through, while
   tasks and the workspace's calls wait for the checks to finish; a rollback makes mail wait again.
@@ -435,10 +435,10 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   pays for nothing twice.
   Changing the list is an ordinary PR and needs no seat release. The first real pause on each
   kind is read back from its "paused for this release:" line (below). Only a release that
-  changes the jobs bundle alone can pause a task; an image release waits as before, because drafting
+  changes the `jobs` bundle alone can pause a task; an image release waits as before, because drafting
   also loads its gate checker and the document converter from the image, which no fingerprint
   covers. The gate probes first. Only when every reason the seat is busy is a running task of a
-  listed kind, and the release's jobs bundle names that kind's fingerprint (the bundle manifest's
+  listed kind, and the release's `jobs` bundle names that kind's fingerprint (the bundle manifest's
   `lane_fingerprints`), does the gate add `drain: {"<kind>": "<fingerprint>"}` to the quiesce
   marker. Anything else that holds the seat (an email being answered, a notice not yet sent, a
   cron window, a task of an unlisted kind, a store it cannot read) and nothing is paused: the
@@ -452,7 +452,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   idle wait is left running and the seat is skipped as `waiting_idle`, with the reason "<kind>: the
   seat did not pause it in <n>s (no safe point reached, its code changes in this release, or the
   seat cannot pause yet); waited as before"; clearing the marker tells it to carry on. The reader
-  of the `drain` key is the jobs bundle on the seat: a seat whose bundle predates it ignores the
+  of the `drain` key is the `jobs` bundle on the seat: a seat whose bundle predates it ignores the
   key and waits as before. What an operator sees: the release log line "asking drafting to pause
   at its next safe point"; a seat whose task paused carries "paused for this release: <kind> job
   <id>, idle <n>s after the pause was asked" at the front of its outcome in `fleet status` and the
@@ -570,7 +570,7 @@ Two workflows run the release (ADR 0096).
   recorded image release under an image path (the
   `.github/operator-substrate-paths.txt` list without its `.github/` lines and
   without the artifact paths in `.github/operator-artifact-paths.txt`, today
-  `operator/skills/**` and the jobs bundle's runner and Smokeball connector:
+  `operator/skills/**` and the `jobs` bundle's task programs and Smokeball connector:
   `substrate-paths-changed.py --image`). It
   compares with the last BUILT commit, so a runtime merge followed quickly by a
   docs merge is still built. When main has already moved past the commit, the
@@ -611,19 +611,19 @@ Two workflows run the release (ADR 0096).
   on the ring before, so a ring is not restarted twice in a few minutes. One
   tick moves every ring that has a release ready, so a ring taking each new
   merge never keeps a later ring waiting. Every step of a run (image,
-  skills, jobs bundle) ends early when a newer image is published mid-step,
+  skills, `jobs` bundle) ends early when a newer image is published mid-step,
   so the run it starts can take that image from the first ring (2026-11-05).
   Within a run, paying clients' seats come first for everything: the image,
-  the skills and the jobs bundle each step the rings before the last ring,
+  the skills and the `jobs` bundle each step the rings before the last ring,
   and only then does SMD's own last ring take them (2026-11-05, after a
-  client's jobs bundle waited 29 minutes while the image was deployed to our
+  client's `jobs` bundle waited 29 minutes while the image was deployed to our
   own four seats).
   A seat already on a newer release is never moved back to an older one:
   - a seat whose latest rollout is `rolled_back` or `failed` is a **standing
     halt**: nothing moves until a person acts, and the `rollout_failed` pager
     has already mailed. Finish it from a laptop with
     `fleet release <id> --only <seat>`, or hold the seat. For a seat that
-    authors a kind of document work, the run reads the jobs bundle switch from the
+    authors a kind of document work, the run reads the `jobs` bundle switch from the
     repository variable with your `gh` login and logs `bundle alignment: on`
     (or `OFF (switch off)`, when someone turned it off) before it deploys.
     If `gh` cannot read it (not logged in, or a stale `GH_TOKEN` in the
@@ -679,8 +679,8 @@ Two workflows run the release (ADR 0096).
     image step that refuses or errors does not stop the skills step; the run
     then reports the image error. A run dispatched with an explicit image
     release id steps that image only.
-  - **jobs bundle releases** take the same step after the skills step, on rings
-    holding only the seats that author a kind of document work (see "A jobs bundle release"
+  - ***`jobs` bundle releases** take the same step after the skills step, on rings
+    holding only the seats that author a kind of document work (see "A `jobs` bundle release"
     below), and only while the repository variable `BUNDLE_RELEASE_ENABLED` is
     `true`. A step that refuses or errors does not stop the later steps.
 
@@ -697,7 +697,7 @@ nothing a seat's own self-test and automatic rollback did not. From 2026-11-10
 to 2026-12-15 it also waited for its release twin (`ap-staging`) to be done on
 each release (ADR 0107). The Captain removed that wait on 2026-12-15 ("have
 releases go straight to the firm's Operator"): measured from D1
-`fleet_rollouts`, since 2026-11-13 the twin stopped one faulty release (a jobs
+`fleet_rollouts`, since 2026-11-13 the twin stopped one faulty release (a `jobs`
 bundle, 2026-11-24) and refused seven for its own setup; since 2026-11-17 eight
 releases were done on the twin and then rolled back on `ashton-price` by its
 own self-test; and the twin added about 4.6 minutes to each image release. So
@@ -861,11 +861,11 @@ it never halts, and the tick log says which seat waits and for what. A seat on a
 hotfix image counts when its commit descends from base(S), and a seat whose
 heartbeat already reports a newer skills version is never moved back.
 
-### A jobs bundle release
+### A `jobs` bundle release
 
 The code that runs a seat's own tasks (`/opt/tasks`, with its pricing table) and the Smokeball
 connector venv (`/opt/connectors/smokeball`) also ship as a versioned artifact,
-the jobs bundle (ADR 0100 W3), so a change to them reaches only the seats that
+the `jobs` bundle (ADR 0100 W3), so a change to them reaches only the seats that
 do document work. A merge touching a path in `.github/operator-bundle-paths.txt` makes
 the deploy workflow's `publish-bundle` job (`scripts/ci-publish-bundle.sh`)
 build the two venvs inside the seat image this merge built (else the newest
@@ -1008,7 +1008,7 @@ A seat's config reaches R2 by one writer, the deploy job's publisher
 (`scripts/ci-publish-customer-configs.sh`, job `publish-customer-configs`). On
 every push to main it compiles each seat's config into a **signed seat spec**
 (`scripts/compile-seat-spec.ts`): one canonical description of what the seat is
-configured to run (the `customer.yaml` digest, the lane-proofs seed, each kind of work's
+configured to run (the `customer.yaml` digest, the proofs seed in `lane-proofs.yaml`, each kind of work's
 firm-input manifest digest, the skills release) and what that requires of the
 seat's image. It writes `vaults/<slug>/lane-proofs.yaml` (validated first by
 `python -m tasks.work_kind_proof`; a refused file holds the whole seat and fails the
@@ -1023,7 +1023,7 @@ did not change in the push are converged too, so a push range that was never
 processed is healed by the next one. The seat's root config applier adopts a
 changed `lane-proofs.yaml` within a poll interval
 (`config_applier/work_kind_proofs.py`), so a merged revocation or proof reaches the
-lane-proof gate with no restart or release; before 2026-12-09 only the
+proof gate with no restart or release; before 2026-12-09 only the
 provisioner wrote that object, and PR #4475's revocations reached no seat. One
 publisher runs at a time, and a run whose commit is no longer main's head when
 it reaches a seat writes nothing more, so an older merge never puts its bytes
@@ -1049,8 +1049,8 @@ against a schema other than this checkout's refuses the spec only. A refusal
 fails the job for a seat the push changed and is a warning for any other seat.
 
 A `customer.yaml` in the new settings names (`operator/contracts/client-settings-names.yaml`)
-is also refused unless the seat's image and its jobs bundle both declare that
-they read them (`settings_names`), and its last heartbeat reports the jobs bundle
+is also refused unless the seat's image and its `jobs` bundle both declare that
+they read them (`settings_names`), and its last heartbeat reports the `jobs` bundle
 it is pointed at: a seat that cannot install that bundle runs its previous one.
 A seat already on the new names is not held on that report, so a paused seat,
 which sends none, still takes later changes. Move a seat's file from the old names
@@ -1059,7 +1059,7 @@ heartbeat from the image it is on, because the check reads the last heartbeat. T
 a provision or a resume that would put an older image or bundle under such a
 file. It runs inside `provision-customer.sh`, so a direct run is covered, and in
 `pause-customer.sh --resume`, which reads the published file against the paused
-Machine's own image and jobs bundle. When the published file cannot be reached,
+Machine's own image and `jobs` bundle. When the published file cannot be reached,
 a resume says so and judges this checkout's `customer.yaml`: it resumes when that
 file uses the old names, and otherwise stays paused unless the image and bundle
 can be shown to read the new ones. A rollback is checked again after it has
@@ -1110,9 +1110,9 @@ main. A change whose seat half must be live before the workspace half acts names
 the order in its commit message and here. The one standing case (2026-12-07):
 the workspace's agent on SMD's Claude subscription.
 
-**Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the jobs bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the jobs bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
+**Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the `jobs` bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the `jobs` bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
 
-**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-jobs-read.ts`, and the recorder's `pages_debit`) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`workrunner-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
+**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-tasks-read.ts`, and the `pages_debit` column that records each delivery) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`workrunner-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
 
 ### Driving the shadow firm (a runtime change's `(runtime)` proof)
 
@@ -1240,9 +1240,9 @@ Infisical name into a file that `crane_secret_set` (source `file`) writes under
 the new name and deletes.
 
 1. **The firm inputs in engagements.** For each kind of work A&P runs, author
-   `operator/customers/ap-staging/<lane>/` in `venturecrane/engagements`
+   `operator/customers/ap-staging/<kind>/` in `venturecrane/engagements`
    (medchron `firm.yaml`; demand, drafting and litigation
-   `<lane>-firm.yaml` with what each pins), in A&P's shape with fictional
+   `<kind>-firm.yaml` with what each pins), in A&P's shape with fictional
    content: pilot-smokeball's fictional exemplars where engagements has them,
    never an A&P document (Law 15). Merge to engagements main.
    Probe: `git -C ~/dev/engagements show origin/main:operator/customers/ap-staging/medchron/firm.yaml >/dev/null && echo ok`,
@@ -1331,7 +1331,7 @@ the new name and deletes.
 9. **Proofs on the twin.** `ap-staging/lane-proofs.yaml` starts empty
    (a proof is evidence from its own seat), so each kind's first task waits and
    pages SMD. Prove and accept each kind A&P runs, on the twin, with
-   `operator/bin/work-kind-proof.sh ap-staging dry-run|accept <job id>`, and record
+   `operator/bin/work-kind-proof.sh ap-staging dry-run|accept <task id>`, and record
    them in `lane-proofs.yaml` by PR. Prove negotiation-watch first: its cron
    submits a task three times each weekday.
    Probe: `lane-proofs.yaml` names every kind A&P's does.

@@ -1,7 +1,7 @@
 /**
  * operator/bin/lib/publish-firm-inputs.sh, DRIVEN, not read (2026-11-05).
  *
- * The one writer of a firm's lane inputs to R2: provisioning's stage fragments
+ * The one writer of a firm's inputs per kind of work to R2: provisioning's stage fragments
  * and the engagements repo's merge workflow both run it. Each run here uses a
  * fake `aws` on PATH that records its argv and serves a tmp dir as the bucket,
  * and a fake runner checkout whose `tasks.<lane>.firm` validator refuses any
@@ -9,13 +9,13 @@
  * The properties that matter, each with a run that fails if it broke:
  *
  *  - refused inputs publish nothing (no sync, no cp up);
- *  - a key outside vaults/<slug>/<lane>/[A-Za-z0-9._/-]+ refuses the whole
- *    publish, while a file the lane's filters drop is never judged;
+ *  - a key outside vaults/<slug>/<kind>/[A-Za-z0-9._/-]+ refuses the whole
+ *    publish, while a file the kind of work's filters drop is never judged;
  *  - drafting takes pinned inputs missing from the checkout out of R2 BEFORE
  *    the --delete sync (a publisher that skipped it would delete the firm's
  *    exemplars);
  *  - a read-back that differs from what was published exits 3;
- *  - a runner with no validator for the lane exits 4, never 1.
+ *  - a runner with no validator for the kind of work exits 4, never 1.
  *
  * Needs `uv` (the validator runs under `uv run --with pyyaml`), like
  * stage-web-connectors.test.ts; skipped without it.
@@ -48,8 +48,8 @@ const PUBLISHER = fileURLToPath(
 )
 const LIB = dirname(PUBLISHER)
 
-/** The firm-input directory lanes, from the one declaration (operator/contracts/work-kinds.yaml). */
-const DIR_LANES = FIRM_INPUT_LANES.filter((l) => !FIRM_INPUT_FILE_LANES.includes(l))
+/** The firm-input directory-shaped kinds of work, from the one declaration (operator/contracts/work-kinds.yaml). */
+const DIR_KINDS = FIRM_INPUT_LANES.filter((l) => !FIRM_INPUT_FILE_LANES.includes(l))
 
 function hasUv(): boolean {
   try {
@@ -108,7 +108,7 @@ interface Scene {
   log: string
 }
 
-function scene(lane: string, files: Record<string, string>, validatorLanes = [lane]): Scene {
+function scene(kind: string, files: Record<string, string>, validatorKinds = [kind]): Scene {
   const root = mkdtempSync(join(tmpdir(), 'publish-firm-inputs-'))
   scratch.push(root)
   const bin = join(root, 'bin')
@@ -119,12 +119,12 @@ function scene(lane: string, files: Record<string, string>, validatorLanes = [la
   const pkg = join(runner, 'operator/runners/tasks/tasks')
   mkdirSync(pkg, { recursive: true })
   writeFileSync(join(pkg, '__init__.py'), '')
-  for (const l of validatorLanes) {
+  for (const l of validatorKinds) {
     mkdirSync(join(pkg, l), { recursive: true })
     writeFileSync(join(pkg, l, '__init__.py'), '')
     writeFileSync(join(pkg, l, 'firm.py'), FAKE_FIRM)
   }
-  const src = join(root, 'src', lane)
+  const src = join(root, 'src', kind)
   for (const [rel, body] of Object.entries(files)) {
     mkdirSync(dirname(join(src, rel)), { recursive: true })
     writeFileSync(join(src, rel), body)
@@ -136,10 +136,10 @@ function scene(lane: string, files: Record<string, string>, validatorLanes = [la
 
 function publish(
   s: Scene,
-  lane: string,
+  kind: string,
   env: Record<string, string> = {}
 ): { code: number; out: string; aws: string[] } {
-  const r = spawnSync('bash', [PUBLISHER, 'acme', lane, s.src, '--runner-checkout', s.runner], {
+  const r = spawnSync('bash', [PUBLISHER, 'acme', kind, s.src, '--runner-checkout', s.runner], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -165,7 +165,7 @@ const writes = (aws: string[]): string[] =>
   aws.filter((l) => l.startsWith('s3 sync') || /^s3 cp \S+ s3:\/\//.test(l))
 
 describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
-  it('publishes valid inputs with --delete and the lane filters, and reads the marker back', () => {
+  it('publishes valid inputs with --delete and the filters of its kind, and reads the marker back', () => {
     const s = scene('demand', { 'demand-firm.yaml': 'inputs: {}\n', 'prompts/a.md': 'x\n' })
     const r = publish(s, 'demand')
     expect(r.code).toBe(0)
@@ -266,7 +266,7 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     expect(out.text).toContain('validator exit 1: problem: the marker says BAD')
   })
 
-  it('a key outside the lane key space refuses the whole publish', () => {
+  it('a key outside the key space of its kind refuses the whole publish', () => {
     const s = scene('demand', { 'demand-firm.yaml': 'inputs: {}\n', 'stray name.yaml': 'x\n' })
     const r = publish(s, 'demand')
     expect(r.code).toBe(1)
@@ -276,7 +276,7 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     expect(writes(r.aws)).toEqual([])
   })
 
-  it('a file the lane filters drop is never judged as a key', () => {
+  it('a file the filters of its kind drop is never judged as a key', () => {
     // litigation leaves out *.md, so a note with a space in its name is not uploaded and not refused.
     const s = scene('litigation', { 'litigation-firm.yaml': 'inputs: {}\n', 'a note.md': 'x\n' })
     const r = publish(s, 'litigation')
@@ -327,7 +327,7 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     expect(r.code).toBe(3)
   })
 
-  it('a runner with no validator for the lane exits 4 and writes nothing', () => {
+  it('a runner with no validator for the kind of work exits 4 and writes nothing', () => {
     const s = scene('litigation', { 'litigation-firm.yaml': 'inputs: {}\n' }, ['demand'])
     const r = publish(s, 'litigation')
     expect(r.code).toBe(4)
@@ -335,30 +335,30 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     expect(writes(r.aws)).toEqual([])
   })
 
-  // The filter table is per-lane behaviour keyed by lane id. Its key set is held to the
-  // declaration by running it: every declared directory lane and every extra must
+  // The filter table is per-kind behaviour keyed by kind id. Its key set is held to the
+  // declaration by running it: every declared directory-shaped kind of work and every extra must
   // publish through a filter arm of its own (an arm missing would sync with no filter
-  // at all), and a job lane the declaration gives no firm inputs is not publishable.
-  for (const lane of [...DIR_LANES, ...FIRM_INPUT_EXTRAS]) {
-    it(`declared firm input ${lane} publishes through a filter arm of its own`, () => {
-      const marker = lane === 'attorneys' ? 'attorneys.json' : `${lane}-firm.yaml`
+  // at all), and a kind of work the declaration gives no firm inputs is not publishable.
+  for (const kind of [...DIR_KINDS, ...FIRM_INPUT_EXTRAS]) {
+    it(`declared firm input ${kind} publishes through a filter arm of its own`, () => {
+      const marker = kind === 'attorneys' ? 'attorneys.json' : `${kind}-firm.yaml`
       // The fake validator reads the first *-firm.yaml it finds; the roster has none of its own.
-      const s = scene(lane, { [marker]: 'inputs: {}\n', 'zz-firm.yaml': 'inputs: {}\n' })
-      const r = publish(s, lane)
+      const s = scene(kind, { [marker]: 'inputs: {}\n', 'zz-firm.yaml': 'inputs: {}\n' })
+      const r = publish(s, kind)
       expect(r.code).toBe(0)
       const sync = r.aws.find((l) => l.startsWith('s3 sync')) ?? ''
-      expect(sync).toContain(`s3://cfg/vaults/acme/${lane}/ --delete --exclude `)
+      expect(sync).toContain(`s3://cfg/vaults/acme/${kind}/ --delete --exclude `)
     })
   }
 
-  it('a job lane with no firm inputs in the declaration is not a lane here', () => {
+  it('a kind of work with no firm inputs in the declaration is not a kind of work here', () => {
     const none = Object.keys(LANE_SKILL).filter((l) => !FIRM_INPUT_LANES.includes(l))
     expect(none.length).toBeGreaterThan(0)
-    for (const lane of none) {
-      const s = scene(lane, { [`${lane}-firm.yaml`]: 'inputs: {}\n' })
-      const r = publish(s, lane)
+    for (const kind of none) {
+      const s = scene(kind, { [`${kind}-firm.yaml`]: 'inputs: {}\n' })
+      const r = publish(s, kind)
       expect(r.code).toBe(2)
-      expect(r.out).toContain(`not a lane: ${lane}`)
+      expect(r.out).toContain(`not a lane: ${kind}`)
       expect(writes(r.aws)).toEqual([])
     }
   })
@@ -367,17 +367,17 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     const s = scene('demand', { 'demand-firm.yaml': 'inputs: {}\n' })
     expect(publish({ ...s, src: join(s.root, 'nowhere') }, 'demand').code).toBe(2)
     expect(publish(s, 'not-a-lane').code).toBe(2)
-    // Two declared lanes as one argument must not match the list as a substring.
+    // Two declared kinds of work as one argument must not match the list as a substring.
     expect(publish(s, 'demand drafting').code).toBe(2)
   })
 })
 
 describe('provisioning and the merge workflow share the one publisher', () => {
-  for (const lane of DIR_LANES) {
-    it(`stage-${lane}-inputs.sh publishes through it, after its engagements-main gate`, () => {
-      const body = readFileSync(join(LIB, `stage-${lane}-inputs.sh`), 'utf8')
+  for (const kind of DIR_KINDS) {
+    it(`stage-${kind}-inputs.sh publishes through it, after its engagements-main gate`, () => {
+      const body = readFileSync(join(LIB, `stage-${kind}-inputs.sh`), 'utf8')
       const gate = body.indexOf('SS_ALLOW_DIVERGENT_SOURCE')
-      const call = body.indexOf(`lib/publish-firm-inputs.sh" "\${SLUG}" ${lane} `)
+      const call = body.indexOf(`lib/publish-firm-inputs.sh" "\${SLUG}" ${kind} `)
       expect(gate).toBeGreaterThan(-1)
       expect(call).toBeGreaterThan(gate)
       expect(body).not.toContain('aws s3 sync')

@@ -21,7 +21,7 @@
 #            back is a reprovision, which builds one that carries the config.
 #   SPEC     the signed seat spec is missing, does not verify against the
 #            committed key, or differs from what HEAD compiles (stale), or HEAD's
-#            spec is refused for a lane schema the seat's image does not run.
+#            spec is refused for a kind of work's schema the seat's image does not run.
 # and one warn-only observation:
 #   UNAUTHORED  an object under vaults/ whose customer.yaml is gone from HEAD.
 #
@@ -139,7 +139,7 @@ check_spec() {
 $(sed 's/^/             /' "${work_dir}/${slug}.compile")"
       return 0
       ;;
-    3) why="HEAD's spec is refused: $(grep '^  lane' "${work_dir}/${slug}.compile" | sed 's/^  //' | tr '\n' ' ')" ;;
+    3) why="HEAD's spec is refused: $(grep '^  kind of work' "${work_dir}/${slug}.compile" | sed 's/^  //' | tr '\n' ' ')" ;;
     0) why="the published spec differs from what HEAD compiles (stale or missing); ${HEAL}" ;;
     10) why="" ;;
     *)

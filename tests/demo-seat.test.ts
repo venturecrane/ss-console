@@ -11,8 +11,8 @@
  *  2. every demo act in the runbook has its skill bound, enabled and
  *     person-initiated, and the refusal-to-send act is real (an outside send is
  *     a draft for a person);
- *  3. nothing on the seat can spend money unasked: no skill that queues a job
- *     (the lane-proof gate's lane skills), and the one schedule calls no model;
+ *  3. nothing on the seat can spend money unasked: no skill that queues a task
+ *     (the lane-proof gate's skills of a kind of work), and the one schedule calls no model;
  *  4. who the seat answers is SMD's administrators plus enrolled
  *     representatives, never a prospect, and never an administrator by code;
  *  5. it runs the production model pair and the firm's approved voice spec
@@ -65,8 +65,8 @@ function raw(path: string): Record<string, unknown> {
   return canonicalSettings(parseYaml(readFileSync(path, 'utf8'))) as Record<string, unknown>
 }
 
-/** The skills that author a job lane (operator/contracts/work-kinds.yaml), each of which can queue a paid job. */
-function laneSkills(): string[] {
+/** The skills that author a kind of work (operator/contracts/work-kinds.yaml), each of which can queue a paid task. */
+function kindSkills(): string[] {
   return Object.values(LANE_SKILL)
 }
 
@@ -119,10 +119,10 @@ describe('every demo act can happen on this seat', () => {
 })
 
 describe('nothing on the demo seat spends money unasked', () => {
-  it('binds no skill that queues a job', () => {
+  it('binds no skill that queues a task', () => {
     const bound = new Set(operator.skills.map((s) => s.name))
-    for (const lane of laneSkills())
-      expect(bound.has(lane), `${lane} queues a paid job`).toBe(false)
+    for (const skill of kindSkills())
+      expect(bound.has(skill), `${skill} queues a paid task`).toBe(false)
   })
 
   it('its one schedule is the turn-free auth keepalive', () => {
@@ -137,7 +137,7 @@ describe('nothing on the demo seat spends money unasked', () => {
     ])
   })
 
-  it('needs no lane proof (an empty lane-proofs.yaml pages SMD for nothing it does)', () => {
+  it('needs no proof of a kind of work (an empty lane-proofs.yaml pages SMD for nothing it does)', () => {
     const proofs = raw(join(DEMO_DIR, 'lane-proofs.yaml'))
     expect(proofs['lanes']).toEqual({})
   })

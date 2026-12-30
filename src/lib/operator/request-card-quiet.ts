@@ -27,7 +27,7 @@ export function cardReportsSuccess(card: RequestCard): boolean {
   if (card.kind === 'replied' || card.kind === 'followup') return !card.couldNot
   if (card.kind === 'handed') return true
   if (card.kind === 'handed_done') {
-    return card.handover?.ending !== 'could_not' && card.handover?.replySent !== false
+    return card.handed?.ending !== 'could_not' && card.handed?.replySent !== false
   }
   return card.kind === 'job_done' && card.task?.state === 'delivered'
 }

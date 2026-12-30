@@ -14,9 +14,9 @@
 # The suites still run on these paths: this file does not touch the test list.
 # The image still COPYs operator/skills/ as a seed for a seat with no pointer.
 #
-# The jobs bundle's paths (.github/operator-bundle-paths.txt) are here since the
-# cut (2026-10-31): a runner or Smokeball connector change publishes a bundle
-# that only the seats authoring a job lane take, and builds no image. The image
+# The tasks bundle's paths (.github/operator-bundle-paths.txt) are here since the
+# cut (2026-10-31): a task code or Smokeball connector change publishes a bundle
+# that only the seats authoring a kind of work take, and builds no image. The image
 # still COPYs them as a seed, exactly as with skills: a seat whose bundle cannot
 # be installed runs the version it ran before, and only with none on disk the
 # image's copy, frozen at that image's build.
@@ -25,7 +25,7 @@
 
 operator/skills/**
 
-# The jobs bundle's code: only what nothing else in the image builds from. The
+# The tasks bundle's code: only what nothing else in the image builds from. The
 # rest of .github/operator-bundle-paths.txt stays an image path because the image
 # uses it too: the connector SDK and jobs-runtime.sh build the image's other
 # connectors, and the overlay prices from anthropic_pricing.json. A change there
@@ -40,7 +40,7 @@ operator/requirements/jobs.txt
 operator/requirements/medchron.txt
 operator/requirements/connector-smokeball.txt
 
-# The work runner (2026-12-05, docs/plans/job-runner/piece-1-frame.md). It ships to
+# The Document Deliverables System's workspace code (2026-12-05, docs/plans/job-runner/piece-1-frame.md). It ships to
 # no seat until piece 2 gives it a publisher: listing it here keeps a change to it
 # from building a seat image meanwhile. The Dockerfile must not COPY it;
 # test_every_file_the_seat_image_copies_is_on_the_image_path_list would not catch

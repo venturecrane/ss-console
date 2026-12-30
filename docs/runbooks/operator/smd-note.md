@@ -51,7 +51,7 @@ exact words on the seat, and the broker sends them itself, verbatim, once
 
 ## Run it, from the firm's ops workspace
 
-From the workspace's checkout of this repo, with the jobs runner on the path
+From the workspace's checkout of this repo, with the task programs on the path
 (as `bin/ops-workrunner-run` sets it). Put the words in a file (`note.txt`) so
 line breaks survive. The command reaches the seat itself (`--seat-app`).
 
@@ -176,7 +176,7 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
 Code: `operator/workrunner_adapters/note_by_hand.py` and `seat_notes.py` (the
 seat calls); corrections `operator/runners/tasks/tasks/handover_seat.py`
 (`correct`) and `operator/workspace_broker/handover_correct.py`; broker
-`operator/workspace_broker/note_send.py`, `note_verbs.py`, `note_ledger.py`, `note_identifiers.py`. A work-runner task's one fixed question
+`operator/workspace_broker/note_send.py`, `note_verbs.py`, `note_ledger.py`, `note_identifiers.py`. A workspace task's one fixed question
 to the firm goes the same way (`seat_calls.py` `op_ask`). Tests:
 `operator/workspace_broker/tests/test_note_send.py`,
 `operator/workrunner_adapters/tests/test_note_by_hand.py`.

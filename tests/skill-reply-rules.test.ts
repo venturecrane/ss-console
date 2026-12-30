@@ -246,8 +246,8 @@ describe('setup-turn reply rules are pinned in skill prose', () => {
       expect(text).not.toContain('with `smd_send_message` to the')
     })
 
-    it('tells the firm nothing about a failed, held or waiting job', () => {
-      // 2026-11-06 (Captain): a stopped litigation job pages SMD and the firm is
+    it('tells the firm nothing about a failed, held or waiting task', () => {
+      // 2026-11-06 (Captain): a stopped litigation task pages SMD and the firm is
       // told nothing (workspace_broker/stop_note.py SILENT_KINDS).
       const text = flat('litigation-status')
       expect(text).toContain(

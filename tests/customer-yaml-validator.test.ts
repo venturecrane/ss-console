@@ -591,8 +591,8 @@ describe('validate — EnumViolation', () => {
     expect(r.errors.some((e) => e.path === 'machine.memory_mb')).toBe(true)
   })
 
-  // machine.lane_memory_mb (2026-10-13): optional lane cgroup caps in MiB; the
-  // seat entrypoint exports them to the jobs daemon.
+  // machine.lane_memory_mb (2026-10-13): optional per-kind cgroup caps in MiB; the
+  // seat entrypoint exports them to the task daemon.
   it('leaves machine.lane_memory_mb absent when unauthored', () => {
     const r = validate(validFixture())
     expect(r.ok).toBe(true)
@@ -600,14 +600,14 @@ describe('validate — EnumViolation', () => {
     expect(r.value.machine.lane_memory_mb).toBeUndefined()
   })
 
-  it('accepts authored lane memory caps, each lane optional', () => {
-    for (const lanes of [{ medchron: 1024, demand: 512 }, { demand: 512 }, { medchron: 256 }]) {
+  it('accepts authored per-kind memory caps, each kind of work optional', () => {
+    for (const caps of [{ medchron: 1024, demand: 512 }, { demand: 512 }, { medchron: 256 }]) {
       const f = validFixture()
-      ;(f['machine'] as Record<string, unknown>)['lane_memory_mb'] = lanes
+      ;(f['machine'] as Record<string, unknown>)['lane_memory_mb'] = caps
       const r = validate(f)
       expect(r.ok).toBe(true)
       if (!r.ok) return
-      expect(r.value.machine.lane_memory_mb).toEqual(lanes)
+      expect(r.value.machine.lane_memory_mb).toEqual(caps)
     }
   })
 
@@ -618,10 +618,10 @@ describe('validate — EnumViolation', () => {
     ['above the ceiling', { demand: 8193 }, 'machine.lane_memory_mb.demand'],
     ['a non-integer', { demand: 512.5 }, 'machine.lane_memory_mb.demand'],
     ['a quoted number', { medchron: '1024' }, 'machine.lane_memory_mb.medchron'],
-    ['an unknown lane', { drafting: 512 }, 'machine.lane_memory_mb.drafting'],
-  ])('refuses machine.lane_memory_mb as %s', (_label, lanes, path) => {
+    ['an unknown kind of work', { drafting: 512 }, 'machine.lane_memory_mb.drafting'],
+  ])('refuses machine.lane_memory_mb as %s', (_label, caps, path) => {
     const f = validFixture()
-    ;(f['machine'] as Record<string, unknown>)['lane_memory_mb'] = lanes
+    ;(f['machine'] as Record<string, unknown>)['lane_memory_mb'] = caps
     const r = validate(f)
     expect(r.ok).toBe(false)
     if (r.ok) return
@@ -2890,7 +2890,7 @@ describe('validate — credential custody', () => {
 })
 
 // -----------------------------------------------------------------------------
-// relationship: block — authored behavioral lane (ADR 0048)
+// relationship: block — authored behavioral part (ADR 0048)
 // -----------------------------------------------------------------------------
 
 describe('validate — relationship block (ADR 0048)', () => {
@@ -3071,7 +3071,7 @@ describe('validate — scope.outbound_roster (ADR 0075)', () => {
   // autonomously REPLY to. Forbidding the overlap meant the only way to make a
   // firm's own client reply-able was to leave them classified as staff — exempt
   // from the content floor (ADR 0072) and the matter-identity gate (ss#2167) — and
-  // it made the gate's reply-lane branch unreachable in every authorable config
+  // it made the gate's reply branch unreachable in every authorable config
   // (ss#2271).
   it('accepts a reply-authorized address that also carries a typed class', () => {
     const r = validate(

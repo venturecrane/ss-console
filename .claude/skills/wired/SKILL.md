@@ -59,7 +59,7 @@ Three terms, used precisely:
 
 - **Built** - the code exists and its own tests pass. The weakest of the three and the easiest to mistake for done, because it produces the most visible evidence.
 - **Wired** - every gate between a real client's finger and the effect is open **on the deployment that client uses**. Not "would work once configured." Configured. Secrets and config authoring are part of the deliverable, not prerequisites belonging to someone else.
-- **READY** - all five hold, each with evidence (a probe output, a `file:line`, or a `vfy_` id): (1) built and merged, its own tests passing; (2) rehearsed on real saved inputs, through the same code path the seat runs, against an answer key, at $0; (3) running on the seat, which reports the release that contains it; (4) ready to fire, every gate between the client's email and the job (config, secrets, switches, firm files) open on that seat by a probe of the seat; (5) watched by code, not by a session: the hourly work-health triage on smd-ops (`operator/ops-machine/bin/ops-triage`, `operator/bin/work-health.py`) reads job outcomes and flags a run that failed, held or stalled. A green unit test against a fake token is none of these.
+- **READY** - all five hold, each with evidence (a probe output, a `file:line`, or a `vfy_` id): (1) built and merged, its own tests passing; (2) rehearsed on real saved inputs, through the same code path the seat runs, against an answer key, at $0; (3) running on the seat, which reports the release that contains it; (4) ready to fire, every gate between the client's email and the work (config, secrets, switches, firm files) open on that seat by a probe of the seat; (5) watched by code, not by a session: the hourly work-health triage on smd-ops (`operator/ops-machine/bin/ops-triage`, `operator/bin/work-health.py`) reads task outcomes and flags a run that failed, held or stalled. A green unit test against a fake token is none of these.
 
 When all five hold, the session writes its handoff and closes, however long it is until the first real request. A session never stays open waiting for a real request; the first real run is watched by the hourly triage. READY replaced "Tested" (the act performed as the client on the real seat) on 2026-11-09 (CLAUDE.md, "Done means the client can do it"; doctrine Law 9).
 
@@ -148,13 +148,13 @@ Emit the chain as a table:
 | 7   | Running process adopts the change             | runtime          | agent            | probe         |       |
 | 8   | Rehearsed at $0 on real saved inputs          | repo / workspace | agent            | yes           |       |
 | 9   | Seat reports the release that contains it     | runtime          | agent            | probe         |       |
-| 10  | Every gate to the job open, probed on the seat | runtime         | agent            | probe         |       |
+| 10  | Every gate to the task open, probed on the seat | runtime         | agent            | probe         |       |
 | 11  | Outcome watched by the hourly triage code     | runtime          | agent            | probe         |       |
 
-For a client job lane, add two rows the table above does not show:
+For a client kind of work, add two rows the table above does not show:
 
-- **Endings.** Every way a job can end (delivered, held, failed, stopped by a check), who resolves each one, and what the firm is told in its own thread. These are decided now, not discovered on the seat (doctrine "Process decisions (2026-11-10)").
-- **Review before enforce.** When the change switches a lane to `enforce` for a client, `/code-review` runs first and its findings are fixed or carried as rows.
+- **Endings.** Every way a task can end (delivered, held, failed, stopped by a check), who resolves each one, and what the firm is told in its own thread. These are decided now, not discovered on the seat (doctrine "Process decisions (2026-11-10)").
+- **Review before enforce.** When the change switches a kind of work to `enforce` for a client, `/code-review` runs first and its findings are fixed or carried as rows.
 
 **Owner** is resolved per the ownership law: agents own execution, the Captain owns strategy, spend, and external commitments, the client owns their own posture (entitlements, autonomy tiers, risk acceptance). A gate whose owner is not the executing agent is not thereby out of scope. It is a gate you must surface, not silently skip.
 

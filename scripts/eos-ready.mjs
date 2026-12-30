@@ -8,7 +8,7 @@
  * deferrals in the replay, and a warning there moved nothing in a month
  * (removed 2026-12-15). That half is enforced at session close, where the question is whole: of the PRs this session
  * merged, which reach a client, and is each one READY? The document-library
- * session merged a client-lane build with no runtime row and closed green; the
+ * session merged a client-work build with no runtime row and closed green; the
  * next session could not tell the feature had never been switched on.
  *
  * What a machine can see, and nothing else: the merged PRs (by the session's

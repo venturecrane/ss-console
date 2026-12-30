@@ -93,7 +93,7 @@ jobs:
           if [ "$up" = 1 ]; then
             # The tidy first (operator/ops-machine/bin/ops-workspace-tidy):
             # compress week-old session transcripts, remove finished agent
-            # checkouts, slim job and archive folders untouched for 14 days to
+            # checkouts, slim task and archive folders untouched for 14 days to
             # their text and data. It is streamed
             # from this checkout of main, so a merged change reaches every
             # workspace at the next sweep without a workspace image build. A

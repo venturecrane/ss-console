@@ -90,7 +90,7 @@ describe('the reader', () => {
     it(c.why.slice(0, 70), () => {
       if (c.asymmetric) {
         // Declared, not hidden: JS has one number type, so it cannot refuse what
-        // Python refuses here. The seat is the authority and refuses, so no job
+        // Python refuses here. The seat is the authority and refuses, so no task
         // runs; the console drift notice covers the display side.
         if (c.asymmetric.ts === 'accepts') {
           expect(() => resolveAnchor(materialise(c.settings))).not.toThrow()

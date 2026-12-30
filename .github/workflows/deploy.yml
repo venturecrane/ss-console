@@ -249,11 +249,11 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
 
-      # Each seat's lane-proofs.yaml is validated by the jobs runner's own
+      # Each seat's lane-proofs.yaml is validated by the seat's own
       # validator (python -m tasks.work_kind_proof, run through uv with pyyaml) before
       # it is written to the vault the seat adopts it from
       # (scripts/lib/lane-proofs-publish.sh).
-      - name: Set up uv (the lane-proofs validator)
+      - name: Set up uv (the kind-of-work proofs validator)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Publish customer configs and seat specs to R2
@@ -483,12 +483,12 @@ jobs:
         if: steps.changes.outputs.relevant != 'true'
         run: echo "No image-relevant change since the last built commit; nothing to build."
 
-  # The jobs bundle (ADR 0100 W3): the job runner and the Smokeball connector
+  # The tasks bundle (its key is `jobs`, ADR 0100 W3): the tasks package and the Smokeball connector
   # venvs, built on merge INSIDE the core seat image at their /opt paths by the
   # same script the Dockerfile runs (operator/templates/jobs-runtime.sh), and
   # published to R2 as a candidate (scripts/ci-publish-bundle.sh). The release
-  # controller then rolls it only to the seats whose customer.yaml authors a job
-  # lane. After build-seat-image, so a merge that built an image builds its
+  # controller then rolls it only to the seats whose customer.yaml authors a kind
+  # of work. After build-seat-image, so a merge that built an image builds its
   # bundle in that image; otherwise the newest completed image built from main.
   # It publishes only when .github/operator-bundle-paths.txt moved since the
   # commit the newest recorded bundle was built from (empty = publish).
@@ -554,7 +554,7 @@ jobs:
           python3 operator/bin/substrate-paths-changed.py \
             --base "$base" --head "$GITHUB_SHA" --paths .github/operator-bundle-paths.txt
 
-      - name: Build and publish the jobs bundle
+      - name: Build and publish the tasks bundle
         if: steps.changes.outputs.relevant == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -563,7 +563,7 @@ jobs:
           AFTER_SHA: ${{ github.sha }}
         run: bash scripts/ci-publish-bundle.sh
 
-      # Start the release tick now. Since #3871 an image waits for the jobs bundle
+      # Start the release tick now. Since #3871 an image waits for the tasks bundle
       # built for it, so the tick the image build started finds nothing to do yet;
       # without this the release waited for the next scheduled tick (2026-11-07,
       # #3871's own release: 3 of its 29 minutes, up to 5). Same script as

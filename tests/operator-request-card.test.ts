@@ -100,7 +100,7 @@ describe('parseRequestCard: the wire contract', () => {
     ['tools', { tools: ['Bad Token'] }],
     ['tools', { tools: Array.from({ length: 41 }, (_, i) => `t${i}`) }],
     ['refused', { refused: '0' }],
-    ['job', { job: { lane: 'demand', state: 'delivered', reason: null } }], // job on a reply card
+    ['job', { job: { lane: 'demand', state: 'delivered', reason: null } }], // task on a reply card
     ['request_opening', { request_opening: 42 }],
     ['could_not', { could_not: 'the Testclient records' }], // never free text
     ['could_not', { could_not: 7 }],
@@ -116,7 +116,7 @@ describe('parseRequestCard: the wire contract', () => {
     expect(cardSubject(SLUG, card)).toMatch(/: \(no subject\)$/)
   })
 
-  it('a job_done card must carry its job', () => {
+  it('a job_done card must carry its task', () => {
     const base = { card_key: `${HASH}:job_done`, kind: 'job_done' }
     expect(parseRequestCard(body(base)).ok).toBe(false)
     const ok = parseRequestCard(
@@ -129,9 +129,9 @@ describe('parseRequestCard: the wire contract', () => {
     expect(badReason.ok).toBe(false)
   })
 
-  it('a job_done key may carry its job ending, so a resumed job cards again', () => {
+  it('a job_done key may carry its task ending, so a resumed task cards again', () => {
     // FALSIFIER: the pre-fix key pattern (`<hash>:job_done` only) refuses these,
-    // and a resumed job's real ending never reaches SMD.
+    // and a resumed task's real ending never reaches SMD.
     const job = { lane: 'demand', state: 'delivered', reason: null }
     for (const ending of ['delivered-2', 'failed-1', 'held-12']) {
       const r = parseRequestCard(
@@ -148,9 +148,9 @@ describe('parseRequestCard: the wire contract', () => {
     }
   })
 
-  it('a held_reply card carries the requester words and a HELD job, and nothing else does (0136)', () => {
+  it('a held_reply card carries the requester words and a HELD task, and nothing else does (0136)', () => {
     // FALSIFIER: before 0136 the kind is refused outright; a held_reply whose
-    // job is delivered, or that names no job, is refused on `job`.
+    // task is delivered, or that names no task, is refused on `job`.
     const held = { lane: 'medchron', state: 'held', reason: 'identity', id: HELD }
     const r = parseRequestCard(heldReplyBody())
     expect(r.ok).toBe(true)
@@ -174,7 +174,7 @@ describe('parseRequestCard: the wire contract', () => {
     for (const b of bad) expect(parseRequestCard(b).ok).toBe(false)
     // A requester message with no words (an attachment alone) is still a card.
     expect(parseRequestCard(heldReplyBody({ request_opening: null })).ok).toBe(true)
-    // The id is optional on every other job card; a job_done without one still parses.
+    // The id is optional on every other task card; a job_done without one still parses.
     const done = parseRequestCard(
       body({
         card_key: `${HASH}:job_done`,
@@ -187,14 +187,14 @@ describe('parseRequestCard: the wire contract', () => {
 
   it('a job_done card may name its request kind; absent or null reads as null (2026-12-01)', () => {
     // FALSIFIER: drop `kind` from parseTask and the first card's taskKind is
-    // undefined, so recordCard writes NULL and `.claude/bin/lanes` cannot count kinds.
+    // undefined, so recordCard writes NULL and `.claude/bin/kinds` cannot count kinds.
     const base = { card_key: `${HASH}:job_done:delivered-1`, kind: 'job_done' }
     const job = { lane: 'drafting', state: 'delivered', reason: null }
     const named = parsed({ ...base, job: { ...job, kind: 'document-drafter.discovery_response' } })
     expect(named.task?.taskKind).toBe('document-drafter.discovery_response')
     expect(parsed({ ...base, job }).task?.taskKind).toBeNull()
     expect(parsed({ ...base, job: { ...job, kind: null } }).task?.taskKind).toBeNull()
-    // An unknown extra field in job is ignored, as before.
+    // An unknown extra field in `job` is ignored, as before.
     expect(parsed({ ...base, job: { ...job, attempt_note: 'anything' } }).task).toEqual({
       workKind: 'drafting',
       state: 'delivered',
@@ -301,7 +301,7 @@ describe('a reply that declined (0146, 2026-11-01)', () => {
 })
 
 describe('tasksQueued', () => {
-  it('names each known lane a turn submitted, once, sorted; ignores the rest', () => {
+  it('names each known kind of work a turn submitted, once, sorted; ignores the rest', () => {
     expect(tasksQueued([])).toBe('')
     expect(tasksQueued(['medchron_job_status', 'read_file'])).toBe('')
     expect(tasksQueued(['medchron_job_submit'])).toBe('medchron')
@@ -311,7 +311,7 @@ describe('tasksQueued', () => {
     expect(tasksQueued(['unknown_job_submit', 'litigation_job_submit'])).toBe('litigation')
     expect(tasksQueued(['staff_reassign'])).toBe('litigation')
     expect(tasksQueued(['staff_reassign_move'])).toBe('litigation')
-    // A retired lane's submit names nothing (the case file lane, 2026-12-09).
+    // A retired kind of work's submit names nothing (the case file kind of work, 2026-12-09).
     expect(tasksQueued(['casefile_job_submit'])).toBe('')
   })
 })
@@ -335,10 +335,13 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
   })
 
   it.each([
-    ['the key names a different lane', { card_key: `${HASH}:lane_unproven:demand-letter-drafter` }],
-    ['no lane object', { lane: null }],
     [
-      'a job id that is not one',
+      'the key names a different kind of work',
+      { card_key: `${HASH}:lane_unproven:demand-letter-drafter` },
+    ],
+    ['no `lane` object', { lane: null }],
+    [
+      'a task id that is not one',
       {
         lane: {
           key: 'document-drafter.discovery_set',
@@ -349,7 +352,7 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
       },
     ],
     [
-      'a held job with no job lane',
+      'a held task with no kind of work',
       {
         lane: {
           key: 'document-drafter.discovery_set',
@@ -375,7 +378,7 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
     expect(r.ok).toBe(false)
   })
 
-  it('no other kind may carry a lane', () => {
+  it('no other card kind may carry a kind of work', () => {
     const r = parseRequestCard(body({ lane: laneBody().lane }))
     expect(r.ok === false && r.field).toBe('lane')
   })
@@ -401,13 +404,13 @@ describe('the email', () => {
       reply_opening: null,
     })
     expect(cardSubject(SLUG, alarm)).toMatch(/^\[SMD Ops\] card-co: NO REPLY after 31m: /)
-    const job = parsed({
+    const task = parsed({
       card_key: `${HASH}:job_done`,
       kind: 'job_done',
       job: { lane: 'demand', state: 'delivered', reason: null },
       subject: 'z'.repeat(150),
     })
-    const s = cardSubject(SLUG, job)
+    const s = cardSubject(SLUG, task)
     const head = `[SMD Ops] card-co: demand delivered: ${WHO}: `
     expect(s.startsWith(head)).toBe(true)
     expect(s.length).toBe(head.length + 70)
@@ -768,9 +771,9 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(row.tools_count).toBe(2)
   })
 
-  it('a reply card records the jobs its turn queued; none is empty, never NULL (0134)', async () => {
+  it('a reply card records the tasks its turn queued; none is empty, never NULL (0134)', async () => {
     // FALSIFIER: drop tasksQueued from recordCard's INSERT and the first row's
-    // tasks_queued is NULL, so a queued chronology reads as no job (2026-10-22).
+    // tasks_queued is NULL, so a queued chronology reads as no task (2026-10-22).
     const queuing = 'd'.repeat(64)
     await post(
       body({
@@ -795,7 +798,7 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(byKey[`${HASH}:replied`]).toBeNull()
   })
 
-  it('a job card stores its request kind in task_kind; one without stays NULL (2026-12-01)', async () => {
+  it('a task card stores its request kind in task_kind; one without stays NULL (2026-12-01)', async () => {
     // FALSIFIER: write task_kind from card.lane only (as before) and the first
     // row's task_kind is NULL.
     const kinded = 'a'.repeat(64)
@@ -843,9 +846,9 @@ describe('POST /api/internal/operator-request-card', () => {
       expect((await post(payload)).status).toBe(200)
     }
     const stored = Object.fromEntries((await rows()).map((r) => [r.card_key, r.task_kind]))
-    const jobCards = payloads.filter((p) => p.kind === 'job_done')
-    expect(jobCards.some((p) => (p.job as { kind?: unknown } | null)?.kind)).toBe(true)
-    for (const payload of jobCards) {
+    const taskCards = payloads.filter((p) => p.kind === 'job_done')
+    expect(taskCards.some((p) => (p.job as { kind?: unknown } | null)?.kind)).toBe(true)
+    for (const payload of taskCards) {
       const job = payload.job as { kind?: string | null } | null
       expect(stored[String(payload.card_key)]).toBe(job?.kind ?? null)
     }
@@ -866,7 +869,7 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(row.attempts).toBe(2)
   })
 
-  it('a drafting job card is recorded and sent for every terminal state (0123)', async () => {
+  it('a drafting task card is recorded and sent for every terminal state (0123)', async () => {
     // FALSIFIER: drop 'drafting' from WORK_KINDS and the parse refuses it (400).
     for (const state of ['delivered', 'failed', 'held'] as const) {
       const key = `${state
@@ -883,7 +886,7 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
-  it('a litigation job card is recorded and sent for every terminal state (0124)', async () => {
+  it('a litigation task card is recorded and sent for every terminal state (0124)', async () => {
     // FALSIFIER: drop 'litigation' from WORK_KINDS and the parse refuses it (400).
     for (const state of ['delivered', 'failed', 'held'] as const) {
       const key = `${`l${state}`
@@ -900,9 +903,9 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
-  it('every lane a seat can author is recorded, with no table copy of the list (0145)', async () => {
-    // FALSIFIER: drop a lane from the capability table and the parse refuses it (400);
-    // give work_kind its own CHECK list and a lane missing from it is a 500.
+  it('every kind of work a seat can author is recorded, with no table copy of the list (0145)', async () => {
+    // FALSIFIER: drop a kind of work from the capability table and the parse refuses it (400);
+    // give work_kind its own CHECK list and a kind of work missing from it is a 500.
     const res = await post(
       body({
         card_key: `${'d'.repeat(64)}:job_done`,
@@ -922,7 +925,7 @@ describe('POST /api/internal/operator-request-card', () => {
     expect((await rows()).map((r) => r.work_kind)).toEqual(['note'])
   })
 
-  it('a lane_unproven card is recorded with its lane and job lane, and its email says how to prove it (0125)', async () => {
+  it('a lane_unproven card is recorded with its kind of work and task kind, and its email says how to prove it (0125)', async () => {
     // FALSIFIER: drop migration 0125 and the kind CHECK rejects the INSERT
     // (500); drop 'lane_unproven' from CARD_KINDS and the parse refuses (400).
     const res = await post(
@@ -946,7 +949,7 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain('NEW KIND OF ASK, task waiting: negotiation-watch')
-    // A lane with no proof and no revocation keeps today's card word for word.
+    // A kind of work with no proof and no revocation keeps today's card word for word.
     expect(sent.text).toContain(
       [
         'Kind: negotiation-watch is not proven on this seat: it has never been proven on this seat.',
@@ -963,8 +966,8 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a task waiting on a kind SMD revoked is the workspace card, never a proof run (2026-12-07)', async () => {
-    // The firm's seat, 12:23 MST: a chronology waited on a lane revoked at runtime
-    // because the work runner in the firm's workspace takes that kind, and team@
+    // The firm's seat, 12:23 MST: a chronology waited on a kind of work revoked at runtime
+    // because the Document Deliverables System in the firm's workspace takes that kind, and team@
     // was told the kind was new and to run the dry run down the closed route.
     // FALSIFIER: drop forWorkRunner and the subject reads NEW KIND OF ASK.
     const why =
@@ -1009,8 +1012,8 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a kind closed with no one named to take it is a closed-kind card, never the workspace (2026-12-07)', async () => {
-    // A lane revoked for a defect: no `taken_by`. FALSIFIER: treat every revoked lane
-    // as the workspace's and this card says the firm's workspace takes the job.
+    // A kind of work revoked for a defect: no `taken_by`. FALSIFIER: treat every revoked kind of work
+    // as the workspace's and this card says the firm's workspace takes the task.
     const why = 'Closed 2026-12-07: the list filed to the wrong folder; fix first.'
     const res = await post(
       laneBody({
@@ -1079,16 +1082,16 @@ describe('POST /api/internal/operator-request-card', () => {
     ['demand', 'demand-letter-drafter', 'revoked'],
   ])(
     'a queued %s task nothing takes (%s, %s) is a hand-finish card (2026-12-27)',
-    async (jobLane, key, why) => {
+    async (workKind, key, why) => {
       // FALSIFIER: drop handFinishWords and these read "Prove it: ... dry-run" or
-      // "the work runner picks it up", neither of which can happen for the kind.
+      // "the Document Deliverables System picks it up", neither of which can happen for the kind.
       expect(nothingTakes(key)).toBe(true)
       const res = await post(
         laneBody({
           card_key: `${HASH}:lane_unproven:${key}`,
           lane: {
             key,
-            job_lane: jobLane,
+            job_lane: workKind,
             held_job: HELD,
             why,
             revoked_why: 'finished by the work runner in the workspace',
@@ -1108,7 +1111,7 @@ describe('POST /api/internal/operator-request-card', () => {
       expect(sent.text.includes("The seat's switch file could not be read")).toBe(
         why === 'unreadable'
       )
-      expect(sent.text).toContain(`withdraw ${jobLane} ${HELD} --by`)
+      expect(sent.text).toContain(`withdraw ${workKind} ${HELD} --by`)
       for (const never of [
         'work runner',
         'picks it up',
@@ -1123,7 +1126,7 @@ describe('POST /api/internal/operator-request-card', () => {
   )
 
   it.each(['medical-chronology-maintainer', 'negotiation-watch', 'litigation-status'])(
-    'a lane something still takes keeps its words when the file is unreadable: %s',
+    'a kind of work something still takes keeps its words when the file is unreadable: %s',
     async (key) => {
       expect(nothingTakes(key)).toBe(false)
       await post(
@@ -1140,7 +1143,7 @@ describe('POST /api/internal/operator-request-card', () => {
     }
   )
 
-  it('a first-use lane card never claims the Operator did nothing (2026-10-30)', async () => {
+  it('a first-use card never claims the Operator did nothing (2026-10-30)', async () => {
     // FALSIFIER: print the tallies for lane_unproven again and this card reads
     // "No tools ran" and "Replies sent: 0", which the seat sets by construction.
     const res = await post(
@@ -1159,7 +1162,7 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(sent.text).not.toContain('Replies sent:')
   })
 
-  it('a held_reply card is recorded with its held job and emailed with the requester words (0136)', async () => {
+  it('a held_reply card is recorded with its held task and emailed with the requester words (0136)', async () => {
     // FALSIFIER: drop migration 0136 and the kind CHECK rejects the INSERT
     // (500); drop 'held_reply' from CARD_KINDS and the parse refuses (400).
     const res = await post(heldReplyBody())
@@ -1199,10 +1202,10 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(JSON.stringify(await rows())).not.toContain('UNIQUELATERMARK')
   })
 
-  it('a followup key must name its kind and carry no job (0141)', async () => {
+  it('a followup key must name its kind and carry no task (0141)', async () => {
     const followup = { kind: 'followup', tools: [] }
     // A followup key with the wrong suffix, a followup kind on a replied key,
-    // and a followup carrying a job are each a 400, never a partial card.
+    // and a followup carrying a task are each a 400, never a partial card.
     expect(
       (await post(body({ ...followup, card_key: `${HASH}:followup-${'a'.repeat(15)}` }))).status
     ).toBe(400)

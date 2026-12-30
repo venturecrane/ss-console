@@ -213,7 +213,7 @@ const HEALTH_RANK: Record<RosterHealthColor, number> = { green: 0, gray: 1, yell
  * Machine self-check signals (WP-2 scheduler + ADR 0080 connectors), bundled
  * so rosterHealth stays within the parameter ceiling. `ok`: scheduler verdict
  * 1 healthy / 0 broken / NULL unreported; `maxOverdueSeconds`: seconds the
- * most-overdue job is past its next_run_at. The two connector fields are
+ * most-overdue routine is past its next_run_at. The two connector fields are
  * optional so pre-0080 call sites and tests stay valid.
  */
 export interface SchedulerSignal {
@@ -429,7 +429,7 @@ function rosterHealthNote(inputs: RosterNoteInputs): string | null {
   if (inputs.stickyStopLevel === 'SOFT_STOP')
     return stopNote('soft stop', inputs.stickyStopCondition)
   // ss#2276: a deliberate state, not a fault - but it must be SAID, because it
-  // also explains a zero job count and suppressed routines. Sits above
+  // also explains a zero routine count and suppressed routines. Sits above
   // 'overdue' so containment is named instead of read as lateness.
   if (inputs.cronContainment === 1) return 'crons contained (deliberate)'
   if (inputs.overdue) return 'scheduled work overdue'

@@ -1,5 +1,5 @@
 /**
- * A seat that enables the matter-records skill (the `records` lane, ADR 0102
+ * A seat that enables the matter-records skill (the `records` kind of work, ADR 0102
  * amendment 4) authors who may receive the files and how many replies SMD
  * reviews first. Without `matter_file_delivery.recipients` the broker refuses
  * every submit; without `review_first` (or `review: smd`) the seat would send
@@ -26,7 +26,7 @@ const SEATS = readdirSync(CUSTOMERS)
 
 type Doc = Record<string, unknown>
 
-/** What a records seat is missing, or [] when it authors both keys (or no records lane). */
+/** What a records seat is missing, or [] when it authors both keys (or no records kind of work). */
 function recordsGaps(doc: Doc): string[] {
   if (!authoredWorkKinds(doc).includes('records')) return []
   const block = doc['matter_file_delivery']
@@ -52,7 +52,7 @@ function seatWith(skills: string[], delivery?: Doc): Doc {
 }
 
 describe('a records seat authors its recipients and its SMD review', () => {
-  it('the records lane is authored by the matter-records skill', () => {
+  it('the records kind of work is authored by the matter-records skill', () => {
     expect(WORK_KIND_SKILL.records).toBe('matter-records')
   })
 
@@ -84,7 +84,7 @@ describe('a records seat authors its recipients and its SMD review', () => {
     expect(
       recordsGaps(seatWith(['matter-records'], { recipients: ['@firm.example'], review: 'SMD' }))
     ).toEqual([])
-    // A seat without the lane needs neither.
+    // A seat without the kind of work needs neither.
     expect(recordsGaps(seatWith(['smd-note']))).toEqual([])
   })
 })

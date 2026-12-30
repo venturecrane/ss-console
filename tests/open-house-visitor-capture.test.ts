@@ -196,7 +196,7 @@ describe('open-house-visitor-capture: the brokery seat binds it (the /wired chai
     for (const reader of store?.readers ?? []) expect(roster).toContain(reader)
   })
 
-  it('the brokery follow-up opts into the roster lane, or every scheduled draft to an agent is refused', () => {
+  it('the brokery follow-up opts into the roster path, or every scheduled draft to an agent is refused', () => {
     const brokery = parseYaml(readFileSync(BROKERY_SEAT, 'utf8')) as {
       personas: { skills: { name: string; settings?: Record<string, unknown> }[] }[]
     }
@@ -204,10 +204,10 @@ describe('open-house-visitor-capture: the brokery seat binds it (the /wired chai
     expect(bound?.settings?.['recipients']).toBe('roster')
   })
 
-  it('no seat that opts into the roster lane lets its model create cron jobs (the lane trusts the cron store)', () => {
+  it('no seat that opts into the roster path lets its model create cron jobs (the path trusts the cron store)', () => {
     // The overlay's routine_turn_lane trusts the cron store's managed job name.
     // `cronjob` is CODE_EXECUTION; a seat authoring it could let the model mint
-    // a managed-named job and borrow the lane.
+    // a managed-named job and borrow the path.
     const dir = resolve('operator/customers')
     for (const slug of readdirSync(dir)) {
       const path = join(dir, slug, 'customer.yaml')

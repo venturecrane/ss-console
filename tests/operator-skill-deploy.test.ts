@@ -347,7 +347,7 @@ describe('bootstrap.sh: retired repo skills are pruned from the volume (retired-
 
 /**
  * The omitted-skill prune (2026-10-06): a repo skill the live customer.yaml does
- * not enable is removed from the volume every boot, so an omitted lane cannot be
+ * not enable is removed from the volume every boot, so an omitted kind of work cannot be
  * run by reading its files. The block is cut from bootstrap.sh at its markers;
  * the python that reads the enabled set is stubbed with a script that prints the
  * set, so this runs the shipped bash, not a copy.

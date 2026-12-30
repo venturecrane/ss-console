@@ -35,7 +35,7 @@ sources:
     href: src/lib/operator/customer-yaml/types.ts
   - label: Client wording for the permission scale
     href: src/lib/portal/operator/tier-language.ts
-  - label: Lane-proof runbook (new kinds of job)
+  - label: Proof runbook (new kinds of work)
     href: docs/runbooks/operator/work-kind-proof.md
   - label: Operator context for engineers
     href: operator/CLAUDE.md

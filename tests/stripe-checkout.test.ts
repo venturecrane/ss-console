@@ -1,5 +1,5 @@
 /**
- * Behavioural tests for the Hosted Agent Stripe Checkout client
+ * Behavioural tests for the self-serve Operator's Stripe Checkout client
  * (src/lib/stripe/checkout.ts, ADR 0067).
  *
  * Three production routes import this module and every test that reached it

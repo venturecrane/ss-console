@@ -4,7 +4,7 @@ You are here because team@ got a `[SMD Ops] <slug> NEW KIND OF ASK` card, or
 `work-kind-proof.sh <slug> status` lists a task waiting on a proof.
 
 **What this file does now (read 2026-12-21).** The seat's own runs of the
-chronology, demand, records and drafting lanes were removed on 2026-12-12 and of
+chronology, demand, records and drafting kinds of work were removed on 2026-12-12 and of
 the negotiation watch on 2026-12-14, so no proof run can start for those keys: a
 kind of task whose seat run is gone never starts a child, a proof run's included, and
 its queued tasks wait for the firm's ops workspace
@@ -29,7 +29,7 @@ and SMD is paged within minutes. The target is a released task within hours.
 
 ## What a kind of task is
 
-A task is stored as a job (`job_id`) and its kind as a lane, so a lane key names a kind of task: the skill that queues it, plus the document
+A task is stored as a job (`job_id`) and its kind as a lane, so a kind key names a kind of task: the skill that queues it, plus the document
 class for drafting, whose classes are different tasks.
 
 | Key                                     | Proof run stops before                                                                |
@@ -48,7 +48,7 @@ the act. Its first live use pages once, so SMD reads that first answer.
 The proven set per seat is `operator/customers/<slug>/lane-proofs.yaml` (seed,
 reviewed in git) plus the runtime events `jobs lane-proof accept|revoke`
 writes on the seat's volume. Both are root-owned on the seat: the agent cannot
-prove its own lanes.
+prove its own kinds of work.
 
 **How a merged change reaches the seat (2026-12-09).** No person, no root shell
 and no release. On every push to main the deploy job's publisher
@@ -68,12 +68,12 @@ while the seat kept running those kinds on its own route.
 
 ## The path from page to release
 
-1. **Read the card.** It names the seat, the requester, the subject, the lane
-   key and the job id it is holding.
+1. **Read the card.** It names the seat, the requester, the subject, the kind key and
+   the task id it is holding.
 2. **Check nothing is running for that kind of task.** `work-kind-proof.sh <slug> status`.
-   A proof run waits for its lane to be idle by itself; this tells you when.
+   A proof run waits for its kind of work to be idle by itself; this tells you when.
 3. **Run the proof.**
-   `operator/bin/work-kind-proof.sh <slug> dry-run <job_id> --wait 3600`
+   `operator/bin/work-kind-proof.sh <slug> dry-run <task_id> --wait 3600`
    The seat runs the held task's twin: the real pipeline (pull, every paid stage,
    every gate, the pre-delivery review, the render) on the request's own matter.
    Nothing is filed and nothing is emailed: the runner stops at its write stage
@@ -81,29 +81,29 @@ while the seat kept running those kinds on its own route.
    proof, so a runner that forgets its stop fails its proof instead of writing.
    The firm's task row does not move. Spend is real and is in `proof.json`.
 4. **Read what it made.**
-   `operator/bin/work-kind-proof.sh <slug> pull <job_id>` copies the twin to
-   `$TMPDIR/lane-proof/<slug>/<job_id>` (refused inside a git checkout: it is
+   `operator/bin/work-kind-proof.sh <slug> pull <task_id>` copies the twin to
+   `$TMPDIR/lane-proof/<slug>/<task_id>` (refused inside a git checkout: it is
    client material). Read every document as the attorney would. A passed proof
    run is necessary, not sufficient: the 2026-10-12 discovery set passed its own
    gates with a false declaration in it.
 5. **Fix and re-run, or accept.** A defect is fixed in code, merged, deployed
    (a reprovision; never while a task is running), and the proof re-run. When it
    is right, record the read with `crane_verify` and accept:
-   `operator/bin/work-kind-proof.sh <slug> accept <job_id> --evidence vfy_... --by <you>`
+   `operator/bin/work-kind-proof.sh <slug> accept <task_id> --evidence vfy_... --by <you>`
    `accept` refuses without a passed proof run of that task and a verify id.
 6. **The task releases itself.** On the kind's next tick the daemon clears the
    hold note from the ledger row (before running: a stale reason on a delivered
    row once told a requester something false), claims the task and runs it live.
    The deliver turn replies to the requester as for any task.
 7. **Write it down.** Add the kind of task to the seat's `lane-proofs.yaml` with the
-   job id, the date and the verify id, in a PR, so a recreated volume keeps it.
+   task id, the date and the verify id, in a PR, so a recreated volume keeps it.
    The merge reaches the seat by itself (above).
 
 ## Proving a kind of task before the firm asks
 
 Do not wait for a client request to find out whether a kind of task passes. `dry-run`
-also takes a FINISHED task of that kind whose job dir still keeps its envelope
-(job dirs are wiped 72 h after they end): the twin runs that real request again,
+also takes a FINISHED task of that kind whose task dir still keeps its envelope
+(task dirs are wiped 72 h after they end): the twin runs that real request again,
 nothing is filed or emailed, the finished task's row and dir are untouched, and
 no allowance is used. Pick the most recent real request of that kind, read the
 artifacts, and `accept` on a pass. The next request of that kind then runs
@@ -111,10 +111,10 @@ straight through.
 
 **When the only request of a kind is about to be wiped.** A finished task's
 dir goes 72 h after it ends. While that kind of task is still being fixed, keep its
-envelope: `operator/bin/work-kind-proof.sh <slug> keep <job_id>` copies the request
+envelope: `operator/bin/work-kind-proof.sh <slug> keep <task_id>` copies the request
 (never the records: a proof run pulls the matter afresh) to
-`/run/smd-tasks/proof-envelopes/<lane>/`, root-only, for 14 days, and
-`dry-run` finds it there after the job dir is gone.
+`/run/smd-tasks/proof-envelopes/<kind>/`, root-only, for 14 days, and
+`dry-run` finds it there after the task dir is gone.
 
 ## Undoing a proof
 
@@ -128,9 +128,9 @@ takes effect on the seat within a poll interval of the merge's deploy.
 Some kinds no longer have a run on the seat, and no workspace takes them off
 the seat once they are queued there: every drafting and demand document since
 2026-12-27. Such a request belongs to the workspace, which is handed the email
-itself at intake. It becomes a queued seat task only when that hand-over did not
-happen, most often because the seat's `lane-proofs.yaml` was missing or could
-not be read, so the hand-over switch in it read as off.
+itself at intake. It becomes a queued seat task only when the request could not be
+handed over at intake, most often because the seat's `lane-proofs.yaml` was missing or could
+not be read, so the switch in it that hands requests over read as off.
 
 That task never starts. Repairing the file sends the next request to the
 workspace and does not release this one, and a proof run of it is refused. SMD
@@ -150,22 +150,22 @@ was answered by hand, or the task's scope is wrong and a corrected request will
 replace it. Left alone, a held task runs live the moment its kind is accepted,
 and the firm gets a second document for an ask already answered.
 
-`operator/bin/work-kind-proof.sh <slug> withdraw <lane> <job_id> --by <you> --why "<reason>"`
+`operator/bin/work-kind-proof.sh <slug> withdraw <kind> <task_id> --by <you> --why "<reason>"`
 
 It runs the runner's own stop as root on the seat
 (`operator/runners/tasks/tasks/stop.py`); the same thing by hand is
-`fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
-`<lane>` is the queue, not the lane key: `medchron`, `demand`, `drafting`
+`fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.stop <kind> <task_id> --by <you> --why '<reason>'"`.
+`<kind>` is the queue, not the kind key: `medchron`, `demand`, `drafting`
 (every `document-drafter.<class>`), `litigation` or `negotiation`.
 
-The envelope leaves the queue at once, so nothing can claim it, and the lane
-records the task `failed` with reason `stopped_by_smd: by <you>: <reason>` and
+The envelope leaves the queue at once, so nothing can claim it, and that kind's queue records
+the task `failed` with reason `stopped_by_smd: by <you>: <reason>` and
 sets its hold aside within a second or two. Nothing is filed, no Operator turn
 runs, and the client hears nothing. Running it twice is safe.
 
 Exit codes: `0` stopped (or already stopped or failed); `1` refused (not root,
-unknown lane, no such task, or the task was already delivered); `3` the stop is
-written but the lane has not recorded it yet. On `3` the task still never
+unknown kind of work, no such task, or the task was already delivered); `3` the stop is
+written but that kind's queue has not recorded it yet. On `3` the task still never
 starts; run the same command again to read it back. On `0` the last line reads
 `after: state=stopped_by_smd ... ledger_recorded=True`.
 

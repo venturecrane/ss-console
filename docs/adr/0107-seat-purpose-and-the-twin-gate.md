@@ -55,7 +55,7 @@ A `client` seat with a declared twin takes a release only after its twin's OWN r
 
 - **The controller** (`operator/bin/lib/fleet/tick.py`, `twin_deferrals`): such a client seat is not pending, named as waiting on its twin, until the twin's row for this exact release is done. It reads the release's own rows, never the newer-release overlay, so a twin done only on a newer release does not count. A twin with no row, held, stalled or failed keeps its client waiting; a twin in no ring keeps it waiting for good. Fail closed.
 - **A laptop run** (`operator/bin/lib/fleet/waves.py`, `_twin_waiting`): `--only <client>` is refused, naming the twin, until the twin is done on that release; a full run records the client `waiting_twin` (nothing written, nothing halted, the release left incomplete). A hotfix for a client seat goes to its twin first: `--only <twin>`, then `--only <client>`.
-- **Jobs bundles** keep the gate: `bundles.authoring_rings` carries each ring's twins.
+- ***`jobs` bundles** keep the gate: `bundles.authoring_rings` carries each ring's twins.
 
 `operator/bin/tests/test_fleet_twin_gate.py` pins every path, including the 2026-10-30 shape, and its kill tests remove the gate and assert the same scenarios then reach the client seat.
 
