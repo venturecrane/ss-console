@@ -28,7 +28,7 @@ from .cycle_window import Window
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_usage_requests ("
-    "request_id TEXT PRIMARY KEY, kinds TEXT NOT NULL, begun_at TEXT NOT NULL, hold_at TEXT, "
+    "request_id TEXT PRIMARY KEY, work_kinds TEXT NOT NULL, begun_at TEXT NOT NULL, hold_at TEXT, "
     "delivered INTEGER NOT NULL DEFAULT 0, form TEXT NOT NULL DEFAULT '', document_type TEXT NOT NULL, "
     "change TEXT NOT NULL DEFAULT '', files INTEGER, duplicates INTEGER, pages INTEGER, scanned_pages INTEGER, "
     "waived_by TEXT NOT NULL DEFAULT '', waived_why TEXT NOT NULL DEFAULT '', waived_at TEXT, "
@@ -130,13 +130,13 @@ def _keep_request(
     conn: sqlite3.Connection, payload: Mapping[str, Any], owed: sqlite3.Row, library_kinds: frozenset[str], at: str
 ) -> None:
     """The request's row. Its begun stamp is the first one written, and never moves."""
-    kinds = sorted({str(t["lane"]) for t in handover.tasks_of(json.loads(owed["envelope_json"] or "{}"))} - {""})
-    made = rules.document_type(payload["kinds"], str(owed["document_class"] or ""), kinds, library_kinds)
+    work_kinds = sorted({str(t["lane"]) for t in handover.tasks_of(json.loads(owed["envelope_json"] or "{}"))} - {""})
+    made = rules.document_type(payload["kinds"], str(owed["document_class"] or ""), work_kinds, library_kinds)
     change = str(payload.get("change") or "")
     counts = [payload["counts"].get(name) for name in rules.COUNTS]
     row = (
         str(owed["id"]),
-        json.dumps(kinds),
+        json.dumps(work_kinds),
         str(owed["claimed_at"] or "") or payload["begun_at"],
         int(bool(payload.get("delivered"))),
         str(payload.get("form") or "")[:40],
@@ -146,9 +146,9 @@ def _keep_request(
         at,
     )
     conn.execute(
-        "INSERT INTO drafting_usage_requests (request_id, kinds, begun_at, delivered, form, document_type, change, "
+        "INSERT INTO drafting_usage_requests (request_id, work_kinds, begun_at, delivered, form, document_type, change, "
         "files, duplicates, pages, scanned_pages, reported_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
-        "ON CONFLICT (request_id) DO UPDATE SET kinds = excluded.kinds, "
+        "ON CONFLICT (request_id) DO UPDATE SET work_kinds = excluded.work_kinds, "
         "delivered = MAX(delivered, excluded.delivered), "
         "form = CASE excluded.form WHEN '' THEN form ELSE excluded.form END, "
         "document_type = CASE excluded.document_type WHEN 'other document' THEN document_type "
@@ -207,8 +207,8 @@ def requests_of(conn: sqlite3.Connection, window: Window) -> list[rules.Request]
     ).fetchall()
     out = [_request(conn, r) for r in rows]
     for r in unreported:
-        kinds = {str(t["lane"]) for t in handover.tasks_of(json.loads(r["envelope_json"] or "{}"))}
-        out.append(rules.Request(r["id"], frozenset(kinds - {""}), r["claimed_at"], delivered=False, open=True))
+        work_kinds = {str(t["lane"]) for t in handover.tasks_of(json.loads(r["envelope_json"] or "{}"))}
+        out.append(rules.Request(r["id"], frozenset(work_kinds - {""}), r["claimed_at"], delivered=False, open=True))
     return out
 
 
@@ -216,7 +216,7 @@ def _request(conn: sqlite3.Connection, r: sqlite3.Row) -> rules.Request:
     runs = conn.execute("SELECT * FROM drafting_usage_runs WHERE request_id = ?", (r["request_id"],)).fetchall()
     return rules.Request(
         id=r["request_id"],
-        kinds=frozenset(json.loads(r["kinds"])),
+        work_kinds=frozenset(json.loads(r["work_kinds"])),
         begun_at=r["begun_at"],
         delivered=bool(r["delivered"]),
         open=not r["delivered"] and r["owed_id"] is not None and r["closed_at"] is None,
@@ -267,7 +267,7 @@ def cycle_totals(
         held, requests = events(conn, window), requests_of(conn, window)
     opening = next((e for e in reversed(held) if e["what"] == OPENING), None)
     approved = [e["usd"] for e in held if e["what"] == APPROVAL]
-    t = rules.totals(requests, settings, opening=opening["usd"] if opening else 0.0, approved=approved)
+    t = rules.totals(requests, settings, opening=opening["usd"] if opening else None, approved=approved)
     label = {k: opening[k] for k in ("usd", "through", "who", "at")} | {"why": opening["words"]} if opening else None
     return t, label
 

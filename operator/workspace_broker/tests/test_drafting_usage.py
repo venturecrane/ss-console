@@ -38,7 +38,9 @@ def seat(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def owe(seat: Path, rid: str, *work_kinds: str, claimed: str = IN, thread: str = "", klass: str = "", **more: Any) -> None:
+def owe(
+    seat: Path, rid: str, *work_kinds: str, claimed: str = IN, thread: str = "", klass: str = "", **more: Any
+) -> None:
     """The seat's own row of a request."""
     tasks = [{"id": str(n), "lane": kind, "matter_id": None, "envelope": {}} for n, kind in enumerate(work_kinds)]
     row = {"id": rid, "created_at": claimed, "kind": "job_request", "request_ref": f"<{rid}@firm.example>",
@@ -349,6 +351,18 @@ def test_only_new_drafting_waits_and_only_at_the_amount_in_force() -> None:
     assert not waits(["drafting", "records"]) and not waits(["records"]) and not waits([])
 
 
+@pytest.mark.parametrize("generated", [False, True])
+def test_kinds_of_work_may_come_as_a_list_or_a_generator(generated: bool) -> None:
+    def kinds(*names: str) -> Any:
+        return (n for n in names) if generated else [*names]
+
+    assert du.is_drafting(kinds("drafting", "medchron"), SETTINGS)
+    assert not du.is_drafting(kinds("drafting", "records"), SETTINGS) and not du.is_drafting(kinds(), SETTINGS)
+    assert du.waits(kinds("drafting"), begun=False, follows_delivery=False, t=at(1000.0), settings=SETTINGS)
+    assert du.document_type([], "", kinds("medchron"), []) == "medical chronology"
+    assert du.document_type([], "", kinds("medchron", "demand"), []) == "other document"
+
+
 def test_which_email_is_due() -> None:
     cap, warning = du.CAP_EMAIL, du.WARNING_EMAIL
     assert du.email_due(at(799.99), SETTINGS, []) == ""
@@ -436,6 +450,26 @@ def test_the_report_and_the_opening_amount(seat: Path, capsys: pytest.CaptureFix
     capsys.readouterr()
     assert command(seat, "--cycle", "2027-02-14") == 0
     assert json.loads(capsys.readouterr().out)["free_usd"] == {"waived": 11.25}
+
+
+@pytest.mark.parametrize(("usd", "invoice"), [("9", 11.0), ("0", 2.0)])
+def test_no_invoice_while_a_run_has_no_step_until_an_opening_amount_is_entered(
+    seat: Path, capsys: pytest.CaptureFixture[str], usd: str, invoice: float
+) -> None:
+    owe(seat, ONE, "drafting")
+    keep(seat, payload(ONE, run("eight-1", "lead", 2.0), run("eight-2", "not recorded", 5.0)))
+    assert command(seat, "--cycle", "2027-01-20") == 0
+    refused = "1 run(s) have no recorded step and no opening amount is entered"
+    said = json.loads(capsys.readouterr().out)["invoice"]
+    assert said == {"usd": None, "refused": refused, "runs_with_no_recorded_step": [f"{ONE}/eight-2"]}
+    owe(seat, TWO, "drafting")  # both reasons at once, each with its own list
+    assert command(seat, "--cycle", "2027-01-20") == 0
+    said = json.loads(capsys.readouterr().out)["invoice"]
+    assert said["open_requests"] == [TWO] and said["runs_with_no_recorded_step"] == [f"{ONE}/eight-2"]
+    close(seat, TWO)
+    entered = ("--opening", usd, "--through", "2027-01-31", "--who", "A Person", "--why", "before recording")
+    assert command(seat, "--cycle", "2027-01-20", *entered) == 0
+    assert json.loads(capsys.readouterr().out)["invoice"] == {"usd": invoice}
 
 
 def test_a_firm_with_no_limit_has_no_report(seat: Path, capsys: pytest.CaptureFixture[str]) -> None:

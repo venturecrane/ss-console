@@ -2,9 +2,8 @@
 
 The firm pays for drafting at its actual AI cost, up to an agreed amount a cycle (``drafting_cost_limit`` in its
 ``customer.yaml``; a seat without the block has no limit). The workspace reports what each request's runs cost
-(``workrunner_adapters/usage_report.py``), ``drafting_usage_store`` keeps it, and this module alone says what the
-figures mean: what is billed, what is free, the total, the amount in force, when new drafting waits, which email is
-due, and what a yes approves.
+(``workrunner_adapters/usage_report.py``), ``drafting_usage_store`` keeps it, and this module alone says what is billed
+and what is free, the total, the amount in force, when new drafting waits, which email is due and what a yes approves.
 
 * BILLED: the runs that made a delivered document, and its first check. FREE: every fix and its re-check, a step run
   again after a stop (its last run counts), a request that delivered no document, a correction, anything waived.
@@ -14,8 +13,6 @@ due, and what a yes approves.
     python3 -m workspace_broker.drafting_usage --cycle 2027-01-20
     python3 -m workspace_broker.drafting_usage --cycle 2027-01-20 --opening 120.50 --through 2027-01-31 --who W --why Y
     python3 -m workspace_broker.drafting_usage --waive <request id> --who W --why Y
-
-The report holds ids and figures only, and refuses an invoice figure while a request begun in the cycle is open.
 """
 
 from __future__ import annotations
@@ -78,11 +75,13 @@ class LimitUnread(ValueError):
 
 
 class InvoiceRefused(ValueError):
-    """The cycle has no invoice figure yet. ``requests``: the ids still open."""
+    """No invoice figure yet: ``requests`` are open, or ``runs`` have no step and no opening amount stands for them."""
 
-    def __init__(self, requests: list[str]) -> None:
-        super().__init__(f"{len(requests)} request(s) begun in the cycle are still open")
-        self.requests = requests
+    def __init__(self, requests: list[str], runs: list[str]) -> None:
+        still_open = [f"{len(requests)} request(s) begun in the cycle are still open"] if requests else []
+        no_step = [f"{len(runs)} run(s) have no recorded step and no opening amount is entered"] if runs else []
+        super().__init__("; ".join(still_open + no_step))
+        self.requests, self.runs = requests, runs
 
 
 @dataclass(frozen=True)
@@ -122,7 +121,7 @@ class Run:
 @dataclass(frozen=True)
 class Request:
     id: str
-    kinds: frozenset[str]
+    work_kinds: frozenset[str]
     begun_at: str
     delivered: bool
     open: bool
@@ -149,12 +148,12 @@ def settings_of(doc: Mapping[str, Any]) -> Settings | None:
     per, tell, ask = (_authored_usd(raw, k) for k in ("per_cycle_usd", "tell_at_usd", "ask_step_usd"))
     if tell > per:
         raise LimitUnread(f"{BLOCK}: tell_at_usd is above per_cycle_usd")
-    kinds, copy = raw.get("work_kinds"), raw.get("copy_to", [])
-    if not isinstance(kinds, list) or not kinds or any(k not in JOB_LANES for k in kinds):
+    work_kinds, copy = raw.get("work_kinds"), raw.get("copy_to", [])
+    if not isinstance(work_kinds, list) or not work_kinds or any(k not in JOB_LANES for k in work_kinds):
         raise LimitUnread(f"{BLOCK}: work_kinds must list kinds of work")
     if not isinstance(copy, list) or not all(isinstance(c, str) and c.count("@") == 1 for c in copy):
         raise LimitUnread(f"{BLOCK}: copy_to must list addresses")
-    return Settings(per, tell, ask, frozenset(kinds), tuple(copy))
+    return Settings(per, tell, ask, frozenset(work_kinds), tuple(copy))
 
 
 def _authored_usd(raw: Mapping[str, Any], key: str) -> float:
@@ -189,9 +188,9 @@ def cycle_of(at: str, customer_yaml: str | Path) -> Window:
 # ---- what is billed ----------------------------------------------------------------------------------------
 
 
-def is_drafting(kinds: Iterable[str], settings: Settings) -> bool:
+def is_drafting(work_kinds: Iterable[str], settings: Settings) -> bool:
     """Whether the whole request is work the limit covers."""
-    kinds = frozenset(kinds)
+    kinds = frozenset(work_kinds)
     return bool(kinds) and kinds <= settings.work_kinds
 
 
@@ -215,9 +214,9 @@ def replaced(runs: Iterable[Run]) -> frozenset[str]:
 
 def place(request: Request, settings: Settings) -> list[tuple[Run, str, str]]:
     """Where each run's cost goes: ``(run, where, why it is free)``; none for a request with no drafting in it."""
-    if not request.kinds & settings.work_kinds:
+    if not request.work_kinds & settings.work_kinds:
         return []
-    again, whole = replaced(request.runs), is_drafting(request.kinds, settings)
+    again, whole = replaced(request.runs), is_drafting(request.work_kinds, settings)
     return [(r, *_place(request, r, r.name in again, whole, settings)) for r in request.runs]
 
 
@@ -248,7 +247,7 @@ def _free(request: Request, run: Run, again: bool, covered: bool) -> str:
     return "" if made else NOTHING_DELIVERED
 
 
-def document_type(made: Iterable[str], listed: str, kinds: Iterable[str], library_kinds: Iterable[str]) -> str:
+def document_type(made: Iterable[str], listed: str, work_kinds: Iterable[str], library_kinds: Iterable[str]) -> str:
     """What was made, in the firm's own Library kinds: the Worker's word when it is one of them, else the request's
     listed class, else the one document its kind of work makes. A word that is none of these is never kept: it could
     hold a client's name."""
@@ -257,7 +256,7 @@ def document_type(made: Iterable[str], listed: str, kinds: Iterable[str], librar
         return found.replace("_", " ")
     if listed:
         return _folded(listed).replace("_", " ")
-    kinds = list(kinds)
+    kinds = list(work_kinds)
     return KIND_DOCUMENT.get(kinds[0], OTHER_DOCUMENT) if len(kinds) == 1 else OTHER_DOCUMENT
 
 
@@ -275,6 +274,7 @@ class Totals:
     billed: float = 0.0
     underway: float = 0.0
     opening: float = 0.0
+    opening_entered: bool = False
     in_force: float = 0.0
     unplaced: float = 0.0
     at_limit: float = 0.0
@@ -288,6 +288,7 @@ class Totals:
     #: What SMD is paged about: runs at a step nobody classified, and runs known only at their limit.
     unknown_steps: list[str] = field(default_factory=list)
     unpriced: list[str] = field(default_factory=list)
+    no_step: list[str] = field(default_factory=list)
 
     @property
     def total(self) -> float:
@@ -300,13 +301,14 @@ def amount_in_force(settings: Settings, approved: Iterable[float]) -> float:
 
 
 def totals(
-    requests: Iterable[Request], settings: Settings, *, opening: float = 0.0, approved: Iterable[float] = ()
+    requests: Iterable[Request], settings: Settings, *, opening: float | None = None, approved: Iterable[float] = ()
 ) -> Totals:
-    """The figures of the requests begun in one cycle."""
-    t = Totals(opening=opening, in_force=amount_in_force(settings, approved))
+    """The figures of the requests begun in one cycle. ``opening``: its opening amount, None when none is entered."""
+    t = Totals(opening=opening or 0.0, in_force=amount_in_force(settings, approved))
+    t.opening_entered = opening is not None
     for request in requests:
         placed = place(request, settings)
-        if request.open and request.kinds & settings.work_kinds:
+        if request.open and request.work_kinds & settings.work_kinds:
             t.open.append(request.id)
         for run, where, why in placed:
             _add(t, request, run, where, why)
@@ -322,10 +324,9 @@ def totals(
 def _add(t: Totals, request: Request, run: Run, where: str, why: str) -> None:
     called = f"{request.id}/{run.name}"
     if where == AT_LIMIT:
-        t.at_limit += run.usd
-        t.unpriced.append(called)
+        t.at_limit, t.unpriced = t.at_limit + run.usd, [*t.unpriced, called]
     elif where == UNPLACED:
-        t.unplaced += run.usd
+        t.unplaced, t.no_step = t.unplaced + run.usd, [*t.no_step, called]
     elif where == FREE:
         t.free[why] = t.free.get(why, 0.0) + run.usd
         if why == UNKNOWN_STEP:
@@ -346,18 +347,19 @@ def _add(t: Totals, request: Request, run: Run, where: str, why: str) -> None:
 
 def invoice_figure(t: Totals) -> float:
     """What the cycle is invoiced for: never above the amount in force. Raises :class:`InvoiceRefused`."""
-    if t.open:
-        raise InvoiceRefused(sorted(t.open))
+    runs = [] if t.opening_entered else sorted(t.no_step)
+    if t.open or runs:
+        raise InvoiceRefused(sorted(t.open), runs)
     return round(min(t.billed + t.opening, t.in_force), 2)
 
 
 # ---- the hold, the two emails, the yes ---------------------------------------------------------------------
 
 
-def waits(kinds: Iterable[str], *, begun: bool, follows_delivery: bool, t: Totals, settings: Settings) -> bool:
+def waits(work_kinds: Iterable[str], *, begun: bool, follows_delivery: bool, t: Totals, settings: Settings) -> bool:
     """Whether a request waits for the firm's yes: all of it is drafting, it is new work, it has not begun, and the
     cycle's total has reached the amount in force."""
-    return is_drafting(kinds, settings) and not begun and not follows_delivery and t.total >= t.in_force
+    return is_drafting(work_kinds, settings) and not begun and not follows_delivery and t.total >= t.in_force
 
 
 CAP_EMAIL, WARNING_EMAIL = "cap_email", "warning_email"
@@ -430,7 +432,8 @@ def report(t: Totals, window: Window, opening: Mapping[str, Any] | None = None) 
     try:
         invoice: dict[str, Any] = {"usd": invoice_figure(t)}
     except InvoiceRefused as exc:
-        invoice = {"usd": None, "refused": str(exc), "open_requests": exc.requests}
+        lists = {"open_requests": exc.requests, "runs_with_no_recorded_step": exc.runs}
+        invoice = {"usd": None, "refused": str(exc)} | {k: v for k, v in lists.items() if v}
     return {
         "cycle": {"label": window.label, "start": window.start[:10], "ends_before": window.end[:10]},
         "invoice": invoice,
@@ -452,18 +455,14 @@ def report(t: Totals, window: Window, opening: Mapping[str, Any] | None = None) 
 
 
 def _table(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {
-        name: {k: len(v) if isinstance(v, set) else round(v, 2) for k, v in row.items()}
-        for name, row in sorted(rows.items())
-    }
+    shown = {n: {k: len(v) if isinstance(v, set) else round(v, 2) for k, v in row.items()} for n, row in rows.items()}
+    return dict(sorted(shown.items()))
 
 
 def main(argv: list[str] | None = None) -> int:
     from . import drafting_usage_store as store
 
-    ap = argparse.ArgumentParser(
-        prog="python3 -m workspace_broker.drafting_usage", description=(__doc__ or "").split("\n")[0]
-    )
+    ap = argparse.ArgumentParser(prog="python3 -m workspace_broker.drafting_usage")
     ap.add_argument("--cycle", type=date.fromisoformat, help="any day of the cycle, YYYY-MM-DD")
     ap.add_argument("--opening", type=float, help="enter the cycle's opening amount, in dollars")
     ap.add_argument("--through", type=date.fromisoformat, help="the last day the opening amount covers")
