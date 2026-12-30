@@ -322,8 +322,8 @@ def claim(db_path: str, owed_id: str) -> None:
     """The workspace's first read is its claim: the thread it works from ends at this moment, and the deadline
     moves to :data:`handover.REQUEST_DEADLINE` from now. Every read after it is the work still going, whatever its kind
     (the agents' tool reads the row at every command, asking after a run that takes hours included): the deadline is
-    never nearer than :data:`handover.DEADLINE` from the last. One already passed is never moved. The first claim and
-    the Record's entry for it are one write (``handover_record``)."""
+    never nearer than :data:`handover.DEADLINE` from the last. One already passed is never moved. The first claim
+    says so in the Record (``handover_record``), which never stops it."""
     from . import handover_record, smd_owed
 
     now = datetime.now(timezone.utc)

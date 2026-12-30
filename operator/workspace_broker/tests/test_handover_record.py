@@ -247,36 +247,57 @@ def _mend(db: str) -> None:
     conn.close()
 
 
-def test_a_claim_whose_entry_cannot_be_written_did_not_happen_and_is_asked_again(db) -> None:
-    from eight.plumbing import later
-
+def test_a_claim_stands_when_its_entry_cannot_be_written(db, caplog) -> None:
     owed = _open(db)
-    before = _rows(db)
     _break(db)
-    with pytest.raises(Refused) as refused:
-        handover_return.read_row(db, owed)
-    assert later(refused.value.code) and _rows(db) == before
+    assert handover_return.read_row(db, owed)["claimed_at"]
+    assert "was not written" in caplog.text
     _mend(db)
-    assert handover_return.read_row(db, owed)["claimed_at"] and _actions(db) == [handover_record.STARTED]
-    _break(db)
-    handover_return.read_row(db, owed)  # the work goes on: a later read writes no entry, so none can stop it
+    handover_return.read_row(db, owed)
+    assert _actions(db) == []  # left out, and never said late
 
 
-def test_a_delivery_whose_entry_cannot_be_written_is_whole_the_next_time(db) -> None:
-    """Every table the delivery writes is as it was: the page debit, the closed row, the reply's record."""
-    from eight.plumbing import later
-
+def test_a_delivery_stands_whole_when_its_entry_cannot_be_written(db, caplog) -> None:
+    """The page debit, the closed row and the reply's record are all there; the entry alone is not."""
     owed = _open(db, "medchron")
     handover_return.read_row(db, owed)
-    before = _rows(db)
     _break(db)
-    with pytest.raises(Refused) as refused:
-        _deliver(db, owed, _file(None), chron=CHRON)
-    assert later(refused.value.code)
-    assert (_rows(db), _rows(db, "handover_deliveries"), _rows(db, "medchron_tasks")) == (before, [], [])
-    _mend(db)
     assert _deliver(db, owed, _file(None), chron=CHRON)["delivered"] is True
-    assert _actions(db) == list(OURS) and len(_rows(db, "medchron_tasks")) == 1
+    assert _rows(db)[0]["closed_at"] and len(_rows(db, "handover_deliveries")) == 1
+    assert len(_rows(db, "medchron_tasks")) == 1 and "was not written" in caplog.text
+    _mend(db)
+    assert _deliver(db, owed, _file(None), chron=CHRON)["code"] == "already_delivered"
+    assert _actions(db) == [handover_record.STARTED] and verify_chain(_rows(db, "audit_log"))["ok"] is True
+
+
+def test_an_entry_that_fails_after_it_was_inserted_is_undone_alone(db, monkeypatch) -> None:
+    owed = _open(db)
+    handover_return.read_row(db, owed)
+    real = handover_record.append_in
+
+    def then_broken(conn, row):
+        real(conn, row)
+        raise ValueError("anything at all")
+
+    monkeypatch.setattr(handover_record, "append_in", then_broken)
+    assert _deliver(db, owed, _file(None))["delivered"] is True
+    assert _actions(db) == [handover_record.STARTED] and _rows(db)[0]["closed_at"]
+
+
+def test_a_transaction_sqlite_ended_itself_is_never_called_delivered(db) -> None:
+    owed = _open(db)
+    handover_return.read_row(db, owed)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TRIGGER broken BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ROLLBACK, 'database or disk is full'); END"
+    )
+    conn.commit()
+    conn.close()
+    with pytest.raises(sqlite3.Error):
+        _deliver(db, owed, _file(None))
+    _mend(db)
+    assert _rows(db)[0]["closed_at"] is None and _rows(db, "handover_deliveries") == []
+    assert _deliver(db, owed, _file(None))["delivered"] is True
 
 
 def test_an_entry_written_and_a_delivery_that_then_fails_leaves_neither(db, monkeypatch) -> None:
@@ -343,13 +364,42 @@ def test_a_reply_that_fails_leaves_the_documents_said_filed_once(firm) -> None:
     assert _actions(db) == list(OURS)
 
 
-def test_a_ledger_down_through_the_whole_finish_sends_nothing_and_then_one_of_each(firm) -> None:
+@pytest.mark.parametrize("on_action", OURS)
+def test_a_record_that_refuses_an_entry_still_finishes_the_request_and_answers_once(firm, on_action) -> None:
     broker, box, db = firm
     owed = _open(db)
+    _break(db, on_action)
+    assert _verb(broker, "handover_row", owed_id=owed)["ok"] is True
+    assert _finish(broker, owed, _file(None)) == {"ok": True, "delivered": True}
+    assert _reply(broker, owed)["outcome"] == "sent" and len(box.replies()) == 1
+    assert _actions(db) == [a for a in OURS if a != on_action]
+
+
+@pytest.mark.parametrize("at", ["claim", "delivery"])
+def test_a_record_locked_past_the_wait_is_asked_again_and_the_request_is_answered_once(firm, at, monkeypatch) -> None:
+    """The claim and the delivery are rows of the Record's own file, so a lock on it stops them with or without an
+    entry. Neither is half done, and the same ask finishes once it is free."""
+    broker, box, db = firm
+    owed = _open(db)
+    if at == "delivery":
+        _verb(broker, "handover_row", owed_id=owed)
+    before = (_rows(db), _actions(db))
+    real = smd_owed._connect
+
+    def briefly(path):
+        conn = real(path)
+        conn.execute("PRAGMA busy_timeout=20")
+        return conn
+
+    monkeypatch.setattr(smd_owed, "_connect", briefly)
+    other = sqlite3.connect(db)
+    other.execute("BEGIN IMMEDIATE")
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        handover_settle.claim(db, owed) if at == "claim" else _deliver(db, owed, _file(None))
+    other.rollback()
+    other.close()
+    assert (_rows(db), _actions(db)) == before
     _verb(broker, "handover_row", owed_id=owed)
-    _break(db)
-    assert _finish(broker, owed, _file(None)) == {"ok": False, "error": handover_record.UNWRITTEN}
-    _mend(db)
     assert _finish(broker, owed, _file(None))["delivered"] is True
-    assert _reply(broker, owed)["outcome"] == "sent"
-    assert _actions(db) == list(OURS) and len(box.replies()) == 1
+    assert _reply(broker, owed)["outcome"] == "sent" and len(box.replies()) == 1
+    assert _actions(db) == list(OURS)

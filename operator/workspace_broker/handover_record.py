@@ -5,10 +5,10 @@
   many (:func:`filed`, from ``handover_return.deliver``). It says nothing of the reply, which REPLY_SENT and
   REPLY_FAILED record.
 
-Each is written in the transaction that makes it true, so neither can be there without the other. An entry that cannot
-be written leaves the row as it was and answers :data:`UNWRITTEN`: no claim, no closed row and no reply without its
-entry. The workspace asks for a delivery again, so nothing is filed or sent twice; a claim that could not be written
-holds the request for SMD, as one always did.
+Each is written in the transaction that makes it true, so neither can be there without its claim or its filing. The other
+way round it may be missing: these two are for the firm to read, so one that cannot be written never stops or delays the
+request (:func:`_beside`). The fault is logged as every unwritten entry is, and the entry is left out. What must be on the
+Record before it counts, the save and the email, has its own entries.
 
 ONE PIECE OF WORK, ONE START. A row that names the seat task it came from (``job_id``) has its start in the Record from
 that task's own ledger, so none is written here. No ledger writes the filing of a handed-over request. A Routine has no
@@ -21,18 +21,18 @@ task's own entries, and is what the portal words the line by. A kind that is not
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
-from typing import Any
+from typing import Any, Callable
 
 from . import handover, smd_owed
 from .audit_ledger import append_in
 from .work_kinds import LANE_SKILL
 
+logger = logging.getLogger(__name__)
+
 STARTED = "TASK_STARTED"
 FILED = "TASK_FILED"
-#: The delivery's or the claim's refusal when its entry cannot be written, and the row is as it was: ``seat_error``,
-#: which every workspace already knows (a delivery is asked for again, ``eight/plumbing`` ``later``).
-UNWRITTEN = "seat_error:record"
 
 
 def _env(row: Any) -> dict[str, Any]:
@@ -54,11 +54,23 @@ def _kind(row: Any, env: dict[str, Any], tasks: list[dict[str, Any]]) -> str:
     return kind if kind in LANE_SKILL else ""
 
 
+def _beside(conn: sqlite3.Connection, owed_id: str, write: Callable[[], None]) -> None:
+    """``write`` inside the caller's transaction, undone alone when it fails. Raises only when SQLite ended the whole
+    transaction itself (a full disk): what the caller had written went with it, so it must not go on to commit."""
+    conn.execute("SAVEPOINT record")
+    try:
+        write()
+    except Exception:  # noqa: BLE001 - whatever went wrong, the request goes on
+        if not conn.in_transaction:
+            raise
+        conn.execute("ROLLBACK TO record")
+        logger.exception("handover_record: the entry for %s was not written; the request goes on", owed_id)
+    conn.execute("RELEASE record")
+
+
 def _write(
     conn: sqlite3.Connection, action: str, row: Any, on: list[dict[str, Any]], env: dict[str, Any], **counts: Any
 ) -> None:
-    from .handover_return import Refused
-
     kind, matter = _kind(row, env, on), _one([str(t["matter_id"] or "") for t in on])
     entry = {
         "action_type": action,
@@ -70,10 +82,7 @@ def _write(
             {"owed_id": row["id"], "work_kind": kind, **counts}, sort_keys=True, separators=(",", ":")
         ),
     }
-    try:
-        append_in(conn, entry)
-    except sqlite3.Error as exc:
-        raise Refused(UNWRITTEN, "the Record could not be written") from exc
+    append_in(conn, entry)
 
 
 def started(conn: sqlite3.Connection, db_path: str, row: Any) -> None:
@@ -83,26 +92,33 @@ def started(conn: sqlite3.Connection, db_path: str, row: Any) -> None:
 
     if row is None or row["claimed_at"] or row["closed_at"] is not None or row["taker"] != handover.TAKER_WORKSPACE:
         return
-    env = _env(row)
-    if env.get("job_id"):
-        return
-    tasks = _tasks(db_path, env)
-    _write(conn, STARTED, row, tasks, env, tasks=len(tasks))
+
+    def write() -> None:
+        env = _env(row)
+        if not env.get("job_id"):
+            tasks = _tasks(db_path, env)
+            _write(conn, STARTED, row, tasks, env, tasks=len(tasks))
+
+    _beside(conn, row["id"], write)
 
 
 def filed(conn: sqlite3.Connection, row: Any, tasks: list[dict[str, Any]], files: list[dict[str, Any]]) -> None:
     """The delivery's documents, in the delivery's transaction: one entry for each task that has one. A file that names
     no task is the only one's, or, on a row from before files named theirs, the whole request's."""
-    env = _env(row)
-    by_id = {t["id"]: [t] for t in tasks}
-    only = tasks[0]["id"] if len(tasks) == 1 else ""
-    counts: dict[str, int] = {}
-    for f in files:
-        named = str(f.get("task") or "")
-        task = named if named in by_id else only
-        counts[task] = counts.get(task, 0) + 1
-    for task, n in counts.items():
-        _write(conn, FILED, row, by_id.get(task, tasks), env, files=n, **({"task": task} if task else {}))
+
+    def write() -> None:
+        env = _env(row)
+        by_id = {t["id"]: [t] for t in tasks}
+        only = tasks[0]["id"] if len(tasks) == 1 else ""
+        counts: dict[str, int] = {}
+        for f in files:
+            named = str(f.get("task") or "")
+            task = named if named in by_id else only
+            counts[task] = counts.get(task, 0) + 1
+        for task, n in counts.items():
+            _write(conn, FILED, row, by_id.get(task, tasks), env, files=n, **({"task": task} if task else {}))
+
+    _beside(conn, row["id"], write)
 
 
-__all__ = ["FILED", "STARTED", "UNWRITTEN", "filed", "started"]
+__all__ = ["FILED", "STARTED", "filed", "started"]
