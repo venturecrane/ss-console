@@ -123,8 +123,8 @@ Read the matter number and/or the client's name from HER words.
 3. Both: they must agree on one matter.
 
 Exactly one matter: go on. None, several, or the two facts disagreeing: write
-nothing, and reply naming the candidate matter numbers (never captions) and
-asking which one.
+nothing for it and write "Let me look into that. I'll reply in this thread." as
+its own paragraph in its place. Never ask which one, and never guess it.
 
 ### 2. The letters
 
