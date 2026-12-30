@@ -5,6 +5,7 @@
         --approved-by WHO [--filed PATH ...] --dry-run | --confirm DIGEST
     python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to ADDR --subject S
         --text-file F --approved-by WHO [--plain-number N ...] --dry-run | --confirm DIGEST
+    python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected ROW_ID --file FILE_ID=PATH ...
 
 WHY (2026-12-09). The seat's root command that recorded a note left a wake for a model turn to send it
 (both removed 2026-12-12). This is the same hand note without the wake and without a model: the dry run is
@@ -14,7 +15,13 @@ the same words and digest and it answers what the first run settled: nothing is 
 
 THE DOCUMENTS FILED WITH THE NOTE (``--filed``) are read here, in the workspace: each file is read once,
 its sha256 is taken over those bytes, and its words are read from the same bytes, so the words the broker
-checks the note against are the words of the file whose filing it checks (critique, 2026-12-09).
+checks the note against are the words of the file whose filing it checks (critique, 2026-12-09). The dry run
+says when the live run would refuse one of them.
+
+A DOCUMENT SMD CORRECTED (``--corrected``) after a handed-over request delivered it: saved over the delivered
+file, then recorded here, on that request's delivery, by its row id, each file's id and its local copy. The seat
+reads each file back from the matter first and records nothing unless it is there as the copy is. The note may
+then cite it, and the matter's next request starts from it. It sends nothing; run again, it changes nothing.
 
 A NEW EMAIL'S NUMBERS (``--to``): the broker scans the words for digit runs; each that is not declared
 plain (``--plain-number``) is looked up as a Smokeball matter on the seat, through its connector. Not a
@@ -89,6 +96,35 @@ def _reply(got: dict[str, Any]) -> dict[str, Any]:
     return reply
 
 
+#: Why a correction was refused, by the seat's code; any other code is printed as it is.
+NOT_CORRECTED = {
+    "no_such_row": "no handed-over request has that row id",
+    "not_delivered": "that request has delivered nothing yet; a correction is recorded on a delivery",
+    "not_in_delivery": "a file named is not one that request delivered (check each file id)",
+    "unproven_on_matter": "a file is not on the matter as this copy is; save the copy there first, then record it",
+    "no_matter_read": "the matter could not be read; run it again",
+}
+
+
+def corrected(a: argparse.Namespace, call: SeatCall) -> int:
+    """Each ``--file`` recorded on the delivery of the request ``--corrected`` names."""
+    files = []
+    for named in a.file:
+        file_id, _, raw = named.partition("=")
+        if not file_id or not Path(raw).is_file():
+            raise Refused(f"--file {named}: name the file's id and its local copy, <file id>=<path>")
+        data = Path(raw).read_bytes()
+        files.append({"file_id": file_id, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    if not files:
+        raise Refused("--corrected needs each corrected file, --file <file id>=<local copy>")
+    got = call("handover_correct", {"owed_id": a.corrected, "files": files})
+    if not got.get("ok"):
+        code = str(got.get("error") or "no answer")
+        raise Refused(f"nothing is known to be recorded: {NOT_CORRECTED.get(code, code)}")
+    print(f"recorded: {got.get('recorded')} corrected, {len(files) - int(got.get('recorded') or 0)} already recorded")
+    return 0
+
+
 def matters(call: SeatCall, a: argparse.Namespace, text: str) -> tuple[list[dict[str, str]], list[str]]:
     """A new email's (matters, plain numbers): each digit run the broker's scan finds, looked up on the seat
     unless declared plain."""
@@ -151,6 +187,8 @@ def print_preview(p: dict[str, Any]) -> None:
     print("-----")
     if p.get("filed"):
         print(f"Filed with it: {len(p['filed'])} document(s); the live run needs each recorded as filed first")
+    if p.get("filed_wait"):
+        print(f"THE LIVE RUN WOULD BE REFUSED NOW: {p['filed_wait']}")
     wait = p.get("hand_filing") or {}
     if wait:
         print(
@@ -173,6 +211,8 @@ ENDINGS = {
 
 
 def run(a: argparse.Namespace, call: SeatCall) -> int:
+    if a.corrected:
+        return corrected(a, call)
     if a.recent:
         got = call("note_recent", {"match": a.match})
         if not got.get("ok"):
@@ -227,6 +267,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--subject", help="with --to: the new email's subject")
     ap.add_argument("--plain-number", action="append", default=[], help="with --to: a number that is not a matter")
     ap.add_argument("--filed", action="append", default=[], help="a reply note: the local copy of a document filed")
+    ap.add_argument("--corrected", metavar="ROW_ID", help="record corrected files on this request's delivery and exit")
+    ap.add_argument("--file", action="append", default=[], help="with --corrected: <file id>=<its local copy>")
     ap.add_argument("--recent", action="store_true", help="list this seat's recent requests and exit")
     ap.add_argument("--match", default="", help="with --recent: only rows whose sender or subject contains this")
     ap.add_argument("--text", help="the note's exact words")
@@ -240,7 +282,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, call: SeatCall | None = None) -> int:
     a = parser().parse_args(argv)
-    if not a.recent and bool(a.to) == bool(a.graph_id):
+    if not (a.recent or a.corrected) and bool(a.to) == bool(a.graph_id):
         print("REFUSED: name the request email's Graph id (see --recent), or --to for a new email", file=sys.stderr)
         return 2
     if call is None:

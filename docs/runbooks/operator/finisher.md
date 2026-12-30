@@ -498,6 +498,9 @@ cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/jobs/
   (`not_given_back`). The last line is `HAND <row> <code>`; `delivered` is the end, and the waiting task is set aside.
 - A document for a task on another matter than the request's is saved only when that task's ready-made run made it, the
   system's own rule. For one made by hand, say in the reply and under `left` that it was not made.
+- A file saved over one a request already delivered (a correction) is recorded on that request's delivery with
+  `workrunner_adapters.note_by_hand --corrected` ([the note runbook](smd-note.md), "A corrected document"), so the
+  matter's next request starts from it.
 - More of the file is read with `eight.tool`, which refuses while an open hand task (`~/inbox/task-*.md`) names the
   request:
 

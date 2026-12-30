@@ -1,9 +1,13 @@
 """The documents filed with an SMD reply note (``note_verbs``): what the root
-command passes as ``filed``, and which of them a delivery proof vouches for.
+command passes as ``filed``, and which of them a delivery vouches for.
 
-A sha vouches only when it is on a ``DELIVERY_PROVEN`` row whose job is a job
-in the answered email's thread (2026-12-02, review r39): a document filed on
-another matter, or for another request, is no evidence for this note's numbers.
+A sha vouches only when it is on a delivery made for a request in the answered
+email's thread (2026-12-02, review r39): a document filed on another matter, or
+for another request, is no evidence for this note's numbers. A delivery is a
+seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
+(``handover_deliveries``), which holds the bytes on the matter now: a file SMD
+corrected is there at its corrected sha (``handover_correct``), no longer at the
+one it replaced.
 The job's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
@@ -43,6 +47,12 @@ _PROVEN_SQL = (
     "CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END "
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"
+)
+#: Each file a handed-over request delivered, at its sha now, with the request's email.
+_HANDED_SQL = (
+    "SELECT CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END, o.request_ref "
+    "FROM handover_deliveries d JOIN smd_owed o ON o.id = d.owed_id, "
+    "json_each(CASE WHEN json_valid(d.files_json) THEN d.files_json ELSE '[]' END) f"
 )
 
 
@@ -147,10 +157,27 @@ def _in_thread(
     return {task for task, ref in refs.items() if ref and thread_of(ref) == thread}
 
 
+def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
+    """Each wanted sha's request emails from the hand-overs' deliveries; {} on a
+    seat that has made none (no such table)."""
+    out: dict[str, set[str]] = {}
+    conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
+    try:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='handover_deliveries'").fetchone() is None:
+            return out
+        for sha, ref in conn.execute(_HANDED_SQL):
+            if sha in shas and ref:
+                out.setdefault(sha, set()).add(str(ref))
+    finally:
+        conn.close()
+    return out
+
+
 def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:
-    """The shas no ``DELIVERY_PROVEN`` row of a job in ``thread`` (the answered
-    email's conversation id) carries. Every sha when ``thread`` is unknown or
-    the audit db cannot be read (fail closed); ``ThreadUnreadable`` propagates."""
+    """The shas no delivery for a request in ``thread`` (the answered email's
+    conversation id) carries, a seat job's or a handed-over request's. Every sha
+    when ``thread`` is unknown or the audit db cannot be read (fail closed);
+    ``ThreadUnreadable`` propagates."""
     if not shas:
         return []
     if not audit_db or not thread:
@@ -159,9 +186,12 @@ def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Call
         proofs = _proofs(audit_db, set(shas))
         tasks = {task for pairs in proofs.values() for task in pairs}
         here = _in_thread(audit_db, tasks, thread, thread_of) if tasks else set()
+        left = [s for s in shas if not (proofs.get(s, set()) & here)]
+        handed = _handed_refs(audit_db, set(left)) if left else {}
+        placed = {ref for ref in set().union(*handed.values()) if thread_of(ref) == thread}
     except sqlite3.Error:
         return list(shas)
-    return [s for s in shas if not (proofs.get(s, set()) & here)]
+    return [s for s in left if not (handed.get(s, set()) & placed)]
 
 
 __all__ = ["MAX_FILED", "MAX_FILED_CHARS", "FiledRefused", "ThreadUnreadable", "filed_of", "mailbox_thread", "unproven"]

@@ -14,6 +14,8 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
 - ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
 - ``handover_prefer``: a sentence the signer wrote in a message of theirs in the request's thread kept as their rule
   for a kind, once the request is filed and replied (``tasks.handover_seat prefer``, the broker's ``preference_record``);
+- ``handover_correct``: files SMD corrected on the matter after the request delivered them, read back there by the seat
+  and recorded on the delivery (note_by_hand ``--corrected``); asked again, it changes nothing more;
 - ``attorney_of``: the roster attorney whose email is given, by name ("" only when a roster was read and names
   nobody; a missing or unusable roster is an error, asked again later), read from the seat's installed roster (the
   roster the broker reads) under :data:`PREFER_TIMEOUT_S`, for a preference kept on a row with no signer laid;
@@ -101,6 +103,12 @@ class HandoverOps:
         if not _ID.match(owed):
             return {"ok": False, "error": "bad_id"}
         return self._placed_call("deliver", owed, record)
+
+    def op_handover_correct(self, owed_id: str, files: list[dict[str, Any]]) -> dict[str, Any]:
+        """``{"ok", "recorded"}``: ``files`` ``{file_id, bytes, sha256}`` as they are on the matter now."""
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        return self._placed_call("correct", f"correct-{owed_id}", {"owed_id": owed_id, "files": files})
 
     def op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
         """The matter a lead found for a row with none (lead_seat ``set_matter``): the seat matches the number to

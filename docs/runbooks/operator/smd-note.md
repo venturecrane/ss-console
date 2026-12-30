@@ -37,10 +37,11 @@ exact words on the seat, and the broker sends them itself, verbatim, once
    per local copy of each document filed: a `.docx`, or a `.txt`/`.md`). The
    broker refuses the note otherwise: a number the request never names is the
    note most likely to be about the wrong matter. A filed document vouches only
-   once it is recorded as filed for a task whose request is in this email's
-   thread (that task's delivery proof carries its sha256), so the live run is
-   refused until then; a document filed for another matter or request vouches
-   for nothing. Today's and yesterday's dates are exempt.
+   once it is recorded as filed for a request in this email's thread (that
+   request's delivery carries its sha256), so the live run is refused until
+   then; a document filed for another matter or request vouches for nothing. One
+   you corrected after it was delivered is recorded first ("A corrected
+   document", below). Today's and yesterday's dates are exempt.
 4. **The Captain approves the exact printed text** (the dry run's output below),
    and names who approved it for `--approved-by`.
    One kind needs no ask (Captain, 2026-12-14): a plain, sourced statement to the
@@ -74,7 +75,23 @@ refused at its 2000-character limit only after its documents were filed. The
 dry run checks the words (length, em dash, every number and date) and runs
 before the filing is recorded: a note in the thread of a task SMD filed by hand
 prints `FILING NOT RECORDED YET` instead of refusing, and only the live run
-waits for that record.
+waits for that record. A cited document not recorded as filed in this thread
+prints `THE LIVE RUN WOULD BE REFUSED NOW` with the reason.
+
+**A corrected document.** When you save a corrected file over one a request
+delivered, record it on that request's delivery before the note cites it:
+
+```bash
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected <the request's row id> \
+  --file <Smokeball file id>=<local copy of the corrected file> [--file ... ]
+```
+
+One call per request. The seat reads each file back from the matter and refuses,
+recording nothing, unless it is there exactly as the local copy is, and unless
+that request delivered it. It sends nothing. From then the note may cite the
+corrected file (the version it replaced no longer counts), and the next request
+on the matter starts from it. Running it again changes nothing. Do this for
+every correction, whether or not a note follows.
 
 The live run must repeat the dry run's digest, which covers the email, the words,
 the copy list and the approver: if any of them changed since the dry run, it is
@@ -155,8 +172,9 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
   reply is an ordinary inbound turn.
 
 Code: `operator/workrunner_adapters/note_by_hand.py` and `seat_notes.py` (the
-seat calls); broker `operator/workspace_broker/note_send.py`, `note_verbs.py`,
-`note_ledger.py`, `note_identifiers.py`. A work-runner task's one fixed question
+seat calls); corrections `operator/runners/tasks/tasks/handover_seat.py`
+(`correct`) and `operator/workspace_broker/handover_correct.py`; broker
+`operator/workspace_broker/note_send.py`, `note_verbs.py`, `note_ledger.py`, `note_identifiers.py`. A work-runner task's one fixed question
 to the firm goes the same way (`seat_calls.py` `op_ask`). Tests:
 `operator/workspace_broker/tests/test_note_send.py`,
 `operator/workrunner_adapters/tests/test_note_by_hand.py`.
