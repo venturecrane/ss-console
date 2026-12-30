@@ -58,7 +58,7 @@ def limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None
             con.commit()
             con.close()
 
-    put("draft_for_review")
+    put("autonomous")
     return put
 
 
@@ -113,7 +113,7 @@ def test_a_save_the_client_turned_down_is_refused_and_goes_when_they_turn_it_bac
     limit("autonomous", "refused")
     with pytest.raises(wr.SeatNotPermitted):
         new_file(firm.client)
-    limit("autonomous", "draft_for_review")
+    limit("autonomous", "autonomous")
     new_file(firm.client)
     assert firm.writes() == [f"POST {FILES}", "PUT store"]
 

@@ -48,7 +48,7 @@ def test_a_delivery_is_refused_before_anything_is_read_then_goes_once(
     limit(level)
     assert deliver(record(tmp_path), broker) == {"ok": False, "error": word}
     assert broker.asked == [] and not broker.closed
-    limit("draft_for_review")
+    limit("autonomous")
     assert deliver(record(tmp_path), broker) == WHOLE and broker.sent == [OWED]
     assert deliver(record(tmp_path), broker)["reply"] == "already_sent" and broker.sent == [OWED]
 
@@ -98,7 +98,7 @@ def asker(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.Mo
             {
                 "slug": "one",
                 "status": "active",
-                "entitlements": {"exposure": {"internal_write": "draft_for_review", "external_send": "confirm"}},
+                "entitlements": {"exposure": {"internal_write": "autonomous", "external_send": "confirm"}},
             },
         ],
     }

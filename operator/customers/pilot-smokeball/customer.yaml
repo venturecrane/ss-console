@@ -109,13 +109,8 @@ personas:
       - 'Name who does what next. A thing you will not do on your own (a send outside the firm, anything an attorney decides) is said plainly, with what you did instead.'
     entitlements:
       exposure:
-        # A firm's default posture (the pi-law-firm preset): writes into the
-        # matter system execute and are recorded as draft-class in the audit
-        # record. Nothing here needs autonomous: the email reply path's own
-        # create_draft and invite_code_issue both run under draft_for_review
-        # (hermes-smd-trust enforce.py, INTERNAL_WRITE at draft_for_review is
-        # allowed and executes).
-        internal_write: draft_for_review
+        # Writes into the matter system. A write takes effect when it is made.
+        internal_write: autonomous
         # Replies to the firm's own people: SMD's administrators and the
         # representatives who enrolled with a code (sender_enrollment below).
         external_send_internal: autonomous

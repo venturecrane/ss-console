@@ -179,12 +179,12 @@ def test_run_once_changed_etag_applies_and_persists_epoch(tmp_path):
     # First tick: seeds (records e1), unchanged → None.
     assert loop.run_once() is None
     # Push a live-writable change (tighten the ceiling) with a NEW etag.
-    s3.set_object(_yaml(internal_write="draft_for_review"), etag="e2")
+    s3.set_object(_yaml(internal_write="refused"), etag="e2")
     outcome = loop.run_once()
     assert outcome is ApplyOutcome.APPLIED
     assert loop._last_etag == "e2"
     assert read_epoch(loop.epoch_file) == 1  # first apply stamps 1
-    assert b"draft_for_review" in loop.volume_path.read_bytes()
+    assert b"internal_write: refused" in loop.volume_path.read_bytes()
     assert len(audit.rows) == 1  # one CONFIG_WRITE
 
 
@@ -193,10 +193,10 @@ def test_run_once_epoch_increments_across_two_applies(tmp_path):
     s3 = FakeS3(body, etag="e1")
     loop = _loop(tmp_path, s3, FakeAudit(), volume_body=body)
     loop.run_once()  # seed
-    s3.set_object(_yaml(internal_write="draft_for_review"), etag="e2")
+    s3.set_object(_yaml(internal_write="refused"), etag="e2")
     loop.run_once()
     assert read_epoch(loop.epoch_file) == 1
-    s3.set_object(_yaml(internal_write="refused"), etag="e3")
+    s3.set_object(_yaml(internal_write="autonomous"), etag="e3")
     loop.run_once()
     assert read_epoch(loop.epoch_file) == 2
 
