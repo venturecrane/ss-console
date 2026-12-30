@@ -469,12 +469,13 @@ def test_a_reply_that_answers_and_also_promises_can_close_the_request(tmp_path, 
     so a request with nothing owed went to SMD as stuck. The words' code decides nothing: the workspace read them."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    owed = _open(broker.audit_db_path)
+    path = str(broker.audit_db_path)
+    owed = _open(path)
     sent = _mail(box, 1, MAILBOX, _received() + timedelta(minutes=1))
     broker.ledger.append({"action_type": "REPLY_SENT", "actor": "operator", "metadata": json.dumps(
         {"in_reply_to": GRAPH_ID, "could_not": code, "sent_message_id": sent["internetMessageId"]})})  # fmt: skip
     assert _quiet(broker, owed, sent["id"]) == {"ok": True, "delivered": True}
-    assert _row(broker.audit_db_path, owed)["closed_at"]
+    assert _row(path, owed)["closed_at"]
 
 
 # -- a no-reply row opens as before: whether the thread was answered is the workspace's call ---------------
