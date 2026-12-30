@@ -39,10 +39,11 @@ def test_a_partner_message_with_an_em_dash_is_normalized_and_allowed(gate):
     assert args["text"] == "Dinner at 7, the usual place"
 
 
-def test_the_same_dash_still_refuses_any_other_write(gate):
-    """FALSIFIER: widen the normalized set to every INTERNAL_WRITE tool."""
-    directive = _check(gate, "couples_settings_change", {"text": f"a {EM} b"})
-    assert directive is not None and directive.get("action") == "block"
+def test_a_dash_in_any_other_write_is_fixed_too(gate):
+    """FALSIFIER: narrow the fix back to a list of tools."""
+    args = {"text": f"quiet hours start later {EM} at nine"}
+    assert _check(gate, "couples_settings_change", args) is None
+    assert args["text"] == "quiet hours start later, at nine"
 
 
 def test_a_message_with_no_dash_is_untouched(gate):

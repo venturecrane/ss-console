@@ -370,6 +370,35 @@ def test_the_same_words_to_someone_outside_the_firm_are_held(lane, monkeypatch) 
     assert _held(d1)[0]["reason"] == "content_sensitive"
 
 
+def test_a_colleague_gets_the_reply_with_its_dash_fixed_and_its_capitals_kept(lane) -> None:
+    """The gate and the relay in turn, on one args dict, as a live draft meets them."""
+    mod, d1, broker, _ = lane
+    _wake(mod)
+    _bind(mod, {"job_id": JOB})
+    args = {
+        "to": [ADMIN],
+        "subject": "Re: demand prep",
+        "body_text": "Great news! Both are filed — the clerk confirmed it. Please do NOT refile.",
+    }
+    call = {"tool_name": "mcp_msgraph_mail_create_draft", "args": args, "session_id": WAKE}
+    gate = load_plugin("hermes-smd-trust").outbound.check_outbound_draft
+    assert gate(**call, tool_call_id="c1") is None
+    mod.on_post_tool_call(**call, tool_call_id="c1")
+    assert not _held(d1)
+    assert broker.comments == [
+        "Great news! Both are filed, the clerk confirmed it. Please do NOT refile."
+    ]
+
+
+def test_an_unfilled_facts_marker_never_reaches_a_colleague(lane) -> None:
+    mod, d1, broker, _ = lane
+    _wake(mod)
+    _bind(mod, {"job_id": JOB})
+    _draft(mod, [ADMIN], body="Here is what I found.\n\n[[FILE FACTS]]\n")
+    assert broker.bound_sends == []
+    assert _held(d1)[0]["rules"] == "facts_marker"
+
+
 def test_a_made_up_figure_to_a_colleague_is_still_held(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
@@ -1341,11 +1370,11 @@ def test_held_drafts_a_sent_redraft_superseded_are_discarded_with_it(drafts) -> 
 
 
 def test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent(drafts) -> None:
-    """A&P, November 2026: a reply held by the output checklist (capitals), redrafted
+    """A&P, November 2026: a reply held by the output checklist, redrafted
     seconds later and sent. Both versions are copies of a reply that went out."""
     mod, d1, broker, _, discarded = drafts
     _email_turn(mod, "mail-1")
-    _graph_draft(mod, [ADMIN], "draft-held", body="PLEASE NOTE: both are filed to the matter.")
+    _graph_draft(mod, [ADMIN], "draft-held", body="**Note:** both are filed to the matter.")
     assert [m["reason"] for m in _held(d1)] == ["output_checklist"]
     assert broker.plain_sends == [] and discarded == []
     _graph_draft(mod, [ADMIN], "draft-sent", body="Both are filed to the matter.")

@@ -1999,20 +1999,20 @@ def test_the_report_row_names_the_surface_for_each_class(
     monkeypatch.setattr(
         output_checklist,
         "REPORT_ONLY_RULES",
-        output_checklist.REPORT_ONLY_RULES | {"exclamation"},
+        output_checklist.REPORT_ONLY_RULES | {"bare_clock"},
     )
     monkeypatch.setattr(
         output_checklist,
         "_SURFACES",
         {
             **output_checklist._SURFACES,
-            output_checklist.EXTERNAL_REPLY: (("exclamation",), None, True),
+            output_checklist.EXTERNAL_REPLY: (("bare_clock",), None, True),
         },
     )
     _record_origin(message_id="msg_ck_rep_ex", session="s3")
     mod.on_post_tool_call(
         tool_name="agentmail:create_draft",
-        args=_draft(["greg@whitfield.example"], text="Thanks, we will help!"),
+        args=_draft(["greg@whitfield.example"], text="Thanks, we will call at 16:30."),
         session_id="s3",
     )
     classes = [r["output_class"] for r in checklist_rows()]
@@ -2030,7 +2030,7 @@ def test_the_report_row_names_the_surface_for_each_class(
 # whichever hook reaches the call first, exactly once per tool_call_id.
 # ---------------------------------------------------------------------------
 
-_HELD_CAPS_TEXT = "URGENT: the hearing file needs you before Friday."
+_HELD_TEXT = "**Note:** the hearing file needs you before Friday."
 
 
 def _hook_kwargs(tool_call_id, text, session_id="s1"):
@@ -2052,7 +2052,7 @@ def test_transform_before_post_tells_the_agent_of_the_hold(relay_mod) -> None:
     mod, d1, sent = relay_mod
     mod._HOLD_NOTICES._reset_for_tests()
     _record_origin(message_id="msg_order_tp")
-    kw = _hook_kwargs("tc_order_tp", _HELD_CAPS_TEXT)
+    kw = _hook_kwargs("tc_order_tp", _HELD_TEXT)
 
     out = mod.on_transform_tool_result(**kw)
     mod.on_post_tool_call(**kw)
@@ -2065,7 +2065,7 @@ def test_transform_before_post_tells_the_agent_of_the_hold(relay_mod) -> None:
     held = [m for a, m in d1.events() if a == "REPLY_HELD"]
     assert len(held) == 1
     assert held[0]["reason"] == "output_checklist"
-    assert "caps_emphasis" in held[0]["rules"]
+    assert held[0]["rules"] == "emphasis_marks"
 
 
 def test_post_before_transform_still_tells_the_agent_once(relay_mod) -> None:
@@ -2073,7 +2073,7 @@ def test_post_before_transform_still_tells_the_agent_once(relay_mod) -> None:
     mod, d1, sent = relay_mod
     mod._HOLD_NOTICES._reset_for_tests()
     _record_origin(message_id="msg_order_pt")
-    kw = _hook_kwargs("tc_order_pt", _HELD_CAPS_TEXT)
+    kw = _hook_kwargs("tc_order_pt", _HELD_TEXT)
 
     mod.on_post_tool_call(**kw)
     out = mod.on_transform_tool_result(**kw)

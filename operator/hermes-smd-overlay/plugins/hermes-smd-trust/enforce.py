@@ -1066,15 +1066,15 @@ def resolved_send_class(
 
     ``evaluate_tool_call`` computes this on its way to a ceiling decision and
     keeps it; the outbound gate runs afterwards in the same callback and needs
-    the same answer for a reason that is not authorization — the staff-class
-    em-dash normalization (ss#2547). Exposed rather than recomputed there
+    the same answer for a reason that is not authorization: which checklist and
+    advertising set the message meets. Exposed rather than recomputed there
     because recipient classification is a SAFETY classification, and a second
     copy of it living next to a content filter is a copy that drifts in the
     direction nobody is reading.
 
     Returns ``None`` for anything that is not a proactive send, and never
     raises: a reader that cannot resolve the class must fall back to the
-    strictest treatment (no normalization), not to an error.
+    strictest treatment, not to an error.
     """
     try:
         classification = classify_tool(tool_name)

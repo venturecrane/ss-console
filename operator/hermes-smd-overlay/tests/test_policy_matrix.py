@@ -381,7 +381,7 @@ def test_the_checklist_profile_per_seat(slug, trust, tmp_path, monkeypatch):
     rules = {
         v.rule
         for v in output_checklist.check(
-            body, output_checklist.EVERY_OUTPUT, plugin.outbound._checklist_profile()
+            body, output_checklist.MEMO, plugin.outbound._checklist_profile()
         )
     }
     if EXPECTED[slug]["checklist"] == "household":

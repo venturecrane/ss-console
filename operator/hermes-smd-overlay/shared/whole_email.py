@@ -458,7 +458,7 @@ def _note(origin: Any, text: str) -> None:
 
 def keep_as_note(origin: Any, text: str) -> bool:
     """End of turn: True when the turn's email is the workspace's, so its closing text is not sent; the text
-    (already scrubbed by the caller) goes on the email's hand-over row as the seat's note, with any withheld act
+    goes on the email's hand-over row as the seat's note, with any withheld act
     (:func:`hold_owed_act`). The broker is told even with no text: the turn is over, so the lead's reply no longer
     waits on it (``seat_note.keep``). An offer of the bound's still unanswered is not waited for (:func:`_held`).
     Never raises."""

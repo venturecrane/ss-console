@@ -2344,7 +2344,7 @@ def _deliver_text_reply(
     if origin is None or not origin.message_id or not origin.sender_address:
         return "none"
     text = response if isinstance(response, str) else ""
-    if whole_email.keep_as_note(origin, text_delivery.scrub(text)):
+    if whole_email.keep_as_note(origin, text):
         return "with_workspace"  # the workspace's lead sends the email's one reply; the text is its note
     if silence.is_silent(text):
         return "silent"
@@ -2370,7 +2370,7 @@ def _deliver_text_reply(
         return "answered"
 
     call_id = f"{text_delivery.CALL_ID_PREFIX}{message_id}"
-    args = text_delivery.draft_args(origin.sender_address, text_delivery.scrub(text))
+    args = text_delivery.draft_args(origin.sender_address, text)
     verdict = tool_gate.evaluate(
         text_delivery.DRAFT_TOOL, args, session_id=session_id, tool_call_id=call_id
     )

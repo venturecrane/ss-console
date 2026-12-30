@@ -357,6 +357,14 @@ def body_and_facts(
     facts, facts_hold, model_words, args = _facts(session_id, origin, args)
 
     scan_text, send_text, send_html = relay.draft_body(args)
+    if facts is None and matter_file_facts.missing(matter_file_facts.EMPTY, send_text, send_html):
+        # Nothing was searched or attached this turn, so nothing fills the marker
+        # and the person would read it as written.
+        detail = f"the reply carries {matter_file_facts.MARKER} and this turn found no file. Take it out."
+        _plugin._held(
+            spec_gate.REASON_OUTPUT_CHECKLIST, origin, rules="facts_marker", _detail=detail
+        )
+        return None
     # 5a. A tool wrote a fixed sentence this turn: the body must carry it, as a block.
     say = _TURN_SAYS.get(session_id, origin.message_id)
     if say is not None and say_held(say, origin, send_text, send_html, reply_to):
@@ -558,7 +566,7 @@ def _facts(session_id: str, origin: Any, args: dict[str, Any]) -> tuple[Any, str
     if facts is not None:
         facts_hold = facts.hold
         # On a hold no block is written, but the marker still comes out: left
-        # in, its capitals bounce the reply to a redraft that cannot fix it.
+        # in, it holds the reply for a redraft that cannot fix it.
         args = matter_file_facts.insert(args, matter_file_facts.EMPTY if facts_hold else facts)
         if not facts_hold:
             extra = matter_file_facts.unstated(facts, model_words)
@@ -745,8 +753,8 @@ def _checklist(
     #
     # An SMD note's words were approved as written and the binding refuses any
     # other wording (fixed_wording), so it meets the outside set, ids and times
-    # only: the style rules judge a model's prose (2026-11-17, an approved note
-    # naming the firm's own capitalised folder names was held at the send). Read
+    # only: the other rules judge a model's prose (2026-11-17, an approved note
+    # was held at the send for how it was written). Read
     # from the binding's request without a call, so the recorded decision keeps
     # its shape.
     if bound is not None and ("kind", "note_job") in bound.request:

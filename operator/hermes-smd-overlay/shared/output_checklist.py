@@ -7,8 +7,8 @@ had not stopped it, because every fix moved one transform out of the model for o
 skill and nothing read the finished note against a standard. The Captain approved
 a sixteen-item output checklist that day. This module is the part of it a machine
 can decide: items 1 (local time, never UTC or an ISO stamp), 2 (no internal ids),
-3 (plain sentences: no markup, no em dash, no exclamation mark, no capitals for
-emphasis), 7 (a staff email fits a phone screen) and 12 (a file note is short and
+3 (plain sentences: no markup; in a file note or a document, no capitals for
+emphasis, and in a file note no exclamation mark), 7 (a staff email fits a phone screen) and 12 (a file note is short and
 carries no table). The rest of the checklist is a read-through by a person.
 
 WHAT IT IS. A pure scanner in the shape of :mod:`shared.format_check`:
@@ -22,7 +22,7 @@ SURFACES. Each output kind gets the rules that are true of it:
   the bytes a reader's mail client shows, so a digest whose headings and list
   markers are rendered away on the wire is not refused for carrying them.
 * ``EVERY_OUTPUT``: every rule, no line ceiling. A send to anyone who is not staff.
-* ``MEMO``: ids, times, tables, html, em dash, exclamation, capitals and a 15-line
+* ``MEMO``: ids, times, tables, html, exclamation, capitals and a 15-line
   ceiling, scanned RAW. It does not refuse headings, emphasis or blockquotes: the
   connector normalizes those deterministically after this hook runs, and refusing
   them here would refuse every log-memo skill on the day this deploys while
@@ -37,6 +37,11 @@ SURFACES. Each output kind gets the rules that are true of it:
 * ``EXTERNAL_REPLY``: ids and ISO/UTC stamps only, for a relayed reply to someone
   outside the firm. A client's own "please help!" quoted back must not hold the
   reply, and no read-through of client replies exists yet.
+
+AN EMAIL IS NEVER HELD FOR STYLE (2026-12-30). A dash, an exclamation mark or a
+word in capitals no longer refuses a message on any send surface. A dash is
+fixed before the scan, on every send and draft (``report_render.
+normalize_dashes``); the other two go as written.
 
 REPORT-ONLY RULES. ``max_lines`` has an unmeasured false positive rate (a long
 list someone asked for). It writes an audit row and never refuses until the pilot
@@ -81,9 +86,6 @@ _EVERY: tuple[str, ...] = (
     "heading_marks",
     "emphasis_marks",
     "html_tag",
-    "em_dash",
-    "exclamation",
-    "caps_emphasis",
 )
 
 _MEMO: tuple[str, ...] = (
@@ -93,7 +95,6 @@ _MEMO: tuple[str, ...] = (
     "bare_clock",
     "pipe_table",
     "html_tag",
-    "em_dash",
     "exclamation",
     "caps_emphasis",
 )
@@ -116,8 +117,8 @@ REPORT_ONLY_RULES: frozenset[str] = frozenset({"max_lines"})
 #: Profiles (``shared/policy_profile.py``, a seat role's ``output_checklist.profile``).
 #: ``paralegal`` is the standard above and the default everywhere. ``household``
 #: is a couple's or a family's own messages: the rules that encode how a FIRM
-#: writes, and nothing else, are dropped. Ids, stamps, UTC times, markup and the
-#: em dash stay on every profile, because they are wrong in anyone's message.
+#: writes, and nothing else, are dropped. Ids, stamps, UTC times and markup stay
+#: on every profile, because they are wrong in anyone's message.
 PROFILE_PARALEGAL = "paralegal"
 PROFILE_HOUSEHOLD = "household"
 _PROFILE_DROPS: dict[str, frozenset[str]] = {
@@ -384,19 +385,6 @@ def _bare_clock(text: str) -> re.Match[str] | None:
     return None
 
 
-def _em_dash(text: str) -> tuple[int, str] | None:
-    for i, ch in enumerate(text):
-        if ch == "\u2014":
-            return i, ch
-        if ch == "\u2013":
-            left = text[:i].rstrip(" ")
-            right = text[i + 1 :].lstrip(" ")
-            if left[-1:].isdigit() and right[:1].isdigit():
-                continue  # a numeric range such as "sections 1 to 5" written with an en dash
-            return i, ch
-    return None
-
-
 def _caption_spans(text: str) -> list[tuple[int, int]]:
     """Character spans of case captions: the capitalized words touching " v. ".
 
@@ -647,18 +635,6 @@ def check(
                     "html_tag",
                     f"{_at(text, tag.start(), 'the tag ' + repr(_fragment(tag.group(0))))}. "
                     "Delete the tag and keep the plain words.",
-                )
-            )
-    if "em_dash" in rules:
-        dash = _em_dash(text)
-        if dash:
-            pos = dash[0]
-            around = text[max(0, pos - 15) : pos + 15]
-            found.append(
-                Violation(
-                    "em_dash",
-                    f"{_at(text, pos, 'a dash in ' + repr(_fragment(around)))}. "
-                    "Use a comma or a period there.",
                 )
             )
     if "exclamation" in rules:
