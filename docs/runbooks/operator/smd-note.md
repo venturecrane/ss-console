@@ -80,7 +80,8 @@ prints `THE LIVE RUN WOULD BE REFUSED NOW` with the reason.
 
 **A corrected document.** When you save a corrected file over one a request
 delivered, record it on that request's delivery before the note cites it. Where
-several requests delivered the same file, name the latest one:
+several requests delivered the same file, name the latest one, and run it again for the one in
+the thread the note answers when that is another:
 
 ```bash
 python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected <row id of the latest request that delivered the file> \
