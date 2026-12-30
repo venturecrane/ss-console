@@ -93,8 +93,11 @@ Do this:
     you could not find, and what the reader must know or do, with its deadline
     and every condition on it as the file states them. What your note holds
     under "Tell the reader" is said near the top, a sentence each, asked for or
-    not. Plain words. Ask
-    nothing. Never mention our tools, a check, a ready-made run or being sent back.
+    not. Answer a question in the first lines. Beyond the answer and what
+    this page tells you to say, add nothing: no background, no side points, no
+    account of how you looked. Every condition and deadline on what you do say
+    stays. Plain words. Ask nothing. Never mention our tools, a check, a
+    ready-made run or being sent back.
 17. Do every task in the plan, and give each file and attached paper the id of
     the task it is for. A task with a ready-made run is made by starting it. A
     status list, deadlines report or discovery breakdown comes only from its
