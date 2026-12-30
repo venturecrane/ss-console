@@ -11,8 +11,9 @@ Steps (kind.toml declares them):
    index and what the seat knows of it (batches.py says what goes in and what is cut), and the job's route
    recorded (``calls``, chronology/direct.py ``planned``). Reads expected to cost more than the job may still spend
    leave earlier documents out, then leave matters for the next sitting (``later``); when not one matter fits, the
-   declared stop ``over_cap``, before anything is read.
-2. ``read`` (paid): as many readers as the seat asks for (its plan's ``readers``) on the same documents and the
+   declared stop ``over_cap``, before anything is read. The slot's other new emails are kept for one look (sift.py).
+2. ``read`` (paid): first, on a job planned on direct calls, the one look at those emails (sift.py), whose failure
+   stops nothing. Then as many readers as the seat asks for (its plan's ``readers``) on the same documents and the
    same brief, keys ``read:<r>:<batch>``, none seeing another's answer, a batch's reads one after another so the
    later ones find its inputs still cached. On a job planned on direct calls each is ONE direct model call
    (chronology/direct.py ``work``): the brief the cached system prompt, the inputs in the message and cached too; the
@@ -24,7 +25,7 @@ Steps (kind.toml declares them):
    try of theirs spent.
 3. ``stage`` (code, unpaid): the kind's one effect, the staged record: each new document's file id and the sha256
    of the bytes read (or that its matter's reads failed, which the seat counts as one of its three tries, or that it is left for
-   later), and each matter's lists, reader by reader. The lane's delivery
+   later), and each matter's lists, reader by reader, and what the look answered of each email. The lane's delivery
    sends it through the seat writer (dry run, then the digest confirmed).
 
 A job laid out for other instructions than this release's (a seat, or a job planned, on another release) is stopped
@@ -38,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common, direct
-from packs.law_ca.negotiation import batches, reads
+from packs.law_ca.negotiation import batches, reads, sift
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: The instructions the readers are given, which the seat names in its plan (tasks/negotiation/votes.py ``ASKS``).
@@ -97,10 +98,14 @@ def documents_step(ctx: Ctx) -> Outcome:
     readers = laid.get("readers")
     if laid.get("asks") != BRIEFS or type(readers) is not int or readers < 1:
         return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
-    about, matters = laid["about"], batches.matters_of(laid["documents"])
+    about, calls, left = laid["about"], direct.planned(ctx), _cap_left(ctx)
     room = BATCH_CHARS - len(json.dumps(about, ensure_ascii=False))
-    left = _cap_left(ctx)
-    read, later = batches.fit(matters, room, readers, left)
+    emails = sift.taken(laid.get("emails") or [], BATCH_CHARS, left) if calls == direct.DIRECT else []
+    matters = batches.matters_of(laid["documents"])
+    read, later = batches.fit(matters, room, readers, left - sift.cost(emails))
+    if emails and matters and not read:
+        emails, matters = [], batches.matters_of(laid["documents"])
+        read, later = batches.fit(matters, room, readers, left)
     if matters and not read:
         sizes = [batches.size_of(b) for b in batches.calls_of(matters[0], room)]
         return NeedHelp(
@@ -125,7 +130,8 @@ def documents_step(ctx: Ctx) -> Outcome:
         for m in matters
         for d in m.new
     ]
-    return Done({"briefs": BRIEFS, "readers": readers, "batches": kept, "documents": new, "calls": direct.planned(ctx)})
+    planned = {"briefs": BRIEFS, "readers": readers, "batches": kept, "documents": new, "calls": calls}
+    return Done({**planned, "emails": sift.kept(ctx, emails)})
 
 
 def _usable(ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, list[Any]] | None:
@@ -164,8 +170,8 @@ def read_batch(
 
 
 def read_step(ctx: Ctx) -> Outcome:
-    """Each reader's list of each matter, every batch by every reader in a row (its inputs stay cached between
-    them); a matter read over several batches has each reader's lists of them joined. A matter one read of which
+    """The look at the slot's emails, then each reader's list of each matter, every batch by every reader in a row
+    (its inputs stay cached between them); a matter read over several batches has each reader's lists of them joined. A matter one read of which
     gave no list is ``failed`` and read no further; the others go on. A pause between runs is not an attempt
     (settled runs replay)."""
     planned = ctx.result_of("documents")
@@ -175,7 +181,9 @@ def read_step(ctx: Ctx) -> Outcome:
         return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
     lists: dict[str, list[dict[str, list[Any]]]] = {}
     failed: dict[str, dict[str, Any]] = {}
-    spent, calls = 0, direct.on(ctx, planned)
+    calls = direct.on(ctx, planned)
+    sifting = common.brief("sift", planned["briefs"], BRIEF_DIR, BRIEFS)
+    looked, spent = sift.look(ctx, planned.get("emails") if calls else None, sifting, READ_TIMEOUT_S)
     for b, batch in enumerate(planned["batches"], start=1):
         mid = str(batch["index"][0]["matter"])
         for r in range(1, planned["readers"] + 1):
@@ -196,12 +204,12 @@ def read_step(ctx: Ctx) -> Outcome:
     if failed and set(failed) == set(lists) and all(f["code"] == NOT_RUN for f in failed.values()):
         return NeedHelp(WORK_FAILED, tried=f"no matter was read: {next(iter(failed.values()))['why']}")
     read = {mid: each for mid, each in lists.items() if mid not in failed}
-    return Done({"lists": read, "failed": failed, "usage_micros": spent})
+    return Done({"lists": read, "failed": failed, "looked": looked, "usage_micros": spent})
 
 
 def stage_step(ctx: Ctx) -> Outcome:
-    """The staged record: every new document, read, failed with its matter or left for later, and the lists of
-    each matter that was read."""
+    """The staged record: every new document, read, failed with its matter or left for later, the lists of
+    each matter that was read, and the look's answers."""
     planned = ctx.result_of("documents")
     if planned["briefs"] != BRIEFS:
         return NeedHelp(WORK_FAILED, tried=OTHER_RELEASE)
@@ -213,7 +221,8 @@ def stage_step(ctx: Ctx) -> Outcome:
         for d in planned["documents"]
     ]
     matters = [{"matter": mid, "reads": each} for mid, each in got["lists"].items()]
-    ctx.effect(STAGE, "seat", {"job": _job(ctx), "asks": BRIEFS, "documents": documents, "matters": matters})
+    record = {"job": _job(ctx), "asks": BRIEFS, "documents": documents, "matters": matters}
+    ctx.effect(STAGE, "seat", {**record, **({"looked": got["looked"]} if got.get("looked") else {})})
     return Done({"documents": len(documents)})
 
 

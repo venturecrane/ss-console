@@ -3,8 +3,8 @@ emails saved to it, and tell the firm about each new offer.
 
 One scheduled run per weekday slot, read in the firm's workspace and entered here on the seat:
 
-* ``scan``, ``select``, ``view``: the offer-named documents saved to each open matter since the last run, with
-  each matter's earlier papers and its tabs as they stand (``plan_by_workspace``, read only);
+* ``scan``, ``select``, ``look``, ``view``: the offer papers saved to each open matter since the last run (named for
+  an offer, or an email that a look the run before said moves money) and the other new emails to look at, with each matter's earlier papers and its tabs as they stand (``plan_by_workspace``, read only);
 * the readers (packs/law_ca/negotiation), each working alone, return every matter's finished list of events;
 * ``enter_record``, ``votes``, ``quotes``: each entry held to the papers' own words, amounts and dates, and
   counted: an event is agreed when enough readers give it identically (``votes.READERS``, ``votes.VOTES``);

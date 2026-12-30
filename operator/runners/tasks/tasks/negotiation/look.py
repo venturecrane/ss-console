@@ -1,0 +1,63 @@
+"""The first look: what the readers of the firm's workspace are asked about an email whose name says nothing of an
+offer, and what their answers make of it. Pure.
+
+WHY (2026-12-29). A file's name decided whether a paper was about money, which only reading it can decide: an email
+saved under a claim number held an offer, one saved under a client's name and a date held a refusal, and neither was
+opened. So the text of every newly saved email goes to one cheap question, whether it moves a money position between
+the two sides (packs/law_ca/negotiation/briefs/sift_v1.txt), and a yes makes it a paper the next run reads in full
+beside the offer-named ones (``state.MOVES``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from itertools import chain, zip_longest
+from typing import Any
+
+from . import messages
+
+#: What one email's look is given of its own text, newest message first, its history included; and of each attachment.
+TEXT_CHARS, ATTACHMENT_CHARS = 12_000, 1_500
+#: The most emails one run looks at.
+MOST = 60
+#: An email that could not be fetched now (``view``): asked for again, as a named paper is. Any other code is final.
+FOR_NOW = "fetch_failed"
+
+
+def item(text: str) -> str:
+    """One email as the look is given it (``text``: as ``text.text_of`` writes it): its own text, then the name and the
+    opening of each attachment."""
+    (_none, own), *attached = messages.sections(text)
+    out = [own.strip()[:TEXT_CHARS]]
+    for name, said in attached:
+        said = said.strip()
+        opening = messages.NO_TEXT if not said or said.startswith(messages.UNOPENED) else said[:ATTACHMENT_CHARS]
+        out.append(f"[ATTACHMENT] {name}\n{opening}")
+    return "\n\n".join(out)
+
+
+def in_turn(matters: Iterable[list[Any]]) -> list[Any]:
+    """The matters' emails one from each in turn, so many on one matter never hold another's back."""
+    return [x for x in chain.from_iterable(zip_longest(*matters)) if x is not None]
+
+
+@dataclass(frozen=True)
+class Looked:
+    """What came of one matter's emails this run. ``answers``: ``{file id: moves}``; None, an answer that is neither
+    yes nor no, is taken for a yes."""
+
+    answers: dict[str, bool | None] = field(default_factory=dict)
+    #: Not fetched for now, to be asked for again; and past their tries, or never to be opened: let go.
+    again: frozenset[str] = frozenset()
+    gone: frozenset[str] = frozenset()
+
+    @property
+    def yes(self) -> set[str]:
+        return {fid for fid, moves in self.answers.items() if moves is not False}
+
+
+#: A matter with no email looked at.
+NONE = Looked()
+
+__all__ = ["ATTACHMENT_CHARS", "FOR_NOW", "MOST", "NONE", "TEXT_CHARS", "Looked", "in_turn", "item"]

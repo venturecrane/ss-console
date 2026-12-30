@@ -207,6 +207,17 @@ def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
     return out
 
 
+def sections(text: str) -> list[tuple[str, str]]:
+    """``("", the document's own text)``, then ``(name, text)`` of each attachment."""
+    return [(name, "\n".join(said)) for name, said in _sections((text or "").splitlines())]
+
+
+def quoted(text: str, ext: str = "") -> range:
+    """The numbers (``split``) of the messages a document's own text quotes under its newest one: neither that one nor
+    anything attached."""
+    return range(1, len(split(sections(text)[0][1], ext)))
+
+
 def _split_section(lines: list[str], first_form: str, start: int, email_head: bool) -> list[Message]:
     said = _clean_body(lines)
     if first_form == ATTACHMENT and (not said or said.startswith(UNOPENED)):
@@ -274,6 +285,8 @@ __all__ = [
     "domains",
     "header",
     "parse_date",
+    "quoted",
     "render",
+    "sections",
     "split",
 ]

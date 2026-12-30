@@ -51,7 +51,7 @@ text = "The job was planned on instructions from a later release than the one no
 owner = "smd"
 
 # Code, unpaid: the slot's matters as the seat planned them: new and earlier documents, each split into its
-# numbered messages, and the tabs as they stand.
+# numbered messages, and the tabs as they stand; and the other new emails, for the look.
 [[step]]
 id = "documents"
 mode = "code"
@@ -60,7 +60,7 @@ timeout_s = 600
 
 # The readers, each on its own. Each is ONE direct model call where the workspace can make one (job.py
 # ``read_batch``, chronology/direct.py ``work``): the brief the cached system prompt, the documents a cached prefix
-# the reads share. A workspace that cannot make direct calls runs each as an agent session under its own ceiling.
+# the reads share. Before them, one call looks at the slot's other new emails (sift.py). A workspace that cannot make direct calls runs each as an agent session under its own ceiling.
 [[step]]
 id = "read"
 mode = "agent"

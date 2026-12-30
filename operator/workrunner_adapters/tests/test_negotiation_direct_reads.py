@@ -21,7 +21,7 @@ from workrunner_adapters.tests import test_negotiation_sitting as ns
 
 #: What one stand-in call costs, in micros.
 CALL_MICROS = 2_000
-_KEY = re.compile(r"(read:\d+:\d+(?::again)?(?::long)?)")
+_KEY = re.compile(r"(look|read:\d+:\d+(?::again)?(?::long)?)")
 _BLOCK = re.compile(r"^=== inputs/(.+?) ===\n", re.S)
 
 
@@ -41,6 +41,9 @@ class Model:
         assert found, idem_key
         key = found.group(1)
         self.calls.append((key, request))
+        if key == "look":
+            data = {"emails": [{"n": 1, "moves": True}]}
+            return ModelReply({"text": json.dumps(data), "json": data, "stop_reason": "end_turn"}, CALL_MICROS, {})
         said = self.script[int(key.split(":")[1])]
         if said is None or key in self.empty_keys:
             return ModelReply({"text": "I could not find the documents.", "json": None, "stop_reason": "end_turn"},
@@ -137,3 +140,14 @@ def test_the_run_shape_old_and_new_on_the_same_slot(tmp_path: Path, direct: Any,
     print(f"run shape per slot: old {old}, new {new}")
     assert old == {"agent_sessions": 2, "direct_calls": 0}
     assert new == {"agent_sessions": 0, "direct_calls": 2, "cached_prefix_shared_by": 2}
+
+
+def test_the_seats_other_emails_are_looked_at_once_and_the_answer_goes_back_in_the_record(
+    tmp_path: Path, direct: Any
+) -> None:
+    model = direct(Model(ns.GOOD))
+    seat = ns.Seat({**ns.PLAN, "emails": [{"file_id": "f-mail", "text": "Please see attached."}], "emails_waiting": 0})
+    assert ns._run(tmp_path, seat, NoSessions({})) == "delivered"
+    assert _keys(model) == ["look", "read:1:1", "read:2:1"]
+    assert model.calls[0][1]["model"] == "claude-opus-5-6"
+    assert seat.entered[0]["record"]["looked"] == {"f-mail": True}
