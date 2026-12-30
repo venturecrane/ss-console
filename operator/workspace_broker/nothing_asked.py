@@ -5,8 +5,9 @@ lead could only write back or end it as a failure that pages SMD. The lead may n
 the words ask for anything is the lead's judgment. The seat never reads them for meaning; it refuses unless, in its
 own record and the Operator's mailbox, every one of these is so:
 
-* the row is an email nothing answered (reason ``no_reply``), never one the seat took as a job or promised to look
-  into (``a_request``);
+* the row is an email nothing answered (``no_reply``) or one the Operator's own reply said it could not do or would
+  look into (``could_not_reply``: 2026-12-30, "Yes that's fine." answered with "Let me look into that"), never one the
+  seat took as a job (``a_request``);
 * the Operator had already written in that thread (``no_earlier_message``), and its latest message before the email
   asked nothing in its own words: "Yes." or "The 14th." to a question of ours is an answer to act on
   (``answers_our_question``);
@@ -32,6 +33,8 @@ from typing import Any
 
 from .mail_text import html_to_text
 
+#: The reasons of a row the lead may end this way: nothing the seat recorded says its email is a request.
+REASONS = frozenset({"no_reply", "could_not_reply"})
 #: The row's form and the start of its ``closed_why``.
 FORM = "nothing_asked"
 A_REQUEST = "a_request"
@@ -97,10 +100,10 @@ def questions(words: str, subject: str, our_subjects: list[str]) -> bool:
 def refusal(row: Any, ops: Any) -> str:
     """Why the open ``row`` may not close as nothing asked ("" when it may). Raises when the mailbox cannot be read,
     or does not say what the email carries or says: could not look is never "nothing there"."""
-    from . import handover, handover_mail
+    from . import handover_mail
     from .firm_answer import own_list
 
-    if str(row["reason"] or "") != handover.NO_REPLY:
+    if str(row["reason"] or "") not in REASONS:
         return A_REQUEST
     conversation, graph_id = str(row["conversation_id"] or ""), str(row["request_graph_id"] or "")
     if not conversation or not graph_id:
@@ -143,6 +146,7 @@ __all__ = [
     "NO_EARLIER",
     "NO_WORDS",
     "OUR_QUESTION",
+    "REASONS",
     "asks",
     "questions",
     "refusal",
