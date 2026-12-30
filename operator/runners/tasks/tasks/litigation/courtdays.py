@@ -17,7 +17,7 @@ From the statute text as leginfo.legislature.ca.gov shows it (read 2026-12-03):
   Day (second Monday in October); every Saturday and the day after
   Thanksgiving are judicial holidays. Gov 6700's full days: January 1, the
   third Monday in January, February 12 (Lincoln Day), the third Monday in
-  February, March 31, the last Monday in May, June 19 (Juneteenth), July 4,
+  February, March 31 (April 10 from 2027), the last Monday in May, June 19 (Juneteenth), July 4,
   the first Monday in September, the fourth Friday in September (Native
   American Day), November 11, December 25 (Good Friday is noon to 3, not a
   full day).
@@ -28,6 +28,10 @@ From the statute text as leginfo.legislature.ca.gov shows it (read 2026-12-03):
   2022-01-01, took Native American Day off CCP 135's exclusions and put
   Columbus Day on them: before 2022 Columbus Day was a judicial holiday and
   Native American Day was not.
+  Farmworkers Day (Cesar Chavez Day until 2026) is March 31 through 2026 and
+  April 10 from 2027: the courts' own list has it on Tuesday, March 31, 2026 and
+  Friday, April 9, 2027 (https://courts.ca.gov/about/court-holidays, read
+  2026-12-29; SB 1394, Stats. 2026, ch. 708, as a secondary source names it).
 * CCP 135: "If a judicial holiday falls on a Saturday or a Sunday, the Judicial
   Council may designate an alternative day." It has: California Rules of
   Court, rule 1.11 (amended and renumbered effective 2007-01-01;
@@ -54,6 +58,12 @@ JUNETEENTH_FROM = 2023
 #: not (AB 855, in effect 2022-01-01;
 #: https://leginfo.legislature.ca.gov/faces/billTextClient.xhtml?bill_id=202120220AB855).
 NATIVE_AMERICAN_DAY_FROM = 2022
+#: The first year Farmworkers Day is April 10, not March 31 (the docstring).
+FARMWORKERS_DAY_MOVED = 2027
+#: When this list and ``respdue.py``'s rules are next to be held against the law. By then the year's bills are signed,
+#: and due dates are about to fall in the next year. Session start shows it once past (.claude/hooks/lib/sos-brief.mjs);
+#: whoever checks them moves it on a year.
+LAW_CHECK_DUE = "2027-11-01"
 #: The rule a discovery deadline's last day is rolled by.
 ROLL_RULE = "CCP 2016.060"
 
@@ -84,7 +94,8 @@ def holidays(year: int) -> frozenset[dt.date]:
     # https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=CCP&sectionNum=135).
     out = set()
     for y in (year, year + 1):
-        fixed = [dt.date(y, 1, 1), dt.date(y, 2, 12), dt.date(y, 3, 31), dt.date(y, 7, 4)]
+        fixed = [dt.date(y, 1, 1), dt.date(y, 2, 12), dt.date(y, 7, 4)]
+        fixed.append(dt.date(y, 4, 10) if y >= FARMWORKERS_DAY_MOVED else dt.date(y, 3, 31))
         fixed += [dt.date(y, 11, 11), dt.date(y, 12, 25)] + ([dt.date(y, 6, 19)] if y >= JUNETEENTH_FROM else [])
         out |= {_observed(d) for d in fixed}
         thanksgiving = _nth(y, 11, _THU, 4)

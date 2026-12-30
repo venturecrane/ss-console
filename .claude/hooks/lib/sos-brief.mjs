@@ -71,6 +71,14 @@ export function reviewLine(doctrine, today) {
   return `[review] past due: ${due.join(' ')}. Score each against its success_criterion and write last_review.`
 }
 
+/** Two changes to California's court dates for 2027 were found by chance, the second three days before the year (2026-12-29). */
+export function lawLine(courtdays, today) {
+  const due = courtdays.match(/^LAW_CHECK_DUE = "(\S+)"/m)?.[1]
+  if (!due) throw new Error('courtdays.py has no LAW_CHECK_DUE')
+  if (today < due) return ''
+  return `[law] California court dates: check due ${due}. Hold operator/runners/tasks/tasks/litigation/courtdays.py and respdue.py against the courts' holiday list and the year's new laws, then move LAW_CHECK_DUE on.`
+}
+
 /** Twenty updates piled up over eleven weeks with nobody told (2026-12-15). */
 export function depsLine(prs) {
   if (!prs.length) return ''
@@ -112,6 +120,11 @@ const SOURCES = {
   review: (today) =>
     reviewLine(
       readFileSync(resolve(ROOT, 'docs/doctrine/agent-operating-doctrine.md'), 'utf8'),
+      today
+    ),
+  law: (today) =>
+    lawLine(
+      readFileSync(resolve(ROOT, 'operator/runners/tasks/tasks/litigation/courtdays.py'), 'utf8'),
       today
     ),
   deps: async () =>
