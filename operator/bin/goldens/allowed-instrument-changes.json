@@ -425,7 +425,9 @@
     "decisions.cases:wall/pair/mixing_fence+mismatch_withheld_annotated",
     "decisions.cases:wall/pair/multi_matter+mismatch_withheld_annotated",
     "decisions.cases:wall/pair/volume_refusal+mismatch_withheld_annotated",
-    "decisions.wall.wrap:matter_gate.multi_matter_mode"
+    "decisions.wall.wrap:matter_gate.multi_matter_mode",
+    "firm_config.cases:demand/crabtree",
+    "firm_config.cases:demand/crabtree_by_attorney"
   ],
   "<normaliser>": [
     "ledger_golden_kit.normal",

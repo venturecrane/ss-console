@@ -629,5 +629,7 @@
     "load.visits",
     "load.visit_writer"
   ],
-  "records/kit": ["<file>"]
+  "records/kit": ["<file>"],
+  "demand/crabtree": ["<file>"],
+  "demand/crabtree_by_attorney": ["<file>"]
 }
