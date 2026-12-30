@@ -6,10 +6,11 @@ WHO: anyone on the staff list the seat answers (``scope.inbound_allow_from``), n
 (``scope.device_senders``) and never the Operator's own address (:func:`may_state`). What the Operator may do, how it
 sends and who decides that stay the firm's administrators', and nothing here touches them.
 
-WHAT: only a rule about how the client's own documents are written, for a kind of document, or how the Operator writes
-its emails to everyone there (kept as wording, for ``OPERATOR_EMAILS`` and no document). The Operator Agent reads
-what the person meant and declares it (``about``, ``doc_kinds``, ``whose``, ``reader``); ``rule_reach_said`` checks
-what it declared, and the sentence for the reply says back exactly what was recorded.
+WHAT: only a rule about how the client's own documents are written, or what is saved with them, under what name and
+where, for a kind of document, or how the Operator writes its emails to everyone there (kept as wording, for
+``OPERATOR_EMAILS`` and no document). The Operator Agent reads what the person meant and declares it (``about``,
+``doc_kinds``, ``whose``, ``reader``); ``rule_reach_said`` checks what it declared, and the sentence for the reply says
+back exactly what was recorded.
 
 THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview`` and ``_record``): the email is a
 received message from them in this mailbox, logged arriving, and every piece of the rule is word for word in what they
@@ -85,7 +86,9 @@ def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request:
         return {"output_class": preference_record.OUTPUT_CLASS, **reach}
     prop = preference_record.ABOUT.get(about)
     if prop is None:
-        raise ForSmd("it is not about how the client's documents or the Operator's emails are written")
+        raise ForSmd(
+            "it is not about how the client's documents are written or saved, or how the Operator's emails are written"
+        )
     attorney = rule_reach_said.whose(broker, sender, request.get("whose"))
     reader = rule_reach_said.reader(request.get("reader"))
     found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"))

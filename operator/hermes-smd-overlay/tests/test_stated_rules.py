@@ -208,6 +208,7 @@ def test_a_quote_that_is_not_their_words_is_never_recorded(stated):
         {"whose": "sender"},
         {"whose": "Avery Quill", "reader": "adjuster", "about": "layout"},
         {"about": "something_else"},
+        {"about": "files"},
         {"doc_kinds": []},
     ],
 )
@@ -410,6 +411,10 @@ def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811
     assert fields == {"quote", "about", "doc_kinds", "whose", "reader"}
     kinds = tools["establish_propose"]["schema"]["parameters"]["properties"]["doc_kinds"]
     assert kinds["items"]["enum"][-1] == "named_in_the_rule" in kinds["description"]
+    about = tools["establish_propose"]["schema"]["parameters"]["properties"]["about"]
+    assert (
+        set(about["enum"]) > {"wording", "layout", "files"} and "'files': " in about["description"]
+    )
     assert "establish_undo" in tools and "establish_pending" not in tools
 
 
