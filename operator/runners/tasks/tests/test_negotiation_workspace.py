@@ -161,6 +161,25 @@ def test_a_write_cut_short_after_one_row_finishes_with_the_same_confirm_once(tmp
     assert len(seat.notices(job)) == 2 and len(seat.wakes()) == 2
 
 
+@pytest.mark.parametrize("asks", ["v0", "v999", None])
+def test_a_finished_run_asked_again_in_a_form_this_seat_does_not_read_is_already_entered(
+    tmp_path, monkeypatch, capsys, asks
+):
+    """The workspace and the seat are released apart: the record is of an older or a newer version's instructions."""
+    seat = _seeded(tmp_path, monkeypatch)
+    _one_offer(seat)
+    job, plan = _ready(seat, capsys)
+    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(job, rec, capsys)
+    assert seat.enter(job, rec, capsys, dry=dry)[0] == DONE
+    before = (len(seat.sb.writes), len(seat.notices(job)), len(seat.wakes()))
+    other = {**rec, "asks": asks, "matters": "a shape of its own"}
+    assert seat.dry(job, other, capsys).get("already") is True
+    code, out = seat.enter(job, other, capsys, dry=dry)
+    assert code == DONE and out.get("already") is True
+    assert (len(seat.sb.writes), len(seat.notices(job)), len(seat.wakes())) == before == (1, 1, 1)
+
+
 def test_a_confirm_cut_short_after_the_delivered_record_finishes_with_no_second_email(tmp_path, monkeypatch, capsys):
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
