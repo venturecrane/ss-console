@@ -56,7 +56,7 @@ One Fly app/Machine/volume/D1/R2-bucket per customer (ADR 0007). The control pla
 | Crane's own AgentMail inbox (webhook → `pre_gateway_dispatch`) | High (open)            | **Yes** — nonce-fenced (§4, item 6)       |
 | **Managed mailbox (scheduled Gmail triage of `smdurgan@`)**    | High (open)            | **No** — ordinary tool output (`OP-P0-4`) |
 | Connector / MCP responses (Clio, etc.)                         | Medium–High            | **No** — trusted tool output (`OP-P1-3`)  |
-| Flat-file memory (`MEMORY.md`/`USER.md` on volume)             | Medium (persistence)   | **No** — recalled as trusted (`OP-P1-2`)  |
+| Flat-file memory (`MEMORY.md`/`USER.md` on volume)             | Medium (persistence)   | Off on every seat since 2026-12-30        |
 | Webhooks (Svix-signed)                                         | High but authenticated | HMAC fail-closed (§4)                     |
 
 ---
@@ -115,7 +115,9 @@ Two send surfaces, precisely:
 - **Crane's own AgentMail send (`crane@`/`smdcrane@`): autonomous.** `customer.yaml:166` authors `external_send: autonomous`; AgentMail sends are `EXTERNAL_SEND` (ADR 0025, no longer banned). The only gates are the content-sensitivity floor (keyword regex forcing money/contract/scope/legal to draft) and the fabrication-marker gate. An injection that elicits a clean-looking email with no trigger keywords sends autonomously from Crane's identity. Combined with `OP-P0-4` (the email that elicits it is unfenced), this is a live path.
 - **Type:** config (authored autonomous) + structural (content floor is keyword-, not intent-, based).
 
-#### `OP-P1-2` · Memory poisoning via flat-file memory `[panel]`
+#### `OP-P1-2` · Memory poisoning via flat-file memory `[CLOSED in code 2026-12-30]`
+
+> **CLOSED in code**, on each seat when it takes a release of #5047 or later: both files are off on every seat and the tool that wrote them is not offered (ADR 0016, revised 2026-12-30). What a person tells the Operator is kept per person, and capture is refused on a turn that read outside content. Original finding retained below.
 
 Phase-1 memory is flat-file (`MEMORY.md`/`USER.md`) on the agent-writable volume, recalled into later sessions as **trusted** context, **unfenced** (recall does not pass `wrap_inbound`). An injected turn can plant a durable "preference" that re-enters and steers future autonomous turns. **Note `[panel + verified]`:** the Honcho mirror path is currently inert — Honcho is not actually running (`translate.py:21` — the in-container server is fictional), so the elaborate mirror/evidence machinery dead-paths; the _live_ poisoning vector is the flat file, not Honcho.
 

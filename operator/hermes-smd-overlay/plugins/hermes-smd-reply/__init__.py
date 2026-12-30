@@ -110,7 +110,6 @@ from shared import (
     seat_layout,
     send_policy,
     silence,
-    smd_owed,
     space,
     spec_gate,
     thread_recent,
@@ -509,7 +508,7 @@ def _emit_reply_event(
     resolved_matter = (
         matter_ref if matter_ref is not None else matter_gate.matter_ref_for(resolved_session)
     )
-    smd_owed.owe_reply(action_type, metadata, matter=resolved_matter)
+    turn_over.owe_reply(action_type, metadata, matter=resolved_matter)
     if _D1_CLIENT is None or _CUSTOMER_SLUG is None:
         return
     try:
@@ -872,9 +871,9 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     # Core drops session_id on this fire site (overlay #141); resolve it the
     # way the trust gate does. post_tool_call notes it again under the real id.
     try:
-        _note_turn_send(
-            kwargs.get("tool_name"), provenance.resolve_session(kwargs.get("session_id") or "")
-        )
+        sid = provenance.resolve_session(kwargs.get("session_id") or "")
+        turn_over.begun(sid)
+        _note_turn_send(kwargs.get("tool_name"), sid)
     except Exception:  # noqa: BLE001 - noting never blocks a call
         logger.debug("hermes-smd-reply: turn-send note failed", exc_info=True)
     try:

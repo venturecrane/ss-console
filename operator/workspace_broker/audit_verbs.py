@@ -271,6 +271,7 @@ def build_smokeball_write_row(
         "path": path,
         "status": status if isinstance(status, int) else None,
         "returned_id": _bounded(row.get("returned_id"), 80),
+        "folder_id": _bounded(row.get("folder_id"), 80),
         "error": _bounded(row.get("error"), 300),
         "peer_pid": peer_pid,
         "peer_uid": peer_uid,

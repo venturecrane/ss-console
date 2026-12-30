@@ -4,8 +4,8 @@
 # overlay plugins + companion CLI, layers in our Operator adapter / skill
 # library / connectors / safety_substrate tests.
 #
-# Memory (ADR 0016, revised 2026-05-30): Phase 1 runs on Hermes' always-on
-# flat-file core (MEMORY.md/USER.md). Honcho — the inferred-memory engine —
+# Memory (ADR 0016, revised 2026-12-30): Hermes' own flat files
+# (MEMORY.md/USER.md) are off on every seat. Honcho — the inferred-memory engine —
 # is deferred to Phase 2, when it is vendored as the real plastic-labs/honcho
 # v3.0.7 source (api + deriver, pgvector). The earlier in-container `honcho-ai`
 # server install was fictional (that package is the client SDK, not the server)

@@ -47,7 +47,7 @@ export function checkMemory(
     optionalNonEmptyString(raw, `r2_skill_bodies_${k}`, `memory.r2_skill_bodies_${k}`, errors)
   const skillBodiesBucket = optSkillBody('bucket')
   const skillBodiesPrefix = optSkillBody('prefix')
-  const switches = checkMemorySwitches(raw, errors)
+  const switches = checkMemorySwitch(raw, errors)
   if (d1 === null || r2 === null || vec === null) return null
   return {
     d1_namespace: d1,
@@ -61,31 +61,22 @@ export function checkMemory(
 }
 
 /**
- * Hermes native memory switches (passthrough to the profile `config.memory`),
- * and the overlay's per-sender memory switch (`peer_memory_enabled`: absent is
- * on, as on every seat before it existed; false registers nothing). Optional
- * booleans; a space-mode seat must author the first two false, which is a
- * cross-field rule in sections-people.ts (ADR 0091).
+ * The per-person memory switch, an optional boolean: absent is on, as on every
+ * seat before it existed; false registers nothing.
  */
-function checkMemorySwitches(
+function checkMemorySwitch(
   raw: Record<string, unknown>,
   errors: ValidationError[]
-): Pick<Memory, 'memory_enabled' | 'user_profile_enabled' | 'peer_memory_enabled'> {
-  const out: Pick<Memory, 'memory_enabled' | 'user_profile_enabled' | 'peer_memory_enabled'> = {}
-  for (const key of ['memory_enabled', 'user_profile_enabled', 'peer_memory_enabled'] as const) {
-    const v = raw[key]
-    if (v === undefined || v === null) continue
-    if (typeof v !== 'boolean') {
-      errors.push({
-        code: 'TypeMismatch',
-        path: `memory.${key}`,
-        message: `memory.${key} must be a boolean`,
-      })
-      continue
-    }
-    out[key] = v
-  }
-  return out
+): Pick<Memory, 'peer_memory_enabled'> {
+  const v = raw['peer_memory_enabled']
+  if (v === undefined || v === null) return {}
+  if (typeof v === 'boolean') return { peer_memory_enabled: v }
+  errors.push({
+    code: 'TypeMismatch',
+    path: 'memory.peer_memory_enabled',
+    message: 'memory.peer_memory_enabled must be a boolean',
+  })
+  return {}
 }
 
 function checkMemoryField(

@@ -30,10 +30,6 @@ How a change sticks: when a person restates a preference, the new one supersedes
 
 Running for a client today.
 
-## Runtime working memory
-
-The underlying agent runtime keeps its own working notes on the seat's storage. It can be switched off per seat, so that on a seat serving several people one person's notes do not surface for another.
-
 ## Administrator corrections
 
 What it holds: an administrator's statement of how a kind of output should be shaped (for example, "weekly reports open with the open items").

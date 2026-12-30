@@ -112,12 +112,6 @@ describe('every demo act can happen on this seat', () => {
     expect(operator.entitlements.exposure['external_send_internal']).toBe('autonomous')
   })
 
-  it('a preference given once holds per person: native memory is off, so no meeting leaks into another', () => {
-    const memory = raw(DEMO_YAML)['memory'] as Record<string, unknown>
-    expect(memory['memory_enabled']).toBe(false)
-    expect(memory['user_profile_enabled']).toBe(false)
-  })
-
   it('the runbook names every act skill', () => {
     const runbook = readFileSync(RUNBOOK, 'utf8')
     for (const name of DEMO_ACT_SKILLS) expect(runbook, name).toContain(name)

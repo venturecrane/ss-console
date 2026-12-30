@@ -96,18 +96,21 @@ _MAX = 512
 
 #: What a lane's submit tells the model when the whole email is the workspace's (``demand.handed``).
 INSTRUCTION = (
-    "The firm's workspace has this email's document work and sends the one reply. Send the sender no reply. Read "
-    "no more matter documents than an act below needs. Do now any act the email asks that files, moves or copies "
-    "what is already on hand, a served document's capture, or a message it asks you to send to someone else. End "
-    "with a short note of what you did or found: it goes to the workspace, not the sender."
+    "The firm's workspace has this email's document work and sends the one reply. Send the sender no reply. Leave it "
+    "every step of that work, putting the document's own papers in place included. Do now only an act the email asks "
+    "for that stands on its own: a filing, move or copy, a served document's capture, or a message to someone else. "
+    "Read only what that act needs. End with a short note of what you did or found: it goes to the workspace, not "
+    "the sender."
 )
 READ_REFUSAL = (
     "Refused: the firm's workspace now has this email and reads the matter's documents. Do any filing, moving or "
-    "copying it asks from what you already have, send no reply, then end with a note of what you did."
+    "copying it asks for in its own right from what you already have, send no reply, then end with a note of what you "
+    "did."
 )
 SEND_REFUSAL = (
     "Refused: the firm's workspace now has this email and sends its one reply to the sender. Send the sender "
-    "nothing and run no code; do any filing, moving or copying it asks, then end with a note of what you did."
+    "nothing and run no code; do any filing, moving or copying it asks for in its own right, then end with a note of "
+    "what you did."
 )
 #: The note's line for an act the trust gate withheld for the firm's go-ahead (``{act}``: its read-back, which
 #: carries the act's bracketed tag the go-ahead is matched by). The act stays pending on the seat and the broker.
@@ -118,8 +121,8 @@ OWED_ACT_NOTE = (
     "to the act by it. The act's line: {act}"
 )
 ALL_REFUSAL = (
-    "Refused: end the turn now. Do any filing, moving or copying the email asks first; read and send nothing "
-    "more, then end with a note of what you did."
+    "Refused: end the turn now. Do any filing, moving or copying the email asks for in its own right first; "
+    "read and send nothing more, then end with a note of what you did."
 )
 
 

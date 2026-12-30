@@ -65,7 +65,6 @@ SETTING_KEYS: tuple[tuple[str, str, str], ...] = (
     ("personas[].entitlements", "set", "exposure"),
     ("personas[].entitlements", "limit", "exposure_ceiling"),
     ("people[]", "communication_channel", "channel"),
-    ("memory", "relationships_enabled", "user_profile_enabled"),
     ("personas[].skills[].settings", "per_task_cap_usd", "per_job_cap_usd"),
     ("machine", "work_memory_mb", "lane_memory_mb"),
 )
