@@ -373,7 +373,7 @@ def _not_entered(left: list[Entry], p: Papers) -> list[Question]:
         firm = e.said["side"] == "theirs" and readers[(e.figure, "")] >= VOTES and not there
         day = e.said["date"] if readers[(e.figure, e.said["date"])] >= VOTES else ""
         tab = e.figure[0] if e.figure else None
-        days = frozenset(x.said["date"] for x in left if e.figure and x.figure == e.figure)
+        days = frozenset({day} if day else (x.said["date"] for x in left if e.figure and x.figure == e.figure))
         out.append(Question([e.why or NOT_AGREED], e.sources, e.cents, e.said, tab, firm, day, days))
     return out
 

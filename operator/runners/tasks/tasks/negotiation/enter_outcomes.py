@@ -267,11 +267,19 @@ def _old_news(pm: _Matter, sources: list[votes.Source], p: Papers, when: str) ->
     email quotes: the firm had it in its day. The first new source is the one that states them: an email's own message
     that only speaks of the event makes it no newer. One such an email itself makes, or encloses, came late and is
     announced; so is one an offer-named paper states."""
-    first = next(((f, n) for f, n in sources if f in p.new), None)
-    if first is None or not when or when >= pm.ctx.first_look:
-        return False
-    fid, message = first
-    return fid in pm.m.moved and message in messages.quoted(p.docs[fid].text, p.docs[fid].ext)
+    first = _first_new(sources, p)
+    past = bool(when) and when < pm.ctx.first_look
+    return past and first is not None and first[0] in pm.m.moved and _quoted(sources, p)
+
+
+def _first_new(sources: list[votes.Source], p: Papers) -> votes.Source | None:
+    return next(((f, n) for f, n in sources if f in p.new), None)
+
+
+def _quoted(sources: list[votes.Source], p: Papers) -> bool:
+    """This run's papers only quote it: the first new one it comes from is an older message under a newer."""
+    first = _first_new(sources, p)
+    return first is not None and first[1] in messages.quoted(p.docs[first[0]].text, p.docs[first[0]].ext)
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
@@ -317,7 +325,7 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
                 "" if has == when else f"row {e.said['row']} of the tab dates it {has or 'nowhere'}, its papers {when}"
             )
             pm.outcome("already_present", about, a.sources, why)
-            if why and not had.heard(pm.ctx.holds, pm.m.id, about, why, a.sources):
+            if why and not had.heard(pm.ctx.holds, pm.m.id, about, why, a.sources, _quoted(a.sources, p)):
                 _say(pm, p, a.sources, about, why)
             return
         why = f"it is row {e.said['row']} of the tab, which lacks its amount"
@@ -328,7 +336,7 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         pm.outcome("enter", {**about, "row": row["row"] + 1}, a.sources)
         return
     pm.outcome("surfaced", about, a.sources, why)
-    if had.heard(pm.ctx.holds, pm.m.id, about, why, a.sources):
+    if had.heard(pm.ctx.holds, pm.m.id, about, why, a.sources, _quoted(a.sources, p)):
         return
     event = _event(_payer([x.said for x in a.entries], p), e.said["kind"], cents, when)
     there = t is not None and t.holder(side, cents, when) is not None
@@ -347,8 +355,10 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
     kind = "mention" if q.mention else said.get("kind", "")
     about = {"tab": q.tab, "side": said.get("side", ""), "kind": kind, "cents": q.cents, "date": q.date, "row": None}
     pm.outcome("surfaced", about, q.sources, why)
-    holds = pm.ctx.holds
-    if q.mention and had.asked(holds, pm.m.id, about) or q.aside and had.heard(holds, pm.m.id, about, why, q.sources):
+    holds, again = pm.ctx.holds, q.aside and _quoted(q.sources, p)  # a set-aside carries no day to tell two apart
+    if q.mention and had.asked(holds, pm.m.id, about):
+        return
+    if again and had.heard(holds, pm.m.id, about, why, q.sources, True):
         return
     firm = q.firm and not _firm_had(pm, q, about, p)
     event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if firm else None
@@ -357,12 +367,12 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
 
 def _firm_had(pm: _Matter, q: Question, about: dict[str, Any], p: Papers) -> bool:
     """A figure the readers do not settle that is not for the firm to check: SMD took it back, the tab holds it on a
-    day a reader gives, or it is old news by the day its own entry gives."""
+    day a reader gives, or it is old news by the latest of those days."""
     side, tab, terms = about["side"], votes.tab_of(q.tab, p), [*votes.sources_of(q.said), *q.sources]
     return (
-        had.taken_back(pm.ctx.state, pm.m.id, tab, side, q.cents, q.date)
+        any(had.taken_back(pm.ctx.state, pm.m.id, tab, side, q.cents, day) for day in q.days)
         or any(rows_mod.holds(r, side, q.cents, day) for r in tab.get("rows") or [] for day in q.days)
-        or _old_news(pm, terms, p, q.date or q.said["date"])
+        or _old_news(pm, terms, p, max(q.days, default=""))
     )
 
 

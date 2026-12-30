@@ -187,8 +187,59 @@ def test_a_split_over_a_later_offer_of_the_sum_smd_took_back_reaches_the_firm(tm
 def test_what_smd_took_back_of_one_plaintiff_is_not_anothers(tmp_path, monkeypatch):
     seat = _seat(tmp_path, monkeypatch)
     _took(seat)
-    of = [had.taken_back(seat.state, M1, {"plaintiff_index": n}, "theirs", 1_500_000, "") for n in (0, 1)]
+    day = "2026-10-05"
+    of = [had.taken_back(seat.state, M1, {"plaintiff_index": n}, "theirs", 1_500_000, day) for n in (0, 1)]
     assert of == [True, False]
+
+
+# -- never silent about a new one ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("why", ["conditional_acceptance", "cannot_tell", "changes_earlier"])
+def test_a_second_set_aside_of_the_same_sum_in_its_own_email_reaches_smd(tmp_path, monkeypatch, capsys, why):
+    """FALSIFIER: know a set-aside by its amount alone, and a second acceptance on other conditions reaches nobody."""
+    seat = _seat(tmp_path, monkeypatch)
+    _since(seat)
+    for d, terms in ((6, "she indemnifies us"), (15, "the liens are waived")):
+        blob = carrier_email(f"We accept the $100,000 demand of Dana Example if {terms}.", d)
+        _read(seat, capsys, f"e{d}", blob, d, both(asides=[aside([(f"e{d}", 0)], why, 100000)]))
+    assert [h["file_id"] for h in _held(seat)] == ["e6", "e15"]
+
+
+def test_two_insurers_offers_alike_in_sum_and_day_both_reach_smd(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _since(seat)
+    seat.sb.matter(M1, "200123", rows=[KEPT], details="Firm notes")
+    for fid, payer in (("e1", "Sample Mutual"), ("e2", "Other Mutual")):
+        _read(seat, capsys, fid, carrier_email(OFFER, 5), 5, both(_offer(fid) | {"payer": payer}))
+    assert [h["file_id"] for h in _held(seat)] == ["e1", "e2"]
+
+
+def test_the_same_sum_offered_again_reaches_the_firm_when_one_reader_lists_the_first_too(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: count every day a reader gives though they agree on one, and the new offer reads as the old."""
+    seat = _seat(tmp_path, monkeypatch)
+    _since(seat)
+    first = _read(seat, capsys, "e1", carrier_email(OFFER, 5), 5, both(_offer("e1")))
+    new, old = _offer("e2", 0, "2026-10-15"), _offer("e1") | {"row": 1}
+    lists = [listed(old, new), listed(new | {"row": 1})]
+    assert (first, _read(seat, capsys, "e2", carrier_email(OFFER, 15), 15, lists)) == (1, 1)
+
+
+def test_a_new_offer_of_a_sum_smd_took_back_reaches_the_firm_though_its_day_is_unsettled(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    _since(seat)
+    _took(seat)
+    one = _offer("e2", 0, "2026-10-15")
+    lists = [listed(one), listed(one | {"date": "2026-10-14"})]
+    assert _read(seat, capsys, "e2", carrier_email(OFFER, 15), 15, lists) == 1
+
+
+@pytest.mark.parametrize("first", [0, 1])
+def test_which_reader_is_listed_first_decides_nothing(tmp_path, monkeypatch, capsys, first):
+    seat = _seat(tmp_path, monkeypatch)
+    _since(seat, "2026-10-04")
+    lists = _split("e1", 1, date="2026-10-01")
+    assert _read(seat, capsys, "e1", _thread(9), 9, [lists[first], lists[1 - first]]) == 1
 
 
 # -- a look that gives no answer ---------------------------------------------------------------------------------------

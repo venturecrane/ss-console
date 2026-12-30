@@ -13,13 +13,16 @@ from .votes import ACCEPTANCE, Source
 TAKEN_BACK = "SMD took this very amount and date off the tab"
 
 
-def heard(holds: list[dict[str, Any]], mid: str, about: dict[str, Any], reason: str, sources: list[Source]) -> bool:
-    """SMD was already told of this very event for this reason. One with no amount is the same only from one of the
-    same papers, unless SMD took it back itself."""
+def heard(
+    holds: list[dict[str, Any]], mid: str, about: dict[str, Any], reason: str, sources: list[Source], quoted: bool
+) -> bool:
+    """SMD was already told of this very event for this reason: from one of the same papers, or with its amount when
+    this run's papers only quote it (``quoted``). Two offers alike in all of that, each in a paper of its own, are
+    two. What SMD took back itself is known whatever the paper."""
     files, same = {f for f, _n in sources}, ("tab", "side", "cents", "date", "row")
     return any(
         h.get("matter_id") == mid and h.get("reason") == reason
-        and (about["cents"] is not None or reason == TAKEN_BACK or files & set(state_mod.held_files(h)))
+        and (quoted and about["cents"] is not None or reason == TAKEN_BACK or files & set(state_mod.held_files(h)))
         and (h.get("kind") == ACCEPTANCE) == (about["kind"] == ACCEPTANCE)
         and all(h.get(k) == about[k] for k in same)
         for h in holds
@@ -44,13 +47,12 @@ def told(holds: list[dict[str, Any]], mid: str, about: dict[str, Any], days: Col
 
 
 def taken_back(state: Path, mid: str, tab: dict[str, Any], side: str, cents: int | None, when: str) -> bool:
-    """SMD took a row with this side's amount off this plaintiff's tab (``take_back``), of this date when there is
-    one the readers agree on."""
+    """SMD took a row with this side's amount and date off this plaintiff's tab (``take_back``)."""
     pidx = int(tab.get("plaintiff_index") or 0)
     kept = state_mod.load(state / state_mod.TAKEN_BACK, {}).get(mid) or []
     gone = [x["clears"] for x in kept if x.get("clears") and x["status"] != "refused"
             and int(x["plaintiff_index"] or 0) == pidx]  # fmt: skip
-    return any(rows_mod.holds(r, side, cents, when) if when else rows_mod.same_amount(r, side, cents) for r in gone)
+    return any(rows_mod.holds(r, side, cents, when) for r in gone)
 
 
 __all__ = ["TAKEN_BACK", "asked", "heard", "taken_back", "told"]
