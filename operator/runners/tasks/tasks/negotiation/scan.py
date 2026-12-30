@@ -27,8 +27,10 @@ from . import look, plan_budget, seat_view, state as state_mod
 from .select import EMAILS, EXTENSIONS, extension, full_name, select
 
 LANE = "negotiation"
-#: The most documents one run reads (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation").
-MAX_DOCS = 20
+#: The most papers one run reads: more than arrive between two runs, so none waits long. One run marked 27 emails as
+#: moving money, and runs name up to 20 papers beside them (2026-12-30). What a run may spend bounds it first
+#: (packs/law_ca/negotiation/batches.py ``fit``), and a paper takes 2 to 3 seconds to fetch.
+MAX_DOCS = 60
 #: A progress line every this many matters listed (``plan_budget.Pace``).
 PROGRESS_EVERY = 25
 #: The tries a document that cannot be read gets.
