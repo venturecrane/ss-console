@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -205,21 +206,34 @@ def test_an_email_with_nothing_of_ours_before_it_is_refused(tmp_path: Path) -> N
     assert _closes(tmp_path, box) == "no_earlier_message"
 
 
-def _taken_as(broker: Any, reason: str) -> str:
+def _taken_as(broker: Any, reason: str, code: str = "", envelope: str = "") -> str:
     owed = _unanswered(broker)
     conn = sqlite3.connect(str(broker.audit_db_path))
     try:
         with conn:
-            conn.execute("UPDATE smd_owed SET reason = ? WHERE id = ?", (reason, owed))
+            conn.execute(
+                "UPDATE smd_owed SET reason = ?, refusal_code = ?, envelope_json = ? WHERE id = ?",
+                (reason, code, envelope or None, owed),
+            )
     finally:
         conn.close()
     return owed
 
 
-def test_a_row_the_seat_took_as_a_request_never_closes_as_nothing_asked(tmp_path: Path) -> None:
+#: One task the seat accepted for the email, as its row holds it.
+TASK = json.dumps({"tasks": [{"id": "t1", "lane": "drafting", "matter_id": None, "envelope": {}}]})
+
+
+@pytest.mark.parametrize("reason, code, envelope", [
+    (handover.REQUEST, "", ""), (handover.COULD_NOT_REPLY, "cannot_attach", ""),
+    (handover.COULD_NOT_REPLY, "looking_into", TASK), (handover.NO_REPLY, "", TASK),
+])  # fmt: skip
+def test_a_row_the_seat_took_as_a_request_never_closes_as_nothing_asked(
+    tmp_path: Path, reason: str, code: str, envelope: str
+) -> None:
     """ "Please draft the memo" has no question mark: the seat's own record that it was a request is the fact."""
     broker = _broker(tmp_path, _box("Please draft the memo."))
-    assert _end(broker, _taken_as(broker, handover.REQUEST)) == {"ok": False, "error": "a_request"}
+    assert _end(broker, _taken_as(broker, reason, code, envelope)) == {"ok": False, "error": "a_request"}
 
 
 @pytest.mark.parametrize("ours, code", [("The memo is filed.", ""), ("Shall I file it?", "answers_our_question")])
@@ -227,7 +241,7 @@ def test_our_own_look_into_it_does_not_make_an_email_a_request(tmp_path: Path, o
     """FALSIFIER (2026-12-30): "Yes that's fine." got "Let me look into that", and the lead's "nothing asked" was
     refused for our own sentence. The other facts still hold it: a yes to a question of ours is one to act on."""
     broker = _broker(tmp_path, _box("Yes that's fine.", ours=ours))
-    got = _end(broker, _taken_as(broker, handover.COULD_NOT_REPLY))
+    got = _end(broker, _taken_as(broker, handover.COULD_NOT_REPLY, "looking_into"))
     assert (got["ok"], got.get("error", "")) == (not code, code)
 
 
