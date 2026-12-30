@@ -8,6 +8,15 @@
     "concepts.slug.rows.operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker.behaviour.both",
     "concepts.slug.rows.operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker.behaviour.padded",
     "concepts.slug.rows.operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker.behaviour.valid",
-    "concepts.slug.rows.operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker.behaviour.whitespace"
+    "concepts.slug.rows.operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker.behaviour.whitespace",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::zone",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.block-malformed",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.block-malformed-deep",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.block-missing",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.empty",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.good",
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.not-mapping"
   ]
 }

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -85,13 +86,7 @@ GOOD: dict[str, Any] = {
                         ("demand-letter-drafter", {"per_job_cap_usd": 11}),
                         ("document-drafter", {"per_job_cap_usd": 12}),
                         ("document-library-establishment", {}),
-                        (
-                            "medical-chronology-maintainer",
-                            {
-                                "chronology_package_page_allowance_per_month": 130,
-                                "chronology_package_cycle_anchor_day": 9,
-                            },
-                        ),
+                        ("medical-chronology-maintainer", {"chronology_package_page_allowance_per_month": 130}),
                         ("post-intake-daily-list", {"recipient": "principal@example.com"}),
                     )
                 ),
@@ -173,13 +168,6 @@ GOOD: dict[str, Any] = {
     "business_hours": {"timezone": "America/Denver", "start": "08:00", "end": "17:00"},
     "digest": {"home_matter_id": "matter-0001"},
     "limits": {"mode": "proceed"},
-    "drafting_cost_limit": {
-        "per_cycle_usd": 1000,
-        "tell_at_usd": 800,
-        "ask_step_usd": 200,
-        "work_kinds": ["medchron", "demand", "drafting"],
-        "copy_to": ["second@example.com"],
-    },
     "matter_file_delivery": {"recipients": ["principal@example.com"]},
     "records_orders": {"authorization": "e_auth", "pre_approved_custodian_fee": 15},
     "routine_names": {"statute-watch": "Synthetic watch"},
@@ -262,6 +250,15 @@ def neighbour_text(text: str) -> str:
     return text.replace("adapter: msgraph\n", "adapter: agentmail\n")
 
 
+def good_with(added: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+    """The good document, with what one site alone reads authored in it: a block only one feature reads then moves
+    that feature's rows and no other site's."""
+    doc = copy.deepcopy(GOOD)
+    if added:
+        added(doc)
+    return doc
+
+
 def good_text() -> str:
     return dump(GOOD)
 
@@ -312,17 +309,17 @@ def _deepest(paths: dict[tuple, str]) -> list[tuple]:
     return sorted(p for p in usable if not any(len(q) > len(p) and q[: len(p)] == p for q in usable))
 
 
-def block_inputs(accessed: dict[tuple, str]) -> dict[str, str | None]:
-    """The three block mutations of GOOD, or None where nothing was observed read."""
+def block_inputs(accessed: dict[tuple, str], good: dict[str, Any]) -> dict[str, str | None]:
+    """The three block mutations of the good document, or None where nothing was observed read."""
     tops = {p[0]: accessed.get((p[0],), "NoneType") for p in accessed if p and p[0] not in ("*", "[]")}
     if not tops:
         return dict.fromkeys(BLOCK_INPUTS)
-    missing = copy.deepcopy(GOOD)
-    malformed = copy.deepcopy(GOOD)
+    missing = copy.deepcopy(good)
+    malformed = copy.deepcopy(good)
     for key, type_name in sorted(tops.items()):
         missing.pop(key, None)
-        malformed[key] = _wrong(type(GOOD[key]).__name__ if key in GOOD else type_name)
-    deep = copy.deepcopy(GOOD)
+        malformed[key] = _wrong(type(good[key]).__name__ if key in good else type_name)
+    deep = copy.deepcopy(good)
     for path in _deepest(accessed):
         _set_leaf(deep, path, _wrong(accessed[path]))
     return {"block-missing": dump(missing), "block-malformed": dump(malformed), "block-malformed-deep": dump(deep)}
