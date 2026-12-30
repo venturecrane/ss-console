@@ -71,7 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--text-file", dest="text", action="append", type=lambda path: Path(path).read_text("utf-8"))
     ap.add_argument("--output-class", default="work_product")
     ap.add_argument("--property", default="voice", choices=("voice", "format"))
-    ap.add_argument("--doc-kinds", help="comma-separated kinds, e.g. discovery_response, or named_in_the_rule")
+    ap.add_argument("--doc-kinds", help="comma-separated kinds, named_in_the_rule, or operator_emails alone")
     ap.add_argument("--attorney", help="only this attorney's documents (optional)")
     ap.add_argument("--set-types", help="comma-separated served sets he named, e.g. form_interrogatories")
     ap.add_argument("--replaces", help="comma-separated ids of installed rules this one takes the place of")

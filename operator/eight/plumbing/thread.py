@@ -170,7 +170,7 @@ def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
 def _person(seat: Seat, file: Path, requester: str, say: Say) -> None:
     """Asked for the sender the seat itself names, never an address an agent gives. It stops nothing."""
     got = ops.person_ways(seat, address=parseaddr(requester)[1].lower())
-    lines = [] if got["ok"] else [f"THEIR NOTES COULD NOT BE READ ({got['error']}), not known to be empty."]
+    lines = [] if got["ok"] else [f"NOTES AND RULES COULD NOT BE READ ({got['error']}), not known to be empty."]
     for source, at, what, how in got["ways"] if got["ok"] else []:
         lines.append(" ".join(f"- [{source}, {at}] {what}{f' How: {how}' if how else ''}".split()))
     if not lines:

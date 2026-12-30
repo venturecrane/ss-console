@@ -451,6 +451,8 @@ def test_capture_nudge_carries_the_silence_clause(mod):
     assert "never tell them" in nudge
     # The pull side survives: asked directly, it answers.
     assert "answer completely" in nudge
+    # One person's, never everyone's: that is a rule, and another tool's.
+    assert "emails to everyone here" in nudge and "establish_propose" in nudge
 
 
 # ---------------------------------------------------------------------------

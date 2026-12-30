@@ -184,6 +184,8 @@ def _place(
 ) -> None:  # fmt: skip
     """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known. Each
     rule says whether it is the attorney's own and when it was stated, so the lead can weigh two that disagree."""
+    from tasks import wording_rules_store  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
+
     clauses = _clauses(rule) if typ == "layout" else [" ".join(str(rule.get("text") or "").split())]
     if not any(clauses):
         return
@@ -193,6 +195,8 @@ def _place(
     if marks:
         clauses = [*clauses[:-1], f"{clauses[-1]} ({', '.join(marks)})"]
     kinds = [str(k) for k in rule["doc_kinds" if typ == "wording" else "doc_classes"]]
+    if kinds == [wording_rules_store.OPERATOR_EMAILS]:
+        return  # for the Operator's emails, never a document
     here = kind in kinds or (typ == "layout" and not kinds)
     if of is None:
         out.unknown.append((typ, clauses, kinds))

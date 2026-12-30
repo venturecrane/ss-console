@@ -102,8 +102,8 @@ OPS: dict[str, Op] = {
     # notes: {name: [state, text]}. SMD's own. state: the note's sha256, "none", or why it was not taken (text "" then).
     # A name has no ".txt"
     "working_notes": Op("names", READ, {"notes": dict}),
-    # How that person likes to be worked with, as the Operator noted it, newest first, 12 at most, each a list: source
-    # ("stated" or "demonstrated") recorded_at preference how_to_apply (or null). Refuses: ways_unread
+    # The client's rules for every email, then how that person likes to be worked with, newest first, 12 at most. Each a
+    # list: source (whose rule, "stated" or "demonstrated") recorded_at words how_to_apply (or null). Refuses: ways_unread
     "person_ways": Op("address", READ, {"ways": list}),
 }
 

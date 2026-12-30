@@ -21,6 +21,11 @@ from typing import Any
 
 from .establishment_validation import EstablishmentValidationError, _require_class_slug, _require_property
 
+try:
+    from shared import wording_rules_store
+except ImportError:  # the runner's copy of the same file (rule_said)
+    from tasks import wording_rules_store  # type: ignore[no-redef]
+
 _KIND = re.compile(r"\A[a-z0-9_]{1,40}\Z")
 MAX_KINDS = 10
 MAX_ATTORNEY_CHARS = 120
@@ -96,11 +101,16 @@ def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
 
 def firm_subject(subject_raw: dict[str, Any]) -> dict[str, Any]:
     """A firm rule's subject: its class and property, and its reach when given."""
-    return {
+    reach = reach_of(subject_raw)
+    out = {
         "output_class": _require_class_slug(subject_raw.get("output_class")),
         "property": _require_property(subject_raw.get("property")),
-        **reach_of(subject_raw),
+        **reach,
     }
+    alone = {"doc_kinds": [wording_rules_store.OPERATOR_EMAILS]}
+    if alone["doc_kinds"][0] in reach.get("doc_kinds", ()) and (reach != alone or out["property"] != "voice"):
+        raise EstablishmentValidationError("a rule for operator_emails is wording, for no document, attorney or reader")
+    return out
 
 
 #: The reach fields an adjustment carries from its row's subject.
