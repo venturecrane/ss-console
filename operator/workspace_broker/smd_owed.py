@@ -215,6 +215,12 @@ _OPEN_SQL = (
 
 #: How long a finished hand-over is told to the hourly check: longer than it lists any request (``request_horizon_hours``).
 FINISHED_DAYS = 30
+#: A delivery with words is finished once its reply has gone; one with none (a quiet ending) when its row closed.
+_FINISHED_SQL = (
+    "SELECT o.request_ref, MAX(o.closed_at) FROM smd_owed o JOIN handover_deliveries d ON d.owed_id = o.id "
+    "WHERE o.closed_at >= ? AND o.request_ref != '' "
+    "AND (d.reply_sent_at IS NOT NULL OR (d.text = '' AND d.attach_json = '[]')) GROUP BY o.request_ref"
+)
 
 VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")
 
@@ -492,22 +498,19 @@ def open_items(db_path: str) -> dict[str, Any]:
     """Every open owed item, and every delivered drafting job with a served set
     still unfiled or untold, with NO lookback: the triage lists each until it
     is closed. An owed item whose id is a delivered job (opened by
-    :func:`open_job` and delivered by hand) is closed. ``finished``: the emails of the
-    last :data:`FINISHED_DAYS` days whose hand-over the firm's workspace ended, with nothing owed in ``owed``."""
+    :func:`open_job` and delivered by hand) is closed. ``finished``: each
+    email of the last :data:`FINISHED_DAYS` days whose hand-over the firm's workspace ended, its reply gone when it has
+    one, and when; none with anything in ``owed``."""
     since = (datetime.now(timezone.utc) - timedelta(days=FINISHED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     conn = _connect(db_path)
     try:
-        tasks = {
-            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_tasks'")
-        }
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tasks = "drafting_tasks" in tables
         owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if tasks else _OPEN_SQL_NO_TASKS).fetchall())
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
-        ended = conn.execute(
-            "SELECT DISTINCT request_ref FROM smd_owed WHERE closed_at >= ? AND closed_why LIKE 'handover@_%' ESCAPE '@'",
-            (since,),
-        ).fetchall()
+        ended = conn.execute(_FINISHED_SQL, (since,)).fetchall() if "handover_deliveries" in tables else []
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_tasks "
@@ -522,7 +525,7 @@ def open_items(db_path: str) -> dict[str, Any]:
     return {
         "owed": open_now,
         "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)],
-        "finished": sorted({r[0] for r in ended if r[0]} - {r["request_ref"] for r in open_now}),
+        "finished": {r[0]: r[1] for r in ended if r[0] not in {o["request_ref"] for o in open_now}},
     }
 
 

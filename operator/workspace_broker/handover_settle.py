@@ -61,7 +61,7 @@ QUIET = "already_answered"
 #: Every form that files and sends nothing.
 QUIETS = (QUIET, nothing_asked.FORM)
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
-SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM, "attach")
+SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM, "attach", "left")
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"

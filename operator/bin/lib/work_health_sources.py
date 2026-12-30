@@ -550,7 +550,13 @@ def _is_smd_address(value: object) -> bool:
 
 
 def could_not_items(
-    seat: str, rows: list[dict], cfg: Config, now: datetime, closed: Optional[set] = None, owed: frozenset = frozenset()
+    seat: str,
+    rows: list[dict],
+    cfg: Config,
+    now: datetime,
+    closed: Optional[set] = None,
+    owed: frozenset = frozenset(),
+    finished: Optional[dict[str, str]] = None,
 ) -> list[Item]:
     """A firm person's request whose reply told them the Operator could not do
     it (REPLY_SENT stamped ``could_not``, overlay ``shared/reply_could_not``):
@@ -563,10 +569,11 @@ def could_not_items(
     Since 2026-11-25 the reply plugin records such a reply as an owed item
     (``reply_not_fulfilled``); a request in ``owed`` (the request emails of
     the seat's open owed items) is listed there, once, and not here, and one
-    the firm's workspace has finished is not listed at all. This line stays the
-    fallback for a reply whose owed record did not land."""
+    the firm's workspace ended after the last such reply (``finished``, by the
+    seat: the email and when) is not listed at all. This line stays the fallback for a reply whose owed record did not land."""
     first_seen: dict[str, datetime] = {}
     declined: dict[str, tuple[datetime, str]] = {}
+    last: dict[str, datetime] = {}
     for ts, row in stamped(rows):
         md = meta(row)
         vid = md.get("vendor_message_id") if row.get("action_type") == "INBOUND_RECEIVED" else None
@@ -579,11 +586,15 @@ def could_not_items(
             # person owed an answer (the heartbeat's own test of the address).
             if not _is_smd_address(md.get("recipient")):
                 declined.setdefault(to, (ts, code))
+                last[to] = ts
     horizon = now - timedelta(hours=cfg.request_horizon_hours)
     out: list[Item] = []
     for vid, (said_at, code) in declined.items():
         received = first_seen.get(vid)
         if received is None or received < horizon or vid in owed:
+            continue
+        ended = parse_ts((finished or {}).get(vid))
+        if ended is not None and ended >= last[vid]:
             continue
         card = card_id(vid)
         if closed and (seat, card) in closed:

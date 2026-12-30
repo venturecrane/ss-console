@@ -211,7 +211,7 @@ def _seat(kind: str, request_ref: Any, key: str, send: Any, **extra: Any) -> boo
 def open_page(send: Any = None) -> dict[str, Any]:
     """The seat's ``smd_owed`` runtime read: every open owed item, every
     delivered drafting job with a served set still owed, with no lookback, and
-    the emails whose hand-over lately ended (``finished``)
+    each email whose hand-over lately ended, and when (``finished``)
     (broker ``smd_owed_open``). ``unavailable`` when the broker could not be
     read, so the triage never takes "could not look" for "nothing owed"."""
     empty: dict[str, Any] = {"entries": [], "owed_jobs": [], "cursor": None}
@@ -227,7 +227,7 @@ def open_page(send: Any = None) -> dict[str, Any]:
     return {
         "entries": [r for r in answer.get("owed") or [] if isinstance(r, dict)],
         "owed_jobs": [r for r in answer.get("owed_jobs") or [] if isinstance(r, dict)],
-        "finished": [r for r in answer.get("finished") or [] if isinstance(r, str)],
+        "finished": dict(answer.get("finished") or {}),
         "cursor": None,
     }
 

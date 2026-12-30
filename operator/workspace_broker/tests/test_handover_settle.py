@@ -172,6 +172,7 @@ def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
         "sent",
         "direct_upload",
         "nothing_asked",
+        "left",
     ]
 
 

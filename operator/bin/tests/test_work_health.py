@@ -1389,6 +1389,15 @@ def test_a_could_not_request_stays_listed_after_a_workspace_delivery():
     assert _kinds(src.could_not_items(SEAT, rows, CFG, NOW)) == ["could_not"]
 
 
+@pytest.mark.parametrize("minutes, kinds", [(2, []), (0, ["could_not"])])
+def test_a_request_the_seat_names_finished_after_the_last_could_not_drops_off(minutes, kinds):
+    """FALSIFIER: hide it whenever finished, and "I can't" said again after the finish is told to nobody."""
+    (said,) = [ts for ts, r in src.stamped(_declined()) if src.meta(r).get("could_not")]
+    again = _row("REPLY_SENT", said + timedelta(minutes=1), in_reply_to=VID, could_not="cannot_complete")
+    ended = {VID: (said + timedelta(minutes=minutes)).isoformat()}
+    assert _kinds(src.could_not_items(SEAT, [*_declined(), again], CFG, NOW, finished=ended)) == kinds
+
+
 def test_a_could_not_request_is_emailed_new_once_then_carried():
     items = src.could_not_items(SEAT, _declined(), CFG, NOW)
     new, still, state = mail.split_new(items, None, NOW - timedelta(hours=4), NOW)

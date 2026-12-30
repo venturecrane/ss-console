@@ -328,7 +328,8 @@ def _operator_items(
     # Owed work with no lookback (the broker's open read); None falls back to the window.
     open_owed = owed_wh.read_open_owed(slug)
     items = wh.request_items(slug, rows, cfg, now, closed)
-    items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed))
+    finished = (open_owed or {}).get("finished")
+    items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed), finished)
     paused = slug in paused_wh.seats(console.status)
     tasks = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
     items += paused_wh.jobs(tasks, console.status.get(slug) or {}, cfg, now)

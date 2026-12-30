@@ -613,10 +613,12 @@ def test_a_request_with_no_tasks_is_finished_unless_something_was_left(on, monke
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY}))
     assert smd_owed.owe_not_fulfilled(db, lambda _r: "row", "m-look", "looking_into") is True
     (row,) = [r for r in smd_owed.open_items(db)["owed"] if r["request_ref"] == "m-look"]
-    assert smd_owed.open_items(db)["finished"] == []
+    assert smd_owed.open_items(db)["finished"] == {}
     _deliver(db, row, [], left=left)
+    assert smd_owed.open_items(db)["finished"] == {}, "its reply has not gone"
+    assert handover_return.HandoverLedger(db).mark_replied(row["id"]) is True
     page = smd_owed.open_items(db)
     if left is None:
-        assert (page["owed"], page["finished"]) == ([], ["m-look"])
+        assert page["owed"] == [] and page["finished"] == {"m-look": _held(db)[0]["closed_at"]}
     else:
-        assert page["finished"] == [] and left in page["owed"][0]["detail"]
+        assert page["finished"] == {} and left in page["owed"][0]["detail"]
