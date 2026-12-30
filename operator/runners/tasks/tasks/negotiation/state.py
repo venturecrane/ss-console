@@ -9,6 +9,8 @@
                           documents kept new (they could not be read, or were read under other
                           instructions), so a matter that leaves Open is still planned
     <state>/not-read.json {matter id: [file ids]} new files whose names are not offer-related
+    <state>/taken-back.json {matter id: [what each row SMD took back, or summary it rebuilt, held]}
+                          (``take_back``)
 
 LEFT BY EARLIER RELEASES, read past and still purged: ``handled.json`` and ``read-kept.json`` (offers and reads
 of a document kept for a retry), the ``held:...`` counters in ``attempts.json``, and the notice keys in
@@ -38,6 +40,7 @@ HANDLED = "handled.json"
 RETRYING = "retrying.json"
 NOT_READ = "not-read.json"
 READ_KEPT = "read-kept.json"
+TAKEN_BACK = "taken-back.json"
 _HELD = "held:"
 
 
@@ -93,12 +96,12 @@ def _matter_files(state: Path, matter_id: str) -> set[str]:
 
 def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
     """Remove one matter from the lane's state ("gone means gone"): its cursor,
-    its quiet-seed list, its kept documents, its documents' attempt counters
+    its quiet-seed list, its kept documents, the rows taken back, its documents' attempt counters
     and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
     be) removed; all zero means nothing names the matter."""
     fids = _matter_files(state, matter_id)
     out = {
-        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "attempts": 0, "held": 0
+        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "taken_back": 0, "attempts": 0, "held": 0
     }  # fmt: skip
     cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
@@ -106,7 +109,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
         if not dry_run:
             cur.unlink()
     for name, key in ((QUIET, "quiet"), (HANDLED, "handled"), (RETRYING, "retrying"), (NOT_READ, "not_read"),
-                      (READ_KEPT, "read_kept")):  # fmt: skip
+                      (READ_KEPT, "read_kept"), (TAKEN_BACK, "taken_back")):  # fmt: skip
         got = load(state / name, {})
         if isinstance(got, dict) and matter_id in got:
             out[key] = 1
@@ -160,6 +163,7 @@ __all__ = [
     "READ_KEPT",
     "RETRYING",
     "STATE_ENV",
+    "TAKEN_BACK",
     "held_file",
     "held_files",
     "main",
