@@ -644,6 +644,14 @@ def test_the_worker_keeps_what_a_paper_stated_and_never_weakens_a_denial() -> No
     assert "filed or sent to the other side names it is the signer's to decide." in worker
 
 
+def test_a_reply_adds_nothing_and_still_says_what_was_assumed_missing_or_not_made() -> None:
+    worker = page("worker.md")
+    assert "Beyond the answer and what this page tells you to say, add nothing" in worker
+    assert "Every condition and deadline on what you do say stays." in worker
+    assert "what you assumed, what you could not find, and what the reader must know or do" in worker
+    assert "say plainly in the reply what was not made" in worker
+
+
 def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
     assert (
         "from another person's paper, name that person in the plan, and say that the caption, signature block and "
