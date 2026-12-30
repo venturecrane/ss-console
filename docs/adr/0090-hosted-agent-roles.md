@@ -29,7 +29,7 @@ What the couple seat needs is neither posture nor interface nor an industry. It 
 
 ## Decision
 
-***1. A role is a packaged job for the Operator on a self-serve seat.** It lives at `operator/roles/<role>/` and contains:
+**1. A role is a packaged job for the Operator on a self-serve seat.** It lives at `operator/roles/<role>/` and contains:
 
 - `role.yaml`: the persona reference, the skills, the default routines, the privacy model (for a multi-person role, the spaces of ADR 0091), the required connections (for calendar and documents, ADR 0092), and the onboarding schema (the fields intake must collect, and which of them need every person's confirmation);
 - the persona prompt and its safety rules;

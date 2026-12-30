@@ -46,7 +46,7 @@ const STATE_RES = [
   /\b(?:finished|completed|started) at\b/i,
 ]
 const CLIENT_WORK_RE =
-  /\b(?:jobs?|requests?|chronolog(?:y|ies)|drafts?|documents?|letters?|demands?|messages?|emails?|repl(?:y|ies)|operator|seats?|matters?|filings?|briefs?|memos?|discovery|notes?|status list)\b/i
+  /\b(?:tasks?|jobs?|requests?|chronolog(?:y|ies)|drafts?|documents?|letters?|demands?|messages?|emails?|repl(?:y|ies)|operator|seats?|matters?|filings?|briefs?|memos?|discovery|notes?|status list)\b/i
 const OUR_OWN_WORK_RE =
   /\b(?:builders?|reviewers?|reviews?|agents?|subagents?|tests?|checks?|sessions?|PRs?|pull requests?|merges?|branch(?:es)?|verify|suite|CI|critics?|replays?|rehearsals?|builds?)\b/i
 /** A clock time: 3:42 PM, 15:42 MST, 9 AM MST. */

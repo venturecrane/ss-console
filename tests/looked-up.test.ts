@@ -59,6 +59,13 @@ function runHook(reply: string, transcriptPath?: string): string {
   })
 }
 
+describe('looked-up: a task is client work, one of our own is not', () => {
+  it('reads "the task is running now" as a claim', () => {
+    expect(statusClaims('The task is running now.')).toHaveLength(1)
+    expect(statusClaims("The builder's task is finished.")).toHaveLength(0)
+  })
+})
+
 const WENT_OUT = 'The message went out.'
 
 describe('the planted miss: a sent claim nothing looked up', () => {

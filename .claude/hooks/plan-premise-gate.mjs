@@ -64,7 +64,7 @@ const HOLLOW_RE = /\b(TODO|TBD|\?\?\?|fill in)\b/i
  * (PROBE_REF_RE) in the same row.
  */
 const CLIENT_RE =
-  /(\bseats?\b|\bclients?\b(?![- ]side)|(?<!\bno |n't |\bnot )\bmatters?\b|customer\.yaml|ashton-price|\blanes?\b)/i
+  /(\bseats?\b|\bclients?\b(?![- ]side)|(?<!\bno |n't |\bnot )\bmatters?\b|customer\.yaml|ashton-price|\bkinds? of work\b|\blanes?\b)/i
 const OPERATOR_RE = /\bOperators?\b/
 // The unit list was widened 2026-11-09 (wave 2 PR 2) after it rejected a real
 // measured row ("1000 records ... 590 files (64 main + 526 subagent)" passed only
@@ -73,7 +73,7 @@ const OPERATOR_RE = /\bOperators?\b/
 const MEASURE_UNITS =
   'pages?|files?|rows?|bytes?|[KMG]B|seconds?|requests?|records?|matters?|' +
   'PRs?|pull requests?|transcripts?|tokens?|commits?|calls?|sessions?|issues?|' +
-  'tests?|lines?|jobs?|runs?|emails?|messages?|documents?|minutes?|hours?|days?|' +
+  'tests?|lines?|tasks?|jobs?|runs?|emails?|messages?|documents?|minutes?|hours?|days?|' +
   'plans?|hooks?|skills?|seats?|clients?|events?|entries|items?'
 const MEASURE_RE = new RegExp(
   `(\\d[\\d,.]*[KMk]?\\s*(${MEASURE_UNITS})\\b|\\$\\s?\\d|\\bcount\\b[:=]?\\s*\\d|\\d[\\d,.]*\\s*count\\b)`,
@@ -115,7 +115,7 @@ const slugsWhere = (keep) =>
 const SEAT_SLUGS = slugsWhere(() => true)
 const REHEARSAL_SLUGS = slugsWhere((purpose) => purpose === 'release-twin' || purpose === 'demo')
 const SEAT_RE = new RegExp(
-  ['\\bseats?\\b', 'lane-proof', '\\brelease\\b', ...SEAT_SLUGS, 'customer\\.yaml'].join('|'),
+  ['\\bseats?\\b', '(?:lane|work-kind)-proof', '\\brelease\\b', ...SEAT_SLUGS, 'customer\\.yaml'].join('|'),
   'i'
 )
 const REHEARSAL_RE = new RegExp(

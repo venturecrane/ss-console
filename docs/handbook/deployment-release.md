@@ -679,7 +679,7 @@ Two workflows run the release (ADR 0096).
     image step that refuses or errors does not stop the skills step; the run
     then reports the image error. A run dispatched with an explicit image
     release id steps that image only.
-  - ***`jobs` bundle releases** take the same step after the skills step, on rings
+  - **`jobs` bundle releases** take the same step after the skills step, on rings
     holding only the seats that author a kind of document work (see "A `jobs` bundle release"
     below), and only while the repository variable `BUNDLE_RELEASE_ENABLED` is
     `true`. A step that refuses or errors does not stop the later steps.
