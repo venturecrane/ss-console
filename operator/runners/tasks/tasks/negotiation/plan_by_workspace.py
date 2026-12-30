@@ -94,7 +94,8 @@ def read(
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
             raise plan_budget.BudgetSpent("reading", ck.count()) from None
         raise
-    pace.line("done", planned=len(v.planned), matters=len(v.matters), skipped=len(v.skipped))
+    chosen, matters = len(v.planned), len(v.matters)
+    pace.line("done", named=chosen + v.left, planned=chosen, matters=matters, skipped=len(v.skipped))
     return {
         **view_mod.to_json(v, firm),
         "per_job_cap_usd": env.get("per_job_cap_usd"),
