@@ -249,7 +249,9 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     with pytest.raises(ValueError):
         smd_owed.open_task(db, str(tasks), owed_id)
     assert _open(db) == []  # delivered: no longer owed
-    assert smd_owed.main(["open-task", "01JNOTRECORDEDXXXXXXXXXXXX", "--db", db, "--tasks-dir", str(tasks)]) == 2
+    # typed from a runbook or an alert of this release or of the one before (review 2026-12-30)
+    for word, folder in (("open-task", "--tasks-dir"), ("open-job", "--jobs-dir"), ("open-job", "--tasks-dir")):
+        assert smd_owed.main([word, "01JNOTRECORDEDXXXXXXXXXXXX", "--db", db, folder, str(tasks)]) == 2
 
 
 def test_a_task_on_another_matter_from_the_same_email_leaves_the_owed_item_open(owed_seat) -> None:

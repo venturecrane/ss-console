@@ -70,6 +70,21 @@ def test_the_classifier_reads_both_promise_forms() -> None:
     assert not reply_could_not.metadata(PLAIN)
 
 
+def test_only_the_look_into_sentence_opens_a_row_for_a_request_no_tool_took(tmp_path) -> None:
+    """Review, 2026-12-30: the router had the Operator write the second sentence when the records tool was missing.
+    It opened nothing, so nobody held the promise. The router says the first now
+    (tests/matter-records-procedure.test.ts)."""
+    broker = _broker(tmp_path, FakeMailbox())
+    promised = "We have your request for these records, and they will be sent to you in this thread."
+    assert promise_owed.code_of({"comment": promised}) == ""
+    _reply(broker, promised)
+    assert _owed(broker) == []
+    said = "Let me look into that. I'll reply in this thread."
+    assert promise_owed.code_of({"comment": said}) == "looking_into"
+    _reply(broker, said)
+    assert [(k, r) for k, r, _why in _owed(broker)] == [(smd_owed.KIND_NOT_FULFILLED, GRAPH_ID)]
+
+
 @pytest.mark.parametrize("words", [PROMISE, DECLINE])
 def test_a_promising_reply_is_sent_with_its_owed_row_written_first(tmp_path, words) -> None:
     box = FakeMailbox()

@@ -339,7 +339,13 @@ reachable: `infisical run --env=prod --path=/ss --silent -- operator/bin/fleet <
 
 **Rolling back** a seat or the fleet is `fleet release <previous img id>`:
 the earlier image is still in the registry and its release row is still in
-D1, so going back is a release like any other.
+D1, so going back is a release like any other. The seat's skills go back
+first: an image that lacks what the seat's present skills need is refused
+before anything is deployed, and the refusal names the command
+(`fleet release --skills <earlier version> --only <slug>`; code:
+`operator/bin/lib/fleet/pointed_skills.py`). An ordinary release, image first
+and skills after, is never held by this, and neither is the automatic way back
+after a failed self-test.
 
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
