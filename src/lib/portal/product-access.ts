@@ -24,16 +24,13 @@ import { isClientRole, type ClientRole } from './operator/client-rbac'
  * `operator` (ADR 0100); the slug says how it was bought, and keeps its roles
  * apart from those of a seat SMD set up for the same client.
  *
- * It was stored as `hosted-agent` until the migration that follows. Both
- * values are read here and nowhere else spelled out; the old one goes once no
- * row and no open page holds it.
+ * Migration 0160 renamed the rows stored as `hosted-agent`. That value is still
+ * read, here and nowhere else spelled out, for a purchase made while 0160 and
+ * its Worker went live and for a page left open across it.
  */
 export const ONLINE_PRODUCT_SLUG = 'operator-online'
 const OLD_ONLINE_PRODUCT_SLUG = 'hosted-agent'
 const ONLINE_PRODUCT_SLUGS: readonly string[] = [ONLINE_PRODUCT_SLUG, OLD_ONLINE_PRODUCT_SLUG]
-
-/** The value new rows are written with. The migration's PR makes it ONLINE_PRODUCT_SLUG. */
-export const WRITTEN_ONLINE_PRODUCT_SLUG = OLD_ONLINE_PRODUCT_SLUG
 
 /** Whether a product slug, stored or posted, means an Operator bought online. */
 export function isOnlineProduct(productSlug: string): boolean {
