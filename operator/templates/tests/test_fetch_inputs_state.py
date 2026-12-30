@@ -1,11 +1,11 @@
 """The lane fetch records its verdict where the in-image self-test reads it.
 
-``entrypoint-fetch-inputs.sh`` is SOURCED here and ``_fetch_lane_inputs`` run
+``entrypoint-fetch-inputs.sh`` is SOURCED here and ``_fetch_kind_inputs`` run
 against a fake ``aws`` whose answers each case scripts. ``install`` and
 ``sleep`` are shimmed (an unprivileged runner cannot ``install -o root``, and
 the retry backoff would cost 15 s a case). The state file
 ``<SMD_LANE_INPUTS_STATE_DIR>/<lane>.inputs`` is what ``selftest.sh
-lane_authored`` narrows on: only a clean ``absent`` turns a lane's presence
+kind_authored`` narrows on: only a clean ``absent`` turns a lane's presence
 check off, so the fetch must never write ``absent`` for a vault it could not
 list (the 2026-10-14 A&P v141 falsifier), and a stale earlier verdict must not
 survive a boot whose write failed.
@@ -78,7 +78,7 @@ def _fetch(env: dict[str, str], **over: str) -> tuple[int, str]:
         'log() { echo "$*" >&2; }\n'
         "R2_BUCKET_CONFIG=b CUSTOMER_SLUG=pilot R2_ACCESS_KEY_ID=k R2_SECRET_ACCESS_KEY=s _seed_endpoint=http://e\n"
         f'. "{HELPER}"\n'
-        '_fetch_lane_inputs demand "$DEST" demand-firm.yaml\n'
+        '_fetch_kind_inputs demand "$DEST" demand-firm.yaml\n'
     )
     done = subprocess.run(  # noqa: S603 - the repo's own entrypoint helper, against a tmp tree
         ["bash", "-c", script], env={**env, **over}, capture_output=True, text=True, timeout=60

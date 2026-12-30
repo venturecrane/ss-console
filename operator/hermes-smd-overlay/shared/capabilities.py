@@ -43,7 +43,7 @@ from shared import seat_config
 
 #: Job lane -> the skill whose being enabled authors it. The runner's own constants
 #: (jobs/*_work_kind.py ``SKILL``) must agree; tests/test_capabilities.py pins them.
-JOB_LANES: dict[str, str] = {
+WORK_KINDS: dict[str, str] = {
     "medchron": "medical-chronology-maintainer",
     "demand": "demand-letter-drafter",
     "drafting": "document-drafter",
@@ -86,9 +86,9 @@ def enabled_skills(doc: dict[str, Any] | None) -> set[str]:
 
 
 def authored_lanes(doc: dict[str, Any] | None) -> list[str]:
-    """The job lanes this seat authors, in :data:`JOB_LANES` order."""
+    """The job lanes this seat authors, in :data:`WORK_KINDS` order."""
     skills = enabled_skills(doc)
-    return [work_kind for work_kind, skill in JOB_LANES.items() if skill in skills]
+    return [work_kind for work_kind, skill in WORK_KINDS.items() if skill in skills]
 
 
 def authors_work_kind(doc: dict[str, Any] | None, lane: str) -> bool:

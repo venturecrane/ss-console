@@ -70,7 +70,7 @@ from shared import (
     request_index,
     work_kind_proofs,
 )
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from . import allowance, demand, drafting_asks, drafting_filed
 from .demand import STRING, _matter, _origin, _refuse, _schema
@@ -379,7 +379,7 @@ def _add_to_request(
     if len(origin.reply_text or "") > request_index.TEXT_CHARS:
         return _added_result("too_long", {})  # the index cut it; never say the whole of it landed
     try:
-        resp = JobsBrokerClient().drafting_add_to_request(
+        resp = TasksBrokerClient().drafting_add_to_request(
             job_id=job_id,
             request_ref=origin.internet_message_id,
             requested_by=origin.sender_address,
@@ -387,7 +387,7 @@ def _add_to_request(
             words=words,
             **({"about_filed": True} if about_filed else {}),
         )
-    except JobsBrokerError:
+    except TasksBrokerError:
         logger.exception("drafting_job_add_to_request: the broker did not answer")
         return _added_result("not_confirmed", {})
     added = _added_result(str(resp.get("result") or "not_confirmed"), resp)
@@ -419,8 +419,8 @@ def _task_of(job_id: str) -> dict[str, Any] | None:
     if not job_id:
         return None
     try:
-        task = JobsBrokerClient().drafting_status(job_id).get("job")
-    except JobsBrokerError:
+        task = TasksBrokerClient().drafting_status(job_id).get("job")
+    except TasksBrokerError:
         logger.exception("drafting_job_add_to_request: the delivered draft could not be read")
         return None
     return task if isinstance(task, dict) else None
@@ -473,8 +473,8 @@ def _broker_answer(
     the whole email is now the workspace's (``demand.whole_handed``; without ``whole_email`` on the answer, the
     caller answers as before)."""
     try:
-        resp = JobsBrokerClient().drafting_submit(envelope)
-    except JobsBrokerError:
+        resp = TasksBrokerClient().drafting_submit(envelope)
+    except TasksBrokerError:
         logger.exception("drafting_job_submit: the broker did not answer")
         return {}, _refused_say("broker_unanswered", klass, number)
     return resp, demand.whole_handed(resp, origin)
@@ -591,7 +591,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
 
 def drafting_job_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip() or None
-    resp = JobsBrokerClient().drafting_status(task_id)
+    resp = TasksBrokerClient().drafting_status(task_id)
     if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
     task = resp.get("job")
@@ -615,7 +615,7 @@ def drafting_job_status(args: dict[str, Any], **_: Any) -> str:
 
 
 def drafting_allowance(args: dict[str, Any], **_: Any) -> str:
-    client = JobsBrokerClient()
+    client = TasksBrokerClient()
     resp = client.drafting_allowance()
     out = allowance.shaped(
         resp, ("unit", "cycle", "allowance", "used", "remaining", "authored", "enabled_classes")

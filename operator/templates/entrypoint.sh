@@ -248,7 +248,7 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
 # sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
 # shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,work-kind-proofs,image-manifest}.sh
-for _lane in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper work-kind-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
+for _lane in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper work-kind-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) kind_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
 
 SMOKEBALL_TOKEN_DIR="/opt/data/.smokeball-mcp"
 SMOKEBALL_TOKEN_RUN_DIR="/run/smd-smokeball-token"

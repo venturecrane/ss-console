@@ -143,7 +143,7 @@ def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
 def test_every_work_kind_that_runs_a_child_has_a_fingerprint(base) -> None:
     """The laptop's generated lane table is the independent source."""
     _tree, before, _reaches, _units = base
-    assert set(before) == set(work_kinds.LANE_CHILD_PID)
+    assert set(before) == set(work_kinds.KIND_CHILD_PID)
     assert all(re.fullmatch(r"[0-9a-f]{64}", v) for v in before.values())
 
 
@@ -162,7 +162,7 @@ def test_an_unresolved_string_import_hashes_the_whole_package(base, tmp_path: Pa
     mod.write_text(mod.read_text(encoding="utf-8") + "\n\ndef _x(n):\n    return importlib.import_module(n)\n")
     pkg = copy / lf.PKG
     index = lf.module_index(pkg)
-    units = lf.owned_units(tuple(work_kinds.JOB_LANES))
+    units = lf.owned_units(tuple(work_kinds.WORK_KINDS))
     r = lf.reach("drafting", index, units, pkg)
     assert r.unresolved
     assert lf.hashed("litigation/run.py", r, units, {})

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from drafting_testkit import envelope, make_inputs
-from tasks.drafting_work_kind import DraftingBroker, DraftingLane, build_lane
+from tasks.drafting_work_kind import DraftingBroker, DraftingLane, build_work_kind
 
 RUNNER = """
 import json, sys, pathlib
@@ -63,7 +63,7 @@ class FakeClient:
         raise AssertionError(f"the drafting lane must speak only drafting verbs, not {a}")
 
 
-def _lane(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[DraftingLane, FakeClient]:
+def _work_kind(tmp_path: Path, script: str = RUNNER, inputs: bool = True) -> tuple[DraftingLane, FakeClient]:
     run_dir = tmp_path / "run"
     q = run_dir / "drafting-queue"
     q.mkdir(parents=True)
@@ -93,7 +93,7 @@ def _submit(lane: DraftingLane, client: FakeClient, job_id: str = "01DRAFTJ0B000
 
 
 def test_the_work_kind_claims_from_its_queue_and_records_through_drafting_verbs(tmp_path):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
@@ -107,7 +107,7 @@ def test_the_work_kind_claims_from_its_queue_and_records_through_drafting_verbs(
 
 
 def test_the_wake_asks_for_deliver_mode_and_carries_no_client_text(tmp_path):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     jid = _submit(work_kind, client)
     work_kind.tick()
     task = work_kind._daemon_state(jid)["wake"]["task"]
@@ -130,7 +130,7 @@ def test_the_wake_asks_for_deliver_mode_and_carries_no_client_text(tmp_path):
 
 
 def test_a_failed_task_records_failed_and_wakes_with_the_stage_only(tmp_path):
-    work_kind, client = _lane(tmp_path, script=FAIL_RUNNER)
+    work_kind, client = _work_kind(tmp_path, script=FAIL_RUNNER)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "failed"
     assert "Secret Client" in client.records[-1][2]["reason"]
@@ -139,7 +139,7 @@ def test_a_failed_task_records_failed_and_wakes_with_the_stage_only(tmp_path):
 
 
 def test_a_schema_miss_defers_drafting_tasks_and_backs_off(tmp_path):
-    work_kind, client = _lane(tmp_path, inputs=False)
+    work_kind, client = _work_kind(tmp_path, inputs=False)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "deferred"
     assert client.records == []
@@ -152,7 +152,7 @@ def test_no_queue_env_no_work_kind(monkeypatch, tmp_path):
     class D:
         pass
 
-    assert build_lane(D()) is None  # type: ignore[arg-type]
+    assert build_work_kind(D()) is None  # type: ignore[arg-type]
 
 
 def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_and_survives_its_failure(monkeypatch):
@@ -188,7 +188,7 @@ def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_an
 
 
 def test_unusable_inputs_defer_once_then_fail_with_config_missing(tmp_path):
-    work_kind, client = _lane(tmp_path, inputs=False)
+    work_kind, client = _work_kind(tmp_path, inputs=False)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "deferred"
     assert client.records == []
@@ -201,7 +201,7 @@ def test_unusable_inputs_defer_once_then_fail_with_config_missing(tmp_path):
 
 
 def test_a_running_demand_child_makes_drafting_wait_without_backoff(tmp_path):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     jid = _submit(work_kind, client)
     (work_kind.run_dir / "demand-child.pid").write_text("123")
     assert work_kind.tick() == "waiting"
@@ -213,7 +213,7 @@ def test_a_running_demand_child_makes_drafting_wait_without_backoff(tmp_path):
 def test_the_drafting_child_joins_the_demand_work_kinds_memory_cgroup(tmp_path, monkeypatch):
     import tasks.drafting_work_kind as dl
 
-    work_kind, _client = _lane(tmp_path)
+    work_kind, _client = _work_kind(tmp_path)
     monkeypatch.setattr(dl, "memory_cap_mode", lambda _root: "cgroup2")
     work_kind.cgroup_root.mkdir(parents=True, exist_ok=True)
     pre = work_kind._cgroup_preexec()

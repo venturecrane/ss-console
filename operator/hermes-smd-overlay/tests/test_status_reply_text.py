@@ -39,7 +39,7 @@ LANES = [
     ),
     ("demand", "demand_job_status", {"state": "delivered", "reply_text": TEXT}),
     ("drafting", "drafting_job_status", {"state": "delivered", "reply_text": TEXT}),
-    ("", "_medchron_job_status", {"state": "delivered", "reply_text": TEXT}),
+    ("", "_medchron_task_status", {"state": "delivered", "reply_text": TEXT}),
 ]
 
 
@@ -51,7 +51,7 @@ def test_the_status_tool_keeps_the_brokers_reply_text(
 
     pkg = load_plugin("hermes-smd-lanes")
     mod = getattr(pkg, sub) if sub else pkg
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Client(job))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Client(job))
     out = json.loads(getattr(mod, tool)({"job_id": JOB}))
     assert out["job"]["reply_text"] == TEXT
 
@@ -62,6 +62,6 @@ def test_a_held_wordings_choices_survive_the_projection(monkeypatch) -> None:
     mod = load_plugin("hermes-smd-lanes").litigation
     texts = ["Nothing was changed: Pat ...", "Nothing was changed: Sam ..."]
     monkeypatch.setattr(
-        mod, "JobsBrokerClient", lambda: _Client({"state": "held", "reply_texts": texts})
+        mod, "TasksBrokerClient", lambda: _Client({"state": "held", "reply_texts": texts})
     )
     assert json.loads(mod.litigation_job_status({"job_id": JOB}))["job"]["reply_texts"] == texts

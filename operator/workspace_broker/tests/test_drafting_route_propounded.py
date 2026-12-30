@@ -179,7 +179,7 @@ def test_the_broker_and_the_task_share_one_ceiling() -> None:
     queues jobs the other refuses."""
     from workspace_broker import drafting_revise_units, work_kinds
 
-    assert drafting_revise_units.MAX_UNITS == work_kinds.LANE_REVISE_MAX_UNITS["drafting"] == 30
+    assert drafting_revise_units.MAX_UNITS == work_kinds.KIND_REVISE_MAX_UNITS["drafting"] == 30
 
 
 def test_a_request_in_another_thread_still_drafts(tmp_path) -> None:

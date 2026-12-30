@@ -18,7 +18,7 @@ def sweep(d: Any) -> bool:
     """Ask the broker for the sweep when a minute has passed since this daemon last asked.
     True when it asked (whatever the answer)."""
     now = float(d.clock())
-    if now - float(getattr(d, "_handover_swept_at", float("-inf"))) < SWEEP_SECONDS:
+    if now - float(getattr(d, "_handed_swept_at", float("-inf"))) < SWEEP_SECONDS:
         return False
     # A lane's own broker wrapper (DraftingBroker and its twins) holds the runner's client as ``client``.
     ask = getattr(d.broker, "handover_sweep", None) or getattr(
@@ -26,7 +26,7 @@ def sweep(d: Any) -> bool:
     )
     if ask is None:
         return False
-    d._handover_swept_at = now
+    d._handed_swept_at = now
     try:
         ask()
     except Exception as exc:  # noqa: BLE001 - the tick goes on; the next minute asks again

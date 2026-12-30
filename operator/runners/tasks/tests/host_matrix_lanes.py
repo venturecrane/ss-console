@@ -24,7 +24,7 @@ class WorkKindKit:
     settings_env: tuple[str, ...]
     #: A child pid file of another lane this lane waits behind, or None.
     busy_pid: str | None
-    #: The lane's module (``build_lane``), from a fixed table.
+    #: The lane's module (``build_work_kind``), from a fixed table.
     module: Callable[[], Any]
     queue_env: str = ""
     #: The verb prefix of this lane's broker verbs (resume).
@@ -126,7 +126,7 @@ def _submit_library_setup(b: Any, seat: Seat) -> str:
 
     from tasks import work_kinds
 
-    led = SetupLedger(str(seat.audit_db), seat.run_dir / work_kinds.LANE_QUEUE_DIR["drafting"])
+    led = SetupLedger(str(seat.audit_db), seat.run_dir / work_kinds.KIND_QUEUE_DIR["drafting"])
     env = {
         "kind": "memo",
         "attorney": None,

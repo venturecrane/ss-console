@@ -14,7 +14,7 @@ import pytest
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
-from shared.tasks_client import JobsBrokerError
+from shared.tasks_client import TasksBrokerError
 from tests.email_turn import email_arrived, open_email
 
 ADMIN = "admin@firm.example"
@@ -71,7 +71,7 @@ def drafting(monkeypatch):
 
     mod = load_plugin("hermes-smd-lanes").drafting
     client = _Client()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
     yield mod, client
     _clear()
@@ -174,7 +174,7 @@ class _Broker(_Client):
     def drafting_submit(self, envelope):
         self.envelopes.append(envelope)
         if self.answer == "down":
-            raise JobsBrokerError("invented: the broker did not answer")
+            raise TasksBrokerError("invented: the broker did not answer")
         return {"ok": True, "accepted": False, "code": "handed_to_workspace", "handed_to_workspace": True,
                 "smd_told": False}  # fmt: skip
 
@@ -190,7 +190,7 @@ def broker_of(monkeypatch, tmp_path):
     def make(answer: str, *, on: bool = True) -> tuple[object, _Broker]:
         _switched(monkeypatch, tmp_path, on)
         client = _Broker(answer)
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
         return mod, client
 
     _clear()
@@ -427,7 +427,7 @@ def test_a_broker_refusal_with_no_code_is_smds_and_says_it_could_not(drafting, m
         def drafting_submit(self, envelope):
             return {"ok": True, "accepted": False, "reason": "already underway", "job_id": JOB}
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Refuses())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Refuses())
     _email()
     out = json.loads(mod.drafting_job_submit(MATTER))
     assert out["code"] == "not_accepted" and out["say"] == "none"
@@ -455,7 +455,7 @@ def test_a_revision_the_broker_routed_is_named_as_one(drafting, monkeypatch) -> 
                 "revise_of": "01J0000000000000000000000Y",
             }
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Revises())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Revises())
     _email(text="Please take the record cites out of the filed brief.")
     out = json.loads(mod.drafting_job_submit(MATTER))
     assert out["say"] == (
@@ -472,10 +472,10 @@ def test_the_tools_are_classified() -> None:
 
 
 def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
-    from shared.tasks_client import JobsBrokerClient
+    from shared.tasks_client import TasksBrokerClient
 
     sent: list[dict] = []
-    client = JobsBrokerClient(socket_path="unused")
+    client = TasksBrokerClient(socket_path="unused")
     monkeypatch.setattr(
         client, "_request", lambda payload, wait=0: sent.append(payload) or {"ok": True}
     )
@@ -519,7 +519,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> N
     from tests.conftest import load_plugin
 
     mod, _client = drafting
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("failed"))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
     result = mod.drafting_job_status({"job_id": JOB})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "drafting_job_failed")
@@ -529,7 +529,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> N
     from tests.conftest import load_plugin
 
     mod, _client = drafting
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("delivered"))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
     result = mod.drafting_job_status({"job_id": JOB})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)
@@ -537,7 +537,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> N
 
 def test_the_allowance_projects_counts_and_classes_never_cents(drafting, monkeypatch) -> None:
     mod, _client = drafting
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("delivered"))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
     out = json.loads(mod.drafting_allowance({}))
     assert out == {
         "unit": "drafts",
@@ -573,7 +573,7 @@ class _Answers:
 
 
 def _submit(mod, monkeypatch, resp: dict, **args) -> tuple[str, dict]:
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Answers(resp))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Answers(resp))
     _email(text="Draft responses to the discovery on matter 4417.")
     raw = mod.drafting_job_submit(
         {**MATTER, "matter_number": "4417", "document_class": "discovery_response", **args}
@@ -600,7 +600,7 @@ def test_the_acknowledgment_names_the_matter_the_broker_validated(drafting, monk
         def drafting_submit(self, envelope):
             return {"ok": True, "accepted": True, "matter_number": "4417-A"}
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Echoes())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Echoes())
     _email()
     out = json.loads(mod.drafting_job_submit({**MATTER, "matter_number": "4417"}))
     assert "for matter 4417-A " in out["say"]
@@ -689,15 +689,15 @@ def test_an_smd_side_refusal_the_broker_recorded_is_the_normal_acknowledgment(
 
 
 def test_a_broker_that_did_not_answer_sends_nothing(drafting, monkeypatch) -> None:
-    from shared.tasks_client import JobsBrokerError
+    from shared.tasks_client import TasksBrokerError
 
     mod, _ = drafting
 
     class _Down:
         def drafting_submit(self, envelope):
-            raise JobsBrokerError("socket closed")
+            raise TasksBrokerError("socket closed")
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Down())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Down())
     _email()
     out = json.loads(mod.drafting_job_submit(MATTER))
     # Nothing could be recorded, so nothing is said; the request is listed unanswered.
@@ -781,7 +781,7 @@ class _Answers(_Client):
     def drafting_submit(self, envelope):
         self.envelopes.append(envelope)
         if self.answer is None:
-            raise JobsBrokerError("invented: the broker did not answer")
+            raise TasksBrokerError("invented: the broker did not answer")
         return dict(self.answer)
 
 
@@ -844,7 +844,7 @@ def test_every_refusal_of_the_submit_reaches_the_audit_row_as_its_code(
 
     mod = load_plugin("hermes-smd-lanes").drafting
     audit = load_plugin("hermes-smd-audit").emit
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Answers(answer))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Answers(answer))
     _clear()
     _email(**email)
     out = mod.drafting_job_submit(dict(args))
@@ -862,7 +862,7 @@ def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_co
         "no_email_this_turn",
     )
     monkeypatch.setattr(
-        mod, "JobsBrokerClient", lambda: _Answers(_refusal("underway", underway=True, job_id=JOB))
+        mod, "TasksBrokerClient", lambda: _Answers(_refusal("underway", underway=True, job_id=JOB))
     )
     monkeypatch.setattr(
         mod, "_add_to_request", lambda *_a, **_k: json.dumps({"result": "applied", "say": "x"})

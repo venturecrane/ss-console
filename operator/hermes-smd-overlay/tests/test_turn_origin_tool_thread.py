@@ -109,8 +109,8 @@ def seat(monkeypatch, fake_ctx, authors_everything):
     provenance._reset_for_tests()
     work_kinds_plugin = load_plugin("hermes-smd-lanes")
     client = _Client()
-    monkeypatch.setattr(work_kinds_plugin.drafting, "JobsBrokerClient", lambda: client)
-    monkeypatch.setattr(work_kinds_plugin, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(work_kinds_plugin.drafting, "TasksBrokerClient", lambda: client)
+    monkeypatch.setattr(work_kinds_plugin, "TasksBrokerClient", lambda: client)
     work_kinds_plugin.register(fake_ctx)
     plugins = {
         "inbound": load_plugin("hermes-smd-inbound"),

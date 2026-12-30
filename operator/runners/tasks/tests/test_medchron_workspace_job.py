@@ -5,7 +5,7 @@ meanwhile (2026-12-07, plan gate G9b).
 
 Every test runs on the lifecycle matrix's real seat: the real chronology lane,
 the real broker on its socket, the real ledger and audit log, through the real
-lane-proof gate (``real_lane_gate``). ``_waiting`` revokes the chronology's
+lane-proof gate (``real_work_kind_gate``). ``_waiting`` revokes the chronology's
 proof, as the switch does; ``_rollback`` proves it again.
 """
 
@@ -79,7 +79,7 @@ def _cli(capsys, *argv: str) -> tuple[int, Any]:
     return code, json.loads(out)
 
 
-def test_a_taken_task_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_path, monkeypatch, real_lane_gate):
+def test_a_taken_task_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         before = (life.lane.queue / f"{jid}.json").read_text()
@@ -105,7 +105,7 @@ def test_a_taken_task_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_
     assert got["launches"] == [] and got["in_progress"] == [] and got["holds"] == []
 
 
-def test_an_update_take_names_its_kind(tmp_path, monkeypatch, real_lane_gate):
+def test_an_update_take_names_its_kind(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> str:
         _authored(life, " {}")
         env = {
@@ -125,7 +125,7 @@ def _envelope() -> dict[str, Any]:
     return env("2026-PI-102", "m-1")
 
 
-def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_path, monkeypatch, real_lane_gate):
+def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_path, monkeypatch, real_work_kind_gate):
     """FALSIFIER for ``work_kind_proof.admits``' guard: the envelope is still in the queue
     (the workspace reads it there), the lane is proven again, and the seat never
     claims it, nor any other chronology: the seat has no chronology run since
@@ -145,7 +145,9 @@ def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_
     assert taken == [] and state == "running" and other == []
 
 
-def test_a_second_take_is_already_so_for_the_workspace_and_refused_for_another(tmp_path, monkeypatch, real_lane_gate):
+def test_a_second_take_is_already_so_for_the_workspace_and_refused_for_another(
+    tmp_path, monkeypatch, real_work_kind_gate
+):
     def body(life: Life) -> int:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -168,7 +170,7 @@ def test_a_task_the_seat_already_claimed_is_not_taken(tmp_path, monkeypatch):
     _scene(tmp_path, monkeypatch, body)
 
 
-def test_progress_is_the_stage_a_status_read_shows_and_writes_no_audit_row(tmp_path, monkeypatch, real_lane_gate):
+def test_progress_is_the_stage_a_status_read_shows_and_writes_no_audit_row(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[dict, tuple]:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -186,7 +188,7 @@ def test_progress_is_the_stage_a_status_read_shows_and_writes_no_audit_row(tmp_p
 
 
 def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_the_workspace(
-    tmp_path, monkeypatch, real_lane_gate
+    tmp_path, monkeypatch, real_work_kind_gate
 ):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
@@ -224,7 +226,7 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
     assert got["marker"] == [] and got["launches"] == []
 
 
-def test_decline_ends_a_waiting_workspace_task(tmp_path, monkeypatch, real_lane_gate):
+def test_decline_ends_a_waiting_workspace_task(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[str, bool]:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -237,7 +239,7 @@ def test_decline_ends_a_waiting_workspace_task(tmp_path, monkeypatch, real_lane_
     assert state == "failed" and not queued
 
 
-def test_release_puts_the_task_back_waiting_as_the_pickup_reads_it(tmp_path, monkeypatch, real_lane_gate):
+def test_release_puts_the_task_back_waiting_as_the_pickup_reads_it(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -275,7 +277,7 @@ def test_the_broker_refuses_running_to_submitted_off_the_old_route(tmp_path, mon
     _scene(tmp_path, monkeypatch, body)
 
 
-def test_end_records_could_not_with_its_code_and_nothing_runs_it(tmp_path, monkeypatch, real_lane_gate):
+def test_end_records_could_not_with_its_code_and_nothing_runs_it(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[dict, list, bool]:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -291,7 +293,7 @@ def test_end_records_could_not_with_its_code_and_nothing_runs_it(tmp_path, monke
     assert launches == [] and not queued
 
 
-def test_the_recorder_requires_the_take_closes_it_and_grades_unaided(tmp_path, monkeypatch, real_lane_gate):
+def test_the_recorder_requires_the_take_closes_it_and_grades_unaided(tmp_path, monkeypatch, real_work_kind_gate):
     from bin.lib import work_health_runs as runs_wh
 
     rec = {
@@ -333,12 +335,12 @@ def test_the_recorder_requires_the_take_closes_it_and_grades_unaided(tmp_path, m
     assert got["grade"]["unaided"] is True and got["grade"]["aided"] == []
 
 
-def test_the_cli_matches_the_shapes_the_adapters_call(tmp_path, monkeypatch, capsys, real_lane_gate):
-    from tasks.medchron import lane as lane_mod
+def test_the_cli_matches_the_shapes_the_adapters_call(tmp_path, monkeypatch, capsys, real_work_kind_gate):
+    from tasks.medchron import lane as kind_mod
 
     def body(life: Life) -> list[tuple[int, Any]]:
         jid = _waiting(life)
-        monkeypatch.setattr(lane_mod, "build", lambda: life.lane)
+        monkeypatch.setattr(kind_mod, "build", lambda: life.lane)
         return [
             _cli(capsys, "take", jid),
             _cli(capsys, "take", jid),
@@ -372,7 +374,7 @@ def _billed(life: Life, jid: str) -> list[dict[str, Any]]:
 
 
 def test_running_spend_is_seen_by_the_month_and_the_final_cost_lands_exactly_once(
-    tmp_path, monkeypatch, real_lane_gate
+    tmp_path, monkeypatch, real_work_kind_gate
 ):
     """take, progress with cents three times, deliver: another job's budget check sees the
     running cost, and the month ends at the final cost exactly once (a set, never an add)."""
@@ -404,7 +406,7 @@ def test_running_spend_is_seen_by_the_month_and_the_final_cost_lands_exactly_onc
     assert got["month"] == 31_000 and got["again"] is True and got["pages"] == 5
 
 
-def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_lane_gate):
+def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> tuple[int, int, int]:
         client = life.client()
         before = client.allowance()["cents_used"]
@@ -419,7 +421,7 @@ def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_la
     assert month == 9_500 and cents == 9_500 and pages == 0  # its cost stays; no page is debited
 
 
-def test_a_released_task_keeps_its_last_cost(tmp_path, monkeypatch, real_lane_gate):
+def test_a_released_task_keeps_its_last_cost(tmp_path, monkeypatch, real_work_kind_gate):
     def body(life: Life) -> int:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -441,7 +443,7 @@ def _fill(life: Life, pages: int) -> None:
 
 
 def test_a_wait_a_new_cycle_frees_goes_back_running_at_the_next_take_and_delivers(
-    tmp_path, monkeypatch, real_lane_gate
+    tmp_path, monkeypatch, real_work_kind_gate
 ):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
@@ -461,7 +463,7 @@ def test_a_wait_a_new_cycle_frees_goes_back_running_at_the_next_take_and_deliver
     assert got["retake"]["ok"] is True and got["row"]["state"] == "delivered"
 
 
-def test_a_release_keeps_smds_approval_and_never_bills_the_same_pages_twice(tmp_path, monkeypatch, real_lane_gate):
+def test_a_release_keeps_smds_approval_and_never_bills_the_same_pages_twice(tmp_path, monkeypatch, real_work_kind_gate):
     """approve 3, release (a re-pull error), take, the same wait again: already so, no
     second billing row. A larger wait bills only the difference (approvals add, as the
     old route's do)."""
@@ -499,7 +501,7 @@ def test_a_release_keeps_smds_approval_and_never_bills_the_same_pages_twice(tmp_
     assert got["state"] == "delivered"
 
 
-def test_a_task_crossing_a_cycle_debits_the_cycle_it_is_delivered_in(tmp_path, monkeypatch, real_lane_gate):
+def test_a_task_crossing_a_cycle_debits_the_cycle_it_is_delivered_in(tmp_path, monkeypatch, real_work_kind_gate):
     """Submitted, taken and spent in one cycle, delivered in the next: its pages and final
     cost are the delivery cycle's, the first cycle keeps none, and the reply's "remain"
     figure is the delivery cycle's. An old-route row stays on its own created cycle."""

@@ -56,7 +56,7 @@ DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "negotiation-watch"
 #: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/work-kinds.yaml (work-health reads it).
-BUSY_PIDS = tuple(work_kinds.LANE_CHILD_PID[lane] for lane in work_kinds.LANE_WAITS_FOR["negotiation"])
+BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[lane] for lane in work_kinds.KIND_WAITS_FOR["negotiation"])
 BUSY_RETRY_SECONDS = 30.0
 HEARTBEAT_SECONDS = 30.0
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -284,7 +284,7 @@ def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str,
     return state
 
 
-def build_lane(d: Daemon) -> NegotiationLane | None:
+def build_work_kind(d: Daemon) -> NegotiationLane | None:
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the negotiation lane is not started", QUEUE_ENV)
@@ -308,7 +308,7 @@ def build_lane(d: Daemon) -> NegotiationLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_lane(d)
+    lane = build_work_kind(d)
     if lane is None:
         return None
     t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="negotiation-lane", daemon=True)
@@ -317,4 +317,4 @@ def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float)
     return t
 
 
-__all__ = ["NegotiationBroker", "NegotiationLane", "build_lane", "report", "start_work_kind", "wake_task"]
+__all__ = ["NegotiationBroker", "NegotiationLane", "build_work_kind", "report", "start_work_kind", "wake_task"]

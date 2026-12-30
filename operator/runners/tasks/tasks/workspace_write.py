@@ -361,7 +361,7 @@ def parser(prog: str, description: str) -> argparse.ArgumentParser:
     return ap
 
 
-def main(argv: list[str] | None, w: Writer, build_lane: Callable[[], Any], prog: str, description: str) -> int:
+def main(argv: list[str] | None, w: Writer, build_work_kind: Callable[[], Any], prog: str, description: str) -> int:
     """A lane's command line: its daemon environment read, its lane built, one record planned or written."""
     ap = parser(prog, description)
     a = ap.parse_args(argv)
@@ -374,7 +374,9 @@ def main(argv: list[str] | None, w: Writer, build_lane: Callable[[], Any], prog:
     except (OSError, ValueError) as exc:
         print(json.dumps({"ok": False, "refused": f"the record cannot be read: {exc}"}))
         return REFUSED
-    return run(build_lane(), a.job_id, rec, w, dry_run=a.dry_run, confirm=a.confirm, by=a.by.strip(), plan_seen=a.plan)
+    return run(
+        build_work_kind(), a.job_id, rec, w, dry_run=a.dry_run, confirm=a.confirm, by=a.by.strip(), plan_seen=a.plan
+    )
 
 
 def exit_on_signals() -> None:

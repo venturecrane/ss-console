@@ -61,7 +61,7 @@ NEW_MAIL = "mcp_msgraph_mail_send_message"
 ADJUSTER = "pat.adjuster@carrier.example"
 #: Facts the turn found, as a colleague would leave them: no wording about who is working on what.
 CLOSING = "Moved the two adjuster letters into Correspondence. The carrier's March letter is already on the file."
-N = whole_email.READS_BEFORE_HANDOVER
+N = whole_email.READS_BEFORE_HANDED
 
 
 def _turn(session: str, graph: str = GRAPH, imid: str = IMID) -> inbound.InboundOrigin:
@@ -391,7 +391,7 @@ def test_each_work_kind_tells_its_turn_the_whole_email_is_the_workspaces(
     work_kinds = load_plugin("hermes-smd-lanes")
     _turn("mail-turn-lanes", kit.ORIGIN.message_id, kit.ORIGIN.internet_message_id)
     for work_kind in ("medchron", "demand", "drafting"):
-        module, tool, args = kit._lanes(work_kinds)[work_kind]
+        module, tool, args = kit._work_kinds(work_kinds)[work_kind]
         said = {}
         for on in (False, True):
             _proofs(broker["tmp"], whole=on)
@@ -406,7 +406,7 @@ def test_each_work_kind_tells_its_turn_the_whole_email_is_the_workspaces(
             )()
             for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
                 monkeypatch.setattr(
-                    mod, "JobsBrokerClient", lambda *a, c=client, **k: c, raising=False
+                    mod, "TasksBrokerClient", lambda *a, c=client, **k: c, raising=False
                 )
                 monkeypatch.setattr(mod, "_origin", lambda *a, **k: kit.ORIGIN, raising=False)
             whole_email._reset_for_tests()
@@ -497,7 +497,7 @@ def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
         return task_intake.handed_answer()
 
     client = type("C", (), {"drafting_submit": staticmethod(submit)})()
-    monkeypatch.setattr(work_kinds.drafting, "JobsBrokerClient", lambda *a, **k: client)
+    monkeypatch.setattr(work_kinds.drafting, "TasksBrokerClient", lambda *a, **k: client)
     monkeypatch.setattr(work_kinds.drafting, "_origin", lambda *a, **k: origin)
     args = {
         "matter_id": "m-invented",

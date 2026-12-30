@@ -129,9 +129,9 @@ def main(argv: list[str] | None = None) -> int:
         "approve-standing": lambda d: allowance.approve_standing(d, a.job_id, need=a.need, pages=a.pages, left=a.left),
     }
     wt.daemon_env(BINDING)
-    from . import lane as lane_mod
+    from . import lane as kind_mod
 
-    return run(lane_mod.build(), acts[a.verb])
+    return run(kind_mod.build(), acts[a.verb])
 
 
 __all__ = [

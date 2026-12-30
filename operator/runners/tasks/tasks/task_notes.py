@@ -262,7 +262,7 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
     from .proof import watch
 
     name = getattr(d, "LANE", "")
-    work_kind = LANES.get(name) or ((work_kinds.LANE_JOB_KIND.get(name, f"{name}_job"), "") if hand_finish else None)
+    work_kind = LANES.get(name) or ((work_kinds.KIND_TASK_KIND.get(name, f"{name}_job"), "") if hand_finish else None)
     if work_kind is None or watch.in_proof_run(d):
         return NOT_OWED
     kind, status_verb = work_kind

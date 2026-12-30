@@ -115,7 +115,7 @@ POST_TIMEOUT_SECONDS = 5.0
 TICK_BUDGET_SECONDS = 20.0
 MAX_CARDS_PER_TICK = 10
 
-JOB_LANES = ("demand", "drafting", "litigation", "medchron", "records")
+WORK_KINDS = ("demand", "drafting", "litigation", "medchron", "records")
 TASK_TERMINAL = ("delivered", "failed", "held")
 
 _TOOL_TOKEN_RE = re.compile(r"^[a-z0-9_:.-]{1,64}$")
@@ -334,7 +334,7 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
     out: dict[str, dict] = {}
     if not wanted:
         return out
-    for lane in JOB_LANES:
+    for lane in WORK_KINDS:
         try:
             rows = _work_kind_rows(conn, lane, horizon)
         except sqlite3.OperationalError as exc:
@@ -434,7 +434,9 @@ def _base(req: dict) -> dict:
     }
 
 
-def _lane_card(prefix: str, base: dict, lane: dict, event_at: datetime, matter: object) -> dict:
+def _work_kind_card(
+    prefix: str, base: dict, lane: dict, event_at: datetime, matter: object
+) -> dict:
     received = _parse_ts(base["received_at"]) or event_at
     return {
         "card_key": f"{prefix}:lane_unproven:{lane['key']}",
@@ -489,7 +491,7 @@ def _hold_cards(
                 "who": "(no indexed request: a scheduled run or an unindexed sender)",
                 "subject": f"{h['key']} job {h['id']}",
             }
-        card = _lane_card(prefix, base, lane, _parse_ts(h["updated"]) or now, h["matter"])
+        card = _work_kind_card(prefix, base, lane, _parse_ts(h["updated"]) or now, h["matter"])
         if card["card_key"] not in done:
             cards.append(card)
     return cards
@@ -539,7 +541,7 @@ def _in_turn_cards(
             if _ended_before(skill, req, sent, jobs or {}, proofs):
                 continue
             lane = {"key": skill, "job_lane": None, "held_job": None, "why": proofs.why(skill)}
-            card = _lane_card(
+            card = _work_kind_card(
                 _sha(f"lane:{skill}"), _base(req), lane, _parse_ts(sent[0]["ts"]) or now, None
             )
             if card["card_key"] not in done:

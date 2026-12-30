@@ -76,7 +76,7 @@ def test_a_count_is_named_only_while_the_pull_runs(tmp_path: Path) -> None:
     assert "progress" not in progress.current(jd) and progress.current(jd)["stage"] == "transcribe"
 
 
-class _Lane:
+class _WorkKind:
     def __init__(self, jd: Path, fail: bool = False) -> None:
         self.jd, self.fail, self.sent = jd, fail, []
         self.broker = self
@@ -95,7 +95,7 @@ def test_the_heartbeat_sends_on_a_move_and_at_least_every_two_minutes(tmp_path: 
     """FALSIFIER: send only on change and a long, slow batch leaves the row frozen;
     send every beat and the broker is written every 30 seconds for nothing."""
     jd = _job(tmp_path, {"current": {"stage": "pull"}}, {"done": 8, "total": 502})
-    work_kind, sent, t = _Lane(jd), {}, [1000.0]
+    work_kind, sent, t = _WorkKind(jd), {}, [1000.0]
     progress.report(work_kind, "j", sent, lambda: t[0])
     t[0] += 30
     progress.report(work_kind, "j", sent, lambda: t[0])  # nothing moved, under two minutes
@@ -112,13 +112,13 @@ def test_the_heartbeat_sends_on_a_move_and_at_least_every_two_minutes(tmp_path: 
 def test_a_refused_note_is_tried_again_and_never_raises(tmp_path: Path) -> None:
     jd = _job(tmp_path, {"current": {"stage": "pull"}})
     sent: dict = {}
-    progress.report(_Lane(jd, fail=True), "j", sent, lambda: 1.0)
+    progress.report(_WorkKind(jd, fail=True), "j", sent, lambda: 1.0)
     assert sent == {}
 
 
 @pytest.mark.parametrize("bad", [{"current": {"stage": "Pull Files"}}, {}])
 def test_nothing_is_sent_without_a_stage_the_broker_reads(tmp_path: Path, bad: dict) -> None:
-    work_kind = _Lane(_job(tmp_path, bad))
+    work_kind = _WorkKind(_job(tmp_path, bad))
     progress.report(work_kind, "j", {}, lambda: 1.0)
     assert work_kind.sent == []
 
@@ -136,9 +136,9 @@ print(json.dumps([{"unit": "drafting", "outcome": "failed", "stage": "gate", "re
 def test_the_ending_record_keeps_the_timings_and_the_heartbeat_sends_the_note(tmp_path: Path) -> None:
     """FALSIFIER: drop ``final_fields`` from ``_report`` and the timings go with
     the run dir; drop the lane's ``heartbeat`` override and a running row never moves."""
-    from test_drafting_lane import _lane, _submit
+    from test_drafting_lane import _work_kind, _submit
 
-    work_kind, client = _lane(tmp_path, TIMED_RUNNER)
+    work_kind, client = _work_kind(tmp_path, TIMED_RUNNER)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "failed"
     ending = next(f for _j, s, f in client.records if s == "failed")

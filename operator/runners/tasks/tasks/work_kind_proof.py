@@ -70,7 +70,7 @@ SEAT_PAUSED = "seat_paused"
 WORKSPACE_STATE = "workrunner"
 
 #: The skill that queues each daemon lane's jobs (the lane's ``LANE``).
-SKILLS = {lane: work_kinds.LANE_SKILL[lane] for lane in work_kinds.QUEUED_LANES}
+SKILLS = {lane: work_kinds.KIND_SKILL[lane] for lane in work_kinds.QUEUED_KINDS}
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?$")
 _CLASS_RE = re.compile(r"^[a-z_]{1,40}$")
 UPDATE_CLASS = "update_delivered"
@@ -436,13 +436,13 @@ def claim_move(src: Path, dst: Path) -> bool:
 TAKERS = frozenset({"workrunner"})
 #: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
 #: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
-HANDOVER_KEY = "handover_reasons"
+HANDED_KEY = "handover_reasons"
 HANDOVER_REASONS = frozenset(
     {"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply", "request"}
 )
 #: How a hand-over is made (handover.py ``OPTIONS_KEY``, ``OPTIONS``; kept in step the same way).
-HANDOVER_OPTIONS_KEY = "handover_options"
-HANDOVER_OPTIONS = frozenset({"whole_email", "tasks"})
+HANDED_OPTIONS_KEY = "handover_options"
+HANDED_OPTIONS = frozenset({"whole_email", "tasks"})
 #: The reasons ``whole_email`` needs beside it (handover.py ``WHOLE_EMAIL_NEEDS``, kept in step the same way):
 #: without ``request`` a lane submit after the bound's hand-over would run the job on the seat while the lead
 #: does the email too; without ``no_reply`` the bound has no row to open.
@@ -479,19 +479,19 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY)
+    known = ("schema", "lanes", "revoked", HANDED_KEY, HANDED_OPTIONS_KEY)
     problems = [f"unknown top-level key {k!r}" for k in doc if k not in known]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
-    reasons = doc.get(HANDOVER_KEY, [])
+    reasons = doc.get(HANDED_KEY, [])
     if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
-        problems.append(f"{HANDOVER_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
-    options = doc.get(HANDOVER_OPTIONS_KEY, [])
-    if not isinstance(options, list) or not set(options) <= HANDOVER_OPTIONS:
-        problems.append(f"{HANDOVER_OPTIONS_KEY} must be a list of {sorted(HANDOVER_OPTIONS)}")
+        problems.append(f"{HANDED_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
+    options = doc.get(HANDED_OPTIONS_KEY, [])
+    if not isinstance(options, list) or not set(options) <= HANDED_OPTIONS:
+        problems.append(f"{HANDED_OPTIONS_KEY} must be a list of {sorted(HANDED_OPTIONS)}")
     elif "whole_email" in options and not (isinstance(reasons, list) and WHOLE_EMAIL_NEEDS <= set(reasons)):
         problems.append(
-            f"{HANDOVER_OPTIONS_KEY}: whole_email needs {' and '.join(sorted(WHOLE_EMAIL_NEEDS))} in {HANDOVER_KEY}"
+            f"{HANDED_OPTIONS_KEY}: whole_email needs {' and '.join(sorted(WHOLE_EMAIL_NEEDS))} in {HANDED_KEY}"
             " too, or a job could run on the seat while the workspace also answers the email"
         )
     work_kinds, revoked = doc.get("lanes"), doc.get("revoked")
@@ -514,9 +514,9 @@ def validate(path: Path) -> list[str]:
 
 __all__ = [
     "AUTHORED_NAME",
-    "HANDOVER_KEY",
-    "HANDOVER_OPTIONS",
-    "HANDOVER_OPTIONS_KEY",
+    "HANDED_KEY",
+    "HANDED_OPTIONS",
+    "HANDED_OPTIONS_KEY",
     "WHOLE_EMAIL_NEEDS",
     "HANDOVER_REASONS",
     "HOLD_PREFIX",

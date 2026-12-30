@@ -321,11 +321,11 @@ def _parents(name: str) -> list[str]:
     return [".".join(parts[:i]) for i in range(1, len(parts))]
 
 
-def _subcommand(lane_mod: Path) -> str:
+def _subcommand(kind_mod: Path) -> str:
     """The subcommand a lane's child runs: the last word its ``*runner_cmd()`` returns or gives
     the launch line (``child.as_the_child("demand")``); "" for a lane
     with no ``*runner_cmd()`` at all, which starts no child (the chronology since 2026-12-12)."""
-    tree = _tree(lane_mod)
+    tree = _tree(kind_mod)
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name.endswith("runner_cmd"):
             for sub in ast.walk(node):
@@ -333,7 +333,7 @@ def _subcommand(lane_mod: Path) -> str:
                     words = sub.value.elts if isinstance(sub.value, ast.List) else sub.value.args
                     if words and isinstance(words[-1], ast.Constant) and isinstance(words[-1].value, str):
                         return words[-1].value
-            raise ValueError(f"{lane_mod}: no *runner_cmd() ending in a literal subcommand")
+            raise ValueError(f"{kind_mod}: no *runner_cmd() ending in a literal subcommand")
     return ""
 
 
@@ -423,11 +423,11 @@ def compute(repo: Path) -> tuple[dict[str, str], dict[str, Reach], dict[str, str
     lane-owned units (every lane of the table owns its units, child or not)."""
     pkg = repo / PKG
     index = module_index(pkg)
-    units = owned_units(_table_names(repo, "JOB_LANES"))
+    units = owned_units(_table_names(repo, "WORK_KINDS"))
     module_of = {p.relative_to(pkg).as_posix(): name for name, p in index.items()}
     prints, reaches = {}, {}
     # The lanes that run a job child: a queued lane has its child pid file.
-    for lane in _table_names(repo, "LANE_CHILD_PID"):
+    for lane in _table_names(repo, "KIND_CHILD_PID"):
         r = reach(lane, index, units, pkg)
         prints[lane] = fingerprint(repo, r, units, module_of)
         reaches[lane] = r

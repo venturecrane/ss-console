@@ -219,7 +219,7 @@ def _plan(lane, jid, matter=None, **kw):
 def _cli(monkeypatch, lane, ms=None):
     ms = ms or _MatterSeat()
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(demand_work_kind, "build_lane", lambda _d: lane)
+    monkeypatch.setattr(demand_work_kind, "build_work_kind", lambda _d: lane)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     monkeypatch.setattr(dbs.hand_notify, "_seat_client", lambda: ms)
 

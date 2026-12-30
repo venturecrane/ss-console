@@ -27,18 +27,18 @@ _DEFAULT_TIMEOUT_SECONDS = 5.0
 SAVE_SECONDS = 40.0
 
 
-class JobsBrokerError(RuntimeError):
+class TasksBrokerError(RuntimeError):
     """A jobs broker request failed (broker unreachable, refused, or malformed)."""
 
 
-class JobsBrokerClient:
+class TasksBrokerClient:
     def __init__(
         self, *, socket_path: str | None = None, timeout: float = _DEFAULT_TIMEOUT_SECONDS
     ) -> None:
         self._socket_path = socket_path or os.environ.get(SOCKET_ENV, "")
         self._timeout = timeout
         if not self._socket_path:
-            raise JobsBrokerError(f"{SOCKET_ENV} is unset; cannot reach the broker")
+            raise TasksBrokerError(f"{SOCKET_ENV} is unset; cannot reach the broker")
 
     def submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """Returns the broker's answer: ``accepted`` with a ``job_id`` and the
@@ -187,13 +187,13 @@ class JobsBrokerClient:
                 self._socket_path, encoded, timeout=wait or self._timeout
             )
         except OSError as exc:
-            raise JobsBrokerError(f"broker socket error: {exc}") from exc
+            raise TasksBrokerError(f"broker socket error: {exc}") from exc
         try:
             resp = json.loads(bytes(buf).decode("utf-8") or "{}")
         except ValueError as exc:
-            raise JobsBrokerError("broker returned malformed JSON") from exc
+            raise TasksBrokerError("broker returned malformed JSON") from exc
         if not isinstance(resp, dict) or resp.get("ok") is not True:
             err = resp.get("error") if isinstance(resp, dict) else "unknown"
             msg = resp.get("message") if isinstance(resp, dict) else ""
-            raise JobsBrokerError(f"broker refused: {err}: {msg}")
+            raise TasksBrokerError(f"broker refused: {err}: {msg}")
         return resp

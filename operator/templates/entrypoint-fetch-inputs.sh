@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # entrypoint-fetch-inputs.sh: the one fetch every lane's firm inputs go
 # through, SOURCED by entrypoint.sh before the lane files (same shell, as
-# root). It defines _fetch_lane_inputs and nothing else.
+# root). It defines _fetch_kind_inputs and nothing else.
 #
 # WHY (2026-10-14, A&P v141). The litigation inputs were in the vault
 # (vaults/ashton-price/litigation/, 422 objects, uploaded 13:32Z) and the boot
@@ -13,7 +13,7 @@
 # failure gets retries, and a failed fetch of inputs the vault DOES hold is
 # logged as the error it is, never as "none authored".
 #
-# _fetch_lane_inputs <prefix> <dest> <marker-file>
+# _fetch_kind_inputs <prefix> <dest> <marker-file>
 #   Copies s3://<config bucket>/vaults/<slug>/<prefix>/ into <dest>.r2.tmp/,
 #   up to three attempts, and succeeds only when <marker-file> arrived. The
 #   caller keeps its own fail-static branches (swap in, keep the old copy,
@@ -26,7 +26,7 @@
 # fetched | kept (fetch failed, the seat's earlier copy stays) | absent (a clean
 # vault listing holds none) | unreachable (the vault holds them or could not be
 # listed, and this seat has no copy). The in-image self-test (selftest.sh
-# lane_authored) reads it: a lane whose vault is cleanly empty is NOT authored
+# kind_authored) reads it: a lane whose vault is cleanly empty is NOT authored
 # for the seat, so its presence check is skipped with a note, while an
 # unreachable vault still counts as authored and fails the check. Without it,
 # pilot-smokeball (demand-letter-drafter enabled, no demand inputs ever
@@ -41,7 +41,7 @@
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
 
-_record_lane_inputs_state() { # <prefix> <fetched|kept|absent|unreachable>
+_record_kind_inputs_state() { # <prefix> <fetched|kept|absent|unreachable>
   local dir="${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}" tmp
   install -d -o root -g root -m 0755 "${dir}" || return 1
   tmp="$(mktemp "${dir}/.$1.inputs.XXXXXX")" || return 1
@@ -52,7 +52,7 @@ _record_lane_inputs_state() { # <prefix> <fetched|kept|absent|unreachable>
   return 1
 }
 
-_fetch_lane_inputs() {
+_fetch_kind_inputs() {
   local prefix="$1" dest="$2" marker="$3" attempt err src state
   src="s3://${R2_BUCKET_CONFIG}/vaults/${CUSTOMER_SLUG}/${prefix}/"
   _FETCH_INPUTS_STATE=""
@@ -64,7 +64,7 @@ _fetch_lane_inputs() {
                aws s3 cp --endpoint-url "${_seed_endpoint}" --only-show-errors \
                  --recursive "${src}" "${dest}.r2.tmp/" 2>&1) \
        && [ -f "${dest}.r2.tmp/${marker}" ]; then
-      _record_lane_inputs_state "${prefix}" fetched || log "WARN: could not record the ${prefix} inputs state"
+      _record_kind_inputs_state "${prefix}" fetched || log "WARN: could not record the ${prefix} inputs state"
       return 0
     fi
     log "WARN: ${prefix} inputs fetch attempt ${attempt}/3 did not land ${marker}: $(printf '%s' "${err}" | head -n 2 | tr '\n' ' ' | cut -c1-300)"
@@ -87,7 +87,7 @@ _fetch_lane_inputs() {
   fi
   state="${_FETCH_INPUTS_STATE}"
   [ -f "${dest}/${marker}" ] && state="kept"
-  _record_lane_inputs_state "${prefix}" "${state}" || log "WARN: could not record the ${prefix} inputs state"
+  _record_kind_inputs_state "${prefix}" "${state}" || log "WARN: could not record the ${prefix} inputs state"
   return 1
 }
 
@@ -95,7 +95,7 @@ _fetch_lane_inputs() {
 # A lane's live path is a SYMLINK to a version named for the first 8 hex of its
 # marker object's ETag: ${CONFIG_DIR}/records -> records.v1a2b3c4d/, and the
 # chronology's ${CONFIG_DIR}/medchron-firm.yaml -> medchron-firm.v1a2b3c4d.yaml.
-# The boot fetches into <live>.r2.tmp as before, then _adopt_lane_inputs owns the
+# The boot fetches into <live>.r2.tmp as before, then _adopt_kind_inputs owns the
 # copy root:jobs, VALIDATES it with the runner's own validator from the jobs
 # bundle venv, and only then renames it to its version and swaps the symlink with
 # one rename. A refused copy is removed, the live symlink stays, and the verdict
@@ -106,11 +106,11 @@ _fetch_lane_inputs() {
 _FIRM_VALIDATOR_PY="${SMD_FIRM_VALIDATOR_PYTHON:-${SMD_LAYOUT_TASKS_PYTHON}}"
 _FIRM_LINK_PY="${SMD_FIRM_LINK_PYTHON:-${SMD_LAYOUT_HERMES_PYTHON}}"
 
-# _lane_version_path <live> <label>
-_lane_version_path() { case "$1" in *.yaml) printf '%s' "${1%.yaml}.v$2.yaml" ;; *) printf '%s' "$1.v$2" ;; esac; }
+# _kind_version_path <live> <label>
+_kind_version_path() { case "$1" in *.yaml) printf '%s' "${1%.yaml}.v$2.yaml" ;; *) printf '%s' "$1.v$2" ;; esac; }
 
-# _swap_lane_link <live> <version-path>: point <live> at the version in ONE rename.
-_swap_lane_link() {
+# _swap_kind_link <live> <version-path>: point <live> at the version in ONE rename.
+_swap_kind_link() {
   local tmp
   tmp="$(dirname "$1")/.$(basename "$1").link-$$"
   rm -f "${tmp}"
@@ -122,39 +122,39 @@ _swap_lane_link() {
   return 1
 }
 
-# _lane_inputs_legacy <live>: a copy from a boot before versioning (a real dir or
+# _kind_inputs_legacy <live>: a copy from a boot before versioning (a real dir or
 # file) becomes version 00000000, so a failed fetch still keeps it and the
 # applier replaces it on its first tick.
-_lane_inputs_legacy() {
+_kind_inputs_legacy() {
   local v
   if [ ! -e "$1" ] || [ -L "$1" ]; then return 0; fi
-  v="$(_lane_version_path "$1" 00000000)"
+  v="$(_kind_version_path "$1" 00000000)"
   rm -rf "${v}"
-  mv "$1" "${v}" && _swap_lane_link "$1" "${v}"
+  mv "$1" "${v}" && _swap_kind_link "$1" "${v}"
 }
 
-# _lane_inputs_label <r2 key>: _LANE_LABEL = the key's ETag, first 8 hex, or "".
+# _kind_inputs_label <r2 key>: _KIND_LABEL = the key's ETag, first 8 hex, or "".
 # Read BEFORE the copy: a publish landing mid-copy then labels the copy with the
 # older ETag, and the applier's next tick sees the newer one and re-adopts.
-_lane_inputs_label() {
-  _LANE_LABEL="$(AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?}" \
+_kind_inputs_label() {
+  _KIND_LABEL="$(AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?}" \
     aws s3api head-object --endpoint-url "${_seed_endpoint}" --bucket "${R2_BUCKET_CONFIG}" --key "$1" \
-      --query ETag --output text 2>/dev/null | tr -d '"' | cut -c1-8 | tr 'A-F' 'a-f')" || _LANE_LABEL=""
-  case "${_LANE_LABEL}" in
+      --query ETag --output text 2>/dev/null | tr -d '"' | cut -c1-8 | tr 'A-F' 'a-f')" || _KIND_LABEL=""
+  case "${_KIND_LABEL}" in
     [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
-    *) _LANE_LABEL="" ;;
+    *) _KIND_LABEL="" ;;
   esac
 }
 
-# _lane_inputs_begin <lane> <live>: before a lane's fetch, convert a legacy copy
+# _kind_inputs_begin <lane> <live>: before a lane's fetch, convert a legacy copy
 # and read the version label of what is about to be fetched.
-_lane_inputs_begin() {
-  _lane_inputs_legacy "$2" || log "WARN: could not convert the $1 inputs at $2 to a versioned copy"
-  _lane_inputs_label "vaults/${CUSTOMER_SLUG}/$1/$1-firm.yaml"
+_kind_inputs_begin() {
+  _kind_inputs_legacy "$2" || log "WARN: could not convert the $1 inputs at $2 to a versioned copy"
+  _kind_inputs_label "vaults/${CUSTOMER_SLUG}/$1/$1-firm.yaml"
 }
 
-# _own_lane_inputs <path>: root:jobs, dirs 0750, files 0640 (a trailing / follows the link).
-_own_lane_inputs() {
+# _own_kind_inputs <path>: root:jobs, dirs 0750, files 0640 (a trailing / follows the link).
+_own_kind_inputs() {
   chown -R root:jobs "$1"
   if [ -d "$1" ]; then
     find "$1" -type d -exec chmod 0750 {} +
@@ -164,9 +164,9 @@ _own_lane_inputs() {
   fi
 }
 
-# _validate_lane_inputs <lane> <path>: 0 valid, 1 refused, 2 the validator could
+# _validate_kind_inputs <lane> <path>: 0 valid, 1 refused, 2 the validator could
 # not run. Its last words go to _VALIDATE_OUT.
-_validate_lane_inputs() {
+_validate_kind_inputs() {
   local rc=0
   _VALIDATE_OUT=""
   if [ ! -x "${_FIRM_VALIDATOR_PY}" ]; then
@@ -184,8 +184,8 @@ load(sys.argv[1])' "$2" 2>&1)" || rc=$?
   case "${rc}" in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
-# _prune_lane_versions <live>: keep the newest three versions and the live one.
-_prune_lane_versions() {
+# _prune_kind_versions <live>: keep the newest three versions and the live one.
+_prune_kind_versions() {
   local cur v n=0 pat
   cur="$(readlink "$1" 2>/dev/null)" || cur=""
   case "$1" in *.yaml) pat="${1%.yaml}.v*.yaml" ;; *) pat="$1.v*" ;; esac
@@ -197,44 +197,44 @@ _prune_lane_versions() {
   done
 }
 
-# _adopt_lane_inputs <lane> <live> <staged>: own, validate, rename to its version
-# (_LANE_LABEL, else the marker's sha256), swap. 0 = the live path now names the
+# _adopt_kind_inputs <lane> <live> <staged>: own, validate, rename to its version
+# (_KIND_LABEL, else the marker's sha256), swap. 0 = the live path now names the
 # staged copy; 1 = the live copy stands (refused, or the validator could not run
 # while a copy was in place: a broken validator never replaces a working copy;
 # with NO copy the lane could not run anyway, so it adopts with a loud line and
 # the runner's own gate still checks every job).
-_adopt_lane_inputs() {
-  local lane="$1" live="$2" staged="$3" label="${_LANE_LABEL:-}" ver marker rc=0
+_adopt_kind_inputs() {
+  local lane="$1" live="$2" staged="$3" label="${_KIND_LABEL:-}" ver marker rc=0
   if [ -z "${label}" ]; then
     marker="${staged}"
     if [ -d "${staged}" ]; then marker="${staged}/${lane}-firm.yaml"; fi
     label="$({ sha256sum "${marker}" 2>/dev/null || shasum -a 256 "${marker}"; } | cut -c1-8)" || label=""
   fi
-  _own_lane_inputs "${staged}"
-  _validate_lane_inputs "${lane}" "${staged}" || rc=$?
+  _own_kind_inputs "${staged}"
+  _validate_kind_inputs "${lane}" "${staged}" || rc=$?
   if [ "${rc}" = 1 ]; then
     rm -rf "${staged}"
-    _record_lane_inputs_state "${lane}" rejected || log "WARN: could not record the ${lane} inputs state"
+    _record_kind_inputs_state "${lane}" rejected || log "WARN: could not record the ${lane} inputs state"
     log "ERROR: the ${lane} firm inputs in the vault (version ${label}) do not validate, so they were NOT adopted; keeping $(readlink "${live}" 2>/dev/null || echo 'no copy'): ${_VALIDATE_OUT}"
     return 1
   fi
   if [ "${rc}" = 2 ] && [ -e "${live}" ]; then
     rm -rf "${staged}"
-    _record_lane_inputs_state "${lane}" kept || log "WARN: could not record the ${lane} inputs state"
+    _record_kind_inputs_state "${lane}" kept || log "WARN: could not record the ${lane} inputs state"
     log "WARN: the ${lane} firm validator could not run (${_VALIDATE_OUT}); keeping the existing copy, version ${label} not adopted"
     return 1
   fi
   if [ "${rc}" = 2 ]; then
     log "WARN: the ${lane} firm validator could not run (${_VALIDATE_OUT}) and this seat has no copy; adopting version ${label} UNCHECKED"
   fi
-  ver="$(_lane_version_path "${live}" "${label}")"
+  ver="$(_kind_version_path "${live}" "${label}")"
   rm -rf "${ver}"
-  if ! { mv "${staged}" "${ver}" && touch "${ver}" && _swap_lane_link "${live}" "${ver}"; }; then
+  if ! { mv "${staged}" "${ver}" && touch "${ver}" && _swap_kind_link "${live}" "${ver}"; }; then
     rm -rf "${staged}"
     log "ERROR: could not commit the ${lane} firm inputs version ${label} at ${live}"
     return 1
   fi
-  _prune_lane_versions "${live}"
+  _prune_kind_versions "${live}"
   log "${lane} firm inputs refreshed from R2 into ${live} (version ${label})"
   return 0
 }

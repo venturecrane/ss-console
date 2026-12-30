@@ -130,14 +130,14 @@ def _filed_text(name: str, f: dict[str, Any]) -> str:
 
 
 def check_answers(
-    job_dir: Path, rec: dict[str, Any], *, unchecked_reason: str | None = None, whole_job: bool = True
+    job_dir: Path, rec: dict[str, Any], *, unchecked_reason: str | None = None, whole_task: bool = True
 ) -> dict[str, Any]:
     """Refuse a record whose drafted response answers other numbers than its
     served set asks; Refused names the file and the numbers only. Returns the
     verdict the record stores (``_verdict``), so an unchecked filing is never
     silent. A form interrogatory set whose checked boxes are not on record is
     refused unless SMD gives ``unchecked_reason``, which the record keeps.
-    For a whole job (not one owed set, ``whole_job=False``) every served set
+    For a whole job (not one owed set, ``whole_task=False``) every served set
     is filed or named not filed (``_not_filed``)."""
     mod = _asked()
     review = _served_review(job_dir)
@@ -176,7 +176,7 @@ def check_answers(
     verdict = _verdict(codes, lines, unchecked_reason)
     if no_set:
         verdict["no_set"] = no_set
-    if whole_job:
+    if whole_task:
         skipped = _not_filed(rec, review, {str(f.get("unit") or "") for f in drafts})
         if skipped:
             verdict["not_filed"] = skipped

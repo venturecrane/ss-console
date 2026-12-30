@@ -19,7 +19,7 @@ import pytest
 from tasks import task_notes, work_kind_proof
 from test_lane_proof import A, _authored, _cli, _submit, lane  # noqa: F401 - lane is a pytest fixture, used by name
 
-pytestmark = pytest.mark.usefixtures("real_lane_gate")
+pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
 
 WHY = "Closed on the Captain's order: the work runner in the firm's workspace takes this kind."
 KEY = "demand-letter-drafter"

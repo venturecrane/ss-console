@@ -37,7 +37,7 @@ import sqlite3
 from typing import Any
 
 from . import task_measures
-from .work_kinds import JOB_LANES
+from .work_kinds import WORK_KINDS
 
 #: The concern's keys, as the request and the stored row carry them.
 LANE, MATTER, LIMIT = "lane", "matter_number", "limit"
@@ -52,7 +52,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
     the request itself still reaches SMD, it is only not tied to a job."""
     out: dict[str, Any] = {}
     work_kind = str(request.get(LANE) or "").strip()
-    if work_kind in JOB_LANES:
+    if work_kind in WORK_KINDS:
         out[LANE] = work_kind
     matter = str(request.get(MATTER) or "").strip()
     if matter and _MATTER.match(matter):
@@ -65,7 +65,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
 def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
     """Every job lane whose jobs table records a matter number and a state."""
     work_kinds = []
-    for work_kind in JOB_LANES:
+    for work_kind in WORK_KINDS:
         cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{work_kind}_tasks",))}
         if {"matter_number", "state", "updated_at"} <= cols:
             work_kinds.append(work_kind)
@@ -79,7 +79,7 @@ def delivered_tasks(conn: sqlite3.Connection, lane: str, matter_number: str, sin
         return []
     key = task_measures.key_column(conn, f"{lane}_tasks")
     sql = (
-        f"SELECT {key}, updated_at FROM {lane}_tasks "  # noqa: S608 - the table and key are a job lane's own (JOB_LANES); every value is bound
+        f"SELECT {key}, updated_at FROM {lane}_tasks "  # noqa: S608 - the table and key are a job lane's own (WORK_KINDS); every value is bound
         "WHERE state = ? AND matter_number = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 5"
     )
     rows = conn.execute(sql, (DELIVERED, matter_number, since)).fetchall()

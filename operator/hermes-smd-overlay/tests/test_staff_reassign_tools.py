@@ -47,7 +47,7 @@ def tools(monkeypatch):
         return dict(answer)
 
     monkeypatch.setenv("SMD_WORKSPACE_BROKER_SOCKET", "/nowhere.sock")
-    monkeypatch.setattr(mod.JobsBrokerClient, "_request", request)
+    monkeypatch.setattr(mod.TasksBrokerClient, "_request", request)
     _clear()
     yield mod, sent, answer
     _clear()

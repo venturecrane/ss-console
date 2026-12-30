@@ -64,7 +64,7 @@ def test_the_drain_list_is_valid_and_holds_no_work_kind_that_re_pays_work() -> N
     # whose checkpoints do not save paid work yet, and this fails.
     listed = drain.load_work_kinds()
     assert listed == {"drafting", "medchron"}
-    assert listed <= set(work_kinds.QUEUED_LANES)
+    assert listed <= set(work_kinds.QUEUED_KINDS)
     assert "records" not in listed
 
 

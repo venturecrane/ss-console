@@ -86,8 +86,8 @@ class Run:
 
         seat, mp = self.seat, self.mp
         seat.run_dir.mkdir(parents=True)
-        for lane in work_kinds.QUEUED_LANES:
-            (seat.run_dir / work_kinds.LANE_QUEUE_DIR[lane]).mkdir()
+        for lane in work_kinds.QUEUED_KINDS:
+            (seat.run_dir / work_kinds.KIND_QUEUE_DIR[lane]).mkdir()
         cg = seat.root / "cgroup"
         cg.mkdir()
         (cg / "cgroup.controllers").write_text("cpu memory pids\n")
@@ -107,11 +107,11 @@ class Run:
         mp.setenv("SMD_JOBS_GATE_URL", "http://127.0.0.1:1")
         mp.setenv("WEBHOOK_SECRET_MCP", WAKE_SECRET)
         if self.kit.queue_env:
-            mp.setenv(self.kit.queue_env, str(seat.run_dir / work_kinds.LANE_QUEUE_DIR[self.kit.queue_work_kind]))
+            mp.setenv(self.kit.queue_env, str(seat.run_dir / work_kinds.KIND_QUEUE_DIR[self.kit.queue_work_kind]))
         for k, v in self.kit.env(seat).items():
             mp.setenv(k, v)
         if self.ending != "lane_unproven":
-            keys = sorted({work_kind_proof.lane_key(lane, {}) for lane in work_kinds.QUEUED_LANES} | self._own_key())
+            keys = sorted({work_kind_proof.lane_key(lane, {}) for lane in work_kinds.QUEUED_KINDS} | self._own_key())
             (seat.run_dir / work_kind_proof.AUTHORED_NAME).write_text(
                 "lanes:\n" + "".join(f"  {k}: {{verify_id: vfy_01KTJ0BX0000000000000000AA}}\n" for k in keys)
             )
@@ -142,7 +142,7 @@ class Run:
             child_uid=None,
             clock=self.seat.clock,
         )
-        lane = self.kit.module().build_lane(d)
+        lane = self.kit.module().build_work_kind(d)
         lane.clock = self.seat.clock
         lane.child_uid = None
         lane.drain_seconds = 0.0
@@ -409,7 +409,7 @@ def _orphan_envelope(r: Run) -> None:
     """An envelope in the queue with no ledger row: quarantined, never run."""
     from tasks import work_kinds
 
-    q = r.seat.run_dir / work_kinds.LANE_QUEUE_DIR[r.kit.queue_work_kind]
+    q = r.seat.run_dir / work_kinds.KIND_QUEUE_DIR[r.kit.queue_work_kind]
     (q / "01KTJ0BX0000000000000000ZZ.json").write_text(json.dumps({"job_id": "01KTJ0BX0000000000000000ZZ"}))
     r.snap("orphan written", "written")
     r.tick("claim")

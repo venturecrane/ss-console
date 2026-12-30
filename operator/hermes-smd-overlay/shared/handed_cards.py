@@ -73,7 +73,7 @@ REASONS = frozenset(
     }
 )
 #: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind): the one list.
-LANES = frozenset(work_kinds.JOB_LANES)
+LANES = frozenset(work_kinds.WORK_KINDS)
 _STOPPED_KIND_WORK_KIND = {
     "drafting_job_stopped": "drafting",
     "medchron_job_stopped": "medchron",

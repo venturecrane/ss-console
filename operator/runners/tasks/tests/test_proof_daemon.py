@@ -103,7 +103,7 @@ def test_a_proof_runs_dry_run_is_its_expected_ending_and_pages_nothing():
 
 def test_a_dry_run_on_a_work_kind_without_a_resumable_hold_is_failed(tmp_path):
     out = [{"unit": "demand", "kind": "demand", "outcome": "dry_run", "stage": "file", "dollars": 0.5}]
-    work_kind, client = demand_t._lane(tmp_path, script=f"import json\nprint(json.dumps({out!r}))\n")
+    work_kind, client = demand_t._work_kind(tmp_path, script=f"import json\nprint(json.dumps({out!r}))\n")
     demand_t._submit(work_kind, client)
     assert work_kind.tick() == "failed"
     assert client.records[-1][1] == "failed" and client.records[-1][2]["reason"].startswith("dry_run_reported")

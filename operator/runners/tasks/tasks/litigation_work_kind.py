@@ -68,7 +68,7 @@ DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "litigation-status"
 #: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/work-kinds.yaml (work-health reads it).
-BUSY_PIDS = tuple(work_kinds.LANE_CHILD_PID[lane] for lane in work_kinds.LANE_WAITS_FOR["litigation"])
+BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[lane] for lane in work_kinds.KIND_WAITS_FOR["litigation"])
 BUSY_RETRY_SECONDS = 30.0
 HEARTBEAT_SECONDS = 30.0
 #: The deadlines report's file names (``litigation/deadlines/book.py``), the
@@ -417,7 +417,7 @@ class LitigationLane(DraftingLane):
         return "\n".join(lines)
 
 
-def build_lane(d: Daemon) -> LitigationLane | None:
+def build_work_kind(d: Daemon) -> LitigationLane | None:
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the litigation lane is not started", QUEUE_ENV)
@@ -444,7 +444,7 @@ def build_lane(d: Daemon) -> LitigationLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_lane(d)
+    lane = build_work_kind(d)
     if lane is None:
         return None
     t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="litigation-lane", daemon=True)
@@ -453,4 +453,4 @@ def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float)
     return t
 
 
-__all__ = ["LitigationBroker", "LitigationLane", "build_lane", "start_work_kind"]
+__all__ = ["LitigationBroker", "LitigationLane", "build_work_kind", "start_work_kind"]

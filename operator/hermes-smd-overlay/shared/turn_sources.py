@@ -34,7 +34,7 @@ from shared.cron_attribution import parse_cron_session
 HANDOFF_SENDER = "webhook:handoff"
 #: The wake word -> the broker's job kind (ss-console reply_binding.KINDS, and
 #: the participant fence's job anchor kinds), from operator/contracts/work-kinds.yaml.
-TASK_KIND = dict(work_kinds.WAKE_WORD_JOB_KIND)
+TASK_KIND = dict(work_kinds.WAKE_WORD_TASK_KIND)
 WAKE_TASK = re.compile(rf"\b({'|'.join(TASK_KIND)}) job ([0-9A-HJKMNP-TV-Z]{{26}})\b")
 TASK_KINDS = frozenset(TASK_KIND.values())
 #: The kinds whose wake may be a SCHEDULED run's (no request email): a
@@ -42,7 +42,7 @@ TASK_KINDS = frozenset(TASK_KIND.values())
 #: SMD note (no colleague's email to answer; the broker binds it
 #: ``mode: new_message`` and sets its recipient and subject), and the Case
 #: File Manager's weekday re-check and monthly full read.
-SCHEDULED_KINDS = frozenset(work_kinds.SCHEDULED_JOB_KINDS)
+SCHEDULED_KINDS = frozenset(work_kinds.SCHEDULED_TASK_KINDS)
 #: A litigation, negotiation or note wake's trigger line (ss-console
 #: litigation_work_kind.py / negotiation_work_kind.py, code-authored; the note lane is removed):
 #: "Trigger: scheduled." Read only from a wake the gateway delivered on the
@@ -128,7 +128,7 @@ class TurnSources:
             have = self._handoff.get(session_id)
         return have[0] if have else ""
 
-    def wake_job(self, session_id: str) -> tuple[str, str] | None:
+    def wake_task(self, session_id: str) -> tuple[str, str] | None:
         """(kind, job id) when a job's wake opened this session, else None."""
         with self._lock:
             have = self._handoff.get(session_id)

@@ -28,7 +28,7 @@ import json
 import logging
 from typing import Any
 
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema, handed
 
@@ -125,8 +125,8 @@ def litigation_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
         "asked": {k: args[k] for k in _ASKED if args.get(k)},
     }
     try:
-        resp = JobsBrokerClient().litigation_submit(envelope)
-    except JobsBrokerError as exc:
+        resp = TasksBrokerClient().litigation_submit(envelope)
+    except TasksBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
     passed = handed(resp, origin)
     if passed is not None:
@@ -166,7 +166,7 @@ def litigation_job_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip()
     if not task_id:
         return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
-    resp = JobsBrokerClient().litigation_status(task_id)
+    resp = TasksBrokerClient().litigation_status(task_id)
     task = _project(resp.get("job") if "job" in resp else resp)
     if task is not None:
         task.setdefault("job_id", task_id)

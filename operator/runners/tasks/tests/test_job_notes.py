@@ -49,8 +49,8 @@ class NoteClient(dl.FakeClient):
         return {"ok": True, "outcome": self.outcome, "state": row.get("state"), "stop_class": "", "key": "k"}
 
 
-def _lane(tmp_path, script=dl.FAIL_RUNNER, outcome="sent"):
-    work_kind, _client = dl._lane(tmp_path, script=script)
+def _work_kind(tmp_path, script=dl.FAIL_RUNNER, outcome="sent"):
+    work_kind, _client = dl._work_kind(tmp_path, script=script)
     client = NoteClient(outcome)
     work_kind.broker.client = client
     return work_kind, client
@@ -67,7 +67,7 @@ def _alerts(client, code="job_stopped") -> list[dict]:
 def test_a_failed_task_pages_smd_once_and_sends_nothing(tmp_path):
     """Rule 1. FALSIFIER: on the parent commit ``job_note_send`` is asked and
     the page says the requester was sent its note."""
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     dl._submit(work_kind, client, JOB)
     assert work_kind.tick() == "failed"
     acts = _actions(client)
@@ -80,7 +80,7 @@ def test_a_failed_task_pages_smd_once_and_sends_nothing(tmp_path):
 
 
 def test_a_held_task_pages_smd_once_and_sends_nothing(tmp_path):
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     dl._submit(work_kind, client, JOB)
     (work_kind.jobs / JOB).mkdir(parents=True, exist_ok=True)
     client.rows[JOB] = {"state": "held", "reason": "request_incomplete: a name", "attempt": 1}
@@ -92,7 +92,7 @@ def test_a_held_task_pages_smd_once_and_sends_nothing(tmp_path):
 
 def test_a_delivered_task_is_not_paged_by_the_daemon(tmp_path):
     """Rule 2."""
-    work_kind, client = _lane(tmp_path, script=dl.RUNNER)
+    work_kind, client = _work_kind(tmp_path, script=dl.RUNNER)
     dl._submit(work_kind, client, JOB)
     assert work_kind.tick() == "delivered"
     assert "job_note_send" not in _actions(client) and _alerts(client) == []
@@ -100,7 +100,7 @@ def test_a_delivered_task_is_not_paged_by_the_daemon(tmp_path):
 
 def test_one_alert_per_task_state_and_a_new_state_pages_again(tmp_path):
     """Rule 3: the alert is keyed on the reply key, not the attempt."""
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     dl._submit(work_kind, client, JOB)
     (work_kind.jobs / JOB).mkdir(parents=True, exist_ok=True)
     client.rows[JOB] = {"state": "held", "reason": "destination_mismatch: x"}
@@ -115,7 +115,7 @@ def test_one_alert_per_task_state_and_a_new_state_pages_again(tmp_path):
 
 def test_an_unreachable_broker_still_pages(tmp_path):
     """Rule 6."""
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     client.down = True
     assert task_notes.tell(work_kind, JOB, why="the job ended failed") == "failed"
     assert "could not be read; nothing was sent" in _alerts(client)[-1]["detail"]
@@ -123,7 +123,7 @@ def test_an_unreachable_broker_still_pages(tmp_path):
 
 def test_a_lost_wake_sends_a_delivered_reply_in_code_and_says_so(tmp_path):
     """Rule 4, delivered: unchanged from the parent commit."""
-    work_kind, client = _lane(tmp_path, script=dl.RUNNER)
+    work_kind, client = _work_kind(tmp_path, script=dl.RUNNER)
     dl._submit(work_kind, client, JOB)
     work_kind.tick()
     client.rows[JOB]["state"] = "delivered"
@@ -137,7 +137,7 @@ def test_a_lost_wake_sends_a_delivered_reply_in_code_and_says_so(tmp_path):
 def test_a_lost_wake_on_a_stopped_task_sends_nothing(tmp_path):
     """Rule 4, stopped. FALSIFIER: on the parent commit the broker is asked to
     send and the page says the requester was sent the reply."""
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     dl._submit(work_kind, client, JOB)
     work_kind.tick()
     client.requests.clear()
@@ -149,7 +149,7 @@ def test_a_lost_wake_on_a_stopped_task_sends_nothing(tmp_path):
 
 def test_other_work_kinds_are_not_paged(tmp_path):
     """Rule 6: only the code-sent lanes."""
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     work_kind.LANE = "demand"
     assert task_notes.tell(work_kind, JOB, why="t") == task_notes.NOT_OWED
     assert "job_note_send" not in _actions(client) and _alerts(client) == []
@@ -169,11 +169,11 @@ def test_the_page_names_the_stop_class(row, cls):
     assert task_notes.stop_class(row) == cls
 
 
-@pytest.mark.usefixtures("real_lane_gate")
+@pytest.mark.usefixtures("real_work_kind_gate")
 def test_a_task_waiting_on_its_work_kinds_proof_is_paged_once_and_told_nothing(tmp_path):
     """Rule 5. FALSIFIER: on the parent commit the waiting job's requester is
     sent a "we are checking it" note (``job_note_send``)."""
-    work_kind, client = _lane(tmp_path)
+    work_kind, client = _work_kind(tmp_path)
     (work_kind.run_dir / work_kind_proof.AUTHORED_NAME).write_text("schema: 1\nlanes: {}\nrevoked: []\n")
     dl._submit(work_kind, client, JOB)
     for _ in range(3):

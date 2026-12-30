@@ -55,10 +55,10 @@ EARLIER_ROOT = "operator/runners/jobs"
 #: dir lane's is <lane>/<lane>-firm.yaml; the module is the lane's firm_module.)
 WORK_KIND_VALIDATORS: dict[str, tuple[str, str]] = {
     lane: (
-        f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_LANES else f"{lane}/{lane}-firm.yaml",
-        work_kinds.LANE_FIRM_MODULE[lane],
+        f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_KINDS else f"{lane}/{lane}-firm.yaml",
+        work_kinds.KIND_FIRM_MODULE[lane],
     )
-    for lane in work_kinds.FIRM_INPUT_LANES
+    for lane in work_kinds.FIRM_INPUT_KINDS
 }
 
 # Prints one line, the number of problems. Nothing the validator SAYS is printed.

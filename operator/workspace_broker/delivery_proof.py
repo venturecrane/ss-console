@@ -40,7 +40,7 @@ from . import bound_replies, work_kinds
 AUDIT_TYPE = "DELIVERY_PROOF_FAILED"
 PROVEN_TYPE = "DELIVERY_PROVEN"
 #: Every job lane writes a delivery-proof row (operator/contracts/work-kinds.yaml).
-LANES = frozenset(work_kinds.JOB_LANES)
+LANES = frozenset(work_kinds.WORK_KINDS)
 #: Mirrors ``tasks/proof/gate.py`` CODES: the wire vocabulary.
 CODES = frozenset(
     {
@@ -353,7 +353,7 @@ def _workspace_answered(broker: BrokerContext, kind: str, ident: str) -> bool:
     try:
         row = reply_binding.job_ledger(broker, kind).read(ident) or {}
         ref = str(row.get("request_ref") or "")
-        return bool(ref) and bound_replies.no_reply_handover_answered(str(broker.audit_db_path), ref)
+        return bool(ref) and bound_replies.no_reply_handed_answered(str(broker.audit_db_path), ref)
     except (OSError, sqlite3.Error, ValueError, KeyError):
         return False
 

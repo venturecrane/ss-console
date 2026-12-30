@@ -367,11 +367,11 @@ def _read_medchron_tasks() -> dict[str, Any]:
     """The chronology-package ledger as the ``medchron_jobs`` kind (ss-console
     #2614). One page, newest first as the broker orders it; an unreachable or
     unconfigured broker is an honest empty page."""
-    from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+    from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
     try:
-        rows, credit_rows = JobsBrokerClient().list_with_credits()
-    except JobsBrokerError:
+        rows, credit_rows = TasksBrokerClient().list_with_credits()
+    except TasksBrokerError:
         return {"entries": [], "cursor": None, "credits": []}
     entries = [{col: row.get(col) for col in _MEDCHRON_TASKS_COLUMNS} for row in rows]
     credits = [{col: row.get(col) for col in _MEDCHRON_CREDIT_COLUMNS} for row in credit_rows]

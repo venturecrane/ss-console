@@ -70,7 +70,7 @@ def test_a_card_that_loads_prices_the_tasks_ledger(tmp_path, monkeypatch):
     assert spend.priced(_job(tmp_path), "drafting") == (500, None)
 
 
-class _Lane:
+class _WorkKind:
     LANE = "drafting"
 
     def __init__(self, jd: Path) -> None:
@@ -95,7 +95,7 @@ def test_a_stop_whose_spend_cannot_be_priced_says_so_in_the_ledger_and_the_state
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
     jd = _job(tmp_path)
     smd_stop.request(jd, by="scott", why="over the cap SMD set", at=1.0)
-    work_kind = _Lane(jd)
+    work_kind = _WorkKind(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
     assert smd_stop.finish(work_kind, "01JOB", -15, "") is True
     ((_jid, state, fields),) = work_kind.records
@@ -112,7 +112,7 @@ def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(card))
     jd = _job(tmp_path)
     smd_stop.request(jd, by="scott", why="duplicate job", at=1.0)
-    work_kind = _Lane(jd)
+    work_kind = _WorkKind(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
     assert smd_stop.finish(work_kind, "01JOB", -15, "") is True
     ((_jid, _state, fields),) = work_kind.records

@@ -24,7 +24,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { readSeatScript } from './_support/seat-layout'
-import { FIRM_INPUT_FILE_LANES, FIRM_INPUT_LANES } from '../src/lib/operator/work-kinds.generated'
+import { FIRM_INPUT_FILE_KINDS, FIRM_INPUT_KINDS } from '../src/lib/operator/work-kinds.generated'
 
 const code = (s: string) =>
   s
@@ -59,19 +59,19 @@ const STAGE_FILES = {
 describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', () => {
   it('the helper retries the copy and distinguishes an absent prefix from an unreachable vault', () => {
     const h = code(HELPER)
-    expect(h).toMatch(/_fetch_lane_inputs\(\)\s*\{/)
+    expect(h).toMatch(/_fetch_kind_inputs\(\)\s*\{/)
     expect(h).toMatch(/for attempt in 1 2 3; do/)
     // The marker file must have ARRIVED; a copy that exits 0 with nothing in it is a failure.
     expect(h).toMatch(
-      /&& \[ -f "\$\{dest\}\.r2\.tmp\/\$\{marker\}" \]; then\n\s*_record_lane_inputs_state "\$\{prefix\}" fetched [^\n]*\n\s*return 0/
+      /&& \[ -f "\$\{dest\}\.r2\.tmp\/\$\{marker\}" \]; then\n\s*_record_kind_inputs_state "\$\{prefix\}" fetched [^\n]*\n\s*return 0/
     )
-    // The verdict the in-image self-test narrows on (selftest.sh lane_authored;
+    // The verdict the in-image self-test narrows on (selftest.sh kind_authored;
     // behavior pinned in operator/templates/tests/test_fetch_inputs_state.py):
     // the old file goes first, so a failed write never leaves a stale "absent".
     expect(h).toMatch(
       /rm -f "\$\{SMD_LANE_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/\$\{prefix\}\.inputs"/
     )
-    expect(h).toMatch(/_record_lane_inputs_state "\$\{prefix\}" "\$\{state\}"/)
+    expect(h).toMatch(/_record_kind_inputs_state "\$\{prefix\}" "\$\{state\}"/)
     // stderr is kept and logged, never thrown away.
     expect(h).toMatch(/err=\$\(/)
     expect(h).not.toMatch(/2>\/dev\/null\s*\\?\n?\s*&& \[ -f/)
@@ -87,7 +87,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     )
     // ADR 0100: a lane's boot tree and fetch run only on a seat that authors the lane.
     expect(ENTRYPOINT).toMatch(
-      /case "\$\{_lane\}" in demand\|drafting\|litigation\|negotiation\) lane_on "\$\{_lane\}" \|\| continue ;; esac;/
+      /case "\$\{_lane\}" in demand\|drafting\|litigation\|negotiation\) kind_on "\$\{_lane\}" \|\| continue ;; esac;/
     )
     expect(DOCKERFILE).toContain(
       'COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh'
@@ -102,7 +102,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
       const f = LANE_FILES[lane]
       const V = `\\$\\{${INPUTS_ENV[lane]}\\}`
       expect(f).toMatch(
-        new RegExp(`if _fetch_lane_inputs ${lane} "${V}" ${lane}-firm\\.yaml; then`)
+        new RegExp(`if _fetch_kind_inputs ${lane} "${V}" ${lane}-firm\\.yaml; then`)
       )
       // No single-shot copy of the inputs remains in the lane file.
       expect(f).not.toMatch(new RegExp(`aws s3 cp[\\s\\S]*?vaults/\\$\\{CUSTOMER_SLUG\\}/${lane}/`))
@@ -117,9 +117,9 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     // directory lanes, which the loop walks in declared order), or let the block
     // upload unreviewed or unvalidated inputs, and this fails.
     expect(PROVISION).toMatch(
-      /for _stage in \$\{SMD_FIRM_INPUT_DIR_LANES\} [a-z -]*; do source "\$\{BIN_DIR\}\/lib\/stage-\$\{_stage\}-inputs\.sh"; done/
+      /for _stage in \$\{SMD_FIRM_INPUT_DIR_KINDS\} [a-z -]*; do source "\$\{BIN_DIR\}\/lib\/stage-\$\{_stage\}-inputs\.sh"; done/
     )
-    const dirLanes = FIRM_INPUT_LANES.filter((l) => !FIRM_INPUT_FILE_LANES.includes(l))
+    const dirLanes = FIRM_INPUT_KINDS.filter((l) => !FIRM_INPUT_FILE_KINDS.includes(l))
     expect(dirLanes.slice(-2)).toEqual(['drafting', 'litigation'])
     for (const [lane, f] of Object.entries(STAGE_FILES)) {
       expect(f).toMatch(new RegExp(`/operator/customers/\\$\\{SLUG\\}/${lane}"`))
@@ -138,7 +138,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
       )
       expect(f).toMatch(
         new RegExp(
-          `assert_lane_not_on_main "operator/customers/\\$\\{SLUG\\}/${lane}/${lane}-firm\\.yaml"`
+          `assert_kind_not_on_main "operator/customers/\\$\\{SLUG\\}/${lane}/${lane}-firm\\.yaml"`
         )
       )
     }
@@ -146,11 +146,11 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
 
   it('boot smoke asserts each authored lane has its inputs on the seat, gated on the engagements checkout', () => {
     expect(CHECKS).toMatch(/for _lane in demand drafting litigation; do/)
-    // The expectation source is the transport's lane_authored. Over ssh it is
+    // The expectation source is the transport's kind_authored. Over ssh it is
     // the working tree OR engagements origin/main (a stale shared checkout must
     // not turn a lane "absent"); behavior is pinned in
     // boot-smoke-collects-failures.test.ts.
-    expect(CHECKS).toMatch(/if lane_authored "\$\{_lane\}"; then/)
+    expect(CHECKS).toMatch(/if kind_authored "\$\{_lane\}"; then/)
     expect(SMOKE).toMatch(/authored "operator\/customers\/\$\{SLUG\}\/\$1\/\$1-firm\.yaml"/)
     expect(SMOKE).toMatch(/cat-file -e "origin\/main:\$1"/)
     expect(CHECKS).toMatch(
@@ -171,7 +171,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     // The path the gate reads by default (advertising_gate.py, wordpress gate.py).
     expect(f).toMatch(/SMD_MARKETING_INPUTS="\$\{CONFIG_DIR\}\/marketing"/)
     expect(f).toMatch(
-      /elif _fetch_lane_inputs marketing "\$\{SMD_MARKETING_INPUTS\}" marketing-firm\.yaml; then/
+      /elif _fetch_kind_inputs marketing "\$\{SMD_MARKETING_INPUTS\}" marketing-firm\.yaml; then/
     )
     expect(f).not.toMatch(/aws s3 cp/)
     expect(f).toMatch(/elif \[ "\$\{_FETCH_INPUTS_STATE\}" = absent \]; then/)
@@ -183,7 +183,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     // Only a marketing seat pays the fetch; cannot-evaluate still fetches.
     expect(f).toMatch(/if \[ "\$\{_marketing_rc\}" = 3 \]; then/)
     // The smoke expects exactly that ownership on a seat that authors registers.
-    expect(CHECKS).toMatch(/if lane_authored marketing; then/)
+    expect(CHECKS).toMatch(/if kind_authored marketing; then/)
     expect(CHECKS).toContain('marketing/marketing-firm.yaml)\\" = root:hermes:640 ]')
   })
 

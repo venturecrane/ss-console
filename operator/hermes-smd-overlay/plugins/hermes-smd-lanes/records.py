@@ -28,7 +28,7 @@ import json
 import re
 from typing import Any
 
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import STRING, _origin, _schema, handed
 
@@ -88,8 +88,8 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         # The broker's key is matter_id; it takes a number as written.
         envelope["matter_id"] = " ".join(matter.split())
     try:
-        resp = JobsBrokerClient().records_submit(envelope)
-    except JobsBrokerError as exc:
+        resp = TasksBrokerClient().records_submit(envelope)
+    except TasksBrokerError as exc:
         return _refuse(f"the request could not be submitted: {exc}")
     passed = handed(resp, origin)
     if passed is not None:

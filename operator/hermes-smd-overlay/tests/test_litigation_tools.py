@@ -14,7 +14,7 @@ import pytest
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
-from shared.tasks_client import JobsBrokerError
+from shared.tasks_client import TasksBrokerError
 from tests.email_turn import email_arrived, open_email
 
 ADMIN = "admin@firm.example"
@@ -52,7 +52,7 @@ def lit(monkeypatch):
 
     mod = load_plugin("hermes-smd-lanes").litigation
     client = _Client()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
     yield mod, client
     _clear()
@@ -242,7 +242,7 @@ def test_an_email_whose_words_could_not_be_read_submits_nothing(lit) -> None:
 def test_a_broker_refusal_is_relayed_with_the_existing_task(lit, monkeypatch) -> None:
     mod, _ = lit
     client = _Client({"ok": True, "accepted": False, "reason": "already underway", "job_id": JOB})
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _email()
     out = json.loads(mod.litigation_job_submit({}))
     assert out == {"accepted": False, "reason": "already underway", "job_id": JOB}
@@ -250,7 +250,7 @@ def test_a_broker_refusal_is_relayed_with_the_existing_task(lit, monkeypatch) ->
 
 def test_a_broker_answer_without_accepted_needs_a_task_id(lit, monkeypatch) -> None:
     mod, _ = lit
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Client({"ok": True, "reason": "x"}))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Client({"ok": True, "reason": "x"}))
     _email()
     assert json.loads(mod.litigation_job_submit({}))["accepted"] is False
 
@@ -260,9 +260,9 @@ def test_an_unreachable_broker_queues_nothing(lit, monkeypatch) -> None:
 
     class _Down:
         def litigation_submit(self, envelope):
-            raise JobsBrokerError("broker refused: not_allowed: no")
+            raise TasksBrokerError("broker refused: not_allowed: no")
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Down())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Down())
     _email()
     out = json.loads(mod.litigation_job_submit({}))
     assert out["accepted"] is False and "not_allowed" in out["reason"]
@@ -274,10 +274,10 @@ def test_the_tools_are_classified() -> None:
 
 
 def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
-    from shared.tasks_client import JobsBrokerClient
+    from shared.tasks_client import TasksBrokerClient
 
     sent: list[dict] = []
-    client = JobsBrokerClient(socket_path="unused")
+    client = TasksBrokerClient(socket_path="unused")
     monkeypatch.setattr(
         client, "_request", lambda payload, wait=0: sent.append(payload) or {"ok": True}
     )
@@ -312,7 +312,7 @@ class _Status:
 def test_status_projects_counts_only(lit, monkeypatch, nested) -> None:
     """FALSIFIER: return the broker row and spend and the requester leave with it."""
     mod, _ = lit
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("delivered", nested))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered", nested))
     out = json.loads(mod.litigation_job_status({"job_id": JOB}))
     assert out == {
         "job": {
@@ -334,7 +334,7 @@ def test_status_without_a_task_id_asks_nothing(lit, monkeypatch) -> None:
         def litigation_status(self, job_id):
             raise AssertionError("asked the broker")
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Never())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Never())
     assert json.loads(mod.litigation_job_status({}))["job"] is None
 
 
@@ -344,7 +344,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
     from tests.conftest import load_plugin
 
     mod, _ = lit
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("failed"))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
     result = mod.litigation_job_status({"job_id": JOB})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "litigation_job_failed")
@@ -356,7 +356,7 @@ def test_a_non_failed_task_status_is_an_ordinary_read(lit, monkeypatch, state) -
     from tests.conftest import load_plugin
 
     mod, _ = lit
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status(state))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status(state))
     result = mod.litigation_job_status({"job_id": JOB})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)

@@ -483,7 +483,7 @@ class DraftingLane(Daemon):
         request_additions.take(self)
 
 
-def build_lane(d: Daemon) -> DraftingLane | None:
+def build_work_kind(d: Daemon) -> DraftingLane | None:
     """The lane beside a built chronology daemon, or None when this seat has no
     drafting queue (an image whose entrypoint predates the lane)."""
     raw = os.environ.get(QUEUE_ENV, "").strip()
@@ -507,7 +507,7 @@ def build_lane(d: Daemon) -> DraftingLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    work_kind = build_lane(d)
+    work_kind = build_work_kind(d)
     if work_kind is None:
         return None
     t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="drafting-lane", daemon=True)
@@ -516,4 +516,4 @@ def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float)
     return t
 
 
-__all__ = ["DraftingBroker", "DraftingLane", "TERMINAL", "build_lane", "start_work_kind"]
+__all__ = ["DraftingBroker", "DraftingLane", "TERMINAL", "build_work_kind", "start_work_kind"]

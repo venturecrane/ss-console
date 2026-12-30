@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import test_upload_daemon as ud
-from tasks.medchron import lane as lane_mod
+from tasks.medchron import lane as kind_mod
 from tasks.medchron import deliver_by_smd as dbs
 
 JOB = "01M4AAAAAAAAAAAAAAAAAAAAAA"
@@ -305,7 +305,7 @@ def test_dry_run_prints_everything_and_writes_nothing(tmp_path, monkeypatch, cap
     before = (d.job_dir(JOB) / "daemon.json").read_text()
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
-    monkeypatch.setattr(lane_mod, "build", lambda: d)
+    monkeypatch.setattr(kind_mod, "build", lambda: d)
     assert dbs.main([JOB, str(rec), "--update", "--dry-run"]) == 0
     printed = capsys.readouterr().out
     assert "EMAIL: no email will be sent" in printed
@@ -322,7 +322,7 @@ def test_main_applies_and_a_refusal_exits_nonzero(tmp_path, monkeypatch, capsys)
     d, broker = _seat(tmp_path)
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
-    monkeypatch.setattr(lane_mod, "build", lambda: d)
+    monkeypatch.setattr(kind_mod, "build", lambda: d)
     assert dbs.main([JOB, str(rec), "--update", "--quiet"]) == 0
     assert d._daemon_state(JOB)["wake"]["pending"] is False  # recorded; nobody emailed
     assert JOB not in d._wakes_pending()

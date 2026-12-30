@@ -61,12 +61,12 @@ if mode == 'delivered_dict':
 
 
 def _demand(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    work_kind, client = demand_t._lane(tmp_path)
+    work_kind, client = demand_t._work_kind(tmp_path)
     return work_kind, client, lambda: demand_t._submit(work_kind, client), "demand-letter-drafter"
 
 
 def _drafting(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    work_kind, client = drafting_t._lane(tmp_path)
+    work_kind, client = drafting_t._work_kind(tmp_path)
     return work_kind, client, lambda: drafting_t._submit(work_kind, client), "document-drafter"
 
 
@@ -83,13 +83,13 @@ def _chronology(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
 def _negotiation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     """A scheduled negotiation run (2026-10-15: one cut short by a deploy was
     recorded failed and paged SMD for a lost wake)."""
-    work_kind, client = negotiation_t._lane(tmp_path, [])
+    work_kind, client = negotiation_t._work_kind(tmp_path, [])
     work_kind._stop_test_dict = {"caught": "caught_dict", "real_end": ("delivered_dict", "delivered")}
     return work_kind, client, lambda: negotiation_t.JOB, "negotiation-watch"
 
 
 def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    work_kind, client = litigation_t._lane(tmp_path)
+    work_kind, client = litigation_t._work_kind(tmp_path)
     work_kind._stop_test_dict = {"caught": "caught_dict", "real_end": ("held_dict", "held")}
     return work_kind, client, lambda: litigation_t._submit(work_kind, client), "litigation-status"
 

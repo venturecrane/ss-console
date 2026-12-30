@@ -65,7 +65,7 @@ def task_dir_for(job_id: str) -> Path:
     if not re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", job_id or ""):
         raise SystemExit(f"served: {job_id!r} is not a job id")
     run = Path(os.environ.get(RUN_DIR_ENV) or seat_layout.TASKS_RUN)
-    return run / work_kinds.LANE_JOBS_DIR["drafting"] / job_id
+    return run / work_kinds.KIND_TASKS_DIR["drafting"] / job_id
 
 
 def template() -> dict[str, Any]:

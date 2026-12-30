@@ -48,7 +48,7 @@ describe('capability tables', () => {
     const out = JSON.parse(
       python(
         PY_PRELUDE +
-          'print(json.dumps({"lanes": c.JOB_LANES, "connectors": {k: sorted(v) for k, v in c.CONNECTOR_BACKENDS.items()}}))',
+          'print(json.dumps({"lanes": c.WORK_KINDS, "connectors": {k: sorted(v) for k, v in c.CONNECTOR_BACKENDS.items()}}))',
         ''
       )
     )

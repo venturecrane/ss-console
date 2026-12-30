@@ -84,7 +84,7 @@ def _run_entrypoint(tmp_path: Path, customer_yaml: str | None) -> str:
 set -u
 log() {{ echo "LOG $*"; }}
 chown() {{ :; }}
-_fetch_lane_inputs() {{ echo "FETCH $1"; _FETCH_INPUTS_STATE=absent; return 1; }}
+_fetch_kind_inputs() {{ echo "FETCH $1"; _FETCH_INPUTS_STATE=absent; return 1; }}
 CONFIG_DIR={config}
 LIVE_CUSTOMER_YAML={live}
 CUSTOMER_SLUG=acme

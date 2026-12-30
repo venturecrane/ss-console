@@ -70,9 +70,9 @@ BINDING = wt.Binding(
 
 def build() -> Any:
     """The negotiation lane as the seat runs it, or None when the seat runs none."""
-    from ..negotiation_work_kind import build_lane
+    from ..negotiation_work_kind import build_work_kind
 
-    return build_lane(daemon_mod.build())
+    return build_work_kind(daemon_mod.build())
 
 
 def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:

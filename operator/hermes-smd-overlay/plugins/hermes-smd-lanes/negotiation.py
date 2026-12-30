@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from shared.tasks_client import JobsBrokerClient
+from shared.tasks_client import TasksBrokerClient
 
 from .demand import STRING, _schema
 
@@ -60,7 +60,7 @@ def negotiation_job_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip()
     if not task_id:
         return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
-    resp = JobsBrokerClient().negotiation_status(task_id)
+    resp = TasksBrokerClient().negotiation_status(task_id)
     task = _project(resp.get("job") if "job" in resp else resp)
     if task is not None:
         task.setdefault("job_id", task_id)

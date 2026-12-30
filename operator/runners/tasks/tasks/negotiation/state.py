@@ -116,7 +116,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
     out = {
         "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "taken_back": 0, "moves": 0, "attempts": 0, "held": 0
     }  # fmt: skip
-    cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
+    cur = arrivals.work_kind_dir(LANE, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
         out["cursor"] = 1
         if not dry_run:

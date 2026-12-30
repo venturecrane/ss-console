@@ -38,7 +38,7 @@ def setup(monkeypatch):
         holder["client"] = client
         return client
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: holder["client"])
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: holder["client"])
     _clear()
     yield mod, make
     _clear()
@@ -132,14 +132,14 @@ def test_the_schema_has_no_requester_field_and_the_tool_is_an_internal_write(set
 
 
 def test_the_fake_clients_methods_are_the_real_clients():
-    """The fakes below stand in for ``JobsBrokerClient``: a method they have and
+    """The fakes below stand in for ``TasksBrokerClient``: a method they have and
     it lacks would pass here and raise on a seat (the 2026-11-07 lesson)."""
     import inspect
 
-    from shared.tasks_client import JobsBrokerClient
+    from shared.tasks_client import TasksBrokerClient
 
     for name in ("library_setup_submit", "library_setup_choose"):
-        real = inspect.signature(getattr(JobsBrokerClient, name))
+        real = inspect.signature(getattr(TasksBrokerClient, name))
         assert list(real.parameters) == ["self", "envelope"], (name, real)
 
 
@@ -183,7 +183,7 @@ def choose(monkeypatch):
                 return reply_reader.Reading(own=own, unread=True)
             return reply_reader.Reading({k: (a, (1,)) for k, a in answers.items()}, own)
 
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
         monkeypatch.setattr(mod.reply_reader, "read", read)
         return json.loads(mod.library_setup_choose({"kind": "memo", "choice": 1})), client
 

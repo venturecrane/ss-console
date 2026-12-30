@@ -154,7 +154,7 @@ def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypat
     (tmp_path / quiesce.NAME).write_text(json.dumps({"until": time.time() + 600, "by": "machine-stop", "reason": "t"}))
     built = []
     for name in lanes.LANES:
-        work_kind = lanes._module(name).build_lane(base)
+        work_kind = lanes._module(name).build_work_kind(base)
         assert work_kind is not None, name
         work_kind.queue.mkdir(parents=True, exist_ok=True)
         env = work_kind.queue / "01JQUIESCED0000000000000000.json"
@@ -180,7 +180,7 @@ def test_a_boot_under_a_surviving_release_marker_claims_and_resumes_nothing(tmp_
     (tmp_path / quiesce.NAME).write_text(json.dumps(marker))
     ticked = []
     for name in lanes.LANES:
-        work_kind = lanes._module(name).build_lane(base)
+        work_kind = lanes._module(name).build_work_kind(base)
         assert work_kind is not None, name
         if not work_kind.CLAIMS:
             continue

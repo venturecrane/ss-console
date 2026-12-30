@@ -29,9 +29,9 @@ export SMD_DRAFTING_QUEUE_DIR="${JOBS_RUN_DIR}/drafting-queue"
 # jobs read-only.
 export JOBS_DRAFTING_INPUTS="${CONFIG_DIR}/drafting"
 # Versioned and validated before the swap (entrypoint-fetch-inputs.sh says how).
-_lane_inputs_begin drafting "${JOBS_DRAFTING_INPUTS}"
-if _fetch_lane_inputs drafting "${JOBS_DRAFTING_INPUTS}" drafting-firm.yaml; then
-  _adopt_lane_inputs drafting "${JOBS_DRAFTING_INPUTS}" "${JOBS_DRAFTING_INPUTS}.r2.tmp" || true
+_kind_inputs_begin drafting "${JOBS_DRAFTING_INPUTS}"
+if _fetch_kind_inputs drafting "${JOBS_DRAFTING_INPUTS}" drafting-firm.yaml; then
+  _adopt_kind_inputs drafting "${JOBS_DRAFTING_INPUTS}" "${JOBS_DRAFTING_INPUTS}.r2.tmp" || true
 elif [ -f "${JOBS_DRAFTING_INPUTS}/drafting-firm.yaml" ]; then
   log "WARN: R2 fetch of the drafting firm inputs failed (${_FETCH_INPUTS_STATE}); keeping the existing root-owned copy"
 elif [ "${_FETCH_INPUTS_STATE}" = absent ]; then
@@ -40,5 +40,5 @@ else
   log "ERROR: the drafting firm inputs could not be fetched from the vault for ${CUSTOMER_SLUG} and this seat has no copy; the drafting lane will defer drafting jobs until a restart fetches them"
 fi
 if [ -d "${JOBS_DRAFTING_INPUTS}" ]; then
-  _own_lane_inputs "${JOBS_DRAFTING_INPUTS}/"
+  _own_kind_inputs "${JOBS_DRAFTING_INPUTS}/"
 fi

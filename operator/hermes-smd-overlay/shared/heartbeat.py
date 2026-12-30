@@ -763,7 +763,7 @@ SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
 #: The job lanes that write a delivery-proof row (``delivery_proof.LANES``):
 #: every lane in operator/contracts/work-kinds.yaml. An event's tool is
 #: ``<lane>_job``, the lane's own status tool's prefix.
-DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.JOB_LANES)
+DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 
 #: The ``tool`` a delivery-proof event carries when its lane is not one above.
 PROOF_TOOL = "delivery_proof"
@@ -1340,7 +1340,7 @@ def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, s
     out: dict[str, str] = {}
     if not job_ids:
         return out
-    for work_kind in request_cards.JOB_LANES:
+    for work_kind in request_cards.WORK_KINDS:
         try:
             rows = request_cards._work_kind_rows(conn, work_kind, "0000-00-00T00:00:00")
         except sqlite3.OperationalError as exc:

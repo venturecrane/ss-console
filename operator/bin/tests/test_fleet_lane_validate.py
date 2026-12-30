@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from bin.lib.fleet.work_kind_validate import WORK_KIND_VALIDATORS, WorkKindValidator
-from bin.lib.fleet.build import LANE_SCHEMA_MODULES
+from bin.lib.fleet.build import WORK_KIND_SCHEMA_MODULES
 from bin.lib.fleet.preflight import WORK_KIND_VAULT_MARKERS, PreflightChecker, check_work_kinds, refused_work_kinds
 from bin.lib.fleet.runner import CommandRunner, Result
 from bin.tests.fleet_fakes import FakeFly, FakeR2, release
@@ -63,7 +63,7 @@ def _validator(marker: bytes | None) -> tuple[WorkKindValidator, FakeR2]:
 def test_every_work_kind_the_gate_digests_has_a_validator_and_a_marker() -> None:
     """FALSIFIER: add a lane to fleet build's digests without naming its validator here, and that
     lane's change would always fall back to the bytes-only refusal without anyone noticing."""
-    assert set(WORK_KIND_VALIDATORS) == set(LANE_SCHEMA_MODULES) == set(WORK_KIND_VAULT_MARKERS)
+    assert set(WORK_KIND_VALIDATORS) == set(WORK_KIND_SCHEMA_MODULES) == set(WORK_KIND_VAULT_MARKERS)
     for work_kind, (marker, module) in WORK_KIND_VALIDATORS.items():
         assert (REPO / "operator/runners/tasks" / (module.replace(".", "/") + ".py")).is_file(), work_kind
         assert marker.startswith(WORK_KIND_VAULT_MARKERS[work_kind]), work_kind

@@ -35,9 +35,9 @@
  */
 
 import {
-  FIRM_INPUT_FILE_LANES,
-  FIRM_INPUT_LANES,
-  LANE_FIRM_MODULE,
+  FIRM_INPUT_FILE_KINDS,
+  FIRM_INPUT_KINDS,
+  KIND_FIRM_MODULE,
 } from '../../src/lib/operator/work-kinds.generated'
 import { SETTINGS_NAMES } from '../../src/lib/operator/customer-yaml/settings-names'
 import { createHash } from 'node:crypto'
@@ -50,16 +50,16 @@ export const SPEC_SCHEMA_VERSION = 1
  * kind of work -> the runner module its firm inputs are validated against, and the
  * vault object (the kind's manifest, which pins every firm input of that kind
  * by sha256) whose presence says the kind is staged. The module
- * table equals operator/bin/lib/fleet/build.py LANE_SCHEMA_MODULES, the one
+ * table equals operator/bin/lib/fleet/build.py WORK_KIND_SCHEMA_MODULES, the one
  * `fleet build` hashes into lane-inputs.json (tests/compile-seat-spec.test.ts
  * holds the two equal).
  */
 export const KIND_INPUTS: Record<string, { module: string; manifest: string }> = Object.fromEntries(
-  FIRM_INPUT_LANES.map((kind) => [
+  FIRM_INPUT_KINDS.map((kind) => [
     kind,
     {
-      module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
-      manifest: FIRM_INPUT_FILE_LANES.includes(kind)
+      module: `operator/runners/tasks/${(KIND_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
+      manifest: FIRM_INPUT_FILE_KINDS.includes(kind)
         ? `${kind}-firm.yaml`
         : `${kind}/${kind}-firm.yaml`,
     },

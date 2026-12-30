@@ -200,7 +200,7 @@ def test_task_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
 
 def test_the_broker_and_the_runner_read_one_silent_list() -> None:
     """One list (2026-12-11): ``SILENT_KINDS`` is the generated
-    ``SILENT_STOP_JOB_KINDS``, and the runner's copy of that generated module
+    ``SILENT_STOP_TASK_KINDS``, and the runner's copy of that generated module
     holds the same kinds, so the runner's reply watch skips exactly the held
     jobs this broker refuses a reply (tasks/proof/watch.py ``arm_reply_watch``).
     FALSIFIER: give stop_note its own literal set again, or edit one generated
@@ -211,13 +211,13 @@ def test_the_broker_and_the_runner_read_one_silent_list() -> None:
     (value,) = [
         n.value
         for n in tree.body
-        if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SILENT_STOP_JOB_KINDS"
+        if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SILENT_STOP_TASK_KINDS"
     ]
-    assert stop_note.SILENT_KINDS == frozenset(work_kinds.SILENT_STOP_JOB_KINDS) == frozenset(ast.literal_eval(value))
+    assert stop_note.SILENT_KINDS == frozenset(work_kinds.SILENT_STOP_TASK_KINDS) == frozenset(ast.literal_eval(value))
     note = ast.parse((root / "workspace_broker" / "stop_note.py").read_text(encoding="utf-8"))
     (assigned,) = [
         n.value
         for n in note.body
         if isinstance(n, ast.Assign) and [getattr(t, "id", "") for t in n.targets] == ["SILENT_KINDS"]
     ]
-    assert ast.unparse(assigned) == "frozenset(SILENT_STOP_JOB_KINDS)"
+    assert ast.unparse(assigned) == "frozenset(SILENT_STOP_TASK_KINDS)"

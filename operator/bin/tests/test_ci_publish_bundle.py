@@ -248,7 +248,7 @@ def test_the_manifest_and_the_bundle_carry_the_same_work_kind_fingerprints(tmp_p
     manifest = json.loads(manifest_path.read_bytes())
     in_bundle = json.loads(_tarball_member(prefix, "tasks/lane-fingerprints.json"))
     assert manifest["lane_fingerprints"] == in_bundle
-    assert set(in_bundle) == set(work_kinds.LANE_CHILD_PID)
+    assert set(in_bundle) == set(work_kinds.KIND_CHILD_PID)
     assert in_bundle == work_kind_fingerprints.compute(SCRIPT.parents[1])[0]
 
 

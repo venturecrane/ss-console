@@ -375,7 +375,7 @@ def test_medchron_task_joins_on_request_ref(ledger) -> None:
 
 
 def test_a_drafting_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
-    """FALSIFIER: drop "drafting" from JOB_LANES and a queued drafting job
+    """FALSIFIER: drop "drafting" from WORK_KINDS and a queued drafting job
     neither suppresses the no-reply alarm nor cards when it ends."""
     ledger.job("drafting_tasks", "running", 10)
     assert _decide(ledger, [_request(60)]) == []
@@ -412,7 +412,7 @@ def _litigation_task(ledger: _Ledger, state: str, minutes_ago: float, ref: str =
 
 
 def test_a_litigation_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
-    """FALSIFIER: drop "litigation" from JOB_LANES and a queued status job
+    """FALSIFIER: drop "litigation" from WORK_KINDS and a queued status job
     neither suppresses the no-reply alarm nor cards when it ends."""
     _litigation_table(ledger)
     _litigation_task(ledger, "running", 10)
@@ -439,7 +439,7 @@ def test_a_scheduled_litigation_task_cards_no_request(ledger) -> None:
 
 def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -> None:
     """ADR 0102 amendment 4. The records ledger keys its id as task_id and its
-    matter as matter_id. FALSIFIER: drop "records" from JOB_LANES and a queued
+    matter as matter_id. FALSIFIER: drop "records" from WORK_KINDS and a queued
     records job neither suppresses the no-reply alarm nor cards when it ends."""
     ledger.conn.execute(
         "CREATE TABLE records_tasks (task_id TEXT PRIMARY KEY, request_ref TEXT, message_ref TEXT, "

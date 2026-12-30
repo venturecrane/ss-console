@@ -16,7 +16,7 @@ from tests.test_demand_tools import MATTER, _clear, _Client, _email
 def demand(monkeypatch):
     mod = load_plugin("hermes-smd-lanes").demand
     client = _Client()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
     yield mod, client
     _clear()
@@ -79,10 +79,10 @@ def test_work_the_broker_gave_smd_is_never_said_refused(lane, monkeypatch) -> No
 
 
 def _answered(lane, answer, monkeypatch) -> dict:
-    from tests.test_job_intake_envelopes import ORIGIN, _lanes
+    from tests.test_job_intake_envelopes import ORIGIN, _work_kinds
 
     plugin = load_plugin("hermes-smd-lanes")
-    module, tool, args = _lanes(plugin)[lane]
+    module, tool, args = _work_kinds(plugin)[lane]
     client = type(
         "C",
         (),
@@ -92,6 +92,6 @@ def _answered(lane, answer, monkeypatch) -> dict:
         ),
     )()
     for mod in (plugin, plugin.demand, plugin.drafting, plugin.records, plugin.litigation):
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client, raising=False)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *_a, **_k: ORIGIN, raising=False)
     return json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-handed"))

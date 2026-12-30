@@ -120,7 +120,7 @@ class MedchronLane(Daemon):
         return "\n".join(lines)
 
 
-def build_lane(d: Daemon) -> MedchronLane:
+def build_work_kind(d: Daemon) -> MedchronLane:
     """The chronology lane on the seat's shared settings (``daemon.build``)."""
     return MedchronLane(
         run_dir=d.run_dir,
@@ -142,15 +142,15 @@ def build_lane(d: Daemon) -> MedchronLane:
 def build() -> MedchronLane:
     """The chronology lane as the seat runs it, for the chronology's own CLIs
     (``allowance``, the ``*_decide`` tools, the backfills, deliver-by-SMD)."""
-    return build_lane(daemon_mod.build())
+    return build_work_kind(daemon_mod.build())
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread:
-    work_kind = build_lane(d)
+    work_kind = build_work_kind(d)
     t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="medchron-lane", daemon=True)
     t.start()
     logger.info("medchron lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
     return t
 
 
-__all__ = ["MEMORY_MAX_ENV", "SKILL", "MedchronLane", "build", "build_lane", "start_work_kind"]
+__all__ = ["MEMORY_MAX_ENV", "SKILL", "MedchronLane", "build", "build_work_kind", "start_work_kind"]

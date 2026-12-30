@@ -36,7 +36,7 @@ asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a 
 email instead of sending SMD the alarm; only a row opened (or already open) stops the alarm. Its opening
 pages nobody; its could-not and its deadline page, as every row's do. Two answers are refused both ways:
 any reply to that email since it arrived, or one nobody can place, refuses the workspace's at send
-(``handover_return.HandoverLedger`` ``since_request``, through ``thread_answered``), and once the
+(``handover_return.HandedLedger`` ``since_request``, through ``thread_answered``), and once the
 workspace's bound reply is out, a late plain reply of the seat's to the same email is refused by the
 broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
@@ -179,7 +179,7 @@ COULD_NOT = frozenset(
 )
 #: The switch's key in the seat's lane-proofs.yaml.
 SWITCH_KEY = "handover_reasons"
-#: How a hand-over is made, beside the reasons (``tasks.work_kind_proof.HANDOVER_OPTIONS``, kept in step by a test).
+#: How a hand-over is made, beside the reasons (``tasks.work_kind_proof.HANDED_OPTIONS``, kept in step by a test).
 OPTIONS_KEY = "handover_options"
 WHOLE_EMAIL = "whole_email"
 #: A request keeps every ask of its email as a task of its own (:func:`tasks_of`; ``task_intake.hand`` writes them).

@@ -21,7 +21,7 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   fixed words (``handover_settle.reply_text``), are recorded in ``handover_deliveries`` and the row is closed. The
   reply then goes out once, in code, through the broker's own ``job_note_send`` (no model, no gateway
   turn) under the bound-reply claim as kind ``handover_job`` (``reply_binding.py``; this module's
-  :class:`HandoverLedger` marks it). A row another route
+  :class:`HandedLedger` marks it). A row another route
   delivered meanwhile (closed) answers ``already_delivered``; nothing is recorded twice. It closes only its own
   row: another request in the same conversation is never closed by it (:func:`deliver`).
 * ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
@@ -204,7 +204,7 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
     if not _ULID.match(task):
         return ""
     try:
-        return str((_lane_row(db_path, task, MATTER_LOOKUP) or ("",))[0] or "")
+        return str((_work_kind_row(db_path, task, MATTER_LOOKUP) or ("",))[0] or "")
     except sqlite3.Error:
         return ""  # unread: the row is answered, never filed to (the design's section 2)
 
@@ -234,7 +234,7 @@ MATTER_LOOKUP: dict[str, str] = {
 }
 
 
-def _lane_row(db_path: str, job_id: str, lookup: dict[str, str]) -> tuple[Any, ...]:
+def _work_kind_row(db_path: str, job_id: str, lookup: dict[str, str]) -> tuple[Any, ...]:
     """The first lane ledger's row for ``job_id`` (each statement run only where its table exists, so a wrong
     column is an error, never read as "no such job"); () when no ledger holds it."""
     conn = sqlite3.connect(db_path, timeout=5.0)
@@ -454,7 +454,7 @@ TASK_LOOKUP: dict[str, str] = {
 def _task_request(db_path: str, job_id: str) -> tuple[str, str, bool]:
     """(request email, matter number, filed or SMD's alone) of a seat job by its id, from whichever lane ledger
     has it; ("", "", False) when none does."""
-    row = _lane_row(db_path, job_id, TASK_LOOKUP)
+    row = _work_kind_row(db_path, job_id, TASK_LOOKUP)
     if not row:
         return "", "", False
     return str(row[0] or ""), str(row[1] or ""), bool(row[3]) or handover.filed({"delivery_json": row[2]})
@@ -522,7 +522,7 @@ def open_stop(
     return _handed(db_path, request_ref) == "open"
 
 
-class HandoverLedger:
+class HandedLedger:
     """The bound reply's view of a hand-over (``reply_binding`` kind ``handover_job``): one row per
     delivered hand-over, its reply marked once."""
 
@@ -684,7 +684,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
 
 __all__ = [
     "VERBS",
-    "HandoverLedger",
+    "HandedLedger",
     "Refused",
     "deliver",
     "open_stop",

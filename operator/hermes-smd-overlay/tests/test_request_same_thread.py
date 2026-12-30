@@ -178,7 +178,7 @@ def world(tmp_path, monkeypatch):
     client = Client(broker)
     work_kinds = load_plugin("hermes-smd-lanes")
     for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda *a, **k: client, raising=False)
 
     def switch(on: bool) -> None:
         reasons = f"\n  - {handover.REQUEST}\n  - {handover.NO_REPLY}\n" if on else " []\n"

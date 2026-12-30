@@ -118,7 +118,7 @@ def test_the_workspaces_message_is_the_reply_sent_word_for_word(tmp_path) -> Non
     assert body["comment"] == f"{LEGAL}\n\n{delivered_matter.SIGN_OFF}"
     # A retry after a failed send re-renders from the record: the same words, whatever the second call says.
     assert _deliver(broker, owed, form="answer", files=[], message="Other words.")["delivered"] is False
-    row = handover_return.HandoverLedger(broker.audit_db_path).read(owed)
+    row = handover_return.HandedLedger(broker.audit_db_path).read(owed)
     assert fixed_wording.render("handover_job", row) == [f"{LEGAL}\n\n{delivered_matter.SIGN_OFF}"]
 
 
@@ -127,7 +127,7 @@ def test_a_document_delivery_carries_the_message_in_place_of_the_fixed_sentence(
     owed = _open(path)
     words = 'The memo is filed as "Memo on venue.docx".\n\nSection 2 now covers the 2031 amendment.'
     assert handover_return.deliver(path, None, owed, "new_document", FILED, None, message=words)["delivered"]
-    assert handover_return.HandoverLedger(path).read(owed)["text"] == words
+    assert handover_return.HandedLedger(path).read(owed)["text"] == words
 
 
 @pytest.mark.parametrize(
@@ -155,7 +155,7 @@ def test_with_no_message_todays_sentence_goes_out(tmp_path) -> None:
     owed = _open(path)
     assert handover_return.deliver(path, None, owed, "new_document", FILED, [])["delivered"]
     assert (
-        handover_return.HandoverLedger(path).read(owed)["text"]
+        handover_return.HandedLedger(path).read(owed)["text"]
         == 'The document is filed on the matter: "Memo on venue.docx".'
     )
 

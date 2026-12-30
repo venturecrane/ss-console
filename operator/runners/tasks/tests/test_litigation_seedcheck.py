@@ -179,7 +179,7 @@ def test_a_changed_matter_with_no_gap_stays_an_update(tmp_path):
 
 
 # ---- (c) a proof run starts from a copy of the real state --------------------------------
-class _Lane:
+class _WorkKind:
     def __init__(self, state_dir: str | None) -> None:
         self.state_dir = state_dir
         self.chowned: list[Path] = []
@@ -193,7 +193,7 @@ def test_a_proof_state_is_a_copy_of_the_real_state_and_writes_nothing_back(tmp_p
     (real / "matters").mkdir(parents=True)
     (real / "matters" / "m.json").write_text('{"case_status": {"value": "Active"}}')
     (real / "baseline.json").write_text("{}")
-    d = _Lane(str(real))
+    d = _WorkKind(str(real))
     dest = proof_run.seed_state(d, tmp_path / "attempt")
     assert dest == tmp_path / "attempt" / "state" and d.chowned == [dest]
     assert (dest / "matters" / "m.json").read_text() == (real / "matters" / "m.json").read_text()
@@ -206,16 +206,16 @@ def test_a_proof_state_is_a_copy_of_the_real_state_and_writes_nothing_back(tmp_p
 
 
 def test_a_proof_state_is_empty_when_the_work_kind_has_none(tmp_path):
-    for work_kind in (_Lane(str(tmp_path / "absent")), _Lane(None)):
+    for work_kind in (_WorkKind(str(tmp_path / "absent")), _WorkKind(None)):
         dest = proof_run.seed_state(work_kind, tmp_path / f"a{id(work_kind)}")
         assert not dest.exists() or not any(dest.iterdir())
         assert work_kind.chowned == []
 
 
 def test_the_litigation_twin_reads_the_copied_state(tmp_path):
-    from test_litigation_lane import _lane
+    from test_litigation_lane import _work_kind
 
-    work_kind, _client = _lane(tmp_path)
+    work_kind, _client = _work_kind(tmp_path)
     (Path(work_kind.state_dir) / "matters").mkdir(parents=True)
     (Path(work_kind.state_dir) / "matters" / "m.json").write_text("{}")
     t = proof_run.twin(work_kind, tmp_path / "run" / "x")

@@ -328,7 +328,7 @@ class Seat:
         return self.ledger.notices_of(job)
 
     def row(self, job: str) -> dict[str, Any]:
-        got = self.ledger.read_job(job)
+        got = self.ledger.read_task(job)
         assert got is not None
         return got
 

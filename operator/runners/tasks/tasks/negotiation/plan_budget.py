@@ -263,18 +263,18 @@ def _write(path: Path, text: str) -> None:
 
 def root_of(lane: Any, job_id: str) -> Path | None:
     """The job's checkpoint folder, when the job has a dir on the seat (it is taken); else None."""
-    job_dir = getattr(lane, "job_dir", None)
-    if job_dir is None:
+    task_dir = getattr(lane, "job_dir", None)
+    if task_dir is None:
         return None
-    jd = Path(job_dir(job_id))
+    jd = Path(task_dir(job_id))
     return jd / CHECKPOINT if jd.is_dir() else None
 
 
 def forget(lane: Any, job_id: str) -> None:
     """The job's checkpoint removed: the job ended, or was delivered."""
-    job_dir = getattr(lane, "job_dir", None)
-    if job_dir is not None:
-        shutil.rmtree(Path(job_dir(job_id)) / CHECKPOINT, ignore_errors=True)
+    task_dir = getattr(lane, "job_dir", None)
+    if task_dir is not None:
+        shutil.rmtree(Path(task_dir(job_id)) / CHECKPOINT, ignore_errors=True)
 
 
 def budget_from_env() -> float | None:

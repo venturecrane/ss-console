@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     from .. import daemon as daemon_mod, demand_work_kind
 
-    d = demand_work_kind.build_lane(daemon_mod.build())
+    d = demand_work_kind.build_work_kind(daemon_mod.build())
     if d is None:
         print("REFUSED: this seat has no demand lane", file=sys.stderr)
         return 2

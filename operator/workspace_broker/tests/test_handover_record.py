@@ -34,7 +34,7 @@ from workspace_broker.tests.test_request_tasks import (  # noqa: F401 - pytest f
     _want,
     on,
 )
-from workspace_broker.work_kinds import LANE_SKILL
+from workspace_broker.work_kinds import KIND_SKILL
 
 #: What the seat serves the portal for one handed-over request; tests/activity-handed-request.test.ts reads the lines
 #: the portal shows for exactly this.
@@ -84,7 +84,7 @@ def test_the_first_claim_is_one_start_of_its_kind_on_its_matter(db, lane) -> Non
     for _ in range(3):
         handover_return.read_row(db, owed)
     said = {"owed_id": owed, "work_kind": lane, "tasks": 1}
-    assert _entries(db) == [(handover_record.STARTED, LANE_SKILL[lane], HARLAN, said)]
+    assert _entries(db) == [(handover_record.STARTED, KIND_SKILL[lane], HARLAN, said)]
 
 
 def test_released_held_staged_and_taken_again_is_still_one_start(db) -> None:
@@ -125,9 +125,9 @@ def test_a_stopped_seat_tasks_request_has_its_start_already_and_its_filing_is_st
     handover_return.read_row(db, row["id"])
     assert _entries(db) == []
     _deliver(db, row["id"], _file(None))
-    lane = {v: k for k, v in handover.TASK_KINDS.items()}.get(kind, "")
+    work_kind = {v: k for k, v in handover.TASK_KINDS.items()}.get(kind, "")
     ((action, skill, _m, said),) = _entries(db)
-    assert (action, skill, said["work_kind"]) == (handover_record.FILED, LANE_SKILL.get(lane), lane)
+    assert (action, skill, said["work_kind"]) == (handover_record.FILED, KIND_SKILL.get(work_kind), work_kind)
 
 
 # -- the filing ---------------------------------------------------------------------------------------

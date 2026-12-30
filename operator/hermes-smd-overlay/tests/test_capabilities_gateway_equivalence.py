@@ -109,7 +109,7 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     doc = seat("ashton-price")
     # Every lane, the records lane included (ADR 0102 amendment 4, switched on
     # 2026-11-03 after the release that carried it).
-    assert capabilities.authored_lanes(doc) == list(capabilities.JOB_LANES)
+    assert capabilities.authored_lanes(doc) == list(capabilities.WORK_KINDS)
     assert _registered("hermes-smd-lanes") == _medchron_today()
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True

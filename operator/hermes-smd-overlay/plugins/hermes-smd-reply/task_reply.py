@@ -147,7 +147,7 @@ def owed_for(sources: Any, session_id: str) -> tuple[str, str] | None:
     (``shared/turn_sources.TurnSources``): its wake, whether it is scheduled,
     and whether the wake said the job is a redo."""
     return owed(
-        sources.wake_job(session_id),
+        sources.wake_task(session_id),
         sources.scheduled(session_id),
         redo_row,
         sources.redo(session_id),

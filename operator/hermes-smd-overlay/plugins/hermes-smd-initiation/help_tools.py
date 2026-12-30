@@ -131,9 +131,9 @@ def _tips() -> list[dict[str, str]] | None:
 
 
 def _task_reader(days: int) -> dict[str, Any]:
-    from shared.tasks_client import JobsBrokerClient
+    from shared.tasks_client import TasksBrokerClient
 
-    return JobsBrokerClient().help_job_signals(days)
+    return TasksBrokerClient().help_job_signals(days)
 
 
 def run_review() -> dict[str, Any]:

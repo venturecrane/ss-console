@@ -184,7 +184,7 @@ for a in "$@"; do
 done
 [ -n "$file" ] || exit 1
 case "$prog" in
-  # lane_skill_enabled: the skills the seat file enables, one a line. A skill's own "enabled:" line decides.
+  # kind_skill_enabled: the skills the seat file enables, one a line. A skill's own "enabled:" line decides.
   *enabled_skills*)
     awk '/- name:/ {if (n) print n; n=$3; next} n && /enabled: *false/ {n=""} END {if (n) print n}' "$file" ;;
   # The authored guest: cpu_kind, cpus, memory_mb, one a line.

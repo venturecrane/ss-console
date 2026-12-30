@@ -37,8 +37,8 @@ def _slot(seat: Seat, capsys: Any, fid: str, blob: bytes, lists: Any, day: int, 
     """One new file and the slot that reads it: (emails to the firm, alerts to SMD)."""
     seat.sb.add_file(fid, f"Offer {fid}", blob, f"2026-10-{day:02d}T18:00:00Z", ext=ext)
     before = len(seat.client.alerts)
-    job, _dry = seat.run(lists, capsys)
-    return len(seat.notices(job)), len(seat.client.alerts) - before
+    task, _dry = seat.run(lists, capsys)
+    return len(seat.notices(task)), len(seat.client.alerts) - before
 
 
 def _reply(day: int) -> bytes:
@@ -200,10 +200,10 @@ def test_a_paper_that_never_opens_stays_counted_after_its_last_try(tmp_path, mon
     counts, new = [], []
     for k in range(5):
         seat.sb.add_file(f"r{k}", f"Offer r{k}", _reply(k + 6), f"2026-10-{k + 6:02d}T18:00:00Z")
-        job = seat.submit()
-        seat.take(job)
-        plan = seat.plan(job, capsys)
+        task = seat.submit()
+        seat.take(task)
+        plan = seat.plan(task, capsys)
         new.append("e1" in [d["file_id"] for d in plan["documents"]])
         counts.append(plan["not_read"])
-        assert seat.enter(job, seat.record(job, plan, both(), failed=("e1",) if new[-1] else ()), capsys)[0] == 0
+        assert seat.enter(task, seat.record(task, plan, both(), failed=("e1",) if new[-1] else ()), capsys)[0] == 0
     assert (new, counts) == ([True, True, True, False, False], [1, 1, 1, 1, 1])

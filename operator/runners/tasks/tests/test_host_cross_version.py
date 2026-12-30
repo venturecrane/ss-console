@@ -89,7 +89,7 @@ def _old() -> Path:
     return Path(os.environ.get(OLD_ENV) or NEW)
 
 
-def _lanes() -> tuple[str, ...]:
+def _work_kinds() -> tuple[str, ...]:
     raw = os.environ.get(WORK_KINDS_ENV, "")
     return tuple(x for x in raw.replace(",", " ").split() if x) or LANES
 
@@ -109,7 +109,7 @@ SAMPLE = {
 
 
 def _cases() -> list[tuple[str, int]]:
-    every = [(c, k) for c in CELLS if c.split("/")[0] in _lanes() for k in range(1, _ticks(c))]
+    every = [(c, k) for c in CELLS if c.split("/")[0] in _work_kinds() for k in range(1, _ticks(c))]
     if os.environ.get(OLD_ENV):
         return every
     return [(c, k) for c, k in every if SAMPLE.get(c) == k]
@@ -274,17 +274,17 @@ def _judge(found: list[str], allowed: list[str], inherited: list[str], exact: li
 
 def test_every_cell_of_the_checked_work_kinds_has_its_cases():
     """MUTATION: a cell of a checked lane with no restart point between its ticks is not checked."""
-    cells = [c for c in CELLS if c.split("/")[0] in _lanes()]
+    cells = [c for c in CELLS if c.split("/")[0] in _work_kinds()]
     assert cells and all(_ticks(c) >= 1 for c in cells)
     assert set(TICKS) == set(STEPS)
     if os.environ.get(OLD_ENV):
         assert {c for c, _k in _cases()} == {c for c in cells if _ticks(c) > 1}
     else:
-        assert set(_cases()) == {(c, k) for c, k in SAMPLE.items() if c.split("/")[0] in _lanes()}
+        assert set(_cases()) == {(c, k) for c, k in SAMPLE.items() if c.split("/")[0] in _work_kinds()}
 
 
 @pytest.mark.parametrize(("cell", "k"), _cases())
-def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_lane_gate, cell, k):
+def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_kind_gate, cell, k):
     """MUTATION: a host that reads an older or newer job folder differently
     (a state word, a wake, a deferral count, a pending marker) fails here."""
     old, new = ("old", _old()), ("new", NEW)
@@ -303,7 +303,7 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_lane_
         assert found == [], f"{name}: {cell} restarted after tick {k}"
 
 
-def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_lane_gate):
+def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_work_kind_gate):
     """The check can fail: a "new" host that reads the pending wake the old
     host left in ``daemon.json`` one character differently must differ from
     the old host's own restart."""

@@ -216,14 +216,14 @@ run_prog() { local out rc=0; out="$(cd / && printf '%s' "$3" | with_budget sh 2>
 # ---------- the verbs seat-checks.sh calls ----------
 check() { run_cmd "$1" strict "$2"; }
 check_script() { run_prog "$1" strict "$2"; }
-# A lane-is-idle check that passes may say why (lane_idle_cmd: a job resumed
+# A lane-is-idle check that passes may say why (kind_idle_cmd: a job resumed
 # after a restart, no release marker standing): that note is its detail.
 check_idle() {
   local out rc=0
   out="$(cd / && with_budget sh -c "$2" 2>&1)" || rc=$?
   if [ "${rc}" -eq 0 ]; then
     record "$1" 1 0 "$(last_words "${out}")"
-  elif [ "${rc}" -eq "${LANE_IDLE_STALE_RC:-3}" ]; then
+  elif [ "${rc}" -eq "${KIND_IDLE_STALE_RC:-3}" ]; then
     record "$1" 0 1 "$(last_words "${out}")" # a stale pidfile: a warning, at boot and hourly
   else
     judge "$1" soft "${rc}" "${out}"
@@ -316,11 +316,11 @@ lane_skill() {
     *) return 1 ;;
   esac
 }
-# lane_inputs_absent <lane>: this boot's fetch recorded a clean `absent` in a
+# kind_inputs_absent <lane>: this boot's fetch recorded a clean `absent` in a
 # regular file root owns, inside a directory root owns that nobody else can
 # write. Anything else (no file, a symlink, another owner, any other word) is
 # false, which keeps the lane authored.
-lane_inputs_absent() {
+kind_inputs_absent() {
   "${PY}" -I -B - "${SEAT_ROOT}/run/smd-kinds" "$1.inputs" "${ROOT_UID}" <<'PY' 2>/dev/null
 import os, stat, sys
 d, name, uid = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -336,27 +336,27 @@ ok = (stat.S_ISDIR(ds.st_mode) and ds.st_uid == uid and not stat.S_IMODE(ds.st_m
 sys.exit(0 if ok else 1)
 PY
 }
-# lane_runs <lane> (ADR 0100): the seat authors the lane, so the boot started its
+# kind_runs <lane> (ADR 0100): the seat authors the lane, so the boot started its
 # thread and made its dirs. The same predicate the entrypoint used
 # (shared/capabilities.py). Cannot evaluate reads as runs: its checks then run and
 # say why, never pass-skipped.
-RUNNING_LANES=""
+RUNNING_KINDS=""
 RUNNING_READ=0
-read_running_lanes() {
-  RUNNING_LANES="$("${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" -I -m shared.capabilities lanes "${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}" 2>/dev/null)" && RUNNING_READ=1
+read_running_kinds() {
+  RUNNING_KINDS="$("${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" -I -m shared.capabilities lanes "${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}" 2>/dev/null)" && RUNNING_READ=1
 }
-lane_runs() {
+kind_runs() {
   [ "${RUNNING_READ}" = 1 ] || return 0
-  grep -qxF "$1" <<<"${RUNNING_LANES}"
+  grep -qxF "$1" <<<"${RUNNING_KINDS}"
 }
-any_lane_runs() {
+any_kind_runs() {
   [ "${RUNNING_READ}" = 1 ] || return 0
-  [ -n "${RUNNING_LANES}" ]
+  [ -n "${RUNNING_KINDS}" ]
 }
-lane_authored() {
+kind_authored() {
   [ "${ENABLED_READ}" = 1 ] || return 0
   grep -qxF "$(lane_skill "$1")" <<<"${ENABLED_SKILLS}" || return 1
-  case "$1" in medchron|demand|drafting|litigation|marketing) ! lane_inputs_absent "$1" ;; *) return 0 ;; esac
+  case "$1" in medchron|demand|drafting|litigation|marketing) ! kind_inputs_absent "$1" ;; *) return 0 ;; esac
 }
 
 # ---------- one run ----------
@@ -428,7 +428,7 @@ run_once() { # <boot|hourly>
   RECORDS="$(mktemp "${RUN_DIR}/.records.XXXXXX")" || return 1
   started="$(now_iso)"
   read_enabled_skills || true
-  read_running_lanes || true
+  read_running_kinds || true
   # The staged-scripts program reads its data root from this variable.
   if [ -n "${SEAT_ROOT}" ]; then export SMD_SMOKE_DATA_ROOT="${SEAT_ROOT}/opt/data"; fi
   # A check list that cannot be loaded ran nothing, and a run of nothing must

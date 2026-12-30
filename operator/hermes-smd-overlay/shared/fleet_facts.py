@@ -56,11 +56,11 @@ logger = logging.getLogger("hermes-smd-fleet-facts")
 
 DEFAULT_CONFIG_PATH = seat_layout.CUSTOMER_YAML
 DEFAULT_SKILLS_VERSION_PATH = "/var/lib/smd-skills/current/VERSION"
-DEFAULT_LANE_RUN_DIR = seat_layout.TASKS_RUN
+DEFAULT_WORK_KIND_RUN_DIR = seat_layout.TASKS_RUN
 DEFAULT_BUNDLE_STATE_DIR = "/run/smd-bundles"
 DEFAULT_FIRM_INPUTS_STATE = "/run/smd-firm-inputs/state.json"
 #: What the ingest accepts for ``firm_inputs`` (src/lib/operator/heartbeat-parsers.ts).
-FIRM_INPUT_LANES = (
+FIRM_INPUT_KINDS = (
     "demand",
     "drafting",
     "litigation",
@@ -79,7 +79,7 @@ WORK_KIND_RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
 
 #: Every lane heartbeat file the jobs runners write (ss-console
 #: operator/runners/tasks/tasks/*_work_kind.py ``HEARTBEAT``), without ``.json``.
-LANE_HEARTBEATS = (
+WORK_KIND_HEARTBEATS = (
     "heartbeat",
     "demand-heartbeat",
     "drafting-heartbeat",
@@ -177,7 +177,7 @@ def read_firm_inputs(
     if not isinstance(doc, dict):
         return None
     out: dict[str, dict[str, str | None]] = {}
-    for work_kind in FIRM_INPUT_LANES:
+    for work_kind in FIRM_INPUT_KINDS:
         entry = doc.get(work_kind)
         if not isinstance(entry, dict) or entry.get("verdict") not in FIRM_INPUT_VERDICTS:
             continue
@@ -253,11 +253,11 @@ def _sum(values: Iterable[int | None]) -> int | None:
 def read_work_kind_counts(
     run_dir: str | Path | None = None,
     *,
-    names: Iterable[str] = LANE_HEARTBEATS,
+    names: Iterable[str] = WORK_KIND_HEARTBEATS,
     clock: Callable[[], float] = time.time,
 ) -> WorkKindCounts:
     """Sum running/queued/wakes_pending across every lane heartbeat file."""
-    root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_LANE_RUN_DIR)
+    root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_WORK_KIND_RUN_DIR)
     now = clock()
     per_work_kind = [_work_kind_counts(root / f"{name}.json", now) for name in names]
     return WorkKindCounts(
@@ -294,9 +294,9 @@ __all__ = [
     "DEFAULT_BUNDLE_STATE_DIR",
     "DEFAULT_CONFIG_PATH",
     "DEFAULT_FIRM_INPUTS_STATE",
-    "DEFAULT_LANE_RUN_DIR",
+    "DEFAULT_WORK_KIND_RUN_DIR",
     "DEFAULT_SKILLS_VERSION_PATH",
-    "LANE_HEARTBEATS",
+    "WORK_KIND_HEARTBEATS",
     "WORK_KIND_STALE_SECONDS",
     "FleetFacts",
     "WorkKindCounts",

@@ -75,8 +75,8 @@ from .r2 import R2, image_key
 # lane -> what in vaults/<slug>/ shows the seat authors it: the one file of a
 # file lane, the prefix of a dir lane (operator/contracts/work-kinds.yaml).
 WORK_KIND_VAULT_MARKERS: dict[str, str] = {
-    lane: f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_LANES else f"{lane}/"
-    for lane in work_kinds.FIRM_INPUT_LANES
+    lane: f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_KINDS else f"{lane}/"
+    for lane in work_kinds.FIRM_INPUT_KINDS
 }
 
 

@@ -68,7 +68,7 @@ class FakeClient:
         raise AssertionError(f"unexpected verb {a}")
 
 
-def _lane(tmp_path: Path, client: Any, script: str, child_env: dict | None = None) -> LitigationLane:
+def _work_kind(tmp_path: Path, client: Any, script: str, child_env: dict | None = None) -> LitigationLane:
     run_dir = tmp_path / "run"
     q = run_dir / "litigation-queue"
     q.mkdir(parents=True, exist_ok=True)
@@ -105,7 +105,7 @@ def _claimed(lane: LitigationLane, **extra: Any) -> None:
 
 def test_a_list_under_the_allowance_runs(tmp_path):
     client = FakeClient(UNDER)
-    work_kind = _lane(tmp_path, client, DELIVERS)
+    work_kind = _work_kind(tmp_path, client, DELIVERS)
     _queue(work_kind)
     assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
@@ -115,7 +115,7 @@ def test_a_list_under_the_allowance_runs(tmp_path):
 
 def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
     client = FakeClient(AT_CAP)
-    work_kind = _lane(tmp_path, client, NEVER)
+    work_kind = _work_kind(tmp_path, client, NEVER)
     _queue(work_kind)
     assert work_kind.tick() == "held"
     assert [s for _j, s, _f in client.records] == ["running", "held"]
@@ -134,7 +134,7 @@ def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_reco
     for them." A list queued under the seat's ``limits.mode: proceed`` runs past the cycle's included lists, and
     the count it ran past goes on its row (``task_measures.counted``), as every list's does; nobody is paged."""
     client = FakeClient(AT_CAP)
-    work_kind = _lane(tmp_path, client, DELIVERS)
+    work_kind = _work_kind(tmp_path, client, DELIVERS)
     _queue(work_kind, limits="proceed")
     assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
@@ -145,14 +145,14 @@ def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_reco
 
 def test_an_unset_allowance_never_holds(tmp_path):
     client = FakeClient({"authored": False})
-    work_kind = _lane(tmp_path, client, DELIVERS)
+    work_kind = _work_kind(tmp_path, client, DELIVERS)
     _queue(work_kind)
     assert work_kind.tick() == "delivered"
 
 
 def test_an_unreadable_allowance_holds(tmp_path):
     client = FakeClient({"authored": True, "readable": False, "problem": "litigation_list_allowance_per_cycle: x"})
-    work_kind = _lane(tmp_path, client, NEVER)
+    work_kind = _work_kind(tmp_path, client, NEVER)
     _queue(work_kind)
     assert work_kind.tick() == "held"
     assert client.records[-1][2]["reason"].startswith("list_allowance: the authored list allowance")
@@ -161,7 +161,7 @@ def test_an_unreadable_allowance_holds(tmp_path):
 @pytest.mark.parametrize("report", ["deadlines", "reassign"])
 def test_a_deadlines_report_or_a_reassignment_is_not_a_status_list(tmp_path, report):
     client = FakeClient(AT_CAP)
-    work_kind = _lane(tmp_path, client, DELIVERS)
+    work_kind = _work_kind(tmp_path, client, DELIVERS)
     _claimed(work_kind)
     assert work_kind._allowance_reason(JOB) is not None  # the same job as a status list holds
     _claimed(work_kind, report=report)
@@ -170,14 +170,14 @@ def test_a_deadlines_report_or_a_reassignment_is_not_a_status_list(tmp_path, rep
 
 def test_a_list_smd_quoted_runs_past_the_allowance(tmp_path):
     client = FakeClient(AT_CAP, row={"over_allowance_ref": "vfy_01M5ABCDEFGHJKMNPQRSTVWXYZ"})
-    work_kind = _lane(tmp_path, client, DELIVERS)
+    work_kind = _work_kind(tmp_path, client, DELIVERS)
     _queue(work_kind)
     assert work_kind.tick() == "delivered"
 
 
 def test_a_proof_runs_twin_is_never_held_by_the_allowance(tmp_path):
     client = FakeClient(AT_CAP)
-    work_kind = _lane(tmp_path, client, DELIVERS, child_env={"JOBS_PROOF_RUN": "1"})
+    work_kind = _work_kind(tmp_path, client, DELIVERS, child_env={"JOBS_PROOF_RUN": "1"})
     _claimed(work_kind)
     assert work_kind._allowance_reason(JOB) is None
     work_kind.child_env = {k: v for k, v in work_kind.child_env.items() if k != "JOBS_PROOF_RUN"}
@@ -186,7 +186,7 @@ def test_a_proof_runs_twin_is_never_held_by_the_allowance(tmp_path):
 
 def test_a_broker_that_cannot_say_defers_and_records_nothing(tmp_path):
     client = FakeClient(None)
-    work_kind = _lane(tmp_path, client, NEVER)
+    work_kind = _work_kind(tmp_path, client, NEVER)
     _queue(work_kind)
     assert work_kind.tick() == "deferred" and client.records == []
 
@@ -285,7 +285,7 @@ def test_end_to_end_the_40th_list_runs_and_the_41st_holds(tmp_path, monkeypatch)
         ledger.record(jid, ending, {"reason": "gate_refused: x"})
         (ledger.queue_dir / f"{jid}.json").unlink()
     client = RootClient(verbs)
-    work_kind = _lane(tmp_path, client, DELIVERS)
+    work_kind = _work_kind(tmp_path, client, DELIVERS)
     fortieth = _submit(verbs, 40)
     assert work_kind.tick() == "delivered"
     assert ledger.read(fortieth)["state"] == "delivered"
@@ -305,7 +305,7 @@ def test_end_to_end_a_quoted_list_runs_past_the_allowance(tmp_path, monkeypatch)
         ledger.record(jid, "running", {})
         ledger.record(jid, "delivered", {"cents": 100})
         (ledger.queue_dir / f"{jid}.json").unlink()
-    work_kind = _lane(tmp_path, RootClient(verbs), DELIVERS)
+    work_kind = _work_kind(tmp_path, RootClient(verbs), DELIVERS)
     env = {
         "trigger": "request",
         "requester": "admin@firm.example",

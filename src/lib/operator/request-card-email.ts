@@ -13,7 +13,7 @@
  * this module writes D1.
  */
 
-import { LANE_EMAIL_LABEL } from './work-kinds.generated'
+import { KIND_EMAIL_LABEL } from './work-kinds.generated'
 import { nothingTakes } from './work-kind-takers.generated'
 import {
   tasksQueued,
@@ -62,7 +62,7 @@ function couldNotLines(card: RequestCard): string[] {
  * What a person calls a kind of work (the email_label column of
  * operator/contracts/work-kinds.yaml). An unknown kind reads as its own name.
  */
-const KIND_WORDS: Readonly<Record<string, string>> = LANE_EMAIL_LABEL
+const KIND_WORDS: Readonly<Record<string, string>> = KIND_EMAIL_LABEL
 
 function kindWords(card: RequestCard): string {
   const kind = card.task?.workKind
@@ -478,7 +478,7 @@ function detailLines(slug: string, card: RequestCard): string[] {
   if (card.matter) lines.push(`Matter: ${card.matter}`)
   if (card.kind === 'lane_unproven') {
     // The seat builds this card with no tools and zero counts by construction
-    // (overlay shared/request_cards.py _lane_card), so tallies here would read
+    // (overlay shared/request_cards.py _work_kind_card), so tallies here would read
     // as "did nothing". On 2026-10-30 a first-use card said "No tools ran" and
     // "Replies sent: 0" for a mail bundle the Operator had filed 8 letters from.
     lines.push(

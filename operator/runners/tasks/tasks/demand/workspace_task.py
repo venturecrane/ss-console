@@ -75,7 +75,7 @@ BINDING = wt.Binding(
 
 def build() -> Any:
     """The demand lane as the seat runs it, or None when the seat runs none."""
-    return demand_work_kind.build_lane(daemon_mod.build())
+    return demand_work_kind.build_work_kind(daemon_mod.build())
 
 
 def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
