@@ -41,10 +41,13 @@ NOTHING_TO_SEARCH = "nothing_to_search_on"
 LOOKUP_FAILED = "lookup_failed"
 CODES = frozenset({SEVERAL_FIT, NONE_FIT, CONTRADICT, ONE_FACT, NOTHING_TO_SEARCH, LOOKUP_FAILED})
 
-#: A fact whose search did not read everything there is -> why it did not.
+#: A fact whose search did not read everything there is -> the clause saying why.
 Partial = dict[str, str]
-CUT = "stopped at its limit, so more may be on file"
-UNSEARCHABLE = "could not be run, because it is written in characters the search cannot take"
+CUT = "the search for {fact} stopped at its limit, so more may be on file"
+WORDS_LEFT = "not every word of {fact} was looked up, so more may be on file"
+UNSEARCHABLE = "the search for {fact} could not be run, because it is written in characters the search cannot take"
+#: The birth-date search's answer when it had no first name to run on.
+NO_FIRST_NAME = "the name gives no first name that can be searched for"
 
 
 @dataclass(frozen=True)
@@ -84,7 +87,7 @@ def _unread(ignored: list[str]) -> str:
 
 
 def _cut(e: Evidence) -> str:
-    return "; ".join(f"the search for {_words([fact])} {why}" for fact, why in e.partial.items())
+    return "; ".join(why.format(fact=_words([fact])) for fact, why in e.partial.items())
 
 
 def _standing(e: Evidence, matter_id: str, fact: str) -> str:
@@ -96,8 +99,8 @@ def _standing(e: Evidence, matter_id: str, fact: str) -> str:
         return "carries"
     if fact == mr.FACT_BIRTH:
         people = e.parties.get(matter_id, [])
-        if not people or mr.FACT_NAME in e.partial:
-            return "unchecked"  # another person of that name may be on the matter, unread
+        if not people:
+            return "unchecked"
         return "differs" if all(mr._birth_date(c) for c in people) else "silent"
     if matter_id not in e.layouts:
         return "unchecked"
@@ -117,6 +120,22 @@ def _sorted_facts(e: Evidence) -> dict[str, list[str]]:
         else:
             out["unchecked" if "unchecked" in found else "silent" if "silent" in found else "differs"].append(fact)
     return out
+
+
+def _differs(e: Evidence, facts: list[str]) -> str:
+    """The facts read back with another value, each against what was read: a
+    birth date against the contacts the name found, the rest against the matter."""
+    from .matter_resolution import FACT_BIRTH
+
+    matters, said = [f for f in facts if f != FACT_BIRTH], []
+    if matters:
+        recorded = "the one it records" if len(e.survivors) == 1 else "the one any of them records"
+        said.append(f"{_words(matters)} on the paper {_be(matters)} not {recorded}")
+    if FACT_BIRTH in facts:
+        found = {str(c.get("id")) for mid in e.survivors for c in e.parties.get(mid, [])}
+        who = "the contact found" if len(found) == 1 else "any contact found"
+        said.append(f"the date of birth on the paper is not the one on {who}")
+    return " and ".join(said)
 
 
 def nothing_fits(e: Evidence) -> dict[str, str]:
@@ -149,7 +168,7 @@ def several_fit(e: Evidence) -> dict[str, str]:
     if facts["some"]:
         clauses.append(f"{_words(facts['some'])} {_was(facts['some'])} found on only some of them")
     if facts["differs"]:
-        clauses.append(f"each of them records a different value for {_words(facts['differs'])}")
+        clauses.append(_differs(e, facts["differs"]))
     if facts["silent"]:
         clauses.append(f"{_words(facts['silent'])} {_was(facts['silent'])} not found on any of them")
     if facts["unchecked"]:
@@ -169,8 +188,7 @@ def one_fact(e: Evidence, matched_on: list[str]) -> dict[str, str]:
         _unread(e.ignored),
     ]
     if facts["differs"]:
-        differs = f"{_words(facts['differs'])} on the paper {_be(facts['differs'])} not the one it records"
-        return _why(CONTRADICT, f"one matter fits {on}, but {differs}", *rest)
+        return _why(CONTRADICT, f"one matter fits {on}, but {_differs(e, facts['differs'])}", *rest)
     return _why(ONE_FACT, f"one matter fits, on {on} alone, and one fact is not enough to file on", *rest)
 
 
@@ -193,8 +211,9 @@ def lookup_failed(exc: Exception) -> dict[str, str]:
 def after_fallback(first: dict[str, Any], second: dict[str, Any]) -> dict[str, Any]:
     """The birth-date search (``birth_date_fallback``) also placed nothing: its
     answer stands, under the first search's code, which says what the paper's
-    own name found, with what the second search added."""
-    reason = f"{first['reason']}; searched again by first name and date of birth, {second['reason']}"
+    own name found, with what the second search added, if it could be run."""
+    again = "" if second["reason"] == NO_FIRST_NAME else "searched again by first name and date of birth, "
+    reason = f"{first['reason']}; {again}{second['reason']}"
     return {**second, "reason_code": first["reason_code"], "reason": reason}
 
 
@@ -215,11 +234,13 @@ __all__ = [
     "Evidence",
     "LOOKUP_FAILED",
     "NONE_FIT",
+    "NO_FIRST_NAME",
     "NOTHING_TO_SEARCH",
     "ONE_FACT",
     "Partial",
     "SEVERAL_FIT",
     "UNSEARCHABLE",
+    "WORDS_LEFT",
     "after_fallback",
     "lookup_failed",
     "nothing_fits",

@@ -150,7 +150,7 @@ def resolve(mr: Any, client: Any, base: dict[str, Any], supplied: list[str], val
         return {
             **flagged,
             "verdict": mr.VERDICT_NONE,
-            "reason": "the name gives no first name that can be searched for",
+            "reason": unplaced.NO_FIRST_NAME,
         }
     try:
         hits, twins = contacts(mr, client, values[mr.FACT_NAME], values[mr.FACT_BIRTH])

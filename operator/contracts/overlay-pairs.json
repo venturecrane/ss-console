@@ -3,9 +3,9 @@
     {
       "adapterPath": "operator/adapter/audit_log.py",
       "overlayPath": "plugins/hermes-smd-audit/emit.py",
-      "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's own list is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most of them straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule, under which both the older JOB names and today's TASK names are accepted. New metadata keys in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses.",
+      "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's own list is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most of them straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule, under which both the older JOB names and today's TASK names are accepted. New metadata keys in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. Which filing statuses count as pages on the matter (already_on_file since 2026-12-30) is emit.py's alone. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses.",
       "sha256": "5d0db886881635a34f04248a182d3ab73f704d3132912d1ebc4705f59b6f1357",
-      "overlaySha256": "3c6f5ff6400cc65a75240c53d257150c9f9b41397316596c7687a86dcd38f97b"
+      "overlaySha256": "6538b3a5fd1843483e72410ae9d294d3d0e764066e50dde9d9f86b56ece833cc"
     },
     {
       "adapterPath": "operator/adapter/namespace_assertion.py",

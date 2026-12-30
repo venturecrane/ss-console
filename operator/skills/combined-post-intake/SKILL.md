@@ -672,9 +672,9 @@ not file, and say so.
   already on Negotiation Details (`add_negotiation_rows` fills only empty
   fields).
 - Never end a bundle's turn without `record_post_batch`, and never record a
-  letter as filed that `file_attachment_pages_to_matter` or
-  `stage_vendor_invoice` did not file. Where the firm has a daily post list,
-  never reply to the bundle as well.
+  letter as filed that `file_attachment_pages_to_matter` (`filed` or
+  `already_on_file`) or `stage_vendor_invoice` did not place. With a daily post
+  list, never reply to the bundle as well.
 - Never summarize a letter's contents, state what it means for a case, or say
   what anyone should do about it.
 - Never reply to anyone but the rostered sender, and never to a party named in a
@@ -696,7 +696,7 @@ note: which page ranges were filed on which matter numbers, how many letters are
 waiting on her, and that nothing else was filed.
 
 Never state that a letter was filed unless `file_attachment_pages_to_matter`
-returned `filed` for it.
+returned `filed` or `already_on_file`.
 
 ## References
 

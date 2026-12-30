@@ -53,7 +53,7 @@ def test_several_fit_and_the_claim_number_is_on_none_of_them() -> None:
 def test_several_fit_and_each_records_another_claim_number() -> None:
     layouts = {M101: [_item("p", **{P_CLAIM: "CLM-111111"})], M107: [_item("p", **{D_CLAIM: "CLM-222222"})]}
     out = _resolve(_laid(layouts), client_name=NAME, claim_number="CLM-777888")
-    assert "each of them records a different value for the claim number" in _why(
+    assert "the claim number on the paper is not the one any of them records" in _why(
         out, mr.VERDICT_AMBIGUOUS, unplaced.SEVERAL_FIT
     )
 
@@ -176,11 +176,39 @@ def test_one_or_several_that_fit_say_when_more_may() -> None:
     assert "more may be on file" in _why(several, mr.VERDICT_AMBIGUOUS, unplaced.SEVERAL_FIT)
 
 
-def test_a_birth_date_is_unchecked_when_not_everyone_of_that_name_was_read() -> None:
+def _longest_in_the_middle(**more: Any) -> dict[str, Any]:
+    """A name whose longest word is the middle one, so that word alone is looked up."""
+    tenant = PeopleTenant([_person(C1, "Ines", "Roth", "1990-01-01", middle="Valentina")], {C1: [M1]}, {})
+    out = mr.resolve_matter(tenant.client(), client_name="Ines Valentina Roth", **more)
+    assert tenant.searches == ["valentina"], "the sentence costs no further request"
+    return out
+
+
+def test_a_name_looked_up_by_its_middle_word_does_not_claim_a_limit_was_hit() -> None:
+    reason = _why(_longest_in_the_middle(), mr.VERDICT_NONE, unplaced.ONE_FACT)
+    assert "not every word of the client name was looked up" in reason and "limit" not in reason
+
+
+def test_a_birth_date_read_and_different_is_said_even_when_only_one_word_was_looked_up() -> None:
+    reason = _why(_longest_in_the_middle(date_of_birth=BIRTH), mr.VERDICT_NONE, unplaced.CONTRADICT)
+    assert "the date of birth on the paper is not the one on the contact found" in reason
+    assert "could not be checked" not in reason and "limit" not in reason
+
+
+def test_a_middle_word_whose_page_is_full_did_hit_the_limit() -> None:
+    crowd = [_person(f"c{i}", f"Other{i}", "Person", middle="Valentina") for i in range(mr._SEARCH_LIMIT)]
+    rest = [_person(f"d{i}", "Ines", "Roth", middle="Quill") for i in range(mr._SEARCH_LIMIT)]
+    out = mr.resolve_matter(PeopleTenant(crowd + rest, {}, {}).client(), client_name="Ines Valentina Roth")
+    assert "the search for the client name stopped at its limit" in _why(out, mr.VERDICT_NONE, unplaced.NONE_FIT)
+
+
+def test_a_birth_date_that_differs_on_every_contact_read_is_said_for_a_common_name() -> None:
     people = [_person(f"c{i}", "Tamsin", "Okafor", "1990-01-01") for i in range(mr.MAX_NAME_CONTACTS + 1)]
     tenant = PeopleTenant(people, {p["id"]: [M1] for p in people}, {})
     out = mr.resolve_matter(tenant.client(), client_name="Tamsin Okafor", date_of_birth=BIRTH)
-    assert "the date of birth could not be checked against it" in _why(out, mr.VERDICT_NONE, unplaced.ONE_FACT)
+    reason = _why(out, mr.VERDICT_NONE, unplaced.CONTRADICT)
+    assert "the date of birth on the paper is not the one on any contact found" in reason
+    assert "the search for the client name stopped at its limit" in reason and "could not be checked" not in reason
 
 
 def test_a_name_no_search_can_be_built_from_is_said_to_be_unsearched() -> None:
@@ -200,6 +228,7 @@ def test_the_birth_date_search_that_could_not_run_does_not_say_nobody_has_it() -
     )
     reason = _why(out, mr.VERDICT_NONE, unplaced.NONE_FIT)
     assert "the name gives no first name that can be searched for" in reason and "no contact" not in reason
+    assert "searched again" not in reason
 
 
 def test_a_claim_number_that_is_not_the_matters_is_a_contradiction() -> None:
@@ -215,7 +244,9 @@ def test_a_claim_number_that_is_not_the_matters_is_a_contradiction() -> None:
 def test_a_birth_date_that_is_not_the_clients_is_a_contradiction() -> None:
     tenant = PeopleTenant([_person(C1, "Tamsin", "Okafor", "1990-01-01")], {C1: [M1]}, {})
     out = mr.resolve_matter(tenant.client(), client_name="Tamsin Okafor", date_of_birth=BIRTH)
-    assert "the date of birth on the paper is not the one it records" in _why(out, mr.VERDICT_NONE, unplaced.CONTRADICT)
+    assert "the date of birth on the paper is not the one on the contact found" in _why(
+        out, mr.VERDICT_NONE, unplaced.CONTRADICT
+    )
 
 
 def test_the_birth_date_search_that_also_finds_nobody_keeps_what_the_name_found() -> None:
@@ -224,7 +255,10 @@ def test_the_birth_date_search_that_also_finds_nobody_keeps_what_the_name_found(
         tenant.client(), client_name="Tamsin Okafor", date_of_birth=BIRTH, date_of_loss="2020-02-02", fallback_ok=True
     )
     reason = _why(out, mr.VERDICT_NONE, unplaced.CONTRADICT)
-    assert "date of loss and the date of birth on the paper are not the one it records" in reason
+    assert (
+        "the date of loss on the paper is not the one it records and the date of birth on the paper is not the one on the"
+        in reason
+    )
     assert "by first name and date of birth, no contact was found with both" in reason and "candidates" not in out
 
 

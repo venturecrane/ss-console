@@ -435,12 +435,14 @@ def _contacts_by_name(client: Any, name: str, partial: unplaced.Partial | None =
         return [c for c in rows if isinstance(c.get("id"), str) and c["id"] and _name_matches(wanted, c)]
 
     whole = {wanted[0], wanted[-1]}
-    read_whole = False
+    read_whole = page_full = False
 
     def _search(probe: str) -> list[dict[str, Any]]:
-        nonlocal read_whole
+        nonlocal read_whole, page_full
         found = _get(client, "/contacts", Search=[f"name:*{probe}*"], Limit=_SEARCH_LIMIT)
-        read_whole = read_whole or (probe.lower() in whole and len(found) < _SEARCH_LIMIT)
+        full = len(found) >= _SEARCH_LIMIT
+        page_full = page_full or full
+        read_whole = read_whole or (probe.lower() in whole and not full)
         return found
 
     rows = _search(probes[0])
@@ -458,8 +460,10 @@ def _contacts_by_name(client: Any, name: str, partial: unplaced.Partial | None =
                 if c["id"] not in seen:
                     seen.add(c["id"])
                     matched.append(c)
-    if not read_whole or len(matched) > MAX_NAME_CONTACTS:
+    if len(matched) > MAX_NAME_CONTACTS or (page_full and not read_whole):
         partial[FACT_NAME] = unplaced.CUT
+    elif not read_whole:  # the longest word is a middle name, which a record may leave off
+        partial[FACT_NAME] = unplaced.WORDS_LEFT
     return matched[:MAX_NAME_CONTACTS]
 
 
