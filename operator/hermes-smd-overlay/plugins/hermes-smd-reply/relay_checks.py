@@ -603,27 +603,25 @@ def _content_floor(
             "hermes-smd-reply: recipient classification raised; keeping the content floor"
         )
         recipient_class = None
-    internal = recipient_class is _plugin.RecipientClass.INTERNAL
-    if bound is not None and internal and _plugin._session_tainted(session_id):
-        # A bound turn that ingested outside content (a wake carrying a
-        # document's words, a cron that read the mailbox) gets the content
-        # floor even for a colleague: the recipient is pinned, but the
-        # body may carry what the turn read, and no inbound fence wrapped it.
-        internal = False
+    colleague = recipient_class is _plugin.RecipientClass.INTERNAL
     allowed_captions, allowed_money = _provenance(session_id, origin)
     gate = relay.gate_body(
         # A stated rule's sentence quotes the person's own words back, and 5a has held the reply to it.
         rules_by_hand.without_quoted(scan_text, session_id, origin.message_id),
         vertical=vertical,
         cohort=_plugin._CUSTOMER_SLUG,
-        internal_recipient=internal,
+        internal_recipient=colleague,
         allowed_case_names=allowed_captions,
         allowed_money=allowed_money,
     )
     if not gate.allowed:
         _plugin._held(gate.reason, origin, categories=list(gate.categories))
         return None
-    return recipient_class, internal
+    # A bound turn that ingested outside content keeps the outside treatment in the
+    # steps after this one (checklist set, reply rate). The money and contract words
+    # are not one of them: they hold only outside mail nobody reviews (Captain, 2026-12-30).
+    tainted = bound is not None and colleague and _plugin._session_tainted(session_id)
+    return recipient_class, colleague and not tainted
 
 
 def _provenance(session_id: str, origin: Any) -> tuple[Any, Any]:

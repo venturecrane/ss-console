@@ -557,18 +557,19 @@ def structure_floor(
 def content_floor_and_voice(
     tool_name: str, args: dict, session_id: str, call: Call, decision: EnforcementDecision
 ) -> dict | None:
-    """An allowed send that leaves the firm: the content-sensitivity floor
-    (ADR 0031), then, when autonomous, the voice live-gate (ADR 0028 §2)."""
-    if decision.allowed and call["effective_action"] in _LEAVING_CLASSES:
-        floor_block = _wall._apply_content_floor(tool_name, args)
-        if floor_block is not None:
-            return floor_block
-        if decision.effective_ceiling == _wall.Ceiling.AUTONOMOUS:
-            return voice_gate.check_voice_gate(
-                tool_name=tool_name,
-                action_class_value=getattr(call["effective_action"], "value", ""),
-                session_id=session_id,
-            )
+    """Outside mail nobody reviews: the content-sensitivity floor (ADR 0031), then
+    the voice live-gate (ADR 0028 §2). A send a person approved was reviewed, and
+    neither runs on it."""
+    if (
+        decision.allowed
+        and call["effective_action"] in _LEAVING_CLASSES
+        and decision.effective_ceiling == _wall.Ceiling.AUTONOMOUS
+    ):
+        return _wall._apply_content_floor(tool_name, args) or voice_gate.check_voice_gate(
+            tool_name=tool_name,
+            action_class_value=getattr(call["effective_action"], "value", ""),
+            session_id=session_id,
+        )
     return None
 
 

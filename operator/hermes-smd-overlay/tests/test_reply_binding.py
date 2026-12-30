@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from shared import inbound
+from shared import inbound, provenance
 from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
 from shared.inbound import SESSION_TAINT, TRUST_CLASS_UNKNOWN_EXTERNAL
 from tests.conftest import load_plugin
@@ -99,8 +99,10 @@ def _clean():
     mod.binding.SESSION_BINDINGS._reset_for_tests()
     mod.binding.TURN_SOURCES._reset_for_tests()
     mod._JOB_REPLIES._reset_for_tests()
+    provenance._reset_for_tests()
     yield
     mod.binding.SESSION_BINDINGS._reset_for_tests()
+    provenance._reset_for_tests()
     mod.binding.TURN_SOURCES._reset_for_tests()
 
 
@@ -329,15 +331,52 @@ def _spy_floor(mod, monkeypatch) -> list[bool]:
     return seen
 
 
-def test_a_tainted_bound_turn_gets_the_content_floor(lane, monkeypatch) -> None:
-    """FALSIFIER: drop the taint branch and the floor is skipped for a colleague."""
-    mod, _d1, _broker, _ = lane
-    seen = _spy_floor(mod, monkeypatch)
+@pytest.mark.parametrize(
+    "body",
+    [
+        "The carrier's settlement offer came in and the retainer agreement is signed.",
+        "She will pay the deposit once the contract is countersigned.",
+    ],
+)
+def test_a_colleague_gets_a_reply_naming_money_or_a_contract(lane, body) -> None:
+    """The turn read outside content, and the words are ordinary shop talk.
+    FALSIFIER: floor a tainted bound turn's colleague again and nothing is sent."""
+    mod, d1, broker, _ = lane
     _wake(mod)
     _bind(mod, {"job_id": JOB})
     SESSION_TAINT.mark(WAKE, TRUST_CLASS_UNKNOWN_EXTERNAL)
-    _draft(mod, [ADMIN])
-    assert seen == [False]
+    _draft(mod, [ADMIN], body=body)
+    assert not _held(d1) and len(broker.bound_sends) == 1
+
+
+def test_a_colleague_gets_the_settlement_figure_the_turn_read(lane) -> None:
+    mod, d1, broker, _ = lane
+    _wake(mod)
+    _bind(mod, {"job_id": JOB})
+    SESSION_TAINT.mark(WAKE, TRUST_CLASS_UNKNOWN_EXTERNAL)
+    provenance.record_read(WAKE, "The carrier will settle for $61,300.00.")
+    _draft(mod, [ADMIN], body="Their settlement figure is $61,300.00, for the full release.")
+    assert not _held(d1) and len(broker.bound_sends) == 1
+
+
+def test_the_same_words_to_someone_outside_the_firm_are_held(lane, monkeypatch) -> None:
+    """Nobody reviews this reply before it goes, so the word list still holds it."""
+    mod, d1, broker, _ = lane
+    monkeypatch.setattr(mod, "classify_recipients_typed", lambda *a: mod.RecipientClass.CLIENT)
+    _wake(mod)
+    _bind(mod, {"job_id": JOB})
+    _draft(mod, [ADMIN], body="She will pay the deposit once the contract is countersigned.")
+    assert broker.bound_sends == []
+    assert _held(d1)[0]["reason"] == "content_sensitive"
+
+
+def test_a_made_up_figure_to_a_colleague_is_still_held(lane) -> None:
+    mod, d1, broker, _ = lane
+    _wake(mod)
+    _bind(mod, {"job_id": JOB})
+    SESSION_TAINT.mark(WAKE, TRUST_CLASS_UNKNOWN_EXTERNAL)
+    _draft(mod, [ADMIN], body="The carrier offered $48,250.00 this morning.")
+    assert broker.bound_sends == [] and _held(d1)
 
 
 def test_an_untainted_bound_turn_keeps_the_colleague_carve_out(lane, monkeypatch) -> None:
@@ -1592,7 +1631,7 @@ def test_the_same_reply_in_the_firms_terms_goes(lane) -> None:
     _drafting_wake(mod)
     _bind(mod, {"job_id": JOB})
     _draft(mod, [ADMIN], body=_FIRM_WORDS)
-    assert len(broker.bound_sends) == 1 and not _held(d1)
+    assert not _held(d1) and len(broker.bound_sends) == 1
 
 
 def test_a_demand_delivery_reply_meets_the_same_rule(lane) -> None:

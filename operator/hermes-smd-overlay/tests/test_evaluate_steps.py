@@ -268,6 +268,7 @@ def test_content_floor_and_voice(monkeypatch) -> None:
     assert steps.content_floor_and_voice(SEND, {}, SID, _call(), confirm) is None
     monkeypatch.setattr(enforce, "_apply_content_floor", lambda t, a: {"floor": True})
     assert steps.content_floor_and_voice(SEND, {}, SID, _call(), _decision()) == {"floor": True}
+    assert steps.content_floor_and_voice(SEND, {}, SID, _call(), confirm) is None, "reviewed"
 
 
 def test_authored_spec(monkeypatch) -> None:
