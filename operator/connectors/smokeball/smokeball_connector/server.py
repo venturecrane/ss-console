@@ -36,6 +36,7 @@ from .client import SmokeballClient, build_client_from_env
 from .event_update import create_event_proven, put_event_update
 from .expense_ledger import drop_deleted as drop_deleted_expenses
 from .matter_create import create_operator_matter
+from .paper_on_file import file_once
 from .readback import file_and_prove, prove_file_deleted, prove_folder
 from .readback_records import prove_reminder, prove_task, prove_webhook
 from .webhook_target import subscription_body
@@ -1367,10 +1368,15 @@ def file_attachment_to_matter(matter_id: str, download_url: str, file_name: str,
 
     No credentials cross connectors either way. Classified INTERNAL_WRITE (a
     matter-file write; never an external send). Read back exactly as
-    ``add_file`` is (by id, size and sha256), with the same result keys."""
+    ``add_file`` is (by id, size and sha256), with the same result keys.
+
+    ``status: "already_on_file"`` means this exact paper is already on this
+    matter, so NOTHING was uploaded: ``fileName`` and ``folder`` say where it
+    is, and ``message`` says it in one sentence to put in the reply.
+    ``inFolderAsked: false`` means it sits outside ``folder_id``; it was not
+    moved. The same paper on another matter is filed as usual."""
     client = _get_client()
-    blob = fetch_bytes(client, download_url)
-    return file_and_prove(client, matter_id, file_name, blob, folder_id=folder_id)
+    return file_once(client, matter_id, file_name, fetch_bytes(client, download_url), folder_id=folder_id)
 
 
 def _render_with_format(

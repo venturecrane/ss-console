@@ -27,6 +27,9 @@ not expressible.
                    turns a transient API error into a confident answer about the
                    firm's record. The skill reports it as a failed step.
 
+Every answer but ``unique`` also carries ``reason_code``, one of a closed set,
+and ``reason``, one sentence of facts about THIS paper (``unplaced``).
+
 HOW THE FACTS ARE USED, and the distinction that makes the arithmetic work:
 
 * Two facts GENERATE candidates, because each can be searched on: the matter
@@ -84,7 +87,7 @@ from .library import _listing as listing
 from .library import _norm as norm
 from .layout_shape import layout_values
 from .printed_facts import case_number_key, printed_date_candidates
-from . import birth_date_fallback
+from . import birth_date_fallback, unplaced
 from .resolution_token import mint
 
 VERDICT_UNIQUE = "unique"
@@ -257,13 +260,18 @@ def _layout_says(matter_id: str, fact: str, layouts: Layouts, values: dict[str, 
     return any(invoice_number_key(value) == want for value in recorded)
 
 
-def _matters_by_number(client: Any, number: str, records: dict[str, dict[str, Any]]) -> set[str]:
+def _matters_by_number(
+    client: Any, number: str, records: dict[str, dict[str, Any]], partial: unplaced.Partial
+) -> set[str]:
     """Matters whose own ``number`` equals this one. The endpoint's ``Search`` is
     a plain keyword (live-verified 2026-07-03), so the equality is re-checked
     here against what came back rather than trusted to the query."""
     want = norm(number)
     found: set[str] = set()
-    for matter in _get(client, "/matters", Search=number, Limit=_SEARCH_LIMIT):
+    rows = _get(client, "/matters", Search=number, Limit=_SEARCH_LIMIT)
+    if len(rows) >= _SEARCH_LIMIT:
+        partial[FACT_NUMBER] = unplaced.CUT
+    for matter in rows:
         mid = _matter_id(matter)
         if mid and norm(matter.get("number")) == want:
             records.setdefault(mid, matter)
@@ -369,7 +377,7 @@ def _probe_order(tokens: list[str]) -> list[str]:
     return [t for _, t in ordered]
 
 
-def _contacts_by_name(client: Any, name: str) -> list[dict[str, Any]]:
+def _contacts_by_name(client: Any, name: str, partial: unplaced.Partial | None = None) -> list[dict[str, Any]]:
     """Contacts whose name contains this one, capped. The search term is built
     here, not taken from the invoice: see the module docstring on untrusted text.
 
@@ -401,9 +409,15 @@ def _contacts_by_name(client: Any, name: str) -> list[dict[str, Any]]:
     first name is "Rosa Linda": verdict ``none``, zero candidates, for clients
     the firm has. Both sides are now normalized the same way, and a person's
     middle is optional unless both sides carry one, when they must agree.
+
+    ``partial`` is told when what comes back is not every contact with the name.
+    It is every one only when a word each record must carry (the first or the
+    last) was read to the end of its page, and no match was left off the list.
     """
+    partial = {} if partial is None else partial
     tokens = _name_tokens(name[:_MAX_NAME_CHARS] if isinstance(name, str) else name)
     if not tokens:
+        partial[FACT_NAME] = unplaced.UNSEARCHABLE
         return []
     # The probe keeps the caller's CASING: the vendor's search is case
     # insensitive either way, and a query that changes shape for no behavioural
@@ -420,7 +434,18 @@ def _contacts_by_name(client: Any, name: str) -> list[dict[str, Any]]:
     def _matching(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [c for c in rows if isinstance(c.get("id"), str) and c["id"] and _name_matches(wanted, c)]
 
-    rows = _get(client, "/contacts", Search=[f"name:*{probes[0]}*"], Limit=_SEARCH_LIMIT)
+    whole = {wanted[0], wanted[-1]}
+    read_whole = page_full = False
+
+    def _search(probe: str) -> list[dict[str, Any]]:
+        nonlocal read_whole, page_full
+        found = _get(client, "/contacts", Search=[f"name:*{probe}*"], Limit=_SEARCH_LIMIT)
+        full = len(found) >= _SEARCH_LIMIT
+        page_full = page_full or full
+        read_whole = read_whole or (probe.lower() in whole and not full)
+        return found
+
+    rows = _search(probes[0])
     matched = _matching(rows)
     # A page that came back FULL may have stopped before the contact we want, so
     # a full page proves nothing about absence. The same holds for a page that
@@ -431,10 +456,14 @@ def _contacts_by_name(client: Any, name: str) -> list[dict[str, Any]]:
         for probe in probes[1:]:
             if len(probe) < 2:
                 continue
-            for c in _matching(_get(client, "/contacts", Search=[f"name:*{probe}*"], Limit=_SEARCH_LIMIT)):
+            for c in _matching(_search(probe)):
                 if c["id"] not in seen:
                     seen.add(c["id"])
                     matched.append(c)
+    if len(matched) > MAX_NAME_CONTACTS or (page_full and not read_whole):
+        partial[FACT_NAME] = unplaced.CUT
+    elif not read_whole:  # the longest word is a middle name, which a record may leave off
+        partial[FACT_NAME] = unplaced.WORDS_LEFT
     return matched[:MAX_NAME_CONTACTS]
 
 
@@ -448,7 +477,7 @@ def contacts_by_name(client: Any, name: str) -> list[dict[str, Any]]:
 
 
 def _matters_by_name(
-    client: Any, name: str, records: dict[str, dict[str, Any]]
+    client: Any, name: str, records: dict[str, dict[str, Any]], partial: unplaced.Partial
 ) -> tuple[set[str], dict[str, list[dict[str, Any]]]]:
     """``(matter ids, matter id -> the matching contacts who are parties to it)``.
 
@@ -458,8 +487,11 @@ def _matters_by_name(
     than a string that appeared on an invoice."""
     found: set[str] = set()
     parties: dict[str, list[dict[str, Any]]] = {}
-    for contact in _contacts_by_name(client, name):
-        for matter in _get(client, "/matters", ContactId=contact["id"], Limit=_SEARCH_LIMIT):
+    for contact in _contacts_by_name(client, name, partial):
+        rows = _get(client, "/matters", ContactId=contact["id"], Limit=_SEARCH_LIMIT)
+        if len(rows) >= _SEARCH_LIMIT:
+            partial[FACT_NAME] = unplaced.CUT
+        for matter in rows:
             mid = _matter_id(matter)
             if not mid:
                 continue
@@ -595,16 +627,17 @@ def _candidate(matter_id: str, records: dict[str, dict[str, Any]]) -> dict[str, 
 
 
 def _collect(
-    client: Any, number: str, name: str, records: dict[str, dict[str, Any]]
+    client: Any, number: str, name: str, records: dict[str, dict[str, Any]], partial: unplaced.Partial
 ) -> tuple[dict[str, set[str]], dict[str, list[dict[str, Any]]]]:
     """The candidate sets the two searchable facts generate, plus the party
-    contacts the name search read back."""
+    contacts the name search read back. ``partial`` learns which of the two
+    searches did not read everything there is."""
     generated: dict[str, set[str]] = {}
     parties: dict[str, list[dict[str, Any]]] = {}
     if number:
-        generated[FACT_NUMBER] = _matters_by_number(client, number, records)
+        generated[FACT_NUMBER] = _matters_by_number(client, number, records, partial)
     if name:
-        generated[FACT_NAME], parties = _matters_by_name(client, name, records)
+        generated[FACT_NAME], parties = _matters_by_name(client, name, records, partial)
     return generated, parties
 
 
@@ -617,16 +650,20 @@ def _verdict(
     parties: dict[str, list[dict[str, Any]]],
     values: dict[str, str],
     layouts: Layouts,
+    partial: unplaced.Partial,
 ) -> dict[str, Any]:
     """Turn the surviving set into the closed verdict. ONE survivor is not yet a
     match: it becomes one only when a second fact corroborates it."""
+    evidence = unplaced.Evidence(
+        survivors, supplied, base["ignored"], generated, records, parties, values, layouts, partial
+    )
     if not survivors:
-        return {**base, "verdict": VERDICT_NONE, "reason": "no matter matched every fact the invoice gave"}
+        return {**base, "verdict": VERDICT_NONE, **unplaced.nothing_fits(evidence)}
     if len(survivors) > 1:
         return {
             **base,
             "verdict": VERDICT_AMBIGUOUS,
-            "reason": f"{len(survivors)} matters match; a person has to say which",
+            **unplaced.several_fit(evidence),
             "candidate_count": len(survivors),
             "truncated": len(survivors) > MAX_CANDIDATES,
             "candidates": [_candidate(mid, records) for mid in survivors[:MAX_CANDIDATES]],
@@ -638,8 +675,7 @@ def _verdict(
         return {
             **base,
             "verdict": VERDICT_NONE,
-            "reason": f"one matter matched, on {matched_on[0] if matched_on else 'nothing'} alone; "
-            "a single fact is never a match",
+            **unplaced.one_fact(evidence, matched_on),
             "matched_on": matched_on,
             "candidates": [candidate],
         }
@@ -709,13 +745,14 @@ def resolve_matter(
         return {
             **base,
             "verdict": VERDICT_NONE,
-            "reason": "the invoice gave neither a matter number nor a client name, so there was nothing to search on",
+            **unplaced.nothing_to_search(supplied, ignored),
         }
     records: dict[str, dict[str, Any]] = {}
+    partial: unplaced.Partial = {}
     try:
-        generated, parties = _collect(client, values[FACT_NUMBER], values[FACT_NAME], records)
+        generated, parties = _collect(client, values[FACT_NUMBER], values[FACT_NAME], records, partial)
     except SearchFailed as exc:
-        return {**base, "verdict": VERDICT_SEARCH_FAILED, "reason": str(exc)}
+        return {**base, "verdict": VERDICT_SEARCH_FAILED, **unplaced.lookup_failed(exc)}
     survivors = set.intersection(*generated.values())
     narrowing = [f for f in (FACT_CLAIM, FACT_LOSS, FACT_BIRTH, FACT_CASE) if values[f]]
     layouts: Layouts = {}
@@ -723,15 +760,16 @@ def resolve_matter(
         try:
             layouts = {mid: _layout_facts(client, mid) for mid in sorted(survivors)}
         except SearchFailed as exc:
-            return {**base, "verdict": VERDICT_SEARCH_FAILED, "reason": str(exc)}
+            return {**base, "verdict": VERDICT_SEARCH_FAILED, **unplaced.lookup_failed(exc)}
     survivors = _narrow(survivors, narrowing, records, parties, values, layouts)
-    result = _verdict(sorted(survivors), base, supplied, generated, records, parties, values, layouts)
+    result = _verdict(sorted(survivors), base, supplied, generated, records, parties, values, layouts, partial)
     if not (fallback_ok is True and birth_date_fallback.eligible(result, values, parties, sys.modules[__name__])):
         return result
     try:
-        return birth_date_fallback.resolve(sys.modules[__name__], client, base, supplied, values)
+        second = birth_date_fallback.resolve(sys.modules[__name__], client, base, supplied, values)
     except SearchFailed as exc:
-        return {**base, "verdict": VERDICT_SEARCH_FAILED, "reason": str(exc)}
+        return {**base, "verdict": VERDICT_SEARCH_FAILED, **unplaced.lookup_failed(exc)}
+    return unplaced.after_fallback(result, second) if second["verdict"] == VERDICT_NONE else second
 
 
 __all__ = [

@@ -22,6 +22,7 @@ references reads go through.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -138,7 +139,7 @@ def _held(d1) -> list[dict]:
 @pytest.mark.parametrize("text", [CAPTURE_REPLY, RECALL_REPLY, GOOD_LIBRARY, NO_SOURCE])
 def test_the_seats_own_replies_and_an_open_citation_go_out(seat, text) -> None:
     mod, d1, sent = seat
-    _turn(mod, text, f"m-{abs(hash(text))}")
+    _turn(mod, text, f"m-{hashlib.sha256(text.encode()).hexdigest()[:16]}")
     assert [s["text"] for s in sent] == [text]
     assert _held(d1) == []
 
