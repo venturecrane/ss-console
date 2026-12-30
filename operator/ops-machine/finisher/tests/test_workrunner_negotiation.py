@@ -1,5 +1,5 @@
 """The negotiation watch's slot taken by the firm's workspace: which seat rows make one the work runner's
-(candidates.py, ``NEGOTIATION``), and one slot claim per workspace (ops-finisher-claim ONE_AT_A_TIME).
+(candidates.py, ``NEGOTIATION``), and one slot claim per workspace (ops-coordinator-take ONE_AT_A_TIME).
 
 A workspace that does not list ``negotiation_offers`` is offered nothing for the lane, whatever its seat's
 rows say. Every row here is made up."""
@@ -113,7 +113,7 @@ def _claim(home: Path, *args: str, now: int) -> str:
         "OPS_FINISHER_BOOT_ID": "boot-a",
         "OPS_FINISHER_LAUNCH": "true",
     }
-    argv = [str(BIN / "ops-finisher-claim"), *args]
+    argv = [str(BIN / "ops-coordinator-take"), *args]
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 

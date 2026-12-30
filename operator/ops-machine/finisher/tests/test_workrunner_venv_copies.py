@@ -1,4 +1,4 @@
-"""No copy of our own packages may sit in the jobs venv: found by the lane check, removed by ops-jobs-venv.
+"""No copy of our own packages may sit in the jobs venv: found by the lane check, removed by ops-tasks-venv.
 
 On the firm's workspace (2026-12-07) the jobs venv held real, NOT editable copies of workrunner and
 workrunner_adapters in its site-packages, older than the checkout. The runner's PYTHONPATH puts the checkout
@@ -60,6 +60,8 @@ def _checkout(tmp: Path, site: Path) -> Path:
         if folder != ".":
             roots.append(str(root))
     shutil.copy2(lane_python.__file__, op / "workrunner_adapters" / "lane_python.py")
+    (op.parent / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", op.parent / "operator" / "ops-machine")  # every checkout holds its launcher
     (op / "requirements").mkdir()
     pins = op / "requirements" / "jobs.txt"
     pins.write_text("pyyaml==6.0.2 --hash=sha256:aa\n")
@@ -94,7 +96,7 @@ def _plant(site: Path, owned: bool) -> Path:
 
 def _check(venv: Path, op: Path, *args: str, child: bool = False) -> subprocess.CompletedProcess[str]:
     """The lane check as the runner runs it (child: PYTHONPATH the operator tree, the checkout first), or as
-    ops-jobs-venv does (isolated, by file)."""
+    ops-tasks-venv does (isolated, by file)."""
     py = str(venv / "bin" / "python")
     if child:
         env = {"PATH": os.environ["PATH"], "PYTHONPATH": str(op)}
@@ -116,14 +118,14 @@ def test_a_shadowed_copy_of_ours_fails_the_lane_check_naming_it(tmp_path: Path) 
 
 
 def _jobs_venv(tmp: Path, venv: Path, op: Path) -> str:
-    """ops-jobs-venv on the real venv, which must succeed; what it printed."""
+    """ops-tasks-venv on the real venv, which must succeed; what it printed."""
     done = jobs_venv_run(tmp, venv, op)
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout
 
 
 def jobs_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProcess[str]:
-    """ops-jobs-venv on the real venv; uv stands in for installs, and uninstalls with the real one."""
+    """ops-tasks-venv on the real venv; uv stands in for installs, and uninstalls with the real one."""
     real = shutil.which("uv")
     if real is None:
         pytest.skip("uv is not on PATH")  # CI's substrate job sets it up; the workspace has it
@@ -133,8 +135,8 @@ def jobs_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProces
         f'#!/bin/sh\necho "$@" >> {tmp}/uv.log\ncase "$*" in *"pip uninstall"*) exec {real} "$@" ;; esac\n'
     )
     (fake / "uv").chmod(0o755)
-    env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_JOBS_VENV": str(venv), "HOME": str(tmp)}
-    argv = [str(BIN / "ops-jobs-venv"), str(op.parent)]
+    env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_TASKS_VENV": str(venv), "HOME": str(tmp)}
+    argv = [str(BIN / "ops-tasks-venv"), str(op.parent)]
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - the script under test
 
 

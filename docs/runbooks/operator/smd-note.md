@@ -52,7 +52,7 @@ exact words on the seat, and the broker sends them itself, verbatim, once
 ## Run it, from the firm's ops workspace
 
 From the workspace's checkout of this repo, with the task programs on the path
-(as `bin/ops-workrunner-run` sets it). Put the words in a file (`note.txt`) so
+(as `bin/ops-coordinator-run` sets it). Put the words in a file (`note.txt`) so
 line breaks survive. The command reaches the seat itself (`--seat-app`).
 
 ```bash

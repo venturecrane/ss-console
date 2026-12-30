@@ -104,7 +104,7 @@ Order: ap-staging first, then ashton-price with no task open (the release alread
 - **Folder names stay open rows** (13 and 22 in [alignment.md](alignment.md)). They still disagree with the Product Definition; each changes when a change that has its own reason opens that folder.
 - **The few real copies go one at a time**, starting with the seat token's reader, by the Product session.
 - **No file in `workrunner` or `workrunner_adapters` could be shown to be unused.** Traced from what starts a program on the workspace: 38,768 lines are loaded by live requests and 11,983 only by the hand-finish commands, which stay. The readiness sweep was run by hand only and was removed on 2026-12-29. One set is not settled: the runner's own scenario tests (`workrunner/reference`, 4,628). The hand tools shrink when they stop being needed, not by a rename.
-- **The next workspace image**, whenever one is needed, carries the `runners/jobs` virtual environment's move to `runners/tasks` and one whole crontab in place of the patches in `entrypoint.sh`. It needs the Captain's yes.
+- **The workspace image (slice C)** installs one whole crontab in place of the patches in `entrypoint.sh`, and its scripts ask `operator/ops-machine/run` for every program of the checkout. The `runners/jobs` virtual environment's move to `runners/tasks` is then a change to that one file, in slice D.
 - The workspace says `tasks` in its imports and commands once #4990 is merged.
 
 The plan as first written, kept for its map of what depends on what:

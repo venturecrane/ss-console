@@ -1,4 +1,4 @@
-"""The work runner's checkout on a client workspace (bin/ops-workrunner-run, checkout_to_main), against real git:
+"""The work runner's checkout on a client workspace (bin/ops-coordinator-run, checkout_to_main), against real git:
 a bare origin and a clone of it, so what is proven is git's own answer, not the strings the script sends. A
 job runs only on a commit main had: on main, no tracked change, no commit of its own, fetched and
 fast-forwarded; a fetch that fails runs on the commit it has only while a fetch worked within a day."""
@@ -42,6 +42,13 @@ def _commit(repo: Path, name: str, text: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
+def _launcher(seed: Path) -> None:
+    (seed / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", seed / "operator" / "ops-machine")  # every checkout holds its launcher
+    _git(seed, "add", "operator/ops-machine/run")
+    _git(seed, "commit", "-q", "-m", "the launcher")
+
+
 def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     """A bare origin whose main holds the lane check, a second clone to push from, and the workspace's clone at
     <case>/repo with a venv whose check passes and a driver that prints no ending (so a run reads ``held``).
@@ -53,6 +60,7 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     _git(root, "clone", "-q", str(origin), str(seed))
     _commit(seed, "operator/workrunner_adapters/lane_python.py", "")
     _commit(seed, "operator/workrunner_adapters/worker_cli.py", "no_subscription\n")
+    _launcher(seed)
     _commit(seed, ".gitignore", "operator/runners/jobs/.venv/\noperator/runners/jobs/.venv.lock\n")
     _git(seed, "push", "-q", "origin", "main")
     _git(root, "clone", "-q", str(origin), str(repo))
@@ -60,8 +68,8 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     (home / "finisher" / "claims").mkdir(parents=True)
     (home / "finisher" / "claims" / f"{JOB}.json").write_text(f'{{"job": "{JOB}", "kind": "records", "attempt": 1}}')
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
-    _exe(fake / "ops-finisher-claim", f'echo "$@" >> {root}/claim.log')
-    _exe(fake / "ops-jobs-venv", "exit 1")
+    _exe(fake / "ops-coordinator-take", f'echo "$@" >> {root}/claim.log')
+    _exe(fake / "ops-tasks-venv", "exit 1")
     return root, repo, seed
 
 
@@ -70,7 +78,7 @@ def _ran(root: Path, **extra: str) -> list[str]:
     env = {**GIT_ENV, **extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"),
            "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin"),
            "OPS_WORKRUNNER_AGENT": "true", **extra}  # fmt: skip
-    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().splitlines()[-1].split()[3:]  # this run's ending
 
 
@@ -300,7 +308,7 @@ def test_a_checkout_whose_worker_predates_the_subscription_wrapper_waits(tmp_pat
     assert "older than this image's subscription wrapper" in _log(root)
 
 
-# The finisher tick on smd-ops (bin/ops-finisher-tick) brings its own checkout to origin's main with the same
+# The finisher tick on smd-ops (bin/ops-coordinator-tick) brings its own checkout to origin's main with the same
 # helper (bin/ops-checkout-lib.sh) before it reads workspaces.json and runs candidates.py. Unlike the runner it
 # also moves a detached HEAD on main's history (bin/ops-triage keeps smd-ops's checkout detached at
 # origin/main), and a checkout it may not move, or a fetch that fails, never stops the tick: it runs on it.
@@ -324,9 +332,10 @@ def _smd_ops(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     _git(root, "clone", "-q", str(origin), str(seed))
     _commit(seed, REG, _spaces([]))
     _commit(seed, CANDIDATES, "")
+    _launcher(seed)
     _git(seed, "push", "-q", "origin", "main")
     _git(root, "clone", "-q", str(origin), str(repo))
-    _exe(home / "bin" / "ss-env", f'case "$2" in */candidates.py) cp "$4" {root}/read.json ;; esac')
+    _exe(home / "bin" / "ss-env", f'case "${{1##*/}} $2" in "run candidates") cp "$4" {root}/read.json ;; esac')
     _exe(root / "path" / "fly", "echo '[]'")  # no workspace is running, so no claim is asked about
     return root, repo, seed
 
@@ -337,7 +346,7 @@ def _ticked(root: Path) -> str:
     read.unlink(missing_ok=True)
     env = {**GIT_ENV, "PATH": f"{root / 'path'}:{os.environ['PATH']}", "HOME": str(root / "home"),
            "OPS_REPO": str(root / "repo"), "OPS_FINISHER_SLEEP": "0"}  # fmt: skip
-    subprocess.run([str(BIN / "ops-finisher-tick")], env=env, check=True, timeout=120)  # noqa: S603 - the script under test
+    subprocess.run([str(BIN / "ops-coordinator-tick")], env=env, check=True, timeout=120)  # noqa: S603 - the script under test
     return read.read_text() if read.exists() else ""
 
 
