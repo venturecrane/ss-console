@@ -5,12 +5,14 @@ a chronology, a demand, the negotiation watch's slot, a
 handed row) is taken by the task program on that client's ops workspace
 within about 2 minutes, and one that waited behind another on its matter
 within about 2 minutes of that one ending. The runner does the task and the seat files it and
-replies as the Operator. The scripts keep `finisher` in their names for the
-drafting program they once started: that program is removed (seat half 2026-12-12, #4576;
-workspace half the same day), and its tick, claims and walled user now serve the
-task-program only.
+replies as the Operator. Until 2026-12-30 the scripts and the walled user were named
+for the drafting program they once started (`ops-finisher-tick`, `ops-finisher-claim`,
+`ops-workrunner-run`, `ops-monitor`, `ops-jobs-venv`, `workrunner-agent`,
+`finisher-walls`, the user `finisher`). The image keeps each old script name as a link
+to the new one, so a command typed either way works; folders, logs, claims and
+reason codes keep their names.
 
-On this page "the task program" is that one program, `bin/ops-workrunner-run`. It
+On this page "the task program" is that one program, `bin/ops-coordinator-run`. It
 is one part of the Document Deliverables System, whose components are in
 `operator/eight/README.md`.
 
@@ -20,21 +22,22 @@ handbook's "Client Ops Workspaces" page). Every kind is off by default.
 
 ## The parts
 
-| Part                                         | Where it runs                        | What it does                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 2 minutes        | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each task to `ops-finisher-claim start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
-| `finisher/candidates.py`                     | smd-ops                              | A task is a candidate when the seat holds it for the workspace and its kind is in `workrunner.enabled_kinds` (each kind's rule is in the module's docstring), or it is an open handed row of a reason the workspace's `handover.reasons` lists.                                                                                                                                     |
-| `bin/ops-finisher-claim`                     | the workspace, as ops                | Claims: disk floor (4096 MB free on `/home/ops`), one claim per task, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. Starts `bin/ops-workrunner-run` under `ops-job`, so the idle stop leaves the Machine up.                                                                                                                             |
-| `bin/workrunner-agent`                       | the workspace, as root, via sudo     | One run of the workspace's agent, walled as the unix user `finisher` (below, "The workspace agent runs on the firm's own key").                                                                                                                                                                                                                                                     |
-| `bin/finisher-walls`                         | the workspace, as finisher, via sudo | Proves that user's walls; `ops-selftest` runs it.                                                                                                                                                                                                                                                                                                                                   |
+| Part                                            | Where it runs                      | What it does                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operator/ops-machine/bin/ops-coordinator-tick` | smd-ops, cron every 2 minutes      | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each task to `ops-coordinator-take start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
+| `finisher/candidates.py`                        | smd-ops                            | A task is a candidate when the seat holds it for the workspace and its kind is in `workrunner.enabled_kinds` (each kind's rule is in the module's docstring), or it is an open handed row of a reason the workspace's `handover.reasons` lists.                                                                                                                                       |
+| `bin/ops-coordinator-take`                      | the workspace, as ops              | Claims: disk floor (4096 MB free on `/home/ops`), one claim per task, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. Starts `bin/ops-coordinator-run` under `ops-job`, so the idle stop leaves the Machine up.                                                                                                                              |
+| `bin/walled-agent`                              | the workspace, as root, via sudo   | One run of the workspace's agent, walled as the unix user `walled` (below, "The workspace agent runs on the firm's own key").                                                                                                                                                                                                                                                         |
+| `bin/walls`                                     | the workspace, as walled, via sudo | Proves that user's walls; `ops-selftest` runs it.                                                                                                                                                                                                                                                                                                                                     |
 
-**The walls.** The agent runs as a separate unix user, `finisher`. `/home/ops` is
+**The walls.** The agent runs as a separate unix user, `walled` (uid 1001). `/home/ops` is
 0700, so it cannot read the Captain's Claude login, the seat token or anything
 else there. `fly` and `gh` are 0750 root:ops, so it cannot run them. Its sudo
-rule (`finisher/sudoers`) gives it nothing. Its task dir, `/home/finisher/jobs`,
+rule (`finisher/sudoers`) gives it nothing. Its task dir, `/home/walled/jobs`,
 is a bind mount of `/home/ops/finisher-jobs`, so the matter text it reads stays
 on the encrypted volume. `ops-selftest` proves each wall as that user (its
-`finisher:` lines, from `bin/finisher-walls`).
+`finisher:` lines, from `bin/walls`). There is no `/home/finisher`, and the agent's
+settings refuse a write to its config folders under both spellings.
 
 ## Switch a kind on (or off)
 
@@ -73,7 +76,7 @@ runs on it, with one line naming why:
 
 ## The workspace's medical chronology
 
-The same tick and claims also start the task program (`bin/ops-workrunner-run`)
+The same tick and claims also start the task program (`bin/ops-coordinator-run`)
 on a request still waiting on the seat, for the kinds in a workspace's
 `workrunner.enabled_kinds` (the handbook's "Client Ops Workspaces" page). Two
 of those kinds are the medical chronology: `medical_chronology` (a new one) and
@@ -93,10 +96,10 @@ workspace lists either yet.
   submission, and its kind comes from the take row,
   `workrunner: taken by the firm's workspace (<kind key>)`.
 - **One at a time.** A kind in one of the claim's one-at-a-time groups
-  (`ONE_AT_A_TIME` in `ops-finisher-claim`, the one place a group is written;
+  (`ONE_AT_A_TIME` in `ops-coordinator-take`, the one place a group is written;
   among them `chronology`, the two chronology kinds, and `negotiation`, the
   negotiation watch's slot, whose claim covers only its taking) runs one claim at a time per workspace: for a
-  second, `ops-finisher-claim start` answers `WAIT <task> <group> <other task>`
+  second, `ops-coordinator-take start` answers `WAIT <task> <group> <other task>`
   (for a chronology, `WAIT <task> chronology <other task>`) while another of its
   group has a live
   claim on that workspace: running, continuing or retrying. One asked
@@ -113,13 +116,13 @@ workspace lists either yet.
   `retry`) whose task the seat no longer offers (stopped, delivered by hand,
   its take ended) ends held `workrunner_claim_stale`, mailed once, and frees
   the workspace's one chronology place, on a tick that has read the seat and
-  does not offer it (`ops-finisher-claim orphans <offered tasks>`). That, and
+  does not offer it (`ops-coordinator-take orphans <offered tasks>`). That, and
   its kind being switched off for the workspace (next), are the
   only ways such a claim ends without being started: never for its age, and
   never on a `SKIP` (disk floor) or `WAIT` answer, so a seat the tick cannot
   read or a full disk only delays it. A running claim is never ended this way.
 - **A claim of a kind no longer run.** Before the tick starts anything on a
-  workspace it runs `ops-finisher-claim kinds <enabled kinds>` there, the kinds
+  workspace it runs `ops-coordinator-take kinds <enabled kinds>` there, the kinds
   read from `workrunner.enabled_kinds`. A claim of any other kind that has not
   ended (continuing, retrying, waiting on SMD or a usage limit, asked of the
   firm, or running when a restart or its wall has ended its run) ends held
@@ -150,7 +153,7 @@ holds `ANTHROPIC_API_KEY` (the entrypoint writes it from the workspace's
 `OPS_TOOL_ANTHROPIC_API_KEY`); the claude shim and the wrapper decide the same
 way, from that file, never from a name.
 
-- `sudo -n /opt/ops/bin/workrunner-agent --accounts` answers
+- `sudo -n /opt/ops/bin/walled-agent --accounts` answers
   `CLIENT_KEY ... usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd>
 <timeout_s>` (exit 2). The runner reads that as the metered wrapper: it
   reserves from the task's cost cap, passes the run's own spending bound as a
@@ -191,14 +194,14 @@ and restart.
 ### On a Machine with no client key: the subscription
 
 The rest of this section is how the wall runs where there is no client key
-(and how client workspaces ran from 2026-12-07 to 2026-12-11). `bin/ops-workrunner-run` takes `ANTHROPIC_API_KEY` out of its own
-environment before anything starts, and sudo hands `bin/workrunner-agent`
+(and how client workspaces ran from 2026-12-07 to 2026-12-11). `bin/ops-coordinator-run` takes `ANTHROPIC_API_KEY` out of its own
+environment before anything starts, and sudo hands `bin/walled-agent`
 nothing from ops's environment. The wrapper, as root, reads one account's token
 (`CLAUDE_OAUTH_TOKEN_<letter>`) from `/home/ops/.claude-oauth`, the file the
 entrypoint writes for the claude shim, and gives the agent that token alone.
 That walled user never reads the file or any other account's token. The
 token goes in the agent's environment only, never on a command line (the
-agent is started as `finisher` directly), and only a token made of letters,
+agent is started as `walled` directly), and only a token made of letters,
 digits, `-` and `_` is taken.
 
 The agent and the programs it starts can read their own environment, the token
@@ -215,7 +218,7 @@ without being marked used up; with none working the task waits
 `needs_smd:workrunner_no_subscription`.
 
 Which account: the runner asks the wrapper which accounts it holds a token for
-(`sudo -n /opt/ops/bin/workrunner-agent --accounts`, names only, in the
+(`sudo -n /opt/ops/bin/walled-agent --accounts`, names only, in the
 Machine's order), and picks and marks them with `ops-claude-accounts`, as the
 shim and its watcher do. A run that meets its account's usage limit marks that
 account used up and goes on the next one; with every one used up the task waits
@@ -244,21 +247,21 @@ workspace's image has the metered wrapper". So no request waits on the release.
 Once the image is released, the subscription is the only path.
 
 **The release gate.** No task-program task runs on an image until the walled
-agent's canary has passed on it. `bin/ops-workrunner-run` asks
-`workrunner-agent --canary-passed` before every task; not passed, it runs
-`workrunner-agent --canary` once (its lines go to the run's log) and asks
+agent's canary has passed on it. `bin/ops-coordinator-run` asks
+`walled-agent --canary-passed` before every task; not passed, it runs
+`walled-agent --canary` once (its lines go to the run's log) and asks
 again. Still not passed, the task waits `needs_smd:workrunner_canary_failed`,
 mailed once, and the next offer tries again. The canary's last line is one
 real run of the agent with a task's own command line and environment, on a
-scratch task dir: it must run `/opt/ops/finisher/offline python3` with
+scratch task dir: it must run `/opt/ops/walled/offline python3` with
 python-docx and answer `WR_OK`, on the subscription (`apiKeySource` none).
 Every line passing writes a root-owned mark keyed to this image's agent,
-wrapper, settings and runner (`/var/lib/smd-finisher/workrunner-canary.json`),
+wrapper, settings and runner (`/var/lib/smd-walled/workrunner-canary.json`),
 so a new image starts unproven. A checkout whose worker is older than this
 wrapper waits `needs_smd:workrunner_checkout_stuck`.
 
 How to tell a client workspace is on the firm's key, as ops on it:
-`sudo -n /opt/ops/bin/workrunner-agent --accounts` prints `CLIENT_KEY ...`
+`sudo -n /opt/ops/bin/walled-agent --accounts` prints `CLIENT_KEY ...`
 (exit 2); and `ops-selftest` shows `PASS workrunner-agent: the agent runs on the
 client's key, no subscription token`.
 
@@ -329,10 +332,10 @@ revoked for the task program in `lane-proofs.yaml`.
 - **Who runs it.** The slot is a Routine: the seat queues it, and the seat
   replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with
-  `routine`), so `ops-workrunner-run` starts nothing itself: it takes the slot
+  `routine`), so `ops-coordinator-run` starts nothing itself: it takes the slot
   for the Document Deliverables System (`eight.plumbing.take --routine`), leaves
   `~/inbox/monitor-<stamp>-<task_id>.md` and ends its claim `done to_monitor`.
-  The next `bin/ops-monitor` look (every 5 minutes) starts a Coordinator, which
+  The next `bin/ops-supervisor` look (every 5 minutes) starts a Coordinator, which
   starts the watch's program (`workrunner_adapters.seat_job`), waits for it and
   asks the seat how the slot stands (`seat_negotiation state`). There is no
   Lead, Worker or Checker. A kind with no such entry runs under its claim, as
@@ -476,7 +479,7 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
   while another live handed request is on the same matter or thread (the candidate line's keys, hashes of the
   row's matter number and conversation id), while any recipe document task is live (its claim knows no
-  matter, so both could file on one), and while any claim of the `documents` group of `ops-finisher-claim`
+  matter, so both could file on one), and while any claim of the `documents` group of `ops-coordinator-take`
   waits on a usage limit. Handed requests on different matters run side by side; one whose matter is not settled
   yet waits on no other handed request by matter, and its finish files once, read back. A tick that passes no keys
   at all (one from before 2026-12-15) holds it on any live claim of the group, as before.
@@ -675,9 +678,9 @@ The seat needs the release with the `handover_stage` verb: before it, the row ke
 
 ### A firm's request, done by the Document Deliverables System
 
-With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check its kind of task runs today, and at the point the task would be queued on the seat the broker opens a handed row instead, reason `request` (workspace_broker/task_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The task program claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another handed request on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-monitor`, outside any claim.
+With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check its kind of task runs today, and at the point the task would be queued on the seat the broker opens a handed row instead, reason `request` (workspace_broker/task_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The task program claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another handed request on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-supervisor`, outside any claim.
 
-`bin/ops-monitor` (every 5 minutes, on where `monitor.eight` in workspaces.json is `standalone`) runs the Supervisor (`operator/eight/supervisor.py`), which starts one Coordinator per open request. The design is `operator/eight/README.md`; how the system reaches the seat is `operator/eight/plumbing/README.md`.
+`bin/ops-supervisor` (every 5 minutes, on where `monitor.eight` in workspaces.json is `standalone`) runs the Supervisor (`operator/eight/supervisor.py`), which starts one Coordinator per open request. The design is `operator/eight/README.md`; how the system reaches the seat is `operator/eight/plumbing/README.md`.
 
 - **The steps.** Lead, Worker, Checker, each one `claude -p` run on the firm's key with `--max-budget-usd`, the model in `monitor.model`, one page (`operator/eight/pages/`) and the settings `operator/eight/settings.json`, which leave out the repository's own instruction pages and hooks and allow one tool, `python -m eight.tool`. Each step's words are on the record before the next starts (`~/state/monitor/eight/<row>/state.json`), so a run cut short goes on from the step it was at. What the Checker marks wrong goes back to the Worker once; still wrong, the request goes to SMD (`still_wrong`).
 - **One conversation, one request at a time.** A second request of the same email conversation starts once the first has ended, and reads its reply.
@@ -692,7 +695,7 @@ With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person'
 
 There is no older route to set a request back to. With the switch off, no new request is worked on, the tick says so in `~/logs/monitor.log`, and a request that waits pages SMD once (`monitor_switched_off`).
 
-With no request running, each tick brings the checkout to main's newest and then the jobs venv to the checkout's pins (`ops-jobs-venv`, when `.jobs-pins.sha256` is another file's), under the lock the task program takes and never while a task or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
+With no request running, each tick brings the checkout to main's newest and then the jobs venv to the checkout's pins (`ops-tasks-venv`, when `.jobs-pins.sha256` is another file's), under the lock the task program takes and never while a task or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
 
 ### The older tools, for a request finished by hand
 
@@ -921,7 +924,7 @@ seat, and the workspace takes it from there like a request.
 - **Which tasks.** `candidates.py` reads the kind's own seat rows (`LITIGATION_TASK_*`): a task whose submission
   row was read and that carries a waiting-for-proof note of one of the four keys, or that the workspace already
   holds. A task whose old seat run has any row at work is never offered. One litigation task runs at a time per
-  workspace (`ops-finisher-claim`, group `litigation`), as the seat's single slot ran them.
+  workspace (`ops-coordinator-take`, group `litigation`), as the seat's single slot ran them.
 - **A task.** The take, then the seat's inputs (`tasks.litigation.workspace_task inputs`): the task file the
   seat's route would have written (the slug, the month's spend and the firm's two caps), the firm's
   litigation settings, and the first time on this workspace the kind's state (each matter's last delivered
@@ -955,10 +958,47 @@ hermes-<slug> --repo ~/dev/ss-console --out <empty dir> [--answers-from <a past 
   task the sitting never takes are `--dry` reads (`workspace_task inputs|state|textcache --dry`), which a seat
   answers once it runs a release with them. The verdict is `<out>/litigation-verdict.json`.
 
+## The image, the checkout and the schedule
+
+A Machine's image changes only when it is deployed; its checkout moves by itself.
+So no script in the image names a module or a folder of the checkout's packages. It
+asks the checkout's launcher, `operator/ops-machine/run <name>` (`supervisor`,
+`take`, `task`, `library-keeper` and the rest; the file lists them), which moves
+with the packages. A renamed package changes that one file and needs no deploy.
+A checkout without a launcher runs nothing: the Supervisor's look pages SMD once
+(`monitor_no_launcher`) and a claim waits `needs_smd:workrunner_checkout_stuck`.
+
+The schedule is the image's own file (`crontab` on smd-ops, `crontab-workspace` on a
+client workspace). Every boot writes it whole to `~/.crontab` (`bin/ops-schedule
+install`), less the names in `~/schedules-off`, one a line. Do not edit the crontab by
+hand: `ops-schedule off <script>` and `on <script>` change that list and take effect at
+once. A line somebody commented out in `~/.crontab` all the same is read at the
+next boot and put on the list. The file a Machine had before this is kept beside it as
+`~/.crontab.old-<time>`.
+
+**Deploying this image, once: the workspace first, then smd-ops.** smd-ops calls
+the workspace's scripts by their new names, which a workspace on the older image does
+not have; a new workspace answers to both. Before each, with no request running:
+the Machine's checkout holds `operator/ops-machine/run`
+(`ls -l ~/dev/ss-console/operator/ops-machine/run`), and `crontab -l | diff - ~/.crontab`
+prints nothing. A line stopped with `crontab -e` is only in the running Machine, not in
+`~/.crontab`, and no reboot or deploy keeps it: comment it out in `~/.crontab` too, and
+the new image carries it over. After each:
+
+1. `ops-selftest`: every line PASS, among them the launcher, the schedule and, on
+   the workspace, the walls (as `walled`) and the agent's canary.
+2. `ops-schedule list`: every line `on`, less what was stopped before the deploy.
+3. On the workspace, the next look in `~/logs/monitor.log` has no `no launcher`; on
+   smd-ops, `ops-coordinator-tick --probe` passes for each workspace and
+   `~/logs/finisher-tick.log` moves within two minutes.
+
+Going back to the image before is safe in the same way, smd-ops first: it finds none of
+its lines in the crontab by name and adds them, and one that is off is left off.
+
 ## The workspace's python
 
 Every task-program task runs in the workspace's jobs venv,
-`~/dev/ss-console/operator/runners/jobs/.venv`, made by `bin/ops-jobs-venv`
+`~/dev/ss-console/operator/runners/jobs/.venv`, made by `bin/ops-tasks-venv`
 (which `bin/ops-bootstrap` runs): the pinned third-party set with its hashes,
 then our own packages (the task programs, the Smokeball connector, the records
 contract and the SDK) installed EDITABLE, so a `git pull` keeps them current.
@@ -986,7 +1026,7 @@ it, and the task waits `needs_smd:workrunner_stale_install`: as ops, read the
 `installed copies remain` lines in the run's log and remove or uninstall what
 they name by hand.
 
-Before the driver starts, `bin/ops-workrunner-run`:
+Before the driver starts, `bin/ops-coordinator-run`:
 
 - brings the checkout to main (`bin/ops-checkout-lib.sh`, the helper the
   tick moves smd-ops's checkout with), and runs only on a commit main had: the
@@ -997,7 +1037,7 @@ Before the driver starts, `bin/ops-workrunner-run`:
   minutes), and fast-forwards to it. While another firm request runs from the
   checkout it is not moved, and this one runs on the commit it has: the running
   request's agents read their pages and code from there until they end
-  (`requests_running` in the helper, which `bin/ops-monitor` and `bin/ops-start`
+  (`requests_running` in the helper, which `bin/ops-supervisor` and `bin/ops-start`
   ask too). The log says `not moved: a request runs from this checkout`, and the
   checkout moves the next time none runs, or once it has not moved for a day (a
   run that long is hung). When the fetch fails (the network,
@@ -1014,7 +1054,7 @@ Before the driver starts, `bin/ops-workrunner-run`:
   itself too), no copy of ours installed in the venv even where the checkout
   shadows it, and the pins the checkout's. A chronology is never held for the
   records contract.
-  If not, it runs `ops-jobs-venv`, all under one lock beside the venv
+  If not, it runs `ops-tasks-venv`, all under one lock beside the venv
   (`.venv.lock`, ignored by git), so a second claim checks again there and
   never refreshes under another task's check. Still not right, the task waits
   `needs_smd:workrunner_no_jobs_venv` (no venv) or
@@ -1038,11 +1078,11 @@ fallback to any other python.
 
 Bringing a workspace onto this, once, after the change merges. The order
 matters: the refresh goes first, by hand from the checkout, while nothing runs.
-The old installed `ops-workrunner-run` runs fine on an editable venv, so doing
+The old installed `ops-coordinator-run` runs fine on an editable venv, so doing
 it first leaves no window in which a task meets a half-moved setup.
 
 1. As ops on the workspace (`fly ssh console -a ops-<slug> -u ops`), with no
-   task-program claim running (`/opt/ops/bin/ops-finisher-claim list`; the update
+   task-program claim running (`/opt/ops/bin/ops-coordinator-take list`; the update
    below restarts the Machine): check the venv is Python 3.13 and owned by ops
    (`~/dev/ss-console/operator/runners/jobs/.venv/bin/python -V`,
    `stat -c %U` on it), that the checkout is on main and clean
@@ -1052,7 +1092,7 @@ it first leaves no window in which a task meets a half-moved setup.
 2. `git -C ~/dev/ss-console pull --ff-only` (by hand, on main), and confirm the change is in it
    (`git -C ~/dev/ss-console merge-base --is-ancestor <merge commit> HEAD`).
 3. Refresh from the checkout:
-   `~/dev/ss-console/operator/ops-machine/bin/ops-jobs-venv`. It prints
+   `~/dev/ss-console/operator/ops-machine/bin/ops-tasks-venv`. It prints
    `jobs venv ready` (and `jobs venv current` on any rerun). Check, with no
    PYTHONPATH, that
    `.venv/bin/python -c 'import tasks, smokeball_connector, records_contract; print(tasks.__file__, smokeball_connector.__file__, records_contract.__file__)'`
@@ -1067,10 +1107,10 @@ it first leaves no window in which a task meets a half-moved setup.
    then `ls -l ~/dev/ss-console/.git/smd-workrunner-fetched` shows it.
 5. Then, from a laptop, with nothing running:
    `operator/ops-machine/bin/ops-workspace update <slug>`. Check that
-   `/opt/ops/bin/ops-jobs-venv` exists, `grep lane_ok /opt/ops/bin/ops-workrunner-run`
+   `/opt/ops/bin/ops-tasks-venv` exists, `grep lane_ok /opt/ops/bin/ops-coordinator-run`
    finds it, and `ops-selftest` passes.
 6. On the next real claim, `~/logs/workrunner-<task>-a1.log` shows the checkout
-   line and no `ops-jobs-venv failed`, and no claim waits
+   line and no `ops-tasks-venv failed`, and no claim waits
    `needs_smd:workrunner_stale_install` or `needs_smd:workrunner_no_jobs_venv`.
 
 ## A job waiting on SMD
@@ -1095,7 +1135,7 @@ claim is offered again at most once an hour, however long the wait
 send nothing. A wait does not hold a second chronology back, and repeating it
 never ends in `workrunner_no_progress`. When a later run ends any other way,
 the wait is cleared, so a new wait after that is emailed at once.
-`ops-finisher-claim waiting` (and `ops-selftest`) prints how many chronologies
+`ops-coordinator-take waiting` (and `ops-selftest`) prints how many chronologies
 on the workspace wait on SMD and the oldest wait's age in days.
 
 What clears it:
@@ -1105,10 +1145,10 @@ What clears it:
 | `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the jobs venv: `python -m tasks.medchron.allowance approve <task> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the task again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `needs_smd:<code>`                                                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `needs_smd:workrunner_checkout_stuck`                                                                          | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<task>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the task. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
-| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/workrunner-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                         |
-| `needs_smd:workrunner_no_client_key`                                                                           | A client workspace that has lost its key: `sudo -n /opt/ops/bin/workrunner-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the task. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/workrunner-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the task.                                                                                                                                                                                                                                                                                                                                                                                |
-| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-finisher-claim list` for a claim still refreshing, then `/opt/ops/bin/ops-jobs-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the jobs venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the task.                                   |
+| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/walled-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                             |
+| `needs_smd:workrunner_no_client_key`                                                                           | A client workspace that has lost its key: `sudo -n /opt/ops/bin/walled-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the task. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/walled-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the task.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the jobs venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the task.                                |
 
 ## A held claim
 
@@ -1127,7 +1167,7 @@ names the task id, its kind, the attempts used and why it held:
 Read the claims and the attempt's log on the workspace (codes and ids only):
 
 ```bash
-fly ssh console -a ops-<slug> -u ops -C "/opt/ops/bin/ops-finisher-claim list"
+fly ssh console -a ops-<slug> -u ops -C "/opt/ops/bin/ops-coordinator-take list"
 fly ssh console -a ops-<slug> -u ops -C "tail -20 /home/ops/logs/finisher-<task>-a<attempt>.log"
 ```
 
@@ -1143,24 +1183,26 @@ file beside the Operator's. Every other reason: finish the task by hand
 Read `~/logs/finisher-tick.log` on smd-ops. Two lines look alike and mean
 different things:
 
-| Line                                                                           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<ws>: cannot list Machines for ops-<slug> (fly failed: rc=N <error>)`         | `fly machine list` failed or printed no list, so the tick does not know whether the workspace is up. It is counted down for that tick: nothing is started and no held claim is read. The text after `rc=` is fly's own error with any token masked. "no access token available" means the tick ran without `OPS_FLY_TOKEN__<SUFFIX>`: check that `~/.fly-tokens` holds it; an expired or revoked token reads as a fly auth error.                                                                                                                                                                                                                                          |
-| `previous tick still running: lock held by pid <n> since <time> (<m> minutes)` | The tick before this one has not finished, so this one did nothing. Normal now and then: a tick that wakes a stopped workspace can take minutes. Ending in `past the 45-minute bound`, the tick is stuck, and the hourly triage (`bin/ops-triage`) emails `team@` once for it ("[SMD Ops] Waiting client requests are not being started"): on smd-ops, `ps -o pid,etime,args -p <n>` shows it; kill it and the next tick runs. `ops-finisher-tick --stuck` answers the same question by hand. Only the tick itself holds the lock (`bin/ops-lock-run`), so nothing it starts (fly's background agent) can keep it, as one kept the triage's for two days in December 2026. |
-| `<ws>: no answer in 120s; not asked again until the next tick`                 | A `fly` call to the workspace did not answer in its time and was stopped (`bin/ops-bounded`; until 2026-12-16 nothing stopped one, and a single call held the tick for hours). The tick goes on to the other workspaces and the next one asks again. A start stopped this way may have claimed its task; the next tick's answer is then `BUSY`, and the task is not started twice. Every tick for an hour: check the workspace with `fly machine list` and Fly's status page.                                                                                                                                                                                              |
-| `<ws>: ops-<slug> has no Machine`                                              | fly answered and the app has no Machine at all. The workspace was destroyed or never created: check `fly machine list -a ops-<slug>` and the workspace's entry in `workspaces.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Line                                                                           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<ws>: cannot list Machines for ops-<slug> (fly failed: rc=N <error>)`         | `fly machine list` failed or printed no list, so the tick does not know whether the workspace is up. It is counted down for that tick: nothing is started and no held claim is read. The text after `rc=` is fly's own error with any token masked. "no access token available" means the tick ran without `OPS_FLY_TOKEN__<SUFFIX>`: check that `~/.fly-tokens` holds it; an expired or revoked token reads as a fly auth error.                                                                                                                                                                                                                                             |
+| `previous tick still running: lock held by pid <n> since <time> (<m> minutes)` | The tick before this one has not finished, so this one did nothing. Normal now and then: a tick that wakes a stopped workspace can take minutes. Ending in `past the 45-minute bound`, the tick is stuck, and the hourly triage (`bin/ops-triage`) emails `team@` once for it ("[SMD Ops] Waiting client requests are not being started"): on smd-ops, `ps -o pid,etime,args -p <n>` shows it; kill it and the next tick runs. `ops-coordinator-tick --stuck` answers the same question by hand. Only the tick itself holds the lock (`bin/ops-lock-run`), so nothing it starts (fly's background agent) can keep it, as one kept the triage's for two days in December 2026. |
+| `<ws>: no answer in 120s; not asked again until the next tick`                 | A `fly` call to the workspace did not answer in its time and was stopped (`bin/ops-bounded`; until 2026-12-16 nothing stopped one, and a single call held the tick for hours). The tick goes on to the other workspaces and the next one asks again. A start stopped this way may have claimed its task; the next tick's answer is then `BUSY`, and the task is not started twice. Every tick for an hour: check the workspace with `fly machine list` and Fly's status page.                                                                                                                                                                                                 |
+| `<ws>: ops-<slug> has no Machine`                                              | fly answered and the app has no Machine at all. The workspace was destroyed or never created: check `fly machine list -a ops-<slug>` and the workspace's entry in `workspaces.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 `ops-selftest` on smd-ops runs the same lookup in the empty environment cron
-gives the tick (`ops-finisher-tick --probe`) and prints a `PASS` or `FAIL
+gives the tick (`ops-coordinator-tick --probe`) and prints a `PASS` or `FAIL
 finisher` line for each workspace with a kind switched on.
 
 ## Stop it
 
 - **One workspace, one kind:** remove the kind from `enabled_kinds` (above).
-- **Everything, now:** on smd-ops, comment out the `ops-finisher-tick` line
-  with `crontab -e` (the entrypoint adds the line back only when it is missing
-  altogether, so a commented line stays off across reboots).
+- **Everything, now:** on smd-ops, as ops, `ops-schedule off ops-coordinator-tick`.
+  It is off at once and stays off across reboots and deploys until
+  `ops-schedule on ops-coordinator-tick`. On a client workspace,
+  `ops-schedule off ops-supervisor` stops new Coordinators there the same way. `ops-schedule list`
+  says what is on and off (and `ops-selftest` prints each one that is off).
 - **A running run:** on the workspace,
-  `fly ssh console -a ops-<slug> -C "pkill -u finisher"` (root). The attempt
+  `fly ssh console -a ops-<slug> -C "pkill -u walled"` (root). The attempt
   ends `crash_rc<N>`; attempt 1 with nothing filed is run again, so to stop a
   task for good remove its kind from `enabled_kinds` too.
