@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { getPortalClient } from '../../../../lib/portal/session'
-import { resolveProductAccess } from '../../../../lib/portal/product-access'
+import { isOnlineProduct, resolveProductAccess } from '../../../../lib/portal/product-access'
 import { getStripeCustomerIdForSubscription } from '../../../../lib/portal/billing'
 import { createBillingPortalSession } from '../../../../lib/stripe/checkout'
 import { getPortalBaseUrl } from '../../../../lib/config/app-url'
@@ -20,9 +20,9 @@ import { getPortalBaseUrl } from '../../../../lib/config/app-url'
  * /portal/billing destination ships (cutover PR), then both move there.
  */
 
-const ALLOWED: Record<string, { returnPath: string }> = {
-  operator: { returnPath: '/portal/products/operator/account' },
-  'hosted-agent': { returnPath: '/portal/products/operator/setup' },
+function returnPathFor(slug: string): string | null {
+  if (isOnlineProduct(slug)) return '/portal/products/operator/setup'
+  return slug === 'operator' ? '/portal/products/operator/account' : null
 }
 
 function back(path: string, cs: string): Response {
@@ -39,13 +39,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const form = await request.formData()
   const slugRaw = form.get('product_slug')
   const slug = typeof slugRaw === 'string' ? slugRaw : ''
-  const target = ALLOWED[slug]
-  if (!target) return back('/portal', 'billing_invalid')
+  let returnPath = returnPathFor(slug)
+  if (!returnPath) return back('/portal', 'billing_invalid')
 
   // Operator is instance-addressed: return to the addressed instance's
   // Settings (the act surface holding Plan & billing) when the form carries an
   // instance; else the bare product path.
-  let returnPath = target.returnPath
   if (slug === 'operator') {
     const instanceRaw = form.get('instance')
     const instance = typeof instanceRaw === 'string' && instanceRaw !== '' ? instanceRaw : null

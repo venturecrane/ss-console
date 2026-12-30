@@ -10,7 +10,8 @@ email is the confirmation. The rule goes in through the same path a confirmed
 "yes" takes, and nobody is written to about it. He judges the next document.
 
 **A rule stated in an email.** A rule anyone on the client's staff
-(`scope.inbound_allow_from`) writes in an email about the client's documents is recorded by the seat itself in that
+(`scope.inbound_allow_from`) writes in an email about the client's documents, or about how the Operator writes its own
+emails to everyone there, is recorded by the seat itself in that
 turn, from their own words, through these same checks and this same install path
 (`workspace_broker/rule_record_stated.py`, the agent's `rule_record_stated` verb;
 its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
@@ -19,7 +20,12 @@ mean and declares it: which kinds of document, and whose. Code checks only that 
 is allowed (`workspace_broker/rule_reach_said.py`): each kind is one the rules are kept
 for, and with none declared the rule is for the one kind of all the work in the thread. A kind not on that list (a
 complaint) is recorded under one fixed value, `named_in_the_rule`: the rule's own words must name its documents, and
-the agents that make and check a document read it for every request and judge. A rule for one
+the agents that make and check a document read it for every request and judge. A rule about the
+Operator's emails ("when you email us, ...") is kept in the same store under one fixed value, `operator_emails`, for
+everyone and with no document kind, attorney or reader beside it: every email reply to the client's people follows it
+and no document does. The same words may be a rule for documents and another for the
+emails, each taken back on its own. How one person wants the emails to them alone is that person's preference, not a rule, and wins
+in those emails. A rule for one
 attorney's own documents comes from that attorney or an administrator, and the
 roster must have them as a signing attorney. Before anything is recorded a model
 reads the words alone, beside the whole email
@@ -40,8 +46,8 @@ SMD gets the rest, and the person is promised nothing. When the words
 did not say the rule by themselves or could not be read, the reply says it was not set
 up as a standing rule; for a one-time ask it says nothing about rules:
 
-- `rule_stated`: a rule the seat leaves to SMD (not about how a document is
-  written, no single kind, not theirs to state), one the reading did not find to be
+- `rule_stated`: a rule the seat leaves to SMD (not about how a document or
+  the Operator's emails are written, no single kind, not theirs to state), one the reading did not find to be
   a rule or whose words still did not say it by themselves, and the same words again
   after a later rule for the same documents. Read the email and record it here.
 - `rule_stated_unrecorded`, which pages: the write or the reading failed, or a rule was to be
@@ -94,7 +100,8 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 `--output-class` defaults to `work_product` and `--property` to `voice` (use
 `format` for a layout rule). `--doc-kinds` is one or more of the wording store's
 kinds, comma separated, or `named_in_the_rule` when his words name a kind not on
-that list (the text you record must then hold those words); `--attorney "<name>"` limits the rule to his documents.
+that list (the text you record must then hold those words),
+or `operator_emails` alone, with `voice` (anything beside it is refused), for how the Operator writes its emails to everyone there; `--attorney "<name>"` limits the rule to his documents.
 The dry run prints the rule, the subject, the email it cites and a digest, and
 writes nothing. The live run must repeat that digest. It prints the new rule's
 id and its install run. One rule per run: five rules are five dry runs and five

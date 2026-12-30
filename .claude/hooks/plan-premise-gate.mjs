@@ -64,7 +64,7 @@ const HOLLOW_RE = /\b(TODO|TBD|\?\?\?|fill in)\b/i
  * (PROBE_REF_RE) in the same row.
  */
 const CLIENT_RE =
-  /(\bseats?\b|\bclients?\b(?![- ]side)|(?<!\bno |n't |\bnot )\bmatters?\b|customer\.yaml|ashton-price|\blanes?\b)/i
+  /(\bseats?\b|\bclients?\b(?![- ]side)|(?<!\bno |n't |\bnot )\bmatters?\b|customer\.yaml|ashton-price|\bkinds? of work\b|\blanes?\b)/i
 const OPERATOR_RE = /\bOperators?\b/
 // The unit list was widened 2026-11-09 (wave 2 PR 2) after it rejected a real
 // measured row ("1000 records ... 590 files (64 main + 526 subagent)" passed only
@@ -73,7 +73,7 @@ const OPERATOR_RE = /\bOperators?\b/
 const MEASURE_UNITS =
   'pages?|files?|rows?|bytes?|[KMG]B|seconds?|requests?|records?|matters?|' +
   'PRs?|pull requests?|transcripts?|tokens?|commits?|calls?|sessions?|issues?|' +
-  'tests?|lines?|jobs?|runs?|emails?|messages?|documents?|minutes?|hours?|days?|' +
+  'tests?|lines?|tasks?|jobs?|runs?|emails?|messages?|documents?|minutes?|hours?|days?|' +
   'plans?|hooks?|skills?|seats?|clients?|events?|entries|items?'
 const MEASURE_RE = new RegExp(
   `(\\d[\\d,.]*[KMk]?\\s*(${MEASURE_UNITS})\\b|\\$\\s?\\d|\\bcount\\b[:=]?\\s*\\d|\\d[\\d,.]*\\s*count\\b)`,
@@ -97,7 +97,7 @@ const MEASURE_TEACH =
  * runs first on a client seat. A client-work plan whose effect lands on a seat
  * (SEAT_RE) must carry a premise row naming its off-seat rehearsal (the ops
  * workspace, an answer key, the client's release twin, a demo seat, a
- * lane-proof dry-run), or state the opt-out line with its reason. The
+ * proof dry-run), or state the opt-out line with its reason. The
  * 2026-11-02 records job was built and tested on the live client seat for
  * twenty hours (about $58, two wrong emails to the attorney); a $0 rehearsal on
  * copies of the seat's own indexes found four defects in minutes once it was
@@ -115,7 +115,7 @@ const slugsWhere = (keep) =>
 const SEAT_SLUGS = slugsWhere(() => true)
 const REHEARSAL_SLUGS = slugsWhere((purpose) => purpose === 'release-twin' || purpose === 'demo')
 const SEAT_RE = new RegExp(
-  ['\\bseats?\\b', 'lane-proof', '\\brelease\\b', ...SEAT_SLUGS, 'customer\\.yaml'].join('|'),
+  ['\\bseats?\\b', '(?:lane|work-kind)-proof', '\\brelease\\b', ...SEAT_SLUGS, 'customer\\.yaml'].join('|'),
   'i'
 )
 const REHEARSAL_RE = new RegExp(
@@ -135,7 +135,7 @@ const REHEARSAL_RE = new RegExp(
 const REHEARSAL_OPTOUT_RE = /off-seat rehearsal:\s*none\s*\(/i
 
 const REHEARSAL_TEACH =
-  'Law 18 (docs/doctrine/agent-operating-doctrine.md): a client-work plan that lands on a seat needs one Premises row naming its off-seat rehearsal, the proof that runs BEFORE the client seat (e.g. "| the lane replays at $0 on copies of the seat indexes in the ops workspace against the answer key | rehearsal via `ops-handoff <client>` |", or the release twin of the client seat / a demo seat / a lane-proof dry-run), or the explicit line "Off-seat rehearsal: none (<why>)". Nothing runs first on a client seat.'
+  'Law 18 (docs/doctrine/agent-operating-doctrine.md): a client-work plan that lands on a seat needs one Premises row naming its off-seat rehearsal, the proof that runs BEFORE the client seat (e.g. "| the kind of work replays at $0 on copies of the seat indexes in the ops workspace against the answer key | rehearsal via `ops-handoff <client>` |", or the release twin of the client seat / a demo seat / a proof dry-run), or the explicit line "Off-seat rehearsal: none (<why>)". Nothing runs first on a client seat.'
 
 export function landsOnSeat(planText) {
   return SEAT_RE.test(planText)

@@ -1,7 +1,7 @@
 /**
  * The `firm_inputs` heartbeat field (firm inputs adopt live, migration 0149).
  *
- * A firm's lane configuration published to R2 reaches a running seat through
+ * A firm's configuration per kind of work published to R2 reaches a running seat through
  * the root firm-inputs applier, and the way to confirm it landed is `fleet
  * status` reading `fleet_status.firm_inputs_json` back against the vault's
  * ETag. So the column must hold exactly what the seat said on its newest beat:
@@ -10,7 +10,7 @@
  * real handler is pinned by the parity gate (heartbeat-field-parity.test.ts,
  * from the manifest's sample); this pins the shape.
  *
- * FALSIFIER: accept an unknown lane, a free-text verdict, the validator's
+ * FALSIFIER: accept an unknown kind of work, a free-text verdict, the validator's
  * detail line, or a partial map, and a case below fails.
  */
 
@@ -27,15 +27,15 @@ describe('parseFirmInputs', () => {
     expect(parseFirmInputs({})).toBe('{}')
   })
 
-  it("stores the firm's attorney roster beside the lanes (a firm input, not a lane)", () => {
+  it("stores the firm's attorney roster beside the kinds of work (a firm input, not a kind of work)", () => {
     // FALSIFIER: leave `attorneys` out of the known set and a seat that has a
-    // roster installed reports NULL for every lane it holds.
+    // roster installed reports NULL for every kind of work it holds.
     expect(parseFirmInputs({ attorneys: OK, drafting: OK })).toBe(
       JSON.stringify({ attorneys: OK, drafting: OK })
     )
   })
 
-  it('keeps a rejected lane with the refused version, and a lane with no live copy', () => {
+  it('keeps a rejected kind of work with the refused version, and a kind of work with no live copy', () => {
     const rejected = { ...OK, verdict: 'rejected', rejected_etag8: 'badbadba' }
     expect(JSON.parse(parseFirmInputs({ litigation: rejected }) ?? 'null')).toEqual({
       litigation: rejected,
@@ -48,7 +48,7 @@ describe('parseFirmInputs', () => {
     for (const v of [undefined, null, 'records', 3, [OK], true])
       expect(parseFirmInputs(v)).toBeNull()
     expect(parseFirmInputs({ litigation: OK, negotiation: OK })).toBeNull()
-    // A lane the seat no longer has (the records job, removed 2026-12-25).
+    // A kind of work the seat no longer has (the records task, removed 2026-12-25).
     expect(parseFirmInputs({ litigation: OK, records: OK })).toBeNull()
     expect(parseFirmInputs({ litigation: { ...OK, verdict: 'applied' } })).toBeNull()
     expect(parseFirmInputs({ litigation: { ...OK, etag8: '1A2B3C4D' } })).toBeNull()

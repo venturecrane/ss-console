@@ -39,7 +39,7 @@ The memo remains an agent write and remains subject to the outbound gates. Its f
 
 ### What is authored on the seat, and what is not
 
-`customer.yaml` authors one routine-11 figure: `chronology_package_document_allowance_per_month`, the Exhibit A row 11 allowance. Per ADR 0075 skill settings are scalar and are rendered verbatim into the agent's profile; a value authored there is readable by the agent and, this being a public repository, by anyone. The runner's per-matter gates, per-job spend cap, and behavioral defaults (pre-incident history, email-attachment folding, unmatched-folder handling, supersede policy, folder naming) are SMD posture, some of it pricing-adjacent, and live in the runner's per-firm configuration in the private engagements repo, where their consumer is.
+`customer.yaml` authors one routine-11 figure: `chronology_package_document_allowance_per_month`, the Exhibit A row 11 allowance. Per ADR 0075 skill settings are scalar and are rendered verbatim into the agent's profile; a value authored there is readable by the agent and, this being a public repository, by anyone. The runner's per-matter gates, per-task spend cap, and behavioral defaults (pre-incident history, email-attachment folding, unmatched-folder handling, supersede policy, folder naming) are SMD posture, some of it pricing-adjacent, and live in the runner's per-firm configuration in the private engagements repo, where their consumer is.
 
 ### Rejected alternatives
 

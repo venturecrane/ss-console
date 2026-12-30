@@ -16,7 +16,7 @@ function found(id: string, files: File[]): string[] {
   return concept.instances(files)
 }
 
-describe('job-lane-lists', () => {
+describe('kind-of-work-lists', () => {
   it('counts a quoted list, a dict, a shell case and a bare one-line list', () => {
     const files = [
       { path: 'a/quoted.py', text: 'LANES = ("medchron", "demand", "drafting", "records")' },
@@ -30,7 +30,7 @@ describe('job-lane-lists', () => {
       },
       { path: 'a/bare.sh', text: '_ALL_KINDS="medchron demand drafting litigation"' },
     ]
-    expect(found('job-lane-lists', files)).toEqual([
+    expect(found('kind-of-work-lists', files)).toEqual([
       'a/bare.sh',
       'a/case.sh',
       'a/keys.ts',
@@ -49,7 +49,7 @@ describe('job-lane-lists', () => {
       { path: 'b/tests/test_x.py', text: 'L = ["medchron", "demand", "drafting", "records"]' },
       { path: 'b/doc.md', text: 'medchron demand drafting litigation' },
     ]
-    expect(found('job-lane-lists', files)).toEqual([])
+    expect(found('kind-of-work-lists', files)).toEqual([])
   })
 
   it('takes its lanes from the declaration: every declared lane counts, ids that are not lanes do not', () => {
@@ -61,7 +61,7 @@ describe('job-lane-lists', () => {
       // library_setup is a drafting job kind and marketing a firm-input-only skill, not lanes.
       { path: 'e/kinds.py', text: 'K = ("medchron", "demand", "library_setup", "marketing")' },
     ]
-    expect(found('job-lane-lists', files)).toEqual(['e/declared.py'])
+    expect(found('kind-of-work-lists', files)).toEqual(['e/declared.py'])
   })
 
   it('ignores lanes a Python docstring names in prose, and still counts a triple-quoted string in code', () => {
@@ -83,11 +83,11 @@ describe('job-lane-lists', () => {
         text: 'X = 1\nprint(\n    """lanes: "medchron", "demand", "drafting", "records" """\n)\n',
       },
     ]
-    expect(found('job-lane-lists', files)).toEqual(['f/argument.py', 'f/bound.py'])
+    expect(found('kind-of-work-lists', files)).toEqual(['f/argument.py', 'f/bound.py'])
   })
 })
 
-describe('lane-skill-tables', () => {
+describe('kind-skill-tables', () => {
   it('counts four lane-to-skill pairs, one per line or all on one line', () => {
     const files = [
       {
@@ -104,7 +104,7 @@ describe('lane-skill-tables', () => {
         text: 'case "$1" in medchron) s=medical-chronology-maintainer ;; demand) s=demand-letter-drafter ;; drafting) s=document-drafter ;; records) s=matter-records ;; esac',
       },
     ]
-    expect(found('lane-skill-tables', files)).toEqual(['c/oneline.sh', 'c/table.py'])
+    expect(found('kind-skill-tables', files)).toEqual(['c/oneline.sh', 'c/table.py'])
   })
 
   it('ignores three pairs, and lanes and skills on different lines', () => {
@@ -118,7 +118,7 @@ describe('lane-skill-tables', () => {
         text: 'L = ["medchron", "demand", "drafting", "records"]\nS = ["medical-chronology-maintainer", "demand-letter-drafter", "document-drafter", "matter-records"]',
       },
     ]
-    expect(found('lane-skill-tables', files)).toEqual([])
+    expect(found('kind-skill-tables', files)).toEqual([])
   })
 
   it('ignores pairs a module docstring names in prose, and counts the same pairs in code', () => {
@@ -128,7 +128,7 @@ describe('lane-skill-tables', () => {
       { path: 'g/doc.py', text: `"""Wakes: ${prose}."""\n\nX = 1\n` },
       { path: 'g/code.py', text: `X = 1\nT = "${prose}"\n` },
     ]
-    expect(found('lane-skill-tables', files)).toEqual(['g/code.py'])
+    expect(found('kind-skill-tables', files)).toEqual(['g/code.py'])
   })
 })
 
@@ -535,7 +535,7 @@ describe('writing-rules-bodies', () => {
 const R = 'operator/runners/tasks/tasks/'
 const B = 'operator/workspace_broker/'
 
-describe('lane-host-loops', () => {
+describe('kind-host-loops', () => {
   it('counts a runner class that defines run_job or tick', () => {
     const files = [
       {
@@ -547,7 +547,7 @@ describe('lane-host-loops', () => {
         text: 'class B(Daemon):\n    def tick(self) -> None:\n        pass',
       },
     ]
-    expect(found('lane-host-loops', files)).toEqual([`${R}a_lane.py`, `${R}b_lane.py`])
+    expect(found('kind-host-loops', files)).toEqual([`${R}a_lane.py`, `${R}b_lane.py`])
   })
 
   it('ignores a module-level run_job, another method, a test and a file outside the runner', () => {
@@ -560,7 +560,7 @@ describe('lane-host-loops', () => {
       },
       { path: `${B}f.py`, text: 'class F:\n    def tick(self):\n        pass' },
     ]
-    expect(found('lane-host-loops', files)).toEqual([])
+    expect(found('kind-host-loops', files)).toEqual([])
   })
 })
 
@@ -590,7 +590,7 @@ describe('verdict-readers', () => {
   })
 })
 
-describe('lane-ledger-classes', () => {
+describe('kind-ledger-classes', () => {
   it('counts a broker class recording a job transition', () => {
     const files = [
       {
@@ -598,7 +598,7 @@ describe('lane-ledger-classes', () => {
         text: 'class X:\n    def record(self, job_id: str, state: str, fields):\n        pass',
       },
     ]
-    expect(found('lane-ledger-classes', files)).toEqual([`${B}x_ledger.py`])
+    expect(found('kind-ledger-classes', files)).toEqual([`${B}x_ledger.py`])
   })
 
   it('ignores another record signature, a runner file and a broker test', () => {
@@ -613,7 +613,7 @@ describe('lane-ledger-classes', () => {
         text: 'class W:\n    def record(self, job_id):\n        pass',
       },
     ]
-    expect(found('lane-ledger-classes', files)).toEqual([])
+    expect(found('kind-ledger-classes', files)).toEqual([])
   })
 })
 
@@ -896,16 +896,16 @@ describe('file-name-display-joins', () => {
 describe('conceptRatchet', () => {
   const rows = conceptCensus(
     [{ path: 'a/x.py', text: 'L = ("medchron", "demand", "drafting", "records")' }],
-    CONCEPTS.filter((c) => c.id === 'job-lane-lists')
+    CONCEPTS.filter((c) => c.id === 'kind-of-work-lists')
   )
 
   it('fails a rise, a fall, and a concept missing from the baseline', () => {
-    expect(conceptRatchet(rows, { 'job-lane-lists': 0 }).rose).toHaveLength(1)
-    expect(conceptRatchet(rows, { 'job-lane-lists': 2 }).fell).toHaveLength(1)
+    expect(conceptRatchet(rows, { 'kind-of-work-lists': 0 }).rose).toHaveLength(1)
+    expect(conceptRatchet(rows, { 'kind-of-work-lists': 2 }).fell).toHaveLength(1)
     expect(conceptRatchet(rows, {}).rose).toHaveLength(1)
   })
 
   it('passes an unchanged count', () => {
-    expect(conceptRatchet(rows, { 'job-lane-lists': 1 })).toEqual({ rose: [], fell: [] })
+    expect(conceptRatchet(rows, { 'kind-of-work-lists': 1 })).toEqual({ rose: [], fell: [] })
   })
 })

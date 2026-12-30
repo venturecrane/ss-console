@@ -4,7 +4,8 @@ The Operator Agent reads what the person meant and declares it. Nothing here rea
 against the broker's own records, and the reply then says back exactly what was recorded, so a wrong reading is seen
 and taken back:
 
-* ABOUT: how the client's documents are written, wording or layout. Anything else is SMD's.
+* ABOUT: how the client's documents are written, wording or layout, or how the Operator writes its emails to everyone
+  there (:func:`emails`). Anything else is SMD's.
 * THE KINDS (:func:`kinds`): each one a kind the firm's rules are kept for, or the one value for the documents the
   rule's own words name. With none declared, the rule is for the one
   kind of all the work in the email's thread.
@@ -89,6 +90,16 @@ def kinds(broker: BrokerContext, internet_id: str, declared: Any) -> list[str]:
     return list(work)
 
 
+def emails(request: dict[str, Any]) -> list[str]:
+    """The one value a rule about the Operator's own emails is kept under. Raises :class:`ForSmd` unless it is for
+    everyone's: one person's is a preference of theirs, never a rule."""
+    alone = [rule_said.wording_rules_store.OPERATOR_EMAILS]
+    everyones = " ".join(str(request.get("whose") or "").split()) == EVERYONE
+    if not everyones or request.get("reader") or (request.get("doc_kinds") or alone) != alone:
+        raise ForSmd("a rule about the Operator's emails is for everyone here, and names no document and no reader")
+    return alone
+
+
 def whose(broker: BrokerContext, sender: str, declared: Any) -> str | None:
     """The attorney whose own documents the rule is for, by the roster's name; None for everyone's."""
     said = " ".join(str(declared or "").split())
@@ -114,4 +125,4 @@ def reader(declared: Any) -> str:
     return said
 
 
-__all__ = ["EVERYONE", "SENDER", "ForSmd", "administrator", "kinds", "reader", "thread_work", "whose"]
+__all__ = ["EVERYONE", "SENDER", "ForSmd", "administrator", "emails", "kinds", "reader", "thread_work", "whose"]

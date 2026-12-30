@@ -64,7 +64,7 @@ beforeEach(() => {
 })
 
 describe('requests_digest.py (the read on the seat)', () => {
-  it('lists a request with who asked, what, and each reply, and its job', () => {
+  it('lists a request with who asked, what, and each reply, and its task', () => {
     seed(`${SCHEMA}
 r.execute("insert into requests values ('v1','i1',?, 'pat@firm.example','Chronology please',null,null,'t1',null,'Please update the chronology.',null)", (${noon('2026-11-09')},))
 r.execute("insert into replies values ('s1','v1',?, 'On it', 'The update is under way.')", (${noon('2026-11-09')} + 120,))
@@ -148,7 +148,7 @@ r.commit(); a.commit()`)
     expect(of('unhanded')).toEqual(['   Reply:   NONE YET'])
   })
 
-  it('says it could not look at the hand-overs, never NONE YET, when the lookup fails', () => {
+  it('says it could not look at the handed requests, never NONE YET, when the lookup fails', () => {
     seed(`${SCHEMA}
 a.execute("create table smd_owed (id text)")
 r.execute("insert into requests values ('v1','i1',?, 'pat@firm.example','Ask',null,null,null,null,'Please.',null)", (${noon('2026-12-28')},))
@@ -158,7 +158,7 @@ r.commit(); a.commit()`)
     expect(got.stdout).not.toContain('NONE YET')
   })
 
-  it('reads the casefile lane table the A&P seat still holds instead of naming it NOT READ', () => {
+  it('reads the casefile table of a kind of work the A&P seat still holds instead of naming it NOT READ', () => {
     seed(`${SCHEMA}
 a.execute("create table casefile_jobs (id text, state text, cents integer, created_at text, updated_at text)")
 a.execute("insert into casefile_jobs values ('C1','delivered',8,'2026-12-16T19:00:00Z','2026-12-16T19:05:00Z')")
@@ -207,7 +207,7 @@ r.commit()`)
     expect(got.stdout).toContain('could not read the seat layout')
   })
 
-  it('a missing job database is "could not look", never "no jobs"', () => {
+  it('a missing task database is "could not look", never "no jobs"', () => {
     seed(SCHEMA)
     fs.rmSync(path.join(dir, 'audit.db'))
     const got = run('2026-11-10')
@@ -215,7 +215,7 @@ r.commit()`)
     expect(got.stdout).toContain('JOBS: could not look')
   })
 
-  it('names a lane table it does not know instead of skipping it', () => {
+  it('names a table of a kind of work it does not know instead of skipping it', () => {
     seed(`${SCHEMA}
 a.execute("create table brandnew_jobs (id text, state text, created_at text)")
 a.commit()`)
@@ -251,8 +251,8 @@ a.commit()`)
     expect(out).toMatch(/reason=empty_body: the hold names no request/)
   })
 
-  it('knows every lane job table the Operator code creates', () => {
-    // A lane added without a row in JOB_QUERIES would be reported as NOT READ on
+  it('knows every task table of a kind of work the Operator code creates', () => {
+    // A kind of work added without a row in JOB_QUERIES would be reported as NOT READ on
     // the seat; this fails at merge instead, where the fix is one line.
     const out = execFileSync(
       'git',

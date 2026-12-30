@@ -101,8 +101,8 @@ function checkSkillSettings(
 
 /**
  * `settings.recipients: roster` opts the skill's scheduled turns into the
- * participant fence's roster lane (the seat's exact `scope.inbound_allow_from`
- * addresses). One value is meaningful; any other would author a lane nobody
+ * participant fence's roster path (the seat's exact `scope.inbound_allow_from`
+ * addresses). One value is meaningful; any other would author a path nobody
  * gets. Mirrors the overlay's `_validate_skill`.
  */
 function checkRosterRecipients(

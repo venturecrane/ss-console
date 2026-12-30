@@ -81,7 +81,7 @@ describe('couples role package', () => {
     }
   })
 
-  it('every slot skill is scheduled and rides the roster lane', () => {
+  it('every slot skill is scheduled and rides the roster path', () => {
     for (const slot of role.slots) {
       const t = template.personas[0].skills.find((s) => s.name === slot.skill)
       expect(t?.settings?.recipients, slot.skill).toBe('roster')

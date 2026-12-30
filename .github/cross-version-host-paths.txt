@@ -2,12 +2,12 @@
 # (operator/bin/goldens/cross-version-hosts.py, about 40 minutes).
 #
 # The check restarts every host-matrix cell onto the other version after each
-# tick, so it can only see a change to what a job host writes, reads or sends:
-# the host and lane-host modules (top level of the jobs package, not the lanes'
+# tick, so it can only see a change to what a task host writes, reads or sends:
+# the host and per-kind host modules (top level of the tasks package, not the kinds'
 # own pipelines in its subpackages, but for the offer watch's record of the
-# documents it has seen), the lane-proof gate, the broker on the
+# documents it has seen), the proof gate, the broker on the
 # other end of the socket, how the firm's workspace reaches the seat (its calls,
-# the seat's folders and their start-up), the lane list, the runner's pins, and the check
+# the seat's folders and their start-up), the list of kinds of work, the package's pins, and the check
 # itself. Before 2026-11-13 it ran on the whole operator-substrate list, which
 # added ~40 minutes to every operator PR for changes it cannot see.
 #

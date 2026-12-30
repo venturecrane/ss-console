@@ -59,14 +59,6 @@ def handover_stage(seat: Seat, *, owed_id: str, tasks: list[str] | None = None) 
     return _ask(seat, "handover_stage", owed_id=owed_id, **({"tasks": tasks} if tasks else {}))
 
 
-def handover_attach(seat: Seat, *, owed_id: str, attach: list[Answer]) -> Answer:
-    return _ask(seat, "handover_attach", owed_id=owed_id, attach=attach)
-
-
-def handover_deliver(seat: Seat, *, record: Answer) -> Answer:
-    return _ask(seat, "handover_deliver", record=record)
-
-
 def handover_prefer(
     seat: Seat, *, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
 ) -> Answer:
@@ -87,10 +79,8 @@ matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_as
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
 firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
 person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
-
-
-def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:
-    return _ask(seat, "page_readings", sha256=sha256, pages=pages)
+page_readings = partial(_ask, op="page_readings")
+handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
 
 
 def library(seat: Seat, *, kind: str, dest: str) -> Answer:

@@ -1,8 +1,7 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { getPortalClient } from '../../../lib/portal/session'
-import { getProductSubscription } from '../../../lib/portal/product-access'
-import { ONLINE_PURCHASE_PRODUCT_SLUG } from '../../../lib/portal/operator-setup-access'
+import { ONLINE_PRODUCT_SLUG, getProductSubscription } from '../../../lib/portal/product-access'
 import { createOnlinePurchaseSession } from '../../../lib/stripe/checkout'
 import { getAppBaseUrl, getPortalBaseUrl } from '../../../lib/config/app-url'
 
@@ -35,7 +34,7 @@ export const GET: APIRoute = async ({ locals }) => {
 
   const { user, client } = portalData
   if (client) {
-    const existing = await getProductSubscription(env.DB, client.id, ONLINE_PURCHASE_PRODUCT_SLUG)
+    const existing = await getProductSubscription(env.DB, client.id, ONLINE_PRODUCT_SLUG)
     if (existing) {
       const portalBase = getPortalBaseUrl(env) ?? ''
       return new Response(null, {

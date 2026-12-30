@@ -1,21 +1,21 @@
 /**
- * The lane firm inputs reach the seat, or the boot says loudly that they did
+ * The firm inputs of each kind of work reach the seat, or the boot says loudly that they did
  * not (2026-10-14, A&P v141).
  *
  * The litigation inputs were in the vault (uploaded 13:32Z) and the 13:43Z
- * boot's single `aws s3 cp` failed with its stderr thrown away. The lane
+ * boot's single `aws s3 cp` failed with its stderr thrown away. The kind of work
  * logged "No litigation firm inputs in the vault", which was false, boot smoke
- * ran 75 PASS, and every litigation job then stopped at config_missing until
+ * ran 75 PASS, and every litigation task then stopped at config_missing until
  * a restart of the same image fetched them. Three things pinned here:
  *
- *  1. the demand, drafting and litigation lanes fetch through ONE helper
+ *  1. the demand, drafting and litigation kinds of work fetch through ONE helper
  *     (entrypoint-fetch-inputs.sh) that retries and tells absence from an
- *     unreachable vault, sourced before the lane files;
- *  2. no lane file keeps a raw single-shot copy of its inputs;
- *  3. boot smoke asserts each authored lane's inputs are on the seat, gated on
+ *     unreachable vault, sourced before the kind-of-work files;
+ *  2. no kind-of-work file keeps a raw single-shot copy of its inputs;
+ *  3. boot smoke asserts each authored kind of work's inputs are on the seat, gated on
  *     the engagements checkout the way the medchron firm config already is.
  *
- * FALSIFIER: put the raw `aws s3 cp` back in a lane file, drop the helper from
+ * FALSIFIER: put the raw `aws s3 cp` back in a kind-of-work file, drop the helper from
  * the source loop or the Dockerfile, or delete the smoke loop, and the matching
  * assertion fails.
  */
@@ -38,15 +38,15 @@ const DOCKERFILE = code(readFileSync(resolve('operator/templates/Dockerfile'), '
 const SMOKE = code(readFileSync(resolve('operator/bin/boot-smoke-test.sh'), 'utf8'))
 // The check list both the laptop smoke and the in-image self-test run.
 const CHECKS = code(readSeatScript('operator/templates/seat-checks.sh'))
-// Literal paths, one per lane: the file set is fixed and named here.
-const LANE_FILES = {
+// Literal paths, one per kind of work: the file set is fixed and named here.
+const KIND_FILES = {
   demand: code(readFileSync(resolve('operator/templates/entrypoint-demand.sh'), 'utf8')),
   drafting: code(readFileSync(resolve('operator/templates/entrypoint-drafting.sh'), 'utf8')),
   litigation: code(readFileSync(resolve('operator/templates/entrypoint-litigation.sh'), 'utf8')),
 } as const
-const LANES = ['demand', 'drafting', 'litigation'] as const
-// The env each lane file exports its inputs dir under (the runner reads it).
-const INPUTS_ENV: Record<(typeof LANES)[number], string> = {
+const KINDS = ['demand', 'drafting', 'litigation'] as const
+// The env each kind-of-work file exports its inputs dir under (the runner reads it).
+const INPUTS_ENV: Record<(typeof KINDS)[number], string> = {
   demand: 'JOBS_DEMAND_INPUTS',
   drafting: 'JOBS_DRAFTING_INPUTS',
   litigation: 'JOBS_LITIGATION_INPUTS',
@@ -56,7 +56,7 @@ const STAGE_FILES = {
   litigation: code(readFileSync(resolve('operator/bin/lib/stage-litigation-inputs.sh'), 'utf8')),
 } as const
 
-describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', () => {
+describe('firm inputs per kind of work: one retrying fetch, a loud failure, a smoke check', () => {
   it('the helper retries the copy and distinguishes an absent prefix from an unreachable vault', () => {
     const h = code(HELPER)
     expect(h).toMatch(/_fetch_kind_inputs\(\)\s*\{/)
@@ -81,11 +81,11 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     expect(h.indexOf('_FETCH_INPUTS_STATE="absent"')).toBeGreaterThan(h.indexOf('aws s3 ls'))
   })
 
-  it('is sourced before the lane files and shipped in the image', () => {
+  it('is sourced before the kind-of-work files and shipped in the image', () => {
     expect(ENTRYPOINT).toMatch(
       /for _lane in fetch-inputs demand drafting litigation [a-z -]*; do (case .*; esac; )?\. "\/app\/entrypoint-\$\{_lane\}\.sh"; done/
     )
-    // ADR 0100: a lane's boot tree and fetch run only on a seat that authors the lane.
+    // ADR 0100: a kind of work's boot tree and fetch run only on a seat that authors the kind of work.
     expect(ENTRYPOINT).toMatch(
       /case "\$\{_lane\}" in demand\|drafting\|litigation\|negotiation\) kind_on "\$\{_lane\}" \|\| continue ;; esac;/
     )
@@ -97,35 +97,35 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     )
   })
 
-  for (const lane of LANES) {
-    it(`the ${lane} lane fetches through the helper and names an unfetchable vault as an error`, () => {
-      const f = LANE_FILES[lane]
-      const V = `\\$\\{${INPUTS_ENV[lane]}\\}`
+  for (const kind of KINDS) {
+    it(`the ${kind} kind of work fetches through the helper and names an unfetchable vault as an error`, () => {
+      const f = KIND_FILES[kind]
+      const V = `\\$\\{${INPUTS_ENV[kind]}\\}`
       expect(f).toMatch(
-        new RegExp(`if _fetch_kind_inputs ${lane} "${V}" ${lane}-firm\\.yaml; then`)
+        new RegExp(`if _fetch_kind_inputs ${kind} "${V}" ${kind}-firm\\.yaml; then`)
       )
-      // No single-shot copy of the inputs remains in the lane file.
-      expect(f).not.toMatch(new RegExp(`aws s3 cp[\\s\\S]*?vaults/\\$\\{CUSTOMER_SLUG\\}/${lane}/`))
+      // No single-shot copy of the inputs remains in the kind-of-work file.
+      expect(f).not.toMatch(new RegExp(`aws s3 cp[\\s\\S]*?vaults/\\$\\{CUSTOMER_SLUG\\}/${kind}/`))
       // "none in the vault" is said only when the vault was listed and had none.
       expect(f).toMatch(/elif \[ "\$\{_FETCH_INPUTS_STATE\}" = absent \]; then/)
-      expect(f).toMatch(new RegExp(`ERROR: the ${lane} firm inputs could not be fetched`))
+      expect(f).toMatch(new RegExp(`ERROR: the ${kind} firm inputs could not be fetched`))
     })
   }
 
   it('the provisioner stages the litigation inputs right after the drafting inputs', () => {
     // FALSIFIER: drop litigation from the stage loop (now: from the declaration's
-    // directory lanes, which the loop walks in declared order), or let the block
+    // directory-shaped kinds of work, which the loop walks in declared order), or let the block
     // upload unreviewed or unvalidated inputs, and this fails.
     expect(PROVISION).toMatch(
       /for _stage in \$\{SMD_FIRM_INPUT_DIR_KINDS\} [a-z -]*; do source "\$\{BIN_DIR\}\/lib\/stage-\$\{_stage\}-inputs\.sh"; done/
     )
-    const dirLanes = FIRM_INPUT_KINDS.filter((l) => !FIRM_INPUT_FILE_KINDS.includes(l))
-    expect(dirLanes.slice(-2)).toEqual(['drafting', 'litigation'])
-    for (const [lane, f] of Object.entries(STAGE_FILES)) {
-      expect(f).toMatch(new RegExp(`/operator/customers/\\$\\{SLUG\\}/${lane}"`))
+    const dirKinds = FIRM_INPUT_KINDS.filter((l) => !FIRM_INPUT_FILE_KINDS.includes(l))
+    expect(dirKinds.slice(-2)).toEqual(['drafting', 'litigation'])
+    for (const [kind, f] of Object.entries(STAGE_FILES)) {
+      expect(f).toMatch(new RegExp(`/operator/customers/\\$\\{SLUG\\}/${kind}"`))
       expect(f).toMatch(
         new RegExp(
-          `_rel="operator/customers/\\$\\{SLUG\\}/${lane}/${lane}-firm\\.yaml"[\\s\\S]*show "origin/main:\\$\\{_rel\\}"`
+          `_rel="operator/customers/\\$\\{SLUG\\}/${kind}/${kind}-firm\\.yaml"[\\s\\S]*show "origin/main:\\$\\{_rel\\}"`
         )
       )
       // Validation and the --delete sync are the one publisher's (2026-11-05,
@@ -133,22 +133,22 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
       // run against THIS checkout's runner.
       expect(f).toMatch(
         new RegExp(
-          `lib/publish-firm-inputs\\.sh" "\\$\\{SLUG\\}" ${lane} "\\$\\{[A-Z]+_INPUTS_DIR\\}" --runner-checkout "\\$\\{REPO_ROOT\\}"`
+          `lib/publish-firm-inputs\\.sh" "\\$\\{SLUG\\}" ${kind} "\\$\\{[A-Z]+_INPUTS_DIR\\}" --runner-checkout "\\$\\{REPO_ROOT\\}"`
         )
       )
       expect(f).toMatch(
         new RegExp(
-          `assert_kind_not_on_main "operator/customers/\\$\\{SLUG\\}/${lane}/${lane}-firm\\.yaml"`
+          `assert_kind_not_on_main "operator/customers/\\$\\{SLUG\\}/${kind}/${kind}-firm\\.yaml"`
         )
       )
     }
   })
 
-  it('boot smoke asserts each authored lane has its inputs on the seat, gated on the engagements checkout', () => {
+  it('boot smoke asserts each authored kind of work has its inputs on the seat, gated on the engagements checkout', () => {
     expect(CHECKS).toMatch(/for _lane in demand drafting litigation; do/)
     // The expectation source is the transport's kind_authored. Over ssh it is
     // the working tree OR engagements origin/main (a stale shared checkout must
-    // not turn a lane "absent"); behavior is pinned in
+    // not turn a kind of work "absent"); behavior is pinned in
     // boot-smoke-collects-failures.test.ts.
     expect(CHECKS).toMatch(/if kind_authored "\$\{_lane\}"; then/)
     expect(SMOKE).toMatch(/authored "operator\/customers\/\$\{SLUG\}\/\$1\/\$1-firm\.yaml"/)

@@ -10,11 +10,11 @@
  * past scripts/sprawl/concept-baseline.json, and when one falls without the
  * baseline being lowered (`npx tsx scripts/sprawl-audit.ts --write-concept-baseline`).
  *
- * Only ideas a pattern can find reliably are here. The wave 2 job-kit rows
- * (lane host loops, verdict readers, ledger classes, firm-settings loaders,
+ * Only ideas a pattern can find reliably are here. The wave 2 task rows
+ * (per-kind host loops, verdict readers, ledger classes, firm-settings loaders,
  * paid-session setups, model-id literals, Word-to-text) are counted by a
  * structural mark each one carries (a method name, a class shape, a literal
- * form), locked at their 2026-11-12 counts. Job-run engines, page readers and
+ * form), locked at their 2026-11-12 counts. Task-run engines, page readers and
  * paid page stores still need a reader of the code and are left out.
  */
 
@@ -70,26 +70,26 @@ function matching(files: SourceFile[], test: (code: string[]) => boolean): strin
     .sort()
 }
 
-/** The job lanes and the skill that authors each, from the one declaration
+/** The kinds of work and the skill that authors each, from the one declaration
  * (operator/contracts/work-kinds.yaml, projected into the console by
- * operator/bin/gen-work-kinds.py), so a lane added there is counted here with no edit. */
-const LANE_SKILLS: Record<string, string> = { ...KIND_SKILL }
-const LANES = Object.keys(LANE_SKILLS)
+ * operator/bin/gen-work-kinds.py), so a kind added there is counted here with no edit. */
+const KIND_SKILLS: Record<string, string> = { ...KIND_SKILL }
+const KINDS = Object.keys(KIND_SKILLS)
 
-const LANE_SET = new Set(LANES)
+const KIND_SET = new Set(KINDS)
 
-/** The lane names written as whole words on a line (a word is a run of letters, digits, _ and -). */
-function laneWords(line: string): Set<string> {
-  return new Set(line.split(/[^\w-]+/).filter((w) => LANE_SET.has(w)))
+/** The kind names written as whole words on a line (a word is a run of letters, digits, _ and -). */
+function kindWords(line: string): Set<string> {
+  return new Set(line.split(/[^\w-]+/).filter((w) => KIND_SET.has(w)))
 }
 
-/** Distinct lanes written as a quoted string, an object key, or a shell case arm. */
-function laneTokens(code: string[]): Set<string> {
+/** Distinct kinds of work written as a quoted string, an object key, or a shell case arm. */
+function kindTokens(code: string[]): Set<string> {
   const out = new Set<string>()
   for (const line of code) {
     for (const m of line.matchAll(/['"`]([\w-]+)['"`]|([\w-]+)\s*[:)]/g)) {
       const word = m[1] ?? m[2]
-      if (LANE_SET.has(word)) out.add(word)
+      if (KIND_SET.has(word)) out.add(word)
     }
   }
   return out
@@ -103,8 +103,8 @@ const DEF_HEADER = /^\s*((async\s+)?def|class)\b.*:\s*$|^\s*\)\s*(->.*)?:\s*$/
 
 /**
  * A Python file's text with its docstrings blanked (line count kept). A docstring is prose
- * the interpreter never runs as a list, so lanes it names in a sentence are not a restated
- * lane list. Only docstrings go: a triple-quoted string bound to a name, passed to a call or
+ * the interpreter never runs as a list, so kinds it names in a sentence are not a restated
+ * list. Only docstrings go: a triple-quoted string bound to a name, passed to a call or
  * held in a table is still code and still counted.
  */
 function withoutDocstrings(text: string): string {
@@ -131,22 +131,22 @@ function withoutDocstrings(text: string): string {
   return lines.join('\n')
 }
 
-/** Program files for the lane rules: Python docstrings blanked, everything else as read. */
-function laneSources(files: SourceFile[]): SourceFile[] {
+/** Program files for the kind-of-work rules: Python docstrings blanked, everything else as read. */
+function kindSources(files: SourceFile[]): SourceFile[] {
   return programs(files).map((f) =>
     f.path.endsWith('.py') ? { ...f, text: withoutDocstrings(f.text) } : f
   )
 }
 
-function listsLanes(code: string[]): boolean {
-  if (laneTokens(code).size >= 4) return true
-  return code.some((line) => laneWords(line).size >= 4)
+function listsKinds(code: string[]): boolean {
+  if (kindTokens(code).size >= 4) return true
+  return code.some((line) => kindWords(line).size >= 4)
 }
 
-function laneSkillPairs(code: string[]): number {
+function kindSkillPairs(code: string[]): number {
   const pairs = new Set<string>()
   for (const line of code) {
-    for (const lane of laneWords(line)) if (line.includes(LANE_SKILLS[lane])) pairs.add(lane)
+    for (const kind of kindWords(line)) if (line.includes(KIND_SKILLS[kind])) pairs.add(kind)
   }
   return pairs.size
 }
@@ -206,7 +206,7 @@ const BROKER = 'operator/workspace_broker/'
 /** A method `run_job` or `tick` defined on a class (indented `def name(self`). */
 const HOST_LOOP = /^\s+def (run_job|tick)\(self\b/
 
-/** A function that reads a job's verdict: read_verdict, read_verdicts, finished_verdict,
+/** A function that reads a task's verdict: read_verdict, read_verdicts, finished_verdict,
  * or a bare `read(` in a file that names verdict.json. */
 const VERDICT_READER = /^\s*def (read_verdicts?|finished_verdict)\(/
 
@@ -215,10 +215,10 @@ function readsVerdicts(code: string[]): boolean {
   return code.some((l) => /^def read\(/.test(l)) && code.some((l) => l.includes('verdict.json'))
 }
 
-/** A job ledger: a method recording a job's transition, `def record(self, job_id`. */
+/** A task ledger: a method recording a task's transition, `def record(self, job_id`. */
 const LEDGER_RECORD = /^\s+def record\(self, job_id\b/
 
-/** A lane's firm-settings loader: it declares its own `*ConfigError` and a `def load(`. */
+/** A kind's firm-settings loader: it declares its own `*ConfigError` and a `def load(`. */
 function loadsFirmSettings(code: string[]): boolean {
   return (
     code.some((l) => /^class \w*ConfigError\(/.test(l)) && code.some((l) => /^def load\(/.test(l))
@@ -265,12 +265,12 @@ function readsPdfText(code: string[]): boolean {
   return code.some((l) => PDF_LIB_IMPORT.test(l)) && code.some((l) => TEXT_LAYER_READ.test(l))
 }
 
-/** A page-readability predicate, by the names the lanes gave them: which pages have no usable text
+/** A page-readability predicate, by the names the kinds of work gave them: which pages have no usable text
  * layer and go to paid reading (wave 5 PR R moves each verbatim, under its own name). */
 const READABLE_TEST =
   /^\s*def (ocr_pages|_no_text|_needs_reading|junk_page|thin|garbled|glyph_junk|not_english|_text_layer_absent|vision_pages|_looks_scanned|page_needs_vision)\(/
 
-/** A writer of paid transcription text into a store reused across jobs. */
+/** A writer of paid transcription text into a store reused across tasks. */
 const PAGE_STORE_WRITE = /^\s*def (put_text|cache_put|put_page|put_pages)\(/
 
 /** A download through the seat: `seat.fetch(` (`sr.seat.fetch`, `self.seat.fetch`). */
@@ -294,9 +294,9 @@ function joinSites(files: SourceFile[]): string[] {
 
 export const CONCEPTS: Concept[] = [
   {
-    id: 'lane-host-loops',
+    id: 'kind-host-loops',
     rule: 'Non-test Python file under operator/runners/tasks/tasks/ defining a `run_job(self` or `tick(self` method.',
-    target: '1 job host plus per-lane hooks',
+    target: '1 task host plus per-kind hooks',
     instances: (files) =>
       matching(python(files, RUNNER), (code) => code.some((l) => HOST_LOOP.test(l))),
   },
@@ -307,9 +307,9 @@ export const CONCEPTS: Concept[] = [
     instances: (files) => matching(python(files, RUNNER), readsVerdicts),
   },
   {
-    id: 'lane-ledger-classes',
+    id: 'kind-ledger-classes',
     rule: 'Non-test Python file under operator/workspace_broker/ defining a `record(self, job_id` method.',
-    target: '1 ledger class plus per-lane rules',
+    target: '1 ledger class plus per-kind rules',
     instances: (files) =>
       matching(python(files, BROKER), (code) => code.some((l) => LEDGER_RECORD.test(l))),
   },
@@ -352,16 +352,16 @@ export const CONCEPTS: Concept[] = [
     instances: (files) => matching(python(files, RUNNER), keepsItsOwnSendRecord),
   },
   {
-    id: 'job-lane-lists',
-    rule: 'Non-test program file naming 4+ declared job lanes (operator/contracts/work-kinds.yaml) as quoted strings, object keys or case arms, or 4+ on one line; Python docstrings are prose, not counted.',
+    id: 'kind-of-work-lists',
+    rule: 'Non-test program file naming 4+ declared kinds of work (operator/contracts/work-kinds.yaml) as quoted strings, object keys or case arms, or 4+ on one line; Python docstrings are prose, not counted.',
     target: '1 declaration plus generated files',
-    instances: (files) => matching(laneSources(files), listsLanes),
+    instances: (files) => matching(kindSources(files), listsKinds),
   },
   {
-    id: 'lane-skill-tables',
-    rule: 'Non-test program file pairing 4+ declared lanes with their skill names on the same line; Python docstrings are prose, not counted.',
+    id: 'kind-skill-tables',
+    rule: 'Non-test program file pairing 4+ declared kinds of work with their skill names on the same line; Python docstrings are prose, not counted.',
     target: '1',
-    instances: (files) => matching(laneSources(files), (code) => laneSkillPairs(code) >= 4),
+    instances: (files) => matching(kindSources(files), (code) => kindSkillPairs(code) >= 4),
   },
   {
     id: 'customer-yaml-hand-parsers',

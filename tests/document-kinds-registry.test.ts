@@ -3,8 +3,8 @@
  * one list of kinds of document the Operator makes in a firm's Word files.
  * Every other copy of that list is read here, out of its own file, and must
  * agree with it: equal where the copy means "every kind", a subset where the
- * copy is one path's kinds (the drafting lane makes five; the demand lane and
- * the chat tool make the others, and the chronology job alone makes the medical
+ * copy is one path's kinds (the drafting kind of work makes five; the demand kind of work and
+ * the chat tool make the others, and the chronology task alone makes the medical
  * chronology, which is why the renderer's copies are the chat_tool kinds).
  *
  * Each pinned copy is read from source, never restated here, so editing any one
@@ -41,7 +41,7 @@ const registry = parseYaml(read('operator/contracts/document-kinds.yaml')) as {
 const KINDS = registry.kinds.map((k) => k.key)
 const byProducer = (p: string) =>
   registry.kinds.filter((k) => k.produced_by.includes(p)).map((k) => k.key)
-/** The kinds a chat turn makes: the renderer's classes. A kind only a job makes is not one of them. */
+/** The kinds a chat turn makes: the renderer's classes. A kind only a task makes is not one of them. */
 const RENDERED = byProducer('chat_tool')
 
 /** The quoted members of the first match of ``list`` (a literal regex whose group 1 is the list body). */
@@ -133,7 +133,7 @@ function disagreement(
  * with variants as one slot per variant (``demand_letter.pre_suit``). Every kind
  * since 2026-12-22: the firm's ops workspace's lead lays out any kind's slot, its
  * finished papers included (``row_tools library``), so a chat-made kind's example
- * is read too. Until then only a job's kinds took one, and a complaint had no slot.
+ * is read too. Until then only a task's kinds took one, and a complaint had no slot.
  */
 const EXAMPLE_SLOTS = registry.kinds.flatMap((k) =>
   k.variants.length ? k.variants.map((v) => `${k.key}.${v}`) : [k.key]
@@ -231,7 +231,7 @@ describe('every copy of the kind list agrees with the registry', () => {
   const DOCX = 'operator/connectors/smokeball/smokeball_connector/docx_format.py'
   const LIBRARY = 'operator/connectors/smokeball/smokeball_connector/library.py'
   const LEDGER = 'operator/workspace_broker/drafting_ledger.py'
-  const LANE = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/drafting.py'
+  const DRAFTING_TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/drafting.py'
 
   it("the renderer's DOCUMENT_CLASSES is the registry's chat_tool kinds, in its order", () => {
     expect(disagreement(members(DOCX, PY_DOCUMENT_CLASSES, DQ), RENDERED, 'ordered')).toBeNull()
@@ -256,13 +256,13 @@ describe('every copy of the kind list agrees with the registry', () => {
     expect(disagreement(members(ACCEPT, PY_DOCUMENT_CLASSES, DQ), KINDS, 'ordered')).toBeNull()
   })
 
-  it('every kind is made by the chat tool but the few only a job makes, which come last', () => {
-    // A medical chronology is made by the chronology job alone (packs/law_ca/chronology);
-    // a pleadings chart and a response to an OSC by the drafting job's law-pack kinds alone,
+  it('every kind is made by the chat tool but the few only a task makes, which come last', () => {
+    // A medical chronology is made by the chronology task alone (packs/law_ca/chronology);
+    // a pleadings chart and a response to an OSC by the drafting task's law-pack kinds alone,
     // which check every value they state on its cited page (packs/law_ca/documents/cited.py).
     // No chat turn renders them, so they are in the library's lists and not the renderer's.
     // The pleadings a court files (complaint, cross-complaint, answer) by the workspace's lead alone.
-    const JOB_ONLY = [
+    const TASK_ONLY = [
       'medical_chronology',
       'pleadings_chart',
       'osc_response',
@@ -277,38 +277,38 @@ describe('every copy of the kind list agrees with the registry', () => {
     for (const key of ['pleadings_chart', 'osc_response'])
       expect(registry.kinds.find((k) => k.key === key)?.produced_by, key).toEqual(['drafting_job'])
     expect(byProducer('workspace_lead')).toEqual(['complaint', 'cross_complaint', 'answer'])
-    expect(KINDS.slice(-JOB_ONLY.length)).toEqual(JOB_ONLY)
+    expect(KINDS.slice(-TASK_ONLY.length)).toEqual(TASK_ONLY)
     expect(
       disagreement(
         RENDERED,
-        KINDS.filter((k) => !JOB_ONLY.includes(k)),
+        KINDS.filter((k) => !TASK_ONLY.includes(k)),
         'ordered'
       )
     ).toBeNull()
   })
 
   it("the drafting ledger's kinds are exactly the registry's drafting_job kinds, a subset of all", () => {
-    // A subset by design: the drafting lane makes five kinds; a demand letter
-    // is the demand lane's and a letter is made only in a chat turn.
+    // A subset by design: the drafting kind of work makes five kinds; a demand letter
+    // is the demand kind of work's and a letter is made only in a chat turn.
     const ledger = members(LEDGER, PY_DOCUMENT_CLASSES, DQ)
     expect(disagreement(ledger, KINDS, 'subset')).toBeNull()
     expect(disagreement(ledger, byProducer('drafting_job'), 'equal')).toBeNull()
   })
 
-  it("the overlay's drafting lane copies the ledger's list in its order", () => {
+  it("the overlay's drafting kind of work copies the ledger's list in its order", () => {
     expect(
       disagreement(
-        members(LANE, PY_DOCUMENT_CLASSES, DQ),
+        members(DRAFTING_TOOL, PY_DOCUMENT_CLASSES, DQ),
         members(LEDGER, PY_DOCUMENT_CLASSES, DQ),
         'ordered'
       )
     ).toBeNull()
   })
 
-  it('every kind of the registry can be stocked with an example, in the job and on the seat', () => {
+  it('every kind of the registry can be stocked with an example, in the task and on the seat', () => {
     // A kind left out of either EXAMPLE_KINDS is refused when the firm stocks its
-    // finished example, so its first job asks the firm for one and keeps asking.
-    // Unseen variation: a job-made kind with no chat turn (pleadings_chart,
+    // finished example, so its first task asks the firm for one and keeps asking.
+    // Unseen variation: a task-made kind with no chat turn (pleadings_chart,
     // osc_response), and the demand letter's per-variant slots.
     for (const path of [
       'operator/runners/tasks/tasks/library_setup/stock.py',
@@ -317,7 +317,7 @@ describe('every copy of the kind list agrees with the registry', () => {
       expect(disagreement(exampleKinds(path), EXAMPLE_SLOTS, 'equal'), path).toBeNull()
   })
 
-  it("the demand lane makes the demand letter only, and its variants are the registry's", () => {
+  it("the demand kind of work makes the demand letter only, and its variants are the registry's", () => {
     expect(byProducer('demand_job')).toEqual(['demand_letter'])
     const variants = members('operator/runners/tasks/tasks/demand/firm.py', PY_VARIANTS, DQ)
     const declared = registry.kinds.find((k) => k.key === 'demand_letter')?.variants ?? []

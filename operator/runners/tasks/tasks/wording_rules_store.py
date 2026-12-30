@@ -79,6 +79,12 @@ KINDS: tuple[str, ...] = (
 #: queued job (:func:`applicable`); the agents read the rule's words and judge.
 NAMED_IN_RULE = "named_in_the_rule"
 
+#: No document at all: the Operator's own emails to everyone at the client. The
+#: one value of a rule about them, always alone, so no document's rules hold it.
+#: ``ABOUT_EMAILS`` is what such a rule is declared to be about.
+OPERATOR_EMAILS = "operator_emails"
+ABOUT_EMAILS = "your_emails"
+
 #: The shape of a document kind's name: lowercase letters, digits and
 #: underscores, starting with a letter. A stored kind of this shape outside
 #: :data:`KINDS` is one a later release knows; any other shape is a broken file.
@@ -107,6 +113,7 @@ KIND_WORDS: dict[str, tuple[str, str]] = {
     "letter": ("letter", "letters"),
     "settlement_statement": ("settlement statement", "settlement statements"),
     NAMED_IN_RULE: ("document the rule itself names", "the documents the rule itself names"),
+    OPERATOR_EMAILS: ("email the Operator writes", "the Operator's emails to everyone here"),
 }
 
 #: Who a document is written for. A rule may be limited to one reader; a rule
@@ -346,6 +353,7 @@ def kinds_said(kinds: list[str] | tuple[str, ...]) -> str:
 
 
 __all__ = [
+    "ABOUT_EMAILS",
     "BLOCK_HEADING",
     "KINDS",
     "KIND_WORDS",
@@ -356,6 +364,7 @@ __all__ = [
     "NAMED_IN_RULE",
     "NONE",
     "OK",
+    "OPERATOR_EMAILS",
     "READERS",
     "READER_WORDS",
     "RULE_CLASS",

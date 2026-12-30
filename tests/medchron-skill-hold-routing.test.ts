@@ -5,11 +5,11 @@
  * A string gate on a skill body, for the reason the allowance gate gives: the
  * seat reads SKILL.md at turn time and acts on what it says. Three properties:
  *
- *   1. DELIVER binds the reply to the JOB (`reply_bind` with only `job_id`),
+ *   1. DELIVER binds the reply to the TASK (`reply_bind` with only `job_id`),
  *      and a refused bind sends nothing to anyone. The overlay refuses every
- *      send in a "chronology job <id>" wake except the bound reply, so a skill
+ *      send in a "chronology task <id>" wake except the bound reply, so a skill
  *      that teaches any other route teaches a send that cannot land.
- *   2. A `failed` or `held` job is SMD's: nothing is sent to anyone (held
+ *   2. A `failed` or `held` task is SMD's: nothing is sent to anyone (held
  *      since 2026-10-24: the firm hears about a chronology only on delivery).
  *   3. An audit-gate hold (a citation the record does not fully support,
  *      graded PARTIAL or UNSUPPORTED) is the runner's to weaken or drop and
@@ -30,7 +30,7 @@ const deliver = body.slice(body.indexOf('## DELIVER'), body.indexOf('## The auto
 const flat = deliver.replace(/\s+/g, ' ')
 
 describe('medical-chronology-maintainer: DELIVER replies through the bound reply', () => {
-  it('binds the reply to the job id alone, never the email', () => {
+  it('binds the reply to the task id alone, never the email', () => {
     expect(flat).toContain('`reply_bind` and ONLY `job_id` = the id in the wake')
     expect(flat).toContain('Never pass `internet_message_id` or `graph_message_id`')
   })
@@ -40,7 +40,7 @@ describe('medical-chronology-maintainer: DELIVER replies through the bound reply
     expect(flat).toMatch(/Not the responsible attorney, not the matter's staff/)
   })
 
-  it('sends nothing on a failed or held job and reads the job once', () => {
+  it('sends nothing on a failed or held task and reads the task once', () => {
     expect(flat).toMatch(
       /outcome is `failed` or `held`[^]*Send NOTHING to anyone[^]*`medchron_job_status`/
     )
@@ -79,8 +79,8 @@ describe('medical-chronology-maintainer: a PARTIAL is never the attorney', () =>
   })
 })
 
-describe('medical-chronology-maintainer: a delivered package never relays the job reason', () => {
-  // 2026-10-07: a job held at the audit gate was resumed and delivered; its row
+describe('medical-chronology-maintainer: a delivered package never relays the task reason', () => {
+  // 2026-10-07: a task held at the audit gate was resumed and delivered; its row
   // still carried the hold reason, and the DELIVER reply told the requester two
   // entries needed attorney review that the delivered document did not have.
   // The ledger now clears a stale reason on delivery; the skill must not lean
@@ -112,7 +112,7 @@ describe('medical-chronology-maintainer: a review hold is SMD work (2026-10-13)'
   })
 })
 
-describe('medical-chronology-maintainer: a refused submission never leaves the lane', () => {
+describe('medical-chronology-maintainer: a refused submission never leaves the kind of work', () => {
   // An A&P matter, 2026-10-13: a duplicate refusal naming a stale hold sent an
   // administrator's chronology request to SMD as an "operations change".
   const run = body.slice(body.indexOf('## RUN'), body.indexOf('## UPDATE')).replace(/\s+/g, ' ')
@@ -124,7 +124,7 @@ describe('medical-chronology-maintainer: a refused submission never leaves the l
     expect(run).toMatch(/Never pass a chronology request[^.]*to `operations_request`/)
   })
 
-  it('reads the job a duplicate refusal names instead of escalating', () => {
+  it('reads the task a duplicate refusal names instead of escalating', () => {
     expect(run).toMatch(
       /duplicate refusal that names a job[^]*`medchron_job_status` with that `job_id`/
     )

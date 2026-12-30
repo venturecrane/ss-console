@@ -19,7 +19,7 @@ section otherwise. Fix the root cause, not the symptom. Review rejects a fix
 that cannot answer all three.
 -->
 
-- Cause: <!-- the root cause in one sentence, and how many past jobs had it (the number and how it was counted) -->
+- Cause: <!-- the root cause in one sentence, and how many past tasks had it (the number and how it was counted) -->
 - Unseen: <!-- path of a test file this PR changes, and the variation in it the fix was NOT built from -->
 - No special lists: <!-- "none typed in", or each file that types in a name, value, matter or document and why it is not the answer to one case. A fix that depends on one is a patch and does not ship. -->
 
@@ -65,7 +65,7 @@ not the same claim. If the gate is not actually closed, mark the AC
 PR otherwise, reading any table with a Status column under any heading. See
 `docs/doctrine/wired-contract.md` and Law 9.
 
-CLIENT SURFACE. When the diff touches a client lane, a seat or the send path
+CLIENT SURFACE. When the diff touches a kind of work, a seat or the send path
 (`scripts/lib/touch-map.mjs`), add at least one `(runtime)` row naming the act
 a client performs; the check warns when there is none. An `n/a` on such a PR
 says why: `n/a: <why it does not apply>`. A bare `n/a` there fails the check.

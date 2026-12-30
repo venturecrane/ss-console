@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { requireAdminSession } from '../../../../../../lib/auth/admin-session'
 import { getIntakeById, setIntakeStatus } from '../../../../../../lib/db/onboarding-intake'
+import { ONLINE_PRODUCT_SLUG, productSlugList } from '../../../../../../lib/portal/product-access'
 import { trimString, escapeHtml } from '../../../../../../lib/api/helpers'
 import { sendEmail } from '../../../../../../lib/email/resend'
 import { operatorLiveEmailHtml } from '../../../../../../lib/email/online-purchase-templates'
@@ -30,15 +31,16 @@ async function sendGoLiveEmail(
   intake: { entity_id: string; operator_name: string | null },
   channelDetails: string
 ): Promise<void> {
+  const slugs = productSlugList(ONLINE_PRODUCT_SLUG)
   try {
     const buyer = await env.DB.prepare(
       `SELECT u.email, u.name FROM product_roles r
            JOIN users u ON u.id = r.user_id
-          WHERE r.entity_id = ? AND r.product_slug = 'hosted-agent'
+          WHERE r.entity_id = ? AND r.product_slug IN ${slugs.sql}
             AND r.role = 'principal' AND r.revoked_at IS NULL
           ORDER BY r.granted_at ASC LIMIT 1`
     )
-      .bind(intake.entity_id)
+      .bind(intake.entity_id, ...slugs.binds)
       .first<{ email: string; name: string | null }>()
     if (!buyer?.email) return
     const portalBase = getPortalBaseUrl(env) ?? 'https://portal.smd.services'

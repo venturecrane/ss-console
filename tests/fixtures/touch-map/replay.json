@@ -75,7 +75,7 @@
     },
     {
       "number": 2675,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/templates/drafting/corpus_measure.py",
@@ -124,7 +124,7 @@
     },
     {
       "number": 2680,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/client.py",
@@ -232,7 +232,7 @@
     },
     {
       "number": 2687,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -254,7 +254,7 @@
     },
     {
       "number": 2688,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/overlay-pairs.json",
@@ -297,7 +297,7 @@
     },
     {
       "number": 2690,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/safety-substrate/fabrication_markers.json",
@@ -351,7 +351,7 @@
     },
     {
       "number": 2695,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/repository-map.md",
@@ -382,7 +382,7 @@
     },
     {
       "number": 2696,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/boot-smoke-test.sh",
@@ -604,7 +604,7 @@
     },
     {
       "number": 2718,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0087-chronology-package-content-control.md",
@@ -974,7 +974,7 @@
     },
     {
       "number": 2736,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0087-chronology-package-content-control.md",
@@ -1037,7 +1037,7 @@
     },
     {
       "number": 2741,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/operator-substrate-paths.txt",
@@ -1169,7 +1169,7 @@
     },
     {
       "number": 2743,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/workflows/security.yml",
@@ -1345,7 +1345,7 @@
     },
     {
       "number": 2747,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0087-chronology-package-content-control.md",
@@ -1704,7 +1704,7 @@
     },
     {
       "number": 2767,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -1731,7 +1731,7 @@
     },
     {
       "number": 2768,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-type-producers.json",
@@ -1761,7 +1761,7 @@
     },
     {
       "number": 2770,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -1961,7 +1961,7 @@
     },
     {
       "number": 2777,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/contracts/operator-pyright-baseline.json",
@@ -2145,7 +2145,7 @@
     },
     {
       "number": 2786,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -2269,7 +2269,7 @@
     },
     {
       "number": 2794,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -2281,7 +2281,7 @@
     },
     {
       "number": 2795,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/operator-substrate-paths.txt",
@@ -2379,7 +2379,7 @@
     },
     {
       "number": 2796,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/_reference/tests/test_conformance.py",
@@ -2415,7 +2415,7 @@
     },
     {
       "number": 2799,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/lib/secret_custody.py",
@@ -2450,7 +2450,7 @@
     },
     {
       "number": 2802,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/units.py",
@@ -2479,7 +2479,7 @@
     },
     {
       "number": 2805,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/_sdk/operator_connector_sdk/server.py",
@@ -2488,7 +2488,7 @@
     },
     {
       "number": 2806,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -2546,7 +2546,7 @@
     },
     {
       "number": 2815,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/__main__.py",
@@ -2562,7 +2562,7 @@
     },
     {
       "number": 2816,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/assemble.py",
@@ -2577,7 +2577,7 @@
     },
     {
       "number": 2817,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/rehearsal.py",
@@ -2586,7 +2586,7 @@
     },
     {
       "number": 2818,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -2598,7 +2598,7 @@
     },
     {
       "number": 2819,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/group.py",
@@ -2607,7 +2607,7 @@
     },
     {
       "number": 2820,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -2619,7 +2619,7 @@
     },
     {
       "number": 2821,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/run.py",
@@ -2642,7 +2642,7 @@
     },
     {
       "number": 2823,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/driver.py",
@@ -2651,7 +2651,7 @@
     },
     {
       "number": 2824,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0087-chronology-package-content-control.md",
@@ -2686,7 +2686,7 @@
     },
     {
       "number": 2826,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0075-routine-grid-compositional-enforcement.md",
@@ -2723,7 +2723,7 @@
     },
     {
       "number": 2827,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0087-chronology-package-content-control.md",
@@ -2854,7 +2854,7 @@
     },
     {
       "number": 2835,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".stitch/audits/backlog-snapshot-2026-08-24.json",
@@ -2921,7 +2921,7 @@
     },
     {
       "number": 2838,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/manifest.toml",
@@ -2956,7 +2956,7 @@
     },
     {
       "number": 2839,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/attachment_source.py",
@@ -2975,7 +2975,7 @@
     },
     {
       "number": 2840,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -3002,7 +3002,7 @@
     },
     {
       "number": 2842,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/manifest.toml",
@@ -3111,7 +3111,7 @@
     },
     {
       "number": 2851,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -3137,7 +3137,7 @@
     },
     {
       "number": 2853,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -3156,7 +3156,7 @@
     },
     {
       "number": 2854,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -3176,7 +3176,7 @@
     },
     {
       "number": 2855,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -3190,7 +3190,7 @@
     },
     {
       "number": 2856,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/daily-needs-you-digest/SKILL.md",
@@ -3201,7 +3201,7 @@
     },
     {
       "number": 2857,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/digest_home.py",
@@ -3259,7 +3259,7 @@
     },
     {
       "number": 2860,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/client-verification-tracker/SKILL.md",
@@ -3366,7 +3366,7 @@
     },
     {
       "number": 2861,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/skills/inbox-triage/SKILL.md",
@@ -3391,7 +3391,7 @@
     },
     {
       "number": 2863,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/ar-chaser/SKILL.md",
@@ -3472,7 +3472,7 @@
     },
     {
       "number": 2872,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/memo_confirm.py",
@@ -3506,7 +3506,7 @@
     },
     {
       "number": 2875,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/client-verification-tracker/SKILL.md",
@@ -3583,7 +3583,7 @@
     },
     {
       "number": 2882,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/manifest.toml",
@@ -3606,7 +3606,7 @@
     },
     {
       "number": 2883,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/decisions.py",
@@ -3633,7 +3633,7 @@
     },
     {
       "number": 2886,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/medical-chronology-maintainer/SKILL.md",
@@ -3642,7 +3642,7 @@
     },
     {
       "number": 2887,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/merge.py",
@@ -3651,7 +3651,7 @@
     },
     {
       "number": 2888,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/adapter/cost_telemetry/anthropic_pricing.json",
@@ -3684,7 +3684,7 @@
     },
     {
       "number": 2889,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/matter_resolution.py",
@@ -3693,7 +3693,7 @@
     },
     {
       "number": 2890,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/vision.py",
@@ -3704,7 +3704,7 @@
     },
     {
       "number": 2891,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/coverage.py",
@@ -3719,7 +3719,7 @@
     },
     {
       "number": 2893,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/scope.py",
@@ -3728,7 +3728,7 @@
     },
     {
       "number": 2894,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/letter_pages.py",
@@ -3741,7 +3741,7 @@
     },
     {
       "number": 2895,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/scope.py",
@@ -3781,13 +3781,13 @@
     },
     {
       "number": 2900,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/runners/medchron/medchron/stages/audit_loop.py"]
     },
     {
       "number": 2901,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -3803,7 +3803,7 @@
     },
     {
       "number": 2903,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -3832,7 +3832,7 @@
     },
     {
       "number": 2905,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/upload.py",
@@ -3841,7 +3841,7 @@
     },
     {
       "number": 2906,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0087-chronology-package-content-control.md",
@@ -3858,7 +3858,7 @@
     },
     {
       "number": 2907,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -3870,13 +3870,13 @@
     },
     {
       "number": 2908,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/runners/medchron/medchron/driver.py"]
     },
     {
       "number": 2909,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -3905,7 +3905,7 @@
     },
     {
       "number": 2911,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/driver.py",
@@ -3915,7 +3915,7 @@
     },
     {
       "number": 2912,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -3935,7 +3935,7 @@
     },
     {
       "number": 2914,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/upload.py",
@@ -3951,7 +3951,7 @@
     },
     {
       "number": 2916,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/event_update.py",
@@ -3998,7 +3998,7 @@
     },
     {
       "number": 2923,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -4161,7 +4161,7 @@
     },
     {
       "number": 2935,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/extract.py",
@@ -4436,7 +4436,7 @@
     },
     {
       "number": 2943,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/customers/smd-staging/customer.yaml",
@@ -4446,7 +4446,7 @@
     },
     {
       "number": 2944,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/manifest.toml",
@@ -4494,7 +4494,7 @@
     },
     {
       "number": 2949,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/adapter/audit_log.py",
@@ -4520,7 +4520,7 @@
     },
     {
       "number": 2950,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -4572,7 +4572,7 @@
     },
     {
       "number": 2952,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -4623,7 +4623,7 @@
     },
     {
       "number": 2953,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/case-manager-deadline-work.md",
@@ -4668,7 +4668,7 @@
     },
     {
       "number": 2955,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/security-trust.md",
@@ -4686,7 +4686,7 @@
     },
     {
       "number": 2956,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/security-trust.md",
@@ -4713,7 +4713,7 @@
     },
     {
       "number": 2958,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/specs/operator/case-manager-deadline-work.md",
@@ -4744,7 +4744,7 @@
     },
     {
       "number": 2960,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/task-list-keeper/SKILL.md",
@@ -4757,7 +4757,7 @@
     },
     {
       "number": 2961,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/case-manager-deadline-work.md",
@@ -4788,7 +4788,7 @@
     },
     {
       "number": 2963,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/combined-post-intake/SKILL.md",
@@ -4826,7 +4826,7 @@
     { "number": 2966, "class": "none", "hasRuntimeRow": false, "paths": ["CLAUDE.md"] },
     {
       "number": 2967,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/customers/pilot-smokeball/seed/seed_date_prep.py",
@@ -4886,7 +4886,7 @@
     },
     {
       "number": 2971,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/customers/pilot-smokeball/seed/seed_date_prep.py",
@@ -4927,7 +4927,7 @@
     },
     {
       "number": 2974,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/date-prep-brief/references/decision-catalog.md",
@@ -4950,7 +4950,7 @@
     },
     {
       "number": 2976,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/render.py",
@@ -4968,7 +4968,7 @@
     },
     {
       "number": 2978,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/render.py",
@@ -4977,7 +4977,7 @@
     },
     {
       "number": 2979,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/customers/scott/customer.yaml",
@@ -4986,7 +4986,7 @@
     },
     {
       "number": 2980,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/bin/lib/secret_custody.py",
@@ -5025,13 +5025,13 @@
     },
     {
       "number": 2990,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": ["operator/skills/open-house-visitor-capture/SKILL.md"]
     },
     {
       "number": 2991,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/adr/0049-operator-model-selection.md",
@@ -5099,7 +5099,7 @@
     },
     {
       "number": 2992,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/docgrammar.py",
@@ -5186,7 +5186,7 @@
     },
     {
       "number": 2993,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -5241,7 +5241,7 @@
     },
     {
       "number": 2996,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/adr/0080-connector-outage-alerting.md",
@@ -5268,7 +5268,7 @@
     },
     {
       "number": 2997,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -5293,7 +5293,7 @@
     },
     {
       "number": 3000,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/local_time.py",
@@ -5333,7 +5333,7 @@
     },
     {
       "number": 3003,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/memo_tools.py",
@@ -5432,7 +5432,7 @@
     },
     {
       "number": 3004,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/open-house-visitor-capture/SKILL.md",
@@ -5441,7 +5441,7 @@
     },
     {
       "number": 3005,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/contracts/customer-yaml-blocks.yaml",
@@ -5459,7 +5459,7 @@
     },
     {
       "number": 3006,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/runbooks/operator/first-boot.md",
@@ -5495,7 +5495,7 @@
     },
     {
       "number": 3008,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/memo_tools.py",
@@ -5504,7 +5504,7 @@
     },
     {
       "number": 3009,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/memo_tools.py",
@@ -5619,7 +5619,7 @@
     },
     {
       "number": 3019,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/statute-watch/tests/test_statute_watch_v2.py",
@@ -5650,7 +5650,7 @@
     },
     {
       "number": 3022,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/case-manager-deadline-work.md",
@@ -5692,7 +5692,7 @@
     },
     {
       "number": 3023,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -5732,7 +5732,7 @@
     },
     {
       "number": 3026,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/letter_pages.py",
@@ -5767,7 +5767,7 @@
     },
     {
       "number": 3029,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/letter_tools.py",
@@ -5822,7 +5822,7 @@
     },
     {
       "number": 3034,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -5859,7 +5859,7 @@
     },
     {
       "number": 3035,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -5918,7 +5918,7 @@
     },
     {
       "number": 3038,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -5946,7 +5946,7 @@
     },
     {
       "number": 3040,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/records_orders.py",
@@ -5958,7 +5958,7 @@
     },
     {
       "number": 3041,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/form_docx.py",
@@ -5978,7 +5978,7 @@
     },
     {
       "number": 3042,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/open-house-visitor-capture/SKILL.md"]
     },
@@ -6008,7 +6008,7 @@
     },
     {
       "number": 3049,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -6042,7 +6042,7 @@
     },
     {
       "number": 3050,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/sr1_form.py",
@@ -6051,7 +6051,7 @@
     },
     {
       "number": 3051,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -6081,7 +6081,7 @@
     },
     {
       "number": 3052,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -6099,7 +6099,7 @@
     },
     {
       "number": 3053,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/form_emails.py",
@@ -6110,7 +6110,7 @@
     },
     {
       "number": 3054,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -6179,7 +6179,7 @@
     },
     {
       "number": 3062,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/decommission-customer.md",
@@ -6201,7 +6201,7 @@
     },
     {
       "number": 3063,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -6232,7 +6232,7 @@
     },
     {
       "number": 3065,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/deadline-miss-escalator/casework_filter.py",
@@ -6247,7 +6247,7 @@
     },
     {
       "number": 3066,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/records_orders.py",
@@ -6289,7 +6289,7 @@
     },
     {
       "number": 3069,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/workspace_broker/demand_ledger.py",
@@ -6331,7 +6331,7 @@
     },
     {
       "number": 3072,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/sr1_form.py",
@@ -6347,7 +6347,7 @@
     },
     {
       "number": 3074,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/security-trust.md",
@@ -6426,13 +6426,13 @@
     },
     {
       "number": 3076,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/connectors/smokeball/smokeball_connector/records_vendor.py"]
     },
     {
       "number": 3077,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/premise.py",
@@ -6441,7 +6441,7 @@
     },
     {
       "number": 3078,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -6455,7 +6455,7 @@
     },
     {
       "number": 3079,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/workspace_broker/demand_verbs.py",
@@ -6464,7 +6464,7 @@
     },
     {
       "number": 3080,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -6489,7 +6489,7 @@
     },
     {
       "number": 3081,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/quotefix.py",
@@ -6500,7 +6500,7 @@
     },
     {
       "number": 3082,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -6517,7 +6517,7 @@
     },
     {
       "number": 3083,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/premise.py",
@@ -6528,7 +6528,7 @@
     },
     {
       "number": 3084,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/file-work-requests/SKILL.md", "tests/router-class-parity.test.ts"]
     },
@@ -6550,7 +6550,7 @@
     },
     {
       "number": 3086,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/draft.py",
@@ -6563,7 +6563,7 @@
     },
     {
       "number": 3087,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/draft.py",
@@ -6579,7 +6579,7 @@
     },
     {
       "number": 3088,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/event_update.py",
@@ -6590,7 +6590,7 @@
     },
     {
       "number": 3089,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/gap_locate.py",
@@ -6632,7 +6632,7 @@
     },
     {
       "number": 3091,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/demand-letter-drafter/SKILL.md",
@@ -6688,7 +6688,7 @@
     },
     {
       "number": 3093,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/boot-smoke-test.sh",
@@ -6747,7 +6747,7 @@
     },
     {
       "number": 3095,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -6781,7 +6781,7 @@
     },
     {
       "number": 3097,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -6799,7 +6799,7 @@
     },
     {
       "number": 3098,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/gate.py",
@@ -6814,7 +6814,7 @@
     },
     {
       "number": 3099,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/citefix.py",
@@ -6979,7 +6979,7 @@
     },
     {
       "number": 3104,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/__main__.py",
@@ -6991,7 +6991,7 @@
     },
     {
       "number": 3105,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/config.py",
@@ -7003,7 +7003,7 @@
     },
     {
       "number": 3106,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/document-drafter/SKILL.md",
@@ -7029,7 +7029,7 @@
     },
     {
       "number": 3108,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/daemon.py",
@@ -7047,7 +7047,7 @@
     },
     {
       "number": 3110,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/attorneys.py",
@@ -7093,7 +7093,7 @@
     },
     {
       "number": 3113,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/premise.py",
@@ -7102,7 +7102,7 @@
     },
     {
       "number": 3114,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/gap_orders.py",
@@ -7115,7 +7115,7 @@
     },
     {
       "number": 3115,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/seed.py",
@@ -7124,7 +7124,7 @@
     },
     {
       "number": 3116,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -7150,7 +7150,7 @@
     },
     {
       "number": 3117,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/layout_sections.py",
@@ -7220,7 +7220,7 @@
     },
     {
       "number": 3119,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/__main__.py",
@@ -7231,7 +7231,7 @@
     },
     {
       "number": 3121,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/negotiation/extract.py",
@@ -7240,7 +7240,7 @@
     },
     {
       "number": 3122,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/llm.py",
@@ -7257,7 +7257,7 @@
     },
     {
       "number": 3123,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/negotiation/rows.py",
@@ -7266,7 +7266,7 @@
     },
     {
       "number": 3124,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/layout_sections.py",
@@ -7307,7 +7307,7 @@
     },
     {
       "number": 3126,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/lib/failure_note_stamp.py",
@@ -7393,7 +7393,7 @@
     },
     {
       "number": 3136,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -7409,7 +7409,7 @@
     },
     {
       "number": 3137,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -7448,7 +7448,7 @@
     },
     {
       "number": 3138,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/place.py",
@@ -7458,7 +7458,7 @@
     },
     {
       "number": 3139,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/negotiation/extract.py",
@@ -7526,7 +7526,7 @@
     },
     {
       "number": 3145,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         ".github/workflows/work-health.yml",
@@ -7547,7 +7547,7 @@
     },
     {
       "number": 3146,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -7572,7 +7572,7 @@
     },
     {
       "number": 3148,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -7650,7 +7650,7 @@
     },
     {
       "number": 3152,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -7763,7 +7763,7 @@
     },
     {
       "number": 3154,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -7793,7 +7793,7 @@
     },
     {
       "number": 3155,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/operator/work-kind-proof.md",
@@ -7811,7 +7811,7 @@
     },
     {
       "number": 3157,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/hosted-agent/concierge.md",
@@ -7821,7 +7821,7 @@
     },
     {
       "number": 3158,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/extract.py",
@@ -7831,13 +7831,13 @@
     },
     {
       "number": 3159,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/open-house-visitor-capture/SKILL.md"]
     },
     {
       "number": 3160,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/medical-chronology-maintainer/SKILL.md",
@@ -7886,7 +7886,7 @@
     },
     {
       "number": 3164,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/workspace_broker/drafting_ledger.py",
@@ -7920,7 +7920,7 @@
     },
     {
       "number": 3166,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/boot-smoke-test.sh",
@@ -7952,7 +7952,7 @@
     },
     {
       "number": 3169,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/medical-chronology-maintainer/SKILL.md",
@@ -7967,7 +7967,7 @@
     },
     {
       "number": 3171,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/proof_run.py",
@@ -7976,7 +7976,7 @@
     },
     {
       "number": 3172,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/operator/routine-lifecycle.md",
@@ -8040,7 +8040,7 @@
     },
     {
       "number": 3174,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/operator/work-kind-proof.md",
@@ -8058,7 +8058,7 @@
     },
     {
       "number": 3175,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_base.py",
@@ -8109,7 +8109,7 @@
     },
     {
       "number": 3177,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag.py",
@@ -8124,7 +8124,7 @@
     },
     {
       "number": 3178,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/proof_run.py",
@@ -8145,7 +8145,7 @@
     },
     {
       "number": 3180,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/compose.py",
@@ -8168,7 +8168,7 @@
     },
     {
       "number": 3181,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/caption.py",
@@ -8183,7 +8183,7 @@
     },
     {
       "number": 3182,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/notes.py",
@@ -8204,7 +8204,7 @@
     },
     {
       "number": 3184,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/deliver_by_smd.py",
@@ -8215,7 +8215,7 @@
     },
     {
       "number": 3185,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/daemon.py",
@@ -8232,7 +8232,7 @@
     },
     {
       "number": 3186,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/tests/test_work_health.py",
@@ -8339,7 +8339,7 @@
     },
     {
       "number": 3187,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -8358,7 +8358,7 @@
     },
     {
       "number": 3188,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_select.py",
@@ -8370,7 +8370,7 @@
     },
     {
       "number": 3189,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/negation.py",
@@ -8386,7 +8386,7 @@
     },
     {
       "number": 3190,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/hosted-agent/concierge.md",
@@ -8417,7 +8417,7 @@
     },
     {
       "number": 3191,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/download.py",
@@ -8435,7 +8435,7 @@
     },
     {
       "number": 3192,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/group.py",
@@ -8453,7 +8453,7 @@
     },
     {
       "number": 3193,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/compose.py",
@@ -8472,7 +8472,7 @@
     },
     {
       "number": 3195,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/handwritten_evidence.py",
@@ -8485,7 +8485,7 @@
     },
     {
       "number": 3196,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/carry.py",
@@ -8499,7 +8499,7 @@
     },
     {
       "number": 3197,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/operator/work-kind-proof.md",
@@ -8511,7 +8511,7 @@
     },
     {
       "number": 3198,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/proof/review.py",
@@ -8521,7 +8521,7 @@
     },
     {
       "number": 3199,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag_update.py",
@@ -8536,7 +8536,7 @@
     },
     {
       "number": 3200,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag_update.py",
@@ -8553,7 +8553,7 @@
     },
     {
       "number": 3201,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -8564,7 +8564,7 @@
     },
     {
       "number": 3202,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_select.py",
@@ -8575,7 +8575,7 @@
     },
     {
       "number": 3203,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/meta_markers.py",
@@ -8592,7 +8592,7 @@
     },
     {
       "number": 3204,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/prompts/map-system.md",
@@ -8609,7 +8609,7 @@
     },
     {
       "number": 3205,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/prompts/update-review-system.md",
@@ -8620,7 +8620,7 @@
     },
     {
       "number": 3206,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/prompts/update-review-system.md",
@@ -8633,7 +8633,7 @@
     },
     {
       "number": 3207,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_select.py",
@@ -8646,7 +8646,7 @@
     },
     {
       "number": 3208,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/claims.py",
@@ -8657,7 +8657,7 @@
     },
     {
       "number": 3209,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/tests/test_work_health.py",
@@ -8681,7 +8681,7 @@
     },
     {
       "number": 3210,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/prompts/map-system.md",
@@ -8693,7 +8693,7 @@
     },
     {
       "number": 3211,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/repair.py",
@@ -8704,7 +8704,7 @@
     },
     {
       "number": 3212,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-module-size.json",
@@ -8736,7 +8736,7 @@
     },
     {
       "number": 3214,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/client.py",
@@ -8747,7 +8747,7 @@
     },
     {
       "number": 3215,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/driver.py",
@@ -8761,7 +8761,7 @@
     },
     {
       "number": 3216,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/compose.py",
@@ -8783,7 +8783,7 @@
     },
     {
       "number": 3218,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/prompts/update-finish-system.md",
@@ -8795,7 +8795,7 @@
     },
     {
       "number": 3220,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/form_letters.py",
@@ -8808,7 +8808,7 @@
     },
     {
       "number": 3222,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/gates.py",
@@ -8819,7 +8819,7 @@
     },
     {
       "number": 3223,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_review.py",
@@ -8828,7 +8828,7 @@
     },
     {
       "number": 3224,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/config.py",
@@ -8856,7 +8856,7 @@
     },
     {
       "number": 3226,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_select.py",
@@ -8866,7 +8866,7 @@
     },
     {
       "number": 3227,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag_update.py",
@@ -8881,7 +8881,7 @@
     },
     {
       "number": 3228,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_review.py",
@@ -8890,7 +8890,7 @@
     },
     {
       "number": 3229,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/prompts/update-finish-system.md",
@@ -8902,7 +8902,7 @@
     },
     {
       "number": 3230,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/demand-drafting-routine.md",
@@ -8921,7 +8921,7 @@
     },
     {
       "number": 3231,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/finish.py",
@@ -8931,7 +8931,7 @@
     },
     {
       "number": 3232,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/identity.py",
@@ -8942,7 +8942,7 @@
     },
     {
       "number": 3233,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/finish.py",
@@ -8961,7 +8961,7 @@
     },
     {
       "number": 3235,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/customers/ashton-price/customer.yaml",
@@ -9002,7 +9002,7 @@
     },
     {
       "number": 3237,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/customers/ashton-price/customer.yaml",
@@ -9042,7 +9042,7 @@
     },
     {
       "number": 3239,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/negotiation/offer_check.py",
@@ -9135,13 +9135,13 @@
     },
     {
       "number": 3242,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/litigation-status/SKILL.md"]
     },
     {
       "number": 3243,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/draft.py",
@@ -9173,7 +9173,7 @@
     },
     {
       "number": 3246,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/draft.py",
@@ -9187,7 +9187,7 @@
     },
     {
       "number": 3247,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/reassign/__init__.py",
@@ -9274,7 +9274,7 @@
     },
     {
       "number": 3253,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/note_by_smd.py",
@@ -9299,7 +9299,7 @@
     },
     {
       "number": 3256,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -9398,7 +9398,7 @@
     },
     {
       "number": 3266,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/finalpass.py",
@@ -9431,7 +9431,7 @@
     },
     {
       "number": 3268,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/work-health.md",
@@ -9500,7 +9500,7 @@
     },
     {
       "number": 3270,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/extract.py",
@@ -9600,7 +9600,7 @@
     },
     {
       "number": 3278,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/customer-yaml-schema.md",
@@ -9644,7 +9644,7 @@
     },
     {
       "number": 3281,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/server.py",
@@ -9662,7 +9662,7 @@
     },
     {
       "number": 3283,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/output-classes.yaml",
@@ -9694,7 +9694,7 @@
     },
     {
       "number": 3285,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -9732,7 +9732,7 @@
     },
     {
       "number": 3287,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/couples-checkin/SKILL.md",
@@ -10034,7 +10034,7 @@
     },
     {
       "number": 3306,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/hosted-agent/couples-setup.md",
@@ -10110,7 +10110,7 @@
     },
     {
       "number": 3312,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -10136,7 +10136,7 @@
     },
     {
       "number": 3316,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0091-privacy-by-space-for-multi-person-seats.md",
@@ -10181,7 +10181,7 @@
     },
     {
       "number": 3318,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/tests/test_deploy_ordering.py",
@@ -10289,7 +10289,7 @@
     },
     {
       "number": 3321,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -10337,7 +10337,7 @@
     },
     {
       "number": 3324,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -10468,7 +10468,7 @@
     },
     {
       "number": 3333,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -10552,7 +10552,7 @@
     },
     {
       "number": 3339,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/audit-action-vocabulary.json",
@@ -10640,7 +10640,7 @@
     },
     {
       "number": 3347,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/server.py",
@@ -10649,7 +10649,7 @@
     },
     {
       "number": 3348,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/boot-smoke-test.sh",
@@ -10702,7 +10702,7 @@
     },
     {
       "number": 3354,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/negotiation/notice.py",
@@ -10767,7 +10767,7 @@
     },
     {
       "number": 3360,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/__main__.py",
@@ -11011,7 +11011,7 @@
     },
     {
       "number": 3379,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/pull.py",
@@ -11358,7 +11358,7 @@
     },
     {
       "number": 3402,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -11376,7 +11376,7 @@
     },
     {
       "number": 3403,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/data-model.md",
@@ -11410,7 +11410,7 @@
     },
     {
       "number": 3405,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/identity.py",
@@ -11469,7 +11469,7 @@
     },
     {
       "number": 3411,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".claude/hooks/sync-overlay-checkout.sh",
@@ -11596,7 +11596,7 @@
     },
     {
       "number": 3414,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/decisions.py",
@@ -11608,7 +11608,7 @@
     },
     {
       "number": 3415,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/coverage_decide.py",
@@ -11618,7 +11618,7 @@
     },
     {
       "number": 3416,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/config.py",
@@ -11628,7 +11628,7 @@
     },
     {
       "number": 3417,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/coverage.py",
@@ -11640,7 +11640,7 @@
     },
     {
       "number": 3421,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/redo_doc.py",
@@ -11649,7 +11649,7 @@
     },
     {
       "number": 3422,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/data-model.md",
@@ -11734,7 +11734,7 @@
     },
     {
       "number": 3426,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/book.py",
@@ -11761,7 +11761,7 @@
     },
     {
       "number": 3428,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/contracts/output-classes.yaml",
@@ -11818,7 +11818,7 @@
     },
     {
       "number": 3437,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/audit-allowlist.json",
@@ -11828,7 +11828,7 @@
     },
     {
       "number": 3438,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/audit-allowlist.json",
@@ -11850,7 +11850,7 @@
     },
     {
       "number": 3440,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/audit-allowlist.json",
@@ -11860,7 +11860,7 @@
     },
     {
       "number": 3441,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/translate.py",
@@ -11927,7 +11927,7 @@
     },
     {
       "number": 3446,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -11953,7 +11953,7 @@
     },
     {
       "number": 3447,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/audit/retired.py",
@@ -11988,7 +11988,7 @@
     },
     {
       "number": 3449,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/__init__.py",
@@ -12053,7 +12053,7 @@
     },
     {
       "number": 3452,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/workflows/customer-config-reconcile.yml",
@@ -12127,7 +12127,7 @@
     },
     {
       "number": 3454,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/translate.py",
@@ -12171,7 +12171,7 @@
     },
     {
       "number": 3457,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-medchron/litigation.py",
@@ -12251,7 +12251,7 @@
     },
     {
       "number": 3459,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/firm.py",
@@ -12295,7 +12295,7 @@
     },
     {
       "number": 3460,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag.py",
@@ -12307,7 +12307,7 @@
     },
     {
       "number": 3461,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/hermes-smd-overlay/contracts/consumes.yaml",
@@ -12345,7 +12345,7 @@
     },
     {
       "number": 3463,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -12372,7 +12372,7 @@
     },
     {
       "number": 3464,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -12392,7 +12392,7 @@
     },
     {
       "number": 3465,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -12414,7 +12414,7 @@
     },
     {
       "number": 3466,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -12484,7 +12484,7 @@
     },
     {
       "number": 3472,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py",
@@ -12493,7 +12493,7 @@
     },
     {
       "number": 3473,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "CLAUDE.md",
@@ -12533,7 +12533,7 @@
     },
     {
       "number": 3475,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/arrivals.py",
@@ -12551,7 +12551,7 @@
     },
     {
       "number": 3476,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -12568,7 +12568,7 @@
     },
     {
       "number": 3477,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/billing_chart.py",
@@ -12582,7 +12582,7 @@
     },
     {
       "number": 3478,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/operator-function-size.json",
@@ -12606,7 +12606,7 @@
     },
     {
       "number": 3479,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/help_guide.py",
@@ -12630,7 +12630,7 @@
     },
     {
       "number": 3480,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag_update.py",
@@ -12640,7 +12640,7 @@
     },
     {
       "number": 3481,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/billing_chart.py",
@@ -12651,7 +12651,7 @@
     },
     {
       "number": 3482,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/workspace_broker/medchron_verbs.py",
@@ -12661,7 +12661,7 @@
     },
     {
       "number": 3483,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/proof/checks.py",
@@ -12673,7 +12673,7 @@
     },
     {
       "number": 3485,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/dag.py",
@@ -12689,7 +12689,7 @@
     },
     {
       "number": 3486,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/roadmap.md",
@@ -12710,7 +12710,7 @@
     },
     {
       "number": 3487,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/review_policy.py",
@@ -12721,7 +12721,7 @@
     },
     {
       "number": 3488,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/review.py",
@@ -12738,7 +12738,7 @@
     },
     {
       "number": 3490,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/operator-help/pre_run.py",
@@ -12747,7 +12747,7 @@
     },
     {
       "number": 3491,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/review.py",
@@ -12758,7 +12758,7 @@
     },
     {
       "number": 3492,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/heartbeat.py",
@@ -12767,7 +12767,7 @@
     },
     {
       "number": 3493,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/vision.py",
@@ -12777,7 +12777,7 @@
     },
     {
       "number": 3494,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/adr/0097-partner-messages-through-the-couples-agent.md",
@@ -12818,7 +12818,7 @@
     },
     {
       "number": 3496,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -12922,7 +12922,7 @@
     },
     {
       "number": 3500,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py",
@@ -12931,7 +12931,7 @@
     },
     {
       "number": 3501,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -12994,7 +12994,7 @@
     },
     {
       "number": 3502,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/__init__.py",
@@ -13011,7 +13011,7 @@
     },
     {
       "number": 3505,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/__init__.py",
@@ -13026,7 +13026,7 @@
     },
     {
       "number": 3507,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/covered.py",
@@ -13091,7 +13091,7 @@
     },
     {
       "number": 3509,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/daemon.py",
@@ -13106,7 +13106,7 @@
     },
     {
       "number": 3510,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/update_select.py",
@@ -13116,7 +13116,7 @@
     },
     {
       "number": 3511,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -13133,7 +13133,7 @@
     },
     {
       "number": 3512,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/stages/prior_reading.py",
@@ -13147,7 +13147,7 @@
     },
     {
       "number": 3513,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0070-web-search-shared-connector-divergent-defaults.md",
@@ -13198,7 +13198,7 @@
     },
     {
       "number": 3514,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/update/outcome.py",
@@ -13207,7 +13207,7 @@
     },
     {
       "number": 3516,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/update/review_list.py",
@@ -13216,7 +13216,7 @@
     },
     {
       "number": 3517,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/daemon.py",
@@ -13233,7 +13233,7 @@
     },
     {
       "number": 3519,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/__init__.py",
@@ -13273,7 +13273,7 @@
     },
     {
       "number": 3522,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/covered.py",
@@ -13307,7 +13307,7 @@
     },
     {
       "number": 3526,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/translate.py",
@@ -13372,7 +13372,7 @@
     },
     {
       "number": 3533,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/data-model.md",
@@ -13479,7 +13479,7 @@
     },
     {
       "number": 3534,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/translate.py",
@@ -13509,7 +13509,7 @@
     },
     {
       "number": 3536,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/gratitude-prompts/SKILL.md"]
     },
@@ -13531,7 +13531,7 @@
     },
     {
       "number": 3538,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/cron_materialize.py",
@@ -13569,7 +13569,7 @@
     },
     {
       "number": 3542,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/gratitude-prompts/SKILL.md"]
     },
@@ -13586,7 +13586,7 @@
     },
     {
       "number": 3544,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/gratitude-prompts/SKILL.md"]
     },
@@ -13613,7 +13613,7 @@
     },
     {
       "number": 3547,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/casefile/book.py",
@@ -13628,7 +13628,7 @@
     },
     {
       "number": 3549,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-record-store/__init__.py",
@@ -13656,7 +13656,7 @@
     },
     {
       "number": 3555,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -13671,7 +13671,7 @@
     },
     {
       "number": 3556,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/contracts/overlay-pairs.json",
@@ -13684,7 +13684,7 @@
     },
     {
       "number": 3557,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0098-marketing-seat-advertising-gate.md",
@@ -13698,7 +13698,7 @@
     },
     {
       "number": 3558,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/manifest.py",
@@ -13710,7 +13710,7 @@
     },
     {
       "number": 3559,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/workflows/release-tick.yml",
@@ -13743,7 +13743,7 @@
     },
     {
       "number": 3563,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/book.py",
@@ -13781,7 +13781,7 @@
     },
     {
       "number": 3566,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-record-store/__init__.py",
@@ -13790,7 +13790,7 @@
     },
     {
       "number": 3567,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         ".github/pip-audit-allowlist.json",
@@ -13850,7 +13850,7 @@
     },
     {
       "number": 3570,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/casefile/deliver.py",
@@ -13878,7 +13878,7 @@
     },
     {
       "number": 3573,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/casefile/deliver.py",
@@ -13888,7 +13888,7 @@
     },
     {
       "number": 3574,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/pip-audit-allowlist.json",
@@ -13936,7 +13936,7 @@
     },
     {
       "number": 3575,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/data-model.md",
@@ -13953,7 +13953,7 @@
     },
     {
       "number": 3576,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/casefile/audit.py",
@@ -13973,7 +13973,7 @@
     },
     {
       "number": 3578,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/tests/test_dob_from_document_reply.py",
@@ -14007,7 +14007,7 @@
     },
     {
       "number": 3580,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/event_update.py",
@@ -14042,7 +14042,7 @@
     },
     {
       "number": 3581,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/pip-audit-allowlist.json",
@@ -14151,7 +14151,7 @@
     },
     {
       "number": 3585,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/inbound_message.py",
@@ -14171,7 +14171,7 @@
     },
     {
       "number": 3587,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/casefile/flags.py",
@@ -14180,7 +14180,7 @@
     },
     {
       "number": 3589,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/pip-audit-allowlist.json",
@@ -14217,7 +14217,7 @@
     },
     {
       "number": 3591,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/turn_sources.py",
@@ -14227,7 +14227,7 @@
     },
     {
       "number": 3592,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/medicals_layout.py",
@@ -14255,7 +14255,7 @@
     },
     {
       "number": 3596,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/deployment-release.md",
@@ -14267,7 +14267,7 @@
     },
     {
       "number": 3597,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14296,7 +14296,7 @@
     },
     {
       "number": 3600,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/preflight.py",
@@ -14313,7 +14313,7 @@
     },
     {
       "number": 3601,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14327,7 +14327,7 @@
     },
     {
       "number": 3602,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14376,7 +14376,7 @@
     },
     {
       "number": 3606,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/lib/boot_harness/log-allowlist.yaml",
@@ -14410,7 +14410,7 @@
     },
     {
       "number": 3609,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/sentry_init.py",
@@ -14433,7 +14433,7 @@
     },
     {
       "number": 3611,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/facility_pick.py",
@@ -14456,7 +14456,7 @@
     },
     {
       "number": 3613,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
@@ -14466,7 +14466,7 @@
     },
     {
       "number": 3614,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-medchron/__init__.py",
@@ -14477,7 +14477,7 @@
     },
     {
       "number": 3615,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14490,7 +14490,7 @@
     },
     {
       "number": 3616,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14521,7 +14521,7 @@
     },
     {
       "number": 3617,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/skills/medical-chronology-maintainer/SKILL.md",
@@ -14531,7 +14531,7 @@
     },
     {
       "number": 3618,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/provenance.py",
@@ -14542,7 +14542,7 @@
     },
     {
       "number": 3619,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14579,7 +14579,7 @@
     },
     {
       "number": 3621,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -14624,7 +14624,7 @@
     },
     {
       "number": 3624,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/bookstages.py",
@@ -14705,7 +14705,7 @@
     },
     {
       "number": 3628,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/__main__.py",
@@ -14736,13 +14736,13 @@
     },
     {
       "number": 3630,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": ["operator/skills/post-intake-daily-list/SKILL.md"]
     },
     {
       "number": 3631,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/layout_tools.py",
@@ -14752,7 +14752,7 @@
     },
     {
       "number": 3632,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/discovery12/batch.py",
@@ -14765,7 +14765,7 @@
     },
     {
       "number": 3633,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/cron_attribution.py",
@@ -14774,7 +14774,7 @@
     },
     {
       "number": 3634,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/discovery12/batch.py",
@@ -14785,7 +14785,7 @@
     },
     {
       "number": 3635,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/discovery12/batch.py",
@@ -14805,7 +14805,7 @@
     },
     {
       "number": 3637,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/discovery12/book.py",
@@ -14818,7 +14818,7 @@
     },
     {
       "number": 3638,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/printout.py",
@@ -14827,7 +14827,7 @@
     },
     {
       "number": 3639,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/printout.py",
@@ -14838,7 +14838,7 @@
     },
     {
       "number": 3640,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/courtdates.py",
@@ -14853,7 +14853,7 @@
     },
     {
       "number": 3641,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/courtdates.py",
@@ -14867,7 +14867,7 @@
     },
     {
       "number": 3642,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/discovery12/complete.py",
@@ -14876,7 +14876,7 @@
     },
     {
       "number": 3643,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/customers/ashton-price/lane-proofs.yaml",
@@ -14889,7 +14889,7 @@
     },
     {
       "number": 3644,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/casefile/book.py",
@@ -14942,7 +14942,7 @@
     },
     {
       "number": 3647,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "CLAUDE.md",
@@ -14987,7 +14987,7 @@
     },
     {
       "number": 3650,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/form_letter_facts.py",
@@ -15010,7 +15010,7 @@
     },
     {
       "number": 3651,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/printout.py",
@@ -15044,7 +15044,7 @@
     },
     {
       "number": 3655,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/translate.py",
@@ -15074,7 +15074,7 @@
     },
     {
       "number": 3656,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/boot-smoke-test.sh",
@@ -15137,7 +15137,7 @@
     },
     {
       "number": 3659,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/customers/smd-staging/customer.yaml",
@@ -15163,7 +15163,7 @@
     },
     {
       "number": 3661,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/operator-artifact-paths.txt",
@@ -15209,7 +15209,7 @@
     },
     {
       "number": 3662,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/form_emails.py",
@@ -15224,7 +15224,7 @@
     },
     {
       "number": 3663,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/bundle_installer/__init__.py",
@@ -15254,7 +15254,7 @@
     },
     {
       "number": 3665,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/tests/test_deploy_ordering.py",
@@ -15309,7 +15309,7 @@
     },
     {
       "number": 3670,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/bin/lib/fleet/busy.py",
@@ -15545,7 +15545,7 @@
     },
     {
       "number": 3680,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/printout.py",
@@ -15581,7 +15581,7 @@
     },
     {
       "number": 3683,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/courtdates.py",
@@ -15590,7 +15590,7 @@
     },
     {
       "number": 3684,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/litigation/baseline.py",
@@ -15721,7 +15721,7 @@
     },
     {
       "number": 3691,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/workspace_broker/agentmail_attachments.py",
@@ -15740,7 +15740,7 @@
     },
     {
       "number": 3693,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/matter_resolution.py",
@@ -15775,7 +15775,7 @@
     },
     {
       "number": 3695,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/matter_files.py",
@@ -15785,7 +15785,7 @@
     },
     {
       "number": 3696,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/bootstrap/translate.py",
@@ -15796,7 +15796,7 @@
     },
     {
       "number": 3697,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/config_applier/safety.py",
@@ -15822,7 +15822,7 @@
     },
     {
       "number": 3699,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0102-matter-files-on-a-staff-reply.md",
@@ -15833,7 +15833,7 @@
     },
     {
       "number": 3700,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "CLAUDE.md",
@@ -15924,7 +15924,7 @@
     },
     {
       "number": 3705,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/page_finder.py",
@@ -15968,7 +15968,7 @@
     },
     {
       "number": 3709,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/runbooks/operator/msgraph-dead-letter.md",
@@ -16213,7 +16213,7 @@
     },
     {
       "number": 3722,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/records/assemble.py",
@@ -16241,7 +16241,7 @@
     },
     {
       "number": 3724,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/page_finder.py",
@@ -16261,7 +16261,7 @@
     },
     {
       "number": 3725,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/_contract/records_contract/facts.py",
@@ -16283,7 +16283,7 @@
     },
     {
       "number": 3726,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/records/assemble.py",
@@ -16293,7 +16293,7 @@
     },
     {
       "number": 3727,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/daemon.py",
@@ -16319,7 +16319,7 @@
     },
     {
       "number": 3729,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/howell.py",
@@ -16328,7 +16328,7 @@
     },
     {
       "number": 3730,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/quotefix.py",
@@ -16340,7 +16340,7 @@
     },
     {
       "number": 3732,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/tests/test_quote_transcript_typesetting.py",
@@ -16350,7 +16350,7 @@
     },
     {
       "number": 3733,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/evidence/__init__.py",
@@ -16479,7 +16479,7 @@
     },
     {
       "number": 3735,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/demand/quotefix.py",
@@ -16499,7 +16499,7 @@
     },
     {
       "number": 3736,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/drafting/verify/__init__.py",
@@ -16535,7 +16535,7 @@
     },
     {
       "number": 3739,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/preflight.py",
@@ -16580,7 +16580,7 @@
     },
     {
       "number": 3741,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/connectors-channels.md",
@@ -16649,7 +16649,7 @@
     },
     {
       "number": 3749,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/verify/authorities.py",
@@ -16707,7 +16707,7 @@
     },
     {
       "number": 3752,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/README.md",
@@ -16755,7 +16755,7 @@
     },
     {
       "number": 3756,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -16773,7 +16773,7 @@
     },
     {
       "number": 3757,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/adr/0102-matter-files-on-a-staff-reply.md",
@@ -16797,7 +16797,7 @@
     },
     {
       "number": 3758,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/client.py",
@@ -16832,7 +16832,7 @@
     },
     {
       "number": 3759,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/fleet/work-kind-inputs-accepted.yaml",
@@ -16852,7 +16852,7 @@
     },
     {
       "number": 3760,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
@@ -16886,7 +16886,7 @@
     },
     {
       "number": 3763,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/briefpage.py",
@@ -16945,7 +16945,7 @@
     },
     {
       "number": 3768,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/outcome.py",
@@ -17049,7 +17049,7 @@
     },
     {
       "number": 3773,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
@@ -17063,7 +17063,7 @@
     },
     {
       "number": 3774,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -17173,7 +17173,7 @@
     },
     {
       "number": 3780,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/brief_base.py",
@@ -17209,7 +17209,7 @@
     },
     {
       "number": 3784,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
@@ -17273,7 +17273,7 @@
     },
     {
       "number": 3789,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/specs/operator/customer-yaml-schema.md",
@@ -17298,7 +17298,7 @@
     },
     {
       "number": 3790,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/skills/case-file-manager/SKILL.md",
@@ -17311,7 +17311,7 @@
     },
     {
       "number": 3791,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/shared/layout_rules.py",
@@ -17350,7 +17350,7 @@
     },
     {
       "number": 3795,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/specs/operator/customer-yaml-schema.md",
@@ -17438,7 +17438,7 @@
     },
     {
       "number": 3801,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/adapter/audit_log.py",
@@ -17481,7 +17481,7 @@
     { "number": 3802, "class": "none", "hasRuntimeRow": false, "paths": [".husky/pre-commit"] },
     {
       "number": 3803,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/event_update.py",
@@ -17491,7 +17491,7 @@
     },
     {
       "number": 3804,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/finish.py",
@@ -17502,7 +17502,7 @@
     },
     {
       "number": 3805,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/sets.py",
@@ -17511,7 +17511,7 @@
     },
     {
       "number": 3806,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/sets.py",
@@ -17520,7 +17520,7 @@
     },
     {
       "number": 3807,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/finish.py",
@@ -17546,7 +17546,7 @@
     },
     {
       "number": 3809,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/converge.py",
@@ -17575,7 +17575,7 @@
     },
     {
       "number": 3811,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/caption_stage.py",
@@ -17643,7 +17643,7 @@
     },
     {
       "number": 3815,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -17690,7 +17690,7 @@
     },
     {
       "number": 3817,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/transcribe.py",
@@ -17709,7 +17709,7 @@
     },
     {
       "number": 3819,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/litigation/courtdates.py",
@@ -17718,7 +17718,7 @@
     },
     {
       "number": 3820,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/litigation/discovery12/carry.py",
@@ -17730,7 +17730,7 @@
     },
     {
       "number": 3822,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/litigation/defstatus.py",
@@ -17739,7 +17739,7 @@
     },
     {
       "number": 3823,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/newfacts.py",
@@ -17749,7 +17749,7 @@
     },
     {
       "number": 3824,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/litigation/discovery12/run.py",
@@ -17760,7 +17760,7 @@
     },
     {
       "number": 3825,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/workspace_broker/litigation_verbs.py",
@@ -17769,7 +17769,7 @@
     },
     {
       "number": 3826,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/hermes-smd-overlay/tests/test_request_cards.py",
@@ -17809,7 +17809,7 @@
     },
     {
       "number": 3829,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/readback_records.py",
@@ -17824,7 +17824,7 @@
     },
     {
       "number": 3831,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -17843,7 +17843,7 @@
     },
     {
       "number": 3832,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/proof/checks.py",
@@ -17852,7 +17852,7 @@
     },
     {
       "number": 3833,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/update/coverage.py",
@@ -17861,7 +17861,7 @@
     },
     {
       "number": 3834,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -17877,7 +17877,7 @@
     },
     {
       "number": 3835,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/litigation/extract.py",
@@ -17888,7 +17888,7 @@
     },
     {
       "number": 3836,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/stages/group.py",
@@ -17897,7 +17897,7 @@
     },
     {
       "number": 3837,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/proof/checks.py",
@@ -17906,7 +17906,7 @@
     },
     {
       "number": 3838,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/flowsheet_grid.py",
@@ -17917,7 +17917,7 @@
     },
     {
       "number": 3839,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/stages/coverage.py",
@@ -17926,7 +17926,7 @@
     },
     {
       "number": 3840,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/stages/review_evidence.py",
@@ -17935,7 +17935,7 @@
     },
     {
       "number": 3841,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/audit/authored.py",
@@ -17945,7 +17945,7 @@
     },
     {
       "number": 3842,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/retention.py",
@@ -17954,7 +17954,7 @@
     },
     {
       "number": 3843,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -17976,7 +17976,7 @@
     },
     {
       "number": 3844,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/stages/billing.py",
@@ -17987,7 +17987,7 @@
     },
     {
       "number": 3845,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/covered.py",
@@ -17997,7 +17997,7 @@
     },
     {
       "number": 3846,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/incident-response.md",
@@ -18017,7 +18017,7 @@
     },
     {
       "number": 3848,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/_sdk/operator_connector_sdk/library/__init__.py",
@@ -18047,7 +18047,7 @@
     },
     {
       "number": 3850,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/adr/0104-logic-in-code-six-mechanisms.md",
@@ -18129,7 +18129,7 @@
     },
     {
       "number": 3852,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "CLAUDE.md",
@@ -18159,7 +18159,7 @@
     },
     {
       "number": 3853,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/_sdk/operator_connector_sdk/library/__init__.py",
@@ -18225,7 +18225,7 @@
     },
     {
       "number": 3857,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/runners/tasks/tasks/drafting/brief_base.py",
@@ -18241,7 +18241,7 @@
     },
     {
       "number": 3858,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/specs/operator/demand-drafting-routine.md",
@@ -18253,7 +18253,7 @@
     },
     {
       "number": 3859,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -18276,7 +18276,7 @@
     },
     {
       "number": 3861,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/specs/operator/demand-drafting-routine.md",
@@ -18292,7 +18292,7 @@
     },
     {
       "number": 3862,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/house.py",
@@ -18301,7 +18301,7 @@
     },
     {
       "number": 3863,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/demand-drafting-routine.md",
@@ -18314,7 +18314,7 @@
     },
     {
       "number": 3864,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/specs/operator/demand-drafting-routine.md",
@@ -18332,7 +18332,7 @@
     },
     {
       "number": 3865,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/finalpass.py",
@@ -18341,7 +18341,7 @@
     },
     {
       "number": 3866,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/review.py",
@@ -18351,7 +18351,7 @@
     },
     {
       "number": 3867,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/finalpass.py",
@@ -18361,7 +18361,7 @@
     },
     {
       "number": 3868,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/demand/asked.py",
@@ -18464,7 +18464,7 @@
     },
     {
       "number": 3873,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -18559,7 +18559,7 @@
     },
     {
       "number": 3876,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/_sdk/operator_connector_sdk/library/ledger.py",
@@ -18590,7 +18590,7 @@
     },
     {
       "number": 3877,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "docs/adr/0094-customer-configuration-as-built.md",
@@ -18638,7 +18638,7 @@
     },
     {
       "number": 3878,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/audit/repair.py",
@@ -18648,7 +18648,7 @@
     },
     {
       "number": 3879,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/audit/ntd_typed.py",
@@ -18658,7 +18658,7 @@
     },
     {
       "number": 3880,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         ".github/workflows/operator-substrate.yml",
@@ -18765,7 +18765,7 @@
     },
     {
       "number": 3881,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/connectors/_sdk/operator_connector_sdk/library/caller.py",
@@ -18827,7 +18827,7 @@
     },
     {
       "number": 3883,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/hermes-smd-overlay/tests/test_rule_reader_registry.py",
@@ -18929,7 +18929,7 @@
     },
     {
       "number": 3887,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/drafting/compose.py",
@@ -19127,7 +19127,7 @@
     },
     {
       "number": 3903,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": true,
       "paths": [
         "operator/runners/tasks/tasks/drafting/compose.py",
@@ -19138,7 +19138,7 @@
     },
     {
       "number": 3905,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/connectors/smokeball/smokeball_connector/docx_base.py",
@@ -19160,7 +19160,7 @@
     },
     {
       "number": 3906,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/operator-platform.md",
@@ -19195,7 +19195,7 @@
     },
     {
       "number": 3907,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/proof/checks.py",
@@ -19266,7 +19266,7 @@
     },
     {
       "number": 3914,
-      "class": "client-lane",
+      "class": "client-work",
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/tasks/tasks/medchron/audit/page_text.py",

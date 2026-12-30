@@ -7,7 +7,7 @@
  * silently swallowed.
  */
 
-/** Outcomes of the executed-agreement recorder (ss#2641). Success and refusal
+/** Outcomes of recording an executed agreement (ss#2641). Success and refusal
  * share one query key, because every one of these is the same question to the
  * Captain: did the firm's paper land in its portal or not. */
 const AGREEMENT_NOTICES: Record<string, string> = {

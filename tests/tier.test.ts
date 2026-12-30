@@ -49,26 +49,26 @@ function tierJson(args: string[], input = '') {
 }
 
 // From the replay: #2681 docs only, #3357 a test only, #3330 fleet tooling
-// only, #3906 a client lane, #3910 skills, CLAUDE.md and a test (none).
+// only, #3906 client work, #3910 skills, CLAUDE.md and a test (none).
 const DOCS_ONLY = pathsOf(2681)
 const TEST_ONLY = pathsOf(3357)
 const FLEET_ONLY = pathsOf(3330)
-const CLIENT_LANE = pathsOf(3906)
+const CLIENT_WORK = pathsOf(3906)
 const NOT_CLIENT = pathsOf(3910)
 
 describe('paths as an agent actually holds them', () => {
   it('an absolute path into the repo gets the same tier as its relative form', () => {
-    const absolute = CLIENT_LANE.map((p) => resolve(ROOT, p))
-    expect(tierJson(CLIENT_LANE).tier).toBe('fix')
+    const absolute = CLIENT_WORK.map((p) => resolve(ROOT, p))
+    expect(tierJson(CLIENT_WORK).tier).toBe('fix')
     expect(tierJson(absolute).tier).toBe('fix')
   })
 
   it('a ./ path gets the same tier too', () => {
-    expect(tierJson(CLIENT_LANE.map((p) => `./${p}`)).tier).toBe('fix')
+    expect(tierJson(CLIENT_WORK.map((p) => `./${p}`)).tier).toBe('fix')
   })
 
-  it('release tooling beside a client lane takes the client tier and drops the review line', () => {
-    const r = tierJson([...FLEET_ONLY, ...CLIENT_LANE])
+  it('release tooling beside client work takes the client tier and drops the review line', () => {
+    const r = tierJson([...FLEET_ONLY, ...CLIENT_WORK])
     expect(r.tier).toBe('fix')
     expect(r.review).toBeNull()
     expect(r.releaseTooling.length).toBeGreaterThan(0)
@@ -101,19 +101,19 @@ describe('tier: decided from the paths', () => {
     expect(j.releaseTooling).toEqual(FLEET_ONLY)
   })
 
-  it('a client-lane change is fix, and names its class and paths', () => {
-    const r = tier(CLIENT_LANE)
+  it('a client-work change is fix, and names its class and paths', () => {
+    const r = tier(CLIENT_WORK)
     expect(r.lines[0]).toBe('tier: fix')
-    const j = tierJson(CLIENT_LANE)
+    const j = tierJson(CLIENT_WORK)
     expect(j.tier).toBe('fix')
     expect(Object.keys(j.classes).length).toBeGreaterThan(0)
     for (const list of Object.values(j.classes))
-      for (const p of list) expect(CLIENT_LANE).toContain(p)
+      for (const p of list) expect(CLIENT_WORK).toContain(p)
   })
 
   it('the same change with --new is capability', () => {
-    expect(tier([...CLIENT_LANE, '--new']).lines[0]).toBe('tier: capability')
-    expect(tierJson(['--new', ...CLIENT_LANE]).tier).toBe('capability')
+    expect(tier([...CLIENT_WORK, '--new']).lines[0]).toBe('tier: capability')
+    expect(tierJson(['--new', ...CLIENT_WORK]).tier).toBe('capability')
   })
 
   it('a non-client change stays none even with --new', () => {
@@ -121,14 +121,14 @@ describe('tier: decided from the paths', () => {
   })
 
   it('a mix takes the highest tier', () => {
-    expect(tierJson([...DOCS_ONLY, ...TEST_ONLY, ...FLEET_ONLY, ...CLIENT_LANE]).tier).toBe('fix')
-    const j = tierJson([...DOCS_ONLY, ...FLEET_ONLY, ...CLIENT_LANE, '--new'])
+    expect(tierJson([...DOCS_ONLY, ...TEST_ONLY, ...FLEET_ONLY, ...CLIENT_WORK]).tier).toBe('fix')
+    const j = tierJson([...DOCS_ONLY, ...FLEET_ONLY, ...CLIENT_WORK, '--new'])
     expect(j.tier).toBe('capability')
     expect(j.review).toBeNull()
   })
 
   it('reads paths from stdin when no paths are given', () => {
-    const j = tierJson([], CLIENT_LANE.join('\n') + '\n')
+    const j = tierJson([], CLIENT_WORK.join('\n') + '\n')
     expect(j.tier).toBe('fix')
     expect(tierJson([], DOCS_ONLY.join('\n')).tier).toBe('none')
   })
@@ -227,8 +227,8 @@ describe('a change to a check gets its own review line', () => {
   })
 
   // Eight node processes in a row: past vitest's 5 s default on a loaded laptop.
-  it('a docs, test or client-lane change does not', () => {
-    for (const set of [DOCS_ONLY, TEST_ONLY, CLIENT_LANE, FLEET_ONLY]) {
+  it('a docs, test or client-work change does not', () => {
+    for (const set of [DOCS_ONLY, TEST_ONLY, CLIENT_WORK, FLEET_ONLY]) {
       const j = tierJson(set)
       expect(j.checkReview).toBeNull()
       expect(j.checkChanges).toEqual([])
@@ -249,8 +249,8 @@ describe('a change to a check gets its own review line', () => {
     expect(j.checkReview).not.toBeNull()
   })
 
-  it('beside a client lane the check line still prints, though the release line drops', () => {
-    const j = tierJson([...CLIENT_LANE, ...FLEET_ONLY, '.github/workflows/verify.yml'])
+  it('beside client work the check line still prints, though the release line drops', () => {
+    const j = tierJson([...CLIENT_WORK, ...FLEET_ONLY, '.github/workflows/verify.yml'])
     expect(j.tier).toBe('fix')
     expect(j.review).toBeNull()
     expect(j.checkReview).not.toBeNull()

@@ -324,7 +324,7 @@ def test_the_work_kind_proof_validator_knows_the_same_reasons() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks"))
     from tasks import work_kind_proof
 
-    assert work_kind_proof.HANDOVER_REASONS == handover.REASONS
+    assert work_kind_proof.HANDED_REASONS == handover.REASONS
     assert (work_kind_proof.HANDED_OPTIONS_KEY, work_kind_proof.HANDED_OPTIONS) == (
         handover.OPTIONS_KEY,
         handover.OPTIONS,

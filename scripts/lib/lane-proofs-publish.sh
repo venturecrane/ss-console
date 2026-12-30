@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# lane-proofs-publish.sh: the one home of how a seat's authored lane proofs
+# lane-proofs-publish.sh: the one home of how a seat's authored proofs
 # (operator/customers/<slug>/lane-proofs.yaml) reach its vault object,
 # vaults/<slug>/lane-proofs.yaml. Sourced, never run, by:
 #   scripts/ci-publish-customer-configs.sh   every merge to main (Deploy)
@@ -9,13 +9,13 @@
 # The seat adopts the object live: the root config applier's poll loop
 # (operator/hermes-smd-overlay/config_applier/work_kind_proofs.py) HEADs it every
 # tick and installs a changed copy root-owned 0644 at
-# <JOBS_DATA_DIR>/lane-proofs.yaml, where the lane-proof gate reads it on every
+# <JOBS_DATA_DIR>/lane-proofs.yaml, where the proof gate reads it on every
 # claim. Before 2026-12-09 only the provisioner wrote the object, so a merged
 # revocation reached no seat until someone re-ran it (PR #4475).
 #
-# The validator is the jobs runner's own (python -m tasks.work_kind_proof), from the
+# The validator is the seat's own (python -m tasks.work_kind_proof), from the
 # checkout this file is in, and nothing is written to R2 before it passes: a
-# typo in a key would otherwise hold a lane the author meant to prove.
+# typo in a key would otherwise hold a kind of work the author meant to prove.
 # bash 3.2 compatible (the publisher runs on a laptop too).
 
 _LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -27,7 +27,7 @@ lane_proofs_key() { printf 'vaults/%s/lane-proofs.yaml' "$1"; }
 # refused here, so the vault never holds bytes every seat would refuse.
 LANE_PROOFS_MAX_BYTES=262144
 
-# lane_proofs_validate <file>: exit 0 when the jobs runner's validator accepts it.
+# lane_proofs_validate <file>: exit 0 when the seat's validator accepts it.
 lane_proofs_validate() {
   command -v uv >/dev/null 2>&1 || {
     echo "uv not found: cannot run python -m tasks.work_kind_proof" >&2
@@ -68,7 +68,7 @@ _lane_proofs_put() {
 }
 
 # _lane_proofs_remove <key> <work>: no authored file, so no vault object (gone
-# means gone). The seat keeps the copy it has (fail-static): a lane is
+# means gone). The seat keeps the copy it has (fail-static): a kind is
 # un-proven by a revocation, never by deleting the file.
 _lane_proofs_remove() {
   local key="$1" err="$2/lane-proofs.head.err"

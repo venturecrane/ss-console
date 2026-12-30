@@ -143,7 +143,7 @@ export const OPERATOR_FACETS: readonly OperatorFacet[] = [
   },
   {
     id: 'schedule',
-    label: 'Schedule / recurring jobs',
+    label: 'Schedule / routines',
     plane: 'config_projection',
     surface: {
       kind: 'has_viewer',
@@ -319,12 +319,12 @@ export const OPERATOR_FACETS: readonly OperatorFacet[] = [
   },
   {
     id: 'relationship',
-    label: 'Relationship behavioral lane',
+    label: 'Relationship working preferences',
     plane: 'config_unprojected',
     surface: {
       kind: 'suppressed',
       reason:
-        'Authored behavioral lane (ADR 0048); informational, never grants capability — folds into Memory when surfaced.',
+        'Authored working preferences (ADR 0048); informational, never grants capability — folds into Memory when surfaced.',
     },
     mounts: ['admin'],
   },

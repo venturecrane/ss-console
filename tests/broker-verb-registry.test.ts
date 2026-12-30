@@ -88,10 +88,10 @@ const EXPECTED_VERBS = [
   // CONFIG_WRITE from the root config and skills appliers (not the gateway).
   'config_write_append',
   'correction_propose',
-  // The demand job's request edge (demand_verbs.py): submit gateway-or-root,
+  // The demand task's request edge (demand_verbs.py): submit gateway-or-root,
   // reads open to the agent, record and resume root only.
   // Proven delivery (delivery_proof.py): the runner daemon's alert row and its
-  // read of a job's bound replies, root only.
+  // read of a task's bound replies, root only.
   'delivery_proof_alert',
   'delivery_proof_record',
   'delivery_reply_status',
@@ -101,7 +101,7 @@ const EXPECTED_VERBS = [
   'demand_job_resume',
   'demand_job_status',
   'demand_job_submit',
-  // The drafting job's request edge (drafting_verbs.py): the demand gates
+  // The drafting task's request edge (drafting_verbs.py): the demand gates
   // exactly, minus the re-run.
   'drafting_allowance',
   'drafting_job_add_to_request',
@@ -121,21 +121,21 @@ const EXPECTED_VERBS = [
   'establish_status',
   'establish_submit',
   'execute',
-  // The firm's reply to a job's one fixed question, read for the firm's workspace
+  // The firm's reply to a task's one fixed question, read for the firm's workspace
   // (firm_answer.py): the thread after the question, and one attached file. Root only.
   'firm_answer_file',
   'firm_answer_thread',
-  // SMD's record that a stopped drafting job gets no hand filing, and why. Root only.
+  // SMD's record that a stopped drafting task gets no hand filing, and why. Root only.
   'hand_filing_none_append',
-  // The hand-over's clock on the seat (handover.py): each lane daemon's tick
+  // The handed request's clock on the seat (handover.py): each kind-of-work daemon's tick
   // ends rows past their deadline and pages. Root only.
   'handover_sweep',
-  // The hand-over's return from the firm's workspace (handover_return.py), root only.
+  // The handed request's return from the firm's workspace (handover_return.py), root only.
   'handover_row',
   'handover_mail',
   'handover_deliver',
   'handover_end',
-  // A finished hand-over staged for SMD's check: its longer deadline (handover_return.py stage).
+  // A finished handed request staged for SMD's check: its longer deadline (handover_return.py stage).
   'handover_stage',
   // Whether a reply went out in the row's thread after its claim, before the finish files (handover_return.py answered).
   'handover_answered',
@@ -145,21 +145,21 @@ const EXPECTED_VERBS = [
   'handover_correct',
   'handover_stop_open',
   'health',
-  // ss-console#3423 increment 3: the help review's job outcomes, read-only and
-  // counts-shaped (lane, state, hold class, request ref). Agent uid and root.
+  // ss-console#3423 increment 3: the help review's task outcomes, read-only and
+  // counts-shaped (kind of work, state, hold class, request ref). Agent uid and root.
   'help_job_signals',
-  // Every job's measurements and the limits it ran under, on its lane's row
+  // Every task's measurements and the limits it ran under, on its kind of work's row
   // (task_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
   'job_measures_record',
-  // A code-sent job's reply sent by the broker for the runner daemon
-  // (task_notes.py): a held, failed or waiting drafting job's note. Root only.
+  // A code-sent task's reply sent by the broker for the runner daemon
+  // (task_notes.py): a held, failed or waiting drafting task's note. Root only.
   'job_note_send',
   // A firm's own save of its accepted library file, handed to the root writer
-  // by the runner daemon after a job (library_edit_verbs.py). Root only.
+  // by the runner daemon after a task (library_edit_verbs.py). Root only.
   'library_edit_status',
   'library_edit_submit',
-  // "Set up our ..." (library_setup_verbs.py): the drafting lane's second kind
-  // of job, gateway or root. Its status and record ride the drafting verbs.
+  // "Set up our ..." (library_setup_verbs.py): the drafting kind of work's second kind
+  // of task, gateway or root. Its status and record ride the drafting verbs.
   'library_setup_accept_status',
   'library_setup_accept_submit',
   'library_setup_choose',
@@ -168,11 +168,11 @@ const EXPECTED_VERBS = [
   // command tasks.library_stock_seat. Root only.
   'library_stock_status',
   'library_stock_submit',
-  // The litigation status job's request edge (litigation_verbs.py): submit's
+  // The litigation status task's request edge (litigation_verbs.py): submit's
   // table gate admits gateway, agent and root because it has two forms (the
   // handler pins a request to gateway-or-root and a scheduled run to the cron
   // pre_run's agent uid or root); record, resume and close root only; no
-  // allowance. Close is SMD ending a held job it finished by hand.
+  // allowance. Close is SMD ending a held task it finished by hand.
   'litigation_job_close',
   'litigation_job_record',
   'litigation_job_resume',
@@ -185,7 +185,7 @@ const EXPECTED_VERBS = [
   // through seat-probe) or root; the caller names the mode and nothing else
   // but whether the cost breaker allows model spend.
   'mailbox_keeper_run',
-  // ss#2614 routine 11: the chronology-package job seam. Bodies live in
+  // ss#2614 routine 11: the chronology-package task seam. Bodies live in
   // operator/workspace_broker/medchron_verbs.py; the table declares the
   // compound gates (submit: gateway or root; record: root only).
   'medchron_allowance',
@@ -194,16 +194,16 @@ const EXPECTED_VERBS = [
   // update SKIPS whatever the record says was covered.
   'medchron_allowance_credit',
   'medchron_backfill_covered',
-  // 2026-10-29: replaces a delivered joint-matter job's coverage record with
-  // one recomputed from its job dir. Root only, no agent tool.
+  // 2026-10-29: replaces a delivered joint-matter task's coverage record with
+  // one recomputed from its task dir. Root only, no agent tool.
   'medchron_covered_recompute',
   'medchron_job_list',
   'medchron_job_record',
   'medchron_job_resume',
   'medchron_job_status',
   'medchron_job_submit',
-  // 2026-10-29: keeps the units of a job submitted before the broker kept
-  // them, read from the job dir on the seat. Root only, no agent tool.
+  // 2026-10-29: keeps the units of a task submitted before the broker kept
+  // them, read from the task dir on the seat. Root only, no agent tool.
   'medchron_units_backfill',
   // 2026-11-19: an update's new documents, the listing minus the coverage
   // record, computed in code. Read-only; gateway, agent or root.
@@ -281,7 +281,7 @@ const EXPECTED_VERBS = [
   // connector's write_record.py refuses a write whose row did not land).
   'smokeball_write_append',
   // 2026-12-28 (litigation_moves.py): an administrator asks to move a colleague's cases, which
-  // queues the job that only lists them, and the yes to that list, which queues the move.
+  // queues the task that only lists them, and the yes to that list, which queues the move.
   'staff_reassign_go',
   'staff_reassign_submit',
   'suppressed_wake_append',

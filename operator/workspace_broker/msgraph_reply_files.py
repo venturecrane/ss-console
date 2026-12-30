@@ -214,7 +214,6 @@ def _verify(
 def send(
     ops: Any,
     message_id: str,
-    comment: str,
     html: str,
     audit_token: str,
     sender: str,
@@ -224,7 +223,7 @@ def send(
     transport_error: type[Exception],
 ) -> bool:
     """Build, verify and send the reply with ``files``. True iff the audit header rode."""
-    draft_id, stamped = _create_draft(ops, message_id, comment, html, audit_token, transport_error)
+    draft_id, stamped = _create_draft(ops, message_id, html, audit_token, transport_error)
     try:
         ops._request(
             ops._mail_path("messages", draft_id),
@@ -234,7 +233,7 @@ def send(
         )
         for name, raw, _sha in files:
             _attach(ops, draft_id, name, raw)
-        _verify(ops, draft_id, sender, cc, _words(html or comment), files)
+        _verify(ops, draft_id, sender, cc, _words(html), files)
     except Exception:
         _discard(ops, draft_id)
         raise
@@ -276,7 +275,8 @@ def kept_people(
 
 def transmit(
     ops: Any,
-    payload: dict[str, Any],
+    message_id: str,
+    html: str,
     files: list[tuple[str, bytes, str]],
     policy: RecipientPolicy,
     sender: str,
@@ -285,17 +285,12 @@ def transmit(
     audit_token: str,
 ) -> tuple[bool, list[str]]:
     """The reply verb's file branch: keep only staff copies, then :func:`send`
-    with the reply's own words (read as ``msgraph_ops.reply`` reads them). ``(stamped, the copies kept)``; refusals and
+    with the reply's own words as HTML. ``(stamped, the copies kept)``; refusals and
     transport faults are raised as the ops' own types."""
     from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 
     kept = kept_people(ops._customer_path, policy, sender, redirect, cc, MsGraphRefused)
-    message_id = str(payload.get("message_id") or "").strip()
-    comment = str(payload.get("comment") or "").strip()
-    html = str(payload.get("html") or "").strip()
-    stamped = send(
-        ops, message_id, comment, html, audit_token, sender, kept, files, transport_error=MsGraphTransportError
-    )
+    stamped = send(ops, message_id, html, audit_token, sender, kept, files, transport_error=MsGraphTransportError)
     return stamped, kept
 
 

@@ -54,13 +54,13 @@
  *
  * `memory_export` serves an allow-listed Machine-local memory table one at a
  * time via the `table` query field (ADR 0016 mirror tables + `peer_preferences`,
- * the relationship model's learned lane — per-peer working-preference memory the
+ * the relationship model's learned part — per-peer working-preference memory the
  * operator captured on Hermes' native memory loop). The Machine refuses any
  * table outside its allow-list.
  *
  * `config_export` serves an allow-listed authored CONTENT block from the live
  * `customer.yaml` via the `section` query field — `relationship` (the model's
- * authored behavioral lane, ADR 0048) is the only section today. Unlike a whole
+ * authored behavioral part, ADR 0048) is the only section today. Unlike a whole
  * config read, it is allow-listed to non-secret sections so the connector
  * secrets in `customer.yaml` can never cross the seam. The Machine refuses any
  * section outside its allow-list.
@@ -83,7 +83,7 @@ export type RuntimeReadKind =
   // for cron/skills/delegated work, and aggregates by (day, person, model).
   // SMD-only: this feeds the admin cost plane, never a client surface.
   | 'usage_export'
-  // Chronology-package jobs (routine 11, ss#2614): the broker-owned
+  // Chronology-package tasks (routine 11, ss#2614): the broker-owned
   // medchron_jobs ledger projected to states, counts, cents and the delivery
   // folder id. Never a document, never a page of text (ADR 0052: the console
   // is a management surface, not a data surface). One page, no query field.

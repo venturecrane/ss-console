@@ -34,6 +34,7 @@ from workspace_broker import (
     seat_note,
     smd_owed,
 )
+from workspace_broker.html_canon import plain_html
 from workspace_broker.rule_said import wording_rules_store
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
@@ -585,7 +586,7 @@ def test_a_quiet_ending_still_says_the_one_sentence(desk, quiet) -> None:
         {"action": "job_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
     )
     assert sent["outcome"] == "sent", sent
-    assert EVERYONE in desk.box.bodies[-1]["comment"] and len(desk.box.replies()) == 1
+    assert plain_html(EVERYONE) in desk.box.bodies[-1]["message"]["body"]["content"] and len(desk.box.replies()) == 1
     assert "reply_owed" not in quiet(owed)
 
 
@@ -874,19 +875,24 @@ AT = [f"2026-11-{day:02d}T15:00:00Z" for day in (10, 11, 12)]
 
 @pytest.mark.parametrize("again", [PARALEGAL, ROBIN])
 @pytest.mark.parametrize("about", ["wording", "layout"])
-def test_a_rule_said_again_after_its_opposite_goes_to_smd(desk, again: str, about: str) -> None:
-    """FALSIFIER: "Got it" was said, and the opposite rule, stated in between, still won. Whoever says it again."""
+def test_a_rule_said_again_after_its_opposite_wins_again(desk, again: str, about: str) -> None:
+    """FALSIFIER: "Got it" was said, and the opposite rule, stated in between, still won. Whoever says it again, and
+    whatever they declare it is about: it is the same rule."""
     first = desk.recorded(PARALEGAL, RULE, over={"receivedDateTime": AT[0]})
     other = desk.recorded(ATTORNEY, NEVER, imid=ID2, over={"receivedDateTime": AT[1]})
     desk.email(again, RULE, imid="<CAthird@mail.firm.example>", receivedDateTime=AT[2])
     out = desk.state(RULE, "demand_letter", about=about)
-    assert (out["accepted"], out["to_smd"], out["technical"]) == (False, True, False) and "say" not in out
+    latest = out["proposal_id"]
+    assert out["accepted"] is True and out["say"] == EVERYONE and latest != first
     desk.install()
-    assert set(desk.store()) == {first, other}
-    desk.undo(first, "medical bills")
+    smd._root(desk.broker, action="rule_record_probe", proposal_id=latest)
+    kept = desk.store()
+    assert set(kept) == {latest, other} | ({first} if again == ROBIN else set())
+    assert max(kept, key=lambda i: kept[i]["at"]) == latest and kept[latest]["property"] == "voice"
+    desk.undo(latest, "medical bills")
     if again == PARALEGAL:  # kept once, so taking it back takes all of it
         desk.install()
-        assert desk.undo(first, "medical bills")["say"] == DONE and set(desk.store()) == {other}
+        assert desk.undo(latest, "medical bills")["say"] == DONE and set(desk.store()) == {other}
 
 
 def test_a_rule_recorded_and_no_longer_installed_is_never_got_it(desk, monkeypatch) -> None:

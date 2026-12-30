@@ -76,7 +76,15 @@ import sqlite3
 import time
 from typing import Any
 
-from . import own_rule_verbs, preference_marker, rule_email, rule_owed_close, rule_record_replace, rule_store_read
+from . import (
+    own_rule_verbs,
+    preference_marker,
+    rule_email,
+    rule_owed_close,
+    rule_record_replace,
+    rule_said,
+    rule_store_read,
+)
 from .mail_text import html_to_text
 from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
@@ -275,14 +283,19 @@ def _replaced_ids(p: dict[str, Any]) -> frozenset[str]:
 def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) -> dict[str, Any] | None:
     """The INSTALLED rule this would duplicate, or None. The same words
     committed under another subject, or committed and not installed, refuse.
-    A rule this record replaces is no duplicate (2026-12-02)."""
+    A rule this record replaces is no duplicate (2026-12-02), and one sentence
+    may be a rule for documents and another for the Operator's emails."""
     pending = broker.establishment.pending if broker.establishment else None
     if pending is None:
         raise RecordRefused("this broker has no rule store configured; nothing was recorded")
-    done = pending.find_committed_duplicate(
-        instructed_by=p["sender"], scope=SCOPE, text=p["text"], exclude=_replaced_ids(p)
-    )
-    if done is None:
+    words: dict[str, Any] = {
+        "instructed_by": p["sender"],
+        "scope": SCOPE,
+        "text": p["text"],
+        "exclude": _replaced_ids(p),
+    }
+    done = pending.find_committed_duplicate(**words, subject=p["subject"]) or pending.find_committed_duplicate(**words)
+    if done is None or rule_said.of_emails(done["subject"]) != rule_said.of_emails(p["subject"]):
         return None
     if _canon(done["subject"]) != _canon(p["subject"]):
         raise RecordRefused(

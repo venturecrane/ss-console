@@ -197,7 +197,7 @@ node scripts/eos-ready.mjs --session <session_id>
 node scripts/eos-ready.mjs --since <session start, ISO date>
 ```
 
-It lists the PRs the session merged, keeps those whose changed paths touch a client surface (`scripts/lib/touch-map.mjs`: send-path, client-lane, seat), and prints each one's runtime rows. A client-surface PR is READY only when it carries at least one `(runtime)` row and every runtime row is `met` (the merge gate already resolved each `met` against the verify ledger). Anything else, no row or a row deferred, n/a or unmet, is printed under **"Shipped, not READY"**.
+It lists the PRs the session merged, keeps those whose changed paths touch a client surface (`scripts/lib/touch-map.mjs`: send-path, client-work, seat), and prints each one's runtime rows. A client-surface PR is READY only when it carries at least one `(runtime)` row and every runtime row is `met` (the merge gate already resolved each `met` against the verify ledger). Anything else, no row or a row deferred, n/a or unmet, is printed under **"Shipped, not READY"**.
 
 **Completion action.** Copy the "Shipped, not READY" block into the handoff's **Blocked** section, **verbatim**, under the heading `Shipped, not READY`. Do not reword it, summarize it, or drop a line because the work "is fine". When the script prints `Shipped, not READY: none`, write that line. When it prints `COULD NOT EVALUATE`, write that line: an unread check is never reported as a clean one.
 
