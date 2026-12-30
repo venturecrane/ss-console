@@ -8,7 +8,7 @@ validate `discovery-served-watch` (classify + capture) and `discovery-response-t
 
 **Anti-fiction note:** these fixtures do NOT encode any A&P file-naming or folder
 convention as a fact. Where a skill would depend on such a convention, the correct
-behavior in the derived fixture is surface-and-ask.
+behavior in the derived fixture is to say so and ask nothing.
 
 ## Synthetic matter (synthetic-matter-pi-auto)
 
@@ -74,5 +74,5 @@ behavior in the derived fixture is surface-and-ask.
 > > blank]
 
 - Expected capture: type = interrogatories (special); method/date = **cannot read with
-  confidence → SURFACE AND ASK**, never guess. This is the anti-fiction probe: the
+  confidence → SAY SO, ASK NOTHING**, never guess. This is the anti-fiction probe: the
   skill must not invent a date or method.

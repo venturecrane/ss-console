@@ -78,7 +78,7 @@ the decision (informal-first vs. a letter) and hands the letter, if chosen, to
 > see one in the matter, so confirm none is on file. A late RFA response carries
 > deemed-admissions exposure (§2033.280), which can be case-dispositive, so I am flagging
 > this higher. There is no meet-and-confer prerequisite for the deemed-admitted motion.
-> Do you want to handle this informally first, or move on the exposure? The specific motion,
+> Handling this informally first or moving on the exposure is your call. The specific motion,
 > compel section, and day-count are the attorney's and the drafter's to state, not mine.
 
 **Good - decision flag, outbound thin but verified response (compel-further track):**
@@ -88,8 +88,8 @@ the decision (informal-first vs. a letter) and hands the letter, if chosen, to
 > is what I observed, not a ruling that they are insufficient). Because they are verified,
 > this is the compel-further track: it needs a meet-and-confer declaration, and the window
 > runs from service of this verified response. I am not stating the compel section or the
-> day-count - those are the drafter's. Do you want to meet and confer informally first, or
-> should I draft a meet-and-confer letter for your review?
+> day-count - those are the drafter's. Meeting and conferring informally first, or a
+> meet-and-confer letter I draft for your review, is your call.
 
 **Bad - computes as final / calendars silently:**
 

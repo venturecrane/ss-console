@@ -255,7 +255,7 @@ folder or return-location convention is not established for the matter; **any wr
 fails or cannot be confirmed by a read** - a staging write (`add_file` /
 `create_folder`), the routing write (`create_task`), or the log write (`create_memo`);
 or a returned-draft candidate cannot be matched to the response-set with confidence.
-Fail closed: surface and ask; never draft, never invent a folder, never assert an
+Fail closed: say so, ask nothing; never draft, never invent a folder, never assert an
 unconfirmed write - including never reporting a draft "routed" when the review task did
 not confirm.
 

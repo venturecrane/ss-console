@@ -477,8 +477,8 @@ def render_firm_form_letter(
     ``employer`` (wage loss only): ``{"name": ..., "address": ...}`` exactly
     as the person wrote it in this thread, used only when the matter holds no
     Employer on the client's role. With neither, the result is
-    ``needs_employer`` and nothing is filed: ask the person for the employer's
-    name and mailing address. Never supply an employer yourself.
+    ``needs_employer`` and nothing is filed: say the letter was not made and that
+    the file does not name the employer, and ask nothing. Never supply an employer yourself.
 
     ``cited`` (health notice only): what you read on the client's insurance
     card with ``read_document``, as ``{"member_id": {"value": "<as printed>",

@@ -46,7 +46,7 @@ served document has more than one facet (a depo notice that is also a document
 demand), the capture must surface **each** facet with its own clock. It must not be
 recorded as a bare "deposition notice, no response clock," which would drop the
 production and objection obligations. If it is unclear whether a rider is present,
-surface and ask.
+say so, ask nothing.
 
 ## 2. Service method + date (read off the PROOF OF SERVICE)
 
@@ -68,7 +68,7 @@ For a set served before then whose date with the two court days falls on or afte
 the two court days still count: the side served works to the date without them, a response
 is not called late until the date with them has passed, and both dates are shown for confirm.
 
-**Multi-method / ambiguous POS is surface-and-ask.** A single proof of service that
+**Multi-method / ambiguous POS is stated, never asked about.** A single proof of service that
 states more than one method for the served party yields **different** extensions
 (§1013 mail is +5 calendar days; §1010.6 electronic was +2 court days until 2027), and those can
 resolve to different dates. When the POS lists more than one method for the same
@@ -129,9 +129,9 @@ For each served document, the Operator surfaces, for attorney confirmation:
 ## 4. Fail-closed rules (anti-fiction)
 
 - If the POS is missing, ambiguous, or the method/date cannot be read with
-  confidence → **surface and ask**; never guess the method or date.
-- If the POS states **more than one method** for the served party → **surface and
-  ask**; never silently pick the shorter or longer extension (§1013 +5 cal vs
+  confidence → **say so, ask nothing**; never guess the method or date.
+- If the POS states **more than one method** for the served party → **say so,
+  ask nothing**; never silently pick the shorter or longer extension (§1013 +5 cal vs
   §1010.6 +2 court until 2027 resolve to different dates).
 - If the discovery type is unclear → surface for confirmation; never default.
 - If the served document is **compound** (e.g. a deposition notice carrying a

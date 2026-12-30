@@ -28,11 +28,18 @@
  * (`workspace_broker/work_kinds.py` SILENT_STOP_JOB_KINDS), so its wording left
  * the page, and `rerouted_to_update`, written by nothing any more, left the
  * chronology's.
+ *
+ * 2026-12-29: the ban on "surface and ask" and its spellings covers every page of
+ * every skill a law-firm seat loads. Code holds a reply that asks the firm
+ * something (`shared/firm_question.py`), so a skill that says to ask ends in
+ * "Let me look into that". The reply templates themselves are read by
+ * `operator/bin/tests/test_skill_replies_ask_nothing.py`.
  */
 
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
+import { existsSync, readdirSync, readFileSync } from 'fs'
+import { join, relative, resolve } from 'path'
+import { parse as parseYaml } from 'yaml'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 const flat = (s: string) => s.replace(/\s+/g, ' ')
@@ -185,6 +192,61 @@ describe('chronology: the firm hears only on delivery (2026-10-24)', () => {
   })
 })
 
+const OPERATOR = resolve(import.meta.dirname, '../operator')
+
+/** Every skill named in a law-firm seat's customer.yaml. */
+function firmSkills(): string[] {
+  const names = new Set<string>()
+  for (const seat of readdirSync(join(OPERATOR, 'customers'))) {
+    const path = join(OPERATOR, 'customers', seat, 'customer.yaml')
+    if (!existsSync(path)) continue
+    const config = parseYaml(read(path)) as {
+      vertical?: string
+      personas?: { skills?: { name: string }[] }[]
+    }
+    if (config.vertical !== 'law-firm') continue
+    for (const p of config.personas ?? []) for (const s of p.skills ?? []) names.add(s.name)
+  }
+  return [...names].sort()
+}
+
+/** "surface and ask", "surfaces and asks", "surface-and-ask", "Surface & ask", "surfaces it to ask". */
+const TOLD_TO_ASK =
+  /\bsurfac(?:e|es|ed|ing)\b[\s*-]+(?:\w+[\s*-]+)?(?:and|&|to)[\s*-]+ask(?:s|ed|ing)?\b/i
+
+describe('no skill a law-firm seat loads tells the Operator Agent to ask the firm', () => {
+  const skills = firmSkills()
+
+  it('finds the seats, and a page for every skill they name', () => {
+    expect(skills.length).toBeGreaterThan(0)
+    for (const s of skills)
+      expect(existsSync(join(OPERATOR, 'skills', s, 'SKILL.md')), s).toBe(true)
+  })
+
+  it.each([
+    'Fail closed: surface and ask; never guess.',
+    'it surfaces and asks.',
+    '**Shape D** surface-and-ask',
+    '## Shape C - Surface & ask (fail-closed)',
+    'it surfaces to ask which mode governs',
+    'surface it and ask the attorney',
+  ])('the pattern reads: %s', (line) => {
+    expect(line).toMatch(TOLD_TO_ASK)
+  })
+
+  it.each(skills)('%s', (skill) => {
+    const dir = join(OPERATOR, 'skills', skill)
+    const pages = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) =>
+      f.endsWith('.md')
+    )
+    for (const page of pages) {
+      expect(flat(read(join(dir, page))), relative(OPERATOR, join(dir, page))).not.toMatch(
+        TOLD_TO_ASK
+      )
+    }
+  })
+})
+
 describe('no held reply sends the firm back (both skills, both reply-shapes)', () => {
   const files = [
     ...Object.values(SKILLS).flatMap((s) => [s.skill, s.shapes]),
@@ -197,7 +259,6 @@ describe('no held reply sends the firm back (both skills, both reply-shapes)', (
       const text = flat(read(f))
       expect(text).not.toMatch(/send it to SMD/i)
       expect(text).not.toMatch(/resubmit the same request/i)
-      expect(text).not.toMatch(/surface and ask/i)
       expect(text).not.toMatch(/Relay only the sentence AFTER/)
       expect(text).not.toMatch(/what the FILES or the REQUEST need/)
     })

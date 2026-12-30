@@ -149,8 +149,8 @@ court-specific. Per the pack's deadline discipline and ADR 0037, the skill
   exchange, trial brief, readiness conference) comes from the **court's trial-setting
   order and local rules**, which the skill captures from the order in the matter and
   surfaces; it never derives them from memory and never calendars them autonomously.
-- If the trial date or the trial-setting order cannot be read, the skill **surfaces
-  and asks**; it does not assume a trial date or invent a deadline.
+- If the trial date or the trial-setting order cannot be read, the skill **says so,
+  asks nothing**; it does not assume a trial date or invent a deadline.
 
 The skill opens or updates **tracking tasks** (`create_task`) for the captured
 deadlines so they stay visible, and it surfaces any deadline approaching for attorney

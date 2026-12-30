@@ -199,8 +199,8 @@ rule in `references/example-post.md`.
 ## REQUEST mode (a reviewer asks for one post now)
 
 1. Resolve the one topic: a slate number in this month's plan, or a topic the
-   reviewer names in their own words. When the words fit two plan entries, ask
-   which and draft nothing. A topic outside the plan is drafted as asked and
+   reviewer names in their own words. When the words fit two plan entries, name
+   both and draft nothing. A topic outside the plan is drafted as asked and
    added to the plan as an `Added` entry.
 2. Write the plan first (`Blog: drafting <today>`), then draft the post, then
    reply once with `create_draft` to the sender only, carrying what the email

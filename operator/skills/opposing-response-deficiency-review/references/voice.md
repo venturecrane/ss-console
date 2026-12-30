@@ -44,8 +44,8 @@ and directs the step, which is over the limit and the pack floor.
 - No legalese and no argument. A neutral reason for the flag, not a brief on why it fails.
 - Cited or silent. Every candidate points to the actual request and response text; an
   uncitable flag is not surfaced.
-- Never assert a verification is missing as a fact; surface it as a candidate and ask for
-  confirmation, since file conventions and what counts as verified are calibrated at
+- Never assert a verification is missing as a fact; surface it as a candidate to
+  confirm, since file conventions and what counts as verified are calibrated at
   connect.
 
 ## Examples

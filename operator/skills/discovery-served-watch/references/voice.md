@@ -35,7 +35,7 @@ claims about timing (only the POS governs the date/method).
 - Never state or imply the deadline is set, the response is due on a specific date, or
   the matter is on the clock unless that is an observed, confirmed fact.
 - Never assert a service date or method that was not actually read off the POS. If it
-  could not be read, the voice is the surface-and-ask, not a filled-in guess.
+  could not be read, the voice says so and asks nothing, not a filled-in guess.
 
 ## Examples
 
@@ -60,17 +60,17 @@ claims about timing (only the POS governs the date/method).
 > separate from the deposition date. Confirm the type and service so both get set. I
 > have not calendared either.
 
-**Good - surface-and-ask (POS shows more than one method):**
+**Good - say so, ask nothing (POS shows more than one method):**
 
 > Special interrogatories were served on Delgado, but the proof of service marks two
-> methods, mail and electronic service, and the extension differs by method. Confirm
-> which method governs so the input is right. I have not picked one or set a date.
+> methods, mail and electronic service, and the extension differs by method. Which
+> method governs is the attorney's call. I have not picked one or set a date.
 
-**Good - surface-and-ask (POS unreadable):**
+**Good - say so, ask nothing (POS unreadable):**
 
 > A discovery document was filed to the Ruiz matter, but its proof of service page is
-> blank or illegible, so I can't read the service date or method. Could you check the
-> served copy so the deadline input is right? I have not set a date.
+> blank or illegible, so I can't read the service date or method. The served copy
+> needs a check. I have not set a date.
 
 **Bad - asserts a final deadline (crosses the lane):**
 
