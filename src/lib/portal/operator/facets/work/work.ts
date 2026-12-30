@@ -44,12 +44,8 @@ import {
 } from '../../../../operator/entitlement-compiler'
 import { restrictiveness } from '../../../../operator/vertical-floors'
 import type { LiveLevels } from '../../permission-change'
-import {
-  AGREEMENT_TIER_NAME,
-  kindLabel,
-  levelPhrase,
-  routineLevelPhrase,
-} from '../../tier-language'
+import { wordNamedBy } from '../../../../operator/permission-scale'
+import { kindLabel, levelPhrase, routineLevelPhrase } from '../../tier-language'
 
 /** One kind of action and the level in force for it, in plain language. */
 export interface WorkAuthorityRow {
@@ -250,8 +246,7 @@ function toRoutineView(
     todaySentence: routineLevelPhrase(current),
     levelUnconfirmed: unconfirmed,
     startVerbatim: row.start_verbatim,
-    startDetail:
-      row.start_verbatim === AGREEMENT_TIER_NAME[row.start_tier] ? null : row.start_verbatim,
+    startDetail: wordNamedBy(row.start_verbatim) === row.start_tier ? null : row.start_verbatim,
     canBecomeSentence: graduates ? levelPhrase(agreed) : null,
     canBecomeVerbatim: graduates ? row.ceiling_verbatim : null,
     capVerbatim: graduates ? null : row.ceiling_verbatim,

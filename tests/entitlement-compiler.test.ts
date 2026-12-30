@@ -59,7 +59,7 @@ describe('the level a routine runs at', () => {
     // `draft_for_review` on internal_write EXECUTES the write (the overlay's
     // _enforce_resolved), so it caps nothing; refused and unset are no level.
     const fixed = grid.rows.filter((r) => sendActionClassOf(r) === null)
-    expect(fixed.some((r) => r.start_tier !== 'flag-only')).toBe(true)
+    expect(fixed.some((r) => r.start_tier !== 'surfaces_it')).toBe(true)
     const writing = (write?: 'autonomous' | 'draft_for_review' | 'refused'): LiveExposure => ({
       ...live(),
       exposure: write ? { internal_write: write } : {},
@@ -125,7 +125,7 @@ describe('what an administrator may pick', () => {
         {
           ...rowNamed('Client verification'),
           routine: 'Capped sibling',
-          ceiling_tier: 'prepare-and-route',
+          ceiling_tier: 'prepares_it',
         },
       ],
     }
@@ -204,11 +204,12 @@ describe('compiling a pick', () => {
  * change, because the old words had none for Asks first. It is a real lowering.
  */
 const OLD_TIERS = ['flag-only', 'prepare-and-route', 'auto-handle']
+const NOW_STORED = ['surfaces_it', 'prepares_it', 'handles_it']
 const OLD_VALUE = ['refused', 'draft_for_review', 'autonomous']
 function oldWay(row: RoutineGridRow, tier: string) {
   const kind = sendActionClassOf(row)
   const target = OLD_TIERS.indexOf(tier)
-  if (kind === null || target > OLD_TIERS.indexOf(row.ceiling_tier)) return null
+  if (kind === null || target > NOW_STORED.indexOf(row.ceiling_tier)) return null
   return { actionClass: kind, to: OLD_VALUE[target] }
 }
 

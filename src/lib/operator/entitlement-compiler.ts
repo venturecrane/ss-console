@@ -32,18 +32,9 @@ import {
   type Ceiling,
   type ChangeDirection,
 } from './vertical-floors'
-import type { RoutineGrid, RoutineGridRow, RoutineTier } from './routine-grid'
+import { PERMISSION_SCALE, permissionValue, permissionWord } from './permission-scale'
+import type { RoutineGrid, RoutineGridRow } from './routine-grid'
 import { EXPOSURE_ACTION_CLASSES, type AuthoredExposureActionClass } from './customer-yaml/types'
-
-/** The four levels, least to most the Operator does on its own. */
-const LEVELS: readonly Ceiling[] = ['refused', 'draft_for_review', 'confirm', 'autonomous']
-
-/** The agreement's three routine words, as levels on the one scale. */
-const TIER_LEVEL: Readonly<Record<RoutineTier, Ceiling>> = {
-  'flag-only': 'refused',
-  'prepare-and-route': 'draft_for_review',
-  'auto-handle': 'autonomous',
-}
 
 /** A persona's levels by kind of action, as the seat holds them. */
 export interface LiveExposure {
@@ -103,9 +94,9 @@ export function sendActionClassOf(row: RoutineGridRow): string | null {
   return Object.keys(row.enforcement.exposure_keys).find((k) => k !== 'internal_write') ?? null
 }
 
-/** The most the agreement lets a routine do, on the one scale. */
+/** The most the agreement lets a routine do, as the value the seat enforces. */
 export function agreedLimitOf(row: RoutineGridRow): Ceiling {
-  return TIER_LEVEL[row.ceiling_tier]
+  return permissionValue(row.ceiling_tier)
 }
 
 export interface RoutineLevel {
@@ -133,7 +124,7 @@ export function resolveRoutineLevel(row: RoutineGridRow, live: LiveExposure): Ro
   if (kind === null) {
     const write = live.exposure['internal_write'] ?? 'refused'
     return {
-      level: write === 'refused' ? null : TIER_LEVEL[row.start_tier],
+      level: write === 'refused' ? null : permissionValue(row.start_tier),
       unknownActionClass: null,
     }
   }
@@ -174,7 +165,7 @@ export function permissionKinds(
         routines: rows.map((r) => r.routine),
         level: live.exposure[actionClass] ?? null,
         limit,
-        options: LEVELS.filter(
+        options: PERMISSION_SCALE.map((l) => l.value).filter(
           (l) => l !== 'confirm' && restrictiveness(l) >= restrictiveness(limit)
         ),
       },
@@ -262,7 +253,7 @@ export function compileLevelChange(
 
 /**
  * The request a Settings page served before 2026-12-29 makes: a routine and one
- * of its three words. Read as the kind of action that routine depends on, which
+ * of the older words. Read as the kind of action that routine depends on, which
  * is what it always set. Remove one release after the page stopped sending it.
  */
 export function requestFromRoutineForm(
@@ -273,8 +264,6 @@ export function requestFromRoutineForm(
   const row = grid.rows.find((r) => r.routine === routine)
   const actionClass = row ? sendActionClassOf(row) : null
   if (actionClass === null) return null
-  return {
-    actionClass,
-    level: Object.hasOwn(TIER_LEVEL, tier) ? TIER_LEVEL[tier as RoutineTier] : tier,
-  }
+  const word = permissionWord(tier)
+  return { actionClass, level: word === null ? tier : permissionValue(word) }
 }

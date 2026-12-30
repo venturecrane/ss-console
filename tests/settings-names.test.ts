@@ -88,7 +88,8 @@ const EVERY = {
 
 describe('the table', () => {
   it('is the contract, word for word and in its order', () => {
-    expect(SETTINGS_NAMES).toEqual(CONTRACT)
+    const { scale: _scale, ...names } = CONTRACT
+    expect(SETTINGS_NAMES).toEqual(names)
   })
 })
 
