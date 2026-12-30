@@ -1,5 +1,6 @@
 """What code lists and the Checker judges: what changed in each Word file, beside what a ready-made run made and the
-client's own copy, or after a fix beside the copy the Checker read; and each total that code cannot vouch for."""
+client's own copy, or after a fix beside the copy the Checker read; each fetched paper with pages nobody read; and each
+total that code cannot vouch for."""
 
 import json
 import re
@@ -26,7 +27,7 @@ def keep_read(rec: Record, step: str) -> None:
     if step not in rec.state["said"] and not kept.exists():
         for n, f in enumerate(given := _handed(rec)):
             keep(kept.with_suffix(f".{n}"), Path(f["path"]).read_bytes())
-        whole(kept, json.dumps({"files": given, "totals": _totals(rec)}))
+        whole(kept, json.dumps({"files": given, "totals": _totals(rec), "unread": files.not_read(rec.home)}))
 
 
 def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, str]]:
@@ -58,6 +59,7 @@ def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, 
     out += [f"{p}: made by a ready-made run, and not handed back" for p in sorted(spare)]
     acts = re.findall(r"\[act [^\]]+\]", str(rec.result().get("acts_done")))
     out += [f"ACT marked done by the Worker, its line will not be sent: {tag}" for tag in acts]
+    out += [x for x in files.not_read(rec.home) if x not in read.get("unread", [])]
     stood = read.get("totals", [])
     out += [x + " Unchanged by the fix: still WRONG if you found it WRONG." * (x in stood) for x in _totals(rec)]
     whole(at := rec.home / "read" / "changes.txt", text := "\n".join(out) + "\n")

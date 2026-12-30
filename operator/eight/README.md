@@ -141,7 +141,8 @@ nothing back: SMD hears of it from the hourly triage.
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,
 after a fix, the copy the Checker read (and the client's own too, where that copy was the fetched file itself), with
-how many were changed first; each act the Worker marked done; and each total of money the Worker
+how many were changed first; each act the Worker marked done; each paper fetched that has pages with
+few words or none and no reading kept; and each total of money the Worker
 listed that does not come to its parts or is not found where it is said to be. A check whose last line is not a plain
 verdict is asked once more for that line; still none is WRONG. Whether a document is a new paper or a
 new version of one is the Worker's word, and the Checker's to judge. The line of

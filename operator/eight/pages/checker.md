@@ -60,6 +60,10 @@ Rules:
 - The line of an act that waits for a go-ahead is added when the reply is sent,
   so its absence is no finding. Code lists each ACT the Worker marked done under
   "acts_done", whose line is not sent: one the file does not show done is WRONG.
+- Code lists each paper that was fetched and has pages nobody read (NOT READ).
+  Look at those pages. What they show that the work has wrong, or that the
+  reader needs and is not told, is WRONG; a page that bears on nothing is no
+  finding.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG. Go through each paper the work
   started from, one paragraph at a time: what it says that the work does not is

@@ -28,6 +28,7 @@ AS_FETCHED = "case-files/as-fetched"  # each Word file as it came: an agent may 
 OF_BYTES = ".sha256"  # in a page folder: the sha256 of the file its pages were read from
 PAGE_STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
 BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so whoever checks looks at the page
+PAID = "a saved reading"  # on the first line of one paid for before: either way the page was looked at, however short
 MOST_PAGES = 400
 FEW_WORDS = 20  # a page with fewer is most often a scan with a printed stamp or header over it
 NO_MATTER = "No matter is set on this request: find it with `cases`, then set it with `matter`."
@@ -228,10 +229,10 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
     saved = _paid_for(seat, home, _sha(path), asked, say)
     own = {n: layers[n - 1] for n in asked if layers and layers[n - 1] and n not in saved}
     for n, text in (saved | own).items():
-        whole(folder / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
+        whole(folder / f"{n}.txt", f"=== {name} | page {n}{f' | {PAID}' * (n in saved)} ===\n{text}\n")
     if have := sorted({*mine, *saved, *own}):
         say(f"Pages {_spans(have)} are in {folder}, each as <page>.txt.")
-    if thin := [n for n, text in own.items() if len(re.findall(r"[^\W\d_]{2,}", text)) < FEW_WORDS]:
+    if thin := [n for n, text in own.items() if _few(text)]:
         say(f"Pages {_spans(thin)} hold only a few words and may be scans with a stamp: look at them in {path}.")
     if unread := [n for n in pages if n not in have]:
         why = "they have no text, most often a scan" if layers else "this could not be opened as a PDF"
@@ -241,8 +242,27 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
     return not unread
 
 
-def _by_agent(page: Path) -> bool:
-    return page.is_file() and page.read_text(encoding="utf-8").partition("\n")[0].endswith(f"| {BY_AGENT} ===")
+def not_read(home: Path) -> list[str]:
+    """Each fetched PDF with pages that hold no text, or a scan under a few words, and that nobody's reading is kept of:
+    a paper can be fetched, even named as a source, and never looked at. One that cannot be opened is said too."""
+    out, store = list[str](), PageStore(home.parent / PAGE_STORE, lane="drafting", read_only=True, log=lambda _: None)
+    for path in sorted(p for p in (home / CASE_FILES).glob("*") if b"%PDF-" in p.read_bytes()[:1024]):
+        folder, sha, layers = home / PAGES / path.name.partition(" ")[0], _sha(path), _layers(path)
+        kept = {p.stem for p in folder.glob("*.txt") if _by_agent(p) or _by_agent(p, PAID)}
+        thin = [n for n, text in enumerate(layers or [], 1) if _few(text) and str(n) not in kept]
+        if left := [n for n in thin if not store.any_reading(sha, n)]:
+            out.append(f"NOT READ: pages {_spans(left)} of {path}: few words or none, and no reading of them is kept.")
+        elif layers is None and not kept:
+            out.append(f"NOT READ: {path}: it could not be opened here, and no reading of it is kept.")
+    return out
+
+
+def _few(text: str) -> bool:
+    return len(re.findall(r"[^\W\d_]{2,}", text)) < FEW_WORDS
+
+
+def _by_agent(page: Path, mark: str = BY_AGENT) -> bool:
+    return page.is_file() and page.read_text(encoding="utf-8").partition("\n")[0].endswith(f"| {mark} ===")
 
 
 def save(home: Path, row: Row, fid: str, page: str, reading: Path, say: Say) -> bool:

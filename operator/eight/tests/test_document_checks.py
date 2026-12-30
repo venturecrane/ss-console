@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import Row, files
+from eight.plumbing import CASE_FILES, Row, files
 from eight.reply import with_acts
 from eight.tests.plumbing.fake_seat import MATTER, ROW, Killed
 from eight.tests.stand import Stand, stand
@@ -192,6 +192,26 @@ def test_a_fix_that_also_drops_a_paragraph_shows_it_at_the_confirm(stand: Stand)
     assert f"NOW: {CAPTION}" in seen[0] and LAST not in seen[0]
     assert "What code lists for you" in stand.given("confirm")
     assert "What code lists for you" not in stand.given("checker")  # a first draft: there is nothing beside it
+
+
+def test_a_paper_nobody_read_is_put_to_the_checker_once(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fetched for the work and never looked at; one more comes with the fix, and only that one is new to the confirm."""
+    here, texts = stand.row_home / CASE_FILES, {b"%PDF-1": [""], b"%PDF-2": ["", ""]}
+    monkeypatch.setattr(files, "_layers", lambda path: texts.get(path.read_bytes()))
+    seen, makes = list[str](), hands_back(stand, CAPTION, BODY)
+
+    def brings(n: int) -> None:
+        makes()
+        here.mkdir(parents=True, exist_ok=True)
+        (here / f"f-{n} Letter {n}.pdf").write_bytes(b"%%PDF-%d" % n)
+
+    stand.does |= {"worker": lambda: brings(1), "fix": lambda: brings(2)}
+    stand.does["checker"] = lambda: seen.append(listed(stand)) or "WRONG: page 1 says it.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: seen.append(listed(stand)) or "VERDICT: RIGHT"
+    assert stand.go() == "filed"
+    assert "NOT READ: pages 1 of " in seen[0] and "Letter 1.pdf" in seen[0]
+    assert "What code lists for you" in stand.given("checker")
+    assert "NOT READ: pages 1-2 of " in seen[1] and "Letter 2.pdf" in seen[1] and "Letter 1.pdf" not in seen[1]
 
 
 def test_the_copy_the_checker_read_outlives_a_kill_in_the_fix(stand: Stand) -> None:
