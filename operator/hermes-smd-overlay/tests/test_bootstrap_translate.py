@@ -250,6 +250,9 @@ def test_saving_says_what_the_gate_does():
     saving, sending = (ln for ln in text.splitlines() if ln.startswith("- **"))
     assert "takes effect the moment you make it" in saving
     assert "act on your own" not in saving and "act on your own" in sending
+    # A level lets the write run; it never stands in for a person a skill has confirm first.
+    assert "get the confirmation first, whatever this level is" in saving
+    assert "get the confirmation first" not in sending
 
 
 def test_translate_no_exposure_yields_no_autonomy_section(tmp_path):
