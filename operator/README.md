@@ -50,7 +50,7 @@ operator/
 ├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
 ├── runners/                        # the seat's older jobs code (runners/tasks), still imported by the new route
 ├── eight/                          # the workspace's roles (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply
-├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-monitor
+├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-supervisor
 ├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh
 ├── bin/                            # provision-customer.sh, pause-customer.sh, fleet (releases; skill rollback = fleet release --skills <previous>)
 ├── fixtures/                       # synthetic data per vertical

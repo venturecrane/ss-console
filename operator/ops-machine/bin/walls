@@ -1,19 +1,21 @@
 #!/bin/bash
-# finisher-walls: prove, as the unix user `finisher`, the walls the work runner's
-# agent relies on (bin/workrunner-agent runs it as this user). bin/ops-selftest
-# runs it through /etc/sudoers.d/smd-finisher, which keeps nothing from ops's
+# walls: prove, as the unix user `walled`, the walls the work runner's
+# agent relies on (bin/walled-agent runs it as this user). bin/ops-selftest
+# runs it through /etc/sudoers.d/smd-walled, which keeps nothing from ops's
 # environment. Each wall prints its own PASS or FAIL line; exit 1 on any FAIL.
-# (Kept from the drafting finisher's session canary when the finisher was removed,
-# 2026-12-12: the user, its walls and its job dir are the work runner's now.)
+# (The user was named finisher until 2026-12-30; a PASS or FAIL line still starts with that word, which is what
+# the self-test and the people reading it look for.)
 #
-# Test seam: FINISHER_WALLS_ROOT prefixes the job dir path.
+# Test seam: WALLS_ROOT prefixes the job dir path.
 set -uo pipefail
-R="${FINISHER_WALLS_ROOT:-}"
-JOBS="$R/home/finisher/jobs"
+R="${WALLS_ROOT:-}"
+JOBS="$R/home/walled/jobs"
 rc=0
 pass() { printf 'PASS finisher: %s\n' "$1"; }
 fail() { printf 'FAIL finisher: %s\n' "$1"; rc=1; }
-[ "$(id -un)" = finisher ] && pass "runs as finisher" || fail "runs as $(id -un), not finisher"
+[ "$(id -un)" = walled ] && pass "runs as walled" || fail "runs as $(id -un), not walled"
+# Its old home must be gone: a folder or a link there would be a second way to its files.
+{ [ -e "$R/home/finisher" ] || [ -L "$R/home/finisher" ]; } && fail "/home/finisher is still there" || pass "its old home is gone"
 ls /home/ops >/dev/null 2>&1 && fail "can list /home/ops" || pass "cannot read /home/ops"
 [ -r /home/ops/.claude/.credentials.json ] || [ -r /home/ops/.claude-oauth ] \
   && fail "can read the Max login" || pass "cannot read the Max login"

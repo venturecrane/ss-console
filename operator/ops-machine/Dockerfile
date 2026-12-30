@@ -28,13 +28,13 @@ RUN apt-get update \
       libreoffice-writer-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
  && rm -rf /var/lib/apt/lists/*
 # libreoffice-writer-nogui and the fonts (2026-12-16): the Worker and the Checker look at each document's
-# rendered pages (operator/eight/pages: soffice to PDF, then pdftoppm and pdfinfo from poppler-utils).
+# rendered pages (their own instructions: soffice to PDF, then pdftoppm and pdfinfo from poppler-utils).
 # Only the seat image had LibreOffice (operator/templates/Dockerfile), so every agent hunted for a converter.
 # Liberation, Carlito and Caladea are metric-compatible with Times New Roman/Arial, Calibri and Cambria, so the
 # page breaks are the ones Word lays out.
 RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (the documents' rendered pages)"; exit 1; }
 # python3-docx: the work runner's walled agent builds and reads Word files with the system python3 as the
-# finisher user (bin/workrunner-agent), which sees no venv and has no network to install anything. Its own
+# finisher user (bin/walled-agent), which sees no venv and has no network to install anything. Its own
 # canary, `workrunner-agent --canary`, failed "python-docx importable" on the first image that carried it
 # (2026-12-07); the rehearsals had run as the ops user, whose tools venv has the library.
 
@@ -62,40 +62,47 @@ RUN chmod 0755 /usr/local/bin/ops-entrypoint
 # (a file in ~/bin still wins, for smd-ops's hand-installed ones).
 COPY bin/ /opt/ops/bin/
 COPY crontab-workspace /opt/ops/crontab-workspace
-# smd-ops's schedule: the entrypoint takes the finisher tick's line from it.
+# smd-ops's schedule (bin/ops-schedule installs the one or the other, whole, at every boot).
 COPY crontab /opt/ops/crontab
 # A client workspace's Claude auto-mode rules; the entrypoint fills and installs
 # them every boot (bin/ops-workspace-automode).
 COPY workspace-automode.json /opt/ops/workspace-automode.json
-RUN chmod 0755 /opt/ops/bin/*
+# Some scripts have an old name too (old-names: `<old> <new>`, one a line), a link beside them made here: the build
+# fails on a name that is taken and on a link that points at nothing.
+COPY old-names /opt/ops/old-names
+RUN chmod 0755 /opt/ops/bin/* \
+ && while read -r old new; do ln -s "$new" "/opt/ops/bin/$old" || exit 1; done < /opt/ops/old-names \
+ && if find /opt/ops/bin -xtype l | grep .; then echo 'a link in /opt/ops/bin points at nothing' >&2; exit 1; fi
 
-# The walled user the work runner's agent runs as (bin/workrunner-agent,
-# docs/runbooks/operator/finisher.md; named for the drafting finisher, removed
-# 2026-12-12): no way into /home/ops (0700, the entrypoint), no fly or gh (both
+# The walled user the agent runs as (bin/walled-agent,
+# docs/runbooks/operator/finisher.md; named finisher until 2026-12-30, the same
+# uid): no way into /home/ops (0700, the entrypoint), no fly or gh (both
 # 0750 root:ops below, so ops and root still run them), and no sudo. Its job dir
 # is a bind mount of /home/ops/finisher-jobs (the entrypoint), so client text
-# stays on the encrypted volume. /var/lib/smd-finisher holds root's record of
+# stays on the encrypted volume. /var/lib/smd-walled holds root's record of
 # the agent's canary (workrunner-canary.json). The flyctl tarball unpacks owned
 # by uid 1001, this user's uid, so the binaries are chowned to root explicitly
 # and the build fails if anything else outside its home carries that uid
 # (2026-12-01: the self-test caught the user able to run fly).
-RUN useradd --uid 1001 --create-home --shell /bin/bash finisher \
- && install -d -o finisher -g finisher -m 0700 /home/finisher/jobs \
- && install -d -o root -g root -m 0755 /var/lib/smd-finisher \
+RUN useradd --uid 1001 --create-home --shell /bin/bash walled \
+ && install -d -o walled -g walled -m 0700 /home/walled/jobs \
+ && install -d -o root -g root -m 0755 /var/lib/smd-walled \
  && chown root:ops /usr/local/bin/flyctl /usr/bin/gh \
  && chmod 0750 /usr/local/bin/flyctl /usr/bin/gh \
- && if find / -xdev -uid 1001 -not -path '/home/finisher*' | grep -q .; then \
-      echo 'a file outside /home/finisher is owned by uid 1001 (finisher); a tarball kept its uid' >&2; exit 1; fi
-COPY finisher/settings.json /opt/ops/finisher/
-COPY finisher/sudoers /etc/sudoers.d/smd-finisher
-# The work runner's no-network runner (finisher/offline): root-owned and 0755, so the finisher user runs
-# it and cannot change it; bin/workrunner-agent allows python3 and four others only through it.
-COPY finisher/offline /opt/ops/finisher/offline
-RUN chmod 0644 /opt/ops/finisher/settings.json \
- && chown root:root /opt/ops/finisher/offline \
- && chmod 0755 /opt/ops/finisher/offline \
- && chmod 0440 /etc/sudoers.d/smd-finisher \
- && visudo -cf /etc/sudoers.d/smd-finisher
+ && if find / -xdev -uid 1001 -not -path '/home/walled' -not -path '/home/walled/*' | grep -q .; then \
+      echo 'a file outside /home/walled is owned by uid 1001 (walled); a tarball kept its uid' >&2; exit 1; fi
+COPY finisher/settings.json /opt/ops/walled/
+COPY finisher/sudoers /etc/sudoers.d/smd-walled
+# The no-network runner (finisher/offline): root-owned and 0755, so the walled user runs
+# it and cannot change it; bin/walled-agent allows python3 and four others only through it.
+# /opt/ops/finisher is a link to its folder: the checkout still tells the agent to run it by that path.
+COPY finisher/offline /opt/ops/walled/offline
+RUN chmod 0644 /opt/ops/walled/settings.json \
+ && chown root:root /opt/ops/walled/offline \
+ && chmod 0755 /opt/ops/walled/offline \
+ && ln -s walled /opt/ops/finisher \
+ && chmod 0440 /etc/sudoers.d/smd-walled \
+ && visudo -cf /etc/sudoers.d/smd-walled
 
 # Root only for the entrypoint itself: it chowns the freshly mounted volume and
 # starts cron, which runs the ops user's jobs AS ops. Every interactive session

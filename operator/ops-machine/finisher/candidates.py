@@ -3,15 +3,15 @@
     python3 operator/ops-machine/finisher/candidates.py [--workspaces F]
         [--rows-dir D] [--now ISO]
 
-Runs on smd-ops under ss-env (bin/ops-finisher-tick), with no model. For each
+Runs on smd-ops under ss-env (bin/ops-coordinator-tick), with no model. For each
 client workspace in workspaces.json whose ``workrunner.enabled_kinds`` is not
 empty, it reads the seat's audit ledger through the runtime-read seam (the same
 read work-health uses, ``bin.lib.seam_pull``) and prints one tab-separated line
 per job the work runner may take. (The drafting finisher's branch, a job that
 ended held or failed on a stop SMD owns, was removed 2026-12-12 with the finisher.)
 
-For the work runner (operator/workrunner, run by bin/ops-workrunner-run),
-And, for the work runner (operator/workrunner, run by bin/ops-workrunner-run),
+For the work runner (operator/workrunner, run by bin/ops-coordinator-run),
+And, for the work runner (operator/workrunner, run by bin/ops-coordinator-run),
 each drafting job that is still WAITING on the seat: its newest state row is
 ``DRAFTING_JOB_SUBMITTED`` or ``DRAFTING_JOB_QUEUED``, written more than
 ``QUEUED_MINUTES`` ago (a job of a kind whose lane proof is absent stays queued
@@ -65,7 +65,7 @@ is never a way round the hold (#4500). Its kind is the general kind ``as_asked``
 of a thread (``conversation_id``) is offered: a later email's row waits until the one ahead has ended. Its line
 carries a seventh column, the row's KEYS: ``m<16 hex>`` for its matter (``matter_number``) when it names one and
 ``t<16 hex>`` for its thread, each the first 16 hex of a sha256 (:func:`claim_keys`), so no matter number reaches
-a log. The claim waits only on another live hand-over sharing a key (bin/ops-finisher-claim, ONE AT A TIME).
+a log. The claim waits only on another live hand-over sharing a key (bin/ops-coordinator-take, ONE AT A TIME).
 
 And, for the work runner, each DEMAND waiting on the seat (``lane_waiting`` with ``DEMAND``), of
 ``demand_letter`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows

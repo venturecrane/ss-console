@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-AGENT = Path(__file__).resolve().parents[2] / "bin" / "workrunner-agent"
+AGENT = Path(__file__).resolve().parents[2] / "bin" / "walled-agent"
 OPERATOR = Path(__file__).resolve().parents[3]
 
 
@@ -30,12 +30,16 @@ def test_the_walled_list_is_the_runners_list_and_python_is_never_allowed_bare() 
     from workrunner_adapters import worker_cli
 
     agent = _module()
-    argv = agent._argv("/home/finisher/jobs/wr-x")
+    argv = agent._argv("/home/walled/jobs/wr-x")
     bash = [a for a in argv if a.startswith("Bash(")]
     # The wrapper and the adapters allow the same programs; the wall's runner is the image's root-owned copy,
     # and it is the path the walled agent's task names.
-    assert agent.OFFLINE == worker_cli.WALLED_OFFLINE
-    assert bash == worker_cli.bash_rules(worker_cli.WALLED_OFFLINE)
+    # The image has the runner under two names (/opt/ops/finisher is a link), and a rule holds for the path as typed:
+    # exactly the runner's list under each, and nothing else.
+    assert worker_cli.WALLED_OFFLINE in agent.OFFLINE_NAMES
+    assert set(agent.OFFLINE_NAMES) == {"/opt/ops/walled/offline", "/opt/ops/finisher/offline"}
+    assert set(bash) == {rule for name in agent.OFFLINE_NAMES for rule in worker_cli.bash_rules(name)}
+    assert len(bash) == len(set(bash))
     task = {"brief": "b", "inputs_dir": "/i", "out_dir": "/o", "limits": {"max_cost_micros": 1, "timeout_s": 1}}
     assert f"`{worker_cli.WALLED_OFFLINE} python3`" in worker_cli.prompt(task, worker_cli.walled().offline)  # type: ignore[arg-type]
     # What the real runs needed to read Word and PDF files, and to walk a matter's folders.
@@ -51,7 +55,7 @@ def test_the_walled_list_is_the_runners_list_and_python_is_never_allowed_bare() 
     for loose in ("Bash(python3 *)", "Bash(find *)", "Bash(sed *)", "Bash(sort *)", "Bash(*)"):
         assert loose not in bash
     assert not any(a.startswith("Bash(unshare") for a in bash)  # the agent program refuses every one
-    assert argv[argv.index("--settings") + 1] == "/opt/ops/finisher/settings.json"
+    assert argv[argv.index("--settings") + 1] == "/opt/ops/walled/settings.json"
 
 
 #: What each allowed program is run with here: harmless, and never waiting on input.

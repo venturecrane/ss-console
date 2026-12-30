@@ -1,0 +1,34 @@
+name: ops-image
+
+# Builds the image of the client workspaces and smd-ops, and boots it twice on one volume, before it is ever
+# deployed. Until 2026-12-30 the first build of a change to it was the deploy itself, on the Machine that works a
+# client's requests. No secret is used and nothing is pushed.
+on:
+  pull_request:
+    paths:
+      - 'operator/ops-machine/**'
+      - '.github/workflows/ops-image.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t ops-image operator/ops-machine
+      # The runner's Ubuntu forbids a plain user its own network namespace, which the walled user's no-network
+      # python is made of. A Fly Machine has no such rule, so this throwaway runner is set the same.
+      - name: Allow a plain user a namespace, as a Fly Machine does
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Boot it as a workspace on a used volume, twice, and as smd-ops on a new one
+        run: bash operator/ops-machine/boot-test.sh ops-image
