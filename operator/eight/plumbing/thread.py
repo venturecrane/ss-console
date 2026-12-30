@@ -31,7 +31,7 @@ MAX_NAME_BYTES = 200
 
 NOTE_WORDS = (
     "That note is what the Operator's own turn on this email did on the file. Those acts are done or its own to do: "
-    "never do them again, decline them or call them impossible.",
+    "never do them again, decline them or call them impossible, unless the note says one is yours.",
     "The note is unproven: run `list` before the reply is written, and say an act is done only when the list shows it.",
     "Answer the email's side questions from the note in your own words. Never quote it, pass on a question from it, or "
     "mention teams, hand-overs, workspaces or who is working on what.",

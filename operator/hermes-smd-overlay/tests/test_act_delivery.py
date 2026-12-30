@@ -149,7 +149,7 @@ def _run_one():
 def told(relay_mod, monkeypatch):  # noqa: F811
     rows: list = []
     monkeypatch.setattr(
-        relay_mod[0].smd_owed, "record", lambda *a, **k: rows.append((*a, k)) or True
+        relay_mod[0].turn_over.smd_owed, "record", lambda *a, **k: rows.append((*a, k)) or True
     )
     return rows
 
@@ -187,7 +187,7 @@ def test_an_agreed_act_nobody_called_is_never_reported_as_done(relay_mod, told, 
     assert "has not been done" in reply["text"]
     [(kind, message_id, detail, code)] = told
     assert detail.startswith("agreed to and not done") and code == {"code": "act_not_done"}
-    assert kind == mod.smd_owed.KIND_NOT_FULFILLED and message_id == "msg_yes"
+    assert kind == mod.turn_over.smd_owed.KIND_NOT_FULFILLED and message_id == "msg_yes"
     assert PROPOSAL in detail and "0b91ee42" not in detail
 
 
