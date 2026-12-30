@@ -111,7 +111,7 @@ def check_outputs(job_id: str, out: Path) -> dict[str, Any] | str:
         return "finish_no_dry_run"  # no dry run of a waiting job reached its delivery in that folder
     m = json.loads((out / FINISH).read_text(encoding="utf-8"))
     if m.get("replay"):
-        return "finish_replay_manifest"  # a readiness replay of a past request: never filed for real
+        return "finish_replay_manifest"  # a dry run marked a replay of a past request (none is made now): never filed
     if m.get("dry") and m.get("waiting_at_dry") is not True:
         return "finish_not_waiting_at_dry"  # its job was not waiting when the dry run read it: a past request
     if m.get("job_id") != job_id:

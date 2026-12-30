@@ -1,8 +1,6 @@
-"""A litigation job the seat keeps no envelope for (a delivered one's is wiped) is read for a dry sitting from the
-envelope a replay rebuilt from its ledger row (``inputs --dry --envelope-stdin``). Invented values only.
-
-WHY (2026-12-14): every litigation seat ledger row skipped the readiness replay (``envelope_not_rebuilt``), and once
-its envelope is rebuilt, the seat's dry inputs read would still find no envelope of its own.
+"""A litigation job the seat keeps no envelope for (a delivered one's is wiped) is read from the envelope
+the workspace hands it (``inputs --dry --envelope-stdin``, workrunner_adapters/litigation_sitting.py). Invented
+values only.
 """
 
 from __future__ import annotations

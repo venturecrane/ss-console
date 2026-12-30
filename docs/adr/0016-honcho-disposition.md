@@ -12,6 +12,10 @@ related-issue: TBD (filed as follow-on to the locked Hermes-alignment plan dated
 
 **Status:** Accepted (Captain decision, 2026-05-24); **amended 2026-05-30** — see Revision below.
 
+## Revision (2026-12-30): Hermes' own flat files are off
+
+`MEMORY.md` and `USER.md` are off on every seat, in code (`operator/hermes-smd-overlay/bootstrap/translate.py`), and the runtime's `memory` tool is not offered. Each is one file per profile with no author and no date, read on every turn whoever is asking, so a note one person gave would shape the work for another. What a person tells the Operator has one record, per person and dated (`hermes-smd-peer-memory`), and both the Agent and the Document Deliverables System read it. The 2026-05-30 choice of the flat files as the Phase 1 memory had no effect on what was kept: our limits refused the `memory` tool from 2026-06-17 on. A file a seat already holds is left on its volume. Honcho stays deferred.
+
 ## Revision (2026-05-30) — Honcho deferred behind the owned-memory file; flat-file core restored
 
 The first real boot of customer-zero exposed that the in-container Honcho integration was **fictional**: `bootstrap.sh` ran `python -m honcho.migrations` / `python -m honcho.server` against the pip package `honcho-ai`, which is the Honcho **client SDK**, not the server. Real Honcho v3.0.7 ([plastic-labs/honcho](https://github.com/plastic-labs/honcho)) is a uv **source repo** — `fastapi run src/main.py` (api) plus a **separate `python -m src.deriver`** worker (the deriver is what produces the conclusions this ADR's mirror depends on), alembic migrations via `scripts/provision_db.py`, requiring **pgvector** Postgres and a **mandatory LLM provider**. The Machine had never booted; it died at the fictional migration step.

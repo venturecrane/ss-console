@@ -230,3 +230,24 @@ def test_an_unreachable_broker_never_reads_as_a_smokeball_outage(monkeypatch):
     assert "audit broker unreachable" in text
     for marker in ("timed out", "Connection refused", "All connection attempts failed", "Errno"):
         assert marker not in text
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "matter", "folder"),
+    [
+        ("/matters/m-1/documents/files", {"fileName": "Invented.pdf", "folderId": "d-2"}, "m-1", "d-2"),
+        ("/tasks", {"matterId": "m-1", "subject": "Invented words"}, "m-1", None),
+        ("/tasks", {"subject": "Invented words"}, None, None),
+    ],
+)
+def test_a_write_names_the_matter_and_the_folder_its_body_does_and_no_text(monkeypatch, path, body, matter, folder):
+    """What the workspace is told the Operator did (``workspace_broker/seat_writes.py``) needs both ids; Law 15."""
+    broker = _Broker()
+    monkeypatch.setenv(wr.SOCKET_ENV, broker.path)
+    monkeypatch.setenv(wr.ACTOR_ENV, "seat-probe:test")
+    _client([]).request("POST", path, json=body)
+    assert [(r["phase"], r["matter_id"], r["folder_id"]) for r in broker.rows] == [
+        ("intent", matter, folder),
+        ("result", matter, folder),
+    ]
+    assert "Invented" not in json.dumps(broker.rows)

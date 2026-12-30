@@ -560,7 +560,7 @@ def test_a_list_first_then_a_draft_is_the_row_a_draft_first_then_a_list_is(on) -
     for held in _held(db):
         row = handover_return.read_row(db, held["id"])
         own = {k: row[k] for k in ("matter_id", "matter_number", "document_class")}
-        env = {k: v for k, v in row["envelope"].items() if k != "tasks"}
+        env = {k: v for k, v in row["envelope"].items() if k not in ("tasks", "seat_notes")}  # each names its email
         seen.append((own, env, [(t["lane"], t["matter_id"]) for t in row["tasks"]]))
     assert seen[0] == seen[1] and seen[0][0] == {
         "matter_id": HARLAN,

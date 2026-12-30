@@ -865,7 +865,7 @@ describe('operator client-portal surfaces stay vertical-agnostic (ADR 0052)', ()
   //     legitimate vertical config, not product structure — the same out-of-scope
   //     category as capability adapters and practice_areas (ADR 0052 "Out of
   //     scope").
-  //   - the admin console (src/pages/admin/**): it observes/authors one specific,
+  //   - the admin portal (src/pages/admin/**): it observes/authors one specific,
   //     possibly-law customer, so per-customer law values are legitimate there.
   const OPERATOR_SURFACE_ROOTS = [
     resolve('src/pages/portal/products/operator'),

@@ -1,6 +1,6 @@
 ## Lifecycle UI Smoke Test — Browser Agent
 
-You are testing the SMD Services admin console at **https://smd.services** to verify the Phase 2a lifecycle pages render correctly and basic interactions work. Use the Chrome extension MCP tools (`mcp__claude-in-chrome__*`) for all browser interaction.
+You are testing the SMD Services admin portal at **https://smd.services** to verify the Phase 2a lifecycle pages render correctly and basic interactions work. Use the Chrome extension MCP tools (`mcp__claude-in-chrome__*`) for all browser interaction.
 
 ### Prerequisites
 - Navigate to `https://smd.services/admin` and log in if prompted

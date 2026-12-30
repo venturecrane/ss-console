@@ -82,7 +82,6 @@ const EVERY = {
     },
   ],
   people: [{ name: 'P', channel: 'email' }],
-  memory: { user_profile_enabled: false },
   machine: { lane_memory_mb: 1024 },
   users: [{ email: 'p@example.com', role: 'principal' }],
 }

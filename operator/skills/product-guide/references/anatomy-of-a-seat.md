@@ -62,7 +62,6 @@ All of a seat's working data lives on the seat's own storage volume. Each seat h
 | Store             | What it holds                                         | Notes                                                                                                            |
 | ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Profile home      | The worker's identity, configuration and skills       | Rebuilt from authored configuration at boot                                                                      |
-| Flat-file memory  | Notes the runtime keeps                               | Can be switched off per seat, for example on a seat shared by several people                                     |
 | Agent-state store | Learned preferences                                   | Written by the agent through its tools                                                                           |
 | Permissions       | A client's changes to a routine's permission          | Always held at or below the highest step agreed with SMD, checked when written and when read. Survives a rebuild |
 | Stop state        | Pause and safety-stop state                           |                                                                                                                  |

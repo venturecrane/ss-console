@@ -26,22 +26,11 @@ for every one) are answered ``window_elapsed``, as the live port answers a batch
 nothing for them and each step then asks them directly, so a $0 rehearsal shows the fallback-to-direct path;
 counted ``window_elapsed_by_stage``.
 
-``strict`` (the readiness sweep's replay) refuses a call with no saved answer instead (``Unreplayable``,
-chron_replay.py): the step fails and no reply is made up. It also refuses a WORK RUN whose saved answer was to a
-request asked another way today (its reads, model or brief): ``saved_answer_stale:<step>``, an input failure of
-the replay, never the job's. A work run saved before #4600 named its step's model is the same ask when naming
-``UNNAMED_RAN_ON`` is its only difference (``same_ask``): served exact, counted ``model_named_since_saved_by_step``.
-A run (work run or direct call) whose only difference is its model moved to that model's successor
-(replay_models.toml ``[successors]``, ``across_successor``) is served exact too, counted
-``served_across_model_successor_by_step``.
-A changed model call is still served, counted ``served_changed``, and a replay
-with any reads ``reached_filing_with_stale_answers``, never a pass.
-
-``fallback`` (the readiness sweep's replay, ``--fallback-answers``, stub only): a call with no saved answer is
-given the port's generic well-formed reply instead (a session that left no file, a model reply with no text:
-a step declares no other shape, workrunner/core/declaration.py ``StepDecl``), counted ``fallback_by_stage``, so
-a step new since the request is exercised and its own checks judge it. Made only inside ``stub_paths``
-(``assert_stub``): never on a real worker. A replay that used one is never a quality pass (readiness_sweep).
+A SAVED RUN UNDER ANOTHER MODEL NAME: a work run saved before #4600 named its step's model is the same ask when
+naming ``UNNAMED_RAN_ON`` is its only difference (``same_ask``): served exact, counted
+``model_named_since_saved_by_step``. A run (work run or direct call) whose only difference is its model moved to that
+model's successor (replay_models.toml ``[successors]``, ``across_successor``) is served exact too, counted
+``served_across_model_successor_by_step``. Any other changed call is still served, counted ``served_changed``.
 
 THE PAID PATHS ARE SHUT for the length of a stub sitting (``stub_paths``): the walled agent and the
 subscription agent raise ``PaidPathRefused``; the root wrapper's client (wrapper_api ``WrapperClient``) is never
@@ -55,7 +44,6 @@ import contextlib
 import json
 import sqlite3
 import sys
-import time
 import tomllib
 from collections import Counter
 from collections.abc import Iterator
@@ -66,25 +54,11 @@ from workrunner.core import hashing, kept
 from workrunner.core.work import WORK_RUN
 from workrunner.ports.model import ModelReply, window_elapsed
 from workrunner.ports.worker import WorkerReply
-from workrunner_adapters.chron_replay import Unreplayable, _parts
+from workrunner_adapters.chron_replay import _parts
 
 
 class PaidPathRefused(RuntimeError):
     """A stub sitting reached a path that would call a paid model: it fails, and nothing is called."""
-
-
-class FallbackRefused(RuntimeError):
-    """A fallback answer asked for outside a stub sitting (every paid path shut): never made."""
-
-
-#: How many ``stub_paths`` blocks are open in this process: a fallback answer is made only inside one.
-_SHUT = [0]
-
-
-def assert_stub() -> None:
-    """Refuse unless every paid path is shut (``stub_paths``): a fallback answer exists only on the stub."""
-    if _SHUT[0] <= 0:
-        raise FallbackRefused("a fallback answer is made only in a stub sitting")
 
 
 def state_dbs(home: Path) -> list[Path]:
@@ -113,20 +87,10 @@ KEPT_ASKED, NONE_ASKED = _RUNS.format("request_json"), _RUNS.format("NULL")
 
 class Answers:
     """The old run's settled calls (none when no job home is given), read only, by call key; and what was
-    served, stubbed or refused, by stage (a call key's first part, never its rest, which may name a file)."""
+    served or stubbed, by stage (a call key's first part, never its rest, which may name a file)."""
 
-    def __init__(
-        self, home: Path | None, *, strict: bool = False, batch_window_elapsed: str | None = None,
-        fallback: bool = False,
-    ) -> None:  # fmt: skip
+    def __init__(self, home: Path | None, *, batch_window_elapsed: str | None = None) -> None:
         self.dbs = state_dbs(home) if home is not None else []
-        self.strict = strict
-        #: A call with no saved answer given the port's generic reply, counted, never refused (see the module).
-        self.fallback = fallback
-        self.fallbacks: Counter[str] = Counter()
-        #: Each fallback served: (when, wall clock as the runner's own; the step that asked, from the runner's idem
-        #: key ``<job>:<gen>:<step>:<call key>:<hash>``). A failure is a fallback wall only on a step fed by one.
-        self.fallback_marks: list[tuple[float, str]] = []
         self.counts: Counter[str] = Counter()
         self.missing: Counter[str] = Counter()
         #: The stages whose batch rounds run out of window (``elapsed_for``): None, ``{"all"}`` or firm names.
@@ -167,7 +131,7 @@ class Answers:
         return out
 
     def pick(self, idem_key: str, *, work: bool, model: str | None = None) -> tuple[Path, int, dict[str, Any]] | None:
-        """The saved answer to this call, or None (a minimal reply follows); strict: raise instead. ``model``: the
+        """The saved answer to this call, or None (a minimal reply follows). ``model``: the
         model today's work run is asked on (its task's), so a run saved before #4600 named it can be matched."""
         key, prefix = _parts(idem_key)
         found = self.runs(key, work=work)
@@ -182,53 +146,21 @@ class Answers:
             if exact:
                 parts = idem_key.split(":")
                 self.successor[parts[2] if len(parts) > 4 else "?"] += 1
-        if found and not exact and work and self.strict:
-            # A work run asked another way today (its reads, model or brief): the old run's files answer another
-            # to-do list (a demand's 16 old files against today's 16 ids, 4 matching, 2026-12-13). Never served.
-            step = idem_key.split(":")[2] if len(idem_key.split(":")) > 4 else "?"
-            self.counts[f"{STALE}:{step}"] += 1
-            raise Unreplayable(f"{STALE}:{step}")
         if exact or found:
             self.counts["served_exact" if exact else "served_changed"] += 1
             state, job_id, _hash, wire, _asked = (exact or found)[0]
             return state, job_id, wire
         stage = key.split(":")[0] or "?"
-        if self.fallback:
-            assert_stub()
-            self.fallbacks[stage] += 1
-            parts = idem_key.split(":")
-            self.fallback_marks.append((time.time(), parts[2] if len(parts) > 4 else ""))
-            self.counts["fallback"] += 1
-            return None  # the port's generic reply of the valid shape, marked by its count
         self.missing[stage] += 1
-        if self.strict:
-            self.counts["no_saved_answer"] += 1
-            raise Unreplayable(f"unreplayable: no saved answer for a {stage!r} call")
         self.counts["stubbed"] += 1
         return None
 
-    def made_model_calls(self) -> bool:
-        """Whether the old run made model calls of its own (a chronology planned on direct calls)."""
-        for db in self.dbs:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-            try:
-                for (reply,) in conn.execute("SELECT reply_json FROM calls WHERE reply_json IS NOT NULL"):
-                    if not (json.loads(reply).get("usage") or {}).get(WORK_RUN):
-                        return True
-            finally:
-                conn.close()
-        return False
-
     def report(self) -> dict[str, Any]:
         out = {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
-        out |= {"fallback_by_stage": dict(self.fallbacks)} if self.fallback else {}
         out |= {"model_named_since_saved_by_step": dict(self.model_named)} if self.model_named else {}
         out |= {"served_across_model_successor_by_step": dict(self.successor)} if self.successor else {}
         return out | ({"window_elapsed_by_stage": dict(self.elapsed)} if self.window_out is not None else {})
 
-
-#: A replay's work run whose saved answer was to a request asked another way: refused (``Answers.pick``).
-STALE = "saved_answer_stale"
 
 #: The model a work run that named none ran on until #4600 (2026-12-13) named every paid step's: the agent
 #: program's own default (replay_models.toml, "the tier it ran on by default. No step changes tier."). Since then
@@ -358,8 +290,6 @@ def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
     from workrunner_adapters import direct_model, wrapper_api
 
     def for_workspace(state_dir: Path, batch_stages: list[str], *a: Any, chron_route: str = "direct", **k: Any) -> Any:
-        if answers.strict and not answers.made_model_calls():
-            return None, direct_model.route(False, [])  # an old run on sessions is replayed on sessions
         return StubModel(answers), direct_model.route(True, list(batch_stages), chron_route)
 
     out: list[tuple[Any, str, Any]] = [(wrapper_api, "WrapperClient", _ShutClient)]
@@ -381,25 +311,19 @@ def stub_paths(answers: Answers) -> Iterator[None]:
     from workrunner_adapters import sitting_lanes  # noqa: F401 - every lane's driver loaded, so its names are replaced too
 
     saved: list[tuple[Any, str, Any]] = []
-    shut = False
     try:
         for module, attr, new in _replacements(answers):
             saved.append((module, attr, getattr(module, attr)))
             setattr(module, attr, new)
-        _SHUT[0], shut = _SHUT[0] + 1, True
         yield
     finally:
-        if shut:
-            _SHUT[0] -= 1
         for module, attr, old in reversed(saved):
             setattr(module, attr, old)
 
 
 __all__ = [
     "Answers",
-    "FallbackRefused",
     "PaidPathRefused",
-    "assert_stub",
     "StubModel",
     "StubWorker",
     "stub_paths",

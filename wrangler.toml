@@ -5,7 +5,7 @@
 # Custom domains (added in the Cloudflare dashboard → Workers & Pages → ss-web
 # → Domains → Custom Domain):
 #   smd.services         — marketing site (public pages)
-#   admin.smd.services   — admin console
+#   admin.smd.services   — admin portal
 #   portal.smd.services  — client portal
 #
 # All three hostnames hit this single Worker. Subdomain routing happens in

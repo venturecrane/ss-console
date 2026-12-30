@@ -511,3 +511,16 @@ def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
     assert refused == {"action": "block", "message": whole_email.SEND_REFUSAL}
     assert mod._deliver_text_reply("s-classless", CLOSING, origin=origin) == "with_workspace"
     assert sent == []
+
+
+def test_a_plain_copy_request_is_done_and_answered_in_its_own_turn(relay_mod, broker) -> None:  # noqa: F811
+    """Nothing is handed over: the copy and the reply both run, and no row opens."""
+    mod = relay_mod[0]
+    _turn("s-plain")
+    copied = {"matter_id": "m-31", "file_ids": ["f-7"], "folder_id": "d-2"}
+    assert _calls(mod, "s-plain", "mcp_smokeball_copy_files_to_folder", args=copied) == [None]
+    assert _calls(mod, "s-plain", SEND) == [None]
+    whole_email.end_of_turn(
+        inbound.SESSION_INBOUND_ORIGIN.bound_this_turn("s-plain"), lambda _e: True
+    )
+    assert _rows(broker["db"]) == [] and broker["calls"] == []

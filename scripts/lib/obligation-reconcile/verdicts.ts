@@ -195,7 +195,7 @@ export function alertFor(row: Obligation, verdict: Verdict, today: string): Aler
     // one day must not collapse into a single row under the composite key.
     driver: `obligation:${row.obligation_id}:${condition}`,
     // An alert summary MAY carry `what`. This path ends at team@smd.services
-    // over Resend and at the admin console, both private. The findings list is
+    // over Resend and at the admin portal, both private. The findings list is
     // the opposite case -- see the redaction note at the overdue finding.
     summary: alertSummary(row, verdict),
     details_json: JSON.stringify({

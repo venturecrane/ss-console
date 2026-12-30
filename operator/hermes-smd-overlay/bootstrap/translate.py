@@ -9,19 +9,14 @@ The Hermes-native config consumes the multi-persona pattern documented
 in ADR 0011; per-persona ``SOUL.md`` is what Hermes loads as identity
 at profile boot.
 
-Memory disposition (ADR 0016, revised 2026-05-30)
+Memory disposition (ADR 0016, revised 2026-12-30)
 -------------------------------------------------
-Hermes' always-on flat-file core (``MEMORY.md`` / ``USER.md``) is the
-Phase-1 memory substrate; the translator leaves it alone so Hermes
-auto-creates and maintains it at profile boot. Honcho — the *inferred*
-memory engine — is a swappable provider that, per ADR 0016, sits behind
-the customer-owned D1/R2 file and feeds it; it is deferred to Phase 2
-and is NOT wired here. Earlier revisions of this module emitted a tuned
-Honcho config block and tombstoned the flat-file core; both were removed
-when the never-booted Honcho integration was found to be fictional (the
-in-container ``honcho-ai`` server does not exist). Do not re-introduce a
-memory-provider config block until the real Honcho v3.0.7 source vendor
-lands (Phase 2).
+Hermes' own flat files (``MEMORY.md`` / ``USER.md``) are off on every seat: one
+of each per profile, with no author, read whoever is asking. What a person tells
+the Operator is kept per person by ``hermes-smd-peer-memory``. Honcho, the
+*inferred* memory engine, is deferred to Phase 2 and is NOT wired here. Do not
+re-introduce a memory-provider config block until the real Honcho v3.0.7 source
+vendor lands (Phase 2).
 
 Structural-vs-non-structural change rule (ADR 0019)
 ---------------------------------------------------
@@ -1459,19 +1454,12 @@ _MARKETING_REFUSED_TOOLSETS = ("web",)
 
 
 #: The guide role (ss ADR 0105) answers only from the library its skill ships.
-#: The native ``web`` toolset would be an outside source; ``memory`` would let
-#: one asker's words shape another's answer; ``establishment`` would let a
+#: The native ``web`` toolset would be an outside source; ``establishment`` would let a
 #: conversation author voice or rules, and offers ``operations_request``, the
 #: firm-seat route to SMD changes, which a guide seat has none of. Reading the
 #: library stays (``file``, ``skills``), fenced to the one enabled skill.
 _GUIDE_ROLE = "guide"
-_GUIDE_REFUSED_TOOLSETS = ("web", "memory", "establishment")
-
-
-def _space_mode(customer: dict[str, Any]) -> bool:
-    """True iff the seat authors ``people:`` (ADR 0091 space mode). Same rule as
-    ``shared.space.parse_space_config``: a present, non-null key."""
-    return customer.get("people") is not None
+_GUIDE_REFUSED_TOOLSETS = ("web", "establishment")
 
 
 def _seat_role(customer: dict[str, Any]) -> str:
@@ -1481,22 +1469,16 @@ def _seat_role(customer: dict[str, Any]) -> str:
 
 
 def _memory_block(customer: dict[str, Any]) -> dict[str, Any]:
-    """The profile's ``memory`` block: the authored mapping, verbatim.
+    """The profile's ``memory`` block: the authored mapping, with the runtime's own two files off on every seat.
 
-    On a space-mode seat the two native memory stores are forced OFF whatever
-    was authored (the ss-console validator requires ``false`` there; this is the
-    runtime half and does not trust that it ran). Hermes reads these flags from
-    ``config.memory`` (``hermes_cli/config_defaults.py`` memory block); with both
-    off, ``agent_init`` builds no MemoryStore and ``system_prompt._memory_parts``
-    injects no MEMORY.md / USER.md. A seat without ``people:`` is byte-identical.
+    ``MEMORY.md`` and ``USER.md`` are one of each per profile, read on every turn whoever is asking, with no author
+    and no date. What a person tells the Operator has one record, per person (``hermes-smd-peer-memory``). Hermes
+    reads both flags from ``config.memory`` and defaults them on; with both off it builds no store and reads
+    neither file. The tool that writes them comes off the menu below.
     """
-    authored = customer.get("memory") or {}
-    if not _space_mode(customer):
-        return authored
+    authored = customer.get("memory")
     block = dict(authored) if isinstance(authored, dict) else {}
-    block["memory_enabled"] = False
-    block["user_profile_enabled"] = False
-    return block
+    return {**block, "memory_enabled": False, "user_profile_enabled": False}
 
 
 def _entitlements_block(raw: Any) -> dict[str, Any]:
@@ -1569,9 +1551,8 @@ def _persona_config(
         "scope": customer.get("scope") or {},
         "escalation": customer.get("escalation") or {},
         "memory": _memory_block(customer),
-        # No memory-provider block: Phase 1 runs on Hermes' always-on
-        # flat-file core (MEMORY.md / USER.md). Honcho (inferred memory)
-        # is deferred to Phase 2 — see the module docstring and ADR 0016.
+        # No memory-provider block: Honcho (inferred memory) is deferred to
+        # Phase 2 — see the module docstring and ADR 0016.
         # Authored behavioral lane (ADR 0048). Customer-level (same for every
         # persona); also rendered into SOUL.md by _soul_body so the agent acts
         # on it. Informational only — never an entitlement (enforced elsewhere).
@@ -1688,6 +1669,11 @@ def _persona_config(
         "discord_admin",
         "yuanbao",
         "session_search",
+        # Writes only the runtime's own two files (:func:`_memory_block`), and the
+        # trust plugin refuses it, each refusal counted by the refusal brake.
+        "memory",
+        # Sign-in to the runtime vendor's own connector service; refused the same way.
+        "connections",
     ]
     # The overlay `workspace` toolset (18 workspace_* tools) is live capability
     # only on seats with customer-owned Google Workspace authority (google_auth,
@@ -1708,14 +1694,6 @@ def _persona_config(
     exposure = _entitlements_block(persona.get("entitlements"))["exposure"]
     if exposure.get("code_execution") != "autonomous":
         disabled_toolsets.extend(_REFUSED_CODE_EXECUTION_TOOLSETS)
-    # A seat several people share (ADR 0091, ss-console #3264): Hermes' native
-    # memory is one MEMORY.md/USER.md per profile, blind to who is speaking, so
-    # what one partner says in their DM would be injected into the other's turn.
-    # The flags in _memory_block stop the injection; the toolset comes off too so
-    # the model is never offered a memory tool that writes into the one file.
-    # Space-keyed memory (hermes-smd-peer-memory) replaces it.
-    if _space_mode(customer):
-        disabled_toolsets.append("memory")
     # The couples role has no shell, no code, no subagent and no file-write
     # tools (ADR 0090 R2): a private fact can then reach only the space-fenced
     # tools, never a written path, a command or a child agent that no fence
@@ -2386,9 +2364,8 @@ def translate_customer_yaml(
 
     * ``<hermes_home>/profiles/<slug>/config.yaml`` — Hermes-native
       config with the resolved skill catalog, connector wiring, and
-      scope. No memory-provider block is emitted: Phase 1 runs on
-      Hermes' always-on flat-file core (MEMORY.md / USER.md); Honcho
-      is deferred to Phase 2 (see module docstring / ADR 0016).
+      scope. No memory-provider block is emitted, and Hermes' own
+      MEMORY.md / USER.md are off (see module docstring / ADR 0016).
     * ``<hermes_home>/profiles/<slug>/SOUL.md`` — per-persona identity
       consumed by Hermes at profile boot.
     * ``<hermes_home>/profiles/<slug>/skill-bundles/<bundle-slug>.yaml``
@@ -2499,11 +2476,8 @@ def translate_customer_yaml(
 
         wrote_config = _write_if_changed(config_path, _yaml_bytes(config_body))
         wrote_soul = _write_if_changed(profile_dir / "SOUL.md", soul_body.encode())
-        # NOTE: MEMORY.md / USER.md are intentionally NOT written here.
-        # Hermes' flat-file memory core is the Phase-1 substrate; Hermes
-        # auto-creates and maintains those files at profile boot. Earlier
-        # revisions tombstoned them to force Honcho as sole provider — that
-        # is reversed (ADR 0016, revised 2026-05-30).
+        # MEMORY.md / USER.md are never written or removed here: both are off
+        # (:func:`_memory_block`), and a file a seat already holds stays as it is.
         # ADR 0021 Stream D — per-profile Hermes skill-bundles. Each
         # entry in customer.yaml.personas[].bundles[] maps to one
         # `<bundle-slug>.yaml` under the profile dir. Bundles removed

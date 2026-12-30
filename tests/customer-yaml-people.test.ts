@@ -120,8 +120,6 @@ describe('couples seat template', () => {
     expect(r.value.people?.map((p) => p.id)).toEqual(['p1', 'p2'])
     expect(r.value.spaces?.shared_telegram_chat).toBe('-1001234567890')
     expect(r.value.personas[0].cron.map((c) => c.space)).toEqual(['person:p1', 'person:p2'])
-    expect(r.value.memory.memory_enabled).toBe(false)
-    expect(r.value.memory.user_profile_enabled).toBe(false)
   })
 })
 
@@ -140,29 +138,11 @@ describe('seat.role', () => {
   })
 })
 
-describe('rule 1: people requires spaces, both memory switches false, a space on every cron', () => {
+describe('rule 1: people requires spaces, a space on every cron', () => {
   it('FALSIFIER: people without spaces is rejected', () => {
     const s = seat()
     delete s.spaces
     expect(codesAt(s)).toEqual([['InvalidPeople', 'spaces']])
-  })
-
-  it('FALSIFIER: memory_enabled true is rejected', () => {
-    const s = seat()
-    s.memory.memory_enabled = true
-    expect(codesAt(s)).toEqual([['InvalidPeople', 'memory.memory_enabled']])
-  })
-
-  it('FALSIFIER: memory_enabled absent is rejected (must be authored false)', () => {
-    const s = seat()
-    delete s.memory.memory_enabled
-    expect(codesAt(s)).toEqual([['InvalidPeople', 'memory.memory_enabled']])
-  })
-
-  it('FALSIFIER: user_profile_enabled not false is rejected', () => {
-    const s = seat()
-    delete s.memory.user_profile_enabled
-    expect(codesAt(s)).toEqual([['InvalidPeople', 'memory.user_profile_enabled']])
   })
 
   it('FALSIFIER: a cron entry with no space is rejected', () => {
@@ -443,8 +423,8 @@ describe('memory switches on a single-person seat', () => {
     delete s.spaces
     for (const c of s.personas[0].cron) delete c.space
     expect(errorsOf(s)).toEqual([])
-    s.memory.memory_enabled = 'off'
-    expect(codesAt(s)).toEqual([['TypeMismatch', 'memory.memory_enabled']])
+    s.memory.peer_memory_enabled = 'off'
+    expect(codesAt(s)).toEqual([['TypeMismatch', 'memory.peer_memory_enabled']])
   })
 })
 

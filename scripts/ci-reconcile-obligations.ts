@@ -28,7 +28,7 @@
  * WHY TYPESCRIPT, AND WHY IT SHARES THE CONSOLE'S MODULE. The first draft was a
  * .mjs script with its SQL written inline, which meant the state machine and the
  * upsert semantics existed twice: once in src/lib/db/obligations.ts, which the
- * admin console reads, and once as strings here, which the reconciler wrote.
+ * admin portal reads, and once as strings here, which the reconciler wrote.
  * Two implementations of one rule drift silently, and this repo has already paid
  * for that shape more than once. scripts/lib/wrangler-d1.ts supplies a
  * D1-shaped handle over the wrangler CLI so this process uses the real module.

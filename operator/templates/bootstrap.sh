@@ -18,8 +18,8 @@
 #   11. exec the Hermes gateway for the active persona profile (`-p <slug>`;
 #       becomes the foreground child of tini).
 #
-# Memory (ADR 0016, revised 2026-05-30): Phase 1 runs on Hermes' always-on
-# flat-file core (MEMORY.md/USER.md). Honcho (inferred memory) is a swappable
+# Memory (ADR 0016, revised 2026-12-30): Hermes' own flat files
+# (MEMORY.md/USER.md) are off on every seat. Honcho (inferred memory) is a swappable
 # provider deferred to Phase 2; the customer-owned memory file lives in D1/R2.
 #
 # Storage model:
@@ -281,9 +281,7 @@ fi
 #
 # Per the revised ADR 0016 (Option 2): the customer-owned memory file lives in
 # our D1/R2; Honcho is a swappable INFERRED-memory provider that sits behind it
-# and is deferred to Phase 2. Phase 1 runs on Hermes' always-on flat-file core
-# (MEMORY.md/USER.md), which Hermes auto-creates at profile boot. Postgres +
-# Redis remain installed in the image (for Phase 2) but are not started here.
+# and is deferred to Phase 2. Nothing for it is installed or started here.
 
 # ============================================================================
 # Step 6b: seed/refresh the repo skill catalog onto the volume (#1206)

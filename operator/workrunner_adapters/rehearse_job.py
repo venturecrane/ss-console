@@ -5,7 +5,7 @@
 
 The case is run and scored by case_folder.py; nothing is filed anywhere. Prints ONE JSON line of codes and
 counts, never document text. :class:`FolderDoorway`, a Doorway over given folders whose filing copies each
-document into ``<out>/filed/`` and reads it back, is the case's and a replay's (readiness_entries.py).
+document into ``<out>/filed/`` and reads it back, is the case's (case_folder.py).
 
 ITS AGENT RUN IS A MODEL RUN: on a client workspace the default agent runs on the firm's own metered key
 (the claude shim), and a command given may bill anything, so there the rehearsal is refused before its agent

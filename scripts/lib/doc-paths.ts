@@ -7,7 +7,7 @@
  *
  * A path counts when it is in backticks and starts at a known root. It may be
  * written from the repo root, from docs/ or docs/runbooks/, from the overlay, or
- * from src/pages/admin/ (the admin console page). To name a file that is gone on
+ * from src/pages/admin/ (the admin portal page). To name a file that is gone on
  * purpose, say so on the same line: removed, deleted, retired, never built.
  */
 const ROOTS = 'operator|src|docs|scripts|workers|migrations|tests|\\.github|\\.claude'

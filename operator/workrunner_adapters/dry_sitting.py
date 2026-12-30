@@ -77,7 +77,6 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
-from workrunner_adapters.seat_kept import KEPT_READS, RECORD_READS
 from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
@@ -88,7 +87,7 @@ READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "lead_attorney", "kept_envelope"}
-) | frozenset(LANE_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
+) | frozenset(LANE_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
 ENVELOPE_OPS = frozenset({"envelope", *LANE_QUEUES})
 #: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
@@ -464,11 +463,6 @@ def build_parser() -> argparse.ArgumentParser:
         "asks their calls directly (the fallback-to-direct path)",
     )  # fmt: skip
     ap.add_argument("--cap-usd", type=float, default=450.0)
-    ap.add_argument(
-        "--fallback-answers", action="store_true",
-        help="stub only: a call or firm question with no saved answer gets a generic answer of its declared shape, "
-        "counted, and the run is never a quality pass (readiness_fallback.py)",
-    )  # fmt: skip
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
     ap.add_argument("--revise", action="store_true")
@@ -488,7 +482,6 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     """One dry sitting. Returns {"ending", "writes", "score"}; writes nothing to the seat."""
     from workrunner_adapters import seat_chron_job, seat_job
 
-    refuse_fallback_off_stub(a)
     started = time.monotonic()
     out = Path(a.out)
     supplied = getattr(a, "approved_pages", None)
@@ -517,7 +510,7 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
     if a.job_id is not None and str(ending).startswith("delivered"):
-        write_manifest(out, job_id, home, dry, replay=bool(getattr(a, "replay", False)))
+        write_manifest(out, job_id, home, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
         child = line["child_job"] = litigation_line(out, dry)  # the litigation child's own counts
@@ -556,10 +549,10 @@ def given_words(dry: DrySeat, ask: str) -> None:
     dry.inner = with_words
 
 
-def write_manifest(out: Path, job_id: str, home: Path, dry: DrySeat, *, replay: bool) -> None:
+def write_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> None:
     """The finish's manifest of a delivered dry run, marked: every dry manifest says it is one and whether its job
-    was waiting when it ran (its envelope the queue's), a readiness replay's says so too. finish_from files only
-    a waiting job's checked dry run (review of #4608)."""
+    was waiting when it ran (its envelope the queue's). finish_from files only a waiting
+    job's checked dry run (review of #4608)."""
     if (home / "envelope.json").is_file():
         write_finish_manifest(out, job_id, home, dry)
     elif dry.envelope_seen is not None:
@@ -571,8 +564,6 @@ def write_manifest(out: Path, job_id: str, home: Path, dry: DrySeat, *, replay: 
         "dry": True,
         "waiting_at_dry": not dry.read_kept,
     }
-    if replay:
-        marked["replay"] = True
     (out / FINISH).write_text(json.dumps(marked, indent=1, sort_keys=True), encoding="utf-8")
 
 
@@ -654,7 +645,6 @@ def main(argv: list[str]) -> int:
 
     a = build_parser().parse_args(argv)
     out = Path(a.out)
-    refuse_fallback_off_stub(a)
     if a.worker != "stub":
         from workrunner_adapters.paid_guard import refuse_on_client_key
 
@@ -663,12 +653,6 @@ def main(argv: list[str]) -> int:
     line = run_with_worker(a, seat)
     print(json.dumps(line, sort_keys=True))
     return 0 if str(line["ending"]).startswith("delivered") else 1
-
-
-def refuse_fallback_off_stub(a: argparse.Namespace) -> None:
-    """Fallback answers exist only on the stub worker: with any other, refused before anything runs."""
-    if getattr(a, "fallback_answers", False) and getattr(a, "worker", "stub") != "stub":
-        raise SystemExit(f"--fallback-answers refused with --worker {a.worker}: fallbacks are the stub's alone")
 
 
 def answers_home(a: argparse.Namespace) -> Path | None:
@@ -687,8 +671,7 @@ def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
     if a.worker == "stub":
         from workrunner_adapters.stub_worker import Answers, StubWorker, stub_paths
 
-        answers = Answers(answers_home(a), batch_window_elapsed=getattr(a, "batch_window_elapsed", None),
-                          fallback=bool(getattr(a, "fallback_answers", False)))  # fmt: skip
+        answers = Answers(answers_home(a), batch_window_elapsed=getattr(a, "batch_window_elapsed", None))
         with stub_paths(answers):
             line = run(a, seat, lambda: StubWorker(answers))
         line["stub"] = answers.report()

@@ -1,7 +1,7 @@
 /**
  * Admin navigation model (admin portal rethink, 2026-07-14, ADR 0077).
  *
- * The admin console is the same object graph as the client portal, viewed
+ * The admin portal is the same object graph as the client portal, viewed
  * from the guide's side. Where the client nav is derived per-client from
  * what that client owns (lib/portal/nav.ts), the admin nav is the fixed
  * five-destination spine that aggregates every client up:

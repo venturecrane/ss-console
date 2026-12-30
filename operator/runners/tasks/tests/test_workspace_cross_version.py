@@ -54,9 +54,7 @@ which, repo, op, args = sys.argv[1:]
 args = json.loads(args)
 say = lambda line: print(line, file=sys.stderr)
 if which == "adapter":
-    from workrunner_adapters import readiness_finder, seat_calls
-    if op == "ledger_jobs":
-        args = {"specs": [[s[0], *s[:4]] for s in readiness_finder.ledger_specs()]}
+    from workrunner_adapters import seat_calls
     print(json.dumps(seat_calls.RealSeat("hermes-example", Path(repo), log=say)(op, args)))
 else:
     from eight.plumbing.seat import RealSeat
@@ -183,8 +181,7 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     pair.on_seat("mend")
     assert pair.ask("negotiation_state", job=slot)["state"] == "running"
     assert pair.ask("negotiation_envelope", job=slot)["ok"]
-    rows = {(j["job"], j["state"]) for j in pair.ask("ledger_jobs")["jobs"]}
-    assert rows == {(slot, "running")}
+    assert pair.on_seat("states") == [[slot, "running"]]
     assert pair.ask("negotiation_enter", **entry)["ok"]
     assert (pair.request("handover_deliver", **reply)["reply"] == "sent") is not reply_lost
 
@@ -204,7 +201,7 @@ def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str
     pair = Pair(tmp_path)
 
     def states() -> dict[str, str]:
-        rows = [(j["job"], j["state"]) for j in pair.ask("ledger_jobs")["jobs"]]
+        rows = pair.on_seat("states")
         assert len(rows) == len(kinds), rows
         return dict(rows)
 
