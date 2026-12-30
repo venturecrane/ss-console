@@ -60,7 +60,7 @@ def _beside(conn: sqlite3.Connection, owed_id: str, write: Callable[[], None]) -
     conn.execute("SAVEPOINT record")
     try:
         write()
-    except Exception:  # noqa: BLE001 - whatever went wrong, the request goes on
+    except Exception:  # whatever went wrong, the request goes on
         if not conn.in_transaction:
             raise
         conn.execute("ROLLBACK TO record")
