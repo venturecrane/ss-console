@@ -561,8 +561,8 @@ export SMD_CUSTOMER_YAML_PATH="${LIVE_CUSTOMER_YAML}"
 # flipped external_send from draft_for_review to autonomous. The fix then was
 # root ownership rather than policy, and it is root ownership here.
 #
-# 0755 dir / 0644 files: the agent MUST read these (an unread spec fails its
-# send gate) and must never write them. The boot invariant below refuses to
+# 0755 dir / 0644 files: the agent MUST read these (the skill pointer
+# names them) and must never write them. The boot invariant below refuses to
 # serve if that asymmetry does not hold on disk.
 SPEC_DIR="${CONFIG_DIR}/specs"
 export SMD_SPEC_DIR="${SPEC_DIR}"

@@ -180,7 +180,7 @@ def test_a_post_graph_refused_with_nothing_sent_is_released_and_sendable_again(t
 
 def test_refused_at_preview_records_nothing(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
-    out = nv._call(broker, "note_send", **_req("Filed — done.\n"), confirm="0" * 64)
+    out = nv._call(broker, "note_send", **_req("x" * 2001), confirm="0" * 64)
     assert (out["outcome"], out["job_id"], out["code"]) == ("refused", "", "preview")
     assert nv._notes(broker) == [] and _posts(box) == []
 
@@ -482,3 +482,11 @@ def test_the_html_body_is_the_overlays_twin() -> None:
         sys.modules.pop(spec.name, None)  # type: ignore[union-attr]
     for words in ("a\nb\n\nc", "x <y> & z", "1. one\r\n2. two\n\n\n\nend"):
         assert note_send.plain_html(words) == mod.plain_html(words)
+
+
+def test_approved_words_go_out_exactly_as_written(tmp_path: Path) -> None:
+    """A dash, capitals and an exclamation mark are the approver's to choose."""
+    broker, box = nv._seat(tmp_path)
+    words = "All set! Both parts are in — please do NOT file it again.\n"
+    assert _send(broker, words)["outcome"] == "sent"
+    assert words.strip() in json.dumps(box.bodies[-1], ensure_ascii=False)

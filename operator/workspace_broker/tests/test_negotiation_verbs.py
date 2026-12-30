@@ -220,18 +220,6 @@ def test_a_delivery_writes_one_notice_per_offer_once(seat):
     assert audit_types(db)[-1] == "NEGOTIATION_TASK_DELIVERED"
 
 
-def test_a_notice_with_an_em_dash_is_refused(seat):
-    broker, _db, _y, _q = seat
-    task = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
-    with pytest.raises(Exception):
-        broker.negotiation.handle(
-            "negotiation_job_record",
-            {"job_id": task, "state": "delivered", "fields": {"notices": [{**NOTICE, "text": "a — b"}]}},
-            0,
-        )
-
-
 def test_record_and_resume_are_root_only(seat):
     broker, _db, _y, _q = seat
     task = submit(broker)["job_id"]

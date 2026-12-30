@@ -254,7 +254,6 @@ describe('heartbeat field parity — every emitted field has a reader (ss#2287)'
     const words = [
       'consecutive_tool_failures',
       'refusal_cascade',
-      'time_budget_exceeded',
       'cost_threshold',
       'captain_clear',
     ]

@@ -9,10 +9,9 @@ composite ``hermes-webhook``, whose tools are ``_HERMES_WEBHOOK_SAFE_TOOLS``
 ``clarify``. No ``file`` toolset, deliberately: a webhook payload is untrusted
 third-party content and the constrained default is the injection defense.
 
-The consequence is not "the agent reads one fewer file". The spec read-mark
-(``plugins/hermes-smd-trust/spec_read.py`` ``_READ_TOOLS = {"read_file"}``) can
-never be set on a webhook turn, so ``spec_gate`` refuses every voice-gated
-delivery on the one platform inbound email arrives on.
+The consequence is not "the agent reads one fewer file". The firm's voice
+spec is a file the skill's pointer names, so without ``read_file`` a reply to
+inbound email is written without the firm's voice ever being seen.
 
 THE FIX IS TWO HALVES IN TWO PROCESSES. Neither works alone:
 
@@ -48,9 +47,8 @@ exists to deny. The custom toolset carries ONE tool, and
 :data:`WEBHOOK_READ_TOOLS` is asserted to be exactly that in test.
 
 TWO TIERS, AND THE SECOND IS DELIBERATELY NOT FATAL (ss-console#2222).
-:data:`WEBHOOK_READ_TOOLS` stays fatal: without ``read_file`` the spec read-mark
-can never be set, so every voice-gated delivery refuses and the seat cannot do
-its job on its only channel. :data:`WEBHOOK_EXPECTED_TOOLS` is the warn tier —
+:data:`WEBHOOK_READ_TOOLS` stays fatal: without ``read_file`` the seat can read
+neither its firm's voice spec nor its skills' references on its only channel. :data:`WEBHOOK_EXPECTED_TOOLS` is the warn tier —
 tools whose absence degrades ONE class of answer rather than the seat. Its
 absence logs CRITICAL and lands in a heartbeat field (via the sentinel below,
 read gate-side by :mod:`shared.webhook_surface_check`), and boot CONTINUES.

@@ -282,10 +282,8 @@ def test_tool_description_tells_the_model_to_compose_from_answer_shape():
 def test_the_shipped_help_text_passes_the_send_checker_even_unquoted(hg):
     """OBSERVED (pilot-smokeball, 2026-10-24): the guide said matter numbers stay
     ``XXXXXX``; the model copied an example out of its quotes, the send checker
-    refused the draft as shouting (``caps_emphasis``), and the model deleted it
-    and redrafted. Every placeholder a reader may be shown must survive the
-    checker with its quotes stripped. FAILS if any guide line, tip or skill
-    ``help.example`` carries a four-capital run the checker does not know."""
+    refused the draft, and the model deleted it and redrafted. Every line a
+    reader may be shown must survive the checker with its quotes stripped."""
     import yaml
 
     from shared import output_checklist as oc
@@ -301,8 +299,8 @@ def test_the_shipped_help_text_passes_the_send_checker_even_unquoted(hg):
     assert len(texts) > 5
     for text in texts:
         bare = text.replace('"', "").replace("“", "").replace("”", "")
-        rules = {v.rule for v in oc.check(bare, oc.STAFF_SEND)}
-        assert "caps_emphasis" not in rules, bare[:200]
+        found = oc.check(bare, oc.STAFF_SEND)
+        assert "pipe_table" not in {v.rule for v in found}, bare[:200]
 
 
 def test_the_guide_answers_how_to_ask_for_a_draft_from_its_own_section(hg):

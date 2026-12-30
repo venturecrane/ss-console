@@ -2368,9 +2368,9 @@ class HeartbeatEmitter:
         except Exception as exc:  # noqa: BLE001 — heartbeat stays fail-soft
             logger.debug("heartbeat: audit-write-failure tally read failed: %s", exc)
         # ADR 0062: surface the sticky-stop ladder level so the fleet view can
-        # escalate a tripped seat, AND the cause that tripped it. Four meters
-        # drive this ladder (tool failures, refusals, runtime, cost) and they
-        # need four different investigations, so a level without its reason
+        # escalate a tripped seat, AND the cause that tripped it. Three meters
+        # drive this ladder (tool failures, refusals, cost) and they
+        # need three different investigations, so a level without its reason
         # sends the reader looking in the wrong place. Read-only; any failure
         # omits the fields (the receiver treats absence as unknown, never OK).
         level: str | None = None

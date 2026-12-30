@@ -348,13 +348,13 @@ def test_matter_gate_holds_a_mismatch_in_block_mode(mod: Any, monkeypatch) -> No
     assert got == (True, "M-1") and _held(mod) == ["matter_mismatch"]
 
 
-def test_matter_gate_records_an_unresolved_matter(mod: Any, monkeypatch) -> None:
+def test_matter_gate_lets_an_unresolved_matter_through(mod: Any, monkeypatch) -> None:
     verdict = _verdict(status="unresolved", matters=("M-2",))
     monkeypatch.setattr(mod.matter_gate, "evaluate", lambda **k: verdict)
     monkeypatch.setattr(mod.matter_gate, "matter_ref_for", lambda s, m: None)
     got = mod.relay_checks._matter_gate("s1", _origin(), "body", SENDER, None)
     assert got == (False, None)
-    assert [c[2]["action_type"] for c in mod.calls] == ["MATTER_UNRESOLVED"]
+    assert mod.calls == []
 
 
 def test_matter_holds_a_refused_file(mod: Any, monkeypatch) -> None:

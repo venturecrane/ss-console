@@ -1,14 +1,7 @@
 {
-  "version": "2026-09-02.1",
-  "description": "Canonical high-risk fabrication / uncontracted-commitment markers for the outbound provenance gate (ADR 0028 Tier-1, universal across verticals). This file is the SINGLE source of truth: the hermes-smd-overlay vendors a copy and a CI hash-check asserts the bytes match this artifact at its pinned SHA, so the two repos cannot drift. Derived from the CLAUDE.md 'No fabricated client-facing content' Pattern A/B rule and the Tone & Positioning style markers. Match `literal_ci` and `regex` case-insensitively; `literal` exactly. Every marker carries a `remedy`: the narrowest instruction that clears the refusal, appended to the refusal text the model receives. Reason alone strands work -- the em-dash marker stranded a daily-needs-you-digest memo on 2026-08-19 and again on 2026-09-02, each on a single attempt with no retry, while the identifier gate's remedy-bearing refusal recovers ~88% of the time. Remedies state what to DO and never restate the rule: on 2026-08-24 a refusal that named its rule taught the model to strip 38 matter numbers from a digest.",
+  "version": "2026-12-30.1",
+  "description": "Canonical high-risk fabrication / uncontracted-commitment markers for the outbound provenance gate (ADR 0028 Tier-1, universal across verticals). This file is the SINGLE source of truth: the hermes-smd-overlay vendors a copy and a CI hash-check asserts the bytes match this artifact at its pinned SHA, so the two repos cannot drift. Derived from the CLAUDE.md 'No fabricated client-facing content' Pattern A/B rule and the Tone & Positioning style markers. Match `literal_ci` and `regex` case-insensitively; `literal` exactly. Every marker carries a `remedy`: the narrowest instruction that clears the refusal, appended to the refusal text the model receives. Reason alone strands work -- the em-dash marker (retired 2026-12-30: a dash is fixed, never refused) stranded a daily-needs-you-digest memo on 2026-08-19 and again on 2026-09-02, each on a single attempt with no retry, while the identifier gate's remedy-bearing refusal recovers ~88% of the time. Remedies state what to DO and never restate the rule: on 2026-08-24 a refusal that named its rule taught the model to strip 38 matter numbers from a digest.",
   "markers": [
-    {
-      "id": "em-dash",
-      "kind": "literal",
-      "value": "\u2014",
-      "note": "Banned typographic marker on shipped user-facing copy (tone rules).",
-      "remedy": "Replace it with a comma, a semicolon, or a full stop. Change nothing else."
-    },
     {
       "id": "coming-soon",
       "kind": "literal_ci",

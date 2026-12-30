@@ -9,7 +9,7 @@ find the digest to learn what went quiet. The properties pinned here:
 * the digest confirmation keeps its numbers and its "quiet for N days"
   sentence, and adds each item's label beside its number;
 * a row with no kept label (legacy) renders its bare number;
-* no label carries a dash the firm's voice refuses, or runs long.
+* no label runs long.
 """
 
 from __future__ import annotations
@@ -98,20 +98,18 @@ def test_line_label(line, group, label):
     assert sent_lines.line_label(line, group) == label
 
 
-@pytest.mark.parametrize(
-    "label",
-    ["x" * (sent_lines.MAX_LABEL + 1), "Chen — letter", "Chen – letter"],
-)
-def test_a_long_or_dashed_line_is_not_a_label(label):
+def test_a_long_line_is_not_a_label():
+    label = "x" * (sent_lines.MAX_LABEL + 1)
     assert sent_lines.line_label(label) is None
     assert sent_lines.usable(label) is False
     # ...and its number renders bare.
     assert sent_lines.name_numbers([1], {1: label}) == "1"
 
 
-def test_a_task_title_with_a_spaced_hyphen_is_still_named():
+@pytest.mark.parametrize("dash", ["-", "—", "–"])
+def test_a_title_with_a_dash_is_still_named(dash):
     # The pilot's 2026-09-28 review line: the firm's own task title.
-    label = "Send preservation letter to Sunrise Plaza for incident-date surveillance video - Chen"
+    label = f"Send preservation letter to Sunrise Plaza for the incident video {dash} Chen"
     assert sent_lines.usable(label) is True
     assert sent_lines.name_numbers([1], {1: label}) != "1"
 
@@ -129,7 +127,7 @@ def test_name_numbers_keeps_every_number_and_falls_back_per_item():
 
 def test_record_and_read_back_by_dispatch_ref():
     ref = "a" * 32
-    assert sent_lines.record(ref, {1: CHEN, 2: "bad — dash"})
+    assert sent_lines.record(ref, {1: CHEN, 2: "x" * (sent_lines.MAX_LABEL + 1)})
     assert sent_lines.labels(ref) == {1: CHEN}
     assert sent_lines.labels("b" * 32) == {}
     assert sent_lines.labels("../etc/passwd") == {}

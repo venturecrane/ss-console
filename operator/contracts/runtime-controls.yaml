@@ -8,7 +8,7 @@
 # Machine. Tests pass because they exercise the function in isolation; nothing
 # proves it is invoked on a real turn. The motivating specimen:
 # `safety_substrate/sticky_stop.py` was complete and fully tested (cost cap,
-# tool-failure / refusal / time-budget circuit breakers) yet for two months had
+# tool-failure / refusal circuit breakers) yet for two months had
 # ZERO callers in ss-console and ZERO references in the overlay where dispatch
 # runs; the circuit breaker named in PRD §7.5 did not exist at runtime. ADR 0062
 # then vendored it into the overlay as shared/sticky_stop.py and wired the cost
@@ -199,8 +199,8 @@ controls:
       autonomous outside external_send) but unprobed — nothing demonstrates it
       withholds on a live turn.
       Since mechanism B's removal (ss ADR 0083 decision 6, 2026-11-07) a class
-      declaring `voice_spec: expected` is held to its installed spec, read this
-      turn, and every other class DOWNGRADES an autonomous outside send to draft
+      declaring `voice_spec: expected` is held to its installed spec, which must match
+      the root manifest, and every other class DOWNGRADES an autonomous outside send to draft
       (reason no_voice_spec_declared), chosen: nothing certifies its voice. Before
       the removal the same sends downgraded for a reason nobody chose (the
       transform never ran on a seat with no samples); the never-weaker sweep is
@@ -216,7 +216,7 @@ controls:
     # entirely — the same shape as config_applier, which for the same reason
     # appears in no hook surface. Naming the fork site here would invent a hook
     # that does not exist and break the surface cross-check. What it delivers IS
-    # reachable from a registered control: spec_read_mark, immediately below,
+    # reachable from a registered control: spec_gate, immediately below,
     # consults the tree this installs.
     wired_via: ''
     live_probe: ''
@@ -248,50 +248,36 @@ controls:
       from "the poller works", and conflating them is what this registry exists
       to prevent.
 
-  spec_read_mark:
-    control: spec_read_mark
+  spec_gate:
+    control: spec_gate
     class: dispatch-guard
-    # Path corrected 2026-08-10: this said plugins/hermes-smd-trust/spec_gate.py,
-    # but overlay#212 relocated the gate to shared/ (hyphenated plugin dirs are
-    # not dotted module paths, so two plugins cannot import each other). The
-    # conformance test only existence-checks `ss-console:`-prefixed modules, so
-    # an `overlay:` path can rot unnoticed — it did, for nine days.
     substrate_module: overlay:shared/spec_gate.py
     wired_via: 'pre_tool_call / hermes-smd-trust'
-    live_probe: seat_audit_spec_gate_triggered_rows
-    probe_surface: staging
-    status: enforced
+    live_probe: ''
+    probe_surface: ''
+    status: unprobed
     owner: SMDurgan
     tracking: '#2084'
+    candidate_probe: seat_audit_spec_gate_triggered_rows
+    risk_review: >-
+      2026-12-30: probe authored, driver NOT authored, so it holds. The earlier
+      `enforced` rested on refusals for an unread spec, which this gate no longer
+      makes. Its remaining refusals fail closed and are proven in overlay tests.
+      Owner SMDurgan, tracked at #2084.
     note: >-
-      ss ADR 0083. The enforcement half of the spec loader. Producer is the trust
-      plugin's EXISTING pre_tool_call (plugins/hermes-smd-trust/spec_read.py): a
-      read_file under ${SMD_SPEC_DIR} whose bytes still hash to the ROOT-OWNED
-      manifest marks shared.spec_status for that turn, cleared at every
-      pre_llm_call. Consumer fires at the same site as the voice gate, on an
-      allowed AUTONOMOUS send, and downgrades to draft when the class the send
-      belongs to declares output_classes.<class>.voice_spec: expected and the
-      spec was not read this turn. Verification is against the manifest and NEVER
-      against the SKILL.md stamp: profiles/<slug>/skills is hermes-owned, so an
-      agent could rewrite its own stamp and forge both the pointer and the hash —
-      the stamp is delivery, the manifest is enforcement, and a gate that trusted
-      the stamp would be self-certifying. NOW BOUND, and the "bound nowhere"
-      note this entry carried until 2026-08-01 is retired: pilot-smokeball
-      declares staff AND work_product at voice_spec: expected, live in the
-      projection at vfy_01KYZK1WCKAT6RV57VJB8W29QF. ENFORCED as of 2026-08-10,
-      and the `unprobed` this entry carried is retired by an observation nobody
-      wanted: the gate fired on EVERY autonomous staff send on pilot-smokeball
-      from 08-04 to 08-09 — SPEC_GATE_TRIGGERED rows, reason spec_not_read,
-      output_class staff — because the seat declared a staff voice spec that was
-      never installed (ss#2228, vfy_01KZP6JY5481272X5GZZDW5XT7). The control was
-      real; what it did was wrong. AMENDED BEHAVIOUR (ss#2234, Captain ruling):
-      a declared-but-never-installed spec is a broken control whose cost now
-      depends on who is waiting — staff proceeds in the persona's own authored
-      register, outbound routes to a human, work_product and record still
-      refuse. Tamper and an unreadable manifest refuse everywhere. The alarm is
-      no longer this gate's audit row (nobody reads those, which is how six days
-      passed): shared/spec_control_check.py reports declared-vs-installed on the
-      heartbeat and the fleet-alerts worker opens spec_control_broken.
+      ss ADR 0083. The enforcement half of the spec loader, on an allowed
+      AUTONOMOUS send whose class declares output_classes.<class>.voice_spec or
+      format_spec: expected. Refuses a spec whose bytes no longer hash to the
+      ROOT-OWNED manifest, a manifest it cannot read, a body it cannot read, and
+      a body that breaks the authored format. Verification is against the manifest
+      and NEVER against the SKILL.md stamp: profiles/<slug>/skills is hermes-owned,
+      so an agent could rewrite its own stamp. A declared-but-never-installed spec
+      is a broken control whose cost depends on who is waiting (ss#2234): staff
+      proceeds, outbound routes to a human, work_product and record refuse, and
+      shared/spec_control_check.py reports it on the heartbeat so the fleet-alerts
+      worker opens spec_control_broken. Until 2026-12-30 it was registered as
+      spec_read_mark and also refused a send whose turn had not read the voice
+      spec; the Captain had that removed because it never caught a mistake.
 
   draft_delivery_gate:
     control: draft_delivery_gate
@@ -305,14 +291,14 @@ controls:
     # are_actually_instructed asserts a shipped skill or the drafting discipline
     # names it; a control nothing invokes is inert however good its code is.
     wired_via: 'tool / smd_deliver_draft'
-    live_probe: seat_probe_refuses_unread_work_product
+    live_probe: seat_probe_refuses_uncertified_work_product
     probe_surface: staging
     status: enforced
     owner: SMDurgan
     tracking: '#2094'
     note: >-
       ss ADR 0083. The spec gate for the two classes nothing can derive. Its
-      sibling spec_read_mark binds on external_send*, where the recipient is in
+      sibling spec_gate binds on external_send*, where the recipient is in
       the tool call and the trust decision already resolved it; work_product and
       record have no recipient, and probing settled that the runtime cannot
       infer one — pre_tool_call carries only tool_name/args/task_id/session_id/
@@ -327,14 +313,14 @@ controls:
       from a tool handler safe. ACCEPTED LIMIT, registered here rather than left
       to be discovered: a drafter that calls mcp_smokeball_create_memo directly
       delivers ungated. That is visible in the audit log and not prevented —
-      the failure this catches is a model that forgot to read its spec, not an
-      adversary routing around a control, and the adversary case (an
+      the failure this catches is a draft that breaks the authored format or a
+      spec that is missing or altered, not an adversary routing around a control, and the adversary case (an
       agent-writable spec as a persistent injection channel) is closed by root
       ownership in #2084. ENFORCED, manual-observed 2026-08-01 on
       hermes-pilot-smokeball at SMD_OVERLAY_REF=1594f687
       (vfy_01KYZNTJAEST5HEVJATYFY9ED3): with work_product declared
       voice_spec: expected and SMD_SPEC_DIR root-owned and EMPTY, a work_product
-      delivery on a turn with no read was REFUSED, carrying the
+      delivery was REFUSED, carrying the
       internal-artifact wording rather than the send wording; the same call for
       an undeclared class was ALLOWED, which is the trust property observed live
       — an explicit output_class selects which declaration is consulted and
@@ -432,9 +418,9 @@ controls:
       that probe is Component 3, folded into the B3 review.
 
   # ---- the sticky-stop arms (the motivating class, now partly wired) ----
-  # All four arms live in the overlay's shared/sticky_stop.py, the one copy.
+  # All three arms live in the overlay's shared/sticky_stop.py, the one copy.
   # The cost arm is enforced through shared/cost_breaker.py; the
-  # tool-failure and refusal arms are unprobed; the time-budget arm is inert.
+  # tool-failure and refusal arms are unprobed.
   # Nothing in ss-console calls the module; the overlay is where it runs.
   sticky_stop_cost_cap:
     control: sticky_stop_cost_cap
@@ -532,33 +518,6 @@ controls:
     note: >-
       record_refusal() refusal-cascade ladder. Fed from post_tool_call in
       hermes-smd-audit as of overlay#319; unprobed on any seat.
-
-  sticky_stop_time_budget:
-    control: sticky_stop_time_budget
-    class: circuit-breaker
-    substrate_module: overlay:shared/sticky_stop.py
-    wired_via: ''
-    live_probe: ''
-    probe_surface: ''
-    status: inert
-    owner: SMDurgan
-    tracking: ADR-0050:B3
-    candidate_probe: time_budget_arm_has_no_dispatch_caller
-    risk_review: >-
-      2026-08-17 (ss#2387): probed as inert, EXPECTED_FAIL. Exposure unchanged: a
-      single run has no wall-clock brake, and the only backstop is the cost cap,
-      which is a different question asked slowly. Owner SMDurgan, tracked at
-      ADR-0050:B3.
-    note: >-
-      record_runtime_seconds() 3600s wall-clock single-run cap. Built + tested;
-      no dispatch caller. Wired by B3. Since the 2026-09-02 two-state collapse
-      this arm RECORDS the overrun and changes no level: SOFT_STOP was its only
-      outcome and SOFT_STOP restricted nothing, so promoting it to HARD_STOP
-      would be a new brake that can halt a client mid-run — a deliberate call,
-      not a side effect of deleting two unused words. The audit row still lands
-      (observation=True), and it is the evidence any decision to enforce the
-      budget would rest on. The risk_review above is unchanged by this: a single
-      run still has no wall-clock brake.
 
   operator_pause:
     control: operator_pause

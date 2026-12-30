@@ -223,7 +223,7 @@ describe('rosterHealth', () => {
   })
 
   it('the stop note names the meter that tripped, and no meter when none was reported', () => {
-    // Four meters drive this ladder. On 2026-09-01 ashton-price stopped on a
+    // Three meters drive this ladder. On 2026-09-01 ashton-price stopped on a
     // bad credential and this note read "cost breaker hard stop" -- naming a
     // meter the roster had never measured.
     const withCause = rosterHealth('green', '5s ago', 'HARD_STOP', {

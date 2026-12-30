@@ -4,13 +4,6 @@ The checker decides whether text has the authored shape. This file is about the
 half that matters to a reader: that a failing output is REFUSED rather than
 noted, and that the refusal names which rule broke.
 
-Two failures that must stay distinct, because their fixes differ:
-
-* ``spec_not_read`` — the model never consulted its spec.
-* ``format_violation`` — it consulted it and produced something else.
-
-Collapsing them would tell a writer to go read a document they already read.
-
 The fixture builds a REAL on-disk spec tree rather than monkeypatching
 ``entries_for_class``. It used to patch the helper, which bypassed ``spec_dir``,
 ``load_entries`` and ``verify`` — the exact seam that decides whether a control
@@ -129,29 +122,18 @@ def test_the_refusal_names_the_broken_rule(gate):
     assert "single_closing_line" in result["message"]
 
 
-def test_format_and_not_read_are_different_refusals(gate, monkeypatch):
-    """Same class, same send, two causes — and they must not read alike.
-
-    Both halves need their spec INSTALLED (the fixture installs both): a
-    declared spec that was never installed is a broken control, and a staff send
-    passes through those rather than refusing (ss-console #2234).
-    """
-    shape = gate.check_spec_gate(
-        tool_name="email_send",
-        action_class_value="external_send_internal",
-        session_id="s1",
-        body=TWO_CLOSERS,
-    )
+def test_a_compliant_send_passes_with_its_voice_spec_unread(gate, monkeypatch):
+    """Both specs installed and declared; only the format is held against the text."""
     monkeypatch.setattr(gate, "_spec_expected", lambda _c: True)
-    monkeypatch.setattr(gate, "_declared", lambda _c, prop: False)
-    unread = gate.check_spec_gate(
-        tool_name="email_send",
-        action_class_value="external_send_internal",
-        session_id="s2",
-        body=COMPLIANT,
+    assert (
+        gate.check_spec_gate(
+            tool_name="email_send",
+            action_class_value="external_send_internal",
+            session_id="s2",
+            body=COMPLIANT,
+        )
+        is None
     )
-    assert shape["message"] != unread["message"]
-    assert "did not read" in unread["message"] or "read the spec" in unread["message"].lower()
 
 
 def test_an_undeclared_class_is_untouched(gate, monkeypatch):

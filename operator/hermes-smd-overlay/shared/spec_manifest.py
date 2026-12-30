@@ -14,14 +14,14 @@ hermes-owned by construction: ``translate.py`` writes it, the agent's own
 catalog every boot. An agent could therefore rewrite its own stamp and forge
 both the pointer and the hash. The stamp is DELIVERY — it tells the model where
 to look. This manifest is ENFORCEMENT — it is root-owned, the agent cannot write
-it, and it is the only thing the read-mark is allowed to believe. Two artifacts,
+it, and it is the only thing a send gate is allowed to believe. Two artifacts,
 two trust levels, and conflating them would make the enforcement half
 self-certifying.
 
 Nothing here caches. A spec can be replaced under a running Machine by the
 root poller, and a cached manifest would serve a stale hash — which reads
-identically to a tamper. The files are a few KB and the read happens on a
-``read_file`` of a spec path, not on every tool call.
+identically to a tamper. The files are a few KB and the read happens at
+a gated send, not on every tool call.
 """
 
 from __future__ import annotations

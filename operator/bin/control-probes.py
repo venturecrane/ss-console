@@ -193,9 +193,6 @@ def _neuter(mod, machine):
         async def record_refusal(self, **kw):
             return await self._inner.get_state(customer=kw["customer"], persona=kw["persona"])
 
-        async def record_runtime_seconds(self, **kw):
-            return await self._inner.get_state(customer=kw["customer"], persona=kw["persona"])
-
     return _Neutered(machine)
 
 
@@ -242,13 +239,6 @@ def probe_sticky_stop_pause_pin(spec: dict, ctx: ProbeContext) -> tuple[bool, st
     return False, "a pinned HARD_STOP row still granted permission to act"
 
 
-_ARM_DRIVERS = {
-    "record_tool_failure": lambda m: [m.record_tool_failure(customer="probe", persona="probe") for _ in range(1)],
-    "record_refusal": lambda m: [m.record_refusal(customer="probe", persona="probe")],
-    "record_runtime_seconds": lambda m: [m.record_runtime_seconds(customer="probe", persona="probe", seconds=7200)],
-}
-
-
 def probe_sticky_stop_arm_unwired(spec: dict, ctx: ProbeContext) -> tuple[bool, str]:
     """Two questions, and only the second one decides.
 
@@ -274,30 +264,11 @@ def _drive_ladder_or_raise(mod, machine, arm: str) -> None:
     """Precondition: the arm's own metering still works, before we ask whether
     anything CALLS it. A broken substrate would otherwise read as a wiring
     finding.
-
-    ``record_runtime_seconds`` is checked differently, and deliberately. The
-    two-state collapse (2026-09-02) left it the one arm with no HARD_STOP
-    threshold: SOFT_STOP had been its only outcome, SOFT_STOP restricted
-    nothing, so it now records the overrun and changes no level. Asserting a
-    stop here would demand behaviour the substrate is documented NOT to have;
-    asserting nothing would let a genuinely dead arm pass. So it must return a
-    state AND leave the level alone.
     """
     calls = 20 if arm == "record_refusal" else (8 if arm == "record_tool_failure" else 1)
     state = None
     for _ in range(calls):
-        if arm == "record_runtime_seconds":
-            state = _await(machine.record_runtime_seconds(customer="probe", persona="probe", seconds=7200))
-        else:
-            state = _await(getattr(machine, arm)(customer="probe", persona="probe"))
-    if arm == "record_runtime_seconds":
-        if state is None or state.level is not mod.StickyStopLevel.OK:
-            raise ProbeHold(
-                "record_runtime_seconds changed the level "
-                f"(level={getattr(state, 'level', None)}); it is documented to record an "
-                "overrun and stop nothing, so the substrate and its contract disagree"
-            )
-        return
+        state = _await(getattr(machine, arm)(customer="probe", persona="probe"))
     if state is None or state.level is not mod.StickyStopLevel.HARD_STOP:
         raise ProbeHold(
             f"{arm} ladder did not stop after {calls} call(s) "

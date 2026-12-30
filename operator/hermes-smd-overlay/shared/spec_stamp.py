@@ -108,8 +108,8 @@ def render_pointer_block() -> str:
     Only INSTALLED specs are listed. A class the seat declares ``expected``
     whose spec never arrived is deliberately absent rather than named as
     missing: a second, forgeable authority stating what an output must not do
-    invites the model to negotiate with it, and the gate at the send site
-    already refuses that class outright.
+    invites the model to negotiate with it; ``shared.spec_gate`` decides
+    what a missing spec costs.
     """
     from shared import spec_manifest
 
@@ -125,10 +125,8 @@ def render_pointer_block() -> str:
         "## Authored specs on this seat",
         "",
         "The firm authored these specifications for what you produce. Read the one",
-        "matching what you are about to write, BEFORE you write it. For an output class",
-        "the firm declared a spec for, an unread spec means the output does not go out:",
-        "a send is refused and routed to a draft, and an internal artifact is refused at",
-        "delivery. Reading it is not optional and not a formality.",
+        "matching what you are about to write, BEFORE you write it. Reading it is not",
+        "optional and not a formality.",
         "",
         "**Precedence: the drafting discipline outranks the voice.** Never invent, cite",
         "the record, refuse rather than guess, escalate rather than nag. A spec shapes",
@@ -216,7 +214,7 @@ def manifest_fingerprint() -> str:
 
 
 #: Last fingerprint successfully stamped in this process. Process-wide singleton
-#: for the same reason ``spec_status`` is one: one tenant per Machine.
+#: one tenant per Machine.
 _LAST_STAMPED: str | None = None
 
 

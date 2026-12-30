@@ -3,11 +3,10 @@
 The module lives once, at operator/hermes-smd-overlay/shared/sticky_stop.py;
 this suite imports that copy, so it tests what the gateway's cost breaker uses.
 
-Covers the four AC conditions:
+Covers the three conditions:
 
   - Consecutive tool failures (warn -> soft_stop -> hard_stop)
   - Refusal cascade (warn -> soft_stop -> hard_stop)
-  - Time budget exceeded (-> soft_stop)
   - Cost threshold (warn -> soft_stop -> hard_stop)
 
 Plus the state-machine invariants:
@@ -294,53 +293,7 @@ def test_refusal_cascade_warn_soft_stop_hard_stop_ladder():
 
 
 # ---------------------------------------------------------------------------
-# Condition 3: time budget exceeded
-# ---------------------------------------------------------------------------
-
-
-def test_time_budget_exceeded_is_recorded_and_stops_nothing():
-    """The one meter left with no HARD_STOP threshold.
-
-    SOFT_STOP was its only outcome and SOFT_STOP restricted nothing, so with
-    the rung gone it records the overrun and changes no level -- exactly its
-    prior effect. Promoting it to HARD_STOP would be a silent tightening that
-    could halt a client mid-run; that is a deliberate call, not a side effect
-    of deleting two unused words. The audit row still lands, because it is the
-    evidence any later decision to enforce the budget would rest on.
-    """
-    machine, conn = _machine()
-    state = _run(
-        machine.record_runtime_seconds(
-            customer="acme",
-            persona="marcus",
-            seconds=DEFAULT_THRESHOLDS.time_budget_seconds + 1,
-        )
-    )
-    assert state.level == StickyStopLevel.OK  # stops nothing
-    assert state.condition is None  # and leaves no cause on a healthy seat
-    rows = [r for r in _audit_rows(conn) if r["metadata"]]
-    assert len(rows) == 1, "the overrun must still be recorded"
-    assert rows[0]["metadata"]["condition_triggered"] == "time_budget_exceeded"
-    assert rows[0]["metadata"]["sticky_stop_transition"] is False
-    assert rows[0]["metadata"]["level_unchanged_by_design"] is True
-    assert rows[0]["action_type"] == "INVARIANT_VIOLATION"
-
-
-def test_time_budget_within_envelope_is_noop():
-    machine, conn = _machine()
-    state = _run(
-        machine.record_runtime_seconds(
-            customer="acme",
-            persona="marcus",
-            seconds=10.0,
-        )
-    )
-    assert state.level == StickyStopLevel.OK
-    assert _audit_rows(conn) == []
-
-
-# ---------------------------------------------------------------------------
-# Condition 4: cost threshold
+# Condition 3: cost threshold
 # ---------------------------------------------------------------------------
 
 
@@ -518,24 +471,11 @@ def test_integration_each_condition_triggers_a_transition_with_audit():
     assert s2.level == StickyStopLevel.HARD_STOP
     assert s2.condition == StickyStopCondition.REFUSAL_CASCADE
 
-    # Condition 3: time budget exceeded. Recorded, stops nothing, and
-    # deliberately leaves no cause on a seat that is still OK.
-    _run(
-        machine.record_runtime_seconds(
-            customer="c3",
-            persona="p",
-            seconds=DEFAULT_THRESHOLDS.time_budget_seconds + 1,
-        )
-    )
+    # Condition 3: cost threshold (cents only; 200% of 1000 = HARD_STOP)
+    _run(machine.record_cost_cents(customer="c3", persona="p", amount_cents=2000))
     s3 = _run(machine.get_state("c3", "p"))
-    assert s3.level == StickyStopLevel.OK
-    assert s3.condition is None
-
-    # Condition 4: cost threshold (cents only; 200% of 1000 = HARD_STOP)
-    _run(machine.record_cost_cents(customer="c4", persona="p", amount_cents=2000))
-    s4 = _run(machine.get_state("c4", "p"))
-    assert s4.level == StickyStopLevel.HARD_STOP
-    assert s4.condition == StickyStopCondition.COST_THRESHOLD
+    assert s3.level == StickyStopLevel.HARD_STOP
+    assert s3.condition == StickyStopCondition.COST_THRESHOLD
 
     # Audit log must carry one row per transition. Count rows tagged
     # sticky_stop_transition, then assert each condition appears at least
@@ -547,17 +487,6 @@ def test_integration_each_condition_triggers_a_transition_with_audit():
         "refusal_cascade",
         "cost_threshold",
     }
-
-    # time_budget_exceeded is recorded WITHOUT a transition: it is the one
-    # meter with no HARD_STOP threshold, so it observes and stops nothing.
-    # Asserting it here rather than dropping it keeps the AC intact -- every
-    # condition still has to reach the audit log, and a silent meter would
-    # fail this.
-    observations = [
-        r for r in _audit_rows(conn) if r["metadata"] and r["metadata"].get("sticky_stop_transition") is False
-    ]
-    assert [r["metadata"]["condition_triggered"] for r in observations] == ["time_budget_exceeded"]
-    assert observations[0]["metadata"]["level_unchanged_by_design"] is True
 
 
 # ---------------------------------------------------------------------------

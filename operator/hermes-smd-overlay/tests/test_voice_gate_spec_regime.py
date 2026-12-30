@@ -2,18 +2,16 @@
 
 The repointed gate resolves its binding per (seat × output class): a class
 declared ``voice_spec: expected`` is governed by the authored-spec binding
-(installed + hash-matches-root-manifest + read this turn, via the SAME
-``spec_read`` → ``SPEC_STATUS`` machinery the spec gate uses); every other
+(installed + hash-matches-root-manifest); every other
 class is undeclared and downgrades (the sample-transform fallback's fail-closed
 replacement, ss ADR 0083 decision 6). ``test_voice_live_gate.py`` covers the
 undeclared regime; everything here is the spec regime and the seam between.
 
 Matrix:
-  - declared class, spec installed+verified+read this turn      → passes
-  - declared class, spec installed but NOT read this turn        → draft(spec_not_read)
+  - declared class, spec installed+verified, read or not         → passes
   - declared class, spec installed but bytes tampered            → draft(spec_hash_mismatch)
   - declared class, no voice spec installed at all               → draft(no_spec)
-  - declared class, spec-register explodes                       → draft(gate_error)
+  - declared class, spec manifest explodes                       → draft(gate_error)
   - UNDECLARED class on a DECLARING seat                         → draft(no_voice_spec_declared)
   - output_classes unreadable                                    → draft(no_voice_spec_declared)
   - audit: spec-regime rows ride the unchanged VOICE_GATE_TRIGGERED shape
@@ -27,7 +25,6 @@ import json
 import pytest
 
 from shared import customer_config
-from shared.spec_status import SPEC_STATUS
 from tests.conftest import load_plugin
 
 SESSION = "sess-spec"
@@ -40,13 +37,6 @@ def _load_trust(submodule: str = ""):
     if submodule == "voice_gate":
         return plugin.enforce.voice_gate
     return getattr(plugin, submodule)
-
-
-@pytest.fixture(autouse=True)
-def _reset_registers():
-    SPEC_STATUS._reset_for_tests()
-    yield
-    SPEC_STATUS._reset_for_tests()
 
 
 @pytest.fixture
@@ -131,32 +121,17 @@ def _gate(vg, *, action_class_value="external_send_client", session_id=SESSION):
 # ===========================================================================
 
 
-def test_declared_class_with_spec_read_this_turn_passes(voice_gate, monkeypatch, spec_tree):
-    """Declared + installed + verified + read ⇒ the autonomous send proceeds,
-    on the spec read alone."""
+def test_declared_class_with_an_intact_unread_spec_passes(voice_gate, monkeypatch, spec_tree):
+    """Declared + installed + verified ⇒ the autonomous send proceeds; nothing
+    asks whether this turn opened the page (Captain)."""
     _set_config(monkeypatch, output_classes=_DECLARING)
     calls = _capture_audit(monkeypatch, voice_gate)
-    SPEC_STATUS.mark_read(SESSION, "outbound_client", "voice")
     assert _gate(voice_gate) is None
     assert calls == []
 
 
-def test_declared_class_spec_not_read_downgrades(voice_gate, monkeypatch, spec_tree):
-    """Installed and verifiable but unread this turn ⇒ draft(spec_not_read).
-    A transform mark cannot substitute: the spec regime governs this class."""
-    _set_config(monkeypatch, output_classes=_DECLARING)
-    calls = _capture_audit(monkeypatch, voice_gate)
-    result = _gate(voice_gate)
-    assert isinstance(result, dict)
-    assert result["action"] == "block"
-    assert "draft" in result["message"].lower()
-    assert len(calls) == 1
-    assert calls[0]["reason"] == "spec_not_read"
-
-
 def test_declared_class_tampered_spec_downgrades_hash_mismatch(voice_gate, monkeypatch, spec_tree):
-    """Bytes on disk no longer hash to what root recorded ⇒ draft(spec_hash_mismatch).
-    (A tampered spec also cannot produce a read mark — spec_read refuses to mark it.)"""
+    """Bytes on disk no longer hash to what root recorded ⇒ draft(spec_hash_mismatch)."""
     _set_config(monkeypatch, output_classes=_DECLARING)
     calls = _capture_audit(monkeypatch, voice_gate)
     (spec_tree / "classes/outbound_client/voice.md").write_text("attacker rewrote this\n")
@@ -213,31 +188,20 @@ def test_an_unresolvable_spec_dir_downgrades_spec_unprovable_not_no_spec(voice_g
     assert calls[0]["reason"] == "spec_unprovable"
 
 
-def test_declared_class_register_error_downgrades_gate_error(voice_gate, monkeypatch, spec_tree):
+def test_declared_class_manifest_error_downgrades_gate_error(voice_gate, monkeypatch, spec_tree):
     """A bound spec-regime evaluation fault fails closed (ADR 0028 §4)."""
     _set_config(monkeypatch, output_classes=_DECLARING)
     calls = _capture_audit(monkeypatch, voice_gate)
 
-    class _Boom:
-        def was_read(self, *_args):
-            raise RuntimeError("register exploded")
+    def _boom():
+        raise RuntimeError("manifest exploded")
 
-    monkeypatch.setattr(voice_gate, "SPEC_STATUS", _Boom())
+    monkeypatch.setattr(voice_gate.spec_manifest, "manifest_state", _boom)
     result = _gate(voice_gate)
     assert isinstance(result, dict)
     assert result["action"] == "block"
     assert len(calls) == 1
     assert calls[0]["reason"] == "gate_error"
-
-
-def test_spec_regime_binds_on_its_own(voice_gate, monkeypatch, spec_tree):
-    """A declared class binds the spec regime by its declaration alone."""
-    _set_config(monkeypatch, output_classes=_DECLARING)
-    calls = _capture_audit(monkeypatch, voice_gate)
-    result = _gate(voice_gate)
-    assert isinstance(result, dict)
-    assert result["action"] == "block"
-    assert calls[0]["reason"] == "spec_not_read"
 
 
 # ===========================================================================
@@ -384,9 +348,9 @@ def _set_exposure(monkeypatch, enforce, mapping, *, persona="marcus"):
     monkeypatch.setenv("HERMES_ACTIVE_PROFILE", persona)
 
 
-def test_enforce_passes_resolved_class_and_spec_read_send_goes_out(monkeypatch, spec_tree):
+def test_enforce_passes_the_resolved_class_and_the_send_goes_out(monkeypatch, spec_tree):
     """End-to-end: an autonomous CLIENT send on a seat declaring outbound_client
-    passes once the spec was read this turn."""
+    passes on the installed spec, unread."""
     enforce = _load_trust("enforce")
     _set_exposure(
         monkeypatch,
@@ -398,33 +362,11 @@ def test_enforce_passes_resolved_class_and_spec_read_send_goes_out(monkeypatch, 
     )
     _set_config(monkeypatch, output_classes=_DECLARING)
     _capture_audit(monkeypatch, enforce.voice_gate)
-    SPEC_STATUS.mark_read("sess-x", "outbound_client", "voice")
     args = {"subject": "Saw your note", "text": "Got it, that works on my end. Talk soon."}
     assert (
         enforce.evaluate_tool_call("agentmail:send_message", args, "smd", session_id="sess-x")
         is None
     )
-
-
-def test_enforce_declared_class_unread_spec_downgrades(monkeypatch, spec_tree):
-    """The same send with the spec unread downgrades at the voice gate with the
-    spec-regime reason — before the separate spec gate is ever consulted."""
-    enforce = _load_trust("enforce")
-    _set_exposure(
-        monkeypatch,
-        enforce,
-        {enforce.ActionClass.EXTERNAL_SEND_CLIENT: enforce.Ceiling.AUTONOMOUS},
-    )
-    monkeypatch.setattr(
-        enforce, "_reclassify_send", lambda *a, **k: enforce.ActionClass.EXTERNAL_SEND_CLIENT
-    )
-    _set_config(monkeypatch, output_classes=_DECLARING)
-    calls = _capture_audit(monkeypatch, enforce.voice_gate)
-    args = {"subject": "Saw your note", "text": "Got it, that works on my end. Talk soon."}
-    result = enforce.evaluate_tool_call("agentmail:send_message", args, "smd", session_id="sess-x")
-    assert isinstance(result, dict)
-    assert result["action"] == "block"
-    assert calls[0]["reason"] == "spec_not_read"
 
 
 def test_enforce_undeclared_outside_send_downgrades(monkeypatch):
@@ -444,41 +386,3 @@ def test_enforce_undeclared_outside_send_downgrades(monkeypatch):
     assert isinstance(result, dict)
     assert result["action"] == "block"
     assert calls[0]["reason"] == "no_voice_spec_declared"
-
-
-# ===========================================================================
-# The refusal names the file, and reading that file clears the gate
-# (ashton-price 2026-09-22..24: a webhook turn has no skill pointer and guessed)
-# ===========================================================================
-
-
-def test_spec_not_read_refusal_names_the_installed_path(voice_gate, monkeypatch, spec_tree):
-    _set_config(monkeypatch, output_classes=_DECLARING)
-    _capture_audit(monkeypatch, voice_gate)
-    result = _gate(voice_gate)
-    expected = str(spec_tree / "classes/outbound_client/voice.md")
-    assert expected in result["message"]
-
-
-def test_reading_the_named_path_clears_the_gate_on_the_same_turn(
-    voice_gate, monkeypatch, spec_tree
-):
-    """The loop the message promises. Falsifier: name any path the read register
-    does not accept and the second gate call still blocks."""
-    import re
-
-    _set_config(monkeypatch, output_classes=_DECLARING)
-    _capture_audit(monkeypatch, voice_gate)
-    first = _gate(voice_gate)
-    named = re.search(r"read_file at (\S+?voice\.md)", first["message"]).group(1)
-    spec_read = _load_trust("spec_read")
-    spec_read.observe_read("read_file", {"path": named}, SESSION)
-    assert _gate(voice_gate) is None
-
-
-def test_refusal_keeps_the_pointer_wording_when_no_path_is_known(monkeypatch):
-    from shared import spec_gate, spec_manifest
-
-    monkeypatch.delenv(spec_manifest.SPEC_DIR_ENV, raising=False)
-    assert spec_gate.spec_location("outbound_client") is None
-    assert "authored-spec pointer" in spec_gate.spec_read_instruction("outbound_client")

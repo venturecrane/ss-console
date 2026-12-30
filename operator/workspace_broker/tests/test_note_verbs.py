@@ -263,7 +263,7 @@ def test_a_missing_approver_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("text", "why"),
-    [("", "no text"), ("   \n", "no text"), ("x" * 2001, "at most 2000"), ("Filed — done.", "em dash")],
+    [("", "no text"), ("   \n", "no text"), ("x" * 2001, "at most 2000")],
 )
 def test_bad_words_are_refused(tmp_path: Path, text: str, why: str) -> None:
     broker, _ = _seat(tmp_path)
@@ -700,6 +700,8 @@ _CORPUS = [
     "Case 1:24-cv-01234, No. 24-12345, 2026-PI-101, PI-2026-0001",
     "Dated 6/8/26, 06-08-2026, 2026-06-08T09:00:00Z, June 8, 2026, 8 June 2026, Jun. 8 2026",
     "Due August 5th, 2026 and 5th August 2026, then Sept. 1st 2026",
+    "SSN 123\u201345\u20146789, 2026\u2014PI\u2014104, 1:24\u2013cv\u201301234, A\u2010123\u2011456\u2212789",
+    "Dated 3\u20144\u20142026, 2026\u201303\u201304\u2014moved, March 14 \u2014 2026-PI-104",
 ]
 
 
@@ -811,7 +813,7 @@ def test_a_seat_without_the_skill_authors_no_one(tmp_path: Path) -> None:
     assert out["accepted"] is False and "scheduled_recipients" in out["reason"]
 
 
-@pytest.mark.parametrize("subject", ["", "  ", "two\nlines", "a" * 201, "Live — now"])
+@pytest.mark.parametrize("subject", ["", "  ", "two\nlines", "a" * 201])
 def test_a_bad_subject_is_refused(tmp_path: Path, subject: str) -> None:
     broker, _ = _new_seat(tmp_path)
     out = _new_preview(broker, subject=subject)

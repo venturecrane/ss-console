@@ -46,6 +46,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from records_contract import dashes
+
 # identifier_filter._A_NUMBER_RE / _RECEIPT_RE / _SSN_RE / _CASE_RE, verbatim.
 _A_NUMBER_RE = re.compile(r"\bA#?[-\s]?(?:\d[-\s]?){8,9}\b")
 _RECEIPT_RE = re.compile(r"\b[A-Z]{3}\d{10}\b")
@@ -129,16 +131,16 @@ def structured(text: str) -> list[Hit]:
     hits: list[Hit] = []
     if not isinstance(text, str) or not text:
         return hits
-    for m in _A_NUMBER_RE.finditer(text):
+    for m in dashes.finditer(_A_NUMBER_RE, text):
         hits.append(Hit("a_number", m.group(0), _canon_a_number(m.group(0)), m.span()))
     for m in _RECEIPT_RE.finditer(text):
         hits.append(Hit("receipt_number", m.group(0), _canon_digits(m.group(0)), m.span()))
-    for m in _SSN_RE.finditer(text):
+    for m in dashes.finditer(_SSN_RE, text):
         hits.append(Hit("ssn", m.group(0), _canon_digits(m.group(0)), m.span()))
-    for m in _CASE_RE.finditer(text):
+    for m in dashes.finditer(_CASE_RE, text):
         hits.append(Hit("case_number", m.group(0), _canon_digits(m.group(0)), m.span()))
     for pat in _DATE_RES:
-        for m in pat.finditer(text):
+        for m in dashes.finditer(pat, text):
             canon = _canon_date(m.group(0))
             if canon:
                 hits.append(Hit("date", m.group(0), canon, m.span()))

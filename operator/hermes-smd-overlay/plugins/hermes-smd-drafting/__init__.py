@@ -2,8 +2,8 @@
 
 WHY A TOOL EXISTS AT ALL, when a gate would be cheaper
 ------------------------------------------------------
-``spec_gate`` can refuse an output that was composed without reading its class's
-authored spec — but only where it can tell which class the output belongs to.
+``spec_gate`` can refuse an output that does not meet its class's authored spec —
+but only where it can tell which class the output belongs to.
 For a SEND that works, because the recipient is in the tool call and the trust
 decision already resolved it. For an internal artifact it does not, and probing
 established that it cannot (ss-console ``vfy_01KYZF6CYFRQ9SJDWQF0FDNX7W``):
@@ -38,8 +38,9 @@ delivering an ungated artifact. That path is visible in the audit log and is not
 prevented here.
 
 That is the right bar, and the reasoning is worth keeping next to the code. The
-failure this gate exists to catch is a model that FORGOT to read the spec, not
-an adversary routing around a control. The adversary case in this subsystem —
+failure this gate exists to catch is a draft that breaks the authored format, or
+a spec that is damaged or never installed, not an adversary routing around a
+control. The adversary case in this subsystem —
 an agent-writable spec acting as a persistent, untainted, self-authored
 injection channel — is already closed, by root ownership of the spec tree
 (#2084) rather than by anything here. Holding this row to an anti-adversary bar
@@ -47,9 +48,9 @@ is what made it look unclosable; holding it to the real one makes it a tool.
 
 WHAT IT REFUSES ON
 ------------------
-Whatever ``check_spec_gate`` refuses on for the named class: the voice spec not
-read this turn, an authored format assertion the body breaks, or an evaluation
-fault. All three fail toward NOT DELIVERING. A refusal returns the gate's own
+Whatever ``check_spec_gate`` refuses on for the named class: a spec that is
+missing, altered or unreadable, an authored format assertion the body breaks, or
+an evaluation fault. All of them fail toward NOT DELIVERING. A refusal returns the gate's own
 message, so the model is told which rule it broke and what to do, rather than
 being handed a bare error it will retry verbatim.
 
@@ -68,6 +69,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from shared import provenance
 from shared.tool_registration import register_wrapped_tool
 
 logger = logging.getLogger(__name__)
@@ -138,7 +140,8 @@ def _handle(args: dict[str, Any], **kwargs: Any) -> str:
     if not isinstance(body, str) or not body.strip():
         return "Refused: body is empty. There is nothing to deliver."
 
-    session_id = _resolve_session(kwargs)
+    # The refusal row's session, resolved as every other row's is (overlay #141).
+    session_id = provenance.resolve_session(str(kwargs.get("session_id") or ""))
 
     # ONE implementation of the gate, reached through the only seam two plugins
     # share. Hyphenated plugin dirs are not dotted module paths, so this cannot
@@ -177,33 +180,6 @@ def _handle(args: dict[str, Any], **kwargs: Any) -> str:
         f"class. Write it to {seam} now, unchanged. Editing the body after this point "
         "delivers something the gate did not see."
     )
-
-
-def _resolve_session(kwargs: dict[str, Any]) -> str:
-    """Resolve the session id under the SAME key the read marks were set under.
-
-    Overlay #141: core drops ``session_id`` at some tool fire sites and passes
-    only ``task_id``. ``shared.provenance.resolve_session`` is the one place that
-    reconciles them, and the spec read register is keyed by its answer — so
-    consulting it by any other key would look up an empty set and refuse a turn
-    that did read.
-
-    A non-keyed resolution is LOGGED (ss-console #2288). This lane refuses on a
-    missing spec mark and writes no audit row of its own, so without the line an
-    operator seeing "you did not read the spec" on a turn that did read has
-    nothing to look at. The gated tool path records the same fact on its per-tool
-    row as ``session_resolution``.
-    """
-    try:
-        from shared import provenance
-
-        resolved, mode = provenance.resolve_session_with_mode(str(kwargs.get("session_id") or ""))
-        if mode != provenance.MODE_KEYED:
-            logger.info("smd_deliver_draft session resolved by %s", mode)
-        return resolved
-    except Exception:  # noqa: BLE001 — an unresolvable session is not a delivery fault
-        logger.debug("smd_deliver_draft: session resolution failed", exc_info=True)
-        return str(kwargs.get("session_id") or "")
 
 
 def register(ctx: Any) -> None:
