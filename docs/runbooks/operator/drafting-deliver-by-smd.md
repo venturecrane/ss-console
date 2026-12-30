@@ -248,8 +248,8 @@ record: as root on the seat, open it, then record the hand delivery as above.
 
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
-  -m workspace_broker.smd_owed open-job <owed id> \
-  --db /run/smd-audit/audit.db --jobs-dir /run/smd-tasks/drafting-jobs
+  -m workspace_broker.smd_owed open-task <owed id> \
+  --db /run/smd-audit/audit.db --tasks-dir /run/smd-tasks/drafting-jobs
 ```
 
 It writes the broker's database directly, as root (the ledger row, `failed`,
