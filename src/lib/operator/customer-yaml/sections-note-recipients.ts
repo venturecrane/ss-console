@@ -12,9 +12,9 @@ import { canonRosterAddress } from './helpers'
  * so the skill entry can be retired once every seat that writes notes runs that
  * reader.
  *
- * The rules are `scope.rule_requests_to`'s, for the same reason: the broker
- * refuses a note to anyone who is not a Named Administrator, so an entry that is
- * not on `scope.admins` would author a recipient no note can reach.
+ * The rules. The broker refuses a note to anyone who is not a Named
+ * Administrator, so an entry that is not on `scope.admins` would author a
+ * recipient no note can reach.
  *
  *   - exact person addresses (`local@domain`); a whole-@domain grant names
  *     nobody in particular;

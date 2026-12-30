@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { parse as parseYaml } from 'yaml'
 import { describe, expect, it } from 'vitest'
 
+import { seatSlugs } from '../scripts/lib/seat-inventory'
 import { validate } from '../src/lib/operator/customer-yaml'
 import { projectCustomerYamlToConfigRow } from '../src/lib/portal/customer-config-projection'
 import { projectRow } from '../src/lib/portal/customer-config'
@@ -33,13 +34,7 @@ import { settingsLinks } from '../src/lib/portal/operator/settings-page'
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CUSTOMERS_DIR = join(REPO_ROOT, 'operator', 'customers')
 
-/** Every live customer directory. Template dirs carry deliberate placeholders. */
-function liveSlugs(): string[] {
-  return readdirSync(CUSTOMERS_DIR, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
-    .map((e) => e.name)
-    .sort()
-}
+const liveSlugs = (): string[] => seatSlugs(CUSTOMERS_DIR)
 
 /** git customer.yaml → the D1 row CI writes → the row shape the portal reads. */
 function projectionFor(slug: string): ReturnType<typeof projectRow> {

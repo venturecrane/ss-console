@@ -72,7 +72,26 @@ def in_old_words(doc: Any) -> Any:
                 _rename(node, rule["new"], rule["old"])
     for rule in CONTRACT["values"]:
         _respell(out, rule, rule["map"], lambda where: True)
+    for persona in _entitled(out):
+        for levels in persona.values():
+            for kind, older in CONTRACT["older_levels"].items():
+                if isinstance(levels, dict) and str(levels.get(kind)) in older:
+                    levels[kind] = older[levels[kind]]
     return out
+
+
+def _entitled(doc: Any) -> list[dict[str, Any]]:
+    """What each persona is permitted: ``exposure`` and ``exposure_ceiling``, in the old words."""
+    return [node for _, node in places(doc, "personas[].entitlements") if isinstance(node, dict)]
+
+
+def saving_at(path: Path, level: str) -> Any:
+    """A real file with saving, set and limit, at ``level`` for every persona."""
+    doc = read(path)
+    for persona in _entitled(doc):
+        for key in ("exposure", "exposure_ceiling"):
+            persona[key] = {**(persona.get(key) or {}), "internal_write": level}
+    return doc
 
 
 def as_written(path: Path) -> Any:

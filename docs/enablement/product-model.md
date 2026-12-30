@@ -263,14 +263,14 @@ Outside the classes entirely is a banned list refused before policy: sending fro
 
 `autonomous` < `confirm` < `draft_for_review` < `refused`.
 
-| Class             | autonomous                        | confirm                                       | draft_for_review                      | unauthored |
-| ----------------- | --------------------------------- | --------------------------------------------- | ------------------------------------- | ---------- |
-| Four send classes | Sends                             | Withheld pending approval in the current turn | Blocked, routed to a draft            | Refused    |
-| Send as staff     | Refused                           | Proposed to the named person                  | Refused                               | Refused    |
-| `internal_write`  | Executes                          | Refused                                       | Executes (audit action stays "draft") | Refused    |
-| `commitment`      | Still needs current-turn approval | Withheld for an administrator                 | Blocked                               | Refused    |
-| `destructive`     | Still needs current-turn approval | Approvable only for one tool shape            | Refused                               | Refused    |
-| `code_execution`  | Executes                          | Refused                                       | Refused                               | Refused    |
+| Class             | autonomous                        | confirm                                       | draft_for_review                    | unauthored |
+| ----------------- | --------------------------------- | --------------------------------------------- | ----------------------------------- | ---------- |
+| Four send classes | Sends                             | Withheld pending approval in the current turn | Blocked, routed to a draft          | Refused    |
+| Send as staff     | Refused                           | Proposed to the named person                  | Refused                             | Refused    |
+| `internal_write`  | Executes                          | Refused                                       | Read as autonomous (older spelling) | Refused    |
+| `commitment`      | Still needs current-turn approval | Withheld for an administrator                 | Blocked                             | Refused    |
+| `destructive`     | Still needs current-turn approval | Approvable only for one tool shape            | Refused                             | Refused    |
+| `code_execution`  | Executes                          | Refused                                       | Refused                             | Refused    |
 
 Source rows: `enforce.py:410-561`.
 

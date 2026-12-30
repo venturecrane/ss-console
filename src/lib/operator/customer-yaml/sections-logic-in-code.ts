@@ -21,7 +21,6 @@ export const LOGIC_IN_CODE_SWITCHES = [
   'library_edit_notice',
   'status_from_events',
   'layout_into_library',
-  'rules_by_hand',
   'paper_revise',
   'library_examples',
 ] as const

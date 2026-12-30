@@ -275,7 +275,6 @@ def _with_logic_in_code(block: str) -> str:
         "library_setup",
         "status_from_events",
         "layout_into_library",
-        "rules_by_hand",
         "paper_revise",
         "library_examples",
     ],
@@ -778,7 +777,9 @@ def test_validate_accepts_new_send_exposure_keys(tmp_path):
 
 
 def test_validate_rejects_confirm_on_non_send_class(tmp_path):
-    bad = VALID_YAML.replace("internal_write: autonomous", "internal_write: confirm")
+    bad = VALID_YAML.replace(
+        "internal_write: autonomous", "internal_write: autonomous\n        code_execution: confirm"
+    )
     errors = validate_customer_yaml(_write(tmp_path, bad))
     assert any("confirm" in e and "send classes" in e for e in errors)
 

@@ -41,15 +41,16 @@ Unset means no (`refused`): the Operator may not do it. Writing nothing and writ
 
 What each step means differs by kind of action, because the risks differ:
 
-| Kind of action         | Handles it                                   | Asks first                                           | Prepares it                     | Unset   |
-| ---------------------- | -------------------------------------------- | ---------------------------------------------------- | ------------------------------- | ------- |
-| The four kinds of send | Sends                                        | Held until a person approves in the current exchange | Blocked and turned into a draft | Refused |
-| Send as staff          | Refused                                      | Proposed to the named staff member                   | Refused                         | Refused |
-| `internal_write`       | Runs                                         | Refused                                              | Runs, recorded as a draft       | Refused |
-| `commitment`           | Still needs approval in the current exchange | Held for an administrator's written instruction      | Blocked                         | Refused |
-| `destructive`          | Still needs approval in the current exchange | Approvable for one narrow kind of deletion only      | Refused                         | Refused |
-| `code_execution`       | Runs                                         | Refused                                              | Refused                         | Refused |
+| Kind of action         | Handles it                                   | Asks first                                           | Prepares it                        | Unset   |
+| ---------------------- | -------------------------------------------- | ---------------------------------------------------- | ---------------------------------- | ------- |
+| The four kinds of send | Sends                                        | Held until a person approves in the current exchange | Blocked and turned into a draft    | Refused |
+| Send as staff          | Refused                                      | Proposed to the named staff member                   | Refused                            | Refused |
+| `internal_write`       | Runs                                         | Refused                                              | Not a step for this kind of action | Refused |
+| `commitment`           | Still needs approval in the current exchange | Held for an administrator's written instruction      | Blocked                            | Refused |
+| `destructive`          | Still needs approval in the current exchange | Approvable for one narrow kind of deletion only      | Refused                            | Refused |
+| `code_execution`       | Runs                                         | Refused                                              | Refused                            | Refused |
 
+- Saving has two answers: the Operator saves, or it is refused. A draft for a person is itself something saved, so there is no step between them.
 - Asks first works for sends, for commitments, and for one narrow kind of deletion (deleting a listed set of calendar events). Any other deletion set to asks first is refused. Asks first on commitments and on sends as a staff member is running for a client today; on other sends it is built, set up per client.
 - Commitments and destructive actions never run on the Operator's word alone. Even at "Handles it", they need a person's approval in the current exchange.
 

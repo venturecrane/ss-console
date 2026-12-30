@@ -24,7 +24,7 @@ from workspace_broker import (
     smd_owed,
 )
 from workspace_broker.handover_return import Refused
-from workspace_broker.tests.test_reply_binding import GRAPH_ID, IMID, MAILBOX, RECEIVED, FakeMailbox, _broker
+from workspace_broker.tests.test_reply_binding import GRAPH_ID, IMID, MAILBOX, RECEIVED, FakeMailbox, _broker, ledger_at
 
 SHA = "b" * 64
 FILED = [{"file_id": "F-7", "name": "Memo on venue.docx", "bytes": 4100, "sha256": SHA}]
@@ -123,7 +123,7 @@ def test_the_workspaces_message_is_the_reply_sent_word_for_word(tmp_path) -> Non
 
 
 def test_a_document_delivery_carries_the_message_in_place_of_the_fixed_sentence(tmp_path) -> None:
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path)
     words = 'The memo is filed as "Memo on venue.docx".\n\nSection 2 now covers the 2031 amendment.'
     assert handover_return.deliver(path, None, owed, "new_document", FILED, None, message=words)["delivered"]
@@ -142,7 +142,7 @@ def test_a_document_delivery_carries_the_message_in_place_of_the_fixed_sentence(
     ],
 )
 def test_code_refuses_only_an_empty_message_a_full_ssn_and_a_mismatched_form(tmp_path, form, files, message, code):
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path)
     with pytest.raises(Refused) as got:
         handover_return.deliver(path, None, owed, form, files, None, message=message)
@@ -150,7 +150,7 @@ def test_code_refuses_only_an_empty_message_a_full_ssn_and_a_mismatched_form(tmp
 
 
 def test_with_no_message_todays_sentence_goes_out(tmp_path) -> None:
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path)
     assert handover_return.deliver(path, None, owed, "new_document", FILED, [])["delivered"]
     assert (
@@ -295,7 +295,7 @@ def test_a_number_the_row_named_stays_settled_after_the_workspace_matches_it(tmp
 def test_of_two_claimed_rows_one_delivers_and_the_other_stays_open(tmp_path) -> None:
     """A claimed sibling is its own work: it ends by its own delivery or its own quiet ending.
     FALSIFIER: close the conversation's other rows on a delivery and the second email's row closes unanswered."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     now = datetime.now(timezone.utc)
     first, second = (_open(path, f"AAMkCONVMESSAGE{n}00000=", "CONV-5") for n in (1, 2))
     stamp = handover.stamp
@@ -323,7 +323,7 @@ def test_a_quiet_ending_never_closes_a_sibling(tmp_path, monkeypatch) -> None:
     """A answered at 10:10, B arrived 10:15, A claimed 10:20 and ended quietly naming the 10:10 reply: that reply
     never saw B, so B stays open. FALSIFIER: close the conversation's other rows on the quiet ending and B is
     closed, never answered."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     a, b = _two_requests(path)
     monkeypatch.setattr(handover_settle, "quiet_ok", lambda *a, **k: None)  # the named reply is the Operator's
     assert handover_return.deliver(path, None, a, "already_answered", [], None, answered_by="AAMkR=")["delivered"]
@@ -333,7 +333,7 @@ def test_a_quiet_ending_never_closes_a_sibling(tmp_path, monkeypatch) -> None:
 def test_a_real_delivery_leaves_an_unclaimed_sibling_open(tmp_path) -> None:
     """B arrived before A's claim and no lead was given B: A's reply is not B's answer until B's own ending says so
     (test_handover_sibling.py). FALSIFIER: close B with A's delivery and B's request is dropped unanswered."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     a, b = _two_requests(path)
     assert handover_return.deliver(path, None, a, "answer", [], None, message="Both are done.")["delivered"]
     assert _row(path, b)["closed_at"] is None
@@ -345,7 +345,7 @@ def test_a_real_delivery_leaves_an_unclaimed_sibling_open(tmp_path) -> None:
 @pytest.mark.parametrize("lane", ["medchron", "litigation", "drafting"])
 def test_a_row_the_workspace_still_works_on_is_not_ended_by_the_clock(tmp_path, lane) -> None:
     """The first read gives it the working deadline; every later one, whatever the work, three hours more at least."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path)
     _set(path, owed, envelope_json=json.dumps({"lane": lane}))
     opened = _row(path, owed)["deadline_at"]
@@ -363,7 +363,7 @@ def test_a_row_the_workspace_still_works_on_is_not_ended_by_the_clock(tmp_path, 
 
 def test_a_thirteen_hour_build_read_now_and_then_is_never_ended(tmp_path, monkeypatch) -> None:
     """The Coordinator reads the row while it waits for a run (eight/coordinator.py ``step``)."""
-    path, start = str(tmp_path / "audit.db"), datetime.now(timezone.utc)
+    path, start = ledger_at(tmp_path), datetime.now(timezone.utc)
     owed = _open(path)
 
     class Clock(datetime):
@@ -388,7 +388,7 @@ def _in(length: timedelta) -> str:
 
 def test_a_row_past_its_deadline_is_never_revived_by_its_claim(tmp_path) -> None:
     """FALSIFIER: set the claim's deadline unconditionally and a row the sweep was about to end lives again."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path)
     past = handover.stamp(datetime.now(timezone.utc) - timedelta(hours=1))
     _set(path, owed, deadline_at=past)
@@ -399,7 +399,7 @@ def test_a_row_past_its_deadline_is_never_revived_by_its_claim(tmp_path) -> None
 
 def test_an_unclaimed_row_still_ends_at_its_short_deadline(tmp_path) -> None:
     """A workspace that is down never claims: the row ends at the unclaimed deadline and SMD is told."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path)
     later = datetime.now(timezone.utc) + handover.DEADLINE + timedelta(minutes=1)
     assert handover.sweep(path, lambda r: "row", later) == [owed]

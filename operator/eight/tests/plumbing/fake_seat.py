@@ -41,7 +41,7 @@ personas:
     entitlements:
       exposure: {exposure}
 """
-ALLOWS = "{internal_write: draft_for_review}"
+ALLOWS = "{internal_write: autonomous}"
 BEFORE, HALF, AFTER = "before", "half", "after"
 
 

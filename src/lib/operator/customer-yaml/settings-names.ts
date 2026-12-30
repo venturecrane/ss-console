@@ -39,6 +39,8 @@ export const SETTINGS_NAMES: {
   /** Applied in order, parents first. */
   keys: readonly KeyName[]
   values: readonly ValueNames[]
+  /** By kind of action: a level it no longer has, and the level that is read as. */
+  older_levels: Readonly<Record<string, Readonly<Record<string, string>>>>
 } = {
   version: 2,
   keys: [
@@ -55,6 +57,7 @@ export const SETTINGS_NAMES: {
     { at: 'personas[].entitlements.exposure_ceiling', each_value: true, map: LEVELS },
     { at: 'users[].role', map: { administrator: 'principal' } },
   ],
+  older_levels: { internal_write: { draft_for_review: 'autonomous' } },
 }
 
 type Visit = (node: unknown, path: string) => unknown
@@ -117,8 +120,34 @@ function renameValues(node: unknown, names: ValueNames): unknown {
   return next.some(([, value], i) => value !== entries[i][1]) ? Object.fromEntries(next) : node
 }
 
-/** The document in the old words. The same object when it holds no new word. */
+/**
+ * What a stored level of one kind of action is read as: itself, or the level that
+ * took the place of one the kind no longer has. For a level that does not come
+ * through `canonicalSettings`: a projected row, a routine list, the seat's answer.
+ */
+export function readLevel(kind: string, stored: unknown): unknown {
+  const older = SETTINGS_NAMES.older_levels
+  return Object.hasOwn(older, kind) ? renameValue(stored, older[kind]) : stored
+}
+
+function readLevels(node: unknown): unknown {
+  if (!isPlainObject(node)) return node
+  const entries = Object.entries(node)
+  const next = entries.map(([kind, value]) => [kind, readLevel(kind, value)] as const)
+  return next.some(([, value], i) => value !== entries[i][1]) ? Object.fromEntries(next) : node
+}
+
+/** The document in the old words, each level read as it is now. The same object when neither changes it. */
 export function canonicalSettings(doc: unknown): unknown {
+  let out = inOldWords(doc)
+  for (const names of SETTINGS_NAMES.values) {
+    if (names.each_value) out = mapAt(out, names.at, readLevels)
+  }
+  return out
+}
+
+/** The document with its new words put in the old ones, and nothing else. */
+export function inOldWords(doc: unknown): unknown {
   let out = doc
   for (const name of SETTINGS_NAMES.keys) {
     out = mapAt(out, name.at, (node) => renameKey(node, name))
@@ -131,7 +160,7 @@ export function canonicalSettings(doc: unknown): unknown {
 
 /** Whether the document holds any new key or new value the translation would change. */
 export function usesNewSettingsNames(doc: unknown): boolean {
-  return canonicalSettings(doc) !== doc
+  return inOldWords(doc) !== doc
 }
 
 /** A path's segments: names, and [..] list selectors whatever they hold. */

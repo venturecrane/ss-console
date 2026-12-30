@@ -502,50 +502,6 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     expect(ap.scope.admins.length).toBe(3)
   })
 
-  // (k) ss-console#2546. The loop the admin list could not close on its own.
-  // Every admin may apply a firm rule; this says whose inbox a NON-admin's
-  // request lands in, so a partner is not paged every time a paralegal asks for
-  // a different sign-off. Two invariants on both seats, and each is the property
-  // the feature actually needs:
-  //   - non-empty, or a non-admin's rule reaches nobody and the Operator has
-  //     nothing true to say about who was asked;
-  //   - a subset of the admin list, so a request can never be routed to somebody
-  //     who could not act on it (the validator enforces this per-seat; asserted
-  //     again here because the authored VALUES are what ship, not the schema).
-  it('(k) the client seat routes rule requests to a subset of its admins (ss#2546)', () => {
-    const seats: Array<readonly [string, CustomerYaml]> = [
-      ['ashton-price', validatedSeat(join(AP_DIR, 'customer.yaml'))],
-    ]
-
-    for (const [label, cfg] of seats) {
-      const routing = cfg.scope.rule_requests_to
-      expect(
-        routing.length,
-        `${label}: an unauthored routing list means a non-admin's rule reaches nobody`
-      ).toBeGreaterThan(0)
-      const admins = new Set(cfg.scope.admins)
-      for (const to of routing) {
-        expect(to.startsWith('@'), `${label}: a request goes to a person, never a domain`).toBe(
-          false
-        )
-        expect(admins.has(to), `${label}: ${to} is routed a request it could not act on`).toBe(true)
-      }
-    }
-
-    // The split is REAL on both seats, not decorative: each authors at least one
-    // admin who is NOT paged. On A&P that is Chris by name (an admin who keeps
-    // the authority and loses the traffic); on the proving seat it is scott@,
-    // whose absence is what makes the "an admin not named receives nothing" leg
-    // falsifiable there.
-    for (const [label, cfg] of seats) {
-      const unpaged = cfg.scope.admins.filter((a) => !cfg.scope.rule_requests_to.includes(a))
-      expect(
-        unpaged.length,
-        `${label}: routing names every admin, so nothing proves the split is wired`
-      ).toBeGreaterThan(0)
-    }
-  })
-
   // (l) ss-console#2546. An operations request (routine, schedule, channel,
   // memory, autonomy, on/off) is SMD's to make, and the Operator has to be able
   // to pass one on. That send needs a typed outbound class or it falls to the
@@ -574,11 +530,9 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     }
   })
 
-  // (m) ss-console#2546, the operations half. `rule_requests_to` above routes a
-  // firm rule to somebody who can APPLY it. This is the other direction: an
-  // operations request (routine, schedule, channel, memory, autonomy, on/off) is
-  // SMD's to make, so SMD is who ANSWERS it, and `ops_reply_from` is whose
-  // answer counts.
+  // (m) ss-console#2546, the operations half. An operations request (routine,
+  // schedule, channel, memory, autonomy, on/off) is SMD's to make, so SMD is who
+  // ANSWERS it, and `ops_reply_from` is whose answer counts.
   //
   // THE ASSERTION WORTH THE GATE is the last one, and it is (l)'s shape: being
   // able to answer a question the Operator asked must not become inbound trust.

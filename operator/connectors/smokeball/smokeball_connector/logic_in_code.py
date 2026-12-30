@@ -10,7 +10,6 @@ customer.yaml on every call (ADR 0104).
       library_edit_notice: observe    # or enforce
       status_from_events: observe     # or enforce
       layout_into_library: observe    # or enforce
-      rules_by_hand: observe          # or enforce
       paper_revise: observe           # or enforce
       library_examples: observe       # or enforce
 
@@ -88,13 +87,6 @@ STATUS_FROM_EVENTS = "status_from_events"
 #: would apply and writes nothing; the rule is laid onto each document as
 #: before. A value that cannot be read writes nothing.
 LAYOUT_INTO_LIBRARY = "layout_into_library"
-#: A stopgap of 2026-11-20 for one seat: a firm's drafting rule, or a reply about
-#: one, gets one fixed sentence and SMD is owed the rule to record by hand
-#: (``plugins/hermes-smd-establishment``). Nothing about rules is created, listed,
-#: confirmed or read back. Only an exact ``enforce`` turns it on; observe, absent
-#: or unreadable is the behavior before it existed. Removed when rule
-#: confirmation by reply ships.
-RULES_BY_HAND = "rules_by_hand"
 #: Whether a revision of filed propounded sets is written by the paper writer
 #: (``tasks/drafting/revise/propounded_paper.py``): the set read as a paper and
 #: each change made in its own blocks, held to the set's own layout. Observe:
@@ -118,7 +110,6 @@ KEYS = (
     LIBRARY_EDIT_NOTICE,
     STATUS_FROM_EVENTS,
     LAYOUT_INTO_LIBRARY,
-    RULES_BY_HAND,
     PAPER_REVISE,
     LIBRARY_EXAMPLES,
 )
@@ -207,7 +198,6 @@ __all__ = [
     "PATH_ENVS",
     "POST_RECORD_DERIVATION",
     "PRINTED_SOURCE_CHECK",
-    "RULES_BY_HAND",
     "STATUS_FROM_EVENTS",
     "Switch",
     "WORDING_RULES",
