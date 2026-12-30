@@ -339,7 +339,10 @@ Inbound:
    matched matter).
 2. **Branch on firm config.** Engine active → `list_events` / `list_tasks` to read the
    engine's date. By-hand → compute base 30 days (§2030.260 / §2031.260 / §2033.250) +
-   method extension (§1013 / §1010.6), flagged proposed.
+   method extension (§1013 / §1010.6; electronic service adds its two court days only
+   where the date with them falls before January 1, 2027, else use the date without them
+   and say so), flagged proposed. For a set the firm served before then, the other
+   side's response is not late until the date with them has passed.
 3. **Present for confirm** to the responsible attorney (`personResponsibleStaffId` from
    `get_matter`). No write yet.
 4. **On confirm**, `create_event` + `create_task` (keyed to the matter and set), and
