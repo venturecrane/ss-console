@@ -14,9 +14,9 @@ Read only. Two ways to choose the documents:
   past the seat call's timeout on a held set of unknown size (2026-12-13).
 
 With each matter that has a document to read go its EARLIER papers: its other offer-named files saved in the
-last ``EARLIER_DAYS`` days, the newest ``EARLIER_MOST``, so the readers see the whole negotiation (an email
-that sent a letter, the demand an offer answers). One that cannot be read is left out: it was read when it
-was new.
+last ``EARLIER_DAYS`` days, the newest first, then the emails saved near a document to read (``select.near``: one
+may be what sent it), ``EARLIER_MOST`` in all, so the readers see the whole negotiation (the demand an offer
+answers). They are never new, whatever this run made of them. One that cannot be read is left out.
 
 ``seen`` is a digest of what the workspace's reads rest on (the documents, new and earlier, their bytes'
 hashes, the tabs of their matters): the seat writer works the run out again and writes nothing when it differs.
@@ -35,7 +35,7 @@ from .. import arrivals, hand_delivery
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
 from . import doc_text, plan_budget, quotes, scan as scan_mod, seat_view, state as state_mod
-from .select import select
+from .select import near, select
 from .votes import ASKS, READERS
 
 EARLIER_DAYS, EARLIER_MOST = 60, 20
@@ -56,7 +56,7 @@ class View:
     planned: list[tuple[str, str]]
     #: Each planned document as the seat reads it (``doc_text.read``), or ``{"unreadable": code, ...}``.
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    #: Each planned matter's earlier papers, as read, newest saved first.
+    #: Each planned matter's earlier papers, as read, in the order of ``_earlier_ids``.
     earlier: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: How many earlier papers gave no text at all, so ``earlier`` does not hold them.
     unopened: int = 0
@@ -138,7 +138,10 @@ def _earlier_ids(m: scan_mod.Matter, planned: set[str]) -> list[str]:
         and select(f)
         and seat_view.saved_on_or_after({"created": f.get("created") or f.get("modified")}, since)
     ]
-    return [str(f["id"]) for f in sorted(found, key=scan_mod.saved_key, reverse=True)[:EARLIER_MOST]]
+    found.sort(key=scan_mod.saved_key, reverse=True)
+    # After the offer-named: past a limit, here or at the readers, the emails go first.
+    found += [f for f in near(m.files, (f for f in m.files if str(f["id"]) in planned)) if str(f["id"]) not in new]
+    return list(dict.fromkeys(str(f["id"]) for f in found))[:EARLIER_MOST]
 
 
 def _read_earlier(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str, Any]:

@@ -251,8 +251,9 @@ def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers) -> bool:
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
-    """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
-    return any(f in p.docs and f not in p.new for f, _n in sources)
+    """One of its papers is an earlier offer-named one: the firm heard of the event when that paper was new, which
+    an email there only for being saved near an offer never was (``select.near``)."""
+    return any(p.judged(f) for f, _n in sources)
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,

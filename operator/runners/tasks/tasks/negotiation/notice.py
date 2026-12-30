@@ -24,7 +24,7 @@ three lines (``acceptance``), the words proposed in
 docs/plans/job-runner/remaining-kinds.md:
 
     Acceptance on matter 200123, "Doe v. Example".
-    Example Mutual accepted our demand dated 9/1/26, per "Accept.pdf" letter.
+    Example Mutual accepted our demand of $15,000 dated 9/1/26, per "Accept.pdf" letter.
     Entered in Negotiation Details, row 4.
 """
 
@@ -94,11 +94,15 @@ def _three(lines: tuple[str, str, str]) -> str:
 def acceptance(
     matter: dict[str, Any], doc: dict[str, Any], e: dict[str, Any], rec: dict[str, Any], plaintiff: str = ""
 ) -> str:
-    """A carrier's acceptance of the firm's demand: who accepted which demand (``e``'s ``by`` and
-    ``answers_date``, the demand's date from its row on the tab, when one is that demand) and whether it was entered."""
+    """A carrier's acceptance of the firm's demand: who accepted which demand (``e``'s ``by``, its ``amount`` when the
+    acceptance states one, and ``answers_date``, the demand's date from its row on the tab, when one is that demand)
+    and whether it was entered."""
     who = party(e.get("by")) or "The other side"
     d = real_date(e.get("answers_date"))
-    line = f"{who} accepted our demand{f' dated {mdy(d)}' if d else ''}, per {_source(doc)}."
+    amt = money(e.get("amount"))
+    line = (
+        f"{who} accepted our demand{f' of {amt}' if amt else ''}{f' dated {mdy(d)}' if d else ''}, per {_source(doc)}."
+    )
     return _three((_head("Acceptance", matter), line, status_line(rec, plaintiff)))
 
 
