@@ -227,7 +227,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Permissions.** What the client allows the Operator to do. Our product sets and enforces them. Access level and permissions must both allow an act, and the tighter one wins. Unset means no. If nobody has set a permission, the answer is no. The settings store them as `entitlements`.
 
-**the permission scale: Surfaces it, Prepares it, Asks first, Handles it.** One scale for everything it does. Surfaces it: tells you about it. Prepares it: gets it ready for you. Asks first: does it once you say yes. Handles it: does it. Today the product still has two scales: a routine has three levels (see **routine level**) and an outside email has its own settings (see **draft-for-review and confirm**).
+**the permission scale: Surfaces it, Prepares it, Asks first, Handles it.** One scale for everything it does. Surfaces it: tells you about it. Prepares it: gets it ready for you. Asks first: does it once you say yes. Handles it: does it. The client portal shows this one scale, set per kind of action, and a routine shows the level of the kind it depends on. The stored words are still two sets (see **routine level** and **draft-for-review and confirm**).
 
 ### Work: what does it do?
 
@@ -290,7 +290,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **release twin.** A seat that is an exact copy of one client seat (named in its `twin_of`) and takes every Operator release after that client seat. Since 2026-12-15 a release goes straight to the client seat and the twin follows (ADR 0107). Today `ap-staging` is the twin of `ashton-price` (ADR 0107).
 
-**Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply client-wide rules, establish its voice, and change routine levels. In configuration these people are `scope.admins` (ADR 0085). A rule about how documents are written needs no administrator: anyone on the client's staff states it in their own words, the Operator says it back, does it, and they take it back the same way; an administrator can take back anyone's. Corrections and permissions are still an administrator's.
+**Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply client-wide rules, establish its voice, and change what it may do, by kind of action. In configuration these people are `scope.admins` (ADR 0085). A rule about how documents are written needs no administrator: anyone on the client's staff states it in their own words, the Operator says it back, does it, and they take it back the same way; an administrator can take back anyone's. Corrections and permissions are still an administrator's.
 
 **hosted agent.** Retired name for the Operator bought online: a published-price personal agent subscription bought at `/agent` and set up by SMD from the online-purchase preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. The stored value `hosted-agent` survives as a `subscriptions.product_slug` and a `seat.product` value, read as an Operator.
 
@@ -314,7 +314,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **sticky stop / HARD_STOP / cost stop.** The seat's automated circuit breaker. It moves from `OK` to `HARD_STOP` on recorded conditions such as cost spend or repeated tool failures, and the stopped seat stays stopped until someone investigates and uses the **Clear stop** form in the admin portal. A stop caused by spending is a cost stop, and only the Captain clears it (ADR 0062; `docs/runbooks/operator/sticky-stop-clear.md`).
 
-**routine level: flag-only, prepare-and-route, auto-handle.** How far one routine may go, in the three steps the product has today. On the permission scale they are Surfaces it, Prepares it and Handles it; Asks first has no routine level yet. Flag-only reads and tells someone; prepare-and-route drafts for a person to send; auto-handle acts on its own. Anything touching deadlines or money, or sending to opposing counsel or a court, never auto-handles (ADR 0075). Flag-only is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
+**routine level: flag-only, prepare-and-route, auto-handle.** How far one routine may go, in the three stored words the agreement's list uses. On the permission scale they are Surfaces it, Prepares it and Handles it; Asks first has no stored routine word. A routine's level in force is the level of the kind of action it sends under. Flag-only reads and tells someone; prepare-and-route drafts for a person to send; auto-handle acts on its own. Anything touching deadlines or money, or sending to opposing counsel or a court, never auto-handles (ADR 0075). Flag-only is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
 
 **draft-for-review and confirm.** Two settings for an outside email. Under draft-for-review the Operator drafts and a person at the client sends it themselves; under confirm the Operator asks a person yes or no in the same conversation and, on a yes, sends it itself (ADR 0071).
 
