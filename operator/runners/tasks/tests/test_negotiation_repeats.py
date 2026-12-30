@@ -14,6 +14,7 @@ from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, event
 
 from tasks import arrivals
 from tasks.negotiation import state as state_mod
+from tasks.negotiation.enter_outcomes import FIRM_KEEPS
 
 NO_TEXT = "a page or attachment has no readable text"
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
@@ -160,3 +161,33 @@ def test_a_scan_a_reader_sets_aside_is_told_once(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     said = both(asides=[aside([("s1", 0)], "cannot_tell")])
     assert _slot(seat, capsys, "s1", _email_with_scan(), said, 5) == (0, 1)
+
+
+def test_a_scan_beside_an_offer_held_for_another_reason_is_told_apart_from_it(tmp_path, monkeypatch, capsys):
+    kept = {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}
+    seat = _seat(tmp_path, monkeypatch, kept, details="Ours.")
+    said = both(_offer("o1", about_words="Dana Example"))
+    assert _slot(seat, capsys, "o1", _email_with_scan(OFFER), said, 5) == (1, 1)
+    assert [h["reason"] for h in _held(seat)] == [FIRM_KEEPS, NO_TEXT]
+    assert seat.client.alerts[-1]["detail"].endswith(
+        "1 event left off; matter 200123; 1 paper could not be read in full"
+    )
+    assert _slot(seat, capsys, "r9", carrier_email("Please call me.", 9), both(), 9) == (0, 0)
+
+
+def test_the_plan_counts_every_paper_with_text_missing_new_and_earlier(tmp_path, monkeypatch, capsys):
+    """An empty file, a scan, an email whose attachment is one; then the empty file tried again and
+    the other two as earlier papers."""
+    seat = _seat(tmp_path, monkeypatch)
+    for fid, blob, ext in (("e1", b"", ".pdf"), ("s1", _scan(), ".pdf"), ("s2", _email_with_scan(), ".eml")):
+        seat.sb.add_file(fid, f"Offer {fid}", blob, "2026-10-05T18:00:00Z", ext=ext)
+    seat.sb.add_file("o1", "Offer o1", carrier_email(OFFER, 5), "2026-10-05T18:00:00Z")
+    first = seat.submit()
+    seat.take(first)
+    plan = seat.plan(first, capsys)
+    assert plan["not_read"] == 3
+    assert seat.enter(first, seat.record(first, plan, both(), failed=("e1",)), capsys)[0] == 0
+    assert seat.client.alerts[-1]["detail"].endswith("matter 200123; 2 papers could not be read in full")
+    seat.sb.add_file("r9", "Offer r9", _reply(9), "2026-10-09T18:00:00Z")
+    plan = seat.plan(seat.submit(), capsys)
+    assert ([d["file_id"] for d in plan["documents"]], plan["not_read"]) == (["e1", "r9"], 3)

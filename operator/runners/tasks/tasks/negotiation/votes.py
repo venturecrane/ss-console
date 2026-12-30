@@ -149,8 +149,7 @@ def _printed(words: str, sources: list[Source], p: Papers, whole: bool = False) 
 def _amount_wrong(e: dict[str, Any], cents: int | None, p: Papers) -> str:
     sources = sources_of(e)
     if cents is None:
-        first = sources[0][0]
-        if p.docs[first].unread or any(x.unread for x in p.messages[first]):
+        if p.docs[sources[0][0]].unread:
             return "a page or attachment has no readable text, so whether an amount is stated is not known"
         states = e["kind"] != ACCEPTANCE and not e["limits"] and quotes.sentence_cents(e["sentence"])
         return "the reader gives no amount; the quoted sentence states one" if states else ""

@@ -31,7 +31,7 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
   Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
   ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);
 * ``asks`` and ``readers`` (``votes``: the instructions and how many readers), ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
-  ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
+  ``max_docs``, ``left``, ``not_read`` (how many of both lists' papers have text missing), ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
 
 EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now (the same command again goes on).

@@ -311,6 +311,11 @@ revoked for the work runner in `lane-proofs.yaml`.
   read again. It stays listed until the job is closed in
   `work-health-closed.yaml` or ages out. The hold itself is in the lane's
   `held.json`. Documents about another matter count once per matter and run.
+- **A paper it could not read in full.** A new paper with a page or attachment
+  that has no readable text, or that no try could read, is counted apart in that
+  same line ("; 1 paper could not be read in full"), unless a row was entered from
+  it. The run's ending line (`not_read=`) counts every such paper of the slot's
+  plan, each matter's earlier ones included.
 - **Who runs it.** The slot is a Routine: the seat queues it, and the seat
   replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with

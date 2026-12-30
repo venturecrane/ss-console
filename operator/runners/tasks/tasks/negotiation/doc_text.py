@@ -25,7 +25,7 @@ from ..matter import paid as matter_paid, pull as matter_pull, store as page_sto
 from ..stages.base import read_jsonl
 from ..text_rules import ExtractFailure
 from ..workspace_write import Transient
-from . import quotes, scan as scan_mod, text as text_mod
+from . import messages, quotes, scan as scan_mod, text as text_mod
 
 LANE = "negotiation"
 
@@ -162,6 +162,7 @@ def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | Non
 
 
 def as_doc(d: dict[str, Any]) -> quotes.Doc:
+    """The document as code holds the readers to it; ``unread`` is decided here and nowhere else."""
     return quotes.Doc(
         d["file_id"],
         d["name"],
@@ -169,7 +170,9 @@ def as_doc(d: dict[str, Any]) -> quotes.Doc:
         d["text"],
         saved=d["saved"],
         transcriptions=tuple(d["transcriptions"]),
-        unread=text_mod.unread(d["text"]) or (bool(d["scan"]) and not d["transcriptions"]),
+        unread=text_mod.unread(d["text"])
+        or (bool(d["scan"]) and not d["transcriptions"])
+        or any(m.unread for m in messages.split(d["text"], d["ext"])),
     )
 
 
