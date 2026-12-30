@@ -7,7 +7,7 @@ import difflib
 import re
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
@@ -23,8 +23,6 @@ _PLACEHOLDER = re.compile(r"\s*(?:[\[<{(][^\]>})]{0,60}[\]>})]|[_.\s\-–—]*)\
 MOST_PAIRS, NEAR = 300_000, 3
 #: How much of its words, the rarer the heavier, a paragraph shares with the one it corrects.
 ALIKE = 0.5
-#: How much of a corrected paragraph must be gone from it before the rest is looked for elsewhere: a word or two is not.
-SPLIT = 0.25
 
 
 @dataclass
@@ -78,8 +76,6 @@ class Compared:
     changed: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # as it was, as it is: moved, or corrected
     replaced: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # another in its place, little alike
     added: list[Paragraph] = field(default_factory=list)
-    #: Each corrected paragraph's other parts, where it was made into several, by its (part, n) as it was.
-    split: dict[tuple[str, int], list[Paragraph]] = field(default_factory=dict)
 
     @property
     def new(self) -> int:
@@ -114,7 +110,6 @@ class Compared:
             same = _moved(was, now)
             out.append(f"{'MOVED' if same else 'CHANGED'}, {now.part} {now.n}: {_said(was)}")
             out += [] if same else [f"  NOW: {_said(now)}"]
-            out += [f"  AND NOW, {p.part} {p.n}: {_said(p)}" for p in self.split.get((was.part, was.n), [])]
         return out + [
             f"ADDED, {p.part} {p.n}: {_said(p)}" for p in [*self.added, *(now for _was, now in self.replaced)]
         ]
@@ -144,7 +139,6 @@ def compared(base: bytes, now: bytes) -> Compared:
         else:
             out.left_out += old
             out.added += its
-    out.split = _split(was, out)
     return out
 
 
@@ -190,29 +184,14 @@ def _words(p: Paragraph) -> frozenset[str]:
     return frozenset(w for x in p.text.lower().split() if (w := x.strip(".,;:()[]\"'\u201c\u201d\u2018\u2019")))
 
 
-def _weigher(was: list[Paragraph]) -> Callable[[frozenset[str]], float]:
-    held = Counter(w for p in was for w in _words(p))
-    return lambda words: sum(1 / (held[w] or 1) for w in words)
-
-
-def _split(was: list[Paragraph], out: Compared) -> dict[tuple[str, int], list[Paragraph]]:
-    """Each corrected paragraph's other parts, where it was made into several: the new ones that hold ``ALIKE`` of what
-    its own correction no longer says. Beside it, what neither part kept shows."""
-    weight, found = _weigher(was), dict[tuple[str, int], list[Paragraph]]()
-    new = [(p, _words(p)) for p in (*out.added, *(now for _was, now in out.replaced))]
-    for old, now in out.changed:
-        rest = _words(old) - _words(now)
-        if weight(rest) < weight(_words(old)) * SPLIT:
-            continue
-        its = [p for p, words in new if p.part == old.part and weight(words & rest) >= weight(rest) * ALIKE]
-        found |= {(old.part, old.n): its} if its else {}
-    return found
-
-
 def _corrected(was: list[Paragraph], new: list[Paragraph], old: list[int], its: list[int]) -> dict[int, int]:
     """Which paragraph of ``was`` each one of ``new`` is a correction of, the most alike first: ``ALIKE`` of the words of
     both, a word weighing less the more paragraphs of ``was`` hold it. The words every entry of a list has say nothing."""
-    weight = _weigher(was)
+    held = Counter(w for p in was for w in _words(p))
+
+    def weight(words: frozenset[str]) -> float:
+        return sum(1 / (held[w] or 1) for w in words)
+
     by_word = defaultdict[str, list[int]](list)
     words = {i: _words(was[i]) for i in old}
     for i in old:

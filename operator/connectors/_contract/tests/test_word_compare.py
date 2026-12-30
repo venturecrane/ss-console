@@ -34,7 +34,7 @@ def test_a_corrected_paragraph_is_told_from_one_put_in_its_place() -> None:
 
 def test_one_put_in_anothers_place_is_said_to_leave_the_other_out() -> None:
     """FALSIFIER: list the pair as one that changed, and the fact that went is read as a rewording of it."""
-    was = ["The first ground.", "Wren saw the crack in March and told the owner.", "The last ground."]
+    was = ["The first ground.", "Wren saw the crack a few years ago and told the owner.", "The last ground."]
     now = [was[0], "Plover denies every other allegation here.", was[2]]
     got = compared(paper(*was), paper(*now)).listed()
     assert got == [
@@ -42,34 +42,6 @@ def test_one_put_in_anothers_place_is_said_to_leave_the_other_out() -> None:
         f"LEFT OUT, body 2: {was[1]}",
         f"ADDED, body 2: {now[1]}",
     ]
-
-
-SPLIT = "Wren painted the north gate last spring with two coats. Heron keeps the keys and opens it at dawn."
-OTHERS = ["The court has jurisdiction over both.", "A jury is asked for.", "Wren lives in Marsh County."]
-
-
-def test_a_paragraph_made_into_two_is_listed_with_both_beside_it() -> None:
-    """FALSIFIER: leave the second half among those added, and nobody sees that neither half says when."""
-    halves = [
-        "Heron keeps the keys and opens it at dawn, every weekday.",
-        "Wren painted the north gate with two coats.",
-    ]
-    lines = compared(paper(OTHERS[0], SPLIT, *OTHERS[1:]), paper(OTHERS[0], *halves, *OTHERS[1:])).listed()
-    at = lines.index(f"CHANGED, body 2: {SPLIT}")
-    assert lines[at + 1 : at + 3] == [f"  NOW: {halves[0]}", f"  AND NOW, body 3: {halves[1]}"]
-
-
-@pytest.mark.parametrize("other", ["Heron denies each claim made here.", "Plover mends boats in Marsh County."])
-def test_a_new_paragraph_that_is_not_the_rest_of_it_is_not_put_beside_it(other: str) -> None:
-    now = "Heron keeps the keys and opens it at dawn, every weekday."
-    lines = compared(paper(OTHERS[0], SPLIT, *OTHERS[1:]), paper(OTHERS[0], now, other, *OTHERS[1:])).listed()
-    assert not [x for x in lines if "AND NOW" in x] and f"ADDED, body 3: {other}" in lines
-
-
-def test_one_word_put_right_is_not_looked_for_elsewhere() -> None:
-    now = SPLIT.replace("two", "three")
-    lines = compared(paper(SPLIT, *OTHERS), paper(now, "The two who saw it have gone.", *OTHERS)).listed()
-    assert not [x for x in lines if "AND NOW" in x]
 
 
 @pytest.mark.parametrize("other", [paper(), b"%PDF-1.7", b""])
