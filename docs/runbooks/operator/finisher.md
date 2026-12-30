@@ -184,19 +184,9 @@ key, no subscription token`.
 A client workspace (`/etc/smd-ops-workspace` present) with no key in
 `~/.ops-secrets` fails closed: the wrapper answers every call `NO_CLIENT_KEY`
 (exit 5), its canary fails and no pass counts, and the task waits
-`needs_smd:workrunner_no_client_key`. The agent never runs on the subscription, whatever
+`needs_smd:workrunner_no_client_key`. Neither the agent nor hand work ever runs on the subscription, whatever
 tokens the Machine holds. Set `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app
 and restart.
-
-The workspace does hold the Captain's plan account tokens, for hand work only
-(the Captain, 2026-12-13): a session `bin/ops-start` opens for `ops <client>` or
-`ops-handoff` runs on them (docs/handbook/ops-machine.md, "The Claude
-accounts"). None of that reaches a task. The wrapper looks for the client's key
-first and never opens `/home/ops/.claude-oauth` when there is one, so
-`--accounts` still answers `CLIENT_KEY`; the shim lists no account to
-`OPS_CLAUDE_LIST_ACCOUNTS=1`, which is how the runner asks; and the `finisher`
-user cannot read the file (`ops-selftest`: `PASS finisher: cannot read the Max
-login`).
 
 ### On a Machine with no client key: the subscription
 
@@ -656,7 +646,7 @@ With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person'
 - **One conversation, one request at a time.** A second request of the same email conversation starts once the first has ended, and reads its reply.
 - **Before anything is saved**, code looks for mail the Lead has not read. A new email, or a reply of ours sent since, sends the Lead back to the conversation, once. An email that comes after the first save is the next request's.
 - **What stops a save.** Hidden data is taken out of each document (`strip.py`). A full Social Security number in a document or the reply, a new version not made from the client's own copy, a folder that cannot be told, and a chronology that is not a measured run's output within the bar (`workrunner_adapters/result_bar.py`, the `accept` command in workspaces.json) go back to the Worker once, then to SMD.
-- **The save and the reply.** Each document is saved once on the matter, a receipt on the disk before every send (`~/workrunner/<row>/saves/`), and read back; then one reply (`save.py`, `reply.py`). A send that got no answer is looked for by its bytes and never made again. A new version goes only over the bytes the work was made from, so a client's own edit is never overwritten. A document over 25 MiB goes by the large-file path (`plumbing/seat.py`).
+- **The save and the reply.** Each document is saved once on the matter, a receipt on the disk before every send (`~/workrunner/<row>/saves/`), and read back; then one reply (`save.py`, `reply.py`). A send that got no answer is looked for by its bytes and never made again. A new version goes only over the bytes the work was made from, so a client's own edit is never overwritten. Every document goes straight from the workspace to the client's document store, whatever its size (`plumbing/seat.py`).
 - **No reply to send.** An email that asks for nothing, and one a sent message already answered, close the row on the seat with no reply and no page.
 - **The seat out of reach.** The Coordinator asks again each minute for half an hour, then stops; the Supervisor starts a stopped step again, once.
 - **What comes to SMD.** The runaway stop ($200 a request, $450 for a chronology, set in workspaces.json `eight`; every paid run is counted, one that left no cost at all it was given), a step that stopped twice, a matter the Lead cannot tell, work still wrong after its fix, and a save or reply that did not go through. SMD is paged once with the code, and a task is left in `~/inbox/pending-<stamp>-<row>-person.md` with the ending, the record, the work and the documents, each marked where it may already be saved. The row stays open on the seat, so SMD can still save and answer it through the Operator (above, "Finishing a request by hand").

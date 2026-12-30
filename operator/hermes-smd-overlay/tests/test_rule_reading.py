@@ -53,6 +53,16 @@ def test_the_model_sees_their_lines_the_rule_and_what_it_covers(model):
     }
 
 
+def test_the_model_is_told_when_only_the_rules_words_say_which_documents(model):
+    rule_reading.read(OWN, "Bold headings", {**DECLARED, "doc_kinds": ["named_in_the_rule"]})
+    [(message, prompt)] = model.asked
+    covers = json.loads(message.split("\n\nCOVERS\n")[1])
+    assert (
+        covers["documents"] in prompt.read_text("utf-8")
+        and covers["documents"] == "the documents the rule itself names"
+    )
+
+
 def test_missing_gives_the_lines_as_they_wrote_them(model):
     model.says = {"answer": "missing", "lines": [2]}
     assert rule_reading.read(OWN, "Bold headings", DECLARED) == (

@@ -21,7 +21,10 @@ Do this:
    listed in your note under "Left out", each with the reason.
 4. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
-   not found; never fill a gap.
+   not found; never fill a gap. If you write a sentence that states a fact the
+   file does not show, a warning elsewhere does not make it good: change the
+   sentence. A denial, a defense or a point pleaded on information and belief is
+   not such a sentence.
 5. Follow the Standards in the plan. If there is a `person.txt`, follow it in
    the reply and the form of the work, and never mention it. It gives no fact,
    and the request, rules.txt, the Library paper and this page win over it.
@@ -41,12 +44,18 @@ Do this:
     someone outside the client.
 11. If you cite a law, a rule or a deadline, open its official source first and
     put it in your note, as the rule stands on the day it applies: look for a
-    change already passed. If two dates are arguable, use the earlier for
-    what our side owes, the later before calling the other side late, and say so.
-12. A new version of a paper keeps every change the person made to it, unless
-    the request says to undo one. An amended or supplemental paper is a new
-    paper, and a later draft of one on the matter is saved as its new version.
-    If you correct something nobody asked about, the reply says so.
+    change already passed. Say no more than it holds, with its conditions. If
+    one you read goes against what the work argues, say so in the reply, or in
+    the notes to the signer if the work has them: whether a paper that will be
+    filed or sent to the other side names it is the signer's to decide. If two
+    dates are arguable, use the earlier for what our side owes, the later before
+    calling the other side late, and say so.
+12. A new version of a paper keeps every change the person made to it and every
+    fact it stated, unless the request undoes one, leaves it out or asks for a
+    cut that takes it. One the file does not show stays, and the reply says so.
+    An amended or supplemental paper is a new paper, and a later draft of one on
+    the matter is saved as its new version. If you correct something nobody
+    asked about, the reply says so.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken.
 14. If the person states a lasting preference ("always", "from now on", "we do
@@ -56,7 +65,9 @@ Do this:
     in the email's order, at most 300 characters in all. Someone who never sees
     the email must understand the pieces read as one text: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
-    that "this" or "it" points to. When work is sent back and the Checker's
+    that "this" or "it" points to. Where rules.txt says A PREFERENCE must name
+    its kind, put in the words that name it; if there are none, leave the
+    preference out. When work is sent back and the Checker's
     line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
     Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them

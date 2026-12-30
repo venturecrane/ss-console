@@ -31,8 +31,8 @@ newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
 :data:`KINDS` is kept and selected by no document this release makes for
 that kind, and it is said as its name (:func:`kind_words`). Only a malformed
 kind makes the file a problem, because one stored rule must never stop every
-job. What may be RECORDED is
-unchanged: the writers still accept only :data:`KINDS`.
+job. What may be RECORDED for a
+queued job is unchanged: the writers accept only :data:`KINDS` and :data:`NAMED_IN_RULE`.
 
 STDLIB ONLY: both venvs and both test suites load it.
 """
@@ -73,6 +73,12 @@ KINDS: tuple[str, ...] = (
     "settlement_statement",
 )
 
+#: Beside any of them, or alone: the documents the rule's own words name ("every
+#: complaint"), for a kind not in :data:`KINDS`. One fixed value, never a kind's
+#: own name, so the same rule cannot be kept twice under two. It selects no
+#: queued job (:func:`applicable`); the agents read the rule's words and judge.
+NAMED_IN_RULE = "named_in_the_rule"
+
 #: The shape of a document kind's name: lowercase letters, digits and
 #: underscores, starting with a letter. A stored kind of this shape outside
 #: :data:`KINDS` is one a later release knows; any other shape is a broken file.
@@ -100,6 +106,7 @@ KIND_WORDS: dict[str, tuple[str, str]] = {
     "demand_letter": ("demand letter", "demand letters"),
     "letter": ("letter", "letters"),
     "settlement_statement": ("settlement statement", "settlement statements"),
+    NAMED_IN_RULE: ("document the rule itself names", "the documents the rule itself names"),
 }
 
 #: Who a document is written for. A rule may be limited to one reader; a rule
@@ -346,6 +353,7 @@ __all__ = [
     "LANE_KINDS",
     "MANIFEST",
     "MANIFEST_KEY",
+    "NAMED_IN_RULE",
     "NONE",
     "OK",
     "READERS",

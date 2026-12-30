@@ -88,11 +88,12 @@ def test_each_left_out_reason_has_its_line_and_an_undated_visit_reads_as_one() -
     said = common.words(cs.KIND)
     found = {
         "left_out": [{"file": "a.pdf", "page": n, "code": c} for n, c in
-                     enumerate(("transcription_failed", "nonrecord", "undated", "partial"), 1)],
+                     enumerate(("transcription_failed", "nonrecord", "undated", "partial", "image_unread"), 1)],
         "not_written": [{"date": "", "provider": said["no_facility"]}, {"date": "03/04/2025", "provider": "Clinic"}],
     }  # fmt: skip
     notes = cs.text_of(paper.review_notes(said, found))
     assert "a.pdf p. 1 has no text layer" in notes and "a.pdf p. 2 is not a medical record page" in notes
+    assert "a.pdf p. 5 was read from its text layer only" in notes
     assert "a.pdf p. 3 names no date of service" in notes and "a.pdf p. 4: some of its lines" in notes
     assert "A visit with no date of service (no facility named) was read" in notes
     assert "A visit of 03/04/2025 (Clinic) was read" in notes and "A visit of  (" not in notes

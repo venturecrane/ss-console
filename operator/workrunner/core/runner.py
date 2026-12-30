@@ -383,7 +383,8 @@ class Runner:
         if kind == "ask":
             return waits.ask(rt, run, str(outcome["code"]))
         if kind == "need_help":
-            return help.on_need_help(rt, run, str(outcome["stop_code"]), str(outcome.get("tried", "")))
+            return help.on_need_help(rt, run, str(outcome["stop_code"]), str(outcome.get("tried", "")),
+                                     stopped_on=str(outcome.get("stopped_on", "")))  # fmt: skip
         if kind == "raised":
             return self._raised(run, str(outcome.get("what")))
         why = {"retry": "retry", "timeout": "timeout"}.get(str(kind), "error")

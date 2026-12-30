@@ -3,7 +3,7 @@
 WHY (2026-12-14). Since 2026-12-11 every model run code starts on a client workspace is billed to that firm's
 own metered API key: the walled agent (ops-machine/bin/workrunner-agent: "ON A CLIENT WORKSPACE THE AGENT RUNS
 ON THAT CLIENT'S OWN METERED API KEY"), the default agent through the claude shim (ops-machine/bin/claude:
-anything but a hand-work session runs on the client's key) and the direct calls (``workrunner-agent --api``).
+every session runs on the client's key, hand work too since 2026-12-29) and the direct calls (``workrunner-agent --api``).
 Tools written before that still said their real worker ran on the subscription at no cost (the rehearsals'
 default agent), so a proving run on a client workspace was a paid run on the
 firm's key. The rule is no paid proving runs: a replay, rehearsal or score is $0 or it does not start.
@@ -14,16 +14,15 @@ one of them saying "client key" refuses (fail closed):
 - the tool secrets file (``~/.ops-secrets``) holds the client's key line (``export <key name>=<value>``): the line the
   wrapper's ``client_key`` and the shim read (``KEY_LINE`` is the wrapper's own pattern);
 - the client-workspace marker (``/etc/smd-ops-workspace``, or ``SMD_OPS_WORKSPACE_MARKER`` as the shim reads
-  it) is there: on such a Machine the shim runs everything code starts on the client's key, or refuses;
+  it) is there: on such a Machine the shim runs everything on the client's key, or refuses;
 - the installed wrapper, when there is one, answers ``--accounts`` with its metered usage line
   (accounts ``probe_wall``).
 
 Only the paid route itself (the real job a firm's request starts: seat_job, seat_chron_job,
 litigation_sitting) runs a model on the key; it does not call this guard and says so in its module
 (``PAID_ROUTE = True``). Every other module that builds a real worker calls ``refuse_on_client_key`` first
-(tests/test_paid_guard.py holds every module of this package to that). There is no override: the $0 ways
-are the stub worker (saved answers, stub_worker.py) or the work done by hand on the subscription, in a
-hand-work session the claude shim puts on the Captain's plan accounts.
+(tests/test_paid_guard.py holds every module of this package to that). There is no override: the $0 way
+is the stub worker (saved answers, stub_worker.py).
 """
 
 from __future__ import annotations
@@ -42,11 +41,8 @@ KEY_LINE = re.compile(rf"^export {KEY_ENV}=(.+)$")
 SECRETS_NAME = ".ops-secrets"
 #: The client-workspace marker, as the shim reads it (bin/claude ``SMD_OPS_WORKSPACE_MARKER``).
 MARKER_ENV, MARKER_DEFAULT = "SMD_OPS_WORKSPACE_MARKER", "/etc/smd-ops-workspace"
-#: The $0 ways, named in every refusal unless the tool names its own.
-DEFAULT_INSTEAD = (
-    "the stub worker (--worker stub: the job's saved answers), or the work done by hand on the subscription "
-    "in a hand-work session (ops-start)"
-)
+#: The $0 way, named in every refusal unless the tool names its own.
+DEFAULT_INSTEAD = "the stub worker (--worker stub: the job's saved answers)"
 
 
 class PaidRunRefused(SystemExit):
