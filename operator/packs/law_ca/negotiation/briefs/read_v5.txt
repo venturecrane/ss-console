@@ -64,7 +64,7 @@ and the first is not among these documents, set it aside as "cannot_tell". Never
 print or fax stamp, or the day of a message that only mentions, quotes or answers it.
 "date_words": the words that print it (an email's "dated:" will do).
 "sent": ours only, proof it went:
-- {"by": "email", "doc": 1, "message": 0, "words": "..."}: the firm's email to the paying side that carries it,
+- {"by": "email", "doc": 1, "message": 0, "words": "..."}: any words of the firm's email to the paying side that carries it,
   or one quoted here;
 - {"by": "delivery", "words": "..."}: the line of a proof of service, fax confirmation or delivery receipt, with
   its date;
