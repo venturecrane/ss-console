@@ -197,10 +197,6 @@ LOOK_INTO_CODES = frozenset({"too_many_attachments", "attachments_too_large"})
 #: the acknowledgment; on another matter nothing was queued for it, and the
 #: Operator owns the follow-up (:data:`drafting_filed.LOOK_INTO_SAY`).
 DUPLICATE_CODE = "already_queued"
-#: A drafting request that names no matter (review 2026-11-19): a required
-#: block asking for the number in plain words.
-MATTER_NUMBER_SAY = "Received. Which matter is this for? Please reply with the matter number."
-
 #: The relay's "no fixed sentence for this point" say (``shared.turn_says.SAY_NONE``).
 SAY_NONE = "none"
 #: What the model is told with a ``none``: no claim about this request at all.
@@ -550,10 +546,14 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     # spelling of a listed class is that class, judged under it) or hands it over with no class.
     number = _number(args.get("matter_number"))
     if not number:
-        # The reply is a fixed sentence asking for the number (review 2026-11-19):
-        # the old prose ("nothing was queued") was the model's to relay.
+        # A reply to the firm asks nothing (``shared.firm_question``): the owner's
+        # sentence, whose send records the request as work owed.
         return json.dumps(
-            {"accepted": False, "code": "matter_number_missing", "say": MATTER_NUMBER_SAY},
+            {
+                "accepted": False,
+                "code": "matter_number_missing",
+                "say": drafting_filed.LOOK_INTO_SAY,
+            },
             ensure_ascii=False,
         )
     if not origin.internet_message_id:
