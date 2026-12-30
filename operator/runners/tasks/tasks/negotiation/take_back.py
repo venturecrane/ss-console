@@ -1,0 +1,209 @@
+"""SMD takes back one offer or demand the Operator entered on the wrong matter, or rebuilds a tab's summary.
+
+    python -m tasks.negotiation.take_back row --matter <matter id> [--plaintiff N] --row <1-10> --by <you> --dry-run
+    python -m tasks.negotiation.take_back summary --matter <matter id> [--plaintiff N] --by <you> --dry-run
+
+then the same command with ``--confirm <digest>`` in place of ``--dry-run``. The dry run prints the values the row
+holds and the summary before and after; the digest covers them all, so a tab that changed since needs a new dry run.
+Rows are numbered as the firm sees them, from 1. Root only, on the seat, with the jobs venv's python. Exit 0 done,
+2 refused (nothing written), 3 a write may have landed and the tab needs a look (the message says what to run).
+
+WHY (2026-12-29). Two offers were entered on one matter that belong to another. The watch only fills empty fields,
+so nothing could take them off, and a row added by hand left the Operator's own summary at the top saying what was
+no longer so.
+
+WHOSE ROW. Only the Operator's own entry is taken back, known by its note (``rows.own_entry``): the note is the one
+evidence that is there for old rows too. The run's kept record goes with its job dir after about three days, and the
+outcome ledger holds no figures and is pruned. A figure changed under an untouched note cannot be told from the row,
+which is why the dry run prints the values for a person to read.
+
+WHAT IS KEPT. The values are saved in the watch's state (``state.TAKEN_BACK``) before the write, so the row can be
+put back. No row moves up: the watch, the readers and the connector all go by a row's own number, and the next entry
+goes after the last filled row.
+
+NOT ENTERED AGAIN. The paper is past its matter's cursor, and an event resting only on papers saved earlier is
+entered by no run (``enter_outcomes``). A NEW paper on the wrong matter that states the same offer can enter it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+import sys
+from typing import Any
+
+from smokeball_connector import layout_take_back
+from smokeball_connector.layout_sections import ROWS
+from smokeball_connector.write_record import SeatPaused
+
+from .. import hand_delivery, seat_bound, workspace_take, workspace_write
+from ..hand_delivery import Refused
+from . import enter_apply, plan_by_workspace, rows as rows_mod, seat_view, state as state_mod, summary as summary_mod
+from . import view as view_mod
+from .workspace_task import BINDING, build
+
+
+class LookAgain(Exception):
+    """A write may have landed: what the tab holds now is not what was meant."""
+
+
+def _tab(lane: Any, mid: str, pidx: int | None) -> tuple[Any, dict[str, Any]]:
+    """The connector's layout tools bound to the seat, and the one plaintiff's tab as it stands."""
+    try:
+        seat = plan_by_workspace.open_seat(lane)
+        design = view_mod.env_of_seat(lane).get("negotiation_design")
+        layout = seat_view.bind_layout(seat, str(design or "") or None)
+        tabs = seat_view.tabs(layout, seat, mid, lambda msg: print(msg, file=sys.stderr))
+    except Exception as exc:  # "could not look" refuses; it never reads as an empty tab
+        raise Refused(
+            f"the matter's tabs could not be read ({type(exc).__name__}: {exc}); nothing was written"
+        ) from exc
+    found = [t for t in tabs if pidx is None or t["plaintiff_index"] == pidx]
+    if len(found) != 1:
+        have = "; ".join(f"--plaintiff {t['plaintiff_index']} ({t['name'] or 'no name'})" for t in tabs) or "none"
+        raise Refused(f"say which plaintiff's Negotiation Details tab; this matter has: {have}")
+    return layout, found[0]
+
+
+def _base(mid: str, tab: dict[str, Any], left: list[dict[str, Any]]) -> dict[str, Any]:
+    """The plan's part both acts share: whose tab, and its summary now and once it follows ``left``."""
+    new = summary_mod.refreshed(tab["details"], left)
+    return {
+        "matter_id": mid,
+        "plaintiff_index": tab["plaintiff_index"],
+        "plaintiff": tab["name"],
+        "summary_now": tab["details"],
+        "summary_after": tab["details"] if new is None else new,
+    }
+
+
+def plan_row(lane: Any, mid: str, pidx: int | None, row: int) -> dict[str, Any]:
+    """What taking back row ``row`` (from 1) would clear, or ``Refused``."""
+    _layout, tab = _tab(lane, mid, pidx)
+    values = next((r for r in tab["rows"] if int(r["row"]) == row - 1), None)
+    if values is None:
+        raise Refused(f"row {row} of this tab is empty; nothing was written")
+    if not rows_mod.own_entry(values):
+        raise Refused(f"row {row} is not an entry the Operator made and nobody changed: {values}; nothing was written")
+    left = [r for r in tab["rows"] if r is not values]
+    figure = f" {rows_mod.answers_phrase(values)};" if values.get("demand_amount") or values.get("demand_date") else ""
+    return {
+        **_base(mid, tab, left),
+        "row": row,
+        "clears": {k: v for k, v in values.items() if k != "row"},
+        #: Rows whose notes still say they answer the figure that goes: for a person, never changed here.
+        "rows_that_answer_it": [int(r["row"]) + 1 for r in left if figure and figure in str(r.get("note") or "")],
+    }
+
+
+def plan_summary(lane: Any, mid: str, pidx: int | None) -> dict[str, Any]:
+    """What rebuilding the summary would write, or ``Refused`` when there is nothing of ours to correct."""
+    _layout, tab = _tab(lane, mid, pidx)
+    p = _base(mid, tab, tab["rows"])
+    if p["summary_after"] == p["summary_now"]:
+        raise Refused("the summary is not the Operator's own, or already says what the tab holds; nothing was written")
+    return p
+
+
+def _keep(lane: Any, p: dict[str, Any], entry: dict[str, Any]) -> None:
+    path = state_mod.state_dir(getattr(lane, "state_dir", None)) / state_mod.TAKEN_BACK
+    got = state_mod.load(path, {})
+    kept = [e for e in got.get(p["matter_id"], []) if e["at"] != entry["at"]]
+    state_mod.dump(path, {**got, p["matter_id"]: [*kept, entry]})
+
+
+def _summary(layout: Any, p: dict[str, Any], view: dict[str, Any], said: str) -> None:
+    """The Operator's own summary brought in line with ``view``. ``said``: what already landed."""
+    try:
+        ok = enter_apply.refresh_summary(layout, p["matter_id"], p["plaintiff_index"], view)
+    except SeatPaused as exc:
+        ok, said = False, f"{said}the seat is paused ({exc}); "
+    if not ok:
+        raise LookAgain(f"{said}the summary was not confirmed as rewritten; run the summary command")
+
+
+def apply_row(lane: Any, p: dict[str, Any]) -> None:
+    layout, _now = _tab(lane, p["matter_id"], p["plaintiff_index"])
+    entry = {
+        "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "by": os.environ.get(seat_bound.ACTOR_ENV, ""),
+        **{k: p[k] for k in ("plaintiff_index", "row", "clears", "summary_now")},
+    }
+    _keep(lane, p, {**entry, "status": "started"})
+    try:
+        got = layout_take_back.clear_negotiation_row(
+            p["matter_id"], p["row"] - 1, p["clears"], rows_mod.own_entry, plaintiff_index=p["plaintiff_index"]
+        )
+    except SeatPaused as exc:
+        _keep(lane, p, {**entry, "status": "refused"})
+        raise Refused(f"the seat is paused; nothing was written ({exc})") from exc
+    _keep(lane, p, {**entry, "status": got["status"]})
+    if got["status"] == "refused":
+        raise Refused(str(got["reason"]))
+    if got["status"] != "cleared":
+        raise LookAgain(f"the row was not confirmed as cleared; it reads {got.get('reads')}; nothing was retried")
+    _summary(layout, p, got["negotiation"], "the row is cleared; ")
+
+
+def apply_summary(lane: Any, p: dict[str, Any]) -> None:
+    layout, tab = _tab(lane, p["matter_id"], p["plaintiff_index"])
+    _summary(layout, p, tab, "")
+
+
+def run(lane: Any, a: argparse.Namespace) -> int:
+    """One command: the dry run, or the write its digest confirms."""
+
+    def make(d: Any) -> dict[str, Any]:
+        if a.verb == "row":
+            return plan_row(d, a.matter, a.plaintiff, a.row)
+        return plan_summary(d, a.matter, a.plaintiff)
+
+    try:
+        return hand_delivery.run_cli(
+            lane,
+            make,
+            dry_run=a.dry_run,
+            done="Done: read back as written.",
+            confirm=a.confirm,
+            use_digest=True,
+            partial=(LookAgain,),
+            applier=apply_row if a.verb == "row" else apply_summary,
+        )
+    except Refused as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return workspace_write.REFUSED
+
+
+def parse(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(prog="tasks.negotiation.take_back", description=(__doc__ or "").split("\n\n")[0])
+    sub = ap.add_subparsers(dest="verb", required=True)
+    for verb, text in (("row", "clear one row the Operator entered"), ("summary", "rebuild the Operator's summary")):
+        p = sub.add_parser(verb, help=text)
+        p.add_argument("--matter", required=True, help="the matter's id, never its number")
+        p.add_argument("--plaintiff", type=int, default=None, help="which plaintiff's tab, when there are several")
+        p.add_argument("--by", required=True, help="who runs it; the seat's record of the write names them")
+        if verb == "row":
+            p.add_argument("--row", type=int, required=True, choices=range(1, ROWS + 1), metavar="1-10")
+        how = p.add_mutually_exclusive_group(required=True)
+        how.add_argument("--dry-run", action="store_true")
+        how.add_argument("--confirm", metavar="DIGEST")
+    a = ap.parse_args(argv)
+    if not a.by.strip():
+        ap.error("--by names who runs it")
+    return a
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parse(argv)
+    workspace_take.daemon_env(BINDING)
+    # The connector refuses a writer who names nobody, and holds a named one while the seat is paused.
+    os.environ[seat_bound.ACTOR_ENV] = a.by.strip()
+    return run(build(), a)
+
+
+__all__ = ["LookAgain", "apply_row", "apply_summary", "main", "parse", "plan_row", "plan_summary", "run"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

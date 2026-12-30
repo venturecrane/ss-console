@@ -327,6 +327,18 @@ revoked for the work runner in `lane-proofs.yaml`.
   next one reads the same documents. If the program stops with the seat's row
   still open, the Supervisor has it started again; after three starts SMD is
   told once (`routine_unfinished`) and the record is closed.
+- **An offer entered on the wrong matter.** SMD takes it back, one row at a time, as root on the seat:
+  `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.negotiation.take_back row --matter <matter id> --plaintiff <N> --row <1-10> --by <you> --dry-run"`.
+  It prints the values that would go and the summary before and after; the same
+  command with `--confirm <digest>` in place of `--dry-run` clears them, reads
+  the row back and corrects the Operator's own summary. It refuses a row that
+  is not the Operator's entry as its note shows, or that changed since the dry
+  run. No row moves up. What the row held is kept in the lane's
+  `taken-back.json`. The same paper does not enter it again, but a new paper on
+  that matter stating the same offer can, so move a misfiled paper too.
+- **A row added by hand.** The summary does not follow by itself: run the same
+  command with `summary` in place of `row` and its `--row`. It writes the
+  Operator's own summary only, never one the firm wrote.
 - **When the next slot comes first.** SMD gets one item of kind
   `negotiation_run_stuck` per such run, paged once, and the firm is told
   nothing. It says one of two things. A run still queued or running was ended

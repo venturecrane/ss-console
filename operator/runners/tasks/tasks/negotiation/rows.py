@@ -147,6 +147,15 @@ def label_of(row: dict[str, Any], side: str) -> str:
     return label if side == "theirs" and label.removesuffix(_LIMITS).endswith(kinds) else ""
 
 
+def own_entry(row: dict[str, Any]) -> bool:
+    """Whether a row reads as one the Operator entered and nobody has touched since: figures of ONE side only
+    (one event, one row), under a note in ``note``'s whole form whose label is that side's. A changed note, an
+    answer someone added beside our demand, and a note cut short all make it not provably ours."""
+    sides = [s for s, p in (("ours", "demand"), ("theirs", "offer"))
+             if any(row.get(f"{p}_{f}") not in (None, "") for f in ("amount", "date"))]  # fmt: skip
+    return len(sides) == 1 and bool(label_of(row, sides[0]))
+
+
 def details_for(tab: dict[str, Any], today: str) -> str:
     """The summary an EMPTY tab gets with its first row; never one already set."""
     if tab.get("rows") or tab.get("details"):
@@ -168,6 +177,7 @@ __all__ = [
     "note",
     "number",
     "operator_kept",
+    "own_entry",
     "party",
     "real_date",
     "source_phrase",
