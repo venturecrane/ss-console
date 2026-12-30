@@ -386,10 +386,23 @@ def load_customer_yaml(customer_yaml_path: str | None) -> dict:
         return {}
 
 
+def sending_held() -> bool:
+    """Whether the seat is paused or stopped. False where the overlay is not installed."""
+    try:
+        from shared.cost_breaker import sending_held as held
+    except ImportError:
+        return False
+    return held()
+
+
 def write_dispatch_envelope(skill_name: str, payload: dict) -> bool:
     """Atomic 0600 write of the skill's dispatch envelope beside the provenance
     handoff. ``False`` on any failure: an envelope that cannot be written must
-    never change the wake."""
+    never change the wake. ``False`` too while the seat is paused: nothing would
+    be sent, so the caller must not record its items as sent."""
+    if sending_held():
+        sys.stderr.write("[pre_run] the Operator is paused; no dispatch envelope written\n")
+        return False
     try:
         directory = Path(os.environ.get("HERMES_HOME") or "/opt/data") / ".smd" / "pre_run"
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)

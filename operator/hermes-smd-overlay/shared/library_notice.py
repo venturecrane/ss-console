@@ -77,7 +77,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from shared import person_digest, pre_run_handoff, record_store
+from shared import cost_breaker, person_digest, pre_run_handoff, record_store
 
 logger = logging.getLogger(__name__)
 
@@ -430,6 +430,9 @@ def run(
     verdict: dict[str, Any] = {"status": p.status, **p.counts()}
     if dry:
         return {"wakeAgent": False, **verdict, "dry_run": True}
+    if cost_breaker.sending_held():
+        # Before any mark: the next run after the resume sends what is due.
+        return {"wakeAgent": False, **verdict, "status": "seat_paused"}
     reset_failed = sum(1 for person, _ in p.reset if not write_mark(person, p.newest, cfg))
     if reset_failed:
         verdict["reset_failed"] = reset_failed
