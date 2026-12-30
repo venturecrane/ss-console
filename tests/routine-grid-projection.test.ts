@@ -18,6 +18,7 @@ import { parse as parseYaml } from 'yaml'
 
 import { validate } from '../src/lib/operator/customer-yaml'
 import type { CustomerYaml } from '../src/lib/operator/customer-yaml/types'
+import { PERMISSION_SCALE } from '../src/lib/operator/permission-scale'
 import { validateRoutineGrid, type RoutineGrid } from '../src/lib/operator/routine-grid'
 import { projectCustomerYamlToConfigRow } from '../src/lib/portal/customer-config-projection'
 import { projectRow, resolveRoutineGrid } from '../src/lib/portal/customer-config'
@@ -70,8 +71,8 @@ describe('routine-grid parser: the A&P-shaped fixture grid', () => {
     // Row count is asserted from the parsed data, not hardcoded in the parser.
     expect(grid.rows.length).toBeGreaterThan(0)
     for (const row of grid.rows) {
-      expect(['flag-only', 'prepare-and-route', 'auto-handle']).toContain(row.start_tier)
-      expect(['flag-only', 'prepare-and-route', 'auto-handle']).toContain(row.ceiling_tier)
+      expect(PERMISSION_SCALE.map((l) => l.word)).toContain(row.start_tier)
+      expect(PERMISSION_SCALE.map((l) => l.word)).toContain(row.ceiling_tier)
       expect(row.skills.length).toBeGreaterThan(0)
       expect(typeof row.enforcement.content_floor).toBe('boolean')
     }

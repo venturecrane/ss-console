@@ -18,8 +18,8 @@ import type {
   RoutineGrid,
   RoutineGridRow,
   RoutineGridEnforcement,
-  RoutineTier,
 } from '../src/lib/operator/routine-grid'
+import type { PermissionWord } from '../src/lib/operator/permission-scale'
 import type { SkillInitiation } from '../src/lib/operator/customer-yaml/types'
 
 /**
@@ -53,8 +53,8 @@ function row(p: Partial<RoutineGridRow> = {}): RoutineGridRow {
   // Ceiling defaults to the start tier (no graduation headroom) unless the
   // fixture sets it explicitly. Tiers are applied LAST so the computed defaults
   // win over the base literals, without duplicating keys across the spread.
-  const start_tier: RoutineTier = p.start_tier ?? 'flag-only'
-  const ceiling_tier: RoutineTier = p.ceiling_tier ?? start_tier
+  const start_tier: PermissionWord = p.start_tier ?? 'surfaces_it'
+  const ceiling_tier: PermissionWord = p.ceiling_tier ?? start_tier
   return {
     routine: 'A routine',
     letter_section: 'Section one',
@@ -181,9 +181,9 @@ describe('resolveOperatorWork — grid mode', () => {
   it('renders each tier as its locked plain sentence for the Today line', () => {
     const model = resolveOperatorWork(
       gridConfig([
-        row({ routine: 'a', start_tier: 'flag-only' }),
-        row({ routine: 'b', start_tier: 'prepare-and-route' }),
-        row({ routine: 'c', start_tier: 'auto-handle' }),
+        row({ routine: 'a', start_tier: 'surfaces_it' }),
+        row({ routine: 'b', start_tier: 'prepares_it' }),
+        row({ routine: 'c', start_tier: 'handles_it' }),
       ])
     )
     if (model.mode !== 'grid') throw new Error('expected grid mode')
@@ -196,8 +196,8 @@ describe('resolveOperatorWork — grid mode', () => {
     // override, so the two pages contradicted each other after a client change.
     const sendRow = row({
       routine: 'Client chase',
-      start_tier: 'prepare-and-route',
-      ceiling_tier: 'auto-handle',
+      start_tier: 'prepares_it',
+      ceiling_tier: 'handles_it',
       ceiling_verbatim: 'Auto-handle (once you are comfortable)',
       enforcement: enforcement({ exposure_keys: { external_send_client: 'draft_for_review' } }),
     })
@@ -243,7 +243,7 @@ describe('resolveOperatorWork — grid mode', () => {
   })
 
   it('marks each row unconfirmed when the Machine did not answer, and never invents a level', () => {
-    const config = gridConfig([row({ start_tier: 'auto-handle' })])
+    const config = gridConfig([row({ start_tier: 'handles_it' })])
     const unreached = resolveOperatorWork(config, levels(config, {}, 'unavailable'))
     if (unreached.mode !== 'grid') throw new Error('expected grid mode')
     expect(unreached.levelsConfirmed).toBe(false)
@@ -258,7 +258,7 @@ describe('resolveOperatorWork — grid mode', () => {
 
   it('says a routine is not authorized when its writing permission is off', () => {
     const noWrite = {
-      routine_grid: grid([row({ routine: 'Chronology', start_tier: 'auto-handle' })]),
+      routine_grid: grid([row({ routine: 'Chronology', start_tier: 'handles_it' })]),
       personas: [{ slug: 'test-persona', status: 'active', entitlements: { exposure: {} } }],
     } as unknown as CustomerConfigRow
     const model = resolveOperatorWork(noWrite, levels(noWrite))
@@ -270,12 +270,12 @@ describe('resolveOperatorWork — grid mode', () => {
   it('shows the starting setting verbatim only when it says more than the tier name', () => {
     const model = resolveOperatorWork(
       gridConfig([
-        row({ routine: 'plain', start_tier: 'flag-only', start_verbatim: 'Flag-only' }),
+        row({ routine: 'plain', start_tier: 'surfaces_it', start_verbatim: 'Flag-only' }),
         row({
           routine: 'defined',
-          start_tier: 'auto-handle',
+          start_tier: 'handles_it',
           start_verbatim: 'On request (a run builds it, an update brings it current)',
-          start_tier_note: 'Normalizes to auto-handle: no per-item human step after the request.',
+          start_tier_note: 'Normalizes to handles_it: no per-item human step after the request.',
         }),
       ])
     )
@@ -289,8 +289,8 @@ describe('resolveOperatorWork — grid mode', () => {
     const model = resolveOperatorWork(
       gridConfig([
         row({
-          start_tier: 'prepare-and-route',
-          ceiling_tier: 'auto-handle',
+          start_tier: 'prepares_it',
+          ceiling_tier: 'handles_it',
           ceiling_verbatim: 'You may authorize sending on its own.',
         }),
       ])
@@ -306,8 +306,8 @@ describe('resolveOperatorWork — grid mode', () => {
     const model = resolveOperatorWork(
       gridConfig([
         row({
-          start_tier: 'flag-only',
-          ceiling_tier: 'flag-only',
+          start_tier: 'surfaces_it',
+          ceiling_tier: 'surfaces_it',
           ceiling_verbatim: 'It never acts on its own here.',
         }),
       ])
@@ -442,8 +442,8 @@ describe('standing caps (banned_tools display map)', () => {
     routine: 'r',
     letter_section: 'S',
     skills: [],
-    start_tier: 'prepare-and-route',
-    ceiling_tier: 'prepare-and-route',
+    start_tier: 'prepares_it',
+    ceiling_tier: 'prepares_it',
     start_verbatim: 'x',
     ceiling_verbatim: 'x',
     enforcement: enforcement(banned),

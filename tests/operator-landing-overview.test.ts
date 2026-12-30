@@ -38,8 +38,8 @@ function gridRow(p: Record<string, unknown>): Record<string, unknown> {
     routine: 'A routine',
     letter_section: 'Section one',
     skills: [],
-    start_tier: 'flag-only',
-    ceiling_tier: 'flag-only',
+    start_tier: 'surfaces_it',
+    ceiling_tier: 'surfaces_it',
     start_verbatim: 'x',
     ceiling_verbatim: 'x',
     enforcement: {
@@ -137,13 +137,13 @@ describe('resolveOperatorOverview', () => {
           persona: 'p',
           source_letter: 'x',
           rows: [
-            gridRow({ routine: 'One', start_tier: 'prepare-and-route' }),
-            gridRow({ routine: 'Two', letter_section: 'Section two', start_tier: 'auto-handle' }),
-            gridRow({ routine: 'Three', start_tier: 'flag-only' }),
+            gridRow({ routine: 'One', start_tier: 'prepares_it' }),
+            gridRow({ routine: 'Two', letter_section: 'Section two', start_tier: 'handles_it' }),
+            gridRow({ routine: 'Three', start_tier: 'surfaces_it' }),
           ],
         },
         // `autonomous` writing, so the dial-less rows in this fixture resolve to
-        // their authored tiers; a held write caps them at prepare-and-route.
+        // their authored tiers; a held write caps them at Prepares it.
         personas: [
           persona({ slug: 'p', entitlements: { exposure: { internal_write: 'autonomous' } } }),
         ],

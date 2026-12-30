@@ -4,36 +4,28 @@
  * Every portal surface reads its words here; the stored values never reach a page.
  */
 
-import type {
-  AuthoredExposureActionClass,
-  ExposureCeiling,
-} from '../../operator/customer-yaml/types'
+import type { AuthoredExposureActionClass } from '../../operator/customer-yaml/types'
 import type { RoutineLevel } from '../../operator/entitlement-compiler'
-import type { RoutineTier } from '../../operator/routine-grid'
+import { wordOfStored, type PermissionWord } from '../../operator/permission-scale'
 
 /** What a change records as its starting point when nobody had set a level. */
 export const NOT_SET = 'not_set'
 /** What it records when the seat could not be asked which level was in force. */
 export const NOT_KNOWN = 'not_known'
 
-/** Every stored spelling of a level. The three routine words are in past Record rows. */
-const LEVEL_PHRASE: Readonly<
-  Record<ExposureCeiling | RoutineTier | typeof NOT_SET | typeof NOT_KNOWN, string>
-> = {
-  [NOT_SET]: 'Not set',
-  [NOT_KNOWN]: 'Not known',
-  refused: 'Surfaces it',
-  'flag-only': 'Surfaces it',
-  draft_for_review: 'Prepares it',
-  'prepare-and-route': 'Prepares it',
-  confirm: 'Asks first',
-  autonomous: 'Handles it',
-  'auto-handle': 'Handles it',
+const LEVEL_PHRASE: Readonly<Record<PermissionWord, string>> = {
+  surfaces_it: 'Surfaces it',
+  prepares_it: 'Prepares it',
+  asks_first: 'Asks first',
+  handles_it: 'Handles it',
 }
 
-/** A stored level in the client's words; a value the map lacks shows as recorded. */
+/** A stored level, in whatever spelling, as the client reads it; any other value shows as recorded. */
 export function levelPhrase(stored: string): string {
-  return (LEVEL_PHRASE as Readonly<Record<string, string>>)[stored] ?? stored
+  if (stored === NOT_SET) return 'Not set'
+  if (stored === NOT_KNOWN) return 'Not known'
+  const word = wordOfStored(stored)
+  return word === null ? stored : LEVEL_PHRASE[word]
 }
 
 /** A routine's level, or the honest reason it has none. */
@@ -62,16 +54,3 @@ export function kindLabel(kind: string): string {
 /** Said wherever levels are shown and the seat did not answer. */
 export const LEVELS_ON_FILE_NOTE =
   'We could not reach the Operator to confirm its current levels. The levels below are the ones on file.'
-
-/**
- * The agreement's own names for the three levels, as Schedule A-1 writes a
- * plain starting setting. A row whose `start_verbatim` is exactly one of these
- * adds nothing beyond the level sentence, so the Duties row does not repeat it;
- * any other starting setting ("On request (a run builds it, ...)") is the
- * routine's definition and renders verbatim.
- */
-export const AGREEMENT_TIER_NAME: Readonly<Record<RoutineTier, string>> = {
-  'flag-only': 'Flag-only',
-  'prepare-and-route': 'Prepare-and-route',
-  'auto-handle': 'Auto-handle',
-}

@@ -507,7 +507,11 @@ def run(root: Path) -> dict[str, Any]:
                 ),
                 (
                     "record_peer_preference",
-                    {"preference": f"Keep answers short. {A_MARK}", "source": "stated"},
+                    {
+                        "preference": f"Keep answers short. {A_MARK}",
+                        "source": "stated",
+                        "quote": "Please keep this",
+                    },
                 ),
             ],
             sender=A,

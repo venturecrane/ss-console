@@ -16,6 +16,19 @@
 # differ, logs it.
 version: 2
 
+# The one scale of what the Operator may do, least to most (the Product
+# Definition, Authority). A routine list (routine-grid.yaml) stores `word`; the
+# programs and the seat hold `value`; `older` is how a routine list spelled
+# it before, still read from a list's file and from the console's database, and
+# written by no program. A customer.yaml cannot say surfaces_it: that waits until
+# the product enforces it.
+# Embedded for the console in src/lib/operator/permission-scale.ts.
+scale:
+  - { word: surfaces_it, value: refused, older: [flag-only] }
+  - { word: prepares_it, value: draft_for_review, older: [prepare-and-route] }
+  - { word: asks_first, value: confirm, older: [] }
+  - { word: handles_it, value: autonomous, older: [auto-handle] }
+
 # Applied in order, parents first: a path is written with the OLD words above it.
 keys:
   - { at: 'personas[]', new: permissions, old: entitlements }

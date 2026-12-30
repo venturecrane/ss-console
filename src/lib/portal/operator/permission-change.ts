@@ -170,7 +170,7 @@ export function unacknowledgedChanges(
 /**
  * Write the change down as asked for, before the Operator is asked. Returns its
  * id. `routine` holds the kind of action: a row written before 2026-12-29 holds
- * a routine's name there and one of its three words as each level. Every row,
+ * a routine's name there and one of the older words as each level. Every row,
  * old or new, names the kind and the level in `delta_json`.
  */
 async function recordSubmitted(

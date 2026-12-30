@@ -45,6 +45,7 @@ import logging
 import os
 import re
 import sqlite3
+import threading
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -191,6 +192,7 @@ class D1Client:
         self._customer_slug = _validate_slug(customer_slug)
         self._db_path = db_path
         self._conn: sqlite3.Connection | None = None
+        self._lock = threading.RLock()
 
     @property
     def customer_slug(self) -> str:
@@ -219,10 +221,34 @@ class D1Client:
                 token that does not match the bound ``customer_slug``.
         """
         self._assert_namespace(sql)
-        conn = self._connect()
-        cur = conn.execute(sql, params)
-        conn.commit()
+        with self._lock:
+            conn = self._connect()
+            cur = conn.execute(sql, params)
+            conn.commit()
         return cur.rowcount
+
+    def execute_all(self, statements: list[tuple[str, tuple]]) -> None:
+        """Run several write statements as one: all of them land, or none does.
+
+        Args:
+            statements: ``(sql, params)`` pairs, run in order. Every one is
+                scanned before the first runs.
+
+        Raises:
+            NamespaceAssertionError: If any SQL mentions a slug-shaped token
+                that does not match the bound ``customer_slug``.
+        """
+        for sql, _params in statements:
+            self._assert_namespace(sql)
+        with self._lock:
+            conn = self._connect()
+            try:
+                for sql, params in statements:
+                    conn.execute(sql, params)
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
 
     def query(self, sql: str, *params: Any) -> list[dict[str, Any]]:
         """Execute a read query and return rows as dicts.
@@ -242,12 +268,13 @@ class D1Client:
                 token that does not match the bound ``customer_slug``.
         """
         self._assert_namespace(sql)
-        conn = self._connect()
-        cur = conn.execute(sql, params)
-        if cur.description is None:
-            return []
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        with self._lock:
+            conn = self._connect()
+            cur = conn.execute(sql, params)
+            if cur.description is None:
+                return []
+            cols = [d[0] for d in cur.description]
+            return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
 
     def execute_many(self, sql: str, params_list: list[tuple]) -> int:
         """Bulk write with the same SQL across many parameter tuples.
@@ -266,9 +293,10 @@ class D1Client:
         self._assert_namespace(sql)
         if not params_list:
             return 0
-        conn = self._connect()
-        cur = conn.executemany(sql, params_list)
-        conn.commit()
+        with self._lock:
+            conn = self._connect()
+            cur = conn.executemany(sql, params_list)
+            conn.commit()
         return cur.rowcount
 
     def close(self) -> None:

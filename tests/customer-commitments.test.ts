@@ -32,6 +32,7 @@ import { readFileSync, readdirSync, statSync } from 'fs'
 import { resolve, join } from 'path'
 import { parse as parseYaml } from 'yaml'
 import { validate, type CustomerYaml } from '../src/lib/operator/customer-yaml'
+import { PERMISSION_SCALE } from '../src/lib/operator/permission-scale'
 import { validateRoutineGrid, type RoutineGridRow } from '../src/lib/operator/routine-grid'
 import { isCeiling, restrictiveness } from '../src/lib/operator/vertical-floors'
 
@@ -43,7 +44,7 @@ const ACTION_CLASSES_PY = resolve('operator/hermes-smd-overlay/shared/action_cla
 const TRUST_ENFORCE_PY = resolve('operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py')
 const AP_DIR = resolve('operator/customers/ashton-price')
 
-const TIER_VOCAB = ['flag-only', 'prepare-and-route', 'auto-handle'] as const
+const TIER_VOCAB = PERMISSION_SCALE.map((l) => l.word)
 
 /** Parse + validate the LIVE customer.yaml, throwing if it no longer validates. */
 function seatValue(): CustomerYaml {
@@ -75,7 +76,6 @@ function gridRows(): RoutineGridRow[] {
 function commitments(): {
   invariants: {
     outbound_roster_classes_allowed: string[]
-    tier_vocabulary: string[]
   }
   outbound_roster: Array<{ address: string; class: string }>
 } {
@@ -141,7 +141,7 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
   })
 
   // (c) Grid <-> config traceability: every grid row's tier vocabulary is closed to
-  // {flag-only, prepare-and-route, auto-handle}, its exposure-key values equal the
+  // the scale's four words, its exposure-key values equal the
   // live customer.yaml values, and its skills reference real seat skills.
   it('(c) every grid row traces to the live config (tiers, exposure keys, skills)', () => {
     const seat = seatValue()
@@ -353,7 +353,7 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
   // seat's authored exposure_ceiling is the Machine-side clamp on portal-set
   // runtime overrides; it must equal the grid's own commitment: per send
   // class, the most autonomous TIER_SEND_CEILING across routines sharing the
-  // class (auto-handle -> autonomous, prepare-and-route -> draft_for_review).
+  // class (handles_it -> autonomous, prepares_it -> draft_for_review).
   // Too LOW a ceiling silently blocks a graduation the letter authorizes; too
   // HIGH permits a raise the letter never committed. Both directions fail.
   it('(i) ashton-price exposure_ceiling equals the grid-derived clamp per send class', () => {
@@ -373,9 +373,9 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     ).toBeTruthy()
 
     const tierCeiling: Record<string, string | null> = {
-      'flag-only': null,
-      'prepare-and-route': 'draft_for_review',
-      'auto-handle': 'autonomous',
+      surfaces_it: null,
+      prepares_it: 'draft_for_review',
+      handles_it: 'autonomous',
     }
     const derived: Record<string, string> = {}
     for (const row of gridResult.value.rows) {
