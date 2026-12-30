@@ -5,9 +5,9 @@ You do the work in the Lead's plan.
 Do this:
 
 1. Read what the plan lists, in the client's file. Read more if you need it.
-   A page with no text, or a stamp over a scan, is read once you have looked at
-   the page itself and kept what it says with `save`. A paper with a page not
-   read is no source.
+   A page `read` calls UNREAD, or says may be a scan with a stamp, is read only
+   once you have looked at the page itself and kept what it says with `save`.
+   Take nothing from a page not read.
    If the plan says the facts come from the whole file and names no ready-made
    run, start `prepare`, and do not write until every page that bears on the
    document has been read.
@@ -85,10 +85,12 @@ Do this:
     Say the same of a paper too large or of a kind that cannot be attached.
 16. Write the reply: what you made, where it is saved, what you assumed, what
     you could not find, and what the reader must know or do, with its deadline
-    and every condition on it as the file states them. A date still to come by
-    which our side must act on this matter, met in anything you read, is said
-    near the top, asked for or not, unless the file shows it done. So is a fact
-    the client swore to that the records you read contradict. Plain words. Ask
+    and every condition on it as the file states them. You read the file for
+    the reader, not only for the document: whatever you met there that would
+    change what they do next on this matter, and that they may not know, is said
+    near the top, a sentence each, asked for or not. A date about to pass is
+    one, a sworn answer the records contradict another; what can wait, or the
+    file shows done, is not. Plain words. Ask
     nothing. Never mention our tools, a check, a ready-made run or being sent back.
 17. Do every task in the plan, and give each file and attached paper the id of
     the task it is for. A task with a ready-made run is made by starting it. A

@@ -283,7 +283,7 @@ def test_a_saved_reading_comes_first_then_the_pages_own_text_and_the_rest_is_sai
     ok, words = read(seat, home, fid, "1-4,9")
     folder = home / PAGES / fid
     assert not ok and "has 4 pages and no more" in words
-    assert (folder / "1.txt").read_text() == f"=== {fid} | page 1 | {files.PAID} ===\nsaved one\n"
+    assert (folder / "1.txt").read_text() == f"=== {fid} | page 1 ===\nsaved one\n"
     assert "layer two" in (folder / "2.txt").read_text() and not (folder / "3.txt").exists()
     assert "Pages 1-2, 4 are in" in words and "UNREAD: pages 3: they have no text" in words
     assert "Pages 4 hold only a few words" in words and "saved one" not in words
@@ -337,6 +337,8 @@ def test_a_fetched_paper_is_listed_until_each_page_without_words_was_looked_at(
     layers |= {scan: ["", "RECEIVED OCT 5", ENOUGH, "", ""], typed: [ENOUGH], shut: None}
     ids = [seat.add_file(f"{n}.pdf", b) for n, b in (("Scan", scan), ("Typed", typed), ("Shut", shut))]
     fetch(seat, home, *ids, seat.add_file("Word.docx", b"PK"))
+    (home / CASE_FILES / "opened up").mkdir()  # an agent may leave a folder there, and a page file of any bytes
+    (home / PAGES / ids[0] / "3.txt").write_bytes(b"\xff\xfe")
     first = files.not_read(home)
     assert len(first) == 2 and any("could not be opened here" in x and ids[2] in x for x in first)
     assert any(x.startswith("NOT READ: pages 1-2, 4-5 of ") and ids[0] in x for x in first)

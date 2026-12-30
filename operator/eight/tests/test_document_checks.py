@@ -196,7 +196,7 @@ def test_a_fix_that_also_drops_a_paragraph_shows_it_at_the_confirm(stand: Stand)
 
 def test_a_paper_nobody_read_is_put_to_the_checker_once(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
     """Fetched for the work and never looked at; one more comes with the fix, and only that one is new to the confirm."""
-    here, texts = stand.row_home / CASE_FILES, {b"%PDF-1": [""], b"%PDF-2": ["", ""]}
+    here, texts = stand.row_home / CASE_FILES, {b"%PDF-1": ["", ""], b"%PDF-2": ["", ""]}
     monkeypatch.setattr(files, "_layers", lambda path: texts.get(path.read_bytes()))
     seen, makes = list[str](), hands_back(stand, CAPTION, BODY)
 
@@ -205,11 +205,15 @@ def test_a_paper_nobody_read_is_put_to_the_checker_once(stand: Stand, monkeypatc
         here.mkdir(parents=True, exist_ok=True)
         (here / f"f-{n} Letter {n}.pdf").write_bytes(b"%%PDF-%d" % n)
 
-    stand.does |= {"worker": lambda: brings(1), "fix": lambda: brings(2)}
+    def reads() -> None:  # one of the two pages the Checker was already given: the paper is not put to it again
+        (page := stand.row_home / "pages" / "f-1" / "1.txt").parent.mkdir(parents=True)
+        page.write_text(f"=== Letter 1.pdf | page 1 | {files.BY_AGENT} ===\nSeen.\n")
+
+    stand.does |= {"worker": lambda: brings(1), "fix": lambda: (brings(2), reads())}
     stand.does["checker"] = lambda: seen.append(listed(stand)) or "WRONG: page 1 says it.\nVERDICT: WRONG"
     stand.does["confirm"] = lambda: seen.append(listed(stand)) or "VERDICT: RIGHT"
     assert stand.go() == "filed"
-    assert "NOT READ: pages 1 of " in seen[0] and "Letter 1.pdf" in seen[0]
+    assert "NOT READ: pages 1-2 of " in seen[0] and "Letter 1.pdf" in seen[0]
     assert "What code lists for you" in stand.given("checker")
     assert "NOT READ: pages 1-2 of " in seen[1] and "Letter 2.pdf" in seen[1] and "Letter 1.pdf" not in seen[1]
 
