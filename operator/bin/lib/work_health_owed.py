@@ -200,7 +200,7 @@ _NOT_STARTED_TODO = (
     "deadline ({due}), the seat ends it and pages."
 )
 #: New drafting the seat holds until the firm approves a higher amount for the cycle (workspace_broker/
-#: drafting_usage_hold.py). Its own kind: nobody waits on SMD, so it is never a miss and never a reminder.
+#: drafting_usage_seat.py). Its own kind: nobody waits on SMD, so it is never a miss and never a reminder.
 KIND_AWAITING = "waiting_on_firm"
 _AWAITING = "Drafting asked for at {at} waits for the firm to approve a higher amount for this billing cycle. Request email {ref}."
 _AWAITING_TODO = "Nothing: it starts by itself once the firm approves, or when the next cycle begins."

@@ -135,10 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if run(a.what, seat, home, a.rest, _say, a.signer, settings) else 1
     except Exception as exc:  # noqa: BLE001 - whatever broke, the agent is told in words what to do next
         at = traceback.extract_tb(exc.__traceback__)[-1]  # where, and not its own words: they may be the client's
-        print(
-            f"eight.tool {a.what} {a.request} {type(exc).__name__} {Path(at.filename).name}:{at.lineno}",
-            file=sys.stderr,
-        )
+        print(f"eight.tool {a.what} {a.request} {type(exc).__name__} {Path(at.filename).name}:{at.lineno}",
+              file=sys.stderr)  # fmt: skip
         _say(f"This command broke ({type(exc).__name__}). Run it once more. If it breaks again, go on without it where "
              "you can, and say what you could not reach.")  # fmt: skip
         return 1

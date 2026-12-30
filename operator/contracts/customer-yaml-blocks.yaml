@@ -471,8 +471,8 @@ top_level:
       settings_from_customer_yaml). Validated on-box by
       bootstrap/drafting_cost_limit.py and in the console by
       src/lib/operator/customer-yaml/sections-drafting-cost-limit.ts;
-      operator/tests/test_drafting_cost_limit_setting.py holds both to what the
-      reader accepts.
+      operator/tests/test_drafting_cost_limit_setting.py checks that the
+      reader reads every block they accept.
     note: >-
       What a firm has agreed to pay for drafting in one billing cycle
       (`per_cycle_usd`), when its administrators are told (`tell_at_usd`), how

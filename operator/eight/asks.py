@@ -10,7 +10,7 @@ def ending(said: str, mark: str) -> str:
     return next((x.removeprefix(mark).strip(" *`") for x in reversed(lines) if x.startswith(mark)), "")
 
 
-#: What the Lead says of a change to a document we have delivered (pages/lead.md, step 1), after ``CHANGE:``.
+#: What the Lead says after ``CHANGE:`` where we delivered a document in the conversation before (pages/lead.md, step 1).
 CHANGES = ("correction", "new change", "unclear")
 
 _CAN_GO = f"""One reply carries at most {batches.MAX_FILES_PER_REPLY} papers, a page range counted as one, and \

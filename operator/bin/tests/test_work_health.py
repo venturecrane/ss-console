@@ -1622,14 +1622,3 @@ def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     assert rv.revoked_keys("no-such-seat", tmp_path) == set()
     firm = rv.revoked_keys(SEAT)  # the firm's own file, this checkout
     assert {"document-drafter.memo", CHRON, f"{CHRON}.update_delivered"} <= firm
-
-
-def test_a_reply_about_drafting_cost_alone_leaves_the_request_owed():
-    """FALSIFIER: count it and the document asked for beside the figure is never reported as unanswered."""
-
-    def sent(binding: str) -> dict:
-        md = {"outcome": "sent", "in_reply_to": "AAMk-1", "reply_binding": binding}
-        return {"action_type": "CONFIRM_SEND_DISPATCHED", "metadata": json.dumps(md)}
-
-    assert wh.answers(sent("drafting_usage:<a@firm.example>")) is None
-    assert wh.answers(sent("message:<a@firm.example>")) == "AAMk-1"

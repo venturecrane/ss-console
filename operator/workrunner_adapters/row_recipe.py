@@ -121,7 +121,7 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
     found = units(seat, str(row.get("matter_id") or ""), rest[1:])
     if isinstance(found, str):
         return f"failed:{found}"
-    unit = found[0]["unit"]
+    unit = _client(found[0])
     done = [end for u, end in _runs(home) if u == unit and end.startswith("done ")]
     if done:
         return done[-1]
@@ -139,6 +139,12 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
         (home / FOLDER / held[1]).mkdir(parents=True, exist_ok=True)
         (home / FOLDER / held[1] / UNIT).write_text(unit, encoding="utf-8")
     return tool_says.said_while(got, tool_says.RECIPE_RUNS, home)
+
+
+def _client(unit: dict[str, Any]) -> str:
+    """Which client a run is for, as its folder's ``unit`` keeps it: the whole name. The envelope's own ``unit`` is the
+    surname alone, which two clients of one matter often share."""
+    return str(unit["client_name"]).casefold()
 
 
 def _text(path: Path) -> str:
@@ -373,7 +379,7 @@ def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: P
     found = units(seat, str(row.get("matter_id") or ""), rest[1:])
     if isinstance(found, str):
         return f"failed:{found}"
-    out, side, unit = home / FOLDER / given.stem, matter_side(home) / FOLDER, found[0]["unit"]
+    out, side, unit = home / FOLDER / given.stem, matter_side(home) / FOLDER, _client(found[0])
     out.mkdir(parents=True, exist_ok=True)
     (out / UNIT).write_text(unit, encoding="utf-8")
     job_home, seen, began = side / given.stem, set(), time.monotonic()

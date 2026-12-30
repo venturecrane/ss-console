@@ -14,7 +14,7 @@ from eight import finish, supervisor
 from eight.plumbing import AWAITING, NOTHING_SENT, cost, ready_made
 from eight.record import Record
 from eight.tests.plumbing.fake_seat import ROW
-from eight.tests.stand import Stand
+from eight.tests.stand import LATER, Stand
 from eight.tests.stand import stand as own
 from eight.tests.test_pause_beside import OTHER, second
 from eight.tests.test_seat_held_word import listed
@@ -169,6 +169,23 @@ def test_what_the_lead_says_of_a_change_is_kept(own: Stand, said: str, kept: str
     own.makes()
     own.does["lead"] = lambda: f"1. Do it.\n{said}\nLEAD: PLAN"
     assert own.go() == "filed" and own.rec.state.get("change") == kept
+
+
+@pytest.mark.parametrize(
+    ("again", "kept"),
+    [
+        ("A thanks.\nCHANGE: unclear\nLEAD: NO CHANGE", "new change"),
+        ("1. And put the date right.\nCHANGE: correction\nLEAD: PLAN", "correction"),
+    ],
+)
+def test_a_thanks_while_it_is_made_does_not_undo_what_the_change_was(own: Stand, again: str, kept: str) -> None:
+    """FALSIFIER: keep the word of a Lead that says the first plan stands, and a new document is free."""
+    own.makes()
+    own.does["lead"] = lambda: "1. Do it.\nCHANGE: new change\nLEAD: PLAN"
+    own.does["checker"] = lambda: own.mail("Thanks.", LATER) or "Good.\nVERDICT: RIGHT"
+    own.does["lead again"] = lambda: again
+    own.go()
+    assert "lead again" in own.steps() and own.rec.state["change"] == kept
 
 
 def test_the_report_is_started_by_every_look_and_never_waited_for(own: Stand, monkeypatch: pytest.MonkeyPatch) -> None:

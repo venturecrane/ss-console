@@ -114,7 +114,7 @@ class Coordinator:
         if name not in self.rec.state["said"] and (code := self.settled(partial(self.route.lay, name))) != "ok":
             raise ForSmd(code, unread)
         said = self.step(name, "lead.md", own, *given)
-        if change := ending(said, "CHANGE:").lower():
+        if (change := ending(said, "CHANGE:").lower()) and not ending(said, "LEAD:").startswith("NO CHANGE"):
             self.rec.save(change=next((c for c in CHANGES if change.startswith(c)), "unclear"))
         return said
 

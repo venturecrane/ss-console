@@ -747,8 +747,8 @@ DELIVERY_PROOF_CODES = frozenset(
     """proof_missing readback_unproven readback_mismatch review_missing review_held dry_run_reported wake_lost
     reply_unproven reply_not_in_sent_items gate_held update_held upload_held stage_refused redo_held
     limit_held identity_held repair_unconverged job_stopped library_edit_refused layout_rule_unplaced
-    spend_unrecorded ending_unrecorded served_owed smd_owed drafting_limit_unread usage_unpriced
-    usage_step_unknown usage_not_reported drafting_email_failed drafting_held_late""".split()
+    spend_unrecorded ending_unrecorded served_owed smd_owed drafting_limit_unread
+    drafting_email_failed""".split()
 )
 
 #: The ``smd_owed`` kinds that are SMD's own "record this rule" task, never a

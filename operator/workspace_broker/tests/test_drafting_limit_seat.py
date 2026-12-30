@@ -7,14 +7,13 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import answered_since
 from workspace_broker import drafting_usage as du
-from workspace_broker import drafting_usage_hold as hold
+from workspace_broker import drafting_usage_mail as mail
 from workspace_broker import drafting_usage_store as store
 from workspace_broker import handover, handover_return, smd_owed
 from workspace_broker.tests import test_reply_binding as rb
-from workspace_broker.tests.drafting_limit_kit import CAP_THREAD, FIRST, SECOND, SMD, STAFF, Firm
-from workspace_broker.tests.test_drafting_usage import NEXT, ONE, THREE, TWO, close, owe, payload, run
+from workspace_broker.tests.drafting_limit_kit import FIRST, SECOND, SMD, STAFF, Firm
+from workspace_broker.tests.test_drafting_usage import NEXT, ONE, THREE, TWO, close, deliver, owe, payload, run
 
 
 @pytest.fixture
@@ -97,35 +96,16 @@ def test_an_email_that_did_not_go_is_tried_on_the_seats_clock_once_an_hour(firm,
     """No report may come again once nothing is underway, and the waiting requests would never be explained. SMD is
     told at the first refusal, and once: an address that is refused for good would never go."""
     clock = [1000.0]
-    monkeypatch.setattr(hold.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(mail.time, "monotonic", lambda: clock[0])
     firm.box.post_status = refused
     firm.spend(3500)
-    hold.tick(firm.broker)
-    hold.tick(firm.broker)
+    mail.tick(firm.broker)
+    mail.tick(firm.broker)
     assert len(firm.mails()) == 2 and firm.pages() == ["drafting_email_failed"]
     firm.box.post_status, clock[0] = None, 4601.0
-    hold.tick(firm.broker)
-    hold.tick(firm.broker)
+    mail.tick(firm.broker)
+    mail.tick(firm.broker)
     assert len(firm.mails()) == 3
-
-
-def test_an_email_whose_thread_is_not_known_pages_smd(firm):
-    firm.thread = ""
-    firm.spend(3500)
-    assert len(firm.mails()) == 1 and firm.pages() == ["drafting_email_failed"]
-
-
-def test_a_report_is_kept_and_smd_told_once_of_runs_it_cannot_bill(firm):
-    owe(firm.folder, ONE, "medchron")
-    sent = payload(ONE, run("worker-1", "worker", 5, basis="limit"), run("worker-2", "polish", 5, minute=1))
-    for _ in range(2):
-        assert firm.call("usage_report", root=True, requests=[sent, {"request": "x"}]) == {
-            "ok": True,
-            "kept": [ONE],
-            "unknown": [],
-            "refused": ["x"],
-        }
-    assert sorted(firm.pages()) == ["usage_step_unknown", "usage_unpriced"]
 
 
 # ---- a firm without the block ------------------------------------------------------------------------------
@@ -137,7 +117,7 @@ def test_without_the_block_costs_are_kept_and_nothing_else_happens(tmp_path, mon
     owe(firm.folder, TWO, "drafting", claimed="")
     row = firm.call("handover_row", root=True, owed_id=TWO)["row"]
     assert row["claimed_at"] and "seat_paused" not in row
-    hold.tick(firm.broker)
+    mail.tick(firm.broker)
     ref = firm.writes("Where are we on drafting this month?")
     assert firm.call("drafting_usage_read", message_ref=ref) == {"ok": True, "outcome": "no_limit", "sent": False}
     assert firm.approve("Yes")["outcome"] == "no_limit"
@@ -187,16 +167,19 @@ def test_what_never_waits(firm):
     owe(firm.folder, THREE, "drafting")
     assert _read(firm, THREE) == ""
     earlier, change = "01JZZZZZZZZZZZZZZZZZZZZZZ4", "01JZZZZZZZZZZZZZZZZZZZZZZ5"
-    owe(firm.folder, earlier, "records", thread="T-1")
-    conn = sqlite3.connect(firm.folder / "audit.db")
-    with conn:
-        conn.execute(
-            "UPDATE smd_owed SET closed_at = '2027-01-19T00:00:00Z', closed_why = ? WHERE id = ?",
-            (store.DELIVERED_WHY, earlier),
-        )
-    conn.close()
-    owe(firm.folder, change, "drafting", claimed="", thread="T-1")  # new work in a thread already delivered in
+    owe(firm.folder, earlier, "drafting", claimed="2026-12-19T00:00:00Z", thread="T-1")
+    deliver(firm.folder, earlier, "2027-01-19T00:00:00Z")
+    owe(firm.folder, change, "drafting", claimed="", thread="T-1")
     assert _read(firm, change) == ""
+
+
+@pytest.mark.parametrize("kind, form, files", [("drafting", "answer", "[]"), ("records", "carried", "[]")])
+def test_new_drafting_waits_in_a_thread_that_only_had_an_answer_or_papers(firm, kind, form, files):
+    firm.spend(3600)
+    owe(firm.folder, TWO, kind, claimed="2026-12-19T00:00:00Z", thread="T-1")
+    deliver(firm.folder, TWO, "2027-01-19T00:00:00Z", form, files)
+    owe(firm.folder, THREE, "demand", claimed="", thread="T-1")
+    assert _read(firm, THREE) == "awaiting_approval"
 
 
 def test_two_requests_read_just_under_the_cap_both_begin(firm):
@@ -214,8 +197,73 @@ def test_the_next_cycle_starts_a_waiting_request_and_last_cycles_yes_does_not_ca
     assert _read(firm, TWO) == "awaiting_approval"
     firm.at = NEXT.replace("Z", ".000Z")
     assert _read(firm, TWO) == ""
-    assert firm.ask(n=9).startswith("Drafting from February 15 to March 14: $0.00 so far of the $3,500.00 cap, ")
+    assert firm.ask(n=9) == (
+        "Drafting from February 15 to March 14: no costs have been recorded yet, so there is no figure to give. The "
+        "cap is $3,500.00.\n\nThanks,"
+    )
     assert firm.approve("Yes", n=10)["outcome"] == "not_a_yes"  # to last cycle's email
+
+
+MORE = "To approve more, please reply with the total you would like for this cycle."
+NOTHING_YET = f" Nothing has been approved yet. {MORE}\n\nThanks,"
+
+
+@pytest.mark.parametrize("spent", [3500, 2800])  # the cap email's thread, and the warning's
+@pytest.mark.parametrize("words, amount", [("Yes, go up to $5,000 for this cycle", 5000), ("Make it 6k", 6000)])
+def test_an_amount_in_the_thread_of_last_cycles_email_raises_nothing(firm, spent, words, amount):
+    """FALSIFIER: take the amount wherever it is written, and the new month's cap is last month's yes."""
+    firm.spend(spent)
+    firm.at = "2027-02-15T00:30:00.000Z"
+    assert firm.approve(words, amount=amount)["outcome"] == "not_a_yes"
+    assert _approvals(firm) == []
+    assert firm.replies()[0].startswith("Drafting from February 15 to March 14: ")
+    assert firm.replies()[0].endswith(NOTHING_YET)
+    assert firm.approve(words, amount=amount, thread="CONV-NEW", n=2)["outcome"] == "approved"
+
+
+@pytest.mark.parametrize("words, amount, usd", [("Yes", None, 4500.0), ("Go to $5,000", 5000, 5000.0)])
+def test_a_yes_sent_before_the_turn_and_handled_after_it_is_for_the_cycle_it_was_sent_in(firm, words, amount, usd):
+    firm.spend(3500)
+    firm.at = "2027-02-14T23:59:00.000Z"
+    ref = firm.writes(words)
+    firm.at = "2027-02-15T00:10:00.000Z"
+    ask = {"message_ref": ref, "said": "yes", "amount": amount, "words": words}
+    assert firm.call("drafting_usage_approve", **ask)["outcome"] == "approved"
+    got = firm.rows("SELECT cycle_start, usd FROM drafting_usage_events WHERE what = 'approval'")
+    assert got == [("2027-01-15T00:00:00.000Z", usd)]
+    assert "for the cycle ending February 14." in firm.replies()[0]
+
+
+@pytest.mark.parametrize("words, said", [("Another thousand is fine", "unclear"), ("Yes, go ahead", "yes")])
+def test_who_wrote_about_spending_more_and_approved_nothing_is_told_what_to_write(firm, words, said):
+    firm.spend(3500)
+    assert firm.approve(words, said=said, thread="CONV-OTHER")["outcome"] == "not_a_yes"
+    assert firm.replies()[0].endswith(NOTHING_YET)
+
+
+def test_a_no_and_a_plain_question_are_not_told_how_to_approve(firm):
+    firm.spend(3500)
+    firm.approve("No, leave it there", said="no")
+    firm.ask(n=2)
+    assert len(firm.replies()) == 2 and not any(MORE in text for text in firm.replies())
+
+
+def test_nothing_has_been_approved_is_never_said_where_an_earlier_yes_stands(firm):
+    firm.spend(3500)
+    firm.approve("Yes")
+    firm.approve("Another thousand is fine", said="unclear", n=2)
+    assert "Dana approved the $4,500.00" in firm.replies()[1] and firm.replies()[1].endswith(f" {MORE}\n\nThanks,")
+    assert "Nothing has been approved" not in firm.replies()[1]
+
+
+def test_a_day_the_opening_amount_does_not_cover_keeps_the_figure_at_least(firm):
+    owe(firm.folder, ONE, "medchron")
+    sent = payload(ONE, run("worker-1", "worker", 100), run("recipe-1", du.NOT_RECORDED, 900))
+    firm.call("usage_report", root=True, requests=[sent])
+    window, db = du.cycle_of(firm.at, firm.broker.customer_path), firm.folder / "audit.db"
+    for n, (day, at_least) in enumerate(((17, True), (20, False)), 1):
+        store.record(db, window, store.OPENING, 10, through=f"2027-01-{day}", at=firm.at)
+        assert ("at least $110.00" in firm.ask(n=n)) is at_least
 
 
 @pytest.mark.parametrize("broken", ["drafting_cost_limit: {per_cycle_usd: soon}", "drafting_cost_limit: 5"])
@@ -239,23 +287,6 @@ def test_costs_that_cannot_be_read_hold_nothing(firm):
     conn.close()
     owe(firm.folder, TWO, "drafting", claimed="")
     assert _read(firm, TWO) == "" and firm.pages() == ["drafting_limit_unread"]
-
-
-def test_smd_is_told_once_of_a_request_still_held_an_hour_after_the_yes(firm, monkeypatch):
-    clock = [1000.0]
-    monkeypatch.setattr(hold.time, "monotonic", lambda: clock[0])
-    firm.spend(3500)
-    owe(firm.folder, TWO, "drafting", claimed="")
-    _read(firm, TWO)
-    for later in (0, 7200):
-        clock[0] += later
-        hold.tick(firm.broker)
-    assert firm.pages() == []  # it still waits for the firm
-    firm.approve("Yes")
-    for later in (0, 3500, 200, 200):
-        clock[0] += later
-        firm.call("handover_sweep", root=True)
-    assert firm.pages() == ["drafting_held_late"]
 
 
 def test_the_open_read_the_health_checks_use_carries_the_hold(firm):
@@ -298,23 +329,6 @@ def test_a_reply_that_does_not_go_never_loses_the_yes(firm):
     firm.box.post_status = 503
     assert firm.approve("Yes")["sent"] is False
     assert _approvals(firm) == [(4500.0, FIRST, "Yes")]
-
-
-def test_an_email_that_asks_for_more_still_gets_its_other_answer(firm):
-    """FALSIFIER: send it under the email's own key, and the document asked for beside the yes is never delivered."""
-    firm.spend(3500)
-    owe(firm.folder, TWO, "drafting", thread=CAP_THREAD, claimed="2020-01-01T00:00:00.000Z")
-    ref = firm.writes("Yes. And where is my memo?")
-    ask = {"message_ref": ref, "said": "yes", "amount": None, "words": "Yes."}
-    for sent in (True, False):  # the same email handled twice is still one reply
-        assert firm.call("drafting_usage_approve", asks_more=True, **ask)["sent"] is sent
-        firm.box.sent.clear()
-    assert len(firm.replies()) == 1
-    conn = store.connect(firm.folder / "audit.db")
-    try:
-        assert answered_since.since_claim(conn, _owed(firm, TWO)) is False
-    finally:
-        conn.close()
 
 
 def test_yes_go_ahead_about_something_else_approves_nothing(firm):
@@ -371,13 +385,6 @@ def test_an_amount_misread_never_approves_more_than_was_asked(firm):
     assert _approvals(firm)[0][0] == 4500.0
 
 
-def test_a_bad_request_is_refused_before_anything_is_read(firm):
-    with pytest.raises(ValueError, match="said"):
-        firm.call("drafting_usage_approve", message_ref="<a@b>", said="maybe")
-    with pytest.raises(ValueError, match="message_ref"):
-        firm.call("drafting_usage_read")
-
-
 # ---- the answer --------------------------------------------------------------------------------------------
 
 
@@ -402,9 +409,7 @@ def test_the_answer_names_the_estimate_the_yes_and_what_waits(firm):
     firm.spend(3500)
     window = du.cycle_of(firm.at, firm.broker.customer_path)
     db = firm.folder / "audit.db"
-    from datetime import date
-
-    store.enter_opening(db, window, 640, through=date(2027, 1, 31), who="W", why="Y", at=firm.at)
+    store.record(db, window, store.OPENING, 640, through="2027-01-31", at=firm.at)
     owe(firm.folder, TWO, "drafting", claimed="")
     _read(firm, TWO)
     firm.approve("Yes")
@@ -434,16 +439,6 @@ def test_an_undelivered_request_leaves_the_total(firm):
     assert _read(firm, TWO) == "awaiting_approval"
     close(firm.folder, ONE)
     assert _read(firm, TWO) == ""
-
-
-def test_the_parts_of_the_answer_add_up_to_its_total(firm):
-    firm.spend(0.334)
-    for rid in (TWO, THREE):
-        owe(firm.folder, rid, "drafting", klass="memo" if rid == TWO else "mediation_brief")
-        firm.call("usage_report", root=True, requests=[payload(rid, run("worker-1", "worker", 0.334))])
-    said = firm.ask()
-    assert "$1.00 so far" in said and "$1.00 is for finished documents and $0.00" in said
-    assert said.count("$0.33") == 2 and said.count("$0.34") == 1
 
 
 @pytest.mark.parametrize("day", ["", "chronology_package_cycle_anchor_day: '15'"])

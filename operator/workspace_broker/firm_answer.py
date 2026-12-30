@@ -42,7 +42,7 @@ from typing import Any
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps, MsGraphTransportError
-from .thread_answered import about_cost, say_what_each_answered
+from .thread_answered import say_what_each_answered
 
 SELECT = (
     "id,internetMessageId,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,hasAttachments,"
@@ -401,9 +401,6 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             got = thread_after(
                 broker.msgraph, str(request.get("request_ref") or ""), str(request.get("since") or ""), queued
             )
-            if got.get("sent"):  # a reply about drafting cost alone says nothing on the request
-                cost = about_cost(str(broker.audit_db_path))
-                got["sent"] = [m for m in got["sent"] if m.get("graph_message_id") not in cost]
             say_what_each_answered(str(broker.audit_db_path), got.get("sent") or [], ours=True)
             return got
         if action == "firm_answer_file":

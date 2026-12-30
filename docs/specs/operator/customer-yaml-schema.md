@@ -332,8 +332,8 @@ drafting_cost_limit: # OPTIONAL; absent is no limit
 
 What a firm has agreed to pay for drafting in one billing cycle. Being built: no seat authors it. The figures above are examples.
 
-- **Every amount is a number above zero.** A quoted figure, a missing one, an empty block or an unknown key is refused by both validators. The reader is `settings_of` in `operator/workspace_broker/drafting_usage.py`; `operator/tests/test_drafting_cost_limit_setting.py` holds the three to the same answers.
-- **The cycle is the firm's one billing cycle,** `chronology_package_cycle_anchor_day` on the chronology skill's settings, read as every other cycle count on the seat reads it. Both validators refuse the block when that day is missing or invalid, when the skill is off, or when `chronology_package_cycle_effective_from` is present and not a date: the calendar month would bill the wrong days. Quote that date, because the seat reads an unquoted one as something other than text and refuses it, which the console cannot see.
+- **Every amount is a number above zero.** A quoted figure, a missing one or an empty block is refused by both validators. The reader is `settings_of` in `operator/workspace_broker/drafting_usage.py`; `operator/tests/test_drafting_cost_limit_setting.py` checks that it reads every block they accept.
+- **The cycle is the firm's one billing cycle,** `chronology_package_cycle_anchor_day` on the chronology skill's settings, read as every other cycle count on the seat reads it. Both validators refuse the block when that day is missing or not a whole number, or when the skill is off: the calendar month would bill the wrong days. Quote `chronology_package_cycle_effective_from`; the seat cannot read an unquoted date.
 - **Turning it on takes two steps.** Publish the block, then restart the gateway once in a quiet moment: the tools that take the firm's yes are chosen when the gateway starts. A changed amount needs only the publish.
 - **`limits: mode: proceed` does not lift it.**
 

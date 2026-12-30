@@ -54,6 +54,9 @@ seat replies if anyone is owed one. It is over when the seat says the run was
 delivered or failed. A failed one is not told to SMD from here: the seat has its
 ending.
 
+When it ends, and at each look of the Supervisor, the seat is told what each
+request's paid runs cost and which step each belonged to; nothing waits for that.
+
 ## 2. Lead (pages/lead.md)
 
 Reads the request and the client's file and writes the plan: what is being

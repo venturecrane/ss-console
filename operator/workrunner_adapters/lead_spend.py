@@ -79,20 +79,16 @@ def spent(projects: Path, sid: str, since: str, pricing_path: Path = PRICING) ->
 
 
 def by_model(ledgers: Iterable[Path]) -> dict[str, float]:
-    """What the calls in these usage ledgers cost, by model; {} when one of them has no price, or when the ledgers or
-    the prices cannot be read: whoever settles a run by this still settles it."""
+    """What the calls in these usage ledgers cost, by model; {} when one has no price, or the ledgers or the
+    prices cannot be read: whoever settles a run by this still settles it."""
     from tasks.budget import BudgetError, Pricing
 
     out: dict[str, float] = {}
     try:
         pricing = Pricing.load(PRICING)
         for path in ledgers:
-            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-                try:
-                    row = json.loads(line)
-                    out[row["model"]] = out.get(row["model"], 0.0) + pricing.price_row(row)
-                except (ValueError, KeyError, TypeError):
-                    continue  # a line cut short, or one of no call
+            for row in map(json.loads, path.read_text(encoding="utf-8").splitlines()):
+                out[row["model"]] = out.get(row["model"], 0.0) + pricing.price_row(row)
     except (BudgetError, OSError, ValueError, KeyError, TypeError):
         return {}
     return out

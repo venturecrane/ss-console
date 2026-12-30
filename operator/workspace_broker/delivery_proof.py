@@ -70,15 +70,10 @@ CODES = frozenset(
         "ending_unrecorded",
         "served_owed",
         "smd_owed",
-        # 2026-12-30: a firm's drafting cost limit (workspace_broker/drafting_usage_seat.py, and the workspace's own
-        # report): it cannot be read, a run has no price or no known step, an email to the firm did not go or may not
-        # have, a request is still held though nothing holds it, the workspace's costs do not arrive. SMD only.
+        # 2026-12-30: a firm's drafting cost limit cannot be read, or an email about it did not go or may not
+        # have (workspace_broker/drafting_usage_seat.py). SMD only.
         "drafting_limit_unread",
-        "usage_unpriced",
-        "usage_step_unknown",
         "drafting_email_failed",
-        "drafting_held_late",
-        "usage_not_reported",
     }
 )
 REPLY_KINDS = frozenset(

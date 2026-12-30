@@ -40,11 +40,7 @@ _PROOF_WORDS = {
     "layout_rule_unplaced": "a layout rule could not be placed against the firm's own edit of its library file, so it stood; the firm was told nothing",
     "spend_unrecorded": "its usage shows spend while its record shows $0, so the firm's allowance and SMD's cost read low; the firm was told nothing",
     "drafting_limit_unread": "the firm's drafting cost limit or its costs cannot be read, so no drafting waits until it is fixed",
-    "usage_unpriced": "a drafting run's cost is known only at its limit, so it is not billed",
-    "usage_step_unknown": "a drafting run's step is one nobody classified, so it is free",
     "drafting_email_failed": "an email to the firm about its drafting cost did not go, or may have gone and is never repeated",
-    "drafting_held_late": "a drafting request may start, and the workspace has not started it for an hour",
-    "usage_not_reported": "the workspace's drafting costs are not reaching the seat, so the firm's figure is behind",
 }
 
 

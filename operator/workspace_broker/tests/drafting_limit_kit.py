@@ -102,6 +102,7 @@ class Firm:
             "from": {"emailAddress": {"address": sender}},
             "conversationId": thread,
             "internetMessageId": ref,
+            "receivedDateTime": self.at,
             "uniqueBody": {"contentType": "text", "content": words},
             "body": {"contentType": "text", "content": body or words},
         }

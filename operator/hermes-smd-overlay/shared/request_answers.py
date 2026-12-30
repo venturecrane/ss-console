@@ -77,15 +77,12 @@ def broker_answered(conn: sqlite3.Connection, horizon: str) -> set[str]:
     (``in_reply_to``) for its own bound reply (``workspace_broker/reply_binding.py``:
     a job's reply, an SMD note sent by hand; a hand answer read as no reply on
     2026-12-15) and for the Operator's (``msgraph_reply``), whose ``REPLY_SENT``
-    the seat writes a moment later, and never if it dies in between. Not a reply about
-    drafting cost to an email that asks for more (``drafting_usage_verbs.py``, its binding
-    ``drafting_usage:``): the rest of that email is still owed."""
+    the seat writes a moment later, and never if it dies in between."""
     rows = conn.execute(
         "SELECT json_extract(metadata,'$.in_reply_to') FROM audit_log"
         " WHERE action_type = 'CONFIRM_SEND_DISPATCHED'"
         " AND json_extract(metadata,'$.verb') IN ('msgraph_reply_bound', 'msgraph_reply')"
         " AND json_extract(metadata,'$.outcome') = 'sent'"
-        " AND coalesce(json_extract(metadata,'$.reply_binding'),'') NOT LIKE 'drafting_usage:%'"
         " AND substr(ts,1,19) >= ?",
         (horizon,),
     ).fetchall()

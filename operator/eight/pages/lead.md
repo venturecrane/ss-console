@@ -14,11 +14,12 @@ Do this:
    request's tasks, each with an id and a matter: put every one in the plan by
    its id, with what is to be made for it. Two tasks can be the same ask, noted
    twice: plan it once, under either id.
-   Where `thread` says files were already delivered on this work and this email
-   asks for a change to one, read what was asked before and what we sent, and
-   write one line of its own: `CHANGE: correction` when what we sent did not do
-   what had been asked, or had a fact wrong; `CHANGE: new change` when it did,
-   and they want something else or more; `CHANGE: unclear` when you cannot tell.
+   Where `thread` says we already delivered a document of ours in this
+   conversation, read what was asked before and what we sent, and always write
+   one line of its own, whatever this email asks for: `CHANGE: correction` only
+   when what we sent did not do what had been asked, or had a fact wrong;
+   `CHANGE: new change` when they want something else or more, or a document we
+   had not made in this conversation; `CHANGE: unclear` when you cannot tell.
 2. If nothing is being asked for, or it was already answered, say so and stop.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.

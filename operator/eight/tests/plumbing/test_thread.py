@@ -197,6 +197,21 @@ def test_what_the_row_holds_is_laid_beside_its_emails(seat: FakeSeat, home: Path
     assert not thread.note_unread(home, ours(seat, home))
 
 
+def test_a_document_we_delivered_in_this_conversation_is_said_and_an_answer_is_not(seat: FakeSeat, home: Path) -> None:
+    """The work's own list is by matter and kind: after a chronology, a demand asked for in its thread has none.
+    FALSIFIER: go by that list, and the Lead is never told."""
+    said_so = "in this conversation"
+    row = seat.rows[ROW]
+    row["delivered"] = [{"file_id": "f-0", "name": SECRET}]  # delivered in another conversation on the matter
+    assert said_so not in lay(seat, home)[1]
+    row["delivered_in_thread"] = []  # what we sent there was an answer, or papers of the file
+    assert said_so not in lay(seat, home)[1]
+    row |= {"delivered": [], "delivered_in_thread": [{"file_id": "f-1", "name": SECRET}]}
+    _, said = lay(seat, home)
+    assert f"already delivered 1 document(s) of ours {said_so}" in said and SECRET not in said
+    assert SECRET in (home / REQUEST_DIR / thread.HERE).read_text()
+
+
 def test_a_mailbox_out_of_reach_leaves_what_the_operator_recorded_and_says_so(seat: FakeSeat, home: Path) -> None:
     seat.rows[ROW]["envelope"] = {"request_text": "Recorded words."}
     row = ours(seat, home)

@@ -38,6 +38,10 @@ NOT_SENT = (
     f'approved. In your reply write exactly this in place of an answer about cost: "{LOOK_INTO}" Do the rest of the '
     "email as usual."
 )
+SAY = (
+    "The person has been sent nothing about cost. Give no figure, and do not say whether more is approved. In your "
+    'reply write exactly this in place of an answer about cost: "{say}" Do the rest of the email as usual.'
+)
 COPY_AGAIN = (
     "Nothing was approved or sent: words is not in what this person wrote themselves. Call this again with their own "
     "words copied exactly. If you already did, or the yes is only in something they quoted or forwarded, call it with "
@@ -62,7 +66,10 @@ def _ask(action: str, args: dict[str, Any], session_id: str, **values: Any) -> s
         if not more:
             answered_messages.note(origin.message_id)
         return _said(True, outcome, ANSWERED_IN_PART if more else ANSWERED)
-    return _said(False, outcome, COPY_AGAIN if outcome == "not_their_words" else NOT_SENT)
+    if outcome == "not_their_words":
+        return _said(False, outcome, COPY_AGAIN)
+    say = str(resp.get("say") or "")  # the broker's own sentence, for one who may not be told
+    return _said(False, outcome, SAY.format(say=say) if say else NOT_SENT)
 
 
 def _said(sent: bool, outcome: str, instruction: str) -> str:

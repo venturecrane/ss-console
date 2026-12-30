@@ -201,7 +201,7 @@ OWED_COLUMNS = (
     "claimed_at",
     # When the workspace staged its finished result for SMD's check: the triage lists it waiting on the check.
     "staged_at",
-    # Since when a drafting request has waited for the firm to approve a higher amount (drafting_usage_hold.py).
+    # Since when a drafting request has waited for the firm to approve a higher amount (drafting_usage_seat.py).
     "hold_at",
 )
 

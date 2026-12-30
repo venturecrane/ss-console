@@ -8,7 +8,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from math import floor
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -21,6 +20,10 @@ _PLURAL = {
     "medical chronology": "medical chronologies",
     rules.OTHER_DOCUMENT: "other documents",
 }
+
+
+#: The subject of an answer that goes as an email of its own.
+SUBJECT = "Drafting for this billing cycle"
 
 
 @dataclass(frozen=True)
@@ -122,12 +125,19 @@ def approved(t: rules.Totals, window: Window) -> str:
     )
 
 
+def not_approved(already: bool) -> str:
+    """Added to the position when a person wrote about spending more and nothing was approved. ``already``: an earlier
+    yes stands in this cycle, so it cannot be said that nothing has been."""
+    how = "To approve more, please reply with the total you would like for this cycle."
+    return how if already else f"Nothing has been approved yet. {how}"
+
+
 def answer(p: Position) -> str:
     """What drafting has cost this cycle. A figure known to be missing something says so, and gives nothing left."""
     t, dates = p.totals, f"Drafting from {_day(_first(p.window))} to {last_day(p.window)}"
     if not p.reported_at:
         return f"{dates}: no costs have been recorded yet, so there is no figure to give. The cap is {usd(t.in_force)}."
-    partial = bool(t.no_step) and not t.opening_entered
+    partial = bool(t.no_step)
     parts = [_so_far(t, dates, partial), _made_of(t), _by_document(t)]
     if partial:
         parts.append("Some drafting done before we began recording costs by step is not in this figure yet.")
@@ -154,31 +164,13 @@ def _so_far(t: rules.Totals, dates: str, partial: bool) -> str:
 def _made_of(t: rules.Totals) -> str:
     if not t.billed and not t.underway:
         return ""
-    recorded = round(t.total, 2) - round(t.opening, 2)
-    finished, underway = _to_the_cent([t.billed, t.underway], recorded)
-    return f"{usd(finished)} is for finished documents and {usd(underway)} is for work underway."
+    return f"{usd(t.billed)} is for finished documents and {usd(t.underway)} is for work underway."
 
 
 def _by_document(t: rules.Totals) -> str:
     rows = sorted(((r[rules.BILLED] + r[rules.UNDERWAY], kind) for kind, r in t.by_document.items()), reverse=True)
-    shown = _to_the_cent([spent for spent, _ in rows], round(t.total, 2) - round(t.opening, 2))
-    said = "; ".join(f"{_several(kind)} {usd(cents)}" for cents, (_, kind) in zip(shown, rows, strict=True))
+    said = "; ".join(f"{_PLURAL.get(kind, kind)} {usd(spent)}" for spent, kind in rows)
     return f"{said[:1].upper()}{said[1:]}." if said else ""
-
-
-def _several(kind: str) -> str:
-    """A document type in the plural when it is a kind the firm's setup names, else as its Library names it."""
-    return _PLURAL.get(kind, kind)
-
-
-def _to_the_cent(parts: list[float], whole: float) -> list[float]:
-    """The parts in whole cents that add up to ``whole``, so a reader who adds them gets the figure above them."""
-    exact = [p * 100 for p in parts]
-    cents = [floor(x + 1e-6) for x in exact]
-    by_rest = sorted(range(len(parts)), key=lambda i: cents[i] - exact[i])
-    for i in by_rest[: max(0, round(whole * 100) - sum(cents))]:
-        cents[i] += 1
-    return [c / 100 for c in cents]
 
 
 def _waiting(n: int, window: Window) -> str:
@@ -200,6 +192,3 @@ def _days(window: Window, through: str) -> str:
     if last == first:
         return _day(first)
     return f"{_day(first)} to {last.day if last.month == first.month else _day(last)}"
-
-
-__all__ = ["Position", "answer", "approved", "cap_email", "last_day", "private", "signed", "usd", "warning_email"]

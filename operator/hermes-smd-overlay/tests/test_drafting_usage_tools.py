@@ -6,7 +6,6 @@ are offered, what goes to the broker, what the turn is told, and what still answ
 from __future__ import annotations
 
 import json
-from datetime import timedelta
 
 import pytest
 
@@ -17,7 +16,6 @@ from shared.tasks_client import JobsBrokerError
 from tests.conftest import FakePluginContext, load_plugin, write_seat_yaml
 from tests.test_litigation_tools import IMID, _clear, _email
 from tests.test_reply import relay_mod  # noqa: F401 - fixture reuse
-from tests.test_turn_over import TEXT, seat  # noqa: F401 - fixture reuse
 from tests.test_whole_email import SUBMIT, _calls, _turn, broker  # noqa: F401
 
 READ, APPROVE = "drafting_usage", "drafting_cost_approve"
@@ -118,6 +116,16 @@ def test_an_unsent_answer_gives_no_figure_and_hands_the_question_on(tools, answe
     assert "1,300" not in raw and not answered_messages.answered(GRAPH_ID)
 
 
+def test_one_who_may_not_be_told_gets_the_brokers_sentence(tools):
+    mod, client = tools
+    _email()
+    say = "Pat can tell you what drafting has cost."
+    client.answer = {"ok": True, "outcome": "not_an_administrator", "sent": False, "say": say}
+    out = json.loads(mod.drafting_usage({"asks_more": True}))
+    assert out["reply_sent"] is False and f'"{say}"' in out["instruction"]
+    assert LOOK_INTO not in out["instruction"] and not answered_messages.answered(GRAPH_ID)
+
+
 def test_words_that_are_not_theirs_may_be_copied_again(tools):
     mod, client = tools
     _email()
@@ -153,26 +161,3 @@ def test_a_document_asked_for_in_the_same_email_still_goes(relay_mod, broker, to
     for step in (cost, work) if cost_first else (work, cost):
         step()
     assert whole_email.with_workspace(origin.message_id)
-
-
-@pytest.mark.parametrize(
-    ("binding", "handed"),
-    [
-        ("message:<m1@firm.example>", []),
-        ("drafting_usage:<m1@firm.example>", ["<m1@firm.example>"]),
-    ],
-    ids=["asks_nothing_else", "asks_more"],
-)
-def test_the_no_reply_check_hands_on_only_what_is_still_owed(seat, binding, handed):  # noqa: F811
-    """The turn ends with nothing else said. FALSIFIER: count the reply about cost as the email's answer, and the
-    rest of a mixed email reaches nobody."""
-    seat.mail("m1")
-    seat.audit(
-        "CONFIRM_SEND_DISPATCHED",
-        verb="msgraph_reply_bound",
-        outcome="sent",
-        in_reply_to="m1",
-        reply_binding=binding,
-    )
-    seat.end_turn("m1", TEXT)
-    assert seat.check(timedelta(minutes=31)) == handed

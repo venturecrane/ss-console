@@ -268,7 +268,7 @@ def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
 
 def read_row(db_path: str, owed_id: str, claim: bool = True) -> dict[str, Any]:
     """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's. One that
-    waits for the firm (``drafting_usage_hold.row``) stays unclaimed: nothing of it has begun."""
+    waits for the firm (``drafting_usage_seat.row``) stays unclaimed: nothing of it has begun."""
     read_open(db_path, owed_id)
     if claim:
         handover_settle.claim(db_path, owed_id)
@@ -614,7 +614,7 @@ def _answer(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    from . import drafting_usage_hold, handover_mail
+    from . import drafting_usage_seat, handover_mail
 
     db = _db(broker)
     if action == "handover_row":
@@ -624,7 +624,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: handover_settle.row_answer(broker.msgraph, drafting_usage_hold.row(broker, db, owed)))
+        return _answer(lambda: handover_settle.row_answer(broker.msgraph, drafting_usage_seat.row(broker, db, owed)))
     if action == "handover_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}
