@@ -167,6 +167,18 @@ def test_the_emails_of_many_matters_are_taken_in_turn_and_the_rest_are_counted(t
     assert sorted(_asked(plan)) == ["late", *(f"m{n:03d}" for n in range(look.MOST - 1, look.MOST + 5))]
 
 
+def test_an_email_a_look_said_moves_money_is_not_passed_over_for_papers_saved_after_it(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: read the papers named for an offer first, and a busy day's take every place, slot after slot."""
+    seat = _seat(tmp_path, monkeypatch, M2)
+    _save(seat, "e1", carrier_email(OFFER, 5))
+    _slot(seat, capsys, {"e1": True})
+    for n in range(25):
+        _save(seat, f"o{n:02d}", carrier_email(OFFER, 6), 6, mid=M2, name=f"Offer {n}")
+    _save(seat, "o-old", carrier_email(OFFER, 4), 4, mid=M2, name="Offer")
+    plan = seat.plan(seat.submit(), capsys)
+    assert plan["planned"][:3] == ["o-old", "e1", "o00"] and (len(plan["planned"]), plan["left"]) == (20, 7)
+
+
 def _fails(monkeypatch: Any, fid: str, fault: Exception) -> None:
     whole = doc_text.fetch
 

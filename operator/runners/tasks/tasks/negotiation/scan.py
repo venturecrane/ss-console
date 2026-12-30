@@ -5,7 +5,7 @@ anything (``enter_by_workspace``), which refuses to write when the two differ.
 For every open matter, and every matter that left Open with a document kept new: its files, its cursor, and its NEW files. A matter the watch has never seen is
 seeded (``seat_view.seed_split``), and its earlier offer-named files are read quietly when its tabs
 hold no offer. Of the new files, the ones whose NAME is offer-related are read, and the emails an earlier look said move
-money (``state.MOVES``). At most ``MAX_DOCS`` a run, those named for an offer first, then oldest saved first: the rest
+money (``state.MOVES``). At most ``MAX_DOCS`` a run, oldest saved first whatever chose them, so none is passed over: the rest
 stay new for the next run. The other new emails are looked at (``look``), at most ``look.MOST`` a run, one from each
 matter in turn, oldest first; the rest stay new.
 
@@ -158,7 +158,7 @@ def scan(
         matters.append(m)
         if n % PROGRESS_EVERY == 0:
             pace.line("listing", n=n, of=len(rows), skipped=len(skipped))
-    named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: (not select(x[1]), saved_key(x[1])))
+    named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: saved_key(x[1]))
     planned = [(mid, str(f["id"])) for mid, f in named[:MAX_DOCS]]
     pace.line("listed", n=len(rows), skipped=len(skipped), named=len(named), planned=len(planned))
     waiting = sorted((m for m in matters if m.emails), key=lambda m: saved_key(m.emails[0]))
