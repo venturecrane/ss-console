@@ -19,8 +19,8 @@ from packs.law_ca.negotiation import batches
 
 EMAILS, ANSWER = "emails.json", "looked.json"
 KEY = "look"
-#: The most emails one call is asked about: few enough that each is read.
-EACH = 60
+#: The most emails one call is asked about: few enough that a short refusal among long emails is not passed over.
+EACH = 20
 
 
 def taken(emails: list[dict[str, Any]], most_chars: int, left: int) -> list[list[dict[str, Any]]]:
