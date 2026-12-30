@@ -232,7 +232,7 @@ def test_translate_renders_draft_for_review_exposure_plainly(tmp_path):
 def test_saving_says_what_the_gate_does_at_that_level(level):
     """The gate runs a save at either level, so neither may tell the Operator that a
     person will review it. The gate is asked here, not assumed; a send keeps its own words."""
-    from bootstrap.translate import _send_posture_soul_section
+    from bootstrap.permission_words import permission_section
 
     enforce = load_plugin("hermes-smd-trust").enforce
     ran = enforce._enforce_resolved(
@@ -242,7 +242,7 @@ def test_saving_says_what_the_gate_does_at_that_level(level):
         current_turn_approval=False,
     )
     assert ran.allowed
-    text = _send_posture_soul_section(
+    text = permission_section(
         {"entitlements": {"exposure": {"internal_write": level, "external_send": level}}}
     )
     saving, sending = (ln for ln in text.splitlines() if ln.startswith("- **"))
@@ -2905,12 +2905,12 @@ def test_destructive_confirm_on_a_seat_without_smokeball_renders_no_line(tmp_pat
 def test_a_section_whose_only_line_is_gated_away_renders_nothing():
     """Well-formed when the gated line was the only one: no heading over an empty
     list. The function is called directly because the fixture authors more."""
-    from bootstrap.translate import _send_posture_soul_section
+    from bootstrap.permission_words import permission_section
 
     persona = {"entitlements": {"exposure": {"destructive": "confirm"}}}
-    assert _send_posture_soul_section(persona, {"connectors": {}}) == ""
+    assert permission_section(persona, {"connectors": {}}) == ""
     smokeball = {"connectors": {"smokeball": {"backend": "mcp:smokeball"}}}
-    assert "mcp_smokeball_delete_events" in _send_posture_soul_section(persona, smokeball)
+    assert "mcp_smokeball_delete_events" in permission_section(persona, smokeball)
 
 
 def test_agentmail_email_prompt_carries_the_inbox_id():

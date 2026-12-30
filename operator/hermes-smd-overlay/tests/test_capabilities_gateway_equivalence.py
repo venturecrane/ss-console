@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import webhook_gate as gate
-from bootstrap.translate import _send_posture_soul_section
+from bootstrap.permission_words import permission_section
 from shared import capabilities
 from tests.conftest import FakePluginContext, load_plugin
 
@@ -61,7 +61,7 @@ def _destructive_line(doc: dict, *, as_today: bool) -> bool:
     if as_today:
         customer["connectors"] = {"smokeball": {"backend": "mcp:smokeball"}}
     return any(
-        "mcp_smokeball_delete_events" in _send_posture_soul_section(p, customer)
+        "mcp_smokeball_delete_events" in permission_section(p, customer)
         for p in doc.get("personas") or []
         if isinstance(p, dict)
     )
