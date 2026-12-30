@@ -1028,7 +1028,7 @@ def _hold_medchron(ledger: _Ledger, minutes_ago: float) -> None:
             _ts(minutes_ago + 90),
             _ts(minutes_ago),
             "held",
-            "956611",
+            "299007",
             IMID,
             "identity: an emailed attachment names a different person than the client",
         ),
@@ -1040,7 +1040,7 @@ def test_record_inbound_keeps_the_thread_and_the_requesters_own_opening(tmp_path
     path = str(tmp_path / "r.db")
     assert ri.record_inbound(
         vendor_message_id=VID,
-        subject="Linda Namek/matter number 956611",
+        subject="Dana Example/matter number 299007",
         sender="requester@firm.example",
         thread_ref="AAQkAG-conversation",
         body="Hi,\n\nJust leave it out of the chronology.\n\nCordially,",
@@ -1192,7 +1192,7 @@ def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(led
     # (the Operator's words), minutes after the Operator answered it; nothing
     # carried what the person said and nothing said the job was held.
     _hold_medchron(ledger, 30)
-    first = _thread(120, VID, IMID, "I would like a med chron run on client Linda Namek.")
+    first = _thread(120, VID, IMID, "I would like a med chron run on client Dana Example.")
     follow = _thread(
         10, "graph-msg-2", "<def@firm.example>", "Just leave it out of the chronology."
     )
@@ -1205,7 +1205,7 @@ def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(led
     assert card["request_opening"] == "Just leave it out of the chronology."
     assert card["reply_opening"] is None
     assert card["minutes"] == 110  # from the request that queued the job
-    assert card["matter"] == "956611"
+    assert card["matter"] == "299007"
     assert card["job"] == {
         "lane": "medchron",
         "state": "held",

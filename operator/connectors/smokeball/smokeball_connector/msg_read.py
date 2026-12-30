@@ -33,7 +33,7 @@ from .xlsx_io import OLE_MAGIC
 #: The code page a message is retried in when its strings do not decode as
 #: declared. Found twice live: 2026-10-06 (cp1252 curly quotes in a body, a
 #: trial matter) and 2026-10-23 (a cp1252 en dash in a subject, A&P matter
-#: 996228, which killed a chronology job at index_msg).
+#: 299001, which killed a chronology job at index_msg).
 FALLBACK_ENCODING = "cp1252"
 
 #: An Exchange-internal (X500) address, ``/O=EXCHANGELABS/OU=.../CN=...``. It has

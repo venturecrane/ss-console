@@ -73,7 +73,7 @@ def audit_gate_hold(row: dict[str, Any]) -> bool:
         return True
     # A stage refusal is a pipeline integrity stop the hold classifier already
     # pages to SMD as ours (``stage_refused``); once the fix ships, SMD resumes
-    # it. 2026-10-24: Namel held at strip_falsify on a cited page the
+    # it. 2026-10-24: one chronology held at strip_falsify on a cited page the
     # classifier called non-record (#3460) and this rule, which still read
     # every refusal as the firm's decision, refused the resume.
     return hold_class.classify("medchron", reason) == (hold_class.SMD_FINISHING, "stage_refused")
