@@ -6,6 +6,7 @@ words. Every name, number, id and address here is invented."""
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import sys
@@ -140,9 +141,8 @@ class Firm:
         return self.said()
 
     def said(self) -> str:
-        body = self.box.bodies[-1]["message"]["body"]["content"] if "message" in self.box.bodies[-1] else ""
-        body = body or self.box.bodies[-1].get("comment", "")
-        return re.sub(r"<[^>]+>", "", body.replace("<br>", "\n").replace("</p>", "\n\n")).strip()
+        body = self.box.bodies[-1]["message"]["body"]["content"]
+        return html.unescape(re.sub(r"<[^>]+>", "", body.replace("<br>", "\n").replace("</p>", "\n\n"))).strip()
 
     def yes(self, email: str, sender: str = ADMIN) -> dict[str, Any]:
         """The yes to that email, as the seat does an agreed act: the claim, the tool, how it ended. A refused claim
