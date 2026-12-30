@@ -6,7 +6,7 @@
     python -m tasks.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
 The first is a run (waiting, or taken by the work runner: ``tasks.workspace_plan``): the slot's new
-offer papers by each matter's cursor, at most 20, and its other new emails to look at (``view.job_view``). The other two
+offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, and its other new emails to look at (``view.job_view``). The other two
 are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
 holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.

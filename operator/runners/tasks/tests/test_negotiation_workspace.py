@@ -241,8 +241,9 @@ def test_a_tab_edited_between_the_plan_and_the_confirm_exits_5_even_when_the_row
 
 
 def test_the_cursor_never_moves_past_a_file_not_handled(tmp_path, monkeypatch, capsys):
-    """Twenty-two offer-named files: the run reads the twenty oldest, one of which could not be fetched.
+    """Twenty-two offer-named files, twenty a run: the run reads the twenty oldest, one of which could not be fetched.
     The cursor moves past the nineteen handled and the file nobody needed to read, and nowhere else."""
+    monkeypatch.setattr(pbw.view_mod.scan_mod, "MAX_DOCS", 20)
     seat = _seeded(tmp_path, monkeypatch)
     for n in range(22):
         seat.sb.add_file(
@@ -473,15 +474,16 @@ def test_the_held_index_names_each_held_files_matter_and_failed_reads_and_fetche
         ("f7", m2, False, 1),
     ]
     assert [r["file_id"] for r in out["held"]] == pbw.view_mod.held_ids(seat.state)[0]  # the --held set, exactly
-    assert out["max_docs"] == 20 and "documents" not in out
+    assert out["max_docs"] == pbw.view_mod.scan_mod.MAX_DOCS and "documents" not in out
     with pytest.raises(SystemExit):
         pbw.main(["--files", "f1", "--ids-only", "--by", "workrunner"])  # ids-only goes with --held alone
 
 
-def test_a_slot_reads_at_most_twenty_documents_whatever_its_backlog_and_its_retries(tmp_path, monkeypatch, capsys):
+def test_a_slot_reads_at_most_so_many_documents_whatever_its_backlog_and_its_retries(tmp_path, monkeypatch, capsys):
     # The weekday slot (``job_view``): days of new offers on two matters and files the watch is still retrying
     # (``held:<file>`` counters, ``retrying.json``) are fetched at most ``scan.MAX_DOCS`` at a time, oldest first;
     # the rest wait for the next slot. Nothing a held count grows to reaches one plan read.
+    monkeypatch.setattr(pbw.view_mod.scan_mod, "MAX_DOCS", 20)
     m2 = "22222222-2222-4222-8222-222222222222"
     seat = _seeded(tmp_path, monkeypatch)
     seat.sb.matter(m2, number="915261", title="Roe v. Example")

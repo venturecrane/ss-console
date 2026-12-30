@@ -169,6 +169,7 @@ def test_the_emails_of_many_matters_are_taken_in_turn_and_the_rest_are_counted(t
 
 def test_an_email_a_look_said_moves_money_is_not_passed_over_for_papers_saved_after_it(tmp_path, monkeypatch, capsys):
     """FALSIFIER: read the papers named for an offer first, and a busy day's take every place, slot after slot."""
+    monkeypatch.setattr(view_mod.scan_mod, "MAX_DOCS", 20)
     seat = _seat(tmp_path, monkeypatch, M2)
     _save(seat, "e1", carrier_email(OFFER, 5))
     _slot(seat, capsys, {"e1": True})
