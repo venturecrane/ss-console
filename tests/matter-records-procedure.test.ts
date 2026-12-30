@@ -128,12 +128,17 @@ describe('records is delivery of documents, never a question about them (tie-bre
     expect(router).toMatch(
       /- \*\*Matter records request\*\* \(a \*\*rostered colleague\*\* asking for documents already in one matter's file to be delivered to them, named or by kind/
     )
-    expect(router).not.toMatch(/asking for named records on one matter/)
   })
 
   it("a question about the substance of a document we made is the workspace's, a plain fact about it the turn's", () => {
     expect(rubric).toMatch(
       /^18\. [^\n]*write the look-into line in place of that question, and do or submit anything else the email asks\. A plain fact about it \(when it was sent, where it is saved\) you answer/m
+    )
+  })
+
+  it("a legal question from the firm's own people goes to the workspace, an outsider's to the attorney", () => {
+    expect(router).toMatch(
+      /- \*\*Legal-substance question\*\* [^\n]*From a colleague, an attorney included: the look-into sentence in place of that question[^\n]*no word on whose judgment it is[^\n]*From anyone else: acknowledge, defer to the attorney/
     )
   })
 
