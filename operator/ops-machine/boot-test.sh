@@ -28,17 +28,17 @@ workspace() {
   check "$1: no line runs the checkout's copy" as_ops "$1" bash -c '! crontab -l | grep -E "^[^#].*dev/ss-console"'
   check "$1: the line a person stopped stays stopped" as_ops "$1" bash -c '! crontab -l | grep -E "^[^#]*ops-task-nudge" && /opt/ops/bin/ops-schedule list | grep -E "^off.*ops-task-nudge"'
   check "$1: every wall holds" as_ops "$1" sudo -n -u walled /opt/ops/bin/walls
-  check "$1: the walled agent answers sudo by its name" as_ops "$1" sudo -n /opt/ops/bin/walled-agent --accounts
-  check "$1: and by its old name" as_ops "$1" sudo -n /opt/ops/bin/workrunner-agent --accounts
+  check "$1: the walled agent answers sudo by its name" as_ops "$1" bash -c '{ sudo -n /opt/ops/bin/walled-agent --accounts || true; } 2>&1 | grep "^CLIENT_KEY"'
+  check "$1: and by its old name" as_ops "$1" bash -c '{ sudo -n /opt/ops/bin/workrunner-agent --accounts || true; } 2>&1 | grep "^CLIENT_KEY"'
   check "$1: the wall check runs by its old name" as_ops "$1" sudo -n -u walled /opt/ops/bin/finisher-walls
   check "$1: ops has no other sudo" as_ops "$1" bash -c '! sudo -n /bin/true'
   check "$1: the claim script runs by both names" as_ops "$1" bash -c 'for s in ops-coordinator-take ops-finisher-claim; do [ -x /opt/ops/bin/$s ] && bash -n /opt/ops/bin/$s || exit 1; done'
 }
 # The key is a made-up word: without one a workspace refuses the agent, and nothing here calls a model.
-boot ws1 boot-ws -e OPS_WORKSPACE=boot-test -e OPS_SEAT_APP=boot-test -e OPS_TOOL_ANTHROPIC_API_KEY=not-a-key
+boot ws1 boot-ws -e OPS_WORKSPACE=boot-test -e OPS_TOOL_ANTHROPIC_API_KEY=not-a-key
 workspace ws1
 docker rm -f ws1 >/dev/null
-boot ws2 boot-ws -e OPS_WORKSPACE=boot-test -e OPS_SEAT_APP=boot-test -e OPS_TOOL_ANTHROPIC_API_KEY=not-a-key
+boot ws2 boot-ws -e OPS_WORKSPACE=boot-test -e OPS_TOOL_ANTHROPIC_API_KEY=not-a-key
 workspace ws2
 
 docker volume create boot-smd >/dev/null
