@@ -65,9 +65,9 @@ Rules:
   and of each other whose name says it may bear on the work. What they show
   that the work has wrong, or that the reader needs and is not told, is WRONG.
   A paper only sent on: look just enough to see it is the one asked for.
-- Something met in the file that would change what the reader does next on the
-  matter is said in the reply though nobody asked. Saying it is right; one you
-  met that the reply leaves out is WRONG.
+- What the Worker's note holds under "Tell the reader" is in the reply, though
+  nobody asked. One left out is WRONG, and so is one you met yourself that would
+  change what the reader does next on the matter.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG. Go through each paper the work
   started from, one paragraph at a time: what it says that the work does not is
