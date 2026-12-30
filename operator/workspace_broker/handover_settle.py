@@ -322,14 +322,18 @@ def claim(db_path: str, owed_id: str) -> None:
     """The workspace's first read is its claim: the thread it works from ends at this moment, and the deadline
     moves to :data:`handover.REQUEST_DEADLINE` from now. Every read after it is the work still going, whatever its kind
     (the agents' tool reads the row at every command, asking after a run that takes hours included): the deadline is
-    never nearer than :data:`handover.DEADLINE` from the last. One already passed is never moved."""
-    from . import smd_owed
+    never nearer than :data:`handover.DEADLINE` from the last. One already passed is never moved. The first claim and
+    the Record's entry for it are one write (``handover_record``)."""
+    from . import handover_record, smd_owed
 
     now = datetime.now(timezone.utc)
     first, later = (handover.stamp(now + d) for d in (handover.REQUEST_DEADLINE, handover.DEADLINE))
     conn = smd_owed._connect(db_path)
     try:
         with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+            handover_record.started(conn, db_path, row)
             conn.execute(
                 "UPDATE smd_owed SET claimed_at = CASE claimed_at WHEN '' THEN ? ELSE claimed_at END, "
                 "deadline_at = CASE WHEN deadline_at > ? "

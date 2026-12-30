@@ -437,6 +437,16 @@
       "producerFile": "operator/workspace_broker/delivery_proof.py",
       "reason": "Proven delivery (2026-10-13): the evidence a delivered job rests on (files re-read by id, size and sha256; the review status) and the review's spend, written once per delivered job by the runner daemon's root-only delivery_proof_record."
     },
+    "TASK_STARTED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/handover_record.py",
+      "reason": "The firm's workspace claimed a handed-over request for the first time. The workspace broker writes one row in the claim's own transaction: the hand-over row's id, the kind of work, how many tasks. None when the row names the seat task whose own ledger already recorded the start."
+    },
+    "TASK_FILED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/handover_record.py",
+      "reason": "A handed-over request's documents were filed, each read back on its matter. The workspace broker writes one row for each task they are for in the delivery's own transaction: the hand-over row's id, the kind of work, the task's id, how many files. It says nothing of the reply."
+    },
     "DELIVERY_CORRECTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/handover_correct.py",

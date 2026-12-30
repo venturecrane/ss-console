@@ -33,7 +33,7 @@
  * module is the only client-facing renderer of an audit action.
  */
 
-import { currentAction } from '../../operator/work-kinds.generated'
+import { LANE_SKILL, currentAction } from '../../operator/work-kinds.generated'
 import type { AuditEntry } from './audit'
 import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
 
@@ -136,6 +136,8 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'OPS_REQUEST_CLOSED_BY_SMD',
       'RULE_CLOSED_BY_SMD',
       'RULE_RECORDED_BY_SMD',
+      'TASK_STARTED',
+      'TASK_FILED',
       'MEDCHRON_TASK_SUBMITTED',
       'MEDCHRON_TASK_RUNNING',
       'MEDCHRON_TASK_HELD',
@@ -276,9 +278,9 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DELIVERY_PROOF_FAILED:
     'INTERNAL. Proven delivery: a job whose delivery could not be proven (its review held it, its read-back failed, or the requester reply was not seen in Sent Items). It pages SMD to act; the job itself shows on this feed through its own held or failed line.',
   DELIVERY_PROVEN:
-    'INTERNAL. Proven delivery: the evidence a delivered job rests on (files re-read by id, size and hash; the review status and its cost). The delivery shows on this feed through its own delivered line.',
+    'INTERNAL. Proven delivery: the evidence a delivered job rests on (files re-read by id, size and hash; the review status and its cost). The filing shows on this feed through its own line: the task’s delivered line, or for a request handed to the firm’s workspace its filed line (TASK_FILED).',
   DELIVERY_CORRECTED:
-    'INTERNAL. SMD recorded that a file a request delivered was corrected on the matter, by file id and hash, so a later note and the next request use the corrected one. The save itself shows through its own Smokeball write row.',
+    'INTERNAL. SMD recorded that a file a request delivered was corrected on the matter, by file id and hash, so a later note and the next request use the corrected one. The save itself is on the audit record as a Smokeball write.',
   HAND_FILING_NONE:
     'INTERNAL. SMD recorded that a drafting job it stopped gets no hand filing (withdrawn, answered by email, or redone by the Operator as a new job). A record for SMD; the job shows on this feed through its own line.',
   // Invite-code enrollment (ADR 0106): guide seats only, which are SMD's own.
@@ -296,7 +298,7 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   CONFIRM_SEND_INTENT:
     'INTERNAL. Written before every message the Operator sends and every approved act it runs, so neither can happen without a record. The message or act itself shows on this feed through its own line; an intent alone is one in flight, or one SMD is paged to look at. Complete in the audit record and its export.',
   SMOKEBALL_WRITE:
-    'INTERNAL. Every write to the firm’s Smokeball is recorded twice (intent before it is sent, result after), by the Operator or SMD. The act already shows on this feed through its own line, and a raw intent/result pair would show a refused write as a change. Complete in the audit record and its export.',
+    'INTERNAL. Every write to the firm’s Smokeball is recorded twice (intent before it is sent, result after), by the Operator or SMD. A raw intent/result pair would show a refused write as a change. Documents filed for a request show on this feed through its delivered or filed line; a write that has no line of its own is on the audit record only. Complete in the audit record and its export.',
   MEMORY_RULE_ADDED:
     'INTERNAL. Memory rules live in the per-customer store on the Machine; the portal teach-a-rule producer was removed per ADR 0052.',
   MEMORY_RULE_EDITED: 'INTERNAL. Machine-side memory store edit; no client-initiated producer.',
@@ -375,6 +377,19 @@ type SummaryBuilder = (entry: AuditEntry) => string
 const withSkill = (base: string) => (entry: AuditEntry) =>
   entry.skill ? `${base}: ${entry.skill}` : base
 
+/**
+ * The line a kind of work's own entry has, for an entry that names its kind only
+ * by its skill: `ending` is that entry's (SUBMITTED, DELIVERED). A kind with no
+ * such line, several kinds, or none reads as `general`.
+ */
+const wordsOfItsKind =
+  (ending: string, general: string): SummaryBuilder =>
+  (entry) => {
+    const kind = Object.entries(LANE_SKILL).find(([, skill]) => skill === entry.skill)?.[0]
+    const words = kind && wordingFor(`${kind.toUpperCase()}_TASK_${ending}`)
+    return words ? words(entry) : general
+  }
+
 const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ...RETIRED_LANE_LANGUAGE,
   DRAFT_CREATED: withSkill('Prepared a draft for your review'),
@@ -431,6 +446,10 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ACT_PROPOSED: () => 'Asked you to confirm something before doing it',
   ACT_COMMITTED: () => 'Did what you confirmed',
   ACT_DECLINED: () => 'Did not do something because an administrator said no',
+  // A request the firm's workspace makes. Each says what happened and nothing of the
+  // reply or of what comes next; the reply has its own line.
+  TASK_STARTED: wordsOfItsKind('SUBMITTED', 'Started work on a request'),
+  TASK_FILED: wordsOfItsKind('DELIVERED', 'Filed documents on the matter'),
   // ss#2614 routine 11. Five lines for a chronology package's life on the
   // seat, in the reader's words: what was asked, that it is under way, that it
   // stopped and why, that it landed on the matter, or that it did not.

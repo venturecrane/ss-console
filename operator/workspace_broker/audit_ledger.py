@@ -132,6 +132,39 @@ def _iso_utc() -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
 
 
+def append_in(conn: sqlite3.Connection, row: dict) -> str:
+    """Insert one audit row on ``conn``, in a transaction the caller began with ``BEGIN IMMEDIATE`` on the ledger's own
+    file and commits: for an entry that must stand or fall with the state it records (``handover_record``). Everything
+    else goes through :meth:`LedgerWriter.append`. Returns the broker-stamped ULID; raises as ``append`` does, and
+    ``sqlite3.ProgrammingError`` outside a transaction, where two writers could read one tail."""
+    unknown = set(row) - set(_AGENT_COLUMNS)
+    if unknown:
+        raise ValueError(f"audit_append: unknown column(s) {sorted(unknown)}")
+    action_type = row.get("action_type")
+    if not isinstance(action_type, str) or not action_type.strip():
+        raise ValueError("audit_append: a non-empty action_type is required")
+    if not conn.in_transaction:
+        raise sqlite3.ProgrammingError("append_in: the caller holds no transaction")
+    row_id = _ulid()
+    contract_values = [row_id, _iso_utc(), *(row.get(col) for col in _AGENT_COLUMNS)]
+    tail = conn.execute("SELECT id, row_hash FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()
+    if tail is None:
+        prev_hash = GENESIS
+    elif tail[1] is not None:
+        prev_hash = str(tail[1])
+    else:
+        # Ledger predates the chain: anchor to the legacy tail so
+        # deleting pre-chain rows after the upgrade is detectable.
+        prev_hash = legacy_anchor(str(tail[0]))
+    row_hash = compute_row_hash(prev_hash, contract_values)
+    conn.execute(
+        "INSERT INTO audit_log (" + ", ".join(_ALL_COLUMNS) + ", prev_hash, row_hash) "
+        "VALUES (" + ", ".join("?" for _ in _ALL_COLUMNS) + ", ?, ?)",
+        [*contract_values, prev_hash, row_hash],
+    )
+    return row_id
+
+
 class LedgerWriter:
     """Append-only writer over a per-operation sqlite connection.
 
@@ -189,35 +222,13 @@ class LedgerWriter:
         Raises:
             ValueError: row carries an unknown column, or no action_type.
         """
-        unknown = set(row) - set(_AGENT_COLUMNS)
-        if unknown:
-            raise ValueError(f"audit_append: unknown column(s) {sorted(unknown)}")
-        action_type = row.get("action_type")
-        if not isinstance(action_type, str) or not action_type.strip():
-            raise ValueError("audit_append: a non-empty action_type is required")
-        row_id = _ulid()
-        contract_values = [row_id, _iso_utc(), *(row.get(col) for col in _AGENT_COLUMNS)]
-        sql = (
-            "INSERT INTO audit_log (" + ", ".join(_ALL_COLUMNS) + ", prev_hash, row_hash) "
-            "VALUES (" + ", ".join("?" for _ in _ALL_COLUMNS) + ", ?, ?)"
-        )
         conn = self._connect()
         try:
             # BEGIN IMMEDIATE serializes tail-read + insert against any other
             # writer (there is only this broker, but the lock makes the chain
             # correct by construction, not by deployment assumption).
             conn.execute("BEGIN IMMEDIATE")
-            tail = conn.execute("SELECT id, row_hash FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()
-            if tail is None:
-                prev_hash = GENESIS
-            elif tail[1] is not None:
-                prev_hash = str(tail[1])
-            else:
-                # Ledger predates the chain: anchor to the legacy tail so
-                # deleting pre-chain rows after the upgrade is detectable.
-                prev_hash = legacy_anchor(str(tail[0]))
-            row_hash = compute_row_hash(prev_hash, contract_values)
-            conn.execute(sql, [*contract_values, prev_hash, row_hash])
+            row_id = append_in(conn, row)
             conn.commit()
         finally:
             conn.close()

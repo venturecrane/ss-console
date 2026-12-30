@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from workspace_broker import firm_answer, handover, handover_mail, handover_return, smd_owed
-from workspace_broker.tests.test_reply_binding import GRAPH_ID, INBOX, FakeMailbox, _broker, _Response
+from workspace_broker.tests.test_reply_binding import GRAPH_ID, INBOX, FakeMailbox, _broker, _Response, ledger_at
 
 SHA = "a" * 64
 FILED = [{"file_id": "F-1", "name": "Brief.docx", "bytes": 10, "sha256": SHA}]
@@ -45,7 +45,7 @@ def _row(path: str, owed: str) -> dict:
 
 def test_the_seat_fills_each_open_rows_graph_id_and_thread_from_the_mailbox(tmp_path) -> None:
     """FALSIFIER: drop fill and a reply row reaches the workspace with no way to read its request."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed, other = _open(path, "AAMkREQUEST0000000001="), _open(path, "AAMkUNKNOWN0000000002=")
     found = {"AAMkREQUEST0000000001=": {"graph_message_id": "AAMkREQUEST0000000001=", "conversation_id": "CONV-9"}}
     assert handover_mail.fill(path, found.get) == 1
@@ -64,7 +64,7 @@ def test_the_seat_fills_each_open_rows_graph_id_and_thread_from_the_mailbox(tmp_
 
 
 def test_the_workspaces_first_read_is_its_claim(tmp_path) -> None:
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     owed = _open(path, "AAMkREQUEST0000000001=")
     first = handover_return.read_row(path, owed)["claimed_at"]
     assert first and handover_return.read_row(path, owed)["claimed_at"] == first
@@ -87,7 +87,7 @@ def _set(path: str, owed: str, **cols: str) -> None:
 def test_a_delivery_closes_only_its_own_row_and_every_later_email_of_its_thread_waits(tmp_path) -> None:
     """Before the claim or after it, a later email with a row of its own is never closed by this row's delivery:
     it waits its turn (test_handover_sibling.py)."""
-    path = str(tmp_path / "audit.db")
+    path = ledger_at(tmp_path)
     now = datetime.now(timezone.utc)
     first, before, after = (_open(path, f"AAMkTHREADMESSAGE{n}0000=") for n in (1, 2, 3))
     for owed in (first, before, after):

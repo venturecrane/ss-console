@@ -8,14 +8,15 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
   words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
   (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handover_mail``). The first
-  read is the workspace's claim (``claimed_at``). A row not open, or not the workspace's, is refused.
+  read is the workspace's claim (``claimed_at``), and the Record's entry that the work started
+  (``handover_record``). A row not open, or not the workspace's, is refused.
 * ``handover_answered``: whether a reply went out in the row's thread after its claim (``answered_since.py``),
   asked by the workspace's finish before anything is filed or sent; with ``reclaim`` the claim moves to now,
   so the thread the work is read again with holds that reply. Nothing is closed: the agent judges what is left.
 * ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
   claim (``handover_mail.py``), for the workspace only;
-* ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, no audit row of its own:
-  the reply's ``REPLY_BINDING`` rows and the closed owed row are the record). The filed documents (each read back by id on the matter,
+* ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, with the Record's entry for the
+  documents it filed, ``handover_record``; the reply writes its own). The filed documents (each read back by id on the matter,
   with its sha256) and the workspace's own ``message``, or with none an answer's checked sentences in code's
   fixed words (``handover_settle.reply_text``), are recorded in ``handover_deliveries`` and the row is closed. The
   reply then goes out once, in code, through the broker's own ``job_note_send`` (no model, no gateway
@@ -51,6 +52,7 @@ from . import (
     handover,
     handover_chron,
     handover_correct,
+    handover_record,
     handover_settle,
     handover_tasks,
     litigation_handed,
@@ -379,8 +381,8 @@ def deliver(
     seat_note.hold_reply(lane)  # refused, a quiet ending too, while the seat's own turn on the email runs
     to = rule_said.goes_to(db_path, ops, lane)
     env = _envelope(lane["envelope_json"]) if lane is not None else {}
-    filed = handover_tasks.filed(env, proven, papers)
-    charged = _chron(handover_chron.task, _tasks(db_path, env), filed)
+    filed, tasks = handover_tasks.filed(env, proven, papers), _tasks(db_path, env)
+    charged = _chron(handover_chron.task, tasks, filed)
     if charged:
         _chron(handover_chron.pages, chronology)  # refused here, before any write, when missing or malformed
         from .medchron_ledger import MedchronLedger
@@ -389,10 +391,7 @@ def deliver(
     conn = _connect(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute(
-            "SELECT closed_at, taker, reason, envelope_json, matter_number, request_ref FROM smd_owed WHERE id = ?",
-            (owed_id,),
-        ).fetchone()
+        row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
         if row is None or not row["reason"]:
             conn.rollback()
             raise Refused("no_such_row", "there is no hand-over row with that id")
@@ -420,6 +419,7 @@ def deliver(
         if charged:
             on = {**dict(row), "matter_number": charged.get("matter_number") or row["matter_number"]}
             _chron(handover_chron.debit, conn, db_path, on, owed_id, now, chronology, charged["matter_id"] or "")
+        handover_record.filed(conn, row, tasks, proven)
         owes = _rule_reply_unsent(conn, owed_id)
         conn.commit()
     finally:

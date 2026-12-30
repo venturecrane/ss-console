@@ -93,6 +93,9 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         // rows the broker writes on the runner's report. All render: the one
         // that matters most to the firm is the hold, and a hold that shows
         // nothing on the feed reads exactly like a package that never came.
+        // A request the firm's workspace makes: started, and its documents filed.
+        'TASK_STARTED',
+        'TASK_FILED',
         'MEDCHRON_TASK_SUBMITTED',
         'MEDCHRON_TASK_RUNNING',
         'MEDCHRON_TASK_HELD',
