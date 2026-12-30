@@ -98,9 +98,8 @@ def reading(kind: str) -> Iterator[None]:
         raise ExtractFailure(f"{kind}_unreadable: {type(exc).__name__}") from None
 
 
-def docx_text(data: bytes) -> str:
-    with reading("docx"):
-        return _word.docx_text(data)
+#: The shared Word reader (``matter/word``), a file it cannot open being one unreadable file.
+docx_text = reading("docx")(_word.docx_text)
 
 
 def html_text(raw: bytes | str) -> str:
