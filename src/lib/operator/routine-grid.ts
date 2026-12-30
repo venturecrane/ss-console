@@ -255,7 +255,7 @@ function reqTier(
  * "unauthored" answer — so the portal rendered a safety posture nobody was
  * enforcing. Validating here is the offline half of the fix: the typo fails CI
  * rather than reaching a client-facing control. The runtime half is
- * `resolveLiveTier` / the `unknown_exposure_key` rejection in
+ * `resolveRoutineLevel` / the `unknown_exposure_key` rejection in
  * entitlement-compiler.ts, which stays fail-closed for a key that gets past
  * this gate (a grid read from the D1 projection is not re-validated here).
  *

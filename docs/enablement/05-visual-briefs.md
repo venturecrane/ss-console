@@ -61,9 +61,10 @@ Recommended sequence: make rough versions in the AI tools from these briefs, put
 
 - **Goal:** show that the firm decides what the Operator may do, kind of work by kind of work.
 - **The one message:** "You set the line. Unset means no."
-- **Content:** one kind of work (example: "send a status letter") flowing into a dial with four positions:
+- **Content:** one kind of work (example: "send a status letter") flowing into a dial with five positions:
   - **Surfaces it:** reads and tells someone, changes nothing.
-  - **Prepares it for you:** drafts it for a person to check and send.
+  - **Prepares it:** drafts it for a person to check and send.
+  - **Asks first:** does it once a person says yes.
   - **Handles it:** does it on its own.
   - **Never set:** refused.
 - Footer line: "It can never raise its own level."

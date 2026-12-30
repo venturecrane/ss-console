@@ -58,7 +58,7 @@ import {
   isRuntimeReadConfigured,
   type RuntimeReadEnv,
 } from '../../operator/runtime-read-transport'
-import { CLIENT_CEILING_SENTENCE } from './tier-language'
+import { levelPhrase } from './tier-language'
 
 /** Overlay `shared/runtime_read.py` clamps `limit` to this (MAX_LIMIT). */
 const MACHINE_PAGE_LIMIT = 200
@@ -184,9 +184,14 @@ export function authorizationOf(row: ObjectAuditRow): AuthorizationBasis {
   return { basis: 'unattributed', ceiling }
 }
 
-/** The stored level in the shared client wording; a value the map lacks shows as recorded. */
-function clientCeilingPhrase(stored: string): string {
-  return (CLIENT_CEILING_SENTENCE as Readonly<Record<string, string>>)[stored] ?? stored
+/**
+ * The level an action ran under. The seat writes `refused` both for a kind set
+ * to refused and for one nobody ever set, on any kind of action, so it is read
+ * as the answer it gave and not as a level someone chose.
+ */
+function ceilingNote(stored: string | null): string {
+  if (stored === null || stored === '') return 'no permission level recorded'
+  return stored === 'refused' ? 'not permitted' : `permission level: ${levelPhrase(stored)}`
 }
 
 /**
@@ -195,10 +200,7 @@ function clientCeilingPhrase(stored: string): string {
  * Contains no em dashes (house style).
  */
 export function describeAuthorization(basis: AuthorizationBasis): string {
-  const ceiling =
-    basis.ceiling === null || basis.ceiling === ''
-      ? 'no permission level recorded'
-      : `permission level: ${clientCeilingPhrase(basis.ceiling)}`
+  const ceiling = ceilingNote(basis.ceiling)
   if (basis.basis === 'routine') {
     return `Scheduled routine "${basis.routine}" (${ceiling})`
   }

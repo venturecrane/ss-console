@@ -21,7 +21,6 @@ import {
   personaSendAsAddress,
 } from '../../../../../lib/portal/customer-config'
 import DomainSurface from '../../../../../components/portal/operator/DomainSurface.astro'
-import OperatorAuthorityRows from '../../../../../components/portal/operator/facets/OperatorAuthorityRows.astro'
 import OperatorWork from '../../../../../components/portal/operator/facets/OperatorWork.astro'
 import OperatorPeople from '../../../../../components/portal/operator/facets/OperatorPeople.astro'
 import ConnectionRowCard from '../../../../../components/portal/operator/ConnectionRowCard.astro'
@@ -154,9 +153,7 @@ const heroModel = resolveOperatorHero(customerConfig, alivenessSignal)
 
 // THE SECTIONS. Every model comes from the SAME shared facet resolvers the
 // chapter routes mounted, so nothing here can disagree with the admin mount.
-const overview = resolveOperatorOverview(customerConfig)
-const job = jobLines(overview.job)
-
+//
 // DUTIES — the full routine grid (or the gridless skills inventory), inline.
 // Levels come from the same live read the Settings page uses, so the two pages
 // cannot disagree after a Named Administrator moves a dial (found 2026-09-17:
@@ -164,12 +161,10 @@ const job = jobLines(overview.job)
 // one). No grid, no read.
 const levels =
   access && customerConfig ? await readLiveLevels(env.DB, env, instance, customerConfig) : null
-const workModel = access
-  ? resolveOperatorWork(
-      customerConfig,
-      levels && { confirmed: levels.status === 'ok', overrides: levels.overrides }
-    )
-  : null
+const duties = resolveOperatorWork(customerConfig, levels)
+const workModel = access ? duties : null
+const overview = resolveOperatorOverview(customerConfig, duties)
+const job = jobLines(overview.job)
 
 // Business-hours header line (Lock 2): ONLY the timezone materializes on the
 // seat today, so only the timezone renders. The display name is a
@@ -444,14 +439,6 @@ const empty = surfaceState !== 'active' ? EMPTY[surfaceState] : null
                 <p class="mt-1 font-mono text-label uppercase tracking-[0.14em] text-[color:var(--color-text-secondary)]">
                   {timezoneLine}
                 </p>
-              )}
-              {/* Gridless seats have no tier counts, so the global authority
-                  rows are the only autonomy signal and render here. Grid seats
-                  carry autonomy per-row inside the grid itself. */}
-              {overview.job.kind !== 'grid' && overview.authority.length > 0 && (
-                <div class="mt-4">
-                  <OperatorAuthorityRows rows={overview.authority} />
-                </div>
               )}
               <div class="mt-4">
                 <DomainSurface

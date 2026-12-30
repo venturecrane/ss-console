@@ -1,18 +1,72 @@
 /**
  * Copy and link tables for the Operator Settings page (the ACT surface):
- * tier vocabulary in the client's own framing, the banner each redirect
- * status resolves to, and the operable sub-surfaces the page links to.
+ * the permission rows, the banner each redirect status resolves to, and the
+ * operable sub-surfaces the page links to.
  *
  * Split out of settings/index.astro on 2026-09-11 (review 2026-09-10,
- * Architecture 3). Pure tables and one resolver; no I/O, so the page keeps
- * every read and every write.
+ * Architecture 3). Pure; no I/O, so the page keeps every read and every write.
  */
 
-import { CLIENT_TIER_SENTENCE } from './tier-language'
+import {
+  permissionKinds,
+  resolveRoutineLevel,
+  sendActionClassOf,
+  type RejectionCode,
+} from '../../operator/entitlement-compiler'
+import type { LiveLevels } from './permission-change'
+import { NOT_SET, kindLabel, levelPhrase, routineLevelPhrase } from './tier-language'
 
-// Client language for the tier vocabulary: the ONE shared map (tier-language.ts),
-// so Settings, the Duties grid, and the Activity feed say the same words.
-export const TIER_LABELS: Readonly<Record<string, string>> = CLIENT_TIER_SENTENCE
+/** One kind of action on the page: its level, its routines, what may be picked. */
+export interface PermissionControl {
+  actionClass: string
+  label: string
+  routines: readonly string[]
+  level: string
+  /** Options for the select, or null when there is no other level to pick. */
+  choices: { value: string; label: string; selected: boolean }[] | null
+}
+
+export interface PermissionRows {
+  controls: PermissionControl[]
+  /** Routines nothing on the page can move, each with its level as text. */
+  fixed: { routine: string; level: string }[]
+}
+
+/** The permission rows, from the same live levels the Duties page reads. */
+export function permissionRows(
+  { grid, live }: Pick<LiveLevels, 'grid' | 'live'>,
+  vertical: string | null
+): PermissionRows {
+  const kinds = permissionKinds(grid, live, vertical)
+  const controls = kinds.map(({ actionClass, routines, level, options }) => {
+    const current = level ?? NOT_SET
+    // The level in force always shows, even one that cannot be picked here.
+    const shown = (options as readonly string[]).includes(current) ? options : [current, ...options]
+    // With nothing set, a lone "refused" is the answer already given.
+    const movable = options.some((o) => o !== (level ?? 'refused'))
+    return {
+      actionClass,
+      label: kindLabel(actionClass),
+      routines,
+      level: levelPhrase(current),
+      choices: movable
+        ? shown.map((o) => ({
+            value: o === NOT_SET ? '' : o,
+            label: levelPhrase(o),
+            selected: o === current,
+          }))
+        : null,
+    }
+  })
+  const movedByKind = new Set<string | null>(kinds.map((k) => k.actionClass))
+  const fixed = grid.rows
+    .filter((row) => !movedByKind.has(sendActionClassOf(row)))
+    .map((row) => ({
+      routine: row.routine,
+      level: routineLevelPhrase(resolveRoutineLevel(row, live)),
+    }))
+  return { controls, fixed }
+}
 
 export type Banner = { text: string; tone: 'success' | 'error' | 'info' }
 
@@ -41,6 +95,20 @@ function resolveBanner(status: string | null, reason: string | null): Banner | n
   return null
 }
 
+const NOT_CHANGEABLE =
+  'That setting cannot be changed here. Nothing was changed. Contact us if you expected it to work.'
+
+/** One banner for every way a change can be refused before the Operator is asked. */
+const REJECTION_TEXT: Readonly<Record<RejectionCode, string>> = {
+  above_limit:
+    'That level is above the limit set for this kind of action. Nothing was changed. Changing the limit is a scope conversation with us, not a settings change.',
+  asks_first_unavailable: 'Asks first cannot be chosen here. Nothing was changed.',
+  invalid_level: 'Choose a level to change this setting. Nothing was changed.',
+  not_changeable: NOT_CHANGEABLE,
+  persona_missing: NOT_CHANGEABLE,
+  unknown_exposure_key: NOT_CHANGEABLE,
+}
+
 const PAUSE_BANNERS: Record<string, Banner> = {
   paused: { text: 'The Operator is paused. It stays off until an admin resumes it.', tone: 'info' },
   resumed: { text: 'The Operator is resumed and running.', tone: 'success' },
@@ -55,21 +123,13 @@ const PAUSE_BANNERS: Record<string, Banner> = {
   },
   pause_invalid_action: { text: 'Invalid pause action.', tone: 'error' },
   entitlement_applied: {
-    text: 'Done. The Operator runs this routine at the new level from now on; the change is logged below.',
+    text: 'Done. The new level is in force, and the change is in the Activity log.',
     tone: 'success',
   },
-  entitlement_no_change: { text: 'That routine is already set that way.', tone: 'info' },
+  entitlement_no_change: { text: 'It is already set that way.', tone: 'info' },
   entitlement_reason_required: { text: 'A reason is required to change a setting.', tone: 'error' },
   entitlement_not_operable: {
-    text: 'Changing autonomy settings is not enabled for your account yet.',
-    tone: 'error',
-  },
-  entitlement_rejected_above_letter_ceiling: {
-    text: 'That level is above what this routine is set up to do. Changing it is a scope conversation with us, not a settings change.',
-    tone: 'error',
-  },
-  entitlement_rejected_no_graduation_path: {
-    text: 'This routine only surfaces work; it has no drafting or sending step to raise.',
+    text: 'Changing permissions is not enabled for your account yet.',
     tone: 'error',
   },
   entitlement_config_unreadable: {
@@ -86,11 +146,18 @@ const PAUSE_BANNERS: Record<string, Banner> = {
   },
 }
 
+/** What the route puts before a rejection code. */
+export const REJECTED = 'entitlement_rejected_'
+
 /**
  * The banner for a `?status=` redirect: pause and entitlement outcomes first,
  * then the connect-flow statuses (with `reason` narrowing the failed copy).
  */
 export function resolveSettingsBanner(status: string | null, reason: string | null): Banner | null {
+  const code = status?.startsWith(REJECTED) ? status.slice(REJECTED.length) : null
+  if (code !== null && Object.hasOwn(REJECTION_TEXT, code)) {
+    return { text: REJECTION_TEXT[code as RejectionCode], tone: 'error' }
+  }
   return (status && PAUSE_BANNERS[status]) || resolveBanner(status, reason)
 }
 

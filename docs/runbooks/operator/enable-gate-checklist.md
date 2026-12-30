@@ -18,7 +18,7 @@ The point is honesty in both directions. A routine that has not produced its evi
 
 ## The exposure ladder
 
-The rungs map onto the permission values the seat actually enforces (`refused` / `draft_for_review` / `confirm` / `autonomous`, resolved per action class in `src/lib/operator/entitlement-compiler.ts:133`) and onto the routine grid's tier vocabulary (`flag-only` / `prepare-and-route` / `auto-handle`, `operator/customers/ashton-price/routine-grid.yaml`). The ladder does not add a new setting. It states what evidence has to exist before an existing setting is changed.
+The rungs map onto the permission values the seat actually enforces (`refused` / `draft_for_review` / `confirm` / `autonomous`, resolved per action class in `src/lib/operator/entitlement-compiler.ts`) and onto the routine grid's tier vocabulary (`flag-only` / `prepare-and-route` / `auto-handle`, `operator/customers/ashton-price/routine-grid.yaml`). The ladder does not add a new setting. It states what evidence has to exist before an existing setting is changed.
 
 | Rung                         | Live posture                                                                      | Evidence slot (the artifact that must exist)                                                                                                                                | Who records it                               |
 | ---------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
