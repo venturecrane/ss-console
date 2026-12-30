@@ -1,0 +1,651 @@
+#!/bin/bash
+# ops-coordinator-take: the work runner's claims on a client workspace, run as ops
+# (docs/runbooks/operator/finisher.md). One claim per job, at most two
+# attempts, ids and codes only (never request or document text). (Until
+# 2026-12-30 this was ops-finisher-claim; that name is a link to it here until every caller says this one.)
+#
+#   start <job> <kind> [workrunner [<keys>]]
+#                        claim the job and start the work runner on it
+#                        (bin/ops-coordinator-run, a job still waiting on the seat,
+#                        under its wall clock, OPS_WORKRUNNER_WALL_SECONDS), unless:
+#                        free space on the home volume is under the floor
+#                        ("SKIP <job> disk ..."), a live claim holds it ("BUSY"),
+#                        or it already ended ("DONE" / "HELD"). A running claim
+#                        older than the wall clock plus a grace is expired: it
+#                        is taken again as attempt 2, or after attempt 2 it ends
+#                        held, "expired". Prints one line: STARTED, SKIP, BUSY,
+#                        DONE, HELD, ASKED, WAITING, WAIT or ENDED. A `retry` claim
+#                        starts its next attempt at once. An `asked` claim (the
+#                        work runner asked the firm for a library example) is
+#                        started again, same attempt, once ASK_BEAT has passed
+#                        since it ended; before that it prints
+#                        "ASKED <job> <reason> <epoch it is due>".
+#                        <keys> (a hand-over's, from the launcher's candidates): what the
+#                        claim is on, comma-separated hashes, m<16 hex> its matter and t<16 hex> its
+#                        thread, or "-" for none known, kept in the record as `keys` (refreshed on a
+#                        start only while the claim is not running, so a start never rewrites a live
+#                        record that its run may be ending). A start given no <keys> at all (a tick
+#                        from before 2026-12-15) holds a hand-over back as before: on any live
+#                        claim of the documents group.
+#   end <job> <attempt> done|held|asked|continue|waiting <reason>
+#                        (a work-runner `held` on a machine kill or a seat out of reach, RERUN, with nothing
+#                        filed and attempt 1 becomes `retry`: the next tick starts attempt 2 on the same job,
+#                        not mailed)
+#                        (a hand-over's could-not, could_not:<code>, ends done: the seat has the row back,
+#                        paged, so it is never taken again)
+#                        record how an attempt ended (bin/ops-coordinator-run).
+#                        `asked` is waiting on the firm, not failed: never
+#                        reported, offered again on the beat.
+#                        `continue` (a chronology's run stopped at a safe point
+#                        before its wall, or on a usage limit; reason
+#                        `continue:<progress marker>`): the claim is released
+#                        with NO attempt counted and nothing mailed, and the next
+#                        `start` runs the same attempt again. The same marker
+#                        STALLS (3) times running, over at least STALL_SECONDS (30
+#                        minutes, three passes of the every-10-minutes tick it was
+#                        counted in before 2026-12-15) since the first of them,
+#                        ends it held `workrunner_no_progress`, which the tick
+#                        mails once; a run of identical markers shorter than that
+#                        (a seat restart, between ticks every 2 minutes) goes on.
+#                        `waiting` (the job waits on SMD, nothing was sent to the
+#                        firm; reason `waiting_allowance:<n>_pages,<n>_left,<n>_approved`
+#                        or `needs_smd:<code>`): released with no attempt counted;
+#                        `start` prints "WAITING <job> <reason> <epoch it is due>"
+#                        until WAIT_BEAT (an hour) has passed, then runs the same
+#                        attempt again. `report` lists it as
+#                        "WAITING <job> <kind> <attempt> <reason> <age in days>"
+#                        until `ack`, once per job and code (the allowance wait is
+#                        one code whatever its counts), and again every REMIND (3
+#                        days) while that wait lasts; the hourly re-offer itself
+#                        lists nothing.
+#                        Any other ending clears what was mailed, and resets the
+#                        continue count (a wait never trips the no-progress hold).
+#
+# ONE AT A TIME (ONE_AT_A_TIME): a kind in one of its groups runs one claim at a time per
+# workspace. While another claim of the same group is live (running, continuing
+# or retrying; not asked or waiting), `start` prints "WAIT <job> <group> <other job>" and
+# claims nothing (a kind in no group is not counted and not held back). Two groups:
+# chronology, the two chronology kinds (CHRON), which take hours and many runs; and
+# litigation, the litigation lane's one kind (LITIGATION): each list reads and writes the lane's state;
+# negotiation, the negotiation watch's slot (NEGOTIATION): each slot reads the documents
+# saved since the last one handled, so two at once would read and enter the same offers. Where the settings
+# make it a routine its claim is over once the workspace's roles have it (to_monitor), and the seat alone keeps
+# two slots apart (workspace_broker/negotiation_ledger.py).
+# documents: every drafting kind and the hand-over's general kind as_asked (DOCUMENTS). What two of them
+# cannot share is a MATTER (or a thread): both would file on it. Between two hand-overs (HANDOVER) the keys
+# decide: a hand-over waits on a live hand-over that shares one of its keys (the same matter, or the same
+# thread; `start`'s <keys>), or whose record has no keys (started before keys were passed, its matter not
+# known). One whose own matter is not known yet (no m key) waits on no other hand-over by matter, and its
+# finish files once per row, read back. Hand-overs on different matters run side by side:
+# before 2026-12-15 every live claim of the group held a hand-over, so a firm's requests, all of them
+# hand-overs since #4712, started one per tick, each behind the one before, whatever its matter. A recipe
+# document job's claim has no keys (its matter is not known to the claim), so a hand-over still waits while
+# any recipe document job is live, and each recipe job waits while any hand-over is live; recipe jobs run
+# beside each other, as before. A start given no <keys> (an older tick) waits on any live claim of the group.
+# Accounts: a run that meets the usage limit ends waiting_usage:<marker> and is offered again on its own beat,
+# so runs side by side spend nothing twice; and still, for a hand-over, a claim of the group waiting on a usage limit (waiting with reason waiting_usage:...) counts
+# as live, whatever its matter: it waits until that job has run.
+#
+# A MACHINE RESTART is not a failure, for every kind: the claim records the Machine's boot id
+# (BOOT) when it starts, and a running claim whose boot id is not this boot's, with nothing filed
+# (no filed.json, finish-filed.json or delivered.json in the job's work-runner home, which
+# writes filed.json before its first filing), is started again at once, same attempt, from where its
+# runner state stopped, and `report` never ends it stale. Each attempt resumes so at most MAX_RESUMES
+# times (the record's `resumes`): past that the claim is treated as any lost run (it expires into the
+# next attempt, or held, at its wall), so a run that keeps taking the Machine down cannot loop. With a
+# filing begun it is left to expire as before, and is mailed "do not finish by hand". (Until 2026-12-14
+# this was chronologies only; a discovery response a restart cut short on 12-09 sat "running" to its
+# wall and was ended workrunner_claim_stale, then finished by hand. Every kind already reruns from its
+# runner state after a kill with nothing filed, RERUN below, so the same guard is safe for all.)
+#   report               "HELD <job> <kind> <attempt> <reason>" for each held
+#                        claim not yet acknowledged (bin/ops-coordinator-tick mails
+#                        each one, then acks it). First, a work-runner claim still
+#                        "running" past its wall clock and grace is ended held
+#                        "workrunner_claim_stale": its run died without an ending
+#                        (a Machine restart, or a kill between the seat job's stop
+#                        and its delivery), so nothing would ever offer it again
+#                        or say so. The tick mails it once, as a filing that may be
+#                        on the matter. A job still waiting on the seat was already
+#                        taken again by `start` earlier in the same tick. A
+#                        run a restart stopped before any filing, with a resume
+#                        left, is left running for `start` to resume, never ended stale.
+#   ack <job>            mark a held claim reported, or a waiting claim's wait mailed.
+#   list                 every claim: job, kind, attempt, state, reason, start.
+#   waiting              "WAITING_CHRONOLOGIES <count> oldest <days> days": the
+#                        chronologies waiting on SMD here and the oldest wait's age
+#                        (a usage-limit wait is not one).
+#   orphans [<job> ...]  the jobs the seat still offers this workspace (the tick's
+#                        candidates): a work-runner continue or retry claim not
+#                        among them is ended held "workrunner_claim_stale" now.
+#                        This (and `kinds`, below) is the only way a continue or retry claim
+#                        ends without being started: never for its age, never on a
+#                        SKIP or WAIT answer from `start` (neither changes the
+#                        claim), so a seat outage or a full disk only delays it.
+#   kinds <kind> [...]   the kinds this workspace still runs (its workrunner.enabled_kinds,
+#                        passed by the tick before it starts anything): a claim of any
+#                        other kind that has not ended is ended held now, whatever state it
+#                        is in (continue, retry, waiting, asked, or running when its run
+#                        cannot be alive: started under another boot, or past its wall and
+#                        grace), prints "REMOVED <job> <kind>", and is mailed once. Nothing
+#                        would ever start it again, so before 2026-12-27 it stood for good,
+#                        and one that counts as live (running, a usage limit's wait) held
+#                        back every new request of its group. The reason is
+#                        "workrunner_kind_removed", or "workrunner_kind_removed_filed" when a
+#                        filing had begun. A hand-over (as_asked) is offered by its reason,
+#                        not its kind, so it is never ended here. A run still alive is left
+#                        to end; what it leaves behind is ended on the next tick.
+#   A usage limit's wait (`waiting` with reason waiting_usage:<marker>) is offered
+#   again after 30 minutes, never counts toward the no-progress hold, and is
+#   listed by `report` once, only after the same marker has waited 3 hours.
+#
+# The claim itself is the attempt marker ~/finisher/claims/<job>.attempt<N>,
+# created with O_EXCL (bash noclobber): of two ticks racing for the same
+# attempt, exactly one creates it. The record ~/finisher/claims/<job>.json
+# (job, kind, attempt, started_at, state, reason, ended_at, reported) is
+# rewritten whole through a temporary file and a rename.
+#
+# A CUT CONNECTION cannot split a start: the tick asks over `fly ssh`, which can drop or be stopped at its
+# bound at any moment. `start` runs in a session of its own (start_apart), so once begun it claims, launches and
+# ends whether or not anyone is still listening. Cut between the two, the job would stand claimed with nothing
+# running, BUSY to every tick until its wall and grace had passed (over seven hours).
+#
+# Settings (environment): OPS_FINISHER_DISK_FLOOR_MB (default 4096),
+# OPS_WORKRUNNER_WALL_SECONDS (the run's wall clock; a claim expires GRACE,
+# 2190 s, after it). Test seams: OPS_FINISHER_NOW (epoch seconds),
+# OPS_FINISHER_FREE_MB (free space), OPS_FINISHER_LAUNCH (the command run in
+# place of the detached `ops-job ops-coordinator-run <job> <attempt>`),
+# OPS_FINISHER_BOOT_ID (the Machine's boot id), OPS_WORKRUNNER_HOME (the work
+# runner's homes, default ~/workrunner, as bin/ops-coordinator-run passes it).
+set -uo pipefail
+CLAIMS="$HOME/finisher/claims"
+FLOOR="${OPS_FINISHER_DISK_FLOOR_MB:-4096}"
+# The work runner's wall: long enough for a kind's own step timeouts and the seat pulls before them.
+WR_WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
+# How often a job asked for a library example is offered again: each offer reads the firm's
+# library once and nothing more until an example is there.
+ASK_BEAT="${OPS_WORKRUNNER_ASK_BEAT_SECONDS:-3600}"
+# How often a job waiting on SMD (an approval past the page allowance, or an answer only SMD gives) is
+# offered again: each offer wakes the workspace, so not every tick.
+WAIT_BEAT="${OPS_WORKRUNNER_WAIT_BEAT_SECONDS:-3600}"
+# How often a wait on SMD that is still open is announced to team@ again (3 days).
+REMIND="${OPS_WORKRUNNER_WAIT_REMIND_SECONDS:-259200}"
+# The waiting endings the driver may give: codes and counts only.
+WAITING_RE='^(waiting_allowance:[0-9]{1,9}_pages,[0-9]{1,9}_left,[0-9]{1,9}_approved|needs_smd:[a-z_]{1,60}|waiting_usage:[a-z][a-z0-9_]{0,59})$'
+# A sitting stopped by the Claude accounts' usage limit (waiting_usage:<marker>): offered again after
+# USAGE_BEAT (30 minutes), never mailed at first, and mailed once only when the same marker has waited
+# USAGE_MAIL (3 hours): the accounts are spent, not the job stuck.
+USAGE_BEAT="${OPS_WORKRUNNER_USAGE_BEAT_SECONDS:-1800}"
+USAGE_MAIL="${OPS_WORKRUNNER_USAGE_MAIL_SECONDS:-10800}"
+# A live attempt can outlast the wall clock: a seat call still running when
+# the wall is reached (900 s), the kill-after (30 s), and a filing still asking
+# the seat (1200 s). The grace covers all three and a minute more, so an expiry
+# never takes a claim whose attempt is still alive.
+GRACE=$((900 + 30 + 1200 + 60))
+MAX_ATTEMPTS=2
+# How many times one attempt resumes after a Machine restart before it is treated as a lost run.
+MAX_RESUMES=3
+# A work-runner run the Machine killed (crash_rc<N>: no ending at all, 137 a kill for memory) or its driver
+# stopped at its memory ceiling: not the job's fault. With nothing filed and an attempt left, it ends `retry`,
+# and the next tick runs the same job again from where its runner state stopped, never mailed (2026-12-12:
+# two of six real workspace jobs died this way on 12-09 and SMD finished both by hand). The same for a run whose
+# seat could not be reached through a whole restart wait, the job not given back (seat_unreachable:<code>):
+# the seat restarting, not the job (2026-12-14: a slot claimed as a
+# release restarted the seat was held for a person). This pattern is the ONE place either becomes a retry.
+RERUN='^(crash_rc[0-9]{1,3}|workrunner_memory_ceiling|seat_unreachable:[a-z0-9_]{1,100})$'
+now="${OPS_FINISHER_NOW:-$(date +%s)}"
+# The chronology's kinds, and how many `continue` endings with the same progress marker hold it.
+CHRON='^(revise_)?medical_chronology$'
+# The negotiation watch's kind.
+NEGOTIATION='^negotiation_offers$'
+# The litigation lane's kind: one list at a time, as the seat's single litigation slot ran them (each run reads
+# and writes the lane's state, each matter's last delivered values).
+LITIGATION='^litigation_status$'
+# The hand-over's general kind, and every document kind beside it: each drafting
+# class and its revision (the driver's own table), and as_asked.
+HANDOVER='^as_asked$'
+DOCUMENTS='^((revise_)?(discovery_response|discovery_set|mediation_brief|memo|depo_outline|pleadings_chart|osc_response)|as_asked)$'
+# The kinds that run one claim at a time per workspace: "<group> <kind pattern>" per line, and the only place
+# a group is written. A kind matching no pattern runs beside anything.
+ONE_AT_A_TIME="chronology $CHRON
+negotiation $NEGOTIATION
+litigation $LITIGATION
+documents $DOCUMENTS"
+STALLS=3
+STALL_SECONDS=1800
+WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
+# This boot of the Machine: a claim started under another one lost its run to a restart. Empty when it
+# cannot be read, and an empty boot id never matches as "another boot", so nothing resumes on a guess.
+BOOT="${OPS_FINISHER_BOOT_ID-$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)}"
+
+die() { echo "$*" >&2; exit 2; }
+job_ok() { [[ "$1" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || die "not a job id: $1"; }
+rec() { printf '%s/%s.json' "$CLAIMS" "$1"; }
+field() { jq -r --arg k "$2" '.[$k] // empty' "$(rec "$1")" 2>/dev/null; }
+
+# write <job> <jq filter> [jq args...]: rewrite the record through a rename.
+write() {
+  local job="$1" filter="$2"; shift 2
+  local cur="{}" tmp
+  [ -f "$(rec "$job")" ] && cur=$(cat "$(rec "$job")")
+  tmp="$CLAIMS/.$job.$$.tmp"
+  printf '%s' "$cur" | jq "$@" "$filter" > "$tmp" && mv -f "$tmp" "$(rec "$job")"
+}
+
+free_mb() {
+  if [ -n "${OPS_FINISHER_FREE_MB:-}" ]; then echo "$OPS_FINISHER_FREE_MB"; return; fi
+  df -Pk "$HOME" | awk 'NR == 2 {print int($4 / 1024)}'
+}
+
+
+# group_of <kind>: "<group> <kind pattern>" of the ONE_AT_A_TIME group the kind is in, or nothing.
+group_of() {
+  local group re
+  while read -r group re; do
+    [ -n "$group" ] || continue
+    if [[ "$1" =~ $re ]]; then echo "$group $re"; return 0; fi
+  done <<< "$ONE_AT_A_TIME"
+}
+
+# group_busy <job> <kind pattern> [usage [<keys json>]]: another LIVE claim of a kind in the same group on this
+# workspace (running, continuing between ticks, or a retry about to start), or nothing. A claim waiting
+# on the firm (asked) or on SMD (waiting) does not count: those waits can last days. With `usage` (a
+# hand-over starting), a claim waiting on a usage limit counts as live, whatever it is on: the other job runs
+# first. With <keys> (a JSON list, a hand-over started with keys), a live HAND-OVER counts only when it shares
+# one of them or its record has none (its matter not known); any other live claim of the group counts.
+group_busy() {
+  local f
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r --arg j "$1" --arg re "$2" --arg usage "${3:-}" --argjson keys "${4:-null}" --arg ho "$HANDOVER" \
+      'select(.job != $j and ((.kind // "") | test($re))
+        and ((((.state // "") | IN("running", "continue", "retry"))
+              and ($keys == null or ((.kind // "") | test($ho) | not) or .keys == null
+                or (.keys as $theirs | any($keys[]; IN($theirs[])))))
+          or ($usage != "" and .state == "waiting" and ((.reason // "") | startswith("waiting_usage:"))))) | .job' \
+      "$f" 2>/dev/null
+  done | head -1
+}
+
+# keys_json <keys>: a claim's keys (a hand-over's, "m<hex>,t<hex>") as a JSON list, [] for none.
+keys_json() { jq -cn --arg k "$1" '$k | split(",") | map(select(. != ""))'; }
+
+# one_at_a_time <job> <kind>: prints "WAIT <job> <group> <other job>" and returns 0 when another claim of the
+# kind's group is live; returns 1 (prints nothing) when the job may start.
+one_at_a_time() {
+  local group re other
+  read -r group re <<< "$(group_of "$2")"
+  [ -n "$group" ] || return 1
+  local usage="" keys=""
+  if [[ "$2" =~ $HANDOVER ]]; then
+    # Between hand-overs, the matter or thread only (the documents group above): the keys its record keeps, or
+    # for a claim not yet recorded the ones this start was given (NEW_KEYS). Given none at all (KEYS_GIVEN
+    # unset: an older tick), no keys: it waits on any live claim of the group, as before 2026-12-15.
+    usage=1
+    if [ -n "${KEYS_GIVEN:-}" ]; then
+      keys=$(jq -c '.keys | select(. != null)' "$(rec "$1")" 2>/dev/null)
+      [ -n "$keys" ] || keys=$(keys_json "${NEW_KEYS:-}")
+    fi
+  elif [ "$group" = documents ]; then
+    re="$HANDOVER"  # recipe document jobs run beside each other as before: each waits only on a hand-over
+  fi
+  other=$(group_busy "$1" "$re" "$usage" "$keys")
+  [ -n "$other" ] || return 1
+  echo "WAIT $1 $group $other"
+}
+
+# nothing_filed <job>: no filing begun in its work-runner home (the filing step writes filed.json before its
+# first filing), so running it again files nothing twice.
+nothing_filed() {
+  [ ! -e "$WR_HOME/$1/filed.json" ] && [ ! -e "$WR_HOME/$1/finish-filed.json" ] && [ ! -e "$WR_HOME/$1/delivered.json" ]
+}
+
+# restarted <job>: its run was lost to a Machine restart (started under another boot) before any filing.
+restarted() {
+  local boot
+  boot=$(field "$1" boot)
+  [ -n "$BOOT" ] && [ -n "$boot" ] && [ "$boot" != "$BOOT" ] && nothing_filed "$1"
+}
+
+# resumable <job>: restarted, and its attempt has a resume left (MAX_RESUMES), whatever its kind.
+resumable() {
+  local resumes
+  resumes=$(field "$1" resumes)
+  restarted "$1" && [ "${resumes:-0}" -lt "$MAX_RESUMES" ]
+}
+
+# start_again <job> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The
+# claim is O_EXCL on a marker named for the run it follows, so of two racing ticks one starts it.
+start_again() {
+  local job="$1" kind="$2" why="$3" attempt after free
+  attempt=$(field "$job" attempt)
+  after=$(field "$job" ended_at); [ "$why" = resume ] && after=$(field "$job" started_at)
+  if one_at_a_time "$job" "$kind"; then return 0; fi
+  free=$(free_mb)
+  if [ "${free:-0}" -lt "$FLOOR" ]; then
+    echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
+  fi
+  if ! (set -o noclobber; printf '%s\n' "$now" > "$CLAIMS/$job.$why${after:-0}") 2>/dev/null; then
+    echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
+  fi
+  write "$job" '.kind = $k | .state = "running" | .started_at = $t | .boot = $b | .reason = null | .ended_at = null
+    | if $w == "resume" then .resumes = ((.resumes // 0) + 1) else . end' \
+    --arg k "$kind" --argjson t "$now" --arg b "$BOOT" --arg w "$why"
+  launch "$job" "$attempt" workrunner
+  echo "STARTED $job attempt $attempt ($why)"
+}
+
+launch() {
+  local job="$1" attempt="$2" mode="${3:-workrunner}" run=/opt/ops/bin/ops-coordinator-run
+  if [ -n "${OPS_FINISHER_LAUNCH:-}" ]; then
+    $OPS_FINISHER_LAUNCH "$job" "$attempt" "$mode"
+    return
+  fi
+  # Detached, under ops-job: its lock keeps ops-idle-stop from stopping the
+  # Machine mid-session, whoever is or is not attached.
+  setsid nohup /opt/ops/bin/ops-job "$run" "$job" "$attempt" </dev/null >/dev/null 2>&1 &
+}
+
+cmd_start() {
+  [ $# -ge 2 ] && [ $# -le 4 ] || die "usage: ops-coordinator-take start <job> <kind> [workrunner [<keys>]]"
+  local job="$1" kind="$2" mode="${3:-workrunner}" keys="${4:-}" attempt=1 state started free wall="$WR_WALL"
+  # Whether this start was given <keys> at all ("-" is given, none known), which an older tick never passes.
+  KEYS_GIVEN=""; [ $# -lt 4 ] || KEYS_GIVEN=1
+  [ "$mode" = workrunner ] || die "the mode is workrunner (the drafting finisher is removed)"
+  job_ok "$job"
+  [[ "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $kind"
+  [ -z "$KEYS_GIVEN" ] || [ "$keys" = - ] || [[ "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ]] \
+    || die "not keys: $keys"
+  [ "$keys" != - ] || keys=""
+  mkdir -p "$CLAIMS" && chmod 0700 "$HOME/finisher" "$CLAIMS"
+  # What the claim is on, as the tick reads it now, kept before anything is decided so a matter the seat
+  # settled since the last tick holds back (or frees) the next hand-over. Never on a running record: its run
+  # may be ending it at this moment (`end`), and a write here could put a finished claim back to running.
+  if [ -n "$KEYS_GIVEN" ] && [ -f "$(rec "$job")" ] && [ "$(field "$job" state)" != running ] \
+    && [ "$(jq -c '.keys' "$(rec "$job")" 2>/dev/null)" != "$(keys_json "$keys")" ]; then
+    write "$job" '.keys = $k' --argjson k "$(keys_json "$keys")"
+  fi
+  if [ -f "$(rec "$job")" ]; then
+    state=$(field "$job" state); attempt=$(field "$job" attempt); started=$(field "$job" started_at)
+    case "$state" in
+      done) echo "DONE $job"; return 0 ;;
+      held) echo "HELD $job $(field "$job" reason)"; return 0 ;;
+      asked) start_asked "$job" "$kind"; return 0 ;;
+      # A chronology that stopped at a safe point: the same attempt goes on, nothing counted.
+      continue) start_again "$job" "$kind" continue; return 0 ;;
+      # Waiting on SMD: offered again once WAIT_BEAT has passed since it ended, never sooner; a usage
+      # limit's wait after USAGE_BEAT.
+      waiting)
+        local beat="$WAIT_BEAT" due
+        [[ "$(field "$job" reason)" == waiting_usage:* ]] && beat="$USAGE_BEAT"
+        due=$(( $(field "$job" ended_at) + beat ))
+        if [ "$now" -lt "$due" ]; then
+          echo "WAITING $job $(field "$job" reason) $due"; return 0
+        fi
+        start_again "$job" "$kind" waiting; return 0 ;;
+    esac
+    if [ "$state" = retry ]; then
+      : # a machine kill before any filing (RERUN): the next attempt starts now
+    elif [ "$state" = running ] && resumable "$job"; then
+      start_again "$job" "$kind" resume; return 0
+    elif [ $((now - ${started:-0})) -le $((wall + GRACE)) ]; then
+      echo "BUSY $job attempt $attempt"; return 0
+    fi
+    if [ "${attempt:-0}" -ge "$MAX_ATTEMPTS" ]; then
+      write "$job" '.state = "held" | .reason = "expired" | .ended_at = $t | .reported = false' --argjson t "$now"
+      echo "ENDED $job held expired"; return 0
+    fi
+    attempt=$((attempt + 1))
+  elif [ -f "$CLAIMS/$job.attempt1" ]; then
+    # A tick that created the marker and stopped before writing the record.
+    started=$(head -1 "$CLAIMS/$job.attempt1" 2>/dev/null)
+    if [ $((now - ${started:-0})) -le $((wall + GRACE)) ]; then
+      echo "BUSY $job attempt 1"; return 0
+    fi
+    attempt=2
+  fi
+  if NEW_KEYS="$keys" one_at_a_time "$job" "$kind"; then return 0; fi
+  free=$(free_mb)
+  if [ "${free:-0}" -lt "$FLOOR" ]; then
+    echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
+  fi
+  # The claim: O_EXCL on the attempt marker. Losing the race is not an error.
+  if ! (set -o noclobber; printf '%s\n' "$now" > "$CLAIMS/$job.attempt$attempt") 2>/dev/null; then
+    echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
+  fi
+  write "$job" '{job: $j, kind: $k, mode: $m, attempt: $a, started_at: $t, boot: $b, state: "running", reason: null, ended_at: null, reported: false}
+    | if $given != "" then .keys = $keys else . end' \
+    --arg j "$job" --arg k "$kind" --arg m "$mode" --argjson a "$attempt" --argjson t "$now" --arg b "$BOOT" \
+    --argjson keys "$(keys_json "$keys")" --arg given "$KEYS_GIVEN"
+  launch "$job" "$attempt" "$mode"
+  echo "STARTED $job attempt $attempt"
+}
+
+# start_asked <job> <kind>: an asked claim, offered again once the beat has passed. The claim is
+# O_EXCL on a marker named for the ending it follows, so of two racing ticks one starts it.
+start_asked() {
+  local job="$1" kind="$2" ended attempt due free
+  ended=$(field "$job" ended_at); attempt=$(field "$job" attempt)
+  due=$(( ${ended:-0} + ASK_BEAT ))
+  if [ "$now" -lt "$due" ]; then
+    echo "ASKED $job $(field "$job" reason) $due"; return 0
+  fi
+  free=$(free_mb)
+  if [ "${free:-0}" -lt "$FLOOR" ]; then
+    echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
+  fi
+  if ! (set -o noclobber; printf '%s
+' "$now" > "$CLAIMS/$job.asked${ended:-0}") 2>/dev/null; then
+    echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
+  fi
+  write "$job" '.kind = $k | .state = "running" | .started_at = $t | .boot = $b | .reason = null | .ended_at = null' \
+    --arg k "$kind" --argjson t "$now" --arg b "$BOOT"
+  launch "$job" "$attempt" workrunner
+  echo "STARTED $job attempt $attempt"
+}
+
+cmd_end() {
+  [ $# -eq 4 ] || die "usage: ops-coordinator-take end <job> <attempt> done|held|asked|continue|waiting <reason>"
+  local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since first
+  job_ok "$job"
+  [[ "$ending" =~ ^(done|held|asked|continue|waiting)$ ]] || die "ending is done, held, asked, continue or waiting"
+  [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
+  [ -f "$(rec "$job")" ] || die "no claim for $job"
+  # Only the attempt that still holds the claim may end it.
+  if [ "$(field "$job" attempt)" != "$attempt" ] || [ "$(field "$job" state)" != running ]; then
+    echo "STALE $job attempt $attempt"; return 0
+  fi
+  if [ "$ending" = waiting ]; then
+    [[ "$reason" =~ $WAITING_RE ]] || die "a waiting reason is waiting_allowance:<n>_pages,<n>_left,<n>_approved, needs_smd:<code> or waiting_usage:<marker>"
+    # What is mailed once per job: the allowance wait as one code whatever its counts, the workspace's
+    # own checkout and python waits (bin/ops-coordinator-run) as one family whichever cause an offer
+    # meets, and each other needs_smd code by itself; the reason, which the mail shows, keeps the cause.
+    # `mailed` (set by `ack` once the tick's email is away) is kept across re-offers.
+    code="$reason"
+    case "$reason" in
+      waiting_allowance:*) code=waiting_allowance ;;
+      needs_smd:workrunner_checkout_stuck|needs_smd:workrunner_no_jobs_venv|needs_smd:workrunner_stale_install|needs_smd:workrunner_lock_timeout)
+        code=needs_smd:workrunner_environment ;;
+    esac
+    # When this wait began: kept while the same wait repeats, so its age in the reminders is true.
+    since=$(field "$job" waiting_since)
+    [ "$(field "$job" wait_code)" = "$code" ] && [ -n "$since" ] || since="$now"
+    write "$job" 'del(.progress, .stalls, .progress_since) | .state = "waiting" | .reason = $r | .wait_code = $c | .waiting_since = $s | .ended_at = $t' \
+      --arg r "$reason" --arg c "$code" --argjson s "$since" --argjson t "$now"
+    echo "ENDED $job waiting $reason"; return 0
+  fi
+  # A prepare that paid nothing because a person holds the row or the seat could not say whether it is still the
+  # workspace's made no attempt at progress: offered again as a continue, its
+  # run of identical markers left as it was and that run's clock (progress_since) moved on by the time waited
+  # (from the last wait's ending, wait_end, or this sitting's start), so a wait is never counted toward
+  # workrunner_no_progress, in endings or in time. A real continue drops wait_end.
+  if [ "$ending" = continue ] && [[ "$reason" =~ ^continue:prepare\.(held|unreachable\.[a-z0-9_]{1,40})$ ]]; then
+    write "$job" '(.wait_end // .started_at // $t) as $from | del(.wait_code, .mailed, .mailed_at, .waiting_since)
+      | .state = "continue" | .reason = $r | .ended_at = $t | .wait_end = $t
+      | if .progress_since == null then . else .progress_since += ($t - $from) end' \
+      --arg r "$reason" --argjson t "$now"
+    echo "ENDED $job continue $reason"; return 0
+  fi
+  if [ "$ending" = continue ]; then
+    [[ "$reason" =~ ^continue(:[a-z0-9_.,-]{1,120})?$ ]] || die "a continue's reason is continue:<progress marker>"
+    mark="${reason#continue}"; mark="${mark#:}"
+    # The marker the last ending of this claim reported, "<none>" when that ending was not a continue.
+    prev=$(jq -r '.progress | if . == null then "<none>" else . end' "$(rec "$job")" 2>/dev/null)
+    stalls=$(field "$job" stalls)
+    # When this marker was first reported (progress_since): its run of identical endings is timed from there.
+    first=$(field "$job" progress_since)
+    if [ "$mark" = "$prev" ]; then
+      stalls=$(( ${stalls:-0} + 1 ))
+      [ -n "$first" ] || first="$now"
+    else
+      stalls=1 first="$now"
+    fi
+    if [ "$stalls" -ge "$STALLS" ] && [ $((now - first)) -ge "$STALL_SECONDS" ]; then
+      write "$job" '.state = "held" | .reason = "workrunner_no_progress" | .ended_at = $t | .reported = false | .progress = $p | .stalls = $n | .progress_since = $f' \
+        --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
+      echo "ENDED $job held workrunner_no_progress"; return 0
+    fi
+    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since, .wait_end) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n | .progress_since = $f' \
+      --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
+    echo "ENDED $job continue $reason"; return 0
+  fi
+  if [ "$ending" = held ] && [[ "$reason" =~ $RERUN ]] && [ "$(field "$job" mode)" = workrunner ] \
+    && [ "$attempt" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$job"; then
+    ending=retry
+  fi
+  write "$job" 'del(.progress, .stalls, .progress_since, .wait_code, .mailed, .mailed_at, .waiting_since) | .state = $s | .reason = $r | .ended_at = $t | .reported = false' \
+    --arg s "$ending" --arg r "$reason" --argjson t "$now"
+  echo "ENDED $job $ending $reason"
+}
+
+cmd_report() {
+  local f job
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    job=$(jq -r --argjson now "$now" --argjson limit "$((WR_WALL + GRACE))" \
+      'select(.mode == "workrunner" and .state == "running" and ($now - (.started_at // 0)) > $limit) | .job' "$f" 2>/dev/null)
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    # A run a Machine restart ended before any filing, with a resume left, is not stale: `start` resumes it.
+    if resumable "$job"; then continue; fi
+    write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
+  done
+  # A continue or retry claim is never ended here for its age: a seat the tick could not read, or a disk
+  # under the floor, can keep it waiting for hours. Only `orphans` ends one, on a tick that read the seat
+  # and found its job no longer offered, or `kinds`, when the workspace no longer runs its kind.
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
+    # A wait is listed when its email has not gone yet, and again every REMIND (3 days) while it lasts,
+    # with its age in whole days.
+    # A usage limit's wait is listed once, only after the same marker has waited USAGE_MAIL.
+    jq -r --argjson now "$now" --argjson remind "$REMIND" --argjson usage "$USAGE_MAIL" \
+      'select(.state == "waiting" and .wait_code != null)
+       | select(if (.wait_code | startswith("waiting_usage:"))
+                then (.mailed != .wait_code and ($now - (.waiting_since // $now)) >= $usage)
+                else (.mailed != .wait_code or ($now - (.mailed_at // 0)) >= $remind) end)
+       | "WAITING \(.job) \(.kind) \(.attempt) \(.reason) \((($now - (.waiting_since // $now)) / 86400) | floor)"' "$f" 2>/dev/null
+  done
+}
+
+# orphans [<offered job> ...]: the tick's list of the jobs the seat still offers this workspace. A
+# work-runner claim in continue or retry whose job is not in it is ended held "workrunner_claim_stale" at
+# once (mailed once by the tick), and prints "ORPHANED <job>". A running claim is never touched here: its
+# run may have just delivered (the seat row moves before the run's own ending is written).
+cmd_orphans() {
+  local f job a
+  for a in "$@"; do job_ok "$a"; done
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    job=$(jq -r 'select(.mode == "workrunner" and (.state == "continue" or .state == "retry")) | .job' "$f" 2>/dev/null)
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    case " $* " in *" $job "*) continue ;; esac
+    write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
+    echo "ORPHANED $job"
+  done
+}
+
+# kinds <kind> [...]: end every claim of a kind this workspace no longer runs (the header).
+cmd_kinds() {
+  local f job kind state started boot reason k
+  [ $# -ge 1 ] || die "usage: ops-coordinator-take kinds <kind> [...]"
+  for k in "$@"; do [[ "$k" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $k"; done
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    job=$(jq -r 'select((.state // "") | IN("running", "continue", "retry", "waiting", "asked")) | .job' "$f" 2>/dev/null)
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    kind=$(field "$job" kind); state=$(field "$job" state)
+    [[ "$kind" =~ $HANDOVER ]] && continue
+    case " $* " in *" $kind "*) continue ;; esac
+    if [ "$state" = running ]; then
+      started=$(field "$job" started_at); boot=$(field "$job" boot)
+      # Its run may be alive: started under this boot (or one that cannot be told), inside its wall.
+      if { [ -z "$BOOT" ] || [ -z "$boot" ] || [ "$boot" = "$BOOT" ]; } \
+        && [ $((now - ${started:-0})) -le $((WR_WALL + GRACE)) ]; then continue; fi
+    fi
+    reason=workrunner_kind_removed
+    nothing_filed "$job" || reason=workrunner_kind_removed_filed
+    write "$job" '.state = "held" | .reason = $r | .ended_at = $t | .reported = false' --arg r "$reason" --argjson t "$now"
+    echo "REMOVED $job $kind"
+  done
+}
+
+# waiting: one line, "WAITING_CHRONOLOGIES <count> oldest <days> days", the chronologies waiting on SMD on
+# this workspace and the age of the oldest wait (bin/ops-selftest prints it).
+cmd_waiting() {
+  local f
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -c --arg re "$CHRON" \
+      'select(.state == "waiting" and ((.kind // "") | test($re)) and ((.wait_code // "") | startswith("waiting_usage:") | not)) | (.waiting_since // .ended_at // 0)' \
+      "$f" 2>/dev/null
+  done | jq -rs --argjson now "$now" \
+    '"WAITING_CHRONOLOGIES \(length) oldest \(if length == 0 then 0 else ((($now - min) / 86400) | floor) end) days"'
+}
+
+cmd_ack() {
+  [ $# -eq 1 ] || die "usage: ops-coordinator-take ack <job>"
+  job_ok "$1"
+  case "$(field "$1" state)" in
+    held) write "$1" '.reported = true' ;;
+    # Its email is away: the same wait is not mailed again, however often it repeats.
+    waiting) write "$1" '.mailed = .wait_code | .mailed_at = $t' --argjson t "$now" ;;
+    *) die "$1 is not held or waiting" ;;
+  esac
+  echo "ACKED $1"
+}
+
+cmd_list() {
+  local f
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r '"\(.job) \(.kind) attempt \(.attempt) \(.state) \(.reason // "-") started \(.started_at | todate)"' "$f" 2>/dev/null
+  done
+}
+
+# start_apart <start's arguments>: this script's `start` in its own session, its answer kept in a file already
+# unlinked (a pipe would end it with the connection), printed when it is done; its exit status.
+start_apart() {
+  local said rc
+  said=$(mktemp "${TMPDIR:-/tmp}/ops-finisher-start.XXXXXX") || die "no temporary file for start"
+  exec 3>"$said" 4<"$said"
+  rm -f "$said"
+  python3 -c 'import os, sys; os.setsid(); os.execvp("bash", ["bash"] + sys.argv[1:])' \
+    "$0" start-here "$@" </dev/null >&3 2>&1 3>&- 4<&- &
+  wait $!
+  rc=$?
+  cat <&4
+  return "$rc"
+}
+
+sub="${1:-}"; shift || true
+case "$sub" in
+  start) start_apart "$@" ;;
+  start-here) cmd_start "$@" ;;  # start_apart's own call, never asked for from outside
+  end) cmd_end "$@" ;;
+  report) cmd_report ;;
+  ack) cmd_ack "$@" ;;
+  list) cmd_list ;;
+  waiting) cmd_waiting ;;
+  orphans) cmd_orphans "$@" ;;
+  kinds) cmd_kinds "$@" ;;
+  *) die "usage: ops-coordinator-take start|end|report|ack|list|waiting|orphans|kinds" ;;
+esac

@@ -1,0 +1,395 @@
+/**
+ * operator/ops-machine/run, the launcher, and what the workspace's image may say about the checkout.
+ *
+ * The image changes only when it is deployed; the checkout on the volume moves by itself. A script baked into the
+ * image that names a module or a folder of the checkout's packages breaks the day that package is renamed, on a
+ * Machine nobody redeployed. So the image asks the launcher by a name that stays, and only the launcher, which moves
+ * with the packages, says where they are (2026-12-30).
+ */
+import { spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  lstatSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+
+const OP = join(fileURLToPath(new URL('..', import.meta.url)), 'operator')
+const OPS = join(OP, 'ops-machine')
+const BIN = join(OPS, 'bin')
+const RUN = join(OPS, 'run')
+const DOCKERFILE = readFileSync(join(OPS, 'Dockerfile'), 'utf8')
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+/** Every file the Dockerfile copies into the image, and the Dockerfile. */
+function baked(): string[] {
+  const copied = [...DOCKERFILE.matchAll(/^COPY\s+(?!--)(\S+)\s+\S+$/gm)].map((m) =>
+    join(OPS, m[1])
+  )
+  const files = copied.flatMap((p) =>
+    statSync(p).isDirectory()
+      ? readdirSync(p, { recursive: true, withFileTypes: true })
+          .filter((e) => e.isFile())
+          .map((e) => join(e.parentPath, e.name))
+      : [p]
+  )
+  return [join(OPS, 'Dockerfile'), ...files]
+}
+
+/** What names a program of the checkout, read off the tree as it is: a new or a renamed module is covered unasked. */
+const PACKAGES = ['eight', 'workrunner', 'workrunner_adapters']
+function forbidden(): RegExp[] {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const children = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => !/^(__pycache__|\..*)$/.test(e.name))
+      .map((e) => e.name)
+  const modules = (dir: string): string[] =>
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter(
+        (e) => e.isFile() && e.name.endsWith('.py') && !/^(__init__|conftest)\.py$/.test(e.name)
+      )
+      .map((e) => e.name)
+  const all = PACKAGES.join('|')
+  return [
+    // a folder of theirs by its path, or a module as python is told it
+    new RegExp(`operator/(?:${all})\\b`),
+    new RegExp(`(?:-m|import|from)\\s+["']?(?:${all})\\b(?!\\s*:)`),
+    // a child of one of them: eight/pages, workrunner_adapters.seat_job
+    ...PACKAGES.map((pkg) => {
+      const names = new Set(children(join(OP, pkg)).flatMap((n) => [n, n.replace(/\.\w+$/, '')]))
+      return new RegExp(`(?<![\\w-])${pkg}[./](?:${[...names].map(esc).join('|')})\\b`)
+    }),
+    // one of their files by its bare name
+    new RegExp(
+      `(?<![\\w-])(?:${[...new Set(PACKAGES.flatMap((p) => modules(join(OP, p))))].map(esc).join('|')})\\b`
+    ),
+    /\bworkrunner_adapters\b/,
+    /\brunners\/(?:jobs|tasks)\b/,
+    /\bcandidates\.py\b/,
+    /\bpacks\/\w+/,
+  ]
+}
+
+function named(text: string): string[] {
+  const rules = forbidden()
+  return text.split('\n').flatMap((line, i) => {
+    const hit = rules.map((r) => r.exec(line)?.[0]).find(Boolean)
+    return hit ? [`${i + 1}: ${hit}`] : []
+  })
+}
+
+describe('the image names no module and no folder of the checkout', () => {
+  it('no file baked into it does, comments and all', () => {
+    const files = baked()
+    expect(files.length).toBeGreaterThan(30) // the COPY lines were read
+    expect(files.map((f) => relative(OPS, f))).toEqual(
+      expect.arrayContaining(['entrypoint.sh', 'crontab', 'bin/ops-supervisor', 'bin/walled-agent'])
+    )
+    const found = files.flatMap((f) =>
+      named(readFileSync(f, 'utf8')).map((hit) => `${relative(OPS, f)}:${hit}`)
+    )
+    expect(found).toEqual([])
+  })
+
+  it.each([
+    'exec "$PY" -m eight.supervisor "$@"',
+    'python3 "$REPO/operator/eight/plumbing/take.py"',
+    '# the roles (eight/pages) say so',
+    'from workrunner.core.declaration import load',
+    'PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs"',
+    '"$PY" -m workrunner_adapters.stock_keeper run',
+    '# (seat_doorway.py writes it first)',
+    'python3 "$REPO/operator/ops-machine/finisher/candidates.py"',
+    'load(Path("packs/general/kinds/as_asked/kind.toml"))',
+    'cd "$REPO/operator/workrunner" && ls',
+  ])('a line that does is found: %s', (line) => {
+    expect(named(line)).toHaveLength(1)
+  })
+
+  it.each([
+    'for l in "$HOME"/state/monitor/eight/*/lock "$HOME"/workrunner/*/ready/lock; do',
+    '.eight.ready_made[]? | select(.routine == $k)',
+    'needs_smd:workrunner_checkout_stuck',
+    'OPS_WORK = "/home/ops/workrunner/"',
+    '~/workrunner/<job>/matter',
+  ])('a stored name is none of them: %s', (line) => {
+    expect(named(line)).toEqual([])
+  })
+})
+
+describe('the launcher', () => {
+  /** `run <args>` with a python that says how it was called. */
+  function run(args: string[], env: Record<string, string> = {}) {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-'))
+    dirs.push(d)
+    const py = join(d, 'python')
+    writeFileSync(py, '#!/bin/sh\necho "$PYTHONPATH|$PWD|$*"\n')
+    chmodSync(py, 0o755)
+    const r = spawnSync(RUN, args, {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: d, OPS_PY: py, ...env },
+    })
+    return { rc: r.status, out: r.stdout.trim(), err: r.stderr.trim() }
+  }
+  const both = `${OP}:${OP}/runners/jobs`
+
+  it.each([
+    ['supervisor', 'eight.supervisor'],
+    ['take', 'eight.plumbing.take'],
+    ['task', 'workrunner_adapters.seat_job'],
+    ['hand-over', 'workrunner_adapters.handover_stops'],
+    ['library-keeper', 'workrunner_adapters.stock_keeper'],
+    ['case-class', 'workrunner_adapters.case_class'],
+  ])('%s runs its module, which is there, with its words as given', (name, module) => {
+    expect(run([name, 'a b', '--x']).out).toBe(`${both}|${OP}|-m ${module} a b --x`)
+    expect(existsSync(join(OP, `${module.replaceAll('.', '/')}.py`))).toBe(true)
+  })
+
+  it('the lane check sees the operator tree alone, as a step does', () => {
+    expect(run(['lane-check', 'memo']).out).toBe(
+      `${OP}|${OP}|-m workrunner_adapters.lane_python --check-kind memo`
+    )
+  })
+
+  it('a program it does not know is refused, exit 2, and nothing runs', () => {
+    for (const args of [[], ['eight.supervisor'], ['path', 'x'], ['says']]) {
+      const r = run(args)
+      expect([r.rc, r.out]).toEqual([2, ''])
+      expect(r.err).not.toBe('')
+    }
+  })
+
+  it('the exit and the last words of a program are its own', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-rc-'))
+    dirs.push(d)
+    writeFileSync(join(d, 'python'), '#!/bin/sh\necho ENDED\nexit 7\n')
+    chmodSync(join(d, 'python'), 0o755)
+    const r = run(['supervisor'], { OPS_PY: join(d, 'python') })
+    expect([r.rc, r.out]).toEqual([7, 'ENDED'])
+  })
+
+  it('says where the venv is, in the checkout it is asked about', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-repo-'))
+    dirs.push(d)
+    const at = (what: string) => run(['path', what], { OPS_REPO: d, OPS_PY: '' }).out
+    for (const what of ['python', 'venv', 'lock', 'pins', 'stamp'])
+      expect(at(what)).toMatch(`${d}/`)
+    expect(at('python').startsWith(at('venv'))).toBe(true)
+    expect(at('stamp').startsWith(at('venv'))).toBe(true)
+    // what the Supervisor looks for in the process list is in that python's own path
+    expect(at('python')).toContain(run(['in-use']).out)
+    expect(existsSync(run(['path', 'pins']).out)).toBe(true)
+    expect(existsSync(join(OP, '..', run(['says', 'guide']).out))).toBe(true)
+  })
+
+  it('a checkout that cannot run a task says why, in one line', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-old-'))
+    dirs.push(d)
+    expect(run(['ready'])).toMatchObject({ rc: 0, out: '' })
+    expect(run(['ready'], { OPS_REPO: d })).toMatchObject({
+      rc: 1,
+      out: 'checkout has no lane check (older than it)',
+    })
+  })
+
+  // MUTATION: drop a name here, or ask in a script for one it does not have: the first image that asks finds out.
+  it('knows every name the image asks for', () => {
+    const asked = new Set<string>()
+    for (const f of baked()) {
+      for (const m of readFileSync(f, 'utf8').matchAll(
+        /"\$(?:RUN|run)" ("?)([a-z][a-z-]*)\1( [a-z]+)?/g
+      ))
+        asked.add(m[2] === 'path' || m[2] === 'says' ? `${m[2]}${m[3]}` : m[2])
+    }
+    for (const w of readFileSync(join(BIN, 'ops-coordinator-run'), 'utf8').matchAll(
+      /^\s*driver=(\S+)$/gm
+    ))
+      asked.add(w[1])
+    expect(asked.size).toBeGreaterThan(12)
+    // against a checkout with nothing in it: whatever a program then does, its name was known
+    const nowhere = mkdtempSync(join(tmpdir(), 'ops-run-none-'))
+    dirs.push(nowhere)
+    const unknown = [...asked, 'no-such'].filter((name) =>
+      /no program is named|^run (?:path|says) /.test(
+        run(name.split(' '), { OPS_REPO: nowhere, PATH: '/usr/bin:/bin' }).err
+      )
+    )
+    expect(unknown).toEqual(['no-such'])
+  })
+})
+
+describe('a script with a new name', () => {
+  const OLD = {
+    'ops-finisher-tick': 'ops-coordinator-tick',
+    'ops-finisher-claim': 'ops-coordinator-take',
+    'ops-workrunner-run': 'ops-coordinator-run',
+    'workrunner-agent': 'walled-agent',
+    'finisher-walls': 'walls',
+    'ops-monitor': 'ops-supervisor',
+    'ops-jobs-venv': 'ops-tasks-venv',
+  }
+  it.each(Object.entries(OLD))(
+    '%s is a link beside %s, so both spellings run the one file',
+    (old, now) => {
+      expect(lstatSync(join(BIN, old)).isSymbolicLink()).toBe(true)
+      expect(readlinkSync(join(BIN, old))).toBe(now) // relative, so it holds wherever the image puts the folder
+      expect(lstatSync(join(BIN, now)).isFile()).toBe(true)
+    }
+  )
+
+  /** Every command sudo lets anyone run, as it is typed, and as whom: the image's rules file, parsed. */
+  function grants(): string[] {
+    const alias: Record<string, string[]> = {}
+    const given: string[] = []
+    const list = (words: string[]) => words.join(' ').split(', ')
+    for (const line of readFileSync(join(OPS, 'finisher', 'sudoers'), 'utf8').split('\n')) {
+      const [head, ...rest] = line.trim().split(/\s+/)
+      if (!head || head[0] === '#' || head.split('!')[0] === 'Defaults') continue
+      if (head === 'Cmnd_Alias') alias[rest[0]] = list(rest.slice(2))
+      else {
+        const what = rest.slice(rest[1] === 'NOPASSWD:' ? 2 : 1)
+        for (const w of list(what))
+          for (const c of alias[w] ?? [w]) given.push(`${head} ${rest[0]} ${c}`)
+      }
+    }
+    return given
+  }
+
+  // MUTATION: take the old spelling out of its alias. sudo matches the path as typed, never where a link leads.
+  it('sudo lets each spelling through, as typed, to the same user, and nothing beside them', () => {
+    expect(grants()).toEqual([
+      'ops ALL=(walled) /opt/ops/bin/walls',
+      'ops ALL=(walled) /opt/ops/bin/finisher-walls',
+      'ops ALL=(root) /opt/ops/bin/walled-agent *',
+      'ops ALL=(root) /opt/ops/bin/workrunner-agent *',
+    ])
+  })
+
+  it("the agent's canary is keyed to real files, never to a link a new image could leave as it was", () => {
+    const py = `import importlib.machinery as m, importlib.util as u, json, sys
+l = m.SourceFileLoader("agent", sys.argv[1]); mod = u.module_from_spec(u.spec_from_loader("agent", l)); l.exec_module(mod)
+print(json.dumps([str(k) for k in mod.KEYED]))`
+    const r = spawnSync('python3', ['-B', '-c', py, join(BIN, 'walled-agent')], {
+      encoding: 'utf8',
+    })
+    const keyed = (JSON.parse(r.stdout) as string[]).filter((k) => k.startsWith('/opt/ops/'))
+    expect(keyed).toEqual([
+      '/opt/ops/bin/walled-agent',
+      '/opt/ops/walled/settings.json',
+      '/opt/ops/walled/offline',
+    ])
+    expect(lstatSync(join(BIN, 'walled-agent')).isFile()).toBe(true)
+  })
+})
+
+describe('the walled user', () => {
+  const deny = (
+    JSON.parse(readFileSync(join(OPS, 'finisher', 'settings.json'), 'utf8')) as {
+      permissions: { deny: string[] }
+    }
+  ).permissions.deny
+
+  // MUTATION: drop any one of these from settings.json. The paths are the agent's own config, where a run that could
+  // write would give itself rights; both spellings, whether or not the old folder is there.
+  const guarded = ['jobs/.config-*/**', 'tasks/.config-*/**', '.claude/**', '.claude.json']
+  const cases = ['walled', 'finisher'].flatMap((user) =>
+    ['Write', 'Edit'].flatMap((tool) => guarded.map((at) => `${tool}(//home/${user}/${at})`))
+  )
+  it.each(cases)('is refused %s', (rule) => {
+    expect(deny.filter((d) => d === rule)).toEqual([rule])
+  })
+
+  it.each([
+    'WebFetch',
+    'WebSearch',
+    'NotebookEdit',
+    'Task',
+    'Agent',
+    'Read(//home/ops/**)',
+    'Read(//etc/**)',
+    'Read(//proc/**)',
+    'Read(//var/lib/**)',
+    'Read(//opt/**)',
+    'Write(**/.claude/**)',
+    'Edit(**/.claude/**)',
+    'Bash(curl:*)',
+    'Bash(wget:*)',
+    'Bash(env:*)',
+    'Bash(printenv:*)',
+  ])('is refused %s, as before', (rule) => {
+    expect(deny).toContain(rule)
+  })
+
+  it('and by nothing else than these rules', () => {
+    expect(deny).toHaveLength(cases.length + 16)
+  })
+
+  /** The accounts the image makes: name and uid. */
+  const accounts = () =>
+    [...DOCKERFILE.matchAll(/useradd --uid (\d+) [^\n&\\]*?(\w+)\s*(?:\\|&|$)/gm)].map((m) => [
+      m[2],
+      m[1],
+    ])
+
+  /** Where a file of the image, or the launcher, still means the account by its old name. */
+  const oldAccount = () =>
+    [...baked(), RUN]
+      .filter((f) => !['settings.json', 'walls'].includes(basename(f))) // the rules, and the check that it is gone
+      .flatMap((f) =>
+        (
+          readFileSync(f, 'utf8').match(
+            /\/home\/finisher\b|(?:-u|-o|-g|\bid|user=|group=|getpwnam\()\s*["']?finisher\b/g
+          ) ?? []
+        ).map((hit) => `${relative(OPS, f)}: ${hit}`)
+      )
+
+  it('is uid 1001 as it was, since the files on the volume are that number, and no file means it by its old name', () => {
+    expect(accounts()).toContainEqual(['walled', '1001'])
+    expect(accounts().map(([name]) => name)).not.toContain('finisher')
+    expect(oldAccount()).toEqual([])
+  })
+
+  it("its job folder is the volume's, bound once", () => {
+    // The entrypoint's own lines, with stand-ins for the programs only root can run.
+    const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
+    const from = entry.indexOf('  if id walled')
+    const body = entry.slice(from, entry.indexOf('\n  fi\n', from) + 6)
+    const d = mkdtempSync(join(tmpdir(), 'ops-mount-'))
+    dirs.push(d)
+    for (const name of ['id', 'install', 'mount', 'mountpoint', 'chown']) {
+      const rc = name === 'mountpoint' ? `[ -e ${d}/bound ]` : 'exit 0'
+      writeFileSync(join(d, name), `#!/bin/sh\necho "${name} $*" >> ${d}/calls\n${rc}\n`)
+      chmodSync(join(d, name), 0o755)
+    }
+    const boot = () => {
+      writeFileSync(join(d, 'calls'), '')
+      const r = spawnSync('bash', ['-euc', `HOME_DIR=/vol\n${body}`], {
+        encoding: 'utf8',
+        env: { PATH: `${d}:/usr/bin:/bin` },
+      })
+      expect(r.status, r.stderr).toBe(0)
+      return readFileSync(join(d, 'calls'), 'utf8').split('\n')
+    }
+    const first = boot()
+    expect(first).toContain('install -d -o walled -g walled -m 0700 /vol/finisher-jobs')
+    expect(first).toContain('mount --bind /vol/finisher-jobs /home/walled/jobs')
+    writeFileSync(join(d, 'bound'), '')
+    expect(boot().filter((c) => c.startsWith('mount '))).toEqual([])
+  })
+})

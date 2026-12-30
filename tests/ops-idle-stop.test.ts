@@ -82,7 +82,18 @@ interface Setup {
   ages?: Record<string, number> // pid -> seconds running; a process not named has run for hours
   inbox?: string[]
   heldRows?: string[] // rows a person's folder holds
+  crontab?: string | null // the volume's ~/.crontab; null for none
+  image?: 'crontab' | 'crontab-workspace' // whose schedule it is, when no crontab is given
+  off?: string // a schedule commented out of it
 }
+
+// A client workspace's own schedule, as ops-schedule installs it.
+/** The schedule an image puts on its volume, less one a person switched off. */
+const schedule = (image = 'crontab-workspace', off = '(none)') =>
+  readFileSync(join(REPO_ROOT, 'operator/ops-machine', image), 'utf8')
+    .split('\n')
+    .map((l) => (l.includes(off) ? `# ${l}` : l))
+    .join('\n')
 
 function run(s: Setup): { out: string; stopRequested: boolean } {
   const root = mkdtempSync(join(tmpdir(), 'ops-idle-'))
@@ -104,6 +115,8 @@ function run(s: Setup): { out: string; stopRequested: boolean } {
     line.replace(/^(\d+) (\d+) /, (_m, pid, ppid) => `${pid} ${ppid} ${s.ages?.[pid] ?? 9999} `)
   )
   writeFileSync(join(root, 'ps'), ps.join('\n') + '\n')
+  if (s.crontab !== null)
+    writeFileSync(join(home, '.crontab'), s.crontab ?? schedule(s.image, s.off))
   mkdirSync(join(home, 'inbox'))
   for (const name of s.inbox ?? []) writeFileSync(join(home, 'inbox', name), 'task')
   for (const row of s.heldRows ?? [])
@@ -227,8 +240,8 @@ describe('ops-idle-stop', () => {
   // every time, and the Machine never stopped.
   const TICK_PS = [
     ...REAL_IDLE_PS,
-    '50 1 sh /bin/sh -c /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1',
-    '51 50 ops-monitor /bin/bash /opt/ops/bin/ops-monitor',
+    '50 1 sh /bin/sh -c /opt/ops/bin/ops-supervisor >> /home/ops/logs/monitor.log 2>&1',
+    '51 50 ops-supervisor /bin/bash /opt/ops/bin/ops-supervisor',
     '52 51 python python -m workrunner_adapters.still_ours held ROW',
     '53 51 git git fetch origin main',
     '54 1 ops-claude-fail /bin/bash /opt/ops/bin/ops-claude-failover',
@@ -244,8 +257,55 @@ describe('ops-idle-stop', () => {
 
   it('a monitor still running after a minute is work: a lead, or an install', () => {
     const r = run({ ...quiet, ps: TICK_PS, ages: { ...YOUNG, 51: 300 } })
-    expect(r.out).toContain('busy: job running: 51 ops-monitor')
+    expect(r.out).toContain('busy: job running: 51 ops-supervisor')
     expect(r.stopRequested).toBe(false)
+  })
+
+  // Every script the workspace schedules, by each name it has, told by the crontab and never by a list in the script.
+  it.each([
+    ['ops-monitor', 'ops-monitor'],
+    ['ops-supervisor', 'ops-supervisor'],
+    ['ops-task-nudge', 'ops-task-nudge'],
+    ['ops-library-kee', 'ops-library-keeper'],
+    ['ops-idle-stop', 'ops-idle-stop'],
+  ])('a young %s started by the schedule is a tick', (comm, name) => {
+    const ps = [...REAL_IDLE_PS, `51 1 ${comm} /bin/bash /opt/ops/bin/${name}`]
+    expect(run({ ...quiet, ps, ages: { 51: 1 } }).stopRequested).toBe(true)
+    expect(run({ ...quiet, ps, ages: { 51: 61 } }).stopRequested).toBe(false)
+  })
+
+  // MUTATION: tell a tick by the 15 characters of ps alone. On smd-ops's schedule ops-coordinator-tick is one, and a
+  // client's request a second old, ops-coordinator-run, shows the same 15.
+  it.each(['ops-coordinator-run', 'ops-coordinator-take', 'ops-workrunner-run'])(
+    'a running request is never taken for the tick whose first 15 characters it shares: %s',
+    (name) => {
+      const at = (script: string) => [
+        ...REAL_IDLE_PS,
+        `51 1 ${script.slice(0, 15)} /bin/bash /opt/ops/bin/${script} ROW 1`,
+      ]
+      const said = run({ ...quiet, image: 'crontab', ps: at(name), ages: { 51: 1 } })
+      expect(said.out).toContain(`busy: job running: 51 ${name.slice(0, 15)}`)
+      expect(said.stopRequested).toBe(false)
+      const tick = run({
+        ...quiet,
+        image: 'crontab',
+        ps: at('ops-coordinator-tick'),
+        ages: { 51: 1 },
+      })
+      expect(tick.stopRequested).toBe(true)
+    }
+  )
+
+  it('with no crontab to read, or a schedule switched off, nothing is a tick: the Machine stays up', () => {
+    expect(run({ ...quiet, crontab: null, ps: TICK_PS, ages: YOUNG }).out).toContain('job running')
+    const r = run({ ...quiet, off: 'ops-supervisor', ps: TICK_PS, ages: YOUNG })
+    expect(r.out).toContain('busy: job running: 51 ops-supervisor')
+  })
+
+  it('a program a schedule only happens to run is no tick of ours', () => {
+    const crontab = `${schedule()}23 3 * * * find /home/ops/archive -delete\n`
+    const ps = [...REAL_IDLE_PS, '70 1 find find /home/ops/work -name x']
+    expect(run({ ...quiet, crontab, ps, ages: { 70: 1 } }).stopRequested).toBe(false)
   })
 
   it('work beside a young tick is still busy', () => {
@@ -356,7 +416,8 @@ describe('ops-idle-stop', () => {
         PATH: process.env.PATH,
         HOME: home,
         OPS_REPO: join(root, 'repo'),
-        OPS_KEEPER_PY: py,
+        OPS_RUN: join(REPO_ROOT, 'operator', 'ops-machine', 'run'),
+        OPS_PY: py,
         OPS_SEAT_APP: 'hermes-x',
       },
       encoding: 'utf8',

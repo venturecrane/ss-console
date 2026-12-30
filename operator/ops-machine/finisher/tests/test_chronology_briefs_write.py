@@ -4,7 +4,7 @@ On a firm's practice run (2026-12-07) a read batch's agent tried ways of writing
 and finished without it. A brief now gives each file it asks for by its full path in the run's out folder
 (``{out_dir}``, filled in by the worker's prompt) and the tool to write it with: the Write tool, or for the
 Word file a python3 script behind the no-network runner. Both are read here from the walls' own lists, the
-walled wrapper's (ops-machine/bin/workrunner-agent) and the runner's own command (worker_cli), never from a
+walled wrapper's (ops-machine/bin/walled-agent) and the runner's own command (worker_cli), never from a
 copy of their words.
 
 Each brief is checked at its own newest version, as a run planned at that version is sent it: a brief newer
@@ -28,8 +28,8 @@ from packs.law_ca.chronology.facts import briefs as FB
 from workrunner_adapters import worker_cli
 
 OPERATOR = Path(__file__).resolve().parents[3]
-AGENT = OPERATOR / "ops-machine" / "bin" / "workrunner-agent"
-JOB = "/home/finisher/jobs/wr-x"
+AGENT = OPERATOR / "ops-machine" / "bin" / "walled-agent"
+JOB = "/home/walled/jobs/wr-x"
 OUT = f"{JOB}/out"
 NAMES = sorted({p.stem.rsplit("_", 1)[0] for p in common.BRIEF_DIR.glob("*_v*.txt")})
 

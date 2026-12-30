@@ -3,7 +3,7 @@
 
 For every command a cron script here waits on that talks to something outside the Machine (fly, above all).
 
-Why (2026-12-16): bin/ops-finisher-tick ran `fly ssh console` with no time limit. One connection never
+Why (2026-12-16): bin/ops-coordinator-tick ran `fly ssh console` with no time limit. One connection never
 returned, the tick held its lock on it from 1:30 AM, and no job waiting on a seat was started until a
 person noticed. One connection that never answers now costs that one call, and the next tick asks again.
 

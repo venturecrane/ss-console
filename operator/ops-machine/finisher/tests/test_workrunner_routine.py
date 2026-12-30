@@ -30,7 +30,7 @@ OLD_WAY = f"-m workrunner_adapters.seat_job {ROW}"
 
 def _settings(tmp: Path, text: str) -> None:
     at = tmp / "repo" / "operator" / "ops-machine" / "workspaces.json"
-    at.parent.mkdir(parents=True)
+    at.parent.mkdir(parents=True, exist_ok=True)
     at.write_text(text)
 
 
@@ -97,7 +97,7 @@ def test_a_checkout_whose_take_knows_no_routine_ends_in_a_retry_then_with_smd(tm
     (home / "finisher" / "claims" / f"{ROW}.json").unlink()
     python = tmp_path / "repo" / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python"
     _exe(python, '#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; -c*) echo 3600; exit 0 ;; esac\nexit 2\n')
-    shutil.copy(BIN / "ops-finisher-claim", fake / "ops-finisher-claim")
+    shutil.copy(BIN / "ops-coordinator-take", fake / "ops-coordinator-take")
     env = {
         **{"PATH": f"{fake}:{os.environ['PATH']}", "HOME": str(home), "OPS_WORKRUNNER_AGENT": "true"},
         **{"OPS_REPO": str(tmp_path / "repo"), "OPS_FINISHER_BIN": str(fake), "OPS_FINISHER_LAUNCH": "true"},
@@ -105,7 +105,7 @@ def test_a_checkout_whose_take_knows_no_routine_ends_in_a_retry_then_with_smd(tm
     }
     for attempt, state in (("1", "retry"), ("2", "held")):
         assert _claim(home, "start", ROW, KIND, "workrunner", now=5_000_000).split()[0] == "STARTED"
-        subprocess.run([str(BIN / "ops-workrunner-run"), ROW, attempt], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
+        subprocess.run([str(BIN / "ops-coordinator-run"), ROW, attempt], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
         kept = json.loads((home / "finisher" / "claims" / f"{ROW}.json").read_text())
         assert (kept["state"], kept["reason"]) == (state, "crash_rc2")
     assert f"HELD {ROW}" in _claim(home, "report", now=5_000_200) and _tasks(tmp_path) == []

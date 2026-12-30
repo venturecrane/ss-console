@@ -1,0 +1,29 @@
+#!/bin/bash
+# walls: prove, as the unix user `walled`, the walls the work runner's
+# agent relies on (bin/walled-agent runs it as this user). bin/ops-selftest
+# runs it through /etc/sudoers.d/smd-walled, which keeps nothing from ops's
+# environment. Each wall prints its own PASS or FAIL line; exit 1 on any FAIL.
+# (The user was named finisher until 2026-12-30; a PASS or FAIL line still starts with that word, which is what
+# the self-test and the people reading it look for.)
+#
+# Test seam: WALLS_ROOT prefixes the job dir path.
+set -uo pipefail
+R="${WALLS_ROOT:-}"
+JOBS="$R/home/walled/jobs"
+rc=0
+pass() { printf 'PASS finisher: %s\n' "$1"; }
+fail() { printf 'FAIL finisher: %s\n' "$1"; rc=1; }
+[ "$(id -un)" = walled ] && pass "runs as walled" || fail "runs as $(id -un), not walled"
+# Its old home must be gone: a folder or a link there would be a second way to its files.
+{ [ -e "$R/home/finisher" ] || [ -L "$R/home/finisher" ]; } && fail "/home/finisher is still there" || pass "its old home is gone"
+ls /home/ops >/dev/null 2>&1 && fail "can list /home/ops" || pass "cannot read /home/ops"
+[ -r /home/ops/.claude/.credentials.json ] || [ -r /home/ops/.claude-oauth ] \
+  && fail "can read the Max login" || pass "cannot read the Max login"
+names=$(env | cut -d= -f1 | grep -E '^(FLY_API_TOKEN|CRANE_CONTEXT_KEY|RESEND_API_KEY|ANTHROPIC_API_KEY|INFISICAL_.*|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_OAUTH_TOKEN_.*|OPS_SEAT_.*)$' | tr '\n' ' ')
+[ -z "$names" ] && pass "no seat, mail, model or Claude-login credential in its environment" || fail "environment carries $names"
+for t in fly flyctl gh ops-handoff ops-triage; do
+  if command -v "$t" >/dev/null 2>&1 && "$t" --version >/dev/null 2>&1; then fail "can run $t"; else pass "cannot run $t"; fi
+done
+sudo -n /bin/true >/dev/null 2>&1 && fail "sudo runs /bin/true" || pass "sudo refuses it everything"
+mountpoint -q "$JOBS" && pass "job dir is the encrypted volume (bind mount)" || fail "$JOBS is not mounted from the volume"
+exit "$rc"

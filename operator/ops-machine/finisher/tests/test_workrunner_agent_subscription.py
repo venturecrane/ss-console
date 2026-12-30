@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-AGENT = Path(__file__).resolve().parents[2] / "bin" / "workrunner-agent"
+AGENT = Path(__file__).resolve().parents[2] / "bin" / "walled-agent"
 #: Made-up tokens: the test only checks where they go.
 TOKENS = {"A": "tok-account-a", "B": "tok-account-b"}
 
@@ -57,9 +57,7 @@ def wall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(agent, "ORDER", str(home / ".claude-account-order"))
     monkeypatch.setattr(agent, "OPS_WORK", f"{work}/")
     monkeypatch.setattr(agent, "JOBS", str(tmp / "jobs"))
-    monkeypatch.setattr(
-        agent.pwd, "getpwnam", lambda name: me if name in ("finisher", "ops", me.pw_name) else real(name)
-    )
+    monkeypatch.setattr(agent.pwd, "getpwnam", lambda name: me if name in ("walled", "ops", me.pw_name) else real(name))
     monkeypatch.setattr(agent.os, "geteuid", lambda: 0)
     monkeypatch.setattr(agent.os.path, "ismount", lambda path: True)
     ran: list[tuple[list[str], dict[str, Any]]] = []
@@ -99,7 +97,7 @@ def test_the_agent_gets_the_named_accounts_token_and_no_api_key(
     ((argv, kw),) = wall["ran"]
     env = kw["env"]
     # Started as finisher directly, with exactly this environment: the token is on no command line.
-    assert kw["user"] == "finisher" and kw["group"] == "finisher" and kw["extra_groups"] == []
+    assert kw["user"] == "walled" and kw["group"] == "walled" and kw["extra_groups"] == []
     assert argv[0] == "/usr/bin/timeout" and "runuser" not in argv
     assert not any(TOKENS["B"] in a or "CLAUDE_CODE_OAUTH_TOKEN" in a for a in argv)
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == TOKENS["B"] and TOKENS["A"] not in env.values()
@@ -230,7 +228,7 @@ def test_the_canary_marks_this_image_and_only_a_full_pass_on_this_image_counts(
     monkeypatch.setattr(agent, "MARK_UID", os.getuid())  # root's on a workspace; this test's user here
 
     def wall_checks(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
-        if argv[:4] == ["runuser", "-u", "finisher", "--"]:  # the runner's three checks, all passing
+        if argv[:4] == ["runuser", "-u", "walled", "--"]:  # the runner's three checks, all passing
             if "curl" in argv:
                 return subprocess.CompletedProcess(argv, 126, stdout="", stderr="offline: curl is not allowed")
             return subprocess.CompletedProcess(argv, 0, stdout="NET_CLOSED DOCX_OK", stderr="")

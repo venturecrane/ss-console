@@ -1,0 +1,141 @@
+#!/bin/bash
+# ops-supervisor (cron, every 5 minutes, client workspaces): each firm request the work runner left this workspace
+# (~/inbox/monitor-<stamp>-<row>.md, bin/ops-coordinator-run to_monitor) is claimed here, its task renamed
+# ~/inbox/task-monitor-<stamp>-<row>.md, and made by the Document Deliverables System: each tick runs its Supervisor
+# (the checkout's launcher, ops-machine/run supervisor), which starts and looks after the Coordinators. They run on
+# their own; one tick at a time (flock). A Supervisor that fails pages SMD once, until one works.
+# On where this seat's workspaces.json monitor.eight is "standalone". Any other word, or none, is off: logged, the tick
+# exits 1, and a request that waits pages SMD once (2026-12-16: a switch this checkout did not name yet left every
+# request waiting with nothing said). The model is monitor.model: none pages SMD once.
+# The checkout: with no request running, each tick first brings it to main's newest (ops-checkout-lib.sh
+# checkout_to_main, the call bin/ops-coordinator-run makes before a job), so a merged change is live without waiting for
+# a job. Never while a request or its ready-made run goes on: they read their pages and code from that tree. A refresh
+# that fails is logged and the tick runs on the tree it has.
+# The checkout's own Python: right after that, when the programs' venv was installed from other pins than the
+# checkout's (its stamp), ops-tasks-venv brings it up to date (pins_current), so a merged dependency never waits for
+# someone to run it by hand. Under the lock bin/ops-coordinator-run refreshes it under, never waited for, and never
+# while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
+# logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
+# Where the programs, their venv and its pins are is the launcher's to say. A checkout with no launcher (older than this
+# image) runs nothing: logged, the tick exits 1, and a request that waits pages SMD once.
+# Test seams: OPS_JOB, OPS_REPO, OPS_RUN, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_CHECKOUT_LIB,
+# OPS_TASKS_VENV_TOOL, OPS_PS, OPS_WORKRUNNER_REFRESH_SECONDS.
+set -uo pipefail
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+ST="$HOME/state/monitor"
+mkdir -p "$ST" "$HOME/logs" "$HOME/inbox" "$HOME/outbox"
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+conf() {  # conf <monitor key>: this seat's workspaces.json monitor.<key>, or empty
+  jq -r --arg s "${OPS_SEAT_APP:-}" --arg k "$1" \
+    '[.workspaces[] | select(.seat_app == $s) | .monitor[$k] // empty] | first // empty' \
+    "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null
+}
+exec 9>"$ST/lock"
+flock -n 9 || exit 0
+
+RUN="${OPS_RUN:-$REPO/operator/ops-machine/run}"
+SLUG="${OPS_WORKSPACE_SLUG:-$(cat /etc/smd-ops-workspace 2>/dev/null)}"
+now() { date -u +%Y%m%dT%H%M%SZ; }
+page() {
+  if [ -z "${OPS_HC_URL:-}" ]; then echo "$(now) no OPS_HC_URL; not paged: $1"; return; fi
+  curl -fsS -m 10 --retry 3 --data-raw "$1" "$OPS_HC_URL/fail" >/dev/null || echo "$(now) page failed: $1"
+}
+program() {  # program <name> <args...>: one of the launcher's programs (under ops-job, so the idle stop never
+  # cuts it off halfway, and with the client's key never in its environment); its last line.
+  (env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" OPS_WORKSPACE_SLUG="$SLUG" \
+    "${OPS_JOB:-/opt/ops/bin/ops-job}" "$RUN" "$@" \
+      --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" \
+    < /dev/null | tail -n 1
+}
+once() {  # once <mark> <code>: SMD paged for it once, until the mark is taken away
+  [ -e "$ST/$1" ] || { : > "$ST/$1"; page "monitor $2"; }
+}
+# shellcheck source=ops-checkout-lib.sh
+. "${OPS_CHECKOUT_LIB:-$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh}"
+refresh() {  # the checkout to main's newest; a refresh that fails is logged and the tick runs on what it has
+  # shellcheck disable=SC2034 # read by checkout_to_main, in the file sourced above
+  CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
+  # shellcheck disable=SC2034 # read by checkout_to_main
+  CHECKOUT_LOG="$HOME/logs/monitor.log" CHECKOUT_ERR="$HOME/logs/monitor-checkout.log"
+  checkout_to_main || echo "$(now) checkout not refreshed (${CHECKOUT_WHY:-unknown}), running on it as it is" >> "$HOME/logs/monitor.log"
+}
+venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a ready-made run goes on by itself; a
+  # hand filing names it by its short path), or the processes cannot be listed: an unread list is never "nothing runs"
+  local all
+  all=$("${OPS_PS:-ps}" -axww -o args= 2>/dev/null) && [ -n "$all" ] || return 0
+  # both of the script's names: a run started under the old one is still a run
+  case "$all" in *ops-coordinator-run* | *ops-workrunner-run* | *"$("$RUN" in-use || echo .venv/)"*) return 0 ;; esac
+  return 1
+}
+pins_current() {  # the programs' venv brought to the checkout's pins (the header above); never waits, never stops the tick
+  local lock pins failed="$ST/venv-failed" want rc=0
+  lock=$("$RUN" path lock) && pins=$("$RUN" path pins) && [ -n "$lock" ] || return 0
+  [ -f "$pins" ] || return 0
+  want=$({ sha256sum "$pins" 2>/dev/null || shasum -a 256 "$pins"; } | cut -d' ' -f1)
+  if [ "$want" = "$(cat "$("$RUN" path stamp)" 2>/dev/null)" ]; then rm -f "$failed"; return 0; fi
+  [ "$want" != "$(cat "$failed" 2>/dev/null)" ] || [ -n "$(find "$failed" -mmin +60 2>/dev/null)" ] || return 0
+  mkdir -p "$(dirname "$lock")"
+  exec 8> "$lock"
+  if flock -n 8 && ! venv_in_use; then
+    echo "$(now) jobs venv behind the checkout's pins: installing" >> "$HOME/logs/monitor.log"
+    (
+      unset ANTHROPIC_API_KEY FLY_API_TOKEN
+      exec python3 -c '
+import os, signal, subprocess, sys
+run = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    sys.exit(run.wait(timeout=int(sys.argv[1])))
+except subprocess.TimeoutExpired:
+    os.killpg(run.pid, signal.SIGKILL)
+    run.wait()
+    sys.exit(124)
+' "${OPS_WORKRUNNER_REFRESH_SECONDS:-600}" "${OPS_TASKS_VENV_TOOL:-/opt/ops/bin/ops-tasks-venv}" "$REPO"
+    ) >> "$HOME/logs/monitor.log" 2>&1 < /dev/null 8>&- 9>&- || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      rm -f "$failed"
+    else
+      echo "$(now) jobs venv not brought up to date (exit $rc), running on what is there" >> "$HOME/logs/monitor.log"
+      [ -e "$failed" ] || page "monitor jobs_venv_install_failed"
+      echo "$want" > "$failed"
+    fi
+  fi
+  exec 8>&-
+}
+requests_running || { refresh; [ ! -x "$RUN" ] || pins_current; }
+if [ ! -x "$RUN" ]; then
+  echo "$(now) this checkout has no launcher (operator/ops-machine/run), it is older than this image: no request is worked on" >> "$HOME/logs/monitor.log"
+  if compgen -G "$HOME/inbox/monitor-*.md" > /dev/null || compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null; then
+    once no-launcher monitor_no_launcher
+  fi
+  exit 1
+fi
+rm -f "$ST/no-launcher"
+if [ "$(conf eight)" != standalone ]; then
+  echo "$(now) this checkout's workspaces.json does not say monitor.eight is standalone for ${OPS_SEAT_APP:-no seat}: no request is worked on" >> "$HOME/logs/monitor.log"
+  if compgen -G "$HOME/inbox/monitor-*.md" > /dev/null || compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null; then
+    once switched-off monitor_switched_off
+  fi
+  exit 1
+fi
+rm -f "$ST/switched-off"
+
+for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
+  [ -e "$t" ] || continue
+  mv "$t" "$HOME/inbox/task-$(basename "$t")" 2>/dev/null
+done
+compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null || exit 0
+MODEL=$(conf model)
+if [ -z "$MODEL" ]; then
+  once no-model monitor_no_model
+  exit 0
+fi
+rm -f "$ST/no-model"
+export OPS_HC_URL
+mkdir -p "$ST/eight"
+if program supervisor --model "$MODEL"; then
+  rm -f "$ST/no-supervisor"
+else
+  once no-supervisor monitor_supervisor_failed
+fi
+exit 0

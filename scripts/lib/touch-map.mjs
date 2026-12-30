@@ -71,15 +71,18 @@ export const TOUCH_RULES = [
   { cls: 'client-work', re: /^operator\/eight\// },
   { cls: 'client-work', re: /^operator\/ops-machine\/finisher\// },
   // The workspace's programs that run a client's task, named for the component
-  // they belong to: `finisher` (the Coordinator's pickup: its tick, claims and
-  // walls), `workrunner` (a task's run and its agent) and `monitor` (the
-  // Supervisor). A new
-  // program of any of the three carries its name and is caught here; the
-  // workspace's own upkeep (triage, failover, idle stop, sweep, the shell) is not.
+  // they belong to: `coordinator` (its tick, its taking of a task and a task's
+  // run), `supervisor`, and `walled` and `walls` (the agent and its fence);
+  // until 2026-12-30 `finisher`, `workrunner` and `monitor`, which the old-name
+  // links still carry. A new program of any of them carries its name and is
+  // caught here; the workspace's own upkeep (triage, failover, idle stop, sweep,
+  // the shell) is not. The launcher they all start the checkout's code with is
+  // one of them.
   {
     cls: 'client-work',
-    re: /^operator\/ops-machine\/bin\/(?:ops-)?(?:finisher|workrunner|monitor)\b[^/]*$/,
+    re: /^operator\/ops-machine\/bin\/(?:ops-)?(?:coordinator|supervisor|walled|walls|finisher|workrunner|monitor)\b[^/]*$/,
   },
+  { cls: 'client-work', re: /^operator\/ops-machine\/run$/ },
 
   // seat
   { cls: 'seat', re: /^operator\/templates\// },

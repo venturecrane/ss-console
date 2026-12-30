@@ -479,7 +479,7 @@ def test_only_the_one_word_switches_them_on_and_those_taken_here_are_still_their
 
 
 def test_what_the_workspaces_tick_runs_by_the_switch(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
-    """bin/ops-monitor itself: on, the Supervisor; off, nothing at all, said by exit 1 and one page while a request waits."""
+    """bin/ops-supervisor itself: on, the Supervisor; off, nothing at all, said by exit 1 and one page while a request waits."""
     tmp = stand.root
     (stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE).unlink()
     lock = "import fcntl, sys\ntry:\n    fcntl.flock(int(sys.argv[2]), 6)\nexcept OSError:\n    sys.exit(1)\n"
@@ -493,7 +493,8 @@ def test_what_the_workspaces_tick_runs_by_the_switch(stand: Stand, monkeypatch: 
         (tmp / name).write_text(text)
         (tmp / name).chmod(0o755)
     (tmp / "lib.sh").write_text("checkout_to_main() { :; }\n")
-    for name, value in (("OPS_REPO", str(stand.repo)), ("OPS_PY", f"{tmp}/python"),
+    for name, value in (("OPS_REPO", str(stand.repo)), ("OPS_RUN", str(OPERATOR / "ops-machine/run")),
+                        ("OPS_PY", f"{tmp}/python"),
                         ("OPS_CHECKOUT_LIB", f"{tmp}/lib.sh"), ("PATH", f"{tmp}:/usr/bin:/bin"),
                         ("OPS_JOB", f"{tmp}/ops-job"),
                         ("OPS_HC_URL", "https://hc.invalid/x")):  # fmt: skip
@@ -505,7 +506,7 @@ def test_what_the_workspaces_tick_runs_by_the_switch(stand: Stand, monkeypatch: 
         (tmp / "ran").unlink(missing_ok=True)
         (tmp / "fails").write_text(str(fails))
         stand.switch(model="model-x", **more)
-        done = subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=False, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-monitor
+        done = subprocess.run([str(OPERATOR / "ops-machine/bin/ops-supervisor")], check=False, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-supervisor
         ran = (tmp / "ran").read_text().split() if (tmp / "ran").exists() else []
         assert ran in ([], ["eight.supervisor"])  # nothing else is ever run
         return bool(ran), done.returncode

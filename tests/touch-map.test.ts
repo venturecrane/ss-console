@@ -103,18 +103,23 @@ describe('touch map: single paths', () => {
     ['operator/eight/tests/test_finish.py', 'none'],
     ['operator/ops-machine/finisher/candidates.py', 'client-work'],
     // The workspace programs that run a client's job, by the component they
-    // belong to; ops-finisher-claim, workrunner-agent and finisher-walls are
-    // the variations the rule was not written from.
+    // belong to, under their names and their old ones, and their launcher.
+    ['operator/ops-machine/bin/ops-supervisor', 'client-work'],
+    ['operator/ops-machine/bin/ops-coordinator-take', 'client-work'],
+    ['operator/ops-machine/bin/ops-coordinator-run', 'client-work'],
+    ['operator/ops-machine/bin/walled-agent', 'client-work'],
+    ['operator/ops-machine/bin/walls', 'client-work'],
+    ['operator/ops-machine/bin/ops-coordinator-tick', 'client-work'],
     ['operator/ops-machine/bin/ops-monitor', 'client-work'],
-    ['operator/ops-machine/bin/ops-finisher-claim', 'client-work'],
-    ['operator/ops-machine/bin/ops-workrunner-run', 'client-work'],
     ['operator/ops-machine/bin/workrunner-agent', 'client-work'],
     ['operator/ops-machine/bin/finisher-walls', 'client-work'],
+    ['operator/ops-machine/run', 'client-work'],
     ['operator/ops-machine/workspaces.json', 'seat'],
     // The workspace's own upkeep runs no client job.
     ['operator/ops-machine/bin/ops-triage', 'none'],
     ['operator/ops-machine/bin/ops-claude-failover', 'none'],
     ['operator/ops-machine/bin/ops-idle-stop', 'none'],
+    ['operator/ops-machine/bin/ops-schedule', 'none'],
     ['operator/ops-machine/laptop/ops-handoff', 'none'],
     ['operator/ops-machine/bin/tests/test_ops_monitor.py', 'none'],
     ['operator/packs/law_ca/tests/test_format_strict.py', 'none'],
