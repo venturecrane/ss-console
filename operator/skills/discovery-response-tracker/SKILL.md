@@ -323,13 +323,11 @@ connect against A&P's venues.
 
 ## Permissions (not a hard "never")
 
-Per the proposal, permissions are the firm's to set and per ADR 0035 there are no
-imposed defaults. The deadline present-for-confirm and the compel-point flag ship with
-`draft_for_review` as the **authored, cautious default**. A firm may, over time, raise the
-inbound calendar-write toward autonomous **once the engine read or the by-hand computation
-is calibrated and trusted on its real matters** (`customer.yaml` `entitlements.exposure`).
-The never-send line and the never-write-the-letter line are not permissions to raise; they are
-lane invariants.
+The attorney's confirmation of a deadline is a step of this skill, not a permission level.
+It holds whatever the firm set for saving into its systems: `internal_write` at `autonomous`
+lets the calendar write run once the attorney has confirmed, and never in place of the
+confirmation. The compel-point flag, the never-send line and the never-write-the-letter line
+hold at every level too.
 
 ## How it works (mapped to the real connector tools)
 

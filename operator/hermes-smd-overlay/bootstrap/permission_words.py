@@ -25,7 +25,8 @@ _CEILING_SOUL_LINE: dict[str, str] = {
 _SAVING_SOUL_LINE = (
     "write into the systems of the people you work for when a skill or a person's "
     "request calls for it, and only then. The write takes effect the moment you make "
-    "it; nobody reviews it first"
+    "it; nobody reviews it first. Where a skill has a person confirm before a write, "
+    "that is a step of the skill: get the confirmation first, whatever this level is"
 )
 
 # Per-(action, ceiling) overrides where the generic ceiling sentence would send
