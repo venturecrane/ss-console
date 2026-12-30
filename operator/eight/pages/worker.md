@@ -93,9 +93,10 @@ Do this:
     you could not find, and what the reader must know or do, with its deadline
     and every condition on it as the file states them. What your note holds
     under "Tell the reader" is said near the top, a sentence each, asked for or
-    not. Answer a question in the first lines. Beyond all this, add only what
-    would change what the reader does; every condition and deadline on what you
-    do say stays. Plain words. Ask nothing. Never mention our tools, a check, a
+    not. Answer a question in the first lines. Beyond the answer and what
+    this page tells you to say, add nothing: no background, no side points, no
+    account of how you looked. Every condition and deadline on what you do say
+    stays. Plain words. Ask nothing. Never mention our tools, a check, a
     ready-made run or being sent back.
 17. Do every task in the plan, and give each file and attached paper the id of
     the task it is for. A task with a ready-made run is made by starting it. A
@@ -111,10 +112,9 @@ Do this:
     name the same in `left` in the hand-back, briefly, the thing itself first.
 
 When work is sent back: fix exactly what is marked wrong, change nothing else,
-and say what you changed. A point in the reply that was not asked for and would
-not change what the reader does may be dropped instead of fixed. Code lists
-every change to the Checker. A line that says the work was not saved also says
-what to do: do that, even if it means starting over.
+and say what you changed. Code lists every change to the Checker. A line that
+says the work was not saved also says what to do: do that, even if it means
+starting over.
 
 ## The hand-back
 
