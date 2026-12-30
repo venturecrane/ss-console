@@ -32,7 +32,7 @@ workspace() {
   check "$1: and by its old name" as_ops "$1" bash -c '{ sudo -n /opt/ops/bin/workrunner-agent --accounts || true; } 2>&1 | grep "^CLIENT_KEY"'
   check "$1: the wall check runs by its old name" as_ops "$1" sudo -n -u walled /opt/ops/bin/finisher-walls
   check "$1: ops has no other sudo" as_ops "$1" bash -c '! sudo -n /bin/true'
-  check "$1: the claim script runs by both names" as_ops "$1" bash -c 'for s in ops-coordinator-take ops-finisher-claim; do [ -x /opt/ops/bin/$s ] && bash -n /opt/ops/bin/$s || exit 1; done'
+  check "$1: every old name still leads to its script" as_ops "$1" bash -c 'n=0; while read -r old new; do [ "$(readlink /opt/ops/bin/$old)" = "$new" ] && [ -x "/opt/ops/bin/$old" ] || { echo "$old"; exit 1; }; n=$((n + 1)); done < <(grep -vE "^(#|$)" /opt/ops/old-names); [ "$n" -ge 1 ]'
 }
 # The key is a made-up word: without one a workspace refuses the agent, and nothing here calls a model.
 boot ws1 boot-ws -e OPS_WORKSPACE=boot-test -e OPS_TOOL_ANTHROPIC_API_KEY=not-a-key
