@@ -11,7 +11,6 @@
     python -m tasks.handover_seat stop-open <request.json>
     python -m tasks.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m tasks.handover_seat answer-file <Graph message id> <attachment id>
-    python -m tasks.handover_seat request <request email's Message-ID or Graph id>
     python -m tasks.handover_seat prefer <request.json>
     python -m tasks.handover_seat correct <request.json>
 
@@ -324,10 +323,6 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
     return request({"action": "handover_stage", "owed_id": owed, "tasks": tasks})
 
 
-#: A ``since`` no message is received after: the thread read gives the request email's words and no message.
-NEVER = "9999-12-31T23:59:59Z"
-
-
 def _of_file(
     argv: list[str],
     request: Callable[[dict[str, Any]], dict[str, Any]],
@@ -369,9 +364,6 @@ def run(
         return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": argv[2]})
-    if len(argv) == 2 and argv[0] == "request":
-        # The request email's own words (a replay's envelope rebuild): no thread message is after this time.
-        return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": NEVER, "with_request": True})
     if len(argv) == 3 and argv[0] == "answer-file":
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
     if len(argv) == 4 and argv[0] == "answer-file" and argv[3].isdigit():

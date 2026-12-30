@@ -1,8 +1,8 @@
 """A job's open question answered through the runner's own signal, and this workspace's switches as read.
 
 ``signal`` records an answer to the question a waiting job has open (workrunner/core/signals.py ``answer``), applied
-at the runner's next tick: the firm's library holding what was asked for (seat_job.py ``answer_wait``), or a replay's
-fallback value (readiness_fallback.py). ``workrunner_settings`` and ``workrunner_switch`` read this workspace's own
+at the runner's next tick: the firm's library holding what was asked for (seat_job.py ``answer_wait``).
+``workrunner_settings`` and ``workrunner_switch`` read this workspace's own
 ``workrunner`` entry in ops-machine/workspaces.json.
 """
 
@@ -14,9 +14,6 @@ from typing import Any
 
 from workrunner.core import signals, store
 from workrunner.standins.clock import SystemClock
-
-#: Where a job's asked question is marked, with its answer once one is taken.
-MARKS = "asked.json"
 
 
 def workrunner_settings(repo: Path, seat_app: str) -> dict[str, Any]:
@@ -62,4 +59,4 @@ def signal(
         st.conn.close()
 
 
-__all__ = ["MARKS", "signal", "workrunner_settings", "workrunner_switch"]
+__all__ = ["signal", "workrunner_settings", "workrunner_switch"]

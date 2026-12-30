@@ -13,8 +13,6 @@ back:
   Message-ID is a job's ``request_ref`` in any lane's ledger). The thread is found through the reply
   binding's own lookup (``reply_binding.request_email``), so the request is the Inbox message the job's reply
   binds to, and the requester is its sender.
-  With ``with_request`` it also gives the request email's own subject and words: a readiness replay of a past job
-  rebuilds its envelope from them once the request index has nulled its copy (7 days), never written anywhere.
   It also gives ``sent``, apart from ``messages``: every message this mailbox SENT in the thread after
   ``since`` (Sent Items, so a reply sent by hand with no audit row is there too), each with its recipients, so
   the workspace can name the reply that answered a request (the quiet ending, ``handover_settle.py``). When
@@ -67,10 +65,6 @@ MAX_PAGES = 5
 OWN_READS_S = 30.0
 #: The most of one message's own words the workspace is given.
 TEXT_MAX = 8000
-#: The most of a request email's words a replay is given: the lanes' own envelope cap (demand, records, litigation).
-REQUEST_TEXT_MAX = 20000
-#: A subject as an envelope may carry it (records_verbs ``MAX_SUBJECT``).
-SUBJECT_MAX = 998
 #: What one answer carries: one seat console answer's bytes (base64 on one line of the console's stdout).
 MAX_FILE_BYTES = 8 * 1024 * 1024
 #: The largest attachment read at all, in pieces of ``MAX_FILE_BYTES``: above what a mail server takes in one
@@ -255,18 +249,6 @@ def not_after(at: str, since: str) -> bool:
     return t <= s
 
 
-def _request_words(ops: MsGraphOps, graph_message_id: str) -> dict[str, str]:
-    """The request email's subject and whole body as text, by its Graph id, read only (``with_request``)."""
-    from .msgraph_lookup import _read
-
-    m = _read(ops, ops._mail_path("messages", graph_message_id) + "?$select=subject,body")
-    body = m.get("body") if isinstance(m, dict) else None
-    content = str(body.get("content") or "") if isinstance(body, dict) else ""
-    html = isinstance(body, dict) and str(body.get("contentType") or "").lower() == "html"
-    text = (html_to_text(content) if html else content).strip()[:REQUEST_TEXT_MAX]
-    return {"subject": str((m or {}).get("subject") or "")[:SUBJECT_MAX], "text": text}
-
-
 def _addresses(m: dict[str, Any]) -> list[str]:
     out = []
     for key in ("toRecipients", "ccRecipients"):
@@ -321,12 +303,8 @@ def sent_after(ops: MsGraphOps, conversation: str, since: str) -> list[dict[str,
     return sorted(out, key=lambda m: (m["received_at"], m["graph_message_id"]))
 
 
-def thread_after(
-    ops: MsGraphOps, request_ref: str, since: str, queued: frozenset[str], with_request: bool = False
-) -> dict[str, Any]:
-    """The request's sender and every message received in its thread after ``since`` (ISO, UTC, ``Z``); with
-    ``with_request``, the request email's own subject and words too (``request``): a replay of a past job on the
-    firm's workspace rebuilds its envelope from them once the request index has let its copy go."""
+def thread_after(ops: MsGraphOps, request_ref: str, since: str, queued: frozenset[str]) -> dict[str, Any]:
+    """The request's sender and every message received in its thread after ``since`` (ISO, UTC, ``Z``)."""
     from .msgraph_lookup import _quoted, inbox_id, read_messages
     from .reply_binding import request_email
 
@@ -334,7 +312,6 @@ def thread_after(
     if not found or not found.get("conversation_id"):
         raise Refused("request_not_found", "the request email is not in this mailbox's Inbox")
     conversation, request_id = str(found["conversation_id"]), str(found.get("graph_message_id") or "")
-    words = _request_words(ops, request_id) if with_request and request_id else None
     inbox, me = inbox_id(ops), ops.mailbox().strip().lower()
     path = (
         ops._mail_path("messages")
@@ -367,7 +344,7 @@ def thread_after(
     sent = sent_after(ops, conversation, since)
     if sent is not None:
         got["sent"] = sent
-    return {**got, "request": words} if words is not None else got
+    return got
 
 
 def file(ops: MsGraphOps, graph_message_id: str, attachment_id: str, offset: int | None = None) -> dict[str, Any]:
@@ -422,9 +399,8 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 return {"ok": False, "error": "no_ledger"}
             queued = queued_refs(str(broker.audit_db_path))
             got = thread_after(
-                broker.msgraph, str(request.get("request_ref") or ""), str(request.get("since") or ""), queued,
-                with_request=request.get("with_request") is True,
-            )  # fmt: skip
+                broker.msgraph, str(request.get("request_ref") or ""), str(request.get("since") or ""), queued
+            )
             say_what_each_answered(str(broker.audit_db_path), got.get("sent") or [], ours=True)
             return got
         if action == "firm_answer_file":

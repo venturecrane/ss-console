@@ -204,3 +204,24 @@ def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_t
     claimed = _HeldChronSeat(ours=False)
     assert _finish(tmp_path / "other", claimed, dry) == "take_take_refused"
     assert not {"file", "file_version", "chron_deliver:confirm"} & set(claimed.ops)
+
+
+def test_finish_from_refuses_a_replays_manifest_and_a_job_the_seat_no_longer_queues(tmp_path: Path) -> None:
+    """Defense in depth: a manifest marked a replay is never filed for real; and a finish whose
+    job is not in the drafting queue now (claimed or ended on the seat) files nothing."""
+    out = tmp_path / "dry"
+    out.mkdir()
+    (out / "record.json").write_text("{}")
+    manifest = {"lane": "drafting", "job_id": "01JPAST", "matter_id": "m-7", "message_ref": "", "document_class": "memo",
+                "revise_folder_id": "", "filings": [], "record_sha256": finish_from.sha256_of(out / "record.json")}  # fmt: skip
+    (out / dry_sitting.FINISH).write_text(json.dumps({**manifest, "replay": True}))
+    assert finish_from.check_outputs("01JPAST", out) == "finish_replay_manifest"
+    (out / dry_sitting.FINISH).write_text(json.dumps(manifest))
+    seat_ops: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        seat_ops.append(op)
+        return {"ok": False, "error": "not_queued"}  # the seat claimed it: its queue file is gone
+
+    got = finish_from.finish_document("01JPAST", out=out, home=tmp_path / "home", seat=seat, claims=tmp_path / "none")
+    assert got == "envelope_not_queued" and seat_ops == ["envelope"]  # nothing filed, nothing sent
