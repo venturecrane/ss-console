@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import pytest
-from negotiation_ws_kit import M1, Seat, aside, both, docx, eml, event, multi
+from negotiation_ws_kit import M1, Seat, aside, both, docx, eml, event, listed, multi
 
 from tasks import arrivals
 from tasks.negotiation import state as state_mod, votes
@@ -189,7 +189,6 @@ def _said(words: str, day: str = "2026-10-05", printed: str = "October 5, 2026",
          ".eml", _said(ANSWER, message=1), OTHERS),
         ("October 5, 2026", _mail(FIRM, LEE, 19, "FYI" + _block(f"From: {CARRIER}", HEAD[1], "To:", body=ANSWER)),
          ".eml", _said(ANSWER, message=1), OTHERS),
-        ("October 5, 2026", docx(UNSIGNED), ".docx", _said(ANSWER), OTHERS),
         ("October 5, 2026", _enclosed(20, UNSIGNED, FIRM, LEE), ".eml", _said(ANSWER, message=1), OTHERS),
         # when
         ("October 5, 2026", _mail(CARRIER, FIRM, 2, ANSWER), ".eml", _said(ANSWER), EARLY),
@@ -200,6 +199,8 @@ def _said(words: str, day: str = "2026-10-05", printed: str = "October 5, 2026",
         ("October 5, 2026", _mail(CARRIER, FIRM, 20, RECEIVED), ".eml",
          _said(RECEIVED, "2026-10-07", "October 7, 2026"), NO_DAY),
         ("", _mail(CARRIER, FIRM, 20, ANSWER), ".eml", _said(ANSWER), NO_DAY),
+        ("", docx(f"October 19, 2026\n{UNSIGNED}"), ".docx",
+         _said(f"October 19, 2026 {UNSIGNED}", "2026-10-19", "October 19, 2026"), NO_DAY),
         ("", _mail(CARRIER, FIRM, 20, ANSWER), ".eml", _said(ANSWER, "2026-10-20", "2026-10-20"), NO_DAY),
         ("", _mail(CARRIER, FIRM, 20, RECEIVED), ".eml", _said(RECEIVED, "2026-10-07", "October 7, 2026"), NO_DAY),
         ("", _enclosed(20, f"October 19, 2026\nDana Example\n{ANSWER}"), ".eml",
@@ -216,6 +217,44 @@ def test_an_answer_the_papers_do_not_show_enters_nothing_and_smd_hears(
     seat.run(both(_answered(**said)), capsys)
     (reason,) = _reasons(seat)
     assert _demands(seat) == [] and why in reason
+
+
+def test_a_carriers_letter_saved_alone_answers_and_its_own_offer_goes_in_too(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    offer = "Sample Mutual offers $15,000 to settle for Dana Example."
+    _save(seat, "d1", _letter(), ext=".docx")
+    _save(seat, "a1", docx(f"October 19, 2026\n{ANSWER}\n{offer}"), ext=".docx")
+    theirs = event([("a1", 0)], offer, "offer", 15000, "2026-10-19", date_words="October 19, 2026")
+    seat.run(both(_answered(), theirs), capsys)
+    assert _demands(seat) == [("250000", "2026-10-05"), (None, None)] and seat.client.alerts == []
+
+
+FOLLOW_UP = "We have not had your response to our demand of $250,000."
+
+
+@pytest.mark.parametrize(
+    "right",
+    [
+        listed(asides=[aside([("d1", 0)], "not_sent", 250000, firm=True)]),  # it calls no letter an answer
+        # it calls that letter the answer, and elsewhere says the firm wrote it
+        listed(_answered(words=FOLLOW_UP), asides=[aside([("a1", 0)], "second_hand", 250000, firm=True)]),
+        listed(asides=[aside([("a1", 0)], "second_hand", 250000, firm=True)]),
+    ],
+)
+def test_our_own_letter_saved_alone_is_no_answer_when_one_reader_says_whose_it_is(tmp_path, monkeypatch, capsys, right):
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "d1", _letter(), ext=".docx")
+    _save(seat, "a1", docx(f"October 12, 2026\nDana Example\n{FOLLOW_UP}\nExample Law Group LLP"), ext=".docx")
+    seat.run([listed(_answered(words=FOLLOW_UP)), right], capsys)
+    assert seat.sb.writes == [] and len(seat.client.alerts) == 1
+
+
+def test_a_lone_letter_answers_nothing_when_a_row_of_ours_has_that_day(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, {"row": 0, "demand_amount": "225000", "demand_date": "2026-10-05"})
+    _save(seat, "d1", _letter(), ext=".docx")
+    _save(seat, "a1", docx(f"October 19, 2026\n{UNSIGNED}"), ext=".docx")
+    seat.run(both(_answered()), capsys)
+    assert seat.sb.writes == [] and _reasons(seat) == [SECOND_HAND]
 
 
 def test_the_demand_itself_is_never_its_own_answer(tmp_path, monkeypatch, capsys):

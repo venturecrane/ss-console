@@ -64,6 +64,7 @@ WHY = {
 }
 UNSENT_VERSIONS = "the file holds different versions of the firm's demand and nothing shows which was sent"
 SECOND_HAND = "only a quoted copy or an answer shows it was sent, and another figure of ours has its amount or day"
+OWN_ANSWER = "a reader says the firm itself wrote the paper that is called the other side's answer"
 NOT_AGREED = "the readers do not agree on it"
 
 Source = tuple[str, int]
@@ -228,16 +229,20 @@ def _addressed(m: msgs.Message) -> bool:
 
 def _unanswered(e: dict[str, Any], p: Papers) -> str:
     """Why the entry does not show the other side answering the firm's figure, or "". Its day is the one the figure's
-    own message prints. An enclosed letter is its email's: that email's header shows who wrote it and when."""
+    own message prints. An enclosed letter is its email's: that email's header shows who wrote it and when.
+    A letter standing alone shows neither to code: whose it is is the readers', as for the other side's offer in one
+    (``_in_the_way`` holds them to it), and its day is not checked."""
     sent, first = e["sent"], sources_of(e)[0]
     at = (sent["file"], sent["message"])
     m, made = p.at(at), p.at(first)
     by = p.at((at[0], 0)) if m is not None and m.form == msgs.ATTACHMENT else m
-    if m is None or by is None or made is None or at == first or not _addressed(by) or p.firm.wrote(by.sender):
+    if m is None or by is None or made is None or at == first:
+        return "the reader names no message that answers the firm's figure"
+    if not by.is_letter and (not _addressed(by) or p.firm.wrote(by.sender)):
         return "the reader names no message of the other side's that answers the firm's figure"
     if not quotes.in_body(sent["words"], p.docs[at[0]], m, quotes.MIN_QUOTE):
         return "the words quoted for the answer are not in that message"
-    if (by.sent or "") < e["date"]:
+    if not by.is_letter and (by.sent or "") < e["date"]:
         return "that answer is not dated on or after the firm's figure"
     printed = made.sent == e["date"] if made.sent else quotes.in_body(e["date_words"], p.docs[first[0]], made)
     return "" if printed else "the other side answered it, and it does not print that day itself"
@@ -280,18 +285,25 @@ def _day(e: dict[str, Any], p: Papers) -> str:
     return _unsent(e, p) if e["side"] == "ours" else ""
 
 
+def _answered(e: Entry) -> bool:
+    return (e.said["sent"] or {}).get("by") == ANSWERED
+
+
 def _second_hand(e: Entry) -> bool:
     """Only a copy quoted in another message, or the other side's answer, shows the firm's figure went out."""
     sent = e.said["sent"] or {}
-    return sent.get("by") == ANSWERED or (sent.get("by") == "email" and sent["message"] > 0)
+    return _answered(e) or (sent.get("by") == "email" and sent["message"] > 0)
 
 
-def _in_the_way(a: Agreed, agreed: list[Agreed], p: Papers) -> str:
+def _in_the_way(a: Agreed, agreed: list[Agreed], firms: set[Source], p: Papers) -> str:
     """Why an event of the firm's that no reader proves first hand is not entered, or "": it may be another copy of
-    one already there, so nothing else of the firm's may have its amount or its day."""
+    one already there, so nothing else of the firm's may have its amount or its day.
+    ``firms``: the messages a reader says the firm wrote, none of which is an answer to it."""
     e = a.entries[0]
     if e.said["side"] != "ours" or not all(_second_hand(x) for x in a.entries):
         return ""
+    if any((x.said["sent"]["file"], x.said["sent"]["message"]) in firms for x in a.entries if _answered(x)):
+        return OWN_ANSWER
     rows, day = tab_of(e.key[0] if e.key else 1, p).get("rows") or [], e.said["date"]
     others = [x.entries[0] for x in agreed if x is not a and x.entries[0].said["side"] == "ours"]
     held = any(same_amount(r, "ours", e.cents) or str(r.get("demand_date") or "")[:10] == day for r in rows)
@@ -438,7 +450,9 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     carried = {id(e) for a in agreed for e in a.entries}
     left = [e for e in entries if id(e) not in carried]
     questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
-    agreed = [replace(a, barred=_in_the_way(a, agreed, p)) for a in agreed]
+    said = [e.said for e in entries if e.said["side"] == "ours"] + [a for _r, a in asides if a["from_firm"]]
+    firms = {s for x in said for s in sources_of(x)[:1]}
+    agreed = [replace(a, barred=_in_the_way(a, agreed, firms, p)) for a in agreed]
     arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
     return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 
