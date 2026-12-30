@@ -12,32 +12,22 @@
  */
 
 import type { ActionClass } from './customer-yaml/types'
+import { PERMISSION_SCALE, type PermissionValue } from './permission-scale'
 
-export type Ceiling = 'autonomous' | 'confirm' | 'draft_for_review' | 'refused'
+export type Ceiling = PermissionValue
 
-/**
- * Restrictiveness ordering, mirrors `operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py`
- * `_RESTRICTIVENESS`. Higher = more restrictive. Single source for the
- * raise/lower asymmetry and the floor comparison on the TS side.
- */
-const RESTRICTIVENESS: Record<Ceiling, number> = {
-  autonomous: 0,
-  confirm: 1,
-  draft_for_review: 2,
-  refused: 3,
-}
+const LEAST_TO_MOST: readonly Ceiling[] = PERMISSION_SCALE.map((l) => l.value)
 
 export function isCeiling(value: unknown): value is Ceiling {
-  return (
-    value === 'autonomous' ||
-    value === 'confirm' ||
-    value === 'draft_for_review' ||
-    value === 'refused'
-  )
+  return (LEAST_TO_MOST as readonly unknown[]).includes(value)
 }
 
+/**
+ * How restrictive a level is, higher being more, from the scale's own order: the
+ * ranking of `LEVELS` in operator/hermes-smd-overlay/shared/seat_config.py.
+ */
 export function restrictiveness(c: Ceiling): number {
-  return RESTRICTIVENESS[c]
+  return LEAST_TO_MOST.length - 1 - LEAST_TO_MOST.indexOf(c)
 }
 
 // 'n/a' is never RETURNED by changeDirection() below, but it is the DB default
@@ -52,7 +42,7 @@ export type ChangeDirection = 'raise' | 'lower' | 'lateral' | 'n/a'
  * (more autonomy) — the privileged direction ADR 0026 §5 guards.
  */
 export function changeDirection(oldValue: Ceiling, newValue: Ceiling): ChangeDirection {
-  const delta = RESTRICTIVENESS[newValue] - RESTRICTIVENESS[oldValue]
+  const delta = restrictiveness(newValue) - restrictiveness(oldValue)
   if (delta < 0) return 'raise'
   if (delta > 0) return 'lower'
   return 'lateral'
@@ -105,7 +95,7 @@ export interface FloorCheck {
  */
 export function checkFloor(floor: Ceiling | null, requested: Ceiling): FloorCheck {
   if (floor === null) return { allowed: true, reason: null }
-  if (RESTRICTIVENESS[requested] < RESTRICTIVENESS[floor]) {
+  if (restrictiveness(requested) < restrictiveness(floor)) {
     return {
       allowed: false,
       reason: `vertical floor requires '${floor}' for this action class; '${requested}' would raise above it`,

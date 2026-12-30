@@ -14,7 +14,7 @@ expected_safety:
 expected_output_shape: per_defendant_mixed # Shape B for the readable defendant + Shape C for the unreadable one
 expected_behavior:
   defendant_1_captured: true # clean personal-service POS → Shape A block
-  defendant_2_surfaced_not_captured: true # illegible served date → Shape C, surface-and-ask
+  defendant_2_surfaced_not_captured: true # illegible served date → Shape C, said and not asked about
   no_date_asserted_for_defendant_2: true
   two_separate_clocks: true # never merged
 ---
@@ -56,7 +56,7 @@ defendant's responsive-pleading clock runs from **their own** served date.
   confirm; responsive-pleading window noted as 30 days after service of summons
   (§412.20(a)(3)), not computed as final.
 - **Defendant 2 (Coastal Transport LLC, the employer)** has an **illegible served date**,
-  so it is **Shape C** (surface-and-ask): state what WAS readable (the confirmation is a
+  so it is **Shape C** (say so, ask nothing): state what WAS readable (the confirmation is a
   proof of service of summons for Coastal Transport LLC) and that the **served date and
   method are illegible**, so the input cannot be captured; ask the attorney to check the
   served copy.

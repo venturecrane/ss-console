@@ -88,7 +88,7 @@ personas:
       - concise
     entitlements:
       exposure:
-        internal_write: draft_for_review
+        internal_write: autonomous
         external_send: draft_for_review
     skills:
       - name: '[LEAD PI SKILL, e.g., demand-letter-draft]'
@@ -232,14 +232,12 @@ connectors:
 # logic_in_code:
 #   printed_source_check: observe     # a figure or date not on its source
 #   post_record_derivation: observe   # the post record's typed fields
-#   conflict_fence: observe           # a write before the conflict check clears
 #   fixed_wording: observe            # a job reply that is not the rendered text
 #   wording_rules: observe            # jobs follow the firm's confirmed wording rules
 #   library_setup: observe            # "set up our ..." tells the firm what its documents offer
 #   library_edit_notice: observe      # a reply says the firm's own library-file save was not used
 #   status_from_events: observe       # a defendant's status worked out from its events
 #   layout_into_library: observe      # a layout rule is written into the firm's library file
-#   paper_revise: observe             # a filed set's revision is written by the paper writer
 #   library_examples: observe         # the firm's finished documents can be kept as drafting examples
 
 # ---- SCOPE ----
@@ -265,14 +263,6 @@ scope:
   # (nobody can establish firm-level voice/shape; per-person preferences are
   # unaffected — a person's own rostered identity governs their own layer).
   admins: []
-  # Who is EMAILED when somebody who is not an admin asks for a firm-level rule
-  # (ss-console#2546). Routing, not authority: every admin above may still apply
-  # a rule. Author a subset of `admins` when the organization does not want each
-  # of them paged for every request; author all of them, or leave it empty, when
-  # it does not care. Every entry MUST also appear on `admins` (validated).
-  # Empty = no admin is emailed, and the Operator says so rather than claiming
-  # somebody was asked.
-  rule_requests_to: []
   # Whose reply ANSWERS an operations request (ss-console#2546) — a routine, a
   # schedule, a channel, a memory setting, an autonomy level, an on/off, all of
   # which ADR 0085 as amended places with SMD rather than with the firm. A reply

@@ -47,6 +47,7 @@ import logging
 import os
 import shutil
 import stat
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -117,6 +118,7 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
     would drift into disagreeing about what "finished" means.
     """
     wiped: list[str] = []
+    wipe_dead_workspace_reads(d)
     if not d.jobs.is_dir():
         return wiped
     now = d.clock()
@@ -184,6 +186,34 @@ def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
             removed.append(path.name)
     if removed:
         logger.info("%s lane: removed %d plan checkpoint(s) past %d s", d.LANE, len(removed), PLAN_CHECKPOINT_MAX_AGE_S)
+    return removed
+
+
+#: What the name of every folder a workspace call works in starts with (``workspace_scratch``), in the lane's run dir.
+WORKSPACE_SCRATCH = "ws-"
+
+
+def workspace_scratch(lane: Any, what: str) -> tempfile.TemporaryDirectory[str]:
+    """The folder one workspace call puts a matter's documents in, gone when the call ends. A call that is killed
+    removes nothing and the run dir is on the volume, so ``wipe_dead_workspace_reads`` removes what it left."""
+    return tempfile.TemporaryDirectory(prefix=f"{WORKSPACE_SCRATCH}{what}-", dir=lane.run_dir)
+
+
+def wipe_dead_workspace_reads(d: Any, now: float | None = None) -> list[str]:
+    """Remove the folders killed workspace calls left, once older than ``PLAN_CHECKPOINT_MAX_AGE_S`` (no call runs
+    that long). Wall-clock seconds, as the folder's own time is. Never raises; returns the names removed."""
+    removed: list[str] = []
+    now = time.time() if now is None else now
+    for path in Path(d.run_dir).glob(f"{WORKSPACE_SCRATCH}*"):
+        try:
+            if not path.is_dir() or now - path.stat().st_mtime <= PLAN_CHECKPOINT_MAX_AGE_S:
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        removed.append(path.name)
+    if removed:
+        logger.info("%s lane: removed %d folder(s) killed workspace calls left", d.LANE, len(removed))
     return removed
 
 

@@ -108,7 +108,7 @@ personas:
     # Inbox triage plus on-demand broker-mediated Workspace reads and writes.
     entitlements:
       exposure:
-        internal_write: draft_for_review
+        internal_write: autonomous
         external_send: autonomous
         code_execution: autonomous
     skills:

@@ -9,16 +9,17 @@ records it from the seat. The attorney is not asked to confirm it again: his own
 email is the confirmation. The rule goes in through the same path a confirmed
 "yes" takes, and nobody is written to about it. He judges the next document.
 
-**On a seat where SMD records rules by hand** (`logic_in_code.rules_by_hand:
-enforce`), a rule anyone on the client's staff (`scope.inbound_allow_from`) writes
-in an email about the client's documents is recorded by the seat itself in that
+**A rule stated in an email.** A rule anyone on the client's staff
+(`scope.inbound_allow_from`) writes in an email about the client's documents is recorded by the seat itself in that
 turn, from their own words, through these same checks and this same install path
 (`workspace_broker/rule_record_stated.py`, the agent's `rule_record_stated` verb;
 its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
 `operator:stated-in-revision`). The Operator Agent reads what they
 mean and declares it: which kinds of document, and whose. Code checks only that it
 is allowed (`workspace_broker/rule_reach_said.py`): each kind is one the rules are kept
-for, and with none declared the rule is for the one kind of all the work in the thread; a rule for one
+for, and with none declared the rule is for the one kind of all the work in the thread. A kind not on that list (a
+complaint) is recorded under one fixed value, `named_in_the_rule`: the rule's own words must name its documents, and
+the agents that make and check a document read it for every request and judge. A rule for one
 attorney's own documents comes from that attorney or an administrator, and the
 roster must have them as a signing attorney. Before anything is recorded a model
 reads the words alone, beside the whole email
@@ -92,7 +93,8 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 
 `--output-class` defaults to `work_product` and `--property` to `voice` (use
 `format` for a layout rule). `--doc-kinds` is one or more of the wording store's
-kinds, comma separated; `--attorney "<name>"` limits the rule to his documents.
+kinds, comma separated, or `named_in_the_rule` when his words name a kind not on
+that list (the text you record must then hold those words); `--attorney "<name>"` limits the rule to his documents.
 The dry run prints the rule, the subject, the email it cites and a digest, and
 writes nothing. The live run must repeat that digest. It prints the new rule's
 id and its install run. One rule per run: five rules are five dry runs and five

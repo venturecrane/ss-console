@@ -10,6 +10,9 @@ makes it fail.
 
 from __future__ import annotations
 
+import json
+import os
+
 import pytest
 
 from shared import record_store, space, space_taint
@@ -167,26 +170,15 @@ def mem(monkeypatch, tmp_path):
     space._reset_cache_for_tests()
 
 
-def _remember(m, tool: str = "remember", args: dict | None = None):
-    args = args or {"fact": PRICE}
-    m.on_pre_llm_call(
-        session_id="s", sender_id=__import__("os").environ.get("HERMES_SESSION_USER_ID", "")
-    )
-    blocked = m.on_pre_tool_call(tool_name=tool, args=args, session_id="s")
-    m.on_post_tool_call(
-        tool_name=tool,
-        args=args,
-        session_id="s",
-        result="{}",
-        status="blocked" if blocked else "ok",
-    )
-    return blocked
+def _remember(m, tool: str = "remember_tool", args: dict | None = None) -> dict:
+    m.on_pre_llm_call(session_id="s", sender_id=os.environ.get("HERMES_SESSION_USER_ID", ""))
+    return json.loads(getattr(m, tool)(args or {"fact": PRICE}, session_id="s"))
 
 
 def test_tainted_remember_in_own_dm_is_kept_marked_from_web(mem, monkeypatch):
-    """FALSIFIER: drop _tainted_remember_allowed from space_memory.write."""
+    """FALSIFIER: drop the ``tainted_write_allowed`` term in space_memory.remember."""
     telegram_dm(monkeypatch, A_TG)
-    assert _remember(mem) is None
+    assert _remember(mem)["ok"]
     rows = mem._D1.query("SELECT space, from_web FROM peer_preferences")
     assert rows == [{"space": "person:p1", "from_web": 1}]
     ctx = mem.on_pre_llm_call(session_id="s2", sender_id=A_TG)["context"]
@@ -195,11 +187,12 @@ def test_tainted_remember_in_own_dm_is_kept_marked_from_web(mem, monkeypatch):
 
 def test_tainted_remember_in_the_group_is_refused(mem, monkeypatch):
     telegram_group(monkeypatch, A_TG)
-    assert _remember(mem)
+    assert not _remember(mem)["ok"]
     assert mem._D1.query("SELECT COUNT(*) AS n FROM peer_preferences")[0]["n"] == 0
 
 
 def test_a_preference_is_never_captured_on_a_tainted_turn(mem, monkeypatch):
     telegram_dm(monkeypatch, A_TG)
-    assert _remember(mem, "record_peer_preference", {"preference": "Always book window seats"})
+    args = {"preference": "Always book window seats"}
+    assert not _remember(mem, "record_peer_preference_tool", args)["ok"]
     assert mem._D1.query("SELECT COUNT(*) AS n FROM peer_preferences")[0]["n"] == 0

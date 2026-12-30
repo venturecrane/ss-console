@@ -22,37 +22,22 @@
 
 import {
   ACCEPTED_EXPOSURE_CEILINGS,
+  SAVING_LEVEL_RULE,
+  isSavingLevel,
   EXPOSURE_ACTION_CLASSES,
   SEND_ACTION_CLASSES,
 } from './customer-yaml/types'
+import { readLevel } from './customer-yaml/settings-names'
 import { isRecord } from '../api/helpers'
+import {
+  PERMISSION_SCALE,
+  permissionWord,
+  wordNamedBy,
+  type PermissionWord,
+} from './permission-scale'
 
-/**
- * Closed tier vocabulary. The letter's prose forms ("Runs on its own",
- * "Flag-only / prepare-and-route") are normalized to exactly these three in the
- * grid file itself; this validator only accepts the normalized set.
- */
-export type RoutineTier = 'flag-only' | 'prepare-and-route' | 'auto-handle'
-
-export const ROUTINE_TIERS: readonly RoutineTier[] = [
-  'flag-only',
-  'prepare-and-route',
-  'auto-handle',
-]
-
-/** Tier vocabulary low to high — the order the start/ceiling pair is checked in. */
-const TIER_ORDER: readonly RoutineTier[] = ROUTINE_TIERS
-
-/**
- * The agreement's plain names for the three levels. A `start_verbatim` equal to
- * one of these (case-insensitively) needs no normalization note; anything else
- * is prose that a human mapped onto the tier vocabulary.
- */
-const PLAIN_TIER_NAMES: readonly string[] = ['flag-only', 'prepare-and-route', 'auto-handle']
-
-function isPlainTierName(verbatim: string): boolean {
-  return PLAIN_TIER_NAMES.includes(verbatim.trim().toLowerCase())
-}
+/** The scale's words, least to most: what a level may be, and the order the pair is checked in. */
+const WORDS: readonly PermissionWord[] = PERMISSION_SCALE.map((l) => l.word)
 
 export interface RoutineGridEnforcement {
   initiation: string
@@ -61,7 +46,7 @@ export interface RoutineGridEnforcement {
    * autonomous). Keys are drawn from `EXPOSURE_ACTION_CLASSES` and values from
    * `ACCEPTED_EXPOSURE_CEILINGS` — NOT free-form (ss#2314). These strings index
    * the seat's runtime override store, so a key outside the vocabulary matches
-   * nothing on the Machine and used to render as a silent `flag-only`.
+   * nothing on the Machine and used to render as a silent `Surfaces it`.
    */
   exposure_keys: Record<string, string>
   content_floor: boolean
@@ -73,16 +58,17 @@ export interface RoutineGridRow {
   routine: string
   letter_section: string
   skills: string[]
-  start_tier: RoutineTier
-  ceiling_tier: RoutineTier
+  /** The level it starts at and the highest it may go, in the scale's words whatever the file held. */
+  start_tier: PermissionWord
+  ceiling_tier: PermissionWord
   start_verbatim: string
   ceiling_verbatim: string
   /**
-   * Required when `start_verbatim` is not a plain tier name: the agreement
+   * Required when `start_verbatim` does not simply name a level: the agreement
    * phrase the mapping onto `start_tier` rests on, quoted, plus the reading.
    * `start_tier` is what a client page renders as the routine's level, so the
    * judgment behind it is recorded beside the row and pinned by the engagements
-   * parity gate. Absent on a row whose starting setting is a plain tier name.
+   * parity gate. Absent on a row whose starting setting names one.
    */
   start_tier_note?: string
   enforcement: RoutineGridEnforcement
@@ -226,21 +212,22 @@ function reqTier(
   key: string,
   path: string,
   errors: Errors
-): RoutineTier {
+): PermissionWord {
   const v = rec[key]
   if (v === undefined || v === null) {
     errors.push({ code: 'MissingField', path, message: `${path} is required` })
-    return 'flag-only'
+    return 'surfaces_it'
   }
-  if (typeof v !== 'string' || !(ROUTINE_TIERS as readonly string[]).includes(v)) {
+  const word = typeof v === 'string' ? permissionWord(v) : null
+  if (word === null) {
     errors.push({
       code: 'EnumViolation',
       path,
-      message: `${path} must be one of: ${ROUTINE_TIERS.join(', ')}`,
+      message: `${path} must be one of: ${WORDS.join(', ')}`,
     })
-    return 'flag-only'
+    return 'surfaces_it'
   }
-  return v as RoutineTier
+  return word
 }
 
 /**
@@ -255,7 +242,7 @@ function reqTier(
  * "unauthored" answer — so the portal rendered a safety posture nobody was
  * enforcing. Validating here is the offline half of the fix: the typo fails CI
  * rather than reaching a client-facing control. The runtime half is
- * `resolveLiveTier` / the `unknown_exposure_key` rejection in
+ * `resolveRoutineLevel` / the `unknown_exposure_key` rejection in
  * entitlement-compiler.ts, which stays fail-closed for a key that gets past
  * this gate (a grid read from the D1 projection is not re-validated here).
  *
@@ -285,7 +272,8 @@ function reqExposureKeys(
     return {}
   }
   const out: Record<string, string> = {}
-  for (const [k, val] of Object.entries(v)) {
+  for (const [k, stored] of Object.entries(v)) {
+    const val = readLevel(k, stored)
     if (!(EXPOSURE_ACTION_CLASSES as readonly string[]).includes(k)) {
       errors.push({
         code: 'InvalidActionClass',
@@ -293,6 +281,14 @@ function reqExposureKeys(
         message:
           `${path}.${k} is not an action class the Operator can honor; ` +
           `must be one of: ${EXPOSURE_ACTION_CLASSES.join(', ')}`,
+      })
+      continue
+    }
+    if (k === 'internal_write' && !isSavingLevel(val)) {
+      errors.push({
+        code: 'InvalidActionCeiling',
+        path: `${path}.${k}`,
+        message: `${path}.${k}: ${SAVING_LEVEL_RULE}`,
       })
       continue
     }
@@ -343,8 +339,8 @@ function checkRow(raw: unknown, path: string, errors: Errors): RoutineGridRow {
       routine: '',
       letter_section: '',
       skills: [],
-      start_tier: 'flag-only',
-      ceiling_tier: 'flag-only',
+      start_tier: 'surfaces_it',
+      ceiling_tier: 'surfaces_it',
       start_verbatim: '',
       ceiling_verbatim: '',
       enforcement: {
@@ -361,7 +357,7 @@ function checkRow(raw: unknown, path: string, errors: Errors): RoutineGridRow {
   // The two tiers were parsed independently, so a grid could author a start
   // ABOVE the committed ceiling and the portal's level control would offer it.
   // The pair is a contract, so it is checked as one.
-  if (TIER_ORDER.indexOf(start_tier) > TIER_ORDER.indexOf(ceiling_tier)) {
+  if (WORDS.indexOf(start_tier) > WORDS.indexOf(ceiling_tier)) {
     errors.push({
       code: 'StartAboveCeiling',
       path: `${path}.start_tier`,
@@ -369,19 +365,18 @@ function checkRow(raw: unknown, path: string, errors: Errors): RoutineGridRow {
     })
   }
   const start_verbatim = reqString(raw, 'start_verbatim', `${path}.start_verbatim`, errors)
-  // A starting setting that is not one of the three plain tier names is a
-  // NORMALIZATION: prose the agreement wrote, mapped by a human onto the closed
-  // tier vocabulary. That judgment has to be written down next to the row it
-  // governs, because `start_tier` is what the client's page renders as the
-  // routine's level. The engagements parity gate asserts the quoted phrase is
+  // A starting setting that does not simply name a level is a NORMALIZATION:
+  // prose the agreement wrote, mapped by a human onto the scale. That judgment
+  // has to be written down next to the row it governs, because `start_tier` is
+  // what the client's page renders as the routine's level. The engagements parity gate asserts the quoted phrase is
   // still in the agreement.
-  const normalized = start_verbatim !== '' && !isPlainTierName(start_verbatim)
+  const normalized = start_verbatim !== '' && wordNamedBy(start_verbatim) === null
   const start_tier_note = optString(raw, 'start_tier_note', `${path}.start_tier_note`, errors)
   if (normalized && start_tier_note === undefined) {
     errors.push({
       code: 'MissingField',
       path: `${path}.start_tier_note`,
-      message: `${path}.start_tier_note is required: start_verbatim is not a plain tier name, so the mapping onto ${start_tier} is a judgment that must quote the agreement phrase it rests on`,
+      message: `${path}.start_tier_note is required: start_verbatim does not simply name a level, so the mapping onto ${start_tier} is a judgment that must quote the agreement phrase it rests on`,
     })
   }
   return {

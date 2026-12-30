@@ -29,6 +29,7 @@ from bootstrap.translate import (
     TranslateError,
     translate_customer_yaml,
 )
+from tests.conftest import load_plugin
 
 # ---------------------------------------------------------------------------
 # Fixture helpers
@@ -225,6 +226,33 @@ def test_translate_renders_draft_for_review_exposure_plainly(tmp_path):
     soul = (hermes_home / "profiles" / "marcus" / "SOUL.md").read_text()
     assert "**external_send**: draft_for_review" in soul
     assert "a person reviews and sends" in soul
+
+
+def test_saving_says_what_the_gate_does():
+    """The gate is asked here, not assumed; a send at the same level keeps its own words."""
+    from bootstrap.permission_words import permission_section
+
+    enforce = load_plugin("hermes-smd-trust").enforce
+    ran = enforce._enforce_resolved(
+        action=enforce.ActionClass.INTERNAL_WRITE,
+        effective=enforce.Ceiling.AUTONOMOUS,
+        tool_name="a_save",
+        current_turn_approval=False,
+    )
+    assert ran.allowed
+    text = permission_section(
+        {
+            "entitlements": {
+                "exposure": {"internal_write": "autonomous", "external_send": "autonomous"}
+            }
+        }
+    )
+    saving, sending = (ln for ln in text.splitlines() if ln.startswith("- **"))
+    assert "takes effect the moment you make it" in saving
+    assert "act on your own" not in saving and "act on your own" in sending
+    # A level lets the write run; it never stands in for a person a skill has confirm first.
+    assert "get the confirmation first, whatever this level is" in saving
+    assert "get the confirmation first" not in sending
 
 
 def test_translate_no_exposure_yields_no_autonomy_section(tmp_path):
@@ -2881,12 +2909,12 @@ def test_destructive_confirm_on_a_seat_without_smokeball_renders_no_line(tmp_pat
 def test_a_section_whose_only_line_is_gated_away_renders_nothing():
     """Well-formed when the gated line was the only one: no heading over an empty
     list. The function is called directly because the fixture authors more."""
-    from bootstrap.translate import _send_posture_soul_section
+    from bootstrap.permission_words import permission_section
 
     persona = {"entitlements": {"exposure": {"destructive": "confirm"}}}
-    assert _send_posture_soul_section(persona, {"connectors": {}}) == ""
+    assert permission_section(persona, {"connectors": {}}) == ""
     smokeball = {"connectors": {"smokeball": {"backend": "mcp:smokeball"}}}
-    assert "mcp_smokeball_delete_events" in _send_posture_soul_section(persona, smokeball)
+    assert "mcp_smokeball_delete_events" in permission_section(persona, smokeball)
 
 
 def test_agentmail_email_prompt_carries_the_inbox_id():

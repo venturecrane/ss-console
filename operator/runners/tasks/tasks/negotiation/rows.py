@@ -39,6 +39,9 @@ _LIMITS, _NO_FIGURE = " for the policy limits", ", no figure stated"
 #: A whole note as ``note`` writes it, its opening label the group.
 _WRITTEN = re.compile(rf"(.+?)(?:{_NO_FIGURE})?(?:; (?:answers|accepts) our .+; from|, per) '.*' (?:letter|email)")
 
+#: What notes written before 2026-12-29 (#4976) also said after the label.
+_EARLIER = re.compile(r" \((?:amount not stated in the file|amount to be checked against the letter|date not stated in the file)\)")  # fmt: skip
+
 
 def mdy(d: str | None) -> str:
     if not d:
@@ -147,6 +150,18 @@ def label_of(row: dict[str, Any], side: str) -> str:
     return label if side == "theirs" and label.removesuffix(_LIMITS).endswith(kinds) else ""
 
 
+def own_entry(row: dict[str, Any]) -> bool:
+    """Whether a row has the form of one the Operator entered: a note in ``note``'s whole form, its label of the side
+    the figures are on. A row with both sides' figures has it under OUR label alone: before 2026-12-29 (#4976) an
+    offer entered in the same run as our figure went on that figure's row and left its note as it was. Refuses a
+    note in other words, and one cut short. A person's edit, an offer typed beside our figure among them, can keep
+    the form, and no pattern can tell: whoever reads the dry run judges it (``take_back``)."""
+    sides = [s for s, p in (("ours", "demand"), ("theirs", "offer"))
+             if any(row.get(f"{p}_{f}") not in (None, "") for f in ("amount", "date"))]  # fmt: skip
+    note = _EARLIER.sub("", str(row.get("note") or ""))
+    return bool(sides) and bool(label_of({"note": note}, sides[0]))
+
+
 def details_for(tab: dict[str, Any], today: str) -> str:
     """The summary an EMPTY tab gets with its first row; never one already set."""
     if tab.get("rows") or tab.get("details"):
@@ -168,6 +183,7 @@ __all__ = [
     "note",
     "number",
     "operator_kept",
+    "own_entry",
     "party",
     "real_date",
     "source_phrase",

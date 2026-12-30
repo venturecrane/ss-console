@@ -12,6 +12,7 @@ import pytest
 from workspace_broker import handover, handover_return, smd_owed
 from workspace_broker.cycle_window import Window
 from workspace_broker.medchron_ledger import MedchronLedger
+from workspace_broker.tests.test_reply_binding import ledger_at
 
 SHA = "c" * 64
 MATTER = "0c0c0c0c-2222-4333-8444-555555555555"
@@ -26,7 +27,7 @@ ALL_TIME = Window(start="0000", end="9999", label="all", anchored=False)
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
-    return str(tmp_path / "audit.db")
+    return ledger_at(tmp_path)
 
 
 def _request(db: str, lane: str, ref: str = "<R1@firm.example>") -> str:

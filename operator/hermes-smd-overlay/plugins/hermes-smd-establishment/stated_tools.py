@@ -35,12 +35,14 @@ PROPOSE_SCHEMA: dict[str, Any] = {
         },
         "about": {
             "type": "string",
-            "enum": ["wording", "layout", "something_else"],
+            "enum": ["wording", "layout", stated_rules.ABOUT_PERSON, "something_else"],
             "description": (
                 "What the sentence is about. 'wording': what the client's documents say and how. "
                 "'layout': how they look on the page (order, headings, tables, fonts). "
-                "'something_else': anything but how a document is written, such as your replies or "
-                "emails ('keep your replies to me short'), copying someone ('cc me on every demand "
+                f"'{stated_rules.ABOUT_PERSON}': how you work with this person themselves, such as "
+                "how your replies to them read ('keep your replies to me short'). "
+                "'something_else': anything else that is not how a document is written, such as "
+                "copying someone ('cc me on every demand "
                 "letter'), approval or permission ('nothing goes out until I have seen it', 'you "
                 "can file these without asking'), and sending, saving, naming or holding documents "
                 "('put them in the Drafts folder', 'hold the letters until Friday'), even when the "
@@ -49,10 +51,16 @@ PROPOSE_SCHEMA: dict[str, Any] = {
         },
         "doc_kinds": {
             "type": "array",
-            "items": {"type": "string", "enum": list(wording_rules_store.KINDS)},
+            "items": {
+                "type": "string",
+                "enum": [*wording_rules_store.KINDS, wording_rules_store.NAMED_IN_RULE],
+            },
             "description": (
                 "The kinds of document they mean, every kind when they mean all documents. In a "
-                "thread about one demand letter, 'the letter' is that demand letter. Empty when "
+                "thread about one demand letter, 'the letter' is that demand letter. "
+                f"'{wording_rules_store.NAMED_IN_RULE}' is for a kind not on this list, when the "
+                "words in `quote` name it ('every complaint should ...'), alone or beside kinds "
+                "that are; never for one that is. Empty when "
                 "they do not say and it is plainly the work this thread is about."
             ),
         },

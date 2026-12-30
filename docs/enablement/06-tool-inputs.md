@@ -16,7 +16,7 @@ Look for: two sides with a visible gap between them, something filling it.
 
 Look for: one input splitting into four outcomes, or a four-position scale.
 
-> The firm decides what the Operator may do, one kind of work at a time. Each kind of work runs at one of three settings, and anything never set is refused. Surfaces it: the Operator reads and tells someone, and changes nothing. Prepares it for you: it drafts the work for a person to check and send. Handles it: it does the work on its own. Never set: the work is refused, because unset means no. The Operator can never raise its own setting.
+> The firm decides what the Operator may do, one kind of work at a time. Each kind of work runs at one of four settings, and anything never set is refused. Surfaces it: the Operator reads and tells someone, and changes nothing. Prepares it: it drafts the work for a person to check and send. Asks first: it does the work once a person says yes. Handles it: it does the work on its own. Never set: the work is refused, because unset means no. The Operator can never raise its own setting.
 
 ### V6: The engagement arc
 

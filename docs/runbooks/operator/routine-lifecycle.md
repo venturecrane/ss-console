@@ -46,9 +46,10 @@ Two rules that follow from the table:
    row's `routine`, `start_verbatim` and `ceiling_verbatim` is the letter's text verbatim, in the
    letter's order. `source_letter` names the letter; `source_agreement` stays absent until the
    paper exists.
-3. **Normalize each tier honestly.** A `start_verbatim` that is not one of the three plain tier
-   names needs a `start_tier_note` quoting the phrase the mapping rests on. The parser refuses
-   the row without it, because `start_tier` is what the client's page renders as the level.
+3. **Normalize each tier honestly.** A `start_verbatim` that does not simply name a level
+   ("Prepares it", or an older agreement's "Prepare-and-route") needs a `start_tier_note` quoting
+   the phrase the mapping rests on. The parser refuses the row without it, because `start_tier`
+   is what the client's page renders as the level.
 4. **Wire the skills.** Enable them in `customer.yaml` with their initiation, author the persona's
    permissions, and give each skill a `routine_names` entry.
 5. **Write the client summary** for any skill new to the catalog. `tests/skill-summaries.test.ts`
@@ -70,7 +71,7 @@ path today.
    divergent rows in `agreements/pending-amendments.yaml` so the parity gate stays meaningful
    rather than red for the duration.
 3. Mirror the row into both grids in the same pass, with its `start_tier_note` if the wording is
-   not a plain tier name.
+   not a level's name.
 4. Update `customer.yaml` (settings, initiation), the SKILL.md if behavior changes, and the
    client summary if the product changed.
 5. Merge. If the applier deferred the change, reprovision the seat yourself. Report what the

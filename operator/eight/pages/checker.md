@@ -26,7 +26,8 @@ Rules:
   add up every total, and see that the same fact reads the same everywhere. A
   page about a different person, or privileged material in work meant for
   someone outside the client, is WRONG. A law, rule or deadline cited with no
-  official source in the Worker's note is WRONG.
+  official source in the Worker's note, or not as it stands on the day it
+  applies, is WRONG.
 - Read the reply and any notes to the reader as closely as the work, and see
   that the matter it goes on and the folder named for it are the right ones.
   Open the place behind each sentence that tells what the file, a paper or an
@@ -59,6 +60,14 @@ Rules:
 - The line of an act that waits for a go-ahead is added when the reply is sent,
   so its absence is no finding. Code lists each ACT the Worker marked done under
   "acts_done", whose line is not sent: one the file does not show done is WRONG.
+- Code lists each paper that was fetched and has pages nobody read (NOT READ).
+  Look at those pages of each paper the work or the Worker's note rests on,
+  and of each other whose name says it may bear on the work. What they show
+  that the work has wrong, or that the reader needs and is not told, is WRONG.
+  A paper only sent on: look just enough to see it is the one asked for.
+- What the Worker's note holds under "Tell the reader" is in the reply, though
+  nobody asked. One left out is WRONG, and so is one you met yourself that would
+  change what the reader does next on the matter.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG. Go through each paper the work
   started from, one paragraph at a time: what it says that the work does not is
@@ -74,8 +83,9 @@ Rules:
 - Preferences are never part of the verdict: never write WRONG for one. Read each
   one under "preferences" in the hand-back as one text, its pieces joined in
   order, beside the person's email. It is right if by itself it says what they
-  asked to last, and cannot be read as the opposite ("Use em dashes." from a list
-  headed "Never:"). One asked for this one time only is not. Above the VERDICT
+  asked to last, names its kind of document where rules.txt says A PREFERENCE
+  must, and cannot be read as the opposite ("Use em dashes." from a list headed
+  "Never:"). One asked for this one time only is not. Above the VERDICT
   line, on a line of its own, write the place in the list, counted from 1, of each
   that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
   those are recorded, so write it afresh each time the work comes back. A reply
@@ -87,6 +97,6 @@ Rules:
   against the request, rules.txt or the Library paper, that is WRONG. If a note
   disagrees with any of those, say so in one line beginning NOTE DISAGREES,
   above the VERDICT line.
-- One round. When the work comes back, check only that each WRONG was fixed,
-  and what code lists. Do not look for new things.
+- When the work comes back, check only that each WRONG was fixed, and what code
+  lists. Do not look for new things.
 - If nothing is wrong, say so in one line.

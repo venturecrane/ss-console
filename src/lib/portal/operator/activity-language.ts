@@ -33,9 +33,8 @@
  * module is the only client-facing renderer of an audit action.
  */
 
-import { currentAction } from '../../operator/work-kinds.generated'
+import { LANE_SKILL, currentAction } from '../../operator/work-kinds.generated'
 import type { AuditEntry } from './audit'
-import { CLIENT_TIER_SENTENCE } from './tier-language'
 import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
 
 export interface ClientActivityCategory {
@@ -137,6 +136,8 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'OPS_REQUEST_CLOSED_BY_SMD',
       'RULE_CLOSED_BY_SMD',
       'RULE_RECORDED_BY_SMD',
+      'TASK_STARTED',
+      'TASK_FILED',
       'MEDCHRON_TASK_SUBMITTED',
       'MEDCHRON_TASK_RUNNING',
       'MEDCHRON_TASK_HELD',
@@ -277,7 +278,9 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DELIVERY_PROOF_FAILED:
     'INTERNAL. Proven delivery: a job whose delivery could not be proven (its review held it, its read-back failed, or the requester reply was not seen in Sent Items). It pages SMD to act; the job itself shows on this feed through its own held or failed line.',
   DELIVERY_PROVEN:
-    'INTERNAL. Proven delivery: the evidence a delivered job rests on (files re-read by id, size and hash; the review status and its cost). The delivery shows on this feed through its own delivered line.',
+    'INTERNAL. Proven delivery: the evidence a delivered job rests on (files re-read by id, size and hash; the review status and its cost). The filing shows on this feed through its own line: the task’s delivered line, or for a request handed to the firm’s workspace its filed line (TASK_FILED).',
+  DELIVERY_CORRECTED:
+    'INTERNAL. SMD recorded that a file a request delivered was corrected on the matter, by file id and hash, so a later note and the next request use the corrected one. The save itself is on the audit record as a Smokeball write.',
   HAND_FILING_NONE:
     'INTERNAL. SMD recorded that a drafting job it stopped gets no hand filing (withdrawn, answered by email, or redone by the Operator as a new job). A record for SMD; the job shows on this feed through its own line.',
   // Invite-code enrollment (ADR 0106): guide seats only, which are SMD's own.
@@ -295,7 +298,7 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   CONFIRM_SEND_INTENT:
     'INTERNAL. Written before every message the Operator sends and every approved act it runs, so neither can happen without a record. The message or act itself shows on this feed through its own line; an intent alone is one in flight, or one SMD is paged to look at. Complete in the audit record and its export.',
   SMOKEBALL_WRITE:
-    'INTERNAL. Every write to the firm’s Smokeball is recorded twice (intent before it is sent, result after), by the Operator or SMD. The act already shows on this feed through its own line, and a raw intent/result pair would show a refused write as a change. Complete in the audit record and its export.',
+    'INTERNAL. Every write to the firm’s Smokeball is recorded twice (intent before it is sent, result after), by the Operator or SMD. A raw intent/result pair would show a refused write as a change. Documents filed for a request show on this feed through its delivered or filed line; a write that has no line of its own is on the audit record only. Complete in the audit record and its export.',
   MEMORY_RULE_ADDED:
     'INTERNAL. Memory rules live in the per-customer store on the Machine; the portal teach-a-rule producer was removed per ADR 0052.',
   MEMORY_RULE_EDITED: 'INTERNAL. Machine-side memory store edit; no client-initiated producer.',
@@ -352,11 +355,11 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DEMAND_TASK_PROGRESS:
     'INSTRUMENT. A gap audit and draft demand the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   LITIGATION_TASK_RELEASED:
-    'INTERNAL. The firm’s workspace handed a litigation status list it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
+    'INTERNAL. The firm’s workspace handed a litigation report it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
   LITIGATION_TASK_KIND_HELD:
-    'INTERNAL. The wait note on a litigation status list that has not started yet. The firm sees the job’s own started line, already mapped.',
+    'INTERNAL. The wait note on a litigation report that has not started yet. The firm sees the job’s own started line, already mapped.',
   LITIGATION_TASK_PROGRESS:
-    'INSTRUMENT. A litigation status list the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
+    'INSTRUMENT. A litigation report the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   DRAFTING_TASK_KIND_HELD:
     'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
 }
@@ -375,19 +378,17 @@ const withSkill = (base: string) => (entry: AuditEntry) =>
   entry.skill ? `${base}: ${entry.skill}` : base
 
 /**
- * Client-language names for the routine autonomy tiers come from the ONE shared
- * map (tier-language.ts): the internal flag-only / prepare-and-route /
- * auto-handle vocabulary stays ours and never renders on a client surface.
- * Applied to the PERMISSION_CHANGED target string, which the ledger stores
- * in internal vocabulary ("Client verification: prepare-and-route →
- * auto-handle"); any token without a mapping passes through unchanged.
+ * The line a kind of work's own entry has, for an entry that names its kind only
+ * by its skill: `ending` is that entry's (SUBMITTED, DELIVERED). A kind with no
+ * such line, several kinds, or none reads as `general`.
  */
-function clientTierPhrase(target: string): string {
-  return target.replace(
-    /flag-only|prepare-and-route|auto-handle/g,
-    (tier) => (CLIENT_TIER_SENTENCE as Record<string, string>)[tier] ?? tier
-  )
-}
+const wordsOfItsKind =
+  (ending: string, general: string): SummaryBuilder =>
+  (entry) => {
+    const kind = Object.entries(LANE_SKILL).find(([, skill]) => skill === entry.skill)?.[0]
+    const words = kind && wordingFor(`${kind.toUpperCase()}_TASK_${ending}`)
+    return words ? words(entry) : general
+  }
 
 const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ...RETIRED_LANE_LANGUAGE,
@@ -445,6 +446,10 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ACT_PROPOSED: () => 'Asked you to confirm something before doing it',
   ACT_COMMITTED: () => 'Did what you confirmed',
   ACT_DECLINED: () => 'Did not do something because an administrator said no',
+  // A request the firm's workspace makes. Each says what happened and nothing of the
+  // reply or of what comes next; the reply has its own line.
+  TASK_STARTED: wordsOfItsKind('SUBMITTED', 'Started work on a request'),
+  TASK_FILED: wordsOfItsKind('DELIVERED', 'Filed documents on the matter'),
   // ss#2614 routine 11. Five lines for a chronology package's life on the
   // seat, in the reader's words: what was asked, that it is under way, that it
   // stopped and why, that it landed on the matter, or that it did not.
@@ -477,12 +482,12 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   LIBRARY_SETUP_ACCEPTED: () => "Made and filed a library file from the firm's own document",
   LIBRARY_SETUP_HELD: () => 'Paused setting up a library file for SMD to look at',
   LIBRARY_SETUP_FAILED: () => 'Could not finish setting up a library file',
-  LITIGATION_TASK_SUBMITTED: () => 'Started a litigation status list',
-  LITIGATION_TASK_RUNNING: () => 'Is preparing a litigation status list',
-  LITIGATION_TASK_HELD: () => 'Paused a litigation status list and surfaced why',
-  LITIGATION_TASK_DELIVERED: () => 'Filed a litigation status list in the firm library',
-  LITIGATION_TASK_FAILED: () => 'Could not finish a litigation status list',
-  LITIGATION_TASK_RESUME_REQUESTED: () => 'Was asked to resume a litigation status list',
+  LITIGATION_TASK_SUBMITTED: () => 'Started a litigation report',
+  LITIGATION_TASK_RUNNING: () => 'Is preparing a litigation report',
+  LITIGATION_TASK_HELD: () => 'Paused a litigation report and surfaced why',
+  LITIGATION_TASK_DELIVERED: () => 'Filed a litigation report in the firm library',
+  LITIGATION_TASK_FAILED: () => 'Could not finish a litigation report',
+  LITIGATION_TASK_RESUME_REQUESTED: () => 'Was asked to resume a litigation report',
   NEGOTIATION_TASK_SUBMITTED: () => 'Started a check for new offers',
   NEGOTIATION_TASK_RUNNING: () => 'Is checking for new offers',
   NEGOTIATION_TASK_DELIVERED: () => 'Checked for new offers and kept Negotiation Details current',
@@ -518,9 +523,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   AGENT_STOPPED: () => 'Your operator was paused',
   AGENT_RESUMED: () => 'Your operator resumed work',
   PERMISSION_CHANGED: (e) =>
-    e.target
-      ? `A routine's autonomy level was changed (${clientTierPhrase(e.target)})`
-      : "A routine's autonomy level was changed",
+    e.target ? `A permission was changed (${e.target})` : 'A permission was changed',
   SKILL_ENABLED: withSkill('A skill was turned on'),
   SKILL_DISABLED: withSkill('A skill was turned off'),
   // #2498. Distinct from the two above in the client's terms too, not just

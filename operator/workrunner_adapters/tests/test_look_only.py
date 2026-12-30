@@ -88,12 +88,12 @@ def _saved_again() -> bytes:
     return _file(dict(reversed(parts.items())), day=9)
 
 
-def _run(tmp_path: Path, new: bytes) -> dict[str, Any]:
+def _run(tmp_path: Path, new: bytes, was: bytes = LIVE) -> dict[str, Any]:
     home = tmp_path / "workrunner" / "owed-1"
     live = home / "case-files" / "files"
     live.mkdir(parents=True, exist_ok=True)
-    (live / "f1 Letter.docx").write_bytes(LIVE)
-    first_copy.keep(home, "f1", hashlib.sha256(LIVE).hexdigest())
+    (live / "f1 Letter.docx").write_bytes(was)
+    first_copy.keep(home, "f1", hashlib.sha256(was).hexdigest())
     made = tmp_path / "new.docx"
     made.write_bytes(new)
     row = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "drafting"}}
@@ -113,6 +113,20 @@ def test_a_version_in_which_nothing_differs_is_refused_every_time(tmp_path: Path
 
 NARROW = (DOC, 'w:left="1440"', 'w:left="1080"')
 ONLY = "Only the look changed."
+
+
+@pytest.mark.parametrize("matter", ["m-1", "m-2"])
+def test_what_a_save_takes_out_of_a_file_is_never_told_as_the_leads_change(tmp_path: Path, matter: str) -> None:
+    """The live file says it is this matter's, or another's, whose hidden parts a new version leaves behind."""
+    hides = {"docProps/custom.xml": f'<p><property name="MatterId"><v>{matter}</v></property></p>'}
+    core = {"docProps/core.xml": "<c><dc:title>Kept</dc:title></c>"}
+    settings = {"word/settings.xml": f"<w:settings {NS}><w:docVars><w:docVar/></w:docVars></w:settings>"}
+    was = PARTS | hides | core | settings
+    for _ in range(3):
+        got = _run(tmp_path, _file(was), _file(was))
+        assert got["ok"] is False and [f["code"] for f in got["findings"]] == ["conform_nothing_restyled"]
+    got = _run(tmp_path, _file(was | {DOC: PARTS[DOC].replace(*NARROW[1:])}), _file(was))
+    assert [f.get("say") for f in got["findings"]] == [f"The body's words are the same as the live file. {ONLY} {ASKS}"]
 
 
 @pytest.mark.parametrize(

@@ -18,6 +18,7 @@ from workspace_broker.tests.test_drafting_verbs import (  # noqa: F401 - pytest 
     seat,
     submit,
 )
+from workspace_broker.tests.test_reply_binding import ledger_at
 
 REQUEST = "<CAhandover1@mail.firm.example>"
 OTHER = "<CAhandover2@mail.firm.example>"
@@ -41,7 +42,7 @@ def proofs(tmp_path, monkeypatch):
 
 @pytest.fixture
 def ledger(tmp_path):
-    db = str(tmp_path / "audit.db")
+    db = ledger_at(tmp_path)
     pages: list[dict] = []
 
     def append(row: dict) -> str:
@@ -447,7 +448,7 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
     from workspace_broker.medchron_verbs import MedchronVerbs
     from workspace_broker.tests.test_medchron_verbs import AGENT_UID, CUSTOMER_YAML, GATEWAY_PID
 
-    db = str(tmp_path / "audit.db")
+    db = ledger_at(tmp_path)
     (tmp_path / "customer.yaml").write_text(CUSTOMER_YAML)
     v = MedchronVerbs(
         MedchronLedger(db, tmp_path / "queue"),
@@ -485,7 +486,7 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
     from workspace_broker.server import Broker
     from workspace_broker.tests.test_demand_verbs import AGENT_UID, GATEWAY_PID, YAML
 
-    db = str(tmp_path / "audit.db")
+    db = ledger_at(tmp_path)
     writer = LedgerWriter(db)
     (tmp_path / "customer.yaml").write_text(YAML.format(allowance=25))
     broker = Broker.__new__(Broker)

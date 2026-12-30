@@ -22,7 +22,8 @@ from tasks import case_turn
 from eight.plumbing import OPS, ops
 from eight.plumbing import reads
 from eight.plumbing import seat as real
-from eight.plumbing.seat import SEAT_TOKEN
+from shared.d1_client import D1Client
+from tasks.seat_env import SEAT_TOKEN
 from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire
@@ -229,19 +230,15 @@ def kept(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Callable[..., str
     db = sqlite3.connect(tmp_path / "agent-state.db", isolation_level=None)
     db.row_factory = sqlite3.Row
 
-    class Client:
-        def execute(self, sql: str, *args: Any) -> None:
-            db.execute(sql, args)
-
-        def query(self, sql: str, *args: Any) -> list[dict[str, Any]]:
-            return [dict(r) for r in db.execute(sql, args)]
-
-    at.ensure_schema(Client())
+    base = D1Client(binding_name="unused", customer_slug="example", db_path=str(tmp_path / "agent-state.db"))
+    at.ensure_schema(base)
     fixed = {"customer_slug": "example", "persona_slug": "rowan", "why": None, "session_id": "s"}
 
-    def note(preference: str, peer_id: str = ASKER, how: str | None = None, source: str = "stated", **more: Any) -> str:
+    def note(
+        preference: str | None, peer_id: str = ASKER, how: str | None = None, source: str = "stated", **more: Any
+    ) -> str:
         said = {"peer_id": peer_id, "preference": preference, "how_to_apply": how, "source": source}
-        return at.record_preference(Client(), **fixed, **said, **more)
+        return at.record_preference(base, **fixed, **said, **more)
 
     yield db, note
     db.close()
@@ -281,6 +278,17 @@ def test_only_a_persons_own_standing_preferences_are_sent(ways: Ways, kept: Any)
     note("A fact to keep.", kind="memory")
     got = ways(ASKER)
     assert [[w[0], *w[2:]] for w in got["ways"]] == [["demonstrated", "lead with the answer.", "First line."]]
+
+
+def test_a_changed_or_ended_preference_is_never_sent(ways: Ways, kept: Any) -> None:
+    """One email that changes how they work and asks for a document: its request is made after the tool answered."""
+    _db, note = kept
+    three = note("Three lines.")
+    note("Of another.", peer_id="sam@example.test")
+    note("Full detail.", replaces=[three[:8]])
+    assert told(ways(ASKER)) == ["Full detail."]
+    note(None, replaces=[note("Copy Priya.")[:8]])
+    assert told(ways(ASKER)) == ["Full detail."]
 
 
 def test_a_seat_several_people_share_sends_nothing_from_its_spaces(ways: Ways, kept: Any) -> None:

@@ -356,10 +356,6 @@ class ReplaySeat:
                 for m in later if not self._firm(m)]  # fmt: skip
         return got if self.case.get("sent_unreadable") else {**got, "sent": sent}
 
-    def rh_request_mail(self, ref: str) -> dict[str, Any]:
-        req = self.mail["request"]
-        return {"ok": True, "text": str(req.get("text") or ""), "subject": str(req.get("subject") or "")}
-
     def rh_answer_file(self, graph_message_id: str, attachment_id: str, dest: str) -> dict[str, Any]:
         for m in [self.mail["request"], *self.visible()]:
             files = m.get("attachments") or []

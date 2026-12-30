@@ -83,7 +83,7 @@ PLAN = {
          "saved": "2026-10-06T23:00:00Z", "sha256": "b" * 64, "scan": False, "transcriptions": [], "text": LIEN_LETTER},
     ],
     "matters": [matter(MATTER, DEMAND)],
-    "asks": "v4",
+    "asks": "v5",
     "readers": 2,
     "earlier": [],
     "firm": {"domains": ["firmlaw.example"], "names": ["Example Law Group", "Pat Lawyer"]},
@@ -229,7 +229,7 @@ def test_an_offer_both_readers_list_is_planned_and_entered_and_the_lien_letter_r
     assert enters == [None, "d" * 64]
     record = seat.entered[0]["record"]
     assert set(record) == {"job", "asks", "seen", "cents", "documents", "matters"}
-    assert (record["job"], record["asks"]) == (JOB, "v4")
+    assert (record["job"], record["asks"]) == (JOB, "v5")
     assert record["documents"] == [
         {"file_id": "f-offer", "sha256": "a" * 64},
         {"file_id": "f-lien", "sha256": "b" * 64},
@@ -258,6 +258,27 @@ def test_a_document_the_seat_could_not_read_goes_back_failed_and_is_never_read(t
     (staged,) = seat.entered
     assert staged["record"]["documents"][-1] == {"file_id": "f-lost", "failed": "no_text"}
     assert staged["record"]["seen"] == PLAN["seen"] and staged["record"]["cents"] >= 0
+
+
+@pytest.mark.parametrize("plan, count", [({"not_read": 4}, 4), ({"not_read": 0}, 0), ({}, 0)])
+def test_the_ending_line_says_how_many_papers_the_seat_could_not_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    plan: dict[str, int],
+    count: int,
+) -> None:
+    """The whole driver as the workspace starts it; a seat on an earlier release gives no count."""
+    from workrunner_adapters import memory_ceiling, seat_calls, seat_job, worker_cli
+
+    seat = Seat({**PLAN, **plan})
+    monkeypatch.setattr(seat_calls, "RealSeat", lambda *_a, **_k: seat)
+    monkeypatch.setattr(worker_cli, "walled", lambda **_k: Readers(GOOD))
+    monkeypatch.setattr(memory_ceiling, "guard", lambda _job: None)
+    (tmp_path / JOB).mkdir()
+    (tmp_path / JOB / "negotiation-envelope.json").write_text(json.dumps(ENVELOPE))
+    assert seat_job.main([JOB, "--seat-app", "hermes-example", "--repo", ".", "--home", str(tmp_path)]) == 0
+    assert f"WORKRUNNER_END {JOB} delivered not_read={count} second=0" in capsys.readouterr().out
 
 
 def test_a_matters_tabs_and_earlier_letters_reach_the_readers_and_only_new_ones_the_record(tmp_path: Path) -> None:
@@ -700,7 +721,7 @@ def test_the_readers_are_shown_the_firm_and_what_is_known_of_each_matter(tmp_pat
         }  # fmt: skip
 
 
-@pytest.mark.parametrize("asks", [None, "v3", "v5"])
+@pytest.mark.parametrize("asks", [None, "v4", "v6"])
 def test_a_seat_on_another_release_is_never_read_for_and_the_next_slot_reads(tmp_path: Path, asks: Any) -> None:
     """The workspace and the seat updated minutes apart: nothing is paid for a record the seat would not decide on."""
     seat, readers = Seat({**PLAN, "asks": asks}), Readers(GOOD)

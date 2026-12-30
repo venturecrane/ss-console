@@ -41,7 +41,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from shared import reply_could_not, request_index
+from shared import cost_breaker, matter_file_review, reply_could_not, request_index
 from shared import send_policy as send_policy_mod
 
 from . import held_store as held_store_mod
@@ -63,6 +63,11 @@ class SweepResult:
     @property
     def touched(self) -> int:
         return self.released + self.expired + self.failed
+
+
+def rows_to_review() -> list[dict[str, Any]]:
+    """The held files replies SMD may have decided on; none while the seat is paused."""
+    return [] if cost_breaker.sending_held() else list(matter_file_review.rows())
 
 
 def run_sweep_once(
@@ -89,11 +94,14 @@ def run_sweep_once(
     what the transports are handed is the plugin's knowledge, not the sweeper's.
     Absent, a released row simply carries no authored digest -- it is never
     written empty or guessed at.
+
+    While the seat is paused nothing is released. A row still expires at its
+    TTL, which tells SMD; one inside it goes out after the resume.
     """
     now = time.time() if now is None else now
     released = expired = skipped = failed = 0
     blocked: set[str] = set()
-    releasing = policy.held_release_enabled
+    releasing = policy.held_release_enabled and not cost_breaker.sending_held()
 
     for row in store.iter_held():
         # Who the reply is DELIVERED to: the stored ``reply_to`` for a device

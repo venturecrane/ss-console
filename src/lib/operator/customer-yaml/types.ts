@@ -156,6 +156,18 @@ export const ACCEPTED_EXPOSURE_CEILINGS = [
 ] as const
 export type ExposureCeiling = (typeof ACCEPTED_EXPOSURE_CEILINGS)[number]
 
+/** The levels saving into the client's own systems (`internal_write`) has: done, or not done. */
+export const SAVING_LEVELS = ['autonomous', 'refused'] as const satisfies readonly ExposureCeiling[]
+
+/** What both the settings and the routine list are told when saving is written at another level. */
+export const SAVING_LEVEL_RULE =
+  "saving into the client's systems is done or not done, never prepared or asked about first; " +
+  'write handles_it (autonomous), or refused to stop it'
+
+export function isSavingLevel(value: unknown): boolean {
+  return (SAVING_LEVELS as readonly unknown[]).includes(value)
+}
+
 /**
  * Action classes a tool call is categorized into, mirroring the Python
  * `ActionClass` enum in `operator/hermes-smd-overlay/shared/action_classes.py`. Per ADR 0025,
@@ -843,30 +855,6 @@ export interface Scope {
    */
   admins: string[]
   /**
-   * Who receives REQUEST TRAFFIC when a non-admin states a firm-level rule
-   * (ss-console#2546). A subset of {@link admins}, and nothing more than that:
-   * this list carries no authority of its own.
-   *
-   * The split it draws. `admins` says who MAY apply a firm rule — every one of
-   * them, unchanged. This says who gets EMAILED when somebody who is not an
-   * admin asks for one. A firm with a partner and an office manager on the
-   * admin list does not want the partner paged every time a paralegal asks for
-   * a different sign-off, and before this key the only way to spare him was to
-   * take his authority away.
-   *
-   * Every entry must also appear in `admins`. The validator enforces it, and
-   * the reason is not tidiness: the broker's recipient fence admits admins, the
-   * inbound roster, and the typed outbound roster, so an address here that is
-   * not an admin would be a recipient the seat is asked to write to and refused
-   * at the fence — a request that silently reaches nobody.
-   *
-   * Person addresses only; an `@domain` grant is refused for the same reason it
-   * is on `admins`. Empty when unauthored, which is fail-closed in the honest
-   * direction: no admin is emailed, and the Operator says so rather than
-   * claiming somebody was asked.
-   */
-  rule_requests_to: string[]
-  /**
    * ss-console#2546. Whose reply, quoting an `[ops XXXX]` tag, ANSWERS an
    * operations request — a routine, a schedule, a channel, a memory setting, an
    * autonomy level, an on/off. ADR 0085's 2026-08-22 amendment places those
@@ -997,14 +985,12 @@ export type LogicInCodeMode = 'observe' | 'enforce'
 export interface LogicInCode {
   printed_source_check?: LogicInCodeMode
   post_record_derivation?: LogicInCodeMode
-  conflict_fence?: LogicInCodeMode
   fixed_wording?: LogicInCodeMode
   wording_rules?: LogicInCodeMode
   library_setup?: LogicInCodeMode
   library_edit_notice?: LogicInCodeMode
   status_from_events?: LogicInCodeMode
   layout_into_library?: LogicInCodeMode
-  rules_by_hand?: LogicInCodeMode
   paper_revise?: LogicInCodeMode
   library_examples?: LogicInCodeMode
 }
@@ -1544,9 +1530,6 @@ export type ValidationErrorCode =
   | 'InvalidActionCeiling'
   | 'InvalidOutboundRoster'
   | 'InvalidAdminList'
-  /** ss-console#2546: `scope.rule_requests_to` is not person-shaped, repeats an
-   * address, or names somebody who is not on `scope.admins`. */
-  | 'InvalidRuleRequestsTo'
   /** ss-console#2546: `scope.ops_reply_from` is not person-shaped, repeats an
    * address, or sits outside SMD's own mail domains. */
   | 'InvalidOpsReplyFrom'

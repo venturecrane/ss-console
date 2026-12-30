@@ -23,8 +23,10 @@ import {
   isCeiling,
   type Ceiling,
 } from '../operator/vertical-floors'
+import { readLevel } from '../operator/customer-yaml/settings-names'
 import {
   ACCEPTED_ACTION_CLASSES,
+  SAVING_LEVELS,
   type ActionClass,
   type AuthoredExposureActionClass,
   type SkillInitiation,
@@ -106,7 +108,7 @@ function parseExposure(raw: unknown): Partial<Record<AuthoredExposureActionClass
   const rec = exposure as Record<string, unknown>
   for (const cls of ACCEPTED_ACTION_CLASSES) {
     if (cls === 'read') continue
-    const v = rec[cls]
+    const v = readLevel(cls, rec[cls])
     if (isCeiling(v)) out[cls] = v
   }
   return out
@@ -192,6 +194,13 @@ export function ceilingLabel(ceiling: Ceiling): string {
     case 'refused':
       return 'Refused'
   }
+}
+
+/** The levels the page offers for one kind of action, and the only ones its form may post. */
+export function levelsOffered(actionClass: ActionClass): readonly Ceiling[] {
+  return actionClass === 'internal_write'
+    ? SAVING_LEVELS
+    : ['autonomous', 'draft_for_review', 'refused']
 }
 
 /** Human label for an action class (display only). */

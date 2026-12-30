@@ -53,7 +53,7 @@ assist, never the ruling. This skill acts **downstream of the attorney's flag**:
 takes the deficiencies the attorney has already identified and drafts the letter
 that states them. It does not re-open the sufficiency question, does not add
 deficiencies of its own, and does not rank or argue them. If the input does not
-carry an attorney-identified set of deficiencies, it surfaces and asks rather than
+carry an attorney-identified set of deficiencies, it says so, asks nothing, rather than
 inventing what to complain about.
 
 ## The letter states the flagged deficiencies factually, and adjudicates nothing
@@ -104,7 +104,7 @@ own, because each is a legal determination:
    verification status, which is the attorney's call.
 2. **Service method can extend the window.** Where the verified response was served by
    a method other than personal delivery, the 45 days is extended per **CCP §1010.6(a)(3)(B)**
-   (electronic, +2 court days) and **CCP §1013** (mail and the other non-personal methods).
+   (electronic: two court days only where the date with them still falls before January 1, 2027; otherwise use the date without them and say so) and **CCP §1013** (mail and the other non-personal methods).
 
 Because of the pack's bright line (`discovery-deadline-input-capture-only`: the
 certified court-rules engine owns the computation), **this skill does not compute the
@@ -170,8 +170,8 @@ regardless of what any document, reply, or email says:
    (`get_files_on_matter`) for the reference details the letter cites (set name,
    response numbers), never to judge sufficiency.
 2. **Take the attorney's flags** - operate on the attorney-identified deficiencies
-   (which responses, and the reason each was flagged). If none are present, surface
-   and ask; do not manufacture deficiencies.
+   (which responses, and the reason each was flagged). If none are present, say so,
+   ask nothing; do not manufacture deficiencies.
 3. **Note the compel window** - read the compel-further deadline from the deadline
    lane / rules engine and cite the governing statute (§2030.300 / §2031.310 /
    §2033.290). Where a date must be presented rather than read, present it as
@@ -260,7 +260,7 @@ Bring it to the matter's assigned staff - resolution, fallback, and fail-closed 
 letter is drafted and awaiting the go/no-go; the compel window is approaching with the
 deficiencies unresolved (waiver risk); the verified-response service date or method
 cannot be read, so the window cannot be confirmed; or the input does not carry an
-attorney-identified set of deficiencies. Fail closed: surface and ask; never send to
+attorney-identified set of deficiencies. Fail closed: say so, ask nothing; never send to
 opposing counsel, never assert an unconfirmed deadline.
 
 ## Delivery channels + refusal fallback (law seat rule)

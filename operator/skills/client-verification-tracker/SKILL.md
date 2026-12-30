@@ -79,7 +79,7 @@ before preparing anything:
   plaintiff verifies their own responses.** The skill opens and tracks one
   verification item **per plaintiff per response-set**, never one per matter.
 
-If the correct signer cannot be resolved with confidence, it surfaces and asks -
+If the correct signer cannot be resolved with confidence, it says so, asks nothing -
 it does not default to the first contact.
 
 ## One verification item per plaintiff per response-set-version
@@ -153,8 +153,8 @@ version)` - by folder/naming convention + response-set identifier + a recency
   unknown to us; until it is confirmed on real matters, an observed document is a
   candidate to SURFACE for confirmation, never an auto-close.** An ambiguous match,
   or any matter where the signal is not yet confirmed accurate, is surfaced - never
-  auto-closed. Where no automatic signal exists, the skill follows up by asking
-  ("has the GAL signed the verification on Roe?") rather than assuming.
+  auto-closed. Where no automatic signal exists, the skill says so ("The file
+  does not show whether the GAL has signed on Roe.") rather than assuming.
 
 ## The chase: authored cadence, attempt-count escalation, taint-safe reads, proactive send (READ THIS)
 
@@ -292,7 +292,7 @@ Two ledger raise events matter for the chase:
 **The hold (ss #2402): a surfaced blocker is ledger state, never just an email.**
 When a turn finds a matter **unsafe to chase** - the founding case is an
 unresolvable signer (e.g. conflicting Minor/Deceased sub-roles on the plaintiff),
-but any surface-and-ask condition qualifies - it does three things in that turn:
+but any fail-closed condition qualifies - it does three things in that turn:
 (1) appends a `fired` event on the **matter's hold sentinel** (derive with
 `matter_id` = the matter, `source_id` = the literal `__hold__`, `label` =
 `chase-hold`, `authored_date` = null - these literals are the cross-side
@@ -589,7 +589,7 @@ verification is unsigned and its response deadline is near (RFAs highest severit
 the client, hand the open item to the attorney)**; the signer cannot be resolved with
 confidence; the chase cadence or the escalation attempt-count is not authored; no
 authenticated approval path or firm send method is available; or the signature signal
-cannot be confirmed for a matter. Fail closed: surface and ask; never assert,
+cannot be confirmed for a matter. Fail closed: say so, ask nothing; never assert,
 auto-send, or auto-close.
 
 ## Delivery channels + refusal fallback (law seat rule)

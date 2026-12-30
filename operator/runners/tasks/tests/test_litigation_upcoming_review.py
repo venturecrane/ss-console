@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from tasks.litigation import courtdays, depos, discsets, respdue, upcoming
+from tasks.litigation import courtdays, depos, discsets, respdue, upcoming, upcomingpage
 from litigation_testkit import read_as
 
 TODAY = dt.date(2026, 11, 1)
@@ -135,6 +135,22 @@ def test_native_american_day_replaced_columbus_day_in_2022():
     assert courtdays.is_court_day(dt.date(2022, 10, 10)) and not courtdays.is_court_day(dt.date(2022, 9, 23))
 
 
+def test_the_2027_list_is_the_courts_own():
+    # https://courts.ca.gov/about/court-holidays, "Holiday Schedule 2027", read 2026-12-29. The courts' page leaves out
+    # Friday, December 31, 2027, which rule 1.11 makes the observed New Year's Day of 2028, a Saturday.
+    published = [(1, 1), (1, 18), (2, 12), (2, 15), (4, 9), (5, 31), (6, 18), (7, 5)]
+    published += [(9, 6), (9, 24), (11, 11), (11, 25), (11, 26), (12, 24)]
+    assert courtdays.holidays(2027) == {dt.date(2027, m, d) for m, d in [*published, (12, 31)]}
+
+
+def test_farmworkers_day_moves_from_march_31_to_april_10_in_2027():
+    assert not courtdays.is_court_day(dt.date(2026, 3, 31)) and courtdays.is_court_day(dt.date(2026, 4, 10))
+    assert courtdays.is_court_day(dt.date(2027, 3, 31))
+    assert not courtdays.is_court_day(dt.date(2028, 4, 10))  # a Monday: observed on the day itself
+    due, _ = respdue.due_from_service(dt.date(2027, 3, 1), "personal")
+    assert due == dt.date(2027, 3, 31)  # not rolled to April 1
+
+
 def test_a_weekend_holiday_moves_by_rule_1_11():
     # CCP 135 lets the Judicial Council designate the day; rule 1.11: Saturday to Friday, Sunday to Monday.
     assert not courtdays.is_court_day(dt.date(2026, 7, 3))  # July 4, 2026 is a Saturday
@@ -146,6 +162,54 @@ def test_the_roll_cites_ccp_2016_060():
     assert due == dt.date(2026, 12, 28) and "CCP 2016.060" in rule  # 12/25 is a Friday holiday
     due, _ = respdue.due_from_service(dt.date(2026, 10, 27), "electronic")
     assert due == dt.date(2026, 12, 1)  # day 30 is Thanksgiving; two court days after it
+
+
+def test_the_two_days_for_electronic_service_end_with_the_law():
+    """AB 540 (Stats. 2026, ch. 263): gone from 2027-01-01. A set served before then and ending after it has two
+    arguable dates: ours is due on the earlier, the other side is late only after the later."""
+    on = dt.date.fromisoformat
+    was = respdue.due_from_service(on("2026-11-20"), "electronic")
+    assert was[0] == on("2026-12-22") and "2 court days" in was[1] and "AB 540" not in was[1]
+    for ours, day, other in ((True, "2027-01-20", "2027-01-22"), (False, "2027-01-22", "2027-01-20")):
+        due, rule = respdue.due_from_service(on("2026-12-21"), "electronic", ours=ours)
+        assert due == on(day) and "AB 540" in rule and "to be confirmed" in rule
+        assert respdue.other_reading(on("2026-12-21"), "electronic", ours) == on(other)
+    for ours in (True, False):  # served under the new law: one date, whoever answers
+        due, rule = respdue.due_from_service(on("2027-01-04"), "electronic", ours=ours)
+        assert due == on("2027-02-03") and "AB 540" in rule and "to be confirmed" not in rule
+        assert respdue.other_reading(on("2027-01-04"), "electronic", ours) is None
+    assert respdue.other_reading(on("2026-11-20"), "electronic", True) is None
+    # The ways of serving the law did not change keep their days, across the same new year.
+    assert respdue.due_from_service(on("2026-12-21"), "overnight")[0] == on("2027-01-22")
+    assert respdue.due_from_service(on("2026-12-21"), "mail")[0] == on("2027-01-25")
+
+
+def test_the_list_shows_each_side_its_own_date_across_the_change():
+    pos = "PROOF OF ELECTRONIC SERVICE I caused the document to be served by electronic service."
+    a_set = {"set": "Form interrogatories, set one", "date": "2026-12-21", "source": {"file_id": "f", "name": "S.pdf"}}
+    m = {**_m(), "discovery_served_on_client": [{**a_set, "served_by": "Delta"}],
+         "discovery_propounded": [{**a_set, "served_on": "Delta"}]}  # fmt: skip
+    got = discsets.discovery(m, None, [], lambda *_: pos)
+    assert {r["direction"]: r["due"]["date"] for r in got["rows"]} == {
+        "received": "2027-01-20", "propounded": "2027-01-22"}  # fmt: skip
+    rows, rules = upcomingpage.disc_rows({"discovery": got})
+    due = {r[0]: r[4] for r in rows}
+    assert due["Received"].startswith("2027-01-20 (from served 2026-12-21; or 2027-01-22 if the 2 court days")
+    assert due["Propounded"].startswith("2027-01-22 (from served 2026-12-21; or 2027-01-20 if the 2 court days")
+    assert "still count" in due["Received"] and "no longer count" in due["Propounded"] and len(rules) == 2
+
+
+def test_only_smds_own_entry_from_the_old_count_gives_way_to_the_earlier_date():
+    pos = "PROOF OF ELECTRONIC SERVICE I caused the document to be served by electronic service."
+    m = _m(discovery_served_on_client=[_received("Form Interrogatories Set One.pdf", "2026-12-21")])
+    row = {"tab": "Interrogatories", "description": "Set One", "party": "Delta Example", "due": "01/22/2027"}
+    for notes, due, want in (
+        ("Due (computed)", "01/22/2027", "2027-01-20"),  # ours, from the count that kept the two days
+        ("", "01/22/2027", "2027-01-22"),  # the firm's own entry stands
+        ("Due (computed)", "02/05/2027", "2027-02-05"),  # ours for another reason, an extension: it stands
+    ):
+        got = discsets.discovery(m, [{**row, "due": due, "notes": notes}], [], lambda *_: pos)["rows"][0]
+        assert got["due"]["date"] == want, (notes, due)
 
 
 # ---- depositions --------------------------------------------------------------------------------

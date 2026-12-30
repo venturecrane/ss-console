@@ -53,6 +53,16 @@ def test_the_model_sees_their_lines_the_rule_and_what_it_covers(model):
     }
 
 
+def test_the_model_is_told_when_only_the_rules_words_say_which_documents(model):
+    rule_reading.read(OWN, "Bold headings", {**DECLARED, "doc_kinds": ["named_in_the_rule"]})
+    [(message, prompt)] = model.asked
+    covers = json.loads(message.split("\n\nCOVERS\n")[1])
+    assert (
+        covers["documents"] in prompt.read_text("utf-8")
+        and covers["documents"] == "the documents the rule itself names"
+    )
+
+
 def test_missing_gives_the_lines_as_they_wrote_them(model):
     model.says = {"answer": "missing", "lines": [2]}
     assert rule_reading.read(OWN, "Bold headings", DECLARED) == (
@@ -88,6 +98,6 @@ def test_every_saved_case_is_one_the_operator_could_send():
     """Its pieces stand in the email in order, and a missing one names lines the pieces do not all have."""
     for case in rule_run.cases():
         email = "\n".join(case["email"])
-        assert stated_rules._own_words(case["quote"], {"own_text": email}), case["id"]
+        assert stated_rules.own_words(case["quote"], email), case["id"]
         assert bool(case.get("lines")) == (case["want"] == rule_reading.MISSING), case["id"]
         assert all(1 <= n <= len(case["email"]) for n in case.get("lines", [])), case["id"]

@@ -25,21 +25,23 @@
 # row's `enforcement:` block states that composition honestly, including the caveats
 # that NARROW the letter — those caveats are the point of the artifact.
 #
-# TIER VOCABULARY (normalized, closed set): flag-only | prepare-and-route | auto-handle.
+# TIER VOCABULARY: `start_tier` and `ceiling_tier` hold one of the scale's four words,
+#   surfaces_it | prepares_it | asks_first | handles_it (`scale` in
+#   operator/contracts/client-settings-names.yaml).
 #   The medical chronology's "On request (a run builds it, an update brings it
-#   current)" normalizes to auto-handle: once a Named Administrator asks, it runs with
-#   no per-item human step. Its "Internal record only" cap keeps that auto-handle
+#   current)" normalizes to handles_it: once a Named Administrator asks, it runs with
+#   no per-item human step. Its "Internal record only" cap keeps that handles_it
 #   scoped to internal_write. (The July letter said "Runs on its own"; the agreement
 #   restated the row 2026-09-16 when the running-note form was retired.)
 #   The letter's "Flag-only / prepare-and-route" dual start (lien ledger) normalizes
-#   to its lower bound, flag-only (a judgment call, noted on that row).
+#   to its lower bound, surfaces_it (a judgment call, noted on that row).
 #
 # EXPOSURE-KEY TRACEABILITY: each row's `enforcement.exposure_keys` names the
 # persona-`operator` exposure action class(es) that gate the routine's OUTPUT, pinned to
 # their LIVE customer.yaml values. tests/customer-commitments.test.ts asserts every
 # value here equals the live seat value (grid <-> config drift gate).
 #
-# CEILING vs LIVE: where a row's ceiling_tier is auto-handle but the live exposure is
+# CEILING vs LIVE: where a row's ceiling_tier is handles_it but the live exposure is
 # draft_for_review (client verification, records chase, new matter setup, response
 # inputs staged), the live value is the DAY-ONE start; the letter authorizes the firm
 # to graduate that one class to autonomous. The graduation is a one-line exposure (or
@@ -56,8 +58,8 @@ rows:
   - routine: 'Served discovery caught'
     letter_section: DISCOVERY
     skills: [discovery-served-watch]
-    start_tier: flag-only
-    ceiling_tier: flag-only
+    start_tier: surfaces_it
+    ceiling_tier: surfaces_it
     start_verbatim: 'Flag-only'
     ceiling_verbatim: 'Flag-only (only surfaces)'
     enforcement:
@@ -76,8 +78,8 @@ rows:
   - routine: 'Response deadlines'
     letter_section: DISCOVERY
     skills: [discovery-response-tracker]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: deadline)'
     enforcement:
@@ -98,8 +100,8 @@ rows:
   - routine: 'Client verification'
     letter_section: DISCOVERY
     skills: [client-verification-tracker]
-    start_tier: prepare-and-route
-    ceiling_tier: auto-handle
+    start_tier: prepares_it
+    ceiling_tier: handles_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Auto-handle (once you are comfortable)'
     enforcement:
@@ -122,8 +124,8 @@ rows:
   - routine: 'Separate statement'
     letter_section: DISCOVERY
     skills: [separate-statement-assembler]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: before a judge)'
     enforcement:
@@ -144,8 +146,8 @@ rows:
   - routine: 'Opposing responses reviewed'
     letter_section: DISCOVERY
     skills: [opposing-response-deficiency-review]
-    start_tier: flag-only
-    ceiling_tier: flag-only
+    start_tier: surfaces_it
+    ceiling_tier: surfaces_it
     start_verbatim: 'Flag-only, up to the review threshold (§2.8)'
     start_tier_note: >-
       Normalizes to flag-only on the agreement's own word "Flag-only". The §2.8
@@ -168,8 +170,8 @@ rows:
   - routine: 'Meet-and-confer letter'
     letter_section: DISCOVERY
     skills: [meet-and-confer-drafter]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: opposing counsel)'
     enforcement:
@@ -189,8 +191,8 @@ rows:
   - routine: 'Response inputs staged'
     letter_section: DISCOVERY
     skills: [discovery-response-staging]
-    start_tier: prepare-and-route
-    ceiling_tier: auto-handle
+    start_tier: prepares_it
+    ceiling_tier: handles_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Auto-handle (once you are comfortable)'
     enforcement:
@@ -211,8 +213,8 @@ rows:
   - routine: 'New matter setup'
     letter_section: CASE INITIATION
     skills: [matter-initiation-setup]
-    start_tier: prepare-and-route
-    ceiling_tier: auto-handle
+    start_tier: prepares_it
+    ceiling_tier: handles_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Auto-handle (once you are comfortable)'
     enforcement:
@@ -232,8 +234,8 @@ rows:
   - routine: 'Service confirmation'
     letter_section: CASE INITIATION
     skills: [service-confirmation-watcher]
-    start_tier: flag-only
-    ceiling_tier: flag-only
+    start_tier: surfaces_it
+    ceiling_tier: surfaces_it
     start_verbatim: 'Flag-only'
     ceiling_verbatim: 'Flag-only (capped: deadline)'
     enforcement:
@@ -254,8 +256,8 @@ rows:
   - routine: 'Records chase'
     letter_section: MEDICAL RECORDS AND CHRONOLOGY
     skills: [medical-records-chaser]
-    start_tier: prepare-and-route
-    ceiling_tier: auto-handle
+    start_tier: prepares_it
+    ceiling_tier: handles_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Auto-handle (once you are comfortable)'
     enforcement:
@@ -277,8 +279,8 @@ rows:
   - routine: 'Medical chronology'
     letter_section: MEDICAL RECORDS AND CHRONOLOGY
     skills: [medical-chronology-maintainer]
-    start_tier: auto-handle
-    ceiling_tier: auto-handle
+    start_tier: handles_it
+    ceiling_tier: handles_it
     start_verbatim: 'On request (a run builds it, an update brings it current), up to the cycle allowance (§2.8, Exhibit A)'
     start_tier_note: >-
       Normalizes to auto-handle on Schedule A-1's own preamble definition, that
@@ -305,8 +307,8 @@ rows:
   - routine: 'Motion calendar'
     letter_section: MOTIONS
     skills: [motion-calendar-tracker]
-    start_tier: flag-only
-    ceiling_tier: flag-only
+    start_tier: surfaces_it
+    ceiling_tier: surfaces_it
     start_verbatim: 'Flag-only'
     ceiling_verbatim: 'Flag-only (only surfaces)'
     enforcement:
@@ -323,8 +325,8 @@ rows:
   - routine: 'Motion package'
     letter_section: MOTIONS
     skills: [motion-package-assembler]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: before a judge)'
     enforcement:
@@ -345,8 +347,8 @@ rows:
   - routine: "Minor's compromise packet"
     letter_section: "MINOR'S COMPROMISE"
     skills: [minors-compromise-packet]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: money and court forms)'
     enforcement:
@@ -368,8 +370,8 @@ rows:
   - routine: 'Trial binder'
     letter_section: TRIAL PREP
     skills: [trial-binder-assembler]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: deadlines and court)'
     enforcement:
@@ -389,8 +391,8 @@ rows:
   - routine: 'Mediation and settlement'
     letter_section: MEDIATION, SETTLEMENT, AND LIENS
     skills: [mediation-settlement-tracker]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: deadline and settlement)'
     enforcement:
@@ -412,8 +414,8 @@ rows:
   - routine: 'Lien ledger'
     letter_section: MEDIATION, SETTLEMENT, AND LIENS
     skills: [lien-ledger-tracker]
-    start_tier: flag-only
-    ceiling_tier: prepare-and-route
+    start_tier: surfaces_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Flag-only / prepare-and-route'
     start_tier_note: >-
       Normalizes to its LOWER bound, flag-only, because the agreement states a dual
@@ -439,8 +441,8 @@ rows:
   - routine: 'Settlement statement'
     letter_section: MEDIATION, SETTLEMENT, AND LIENS
     skills: [settlement-statement-feeder]
-    start_tier: prepare-and-route
-    ceiling_tier: prepare-and-route
+    start_tier: prepares_it
+    ceiling_tier: prepares_it
     start_verbatim: 'Prepare-and-route'
     ceiling_verbatim: 'Prepare-and-route (capped: money)'
     enforcement:
@@ -462,8 +464,8 @@ rows:
   - routine: 'Daily "what needs you"'
     letter_section: FIRM-WIDE
     skills: [daily-needs-you-digest]
-    start_tier: flag-only
-    ceiling_tier: flag-only
+    start_tier: surfaces_it
+    ceiling_tier: surfaces_it
     start_verbatim: 'Flag-only'
     ceiling_verbatim: 'Flag-only (only surfaces)'
     enforcement:

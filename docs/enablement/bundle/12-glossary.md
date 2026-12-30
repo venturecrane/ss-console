@@ -76,7 +76,7 @@ Sources: product library, jobs.md and request-lifecycle.md (file 05); How the Op
 
 **Unwritten means refused (fail-closed).** If no limit is written for an action, or a safety check cannot complete, the action is refused rather than waved through.
 
-**Routine levels.** Shown in the Client portal as "Surfaces it", "Prepares it for you" and "Handles it". In engagement documents they appear as flag-only, prepare-and-route and auto-handle.
+**Routine levels.** Shown in the Client portal as "Surfaces it", "Prepares it" and "Handles it". A routine's level is the one set for the kind of action it depends on, so routines that share a kind move together. In engagement documents they appear as flag-only, prepare-and-route and auto-handle.
 
 **Draft for review.** For a message leaving the business, the Operator writes the draft and a person sends it.
 
@@ -96,7 +96,7 @@ Sources: product library, jobs.md and request-lifecycle.md (file 05); How the Op
 
 **Pause.** One control in the Client portal that stops all activity at once until someone turns it back on.
 
-**Administrator.** A person at the client, called the Named Administrator in the agreement, who may administer the Operator: change routine levels, apply firm-wide rules, approve larger acts.
+**Administrator.** A person at the client, called the Named Administrator in the agreement, who may administer the Operator: change what it may do, by kind of action, apply firm-wide rules, approve larger acts.
 
 Sources: How the Operator Works, views 3, 4 and 7 (file 06); product library, permission-model.md and client-controls.md (file 05); website trust page (file 04).
 

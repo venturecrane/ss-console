@@ -31,7 +31,7 @@ def _a_seats_settings(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path.write_text(
         "customer_id: example-seat\n"
         "personas:\n"
-        "  - {slug: operator, status: active, entitlements: {exposure: {internal_write: draft_for_review}}}\n"
+        "  - {slug: operator, status: active, entitlements: {exposure: {internal_write: autonomous}}}\n"
     )
     return path
 

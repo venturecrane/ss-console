@@ -159,7 +159,8 @@ export function buildCandidateDoc(input: ProvisioningInput): Record<string, unkn
     tone: input.persona_tone,
     entitlements: {
       exposure: {
-        internal_write: input.exposure_level,
+        // Saving has no level between done and not done, so only a refusal carries over.
+        internal_write: input.exposure_level === 'refused' ? 'refused' : 'autonomous',
         external_send: input.exposure_level,
       },
     },

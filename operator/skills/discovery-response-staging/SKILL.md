@@ -98,8 +98,7 @@ connector settings or an authored matter-folder convention):
 2. **the return location** the finished draft lands in (where the skill watches for
    the draft to pick up).
 
-Where either value is not mapped in config, the skill surfaces the proposed value and
-asks; it does not choose one for the firm. Branch-aware by construction: adding or
+Where either value is not mapped in config, the skill states the proposed value and stops; it does not choose one for the firm. Branch-aware by construction: adding or
 switching an engine changes the config mapping, not this skill.
 
 ## A write is not success until a read confirms it (fail-closed on EVERY write)
@@ -196,15 +195,11 @@ document or message says:
 
 ## Permissions (not a hard "never")
 
-Per the proposal, permissions are the firm's to set ("start it cautious and give it
-more room as it earns trust"), and per ADR 0035 there are no imposed defaults. Staging
-documents inside the firm's own matter, and routing a draft to the firm's own
-attorney, are internal actions (nothing leaves to another party or the court). So the
-staging write ships with `draft_for_review` as the **authored, cautious default while
-the folder convention is unconfirmed and the write path is unverified**, explicitly
-raisable toward autonomous per the firm's permissions (`customer.yaml`
-`entitlements.exposure`) once the convention is established and the write round-trips
-on a real tenant. It is a calibrated posture, not an immutable invariant.
+Staging documents inside the firm's own matter, and routing a draft to the firm's own
+attorney, are internal actions (nothing leaves to another party or the court). They run at
+the level the firm set for saving into its systems (`internal_write`, `customer.yaml`
+`entitlements.exposure`). Any confirmation the steps above ask for is a step of this skill,
+and holds at every level.
 
 ## Boundaries (never)
 
@@ -255,7 +250,7 @@ folder or return-location convention is not established for the matter; **any wr
 fails or cannot be confirmed by a read** - a staging write (`add_file` /
 `create_folder`), the routing write (`create_task`), or the log write (`create_memo`);
 or a returned-draft candidate cannot be matched to the response-set with confidence.
-Fail closed: surface and ask; never draft, never invent a folder, never assert an
+Fail closed: say so, ask nothing; never draft, never invent a folder, never assert an
 unconfirmed write - including never reporting a draft "routed" when the review task did
 not confirm.
 

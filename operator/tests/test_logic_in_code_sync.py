@@ -31,14 +31,12 @@ _ALL = [_CANONICAL, *_COPIES]
 _FOUR = (
     "printed_source_check",
     "post_record_derivation",
-    "conflict_fence",
     "fixed_wording",
     "wording_rules",
     "library_setup",
     "library_edit_notice",
     "status_from_events",
     "layout_into_library",
-    "rules_by_hand",
     "paper_revise",
     "library_examples",
 )
@@ -70,7 +68,7 @@ def test_it_names_the_four_switches(reader: ModuleType) -> None:
         ("customer_id: x\n", "observe", False),
         ("logic_in_code:\n", "observe", False),
         ("logic_in_code: {}\n", "observe", False),
-        ("logic_in_code:\n  conflict_fence: enforce\n", "observe", False),
+        ("logic_in_code:\n  fixed_wording: enforce\n", "observe", False),
         ("logic_in_code:\n  printed_source_check:\n", "observe", False),
         # The two values mean what they say.
         ("logic_in_code:\n  printed_source_check: observe\n", "observe", False),
@@ -94,16 +92,16 @@ def test_the_value_decides(reader: ModuleType, tmp_path: Path, body: str, mode: 
 
 
 def test_a_missing_file_is_the_default(reader: ModuleType, tmp_path: Path) -> None:
-    assert reader.load_switch("conflict_fence", str(tmp_path / "absent.yaml")).mode == "observe"
-    assert reader.load_switch("conflict_fence", str(tmp_path / "absent.yaml" / "deeper")).mode == "observe"
+    assert reader.load_switch("fixed_wording", str(tmp_path / "absent.yaml")).mode == "observe"
+    assert reader.load_switch("fixed_wording", str(tmp_path / "absent.yaml" / "deeper")).mode == "observe"
 
 
 def test_a_file_that_is_there_and_cannot_be_read_enforces(reader: ModuleType, tmp_path: Path) -> None:
     # A directory stands in for a permission fault: it exists, and open() fails.
-    assert reader.load_switch("conflict_fence", str(tmp_path)).mode == "enforce"
+    assert reader.load_switch("fixed_wording", str(tmp_path)).mode == "enforce"
     binary = tmp_path / "customer.yaml"
     binary.write_bytes(b"\xff\xfe\x00not text")
-    assert reader.load_switch("conflict_fence", str(binary)).mode == "enforce"
+    assert reader.load_switch("fixed_wording", str(binary)).mode == "enforce"
 
 
 def test_a_switch_nobody_named_enforces_rather_than_raising(reader: ModuleType, tmp_path: Path) -> None:

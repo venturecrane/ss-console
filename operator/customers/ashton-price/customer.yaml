@@ -203,7 +203,7 @@ personas:
       - "Use the firm's own words (matter, served, propounded, verification, lien), never software vocabulary. You are a case manager working every open file: you carry the work, the attorneys decide it, and you never confuse the two."
     permissions:
       set:
-        internal_write: prepares_it
+        internal_write: handles_it
         external_send: prepares_it
         # ADR 0089: the Operator may send AS a person on scope.staff_send_as,
         # only on that person's emailed approval of the exact draft. confirm is
@@ -1310,24 +1310,6 @@ scope:
     - chris@ashtonandprice.com
     - christa@ashtonandprice.com
     - scott@smd.services
-  # TRAFFIC ROUTING ONLY (ss-console#2546). When somebody at the firm who is not
-  # an admin asks for a firm-level rule, this is who gets the email asking them
-  # to reply "apply that" or "no". It changes nothing about AUTHORITY: all three
-  # admins above may still apply a rule, and any of them can, by answering the
-  # Operator directly. Chris is deliberately absent — he is an admin who is not
-  # paged for every request, which is the reason this key is separate from the
-  # list above. Scott (SMD) is here so the path has a second answerer while the
-  # firm settles in.
-  #
-  # Every entry must also be on scope.admins (validator-enforced): routing a
-  # request to somebody who could not act on it would produce an email nobody
-  # can answer, and the broker's recipient fence would refuse the send anyway.
-  #
-  # Empty = no admin is emailed, and the Operator says so rather than claiming
-  # somebody was asked.
-  rule_requests_to:
-    - christa@ashtonandprice.com
-    - scott@smd.services
   # Whose reply ANSWERS an operations request (ss-console#2546). A routine, a
   # schedule, a channel, a memory setting, an autonomy level, an on/off: ADR 0085
   # as amended places all of those with SMD rather than with the firm, so when
@@ -1905,9 +1887,6 @@ matter_file_delivery:
 logic_in_code:
   library_setup: enforce
   wording_rules: enforce
-  # 2026-11-23, Captain: an attorney stating a rule gets one fixed sentence
-  # and SMD records it (rule_record_by_smd); no read-back loop with the firm.
-  rules_by_hand: enforce
   # 2026-12-06, Captain: the Document Library must hold the firm's own finished
   # documents and every draft must follow them. The library held one base form
   # for discovery responses and no finished example of any kind. On, the root

@@ -21,6 +21,10 @@ from shared import broker_socket
 
 SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 _DEFAULT_TIMEOUT_SECONDS = 5.0
+#: How long a call that saves what someone asked waits. The broker looks the email up in the mailbox and hands the
+#: request over before it answers: it took about 23 seconds on 2026-12-29, after this side had stopped listening
+#: at 5, so the turn said nothing about a request that was saved. An added direction waits up to 25 s for the runner.
+SAVE_SECONDS = 40.0
 
 
 class JobsBrokerError(RuntimeError):
@@ -39,7 +43,7 @@ class JobsBrokerClient:
     def submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """Returns the broker's answer: ``accepted`` with a ``job_id`` and the
         allowance remainder, or ``accepted: False`` with a prose ``reason``."""
-        return self._request({"action": "medchron_job_submit", "envelope": envelope})
+        return self._save({"action": "medchron_job_submit", "envelope": envelope})
 
     def status(self, job_id: str | None = None, matter_id: str | None = None) -> dict[str, Any]:
         """One job by id, or a MATTER's cumulative delivered coverage, or the
@@ -76,7 +80,7 @@ class JobsBrokerClient:
     # -- the demand job (ss-console operator/workspace_broker/demand_verbs.py) --
     def demand_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._request({"action": "demand_job_submit", "envelope": envelope})
+        return self._save({"action": "demand_job_submit", "envelope": envelope})
 
     def demand_status(self, job_id: str | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {"action": "demand_job_status"}
@@ -90,11 +94,11 @@ class JobsBrokerClient:
     # -- the drafting job (ss-console operator/workspace_broker/drafting_verbs.py) --
     def drafting_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._request({"action": "drafting_job_submit", "envelope": envelope})
+        return self._save({"action": "drafting_job_submit", "envelope": envelope})
 
     def drafting_add_to_request(self, **fields: Any) -> dict[str, Any]:
         """A requester's later words for a running job. ``result`` says what happened."""
-        return self._request({"action": "drafting_job_add_to_request", **fields})
+        return self._save({"action": "drafting_job_add_to_request", **fields})
 
     def drafting_status(self, job_id: str | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {"action": "drafting_job_status"}
@@ -108,22 +112,22 @@ class JobsBrokerClient:
     def library_setup_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """A "set up our ..." job (ss-console library_setup_verbs.py): ``accepted``
         with a ``job_id`` and ``live``, or ``accepted: False`` with a ``reason``."""
-        return self._request({"action": "library_setup_submit", "envelope": envelope})
+        return self._save({"action": "library_setup_submit", "envelope": envelope})
 
     def library_setup_choose(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """The lists open in this thread, or, with ``answers``, the administrator's choices
         from them recorded (ss-console library_setup_choose.py)."""
-        return self._request({"action": "library_setup_choose", "envelope": envelope})
+        return self._save({"action": "library_setup_choose", "envelope": envelope})
 
     # -- the litigation status job (ss-console operator/workspace_broker/litigation_verbs.py) --
     def litigation_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._request({"action": "litigation_job_submit", "envelope": envelope})
+        return self._save({"action": "litigation_job_submit", "envelope": envelope})
 
     def staff_reassign(self, action: str, values: dict[str, Any]) -> dict[str, Any]:
         """Moving a colleague's cases (ss-console litigation_moves.py): ``staff_reassign_submit``
         with what was ``asked``, or ``staff_reassign_go`` with the approved ``list``."""
-        return self._request({"action": action, **values})
+        return self._save({"action": action, **values})
 
     def litigation_status(self, job_id: str) -> dict[str, Any]:
         """One job's state, stage and counts (never matter facts)."""
@@ -134,7 +138,7 @@ class JobsBrokerClient:
         """``accepted`` with a ``job_id`` and the ``ack`` sentence to relay, or
         ``accepted: False`` with a ``reason`` (``already_queued`` /
         ``already_done`` when this email already has a job)."""
-        return self._request({"action": "records_job_submit", "envelope": envelope})
+        return self._save({"action": "records_job_submit", "envelope": envelope})
 
     # -- the negotiation watch (ss-console operator/workspace_broker/negotiation_verbs.py) --
     def negotiation_status(self, job_id: str) -> dict[str, Any]:
@@ -173,10 +177,15 @@ class JobsBrokerClient:
         the ledger cannot answer, so "could not look" never reads as "none"."""
         return self._request({"action": "help_job_signals", "days": days})
 
-    def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def _save(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._request(payload, wait=max(self._timeout, SAVE_SECONDS))
+
+    def _request(self, payload: dict[str, Any], wait: float | None = None) -> dict[str, Any]:
         encoded = broker_socket.encode(payload, sort_keys=True, separators=(",", ":"))
         try:
-            buf = broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)
+            buf = broker_socket.send_frame(
+                self._socket_path, encoded, timeout=wait or self._timeout
+            )
         except OSError as exc:
             raise JobsBrokerError(f"broker socket error: {exc}") from exc
         try:

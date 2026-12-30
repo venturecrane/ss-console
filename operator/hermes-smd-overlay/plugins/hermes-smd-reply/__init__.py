@@ -847,6 +847,7 @@ def on_post_tool_call(**kwargs: Any) -> None:
     """
     # A send attempt, and a tool whose ``say`` is a required block (step 5a).
     relay_checks.note_turn(kwargs)
+    turn_over.acted(kwargs.get("session_id"))
     whole_email.observe(kwargs, is_send=_is_send_shaped(str(kwargs.get("tool_name") or "")))
     if (kwargs.get("tool_name") or "") == binding.TOOL_NAME:
         _record_binding(kwargs)
@@ -859,11 +860,9 @@ def on_post_tool_call(**kwargs: Any) -> None:
         # Withdrawn from the connector (ADR 0102 am. 4); kept for an older connector: it holds the reply.
         _record_finder(kwargs)
         return
-    if (kwargs.get("tool_name") or "") not in _CREATE_DRAFT_TOOLS:
-        return
-    if _DECIDED.claim(kwargs.get("tool_call_id")) is False:
-        return
-    _relay_draft(**kwargs)
+    drafted = (kwargs.get("tool_name") or "") in _CREATE_DRAFT_TOOLS
+    if drafted and _DECIDED.claim(kwargs.get("tool_call_id")) is not False:
+        _relay_draft(**kwargs)
 
 
 def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
@@ -1210,7 +1209,7 @@ def _review_once() -> None:
     Runs on the held-reply sweeper thread. A row is marked ``sending`` before
     anything is sent and is never sent from that state again, so a crash mid-send
     can lose a release but never send one twice. Never raises."""
-    for row in matter_file_review.rows():
+    for row in sweeper.rows_to_review():
         try:
             _review_one(row)
         except Exception as exc:  # noqa: BLE001 - one row's fault never stops the rest

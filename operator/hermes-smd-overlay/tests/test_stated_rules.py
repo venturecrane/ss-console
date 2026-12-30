@@ -41,7 +41,7 @@ DECLARED = {"about": "wording", "doc_kinds": ["discovery_set"], "whose": "everyo
 
 @pytest.fixture
 def stated(seat, monkeypatch):  # noqa: F811
-    mod, state = seat("enforce")
+    mod, state = seat()
     state.update(
         rules=[],
         undo=[{"ok": True, "accepted": True, "say": DONE}],
@@ -212,6 +212,20 @@ def test_what_the_agent_declares_reaches_the_broker_as_it_was_declared(stated, d
     assert {k: sent[k] for k in want} == want
 
 
+def test_how_to_work_with_the_person_goes_to_their_preferences(stated, monkeypatch):
+    """FALSIFIER: "keep your replies to me short" was refused as a rule, they were told so, and SMD was owed it."""
+    mod, state = stated
+    short = "Keep your replies to me short."
+    how = {"about": stated_rules.ABOUT_PERSON, "message": short}
+    out = _say(mod, short, **how)
+    assert set(out) == {"instruction"} and "record_peer_preference" in out["instruction"]
+    assert _records(state) == [] and state["owed"] == [] and state["read"] == [], "nothing paid for"
+    # A seat that keeps no preferences has no such tool: the broker answers, as for anything else.
+    monkeypatch.setattr(stated_rules, "peer_memory_enabled", lambda: False)
+    _say(mod, short, **how)
+    assert len(_records(state)) == 1
+
+
 @pytest.mark.parametrize(
     "rule",
     ["No em dashes.", "No contractions.", "1. Please put the date on the right in all memos."],
@@ -329,10 +343,9 @@ def test_a_one_time_ask_is_kept_for_smd_and_the_reply_says_nothing_of_rules(stat
     assert [o["kind"] for o in state["owed"]] == [smd_owed.KIND_RULE]
 
 
-@pytest.mark.parametrize("mode", ["enforce", None])
-def test_every_seat_offers_the_rule_tool_and_the_undo(seat, mode):  # noqa: F811
+def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811
     """The old switch in a seat's file decides nothing. The rule tool asks for the agent's own reading."""
-    mod, _state = seat(mode)
+    mod, _state = seat()
     tools: dict = {}
 
     class Ctx:
@@ -345,6 +358,8 @@ def test_every_seat_offers_the_rule_tool_and_the_undo(seat, mode):  # noqa: F811
     mod.register(Ctx())
     fields = set(tools["establish_propose"]["schema"]["parameters"]["properties"])
     assert fields == {"quote", "about", "doc_kinds", "whose", "reader"}
+    kinds = tools["establish_propose"]["schema"]["parameters"]["properties"]["doc_kinds"]
+    assert kinds["items"]["enum"][-1] == "named_in_the_rule" in kinds["description"]
     assert "establish_undo" in tools and "establish_pending" not in tools
 
 

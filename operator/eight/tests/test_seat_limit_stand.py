@@ -21,6 +21,7 @@ from eight.tests.test_seat_pause_joint_lot_c import Here, ask
 from eight.tests.test_seat_pause_joint_lot_c import here as here
 from eight.tests.test_seat_pause_joint_lot_c import ours as ours
 from eight.tests.test_seat_pause_joint_lot_c import paper as paper
+from eight.tests.test_seat_pause_joint_lot_c import stored as stored
 from eight.tests.test_seat_pause_lot_c import SAVES, Door, Looks, smd_told, two_files
 
 __all__ = ["own"]  # the fixture
@@ -157,7 +158,7 @@ def test_a_limit_lost_after_the_first_of_two_files_leaves_the_second_to_wait(own
 
 
 def test_a_limit_lost_between_a_files_record_and_its_bytes_that_file_is_whole(
-    here: Here, ours: Any, paper: str, monkeypatch: pytest.MonkeyPatch
+    here: Here, ours: Any, stored: list[str], paper: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The real connector: its settings go as the client's system answers the new file's record. FALSIFIER: ask the limit
     again before the bytes, and the matter has an empty file."""
@@ -171,5 +172,6 @@ def _answer(request):
     monkeypatch.setattr(joint, "PRELUDE", joint.PRELUDE + lost)
     assert ask(ours, "send_file", paper)["ok"] is True
     whole = here.writes()
-    assert [w.partition(" ")[0] for w in whole] == ["POST", "PUT"]
-    assert ask(ours, "send_file", paper) == {"ok": False, "error": "seat_not_permitted"} and here.writes() == whole
+    assert [w.partition(" ")[0] for w in whole] == ["POST"] and len(stored) == 1
+    assert ask(ours, "send_file", paper) == {"ok": False, "error": "seat_not_permitted"}
+    assert here.writes() == whole and len(stored) == 1

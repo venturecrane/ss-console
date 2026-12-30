@@ -32,6 +32,7 @@ import { readFileSync, readdirSync, statSync } from 'fs'
 import { resolve, join } from 'path'
 import { parse as parseYaml } from 'yaml'
 import { validate, type CustomerYaml } from '../src/lib/operator/customer-yaml'
+import { PERMISSION_SCALE } from '../src/lib/operator/permission-scale'
 import { validateRoutineGrid, type RoutineGridRow } from '../src/lib/operator/routine-grid'
 import { isCeiling, restrictiveness } from '../src/lib/operator/vertical-floors'
 
@@ -43,7 +44,7 @@ const ACTION_CLASSES_PY = resolve('operator/hermes-smd-overlay/shared/action_cla
 const TRUST_ENFORCE_PY = resolve('operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py')
 const AP_DIR = resolve('operator/customers/ashton-price')
 
-const TIER_VOCAB = ['flag-only', 'prepare-and-route', 'auto-handle'] as const
+const TIER_VOCAB = PERMISSION_SCALE.map((l) => l.word)
 
 /** Parse + validate the LIVE customer.yaml, throwing if it no longer validates. */
 function seatValue(): CustomerYaml {
@@ -75,7 +76,6 @@ function gridRows(): RoutineGridRow[] {
 function commitments(): {
   invariants: {
     outbound_roster_classes_allowed: string[]
-    tier_vocabulary: string[]
   }
   outbound_roster: Array<{ address: string; class: string }>
 } {
@@ -141,7 +141,7 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
   })
 
   // (c) Grid <-> config traceability: every grid row's tier vocabulary is closed to
-  // {flag-only, prepare-and-route, auto-handle}, its exposure-key values equal the
+  // the scale's four words, its exposure-key values equal the
   // live customer.yaml values, and its skills reference real seat skills.
   it('(c) every grid row traces to the live config (tiers, exposure keys, skills)', () => {
     const seat = seatValue()
@@ -353,7 +353,7 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
   // seat's authored exposure_ceiling is the Machine-side clamp on portal-set
   // runtime overrides; it must equal the grid's own commitment: per send
   // class, the most autonomous TIER_SEND_CEILING across routines sharing the
-  // class (auto-handle -> autonomous, prepare-and-route -> draft_for_review).
+  // class (handles_it -> autonomous, prepares_it -> draft_for_review).
   // Too LOW a ceiling silently blocks a graduation the letter authorizes; too
   // HIGH permits a raise the letter never committed. Both directions fail.
   it('(i) ashton-price exposure_ceiling equals the grid-derived clamp per send class', () => {
@@ -373,9 +373,9 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     ).toBeTruthy()
 
     const tierCeiling: Record<string, string | null> = {
-      'flag-only': null,
-      'prepare-and-route': 'draft_for_review',
-      'auto-handle': 'autonomous',
+      surfaces_it: null,
+      prepares_it: 'draft_for_review',
+      handles_it: 'autonomous',
     }
     const derived: Record<string, string> = {}
     for (const row of gridResult.value.rows) {
@@ -502,50 +502,6 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     expect(ap.scope.admins.length).toBe(3)
   })
 
-  // (k) ss-console#2546. The loop the admin list could not close on its own.
-  // Every admin may apply a firm rule; this says whose inbox a NON-admin's
-  // request lands in, so a partner is not paged every time a paralegal asks for
-  // a different sign-off. Two invariants on both seats, and each is the property
-  // the feature actually needs:
-  //   - non-empty, or a non-admin's rule reaches nobody and the Operator has
-  //     nothing true to say about who was asked;
-  //   - a subset of the admin list, so a request can never be routed to somebody
-  //     who could not act on it (the validator enforces this per-seat; asserted
-  //     again here because the authored VALUES are what ship, not the schema).
-  it('(k) the client seat routes rule requests to a subset of its admins (ss#2546)', () => {
-    const seats: Array<readonly [string, CustomerYaml]> = [
-      ['ashton-price', validatedSeat(join(AP_DIR, 'customer.yaml'))],
-    ]
-
-    for (const [label, cfg] of seats) {
-      const routing = cfg.scope.rule_requests_to
-      expect(
-        routing.length,
-        `${label}: an unauthored routing list means a non-admin's rule reaches nobody`
-      ).toBeGreaterThan(0)
-      const admins = new Set(cfg.scope.admins)
-      for (const to of routing) {
-        expect(to.startsWith('@'), `${label}: a request goes to a person, never a domain`).toBe(
-          false
-        )
-        expect(admins.has(to), `${label}: ${to} is routed a request it could not act on`).toBe(true)
-      }
-    }
-
-    // The split is REAL on both seats, not decorative: each authors at least one
-    // admin who is NOT paged. On A&P that is Chris by name (an admin who keeps
-    // the authority and loses the traffic); on the proving seat it is scott@,
-    // whose absence is what makes the "an admin not named receives nothing" leg
-    // falsifiable there.
-    for (const [label, cfg] of seats) {
-      const unpaged = cfg.scope.admins.filter((a) => !cfg.scope.rule_requests_to.includes(a))
-      expect(
-        unpaged.length,
-        `${label}: routing names every admin, so nothing proves the split is wired`
-      ).toBeGreaterThan(0)
-    }
-  })
-
   // (l) ss-console#2546. An operations request (routine, schedule, channel,
   // memory, autonomy, on/off) is SMD's to make, and the Operator has to be able
   // to pass one on. That send needs a typed outbound class or it falls to the
@@ -574,11 +530,9 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
     }
   })
 
-  // (m) ss-console#2546, the operations half. `rule_requests_to` above routes a
-  // firm rule to somebody who can APPLY it. This is the other direction: an
-  // operations request (routine, schedule, channel, memory, autonomy, on/off) is
-  // SMD's to make, so SMD is who ANSWERS it, and `ops_reply_from` is whose
-  // answer counts.
+  // (m) ss-console#2546, the operations half. An operations request (routine,
+  // schedule, channel, memory, autonomy, on/off) is SMD's to make, so SMD is who
+  // ANSWERS it, and `ops_reply_from` is whose answer counts.
   //
   // THE ASSERTION WORTH THE GATE is the last one, and it is (l)'s shape: being
   // able to answer a question the Operator asked must not become inbound trust.

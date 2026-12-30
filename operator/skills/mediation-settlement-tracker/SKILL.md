@@ -111,7 +111,7 @@ local and department rules, so those specifics are **out of scope until A&P's ac
 venues are configured** - where a local rule might govern the brief's due date or
 format, the skill surfaces it as a flag and does not compute around it. If more
 than one candidate event could be the conference, or the date cannot be read with
-confidence, it surfaces and asks; it never picks one silently.
+confidence, it says so, asks nothing; it never picks one silently.
 
 ## Every value is traceable to a matter read (anti-fiction)
 
@@ -174,7 +174,7 @@ proposal to add or move a calendar entry is surfaced for a human, not written.
    and the routing target) and the matter descriptor.
 2. **Read the conference date** - `list_events(matter_id)` for the mediation / MSC
    event. If it cannot be identified with confidence (none found, or more than one
-   candidate), surface and ask; do not pick one.
+   candidate), say so, ask nothing; do not pick one.
 3. **Assemble the brief inputs** - `get_files_on_matter` (located via `list_folders`,
    read via `get_file` / `get_download_url`) to pull the authored components the brief
    will draw from - the liability summary, the medical chronology and specials, the

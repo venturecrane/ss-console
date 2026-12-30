@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any
 
 from shared import layout_rules, provenance, rule_reading, rules_by_hand, smd_owed
+from shared.customer_config import peer_memory_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,15 @@ _UNDO_AGAIN = (
 )
 
 
+#: ``about`` for what is no rule about documents but how the Operator works with this one person.
+ABOUT_PERSON = "working_with_them"
+_TO_PREFERENCE = (
+    "Not a standing rule about documents: it is how this person wants you to work with them. Call "
+    "record_peer_preference now, with `quote` set to the same words, and `replaces` when it changes or "
+    "ends a preference listed for them. Say nothing about standing rules in your reply."
+)
+
+
 class Failed(Exception):
     """The write failed: SMD is paged."""
 
@@ -92,15 +102,16 @@ def _nothing(what: str, forbid: dict[str, Any], again: str = "") -> dict[str, An
     }
 
 
-def _own_words(quote: Any, entry: dict[str, Any]) -> list[str]:
-    """The quote's pieces, when each is a verbatim run of what this turn's sender wrote, in that order; else none."""
-    theirs, at = " ".join(layout_rules.normalize(str(entry.get("own_text") or "")).split()), 0
+def own_words(quote: Any, own_text: Any) -> list[str]:
+    """The quote's pieces, when each is a verbatim run of what this turn's sender wrote (``own_text``), in that order;
+    else none. Also what a stated preference is checked by (``hermes-smd-peer-memory``)."""
+    theirs, at = " ".join(layout_rules.normalize(str(own_text or "")).split()), 0
     pieces = [
         " ".join(str(p or "").split()) for p in (quote if isinstance(quote, list) else [quote])
     ]
     for piece in pieces:
         words = " ".join(layout_rules.normalize(piece).split())
-        found = theirs.find(words, at) if words else -1
+        found = theirs.find(words, at) if any(c.isalnum() for c in words) else -1
         if found < 0:
             return []
         at = found + len(words)
@@ -216,10 +227,14 @@ def propose(
     sleep: Callable[[float], Any] = time.sleep,
 ) -> dict[str, Any]:
     """The tool's whole result for one stated rule."""
+    # Nothing was recorded, so nothing is said and SMD is owed nothing. A seat that keeps no preferences has no
+    # such tool: there it goes on, and is SMD's like anything else that is no rule about documents.
+    if args.get("about") == ABOUT_PERSON and peer_memory_enabled():
+        return {"instruction": _TO_PREFERENCE}
     if not known:
         return _nothing("Not recorded: this turn has no verified sender and email.", NO_PROMISE)
     first = _sent_back(entry, args.get("quote"))
-    pieces = _own_words(args.get("quote"), entry)
+    pieces = own_words(args.get("quote"), entry.get("own_text"))
     if not pieces:
         why = "the quote is not their exact words from this email, in order"
         if first:
@@ -346,6 +361,7 @@ def undo_note(sender: Any, broker: Callable[..., Any]) -> str:
 
 
 __all__ = [
+    "ABOUT_PERSON",
     "NOT_UNDONE",
     "NO_PROMISE",
     "POLL_DELAYS",
@@ -353,6 +369,7 @@ __all__ = [
     "VERB_LIST",
     "VERB_STATUS",
     "VERB_UNDO",
+    "own_words",
     "propose",
     "propose_tool",
     "undo",

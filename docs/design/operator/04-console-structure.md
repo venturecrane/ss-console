@@ -51,7 +51,7 @@ Settlement / Liens, Firm-wide). Each row carries:
 - `routine` — a client-legible name ("Records chase", "Motion calendar")
 - `letter_section` — the lifecycle grouping
 - `skills[]` — the implementing skill(s)
-- `start_tier` / `ceiling_tier` — flag-only | prepare-and-route | auto-handle,
+- `start_tier` / `ceiling_tier` — surfaces_it | prepares_it | asks_first | handles_it,
   with the letter's verbatim language preserved
 - `enforcement` — initiation, governing exposure keys, content floor, banned
   tools, and honest caveat notes (including where composition NARROWS the
@@ -126,8 +126,8 @@ The rendered routine grid, grouped by lifecycle section, one row per routine:
 
 **Tier language (locked, Captain 2026-07-14): plain sentences.** The reader
 is a colleague, not a technician. The closed tier vocabulary renders as:
-`flag-only` → **"surfaces it"**, `prepare-and-route` → **"prepares it for
-you"**, `auto-handle` → **"handles it"**. The letter's verbatim phrases stay
+`surfaces_it` → **"Surfaces it"**, `prepares_it` → **"Prepares it"**,
+`asks_first` → **"Asks first"**, `handles_it` → **"Handles it"**. The letter's verbatim phrases stay
 available at the row's detail level (they are the contract language); the
 internal token names never appear on the page and may change freely in code.
 

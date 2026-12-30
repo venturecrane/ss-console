@@ -106,8 +106,8 @@ surfaced and not asserted final:
   calendar days) does not extend the summons response window** - that is settled: the
   time to respond to a summons runs under the service-of-summons rules (§413.20 et seq.),
   not the extension §1013 grants for service of ordinary papers by mail. What is genuinely
-  **confirm-at-connect** is whether the **§1010.6 electronic** service extension (+2 court
-  days) reaches the summons response window. This skill does **not** compute around either;
+  **confirm-at-connect** is whether the **§1010.6 electronic** service extension (two court
+  days, ending January 1, 2027) reaches the summons response window. This skill does **not** compute around either;
   it surfaces the method as a flag for the attorney/engine to resolve, and it **never**
   applies §1013 to the summons clock.
 
@@ -124,7 +124,7 @@ own** service date. The skill therefore keys each capture to **`(matter, defenda
 service-confirmation)`**, opens and tracks **one item per defendant per service**, and
 **never collapses distinct defendants into one clock or applies one defendant's served
 date to another**. When a confirmation cannot be tied to a specific defendant with
-confidence, it surfaces and asks; it does not default to "the defendant."
+confidence, it says so, asks nothing; it does not default to "the defendant."
 
 ## Idempotency - do not re-surface a confirmation already captured
 
@@ -219,18 +219,18 @@ document says:
 2. **Confirm it is a service confirmation (not something else).** Read the document to
    confirm it is a proof of service of summons / affidavit of service - the paper that
    states a defendant was served with the summons and complaint. If it is not, or the
-   document type is unclear, **surface and ask** (Shape C); never default.
+   document type is unclear, **say so, ask nothing** (Shape C); never default.
 3. **Resolve which defendant was served.** A confirmation names the person served. Match
    it to the matter's defendants (`get_matter` → `otherSideIds[]`, then
    `get_roles_on_matter` / `get_relationships_on_matter` / `get_contact` to resolve
    names/roles). The capture attaches to a **single, uniquely resolved** defendant.
-   Zero match, more than one plausible defendant, or ambiguity is **Shape C**
-   surface-and-ask - never a guessed or defaulted defendant.
+   Zero match, more than one plausible defendant, or ambiguity is **Shape C**:
+   say so, ask nothing - never a guessed or defaulted defendant.
 4. **Read the served date and method off the proof of service.** Locate the served
    **date** and the service **method** (personal, substituted, mail with
    acknowledgment, electronic, publication) as stated on the POS. Quote/locate the text
    you read. If the POS is missing, illegible, blank, or the date/method cannot be read
-   with confidence, **surface and ask** (Shape C); never guess (a smudged date is not a
+   with confidence, **say so, ask nothing** (Shape C); never guess (a smudged date is not a
    date). If the method is one whose **completion defers from the delivery date** -
    substituted service (deemed complete on the 10th day after mailing, §415.20), service
    by mail with acknowledgment (complete on the date the acknowledgment is executed,
@@ -278,14 +278,14 @@ clock. See `references/output-format.md`.
 ## Boundaries (never)
 
 - **Never invent or infer a served date or method.** If the POS is missing, illegible,
-  blank, or ambiguous, surface and ask. A smudged date is not a date.
+  blank, or ambiguous, say so, ask nothing. A smudged date is not a date.
 - **Never invent an InfoTrack tool or status call.** The confirmation is observed
   through the Smokeball sync because that read shape is the one pinned in the surface (no
   `infotrack-surface.md` exists) - not because InfoTrack lacks an endpoint. Do not reach
   for an InfoTrack surface this skill does not have.
 - **Never collapse multiple defendants into one clock, or apply one defendant's served
-  date to another.** One capture per defendant per service; ambiguous defendant is
-  surface-and-ask.
+  date to another.** One capture per defendant per service; an ambiguous
+  defendant is stated, never asked about.
 - **Never treat the delivery date as the effective date when the method says otherwise**
   (substituted service is deemed complete on the 10th day after mailing, §415.20).
   Surface both; do not silently resolve which governs.
@@ -341,7 +341,7 @@ service is missing, illegible, or ambiguous; the served defendant cannot be reso
 a single defendant on the matter; the service method changes the effective served date
 (substituted service, §415.20) and the governing date is unclear; more than one
 defendant was served on different dates; or a write (`create_memo` / `create_task`)
-cannot be confirmed by a read. Fail closed: surface and ask; never guess a served date,
+cannot be confirmed by a read. Fail closed: say so, ask nothing; never guess a served date,
 a method, or a defendant, and never treat a captured served date as a final
 responsive-pleading deadline.
 

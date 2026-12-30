@@ -270,13 +270,11 @@ def _with_logic_in_code(block: str) -> str:
     [
         "printed_source_check",
         "post_record_derivation",
-        "conflict_fence",
         "fixed_wording",
         "wording_rules",
         "library_setup",
         "status_from_events",
         "layout_into_library",
-        "rules_by_hand",
         "paper_revise",
         "library_examples",
     ],
@@ -294,9 +292,9 @@ def test_validate_accepts_a_seat_with_no_logic_in_code(tmp_path):
 
 @pytest.mark.parametrize("mode", ["off", "Observe", "true", "1", "''"])
 def test_validate_rejects_any_other_logic_in_code_value(tmp_path, mode):
-    body = _with_logic_in_code(f"logic_in_code:\n  conflict_fence: {mode}\n")
+    body = _with_logic_in_code(f"logic_in_code:\n  fixed_wording: {mode}\n")
     errors = validate_customer_yaml(_write(tmp_path, body))
-    assert any("logic_in_code.conflict_fence" in e and "one of" in e for e in errors)
+    assert any("logic_in_code.fixed_wording" in e and "one of" in e for e in errors)
 
 
 def test_validate_rejects_a_misspelled_logic_in_code_switch(tmp_path):
@@ -329,9 +327,9 @@ def test_a_logic_in_code_switch_is_never_live_writable():
     for key in logic_in_code.KEYS:
         assert safety.live_writable(f"logic_in_code.{key}") is False
     assert safety.non_live_writable_changes(
-        {"logic_in_code": {"conflict_fence": "enforce"}},
-        {"logic_in_code": {"conflict_fence": "observe"}},
-    ) == ["logic_in_code.conflict_fence"]
+        {"logic_in_code": {"fixed_wording": "enforce"}},
+        {"logic_in_code": {"fixed_wording": "observe"}},
+    ) == ["logic_in_code.fixed_wording"]
 
 
 # ---------------------------------------------------------------------------
@@ -779,7 +777,9 @@ def test_validate_accepts_new_send_exposure_keys(tmp_path):
 
 
 def test_validate_rejects_confirm_on_non_send_class(tmp_path):
-    bad = VALID_YAML.replace("internal_write: autonomous", "internal_write: confirm")
+    bad = VALID_YAML.replace(
+        "internal_write: autonomous", "internal_write: autonomous\n        code_execution: confirm"
+    )
     errors = validate_customer_yaml(_write(tmp_path, bad))
     assert any("confirm" in e and "send classes" in e for e in errors)
 

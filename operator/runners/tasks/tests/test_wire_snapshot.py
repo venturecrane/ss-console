@@ -23,6 +23,7 @@ integrity job, ``operator/bin/goldens/golden-integrity.py``).
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -42,6 +43,7 @@ DIRECT = (
     "firm_answer_file",
     "firm_answer_thread",
     "handover_answered",
+    "handover_correct",
     "handover_deliver",
     "handover_end",
     "handover_mail",
@@ -124,3 +126,17 @@ def test_the_runner_broker_wire_is_frozen(tmp_path, monkeypatch):
     assert changed == [], f"a direct verb's request or reply changed: {changed}"
     assert want["verbs"] == union(want["by_cell"], want["direct"]), "the verb union does not match its parts"
     assert OPERATOR.is_dir()
+
+
+def test_writers_at_once_lose_nothing(tmp_path):
+    """MUTATION: lock a file that is deleted after use and a writer reads the document half written."""
+
+    def add(n: int) -> None:
+        for i in range(25):
+            with locked(tmp_path / "wire.json") as doc:
+                doc["by_cell"][f"{n}/{i}"] = i
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(add, range(8)))
+    assert len(read(tmp_path / "wire.json")["by_cell"]) == 200
+    assert [p.name for p in tmp_path.iterdir()] == ["wire.json"]

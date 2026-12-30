@@ -28,6 +28,7 @@ import {
   type PersonaEntitlements,
   type SkillInitiation,
 } from '../operator/customer-yaml/types'
+import { readLevel } from '../operator/customer-yaml/settings-names'
 import type {
   PersonaChannelBinding,
   PersonaConfig,
@@ -77,7 +78,7 @@ function exposureMap(
   const raw = rec(value, path)
   const out: Partial<Record<AuthoredExposureActionClass, ExposureCeiling>> = {}
   for (const cls of EXPOSURE_ACTION_CLASSES) {
-    const v = raw[cls]
+    const v = readLevel(cls, raw[cls])
     if (v === undefined) continue
     if (!isCeiling(v)) fail(`${path}.${cls}`, `one of ${ACCEPTED_EXPOSURE_CEILINGS.join(', ')}`)
     out[cls] = v

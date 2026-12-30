@@ -6,7 +6,7 @@
  * action_class)`). They were validated only as "must be a string", so a typo
  * or a drifted name produced two silent failures:
  *
- *   read  — `liveTierOf` missed the key and returned `flag-only`, which is
+ *   read  — the level lookup missed the key and returned `flag-only`, which is
  *           ALSO the legitimate fail-closed answer for an unauthored key. The
  *           portal rendered a safety posture the Machine was not enforcing.
  *   write — the same string was posted as the override key, and the console
@@ -36,13 +36,13 @@ import {
   type RoutineGridRow,
 } from '../src/lib/operator/routine-grid'
 import {
-  compileTierChange,
-  liveTierOf,
-  resolveLiveTier,
+  compileLevelChange,
+  levelsOf,
+  resolveRoutineLevel,
   type LiveExposure,
 } from '../src/lib/operator/entitlement-compiler'
 import {
-  applyTierChange,
+  applyLevelChange,
   listPermissionChanges,
 } from '../src/lib/portal/operator/permission-change'
 
@@ -72,7 +72,7 @@ function live(): LiveExposure {
   if (!r.ok) throw new Error('customer.yaml invalid')
   const p = r.value.personas.find((x) => x.slug === 'operator')
   if (!p) throw new Error('operator persona missing')
-  return { personaSlug: p.slug, exposure: p.entitlements.exposure }
+  return levelsOf(p)
 }
 
 /** The live grid row for `Client verification`, with its send key transposed. */
@@ -94,7 +94,7 @@ function unauthoredRow(): RoutineGridRow {
 
 // -------------------------------------------------------------------------
 // (a) read side — a key that matches nothing is distinguishable from a key
-//     that is legitimately unauthored. Both stay flag-only; only one is a bug.
+//     that is legitimately unauthored. Neither is a level; only one is a bug.
 // -------------------------------------------------------------------------
 
 describe('(a) a grid key absent from the honored vocabulary is loud, not silently flag-only', () => {
@@ -102,27 +102,21 @@ describe('(a) a grid key absent from the honored vocabulary is loud, not silentl
     const stripped: LiveExposure = {
       personaSlug: 'operator',
       exposure: { internal_write: 'autonomous' },
+      bounds: {},
+      confirmed: true,
     }
 
-    const bad = resolveLiveTier(typoRow(), stripped)
-    const legit = resolveLiveTier(unauthoredRow(), stripped)
+    const bad = resolveRoutineLevel(typoRow(), stripped)
+    const legit = resolveRoutineLevel(unauthoredRow(), stripped)
 
     // Both are fail-closed — the posture never relaxes because the key is wrong.
-    expect(bad.tier).toBe('flag-only')
-    expect(legit.tier).toBe('flag-only')
+    expect(bad.level).toBeNull()
+    expect(legit.level).toBeNull()
 
     // But they are no longer the same state: one is a config defect.
     expect(bad.unknownActionClass).toBe(TYPO_KEY)
     expect(legit.unknownActionClass).toBeNull()
     expect(bad).not.toEqual(legit)
-  })
-
-  it('liveTierOf keeps its fail-closed contract for callers that only need the tier', () => {
-    const stripped: LiveExposure = {
-      personaSlug: 'operator',
-      exposure: { internal_write: 'autonomous' },
-    }
-    expect(liveTierOf(typoRow(), stripped)).toBe('flag-only')
   })
 })
 
@@ -132,22 +126,21 @@ describe('(a) a grid key absent from the honored vocabulary is loud, not silentl
 // -------------------------------------------------------------------------
 
 describe('(b) an override under an unknown key is refused, never silently ignored', () => {
-  it('compileTierChange rejects a row whose send class is outside the vocabulary', () => {
+  it('compileLevelChange rejects a kind outside the vocabulary', () => {
     const g = grid()
     const patched: RoutineGrid = {
       ...g,
       rows: g.rows.map((r) => (r.routine === 'Client verification' ? typoRow() : r)),
     }
-    const result = compileTierChange(patched, live(), {
-      routine: 'Client verification',
-      targetTier: 'prepare-and-route',
+    const result = compileLevelChange(patched, live(), {
+      actionClass: TYPO_KEY,
+      level: 'draft_for_review',
       vertical: 'law-firm',
     })
 
-    expect(result.ok).toBe(false)
-    if (result.ok) throw new Error('unreachable')
-    expect(result.rejections.map((r) => r.code)).toContain('unknown_exposure_key')
-    expect(result.rejections.map((r) => r.message).join(' ')).toContain(TYPO_KEY)
+    if (result.kind !== 'rejected') throw new Error(`expected a refusal, got ${result.kind}`)
+    expect(result.rejection.code).toBe('unknown_exposure_key')
+    expect(result.rejection.message).toContain(TYPO_KEY)
   })
 
   it('a gate 200 whose applied echo does not match the request is never listed as made', async () => {
@@ -155,8 +148,6 @@ describe('(b) an override under an unknown key is refused, never silently ignore
     await runMigrations(db, { files: discoverNumericMigrations(migrationsDir) })
 
     const g = grid()
-    const row = g.rows.find((r) => r.ceiling_tier === 'auto-handle' && r.routine !== '')
-    if (!row) throw new Error('no graduating row in the live grid')
 
     // The Machine answers 200 but acknowledges an action class that is not the
     // one we sent — exactly what a key the seat dropped on the floor looks like.
@@ -168,7 +159,7 @@ describe('(b) an override under an unknown key is refused, never silently ignore
         )
     )
 
-    const outcome = await applyTierChange(
+    const outcome = await applyLevelChange(
       db,
       {
         OPERATOR_MCP_WEBHOOK_SECRET: 'test-master-secret',
@@ -178,8 +169,8 @@ describe('(b) an override under an unknown key is refused, never silently ignore
       {
         entityId: 'e1',
         customerSlug: 'ashton-price',
-        routine: row.routine,
-        targetTier: 'auto-handle',
+        actionClass: 'external_send_client',
+        level: 'autonomous',
         reason: 'clean cycles',
         vertical: 'law-firm',
         actor: { userId: 'u1', email: 'admin@firm.example', role: 'principal' },
@@ -230,6 +221,29 @@ describe('(c) a typo in exposure_keys fails config validation', () => {
     expect(result.ok).toBe(false)
     if (result.ok) throw new Error('unreachable')
     expect(result.errors.map((e) => e.code)).toContain('InvalidActionCeiling')
+  })
+
+  /** A real routine list with one routine's saving at `level`, checked. */
+  const savingAt = (level: string) => {
+    const raw = gridYaml()
+    const rows = raw.rows as { enforcement?: { exposure_keys?: Record<string, string> } }[]
+    const at = rows.findIndex((r) => r.enforcement?.exposure_keys?.internal_write)
+    rows[at].enforcement!.exposure_keys!.internal_write = level
+    return { at, result: validateRoutineGrid(raw) }
+  }
+
+  it('reads the older saving level as the one that took its place', () => {
+    const { at, result } = savingAt('draft_for_review')
+    if (!result.ok) throw new Error(JSON.stringify(result.errors))
+    expect(result.value.rows[at].enforcement.exposure_keys.internal_write).toBe('autonomous')
+  })
+
+  it('rejects confirm for saving', () => {
+    const { result } = savingAt('confirm')
+    if (result.ok) throw new Error('accepted')
+    expect(result.errors.map((e) => e.message)).toEqual([
+      expect.stringContaining('write handles_it (autonomous), or refused'),
+    ])
   })
 
   it('the live shipped grids still validate (the guard constrains, it does not break them)', () => {

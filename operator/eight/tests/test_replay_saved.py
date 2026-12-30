@@ -17,7 +17,6 @@ from workrunner_adapters.result_check import Checked
 
 from eight import finish, save
 from eight.plumbing import CASE_FILES, LISTING
-from eight.plumbing.seat import MOST_BYTES
 from eight.tests import replay_saved
 from eight.tests.plumbing.fake_seat import FakeSeat
 from eight.tests.test_strip import word
@@ -105,11 +104,11 @@ def test_later_drafts_staged_as_new_are_saved_as_they_were_staged(
     ])  # fmt: skip
 
 
-def test_ten_files_with_one_over_the_seats_limit_are_all_saved(
+def test_ten_files_with_one_over_the_connectors_read_limit_are_all_saved(
     saved: Saved, capsys: pytest.CaptureFixture[str]
 ) -> None:
     saved.listed(ONE, ("f-1", "Their list.txt", 3))
-    big = b"x" * (MOST_BYTES + 1)
+    big = b"x" * (25 * 1024 * 1024 + 1)
     saved.add(ONE, "new_document", *(saved.new(f"Part {n}.txt", big if n == 4 else b"%d" % n) for n in range(10)))
     assert go(saved, capsys) == (0, [
         f"{ONE} delivered saves=10 new=10 versions=0 staged=10", "REPLAYED 1 match=1 differ=0 skipped=0",

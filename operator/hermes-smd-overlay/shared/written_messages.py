@@ -55,7 +55,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from shared import couples_gate, send_anchor, send_dispatch, telegram_bot
+from shared import cost_breaker, couples_gate, send_anchor, send_dispatch, telegram_bot
 from shared import couples_settings as cs
 from shared import space as space_mod
 from shared import written_messages_store as store
@@ -266,6 +266,8 @@ def tick(
     telegram_send: TelegramSend | None = None,
 ) -> list[Record]:
     """Handle every due minute once. Returns the ledger lines written."""
+    if cost_breaker.sending_held():
+        return []  # before any claim: a resume inside the catch-up window still sends
     current = _now(now)
     if cfg is None:
         cfg = space_mod.space_config()

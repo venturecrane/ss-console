@@ -36,7 +36,6 @@ export function parseScope(raw: unknown): Scope | null {
     inbound_allow_from: strArray(raw['inbound_allow_from']),
     outbound_roster: parseOutboundRoster(raw['outbound_roster']),
     admins: strArray(raw['admins']),
-    rule_requests_to: strArray(raw['rule_requests_to']),
     ops_reply_from: strArray(raw['ops_reply_from']),
     staff_send_as: parseStaffSendAs(raw['staff_send_as']),
     device_senders: parseDeviceSenders(raw['device_senders']),

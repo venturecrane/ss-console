@@ -57,6 +57,8 @@ HTTP_REFUSED = 403
 RETRY_PASSES = 2
 RETRY_PAUSE_SECONDS = 20.0
 _FINAL = re.compile(r"HTTP 40[34]\b")
+#: The connector's own sign-in refused (``client.SmokeballAuthError``), whatever its status: it says nothing of a file.
+_SIGN_IN = re.compile(r"token mint \(")
 _MISMATCH = re.compile(r"size mismatch: got (\d+), expected (\d+)")
 
 
@@ -215,16 +217,19 @@ def fetch_row(seat: Any, d: dict[str, Any], minted: dict[str, Any], raw: Path, s
 
 def retryable(row: dict[str, Any]) -> bool:
     """A failed row a retry can fix: not a 403 (Smokeball will not serve it)
-    and not a 404 (it does not hold it)."""
+    and not a 404 (it does not hold it), unless the sign-in was what it refused."""
     if row.get("ok"):
         return False
     if row.get("http_status") in (HTTP_ABSENT, HTTP_REFUSED):
         return False
-    return not _FINAL.search(str(row.get("error") or ""))
+    error = str(row.get("error") or "")
+    return bool(_SIGN_IN.search(error)) or not _FINAL.search(error)
 
 
 def refused(row: dict[str, Any]) -> bool:
-    return row.get("http_status") == HTTP_REFUSED or bool(re.search(r"HTTP 403\b", str(row.get("error") or "")))
+    """Smokeball will not serve the file. A refused sign-in is not that (``retryable``)."""
+    error = str(row.get("error") or "")
+    return row.get("http_status") == HTTP_REFUSED or ("HTTP 403" in error and not _SIGN_IN.search(error))
 
 
 def pull_rows(

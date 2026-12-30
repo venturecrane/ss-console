@@ -29,10 +29,15 @@ WHY_NOT_READ = {
 }
 
 
+def count_not_read(home: Path, n: int) -> None:
+    """How many papers the job could not read, kept for its ending line (seat_job.py ``main``), whatever its kind."""
+    (home / "pull.json").write_text(json.dumps({"not_read": n}))
+
+
 def note_not_read(matter: Path, home: Path, not_read: list[dict[str, Any]]) -> None:
-    """The files a pull could not fetch: listed for the drafter, and counted in ``pull.json`` for the
-    run's ending line. A job still drafts without them, never silently."""
-    (home / "pull.json").write_text(json.dumps({"not_read": len(not_read)}))
+    """The files a pull could not fetch: listed for the drafter, and counted for the run's ending
+    line. A job still drafts without them, never silently."""
+    count_not_read(home, len(not_read))
     if not not_read:
         return
     lines = [f"{f['name']} - {WHY_NOT_READ.get(f['why'], WHY_NOT_READ['not_downloaded'])}" for f in not_read]

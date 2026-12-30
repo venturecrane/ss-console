@@ -335,13 +335,13 @@ def test_on_a_switched_seat_a_class_less_ask_is_submitted_once_and_says_nothing(
     assert env["matter"] == {"id": MATTER["matter_id"], "number": "900201"}
 
 
-def test_on_a_switched_seat_a_class_less_ask_with_no_matter_asks_for_it(broker_of) -> None:
+def test_on_a_switched_seat_a_class_less_ask_with_no_matter_asks_nothing(broker_of) -> None:
     mod, client = broker_of("handed")
     _email()
     out = json.loads(mod.drafting_job_submit({}))
     assert (
         out["code"] == "matter_number_missing"
-        and out["say"] == mod.MATTER_NUMBER_SAY
+        and out["say"] == mod.drafting_filed.LOOK_INTO_SAY
         and client.envelopes == []
     )
 
@@ -475,8 +475,10 @@ def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
     from shared.tasks_client import JobsBrokerClient
 
     sent: list[dict] = []
-    client = JobsBrokerClient.__new__(JobsBrokerClient)
-    monkeypatch.setattr(client, "_request", lambda payload: sent.append(payload) or {"ok": True})
+    client = JobsBrokerClient(socket_path="unused")
+    monkeypatch.setattr(
+        client, "_request", lambda payload, wait=0: sent.append(payload) or {"ok": True}
+    )
     client.drafting_submit({"x": 1})
     client.drafting_status()
     client.drafting_status(JOB)

@@ -11,7 +11,7 @@ One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/nego
   the seat could not read (``unreadable``) is not laid out: it goes back to the writer as failed, with its code;
 - the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
   lane_sitting ``LaneJob.direct``) and keeps the kind's one effect, the staged record (``negotiation-staged.json``): each
-  document's file id and the sha256 read, and each matter's lists, reader by reader. Nothing is decided here;
+  document's file id and the sha256 read, each matter's lists, reader by reader, and the look's answers. Nothing is decided here;
 - ``deliver``: the staged record sent to the seat writer (``negotiation_enter``: dry run, then both its
   digests confirmed) with the plan's ``seen``, the slot's cost and every planned document the seat could
   not read as failed; the writer fetches each document again, checks its sha256, decides by
@@ -33,7 +33,7 @@ from typing import Any
 from workrunner.ports.errors import ReceiverError
 from workrunner_adapters import sitting
 from workrunner_adapters.lane_sitting import LaneSitting
-from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.seat_home import count_not_read, write_whole
 from workrunner_adapters.sitting_end import read_ending
 
 KIND = "negotiation_offers"
@@ -98,11 +98,12 @@ def about_of(plan: dict[str, Any]) -> dict[str, Any]:
 def laid_out(plan: dict[str, Any]) -> dict[str, Any]:
     """What the kind reads (packs/law_ca/negotiation/job.py ``documents_step``) from the seat's plan: the
     instructions the seat decides on and how many readers it asks for, what it knows, the new documents, and
-    their matters' earlier ones, newest first."""
+    their matters' earlier ones, newest first; and the other new emails to look at, already cut (none on a seat whose
+    release has no such look)."""
     new = [split(d) for d in plan.get("documents") or [] if not d.get("unreadable")]
     earlier = [split(d, earlier=True) for d in plan.get("earlier") or [] if not d.get("unreadable")]
     asked = {"asks": plan.get("asks"), "readers": plan.get("readers")}
-    return {**asked, "about": about_of(plan), "documents": [*new, *earlier]}
+    return {**asked, "about": about_of(plan), "documents": [*new, *earlier], "emails": plan.get("emails") or []}
 
 
 def lay_out(s: LaneSitting) -> str | None:
@@ -114,6 +115,7 @@ def lay_out(s: LaneSitting) -> str | None:
             return read_ending("plan", got.get("error") or "refused")
         write_whole(kept, json.dumps(got))
     plan = json.loads(kept.read_text(encoding="utf-8"))
+    count_not_read(s.home, int(plan.get("not_read") or 0))  # the seat's own count (tasks/negotiation/view.py)
     folder = s.home / DOCUMENTS
     folder.mkdir(parents=True, exist_ok=True)
     write_whole(folder / "documents.json", json.dumps(laid_out(plan)))

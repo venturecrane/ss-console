@@ -12,6 +12,7 @@
     python -m tasks.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m tasks.handover_seat answer-file <Graph message id> <attachment id>
     python -m tasks.handover_seat prefer <request.json>
+    python -m tasks.handover_seat correct <request.json>
 
 Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
 layout). Each subcommand is one broker verb of
@@ -51,6 +52,10 @@ layout). Each subcommand is one broker verb of
 * ``prefer``: ``{"owed_id", "quote", "kind", "signer", "about"}``, a sentence the signer wrote in a message of theirs in the
   request's thread kept as their rule for a kind, once the request is filed and replied (``preference_record``,
   ``workspace_broker/preference_record.py``): the broker checks it is theirs against the mailbox and the roster.
+* ``correct``: ``{"owed_id", "files": [{"file_id", "bytes", "sha256"}]}``, files SMD corrected on the matter after the
+  request delivered them: each is read back by id on its task's matter at its new sha256 first (:func:`_correct`; one
+  not there refuses, and the row is as it was), then recorded on the delivery (``handover_correct``). Sends and files
+  nothing.
 
 WHILE THE SEAT HOLDS (:func:`_held`: the client has the Operator paused, ``seat_paused``, or its limit does not allow a
 save, ``seat_not_permitted``; ``seat_stop_unread`` and ``seat_limit_unread`` when either cannot be read) ``row`` says so
@@ -166,12 +171,33 @@ def unproven(
         read = sha_of()
     except Exception:  # noqa: BLE001 - could not look is never "not there": refused, and nothing is ended
         return "no_matter_read"
-    for f in files:
-        matter = handover_attach.matter_of(row["row"], f)
-        if not matter or read(matter, str(f.get("file_id") or "")) != f.get("sha256"):
-            request({"action": "handover_end", "owed_id": owed, "code": "work_not_finished"})
-            return "unproven_on_matter"
+    if not _all_there(row["row"], files, read):
+        request({"action": "handover_end", "owed_id": owed, "code": "work_not_finished"})
+        return "unproven_on_matter"
     return ""
+
+
+def _all_there(row: dict[str, Any], files: list[dict[str, Any]], read: ShaOf) -> bool:
+    """Whether every file is on its task's matter at its sha256 now."""
+    on = ((f, handover_attach.matter_of(row, f)) for f in files)
+    return all(matter and read(matter, str(f.get("file_id") or "")) == f.get("sha256") for f, matter in on)
+
+
+def _correct(
+    request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], sha_of: Callable[[], ShaOf]
+) -> dict[str, Any]:
+    """Corrected files of a delivered request recorded on its delivery, once each is proven on the matter at its new
+    sha256. The matter is the one the delivery's own entry was filed on, as the broker answers it, never the caller's."""
+    ask = {"action": "handover_correct", "owed_id": args.get("owed_id"), "files": args.get("files")}
+    held = request({**ask, "look": True})
+    if not held.get("ok"):
+        return held
+    new = {f["file_id"]: f["sha256"] for f in args["files"]}
+    try:
+        there = _all_there(held["row"], [{**f, "sha256": new[f["file_id"]]} for f in held["files"]], sha_of())
+    except Exception:  # noqa: BLE001 - could not look is never "there": refused, nothing recorded
+        return {"ok": False, "error": "no_matter_read"}
+    return request(ask) if there else {"ok": False, "error": "unproven_on_matter"}
 
 
 #: A matter number's id on the seat's connector (None: no such matter). Raises when it could not look.
@@ -297,6 +323,29 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
     return request({"action": "handover_stage", "owed_id": owed, "tasks": tasks})
 
 
+def _of_file(
+    argv: list[str],
+    request: Callable[[dict[str, Any]], dict[str, Any]],
+    sha_of: Callable[[], ShaOf],
+    matter_of: Callable[[], MatterOf],
+    client_of: Callable[[], Any],
+) -> dict[str, Any]:
+    """A subcommand whose arguments are one JSON object in a file."""
+    args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    if not isinstance(args, dict):
+        return {"ok": False, "error": "not_an_object"}
+    if argv[0] in ("deliver", "attach"):
+        return _reply_ask(argv[0], request, args, sha_of, client_of)
+    if argv[0] == "matter":
+        return _matter(request, args, matter_of)
+    if argv[0] == "correct":
+        return _correct(request, args, sha_of)
+    if argv[0] == "prefer":
+        named = {k: args.get(k) for k in ("owed_id", "quote", "kind", "signer", "about")}
+        return request({"action": "preference_record", **named})
+    return request({"action": "handover_stop_open", **args})
+
+
 def run(
     argv: list[str],
     request: Callable[[dict[str, Any]], dict[str, Any]],
@@ -323,22 +372,8 @@ def run(
         return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "attach", "stop-open", "matter", "prefer"):
-        args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
-        if not isinstance(args, dict):
-            return {"ok": False, "error": "not_an_object"}
-        if argv[0] in ("deliver", "attach"):
-            return _reply_ask(argv[0], request, args, sha_of, client_of)
-        if argv[0] == "matter":
-            return _matter(request, args, matter_of)
-        if argv[0] == "prefer":
-            return request(
-                {
-                    "action": "preference_record",
-                    **{k: args.get(k) for k in ("owed_id", "quote", "kind", "signer", "about")},
-                }
-            )
-        return request({"action": "handover_stop_open", **args})
+    if len(argv) == 2 and argv[0] in ("deliver", "attach", "stop-open", "matter", "prefer", "correct"):
+        return _of_file(argv, request, sha_of, matter_of, client_of)
     return {"ok": False, "error": "usage"}
 
 

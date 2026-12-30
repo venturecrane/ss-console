@@ -4,15 +4,15 @@
       "adapterPath": "operator/adapter/audit_log.py",
       "overlayPath": "plugins/hermes-smd-audit/emit.py",
       "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's own list is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most of them straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule, under which both the older JOB names and today's TASK names are accepted. New metadata keys in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses.",
-      "sha256": "a22cde62db2d84bed872617823066e9d64fca480cceb01bb3b763ccaa4bd0363",
+      "sha256": "5d0db886881635a34f04248a182d3ab73f704d3132912d1ebc4705f59b6f1357",
       "overlaySha256": "3c6f5ff6400cc65a75240c53d257150c9f9b41397316596c7687a86dcd38f97b"
     },
     {
       "adapterPath": "operator/adapter/namespace_assertion.py",
       "overlayPath": "shared/d1_client.py",
-      "syncNote": "The overlay ports only the NamespacedD1Executor analog; its voice plugin carries an inline R2 wrapper mirror. _SLUG_PATTERN is canonical in the adapter twin, whose comment names the write-side guards held to it. Comment-only edits need no twin change.",
+      "syncNote": "The overlay ports only the NamespacedD1Executor analog. _SLUG_PATTERN is canonical in the adapter twin, whose comment names the write-side guards held to it. The overlay's lock and execute_all serve its local sqlite file and have no twin.",
       "sha256": "1de2c18307b840757d9a469e6eb0e96648c18470cb1e798260d22e403c943738",
-      "overlaySha256": "4fc3347bb5765ffd345ea46926af3c81e59cd1be76b40bc4b54456f13dbb97a6"
+      "overlaySha256": "4f6bb26ca0e8bc9007cabd4ec9a77c82a61fe849ffa83c784a064e77487932aa"
     },
     {
       "adapterPath": "operator/adapter/d1_env.py",

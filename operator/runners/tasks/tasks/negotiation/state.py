@@ -2,13 +2,19 @@
 
     <state>/arrivals/negotiation/manifest/<matter_id>.json
                           the matter's file cursor (``arrivals``)
-    <state>/attempts.json {file id: failed reads}: a document that could not be read, up to three tries
+    <state>/attempts.json {file id: failed reads}: a document that could not be read, up to three tries,
+                          and ``look:<file id>``, the looks at an email that gave no answer
     <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
     <state>/held.json     what was not entered and why, for SMD (``offer_check.remember``)
     <state>/retrying.json {matter id: {number, title, files: {file id: [keys]}}}
                           documents kept new (they could not be read, or were read under other
                           instructions), so a matter that leaves Open is still planned
-    <state>/not-read.json {matter id: [file ids]} new files whose names are not offer-related
+    <state>/not-read.json {matter id: [file ids]} new files that were not read: named
+                          for no offer, and, of the emails, looked at and moving no money, or never opened
+    <state>/moves.json    {matter id: [emails a look said move money, read by name from then on]}
+                          (``look``), and under ``since`` the day of the first look
+    <state>/taken-back.json {matter id: [what each row SMD took back, or summary it rebuilt, held]}
+                          (``take_back``)
 
 LEFT BY EARLIER RELEASES, read past and still purged: ``handled.json`` and ``read-kept.json`` (offers and reads
 of a document kept for a retry), the ``held:...`` counters in ``attempts.json``, and the notice keys in
@@ -32,12 +38,16 @@ from .. import arrivals
 LANE = "negotiation"
 STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
 ATTEMPTS = "attempts.json"
+#: Its counters of the looks at an email that gave no answer: this, then the file id.
+LOOK = "look:"
 QUIET = "seed-quiet.json"
 HELD = "held.json"
 HANDLED = "handled.json"
 RETRYING = "retrying.json"
 NOT_READ = "not-read.json"
 READ_KEPT = "read-kept.json"
+TAKEN_BACK = "taken-back.json"
+MOVES, SINCE = "moves.json", "since"
 _HELD = "held:"
 
 
@@ -68,6 +78,12 @@ def load(path: Path, default: Any) -> Any:
         return default
 
 
+def moves(state: Path) -> dict[str, Any]:
+    """``MOVES`` as it stands; empty before the first look."""
+    got = load(state / MOVES, {})
+    return got if isinstance(got, dict) else {}
+
+
 def dump(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
@@ -93,12 +109,12 @@ def _matter_files(state: Path, matter_id: str) -> set[str]:
 
 def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
     """Remove one matter from the lane's state ("gone means gone"): its cursor,
-    its quiet-seed list, its kept documents, its documents' attempt counters
+    its quiet-seed list, its kept documents, the rows taken back, the emails that moved money, its documents' attempt counters
     and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
     be) removed; all zero means nothing names the matter."""
     fids = _matter_files(state, matter_id)
     out = {
-        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "attempts": 0, "held": 0
+        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "taken_back": 0, "moves": 0, "attempts": 0, "held": 0
     }  # fmt: skip
     cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
@@ -106,7 +122,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
         if not dry_run:
             cur.unlink()
     for name, key in ((QUIET, "quiet"), (HANDLED, "handled"), (RETRYING, "retrying"), (NOT_READ, "not_read"),
-                      (READ_KEPT, "read_kept")):  # fmt: skip
+                      (READ_KEPT, "read_kept"), (TAKEN_BACK, "taken_back"), (MOVES, "moves")):  # fmt: skip
         got = load(state / name, {})
         if isinstance(got, dict) and matter_id in got:
             out[key] = 1
@@ -114,7 +130,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
                 dump(state / name, {k: v for k, v in got.items() if k != matter_id})
     attempts = load(state / ATTEMPTS, {})
     if isinstance(attempts, dict):
-        drop = {k for k in attempts if k in fids or held_file(k) in fids}
+        drop = {k for k in attempts if k.removeprefix(LOOK) in fids or held_file(k) in fids}
         out["attempts"] = len(drop)
         if drop and not dry_run:
             dump(state / ATTEMPTS, {k: v for k, v in attempts.items() if k not in drop})
@@ -155,11 +171,15 @@ if __name__ == "__main__":
 
 __all__ = [
     "HANDLED",
+    "LOOK",
+    "MOVES",
     "NOT_READ",
     "QUIET",
     "READ_KEPT",
     "RETRYING",
+    "SINCE",
     "STATE_ENV",
+    "TAKEN_BACK",
     "held_file",
     "held_files",
     "main",
