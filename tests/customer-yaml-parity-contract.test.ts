@@ -37,7 +37,7 @@ const MANIFEST_PATH = fileURLToPath(
 // separators) — independent of file formatting, so prettier here cannot break
 // it. MUST equal _PINNED_CONTENT_SHA256 in the overlay's
 // test_validator_parity_contract.py. Update in BOTH repos when fixture data changes.
-const PINNED_CONTENT_SHA256 = '54fbe2f83824f29840d7b70029f49bfef4ba20a68a30d18119f4eb96684dafc4'
+const PINNED_CONTENT_SHA256 = '800d4ba16fa4bfc0e292dcbe88445d715a47891e08b2cb71fbd68cc31a855101'
 
 interface Fixture {
   name: string
