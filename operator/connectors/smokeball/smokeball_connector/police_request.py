@@ -230,7 +230,7 @@ def render_police(
         card = ""
     agency = resolve(load_agencies(), _load_match(), words, card, given)
     if not isinstance(agency, Agency):
-        return {**agency, "fileId": None, "matterId": matter, "reply_block": _ask(agency)}
+        return {**agency, "fileId": None, "matterId": matter, "reply_block": _not_made(agency)}
     document_class, template = KINDS[agency.kind]
     spec = FormSpec(
         label=f"police report request ({agency.kind})",
@@ -258,12 +258,15 @@ def render_police(
     return out
 
 
-def _ask(status: dict[str, Any]) -> str:
+def _not_made(status: dict[str, Any]) -> str:
     names = ", ".join(status.get("candidates") or [])
     if status.get("status") == "agency_unclear":
-        return f"Needs a word from you: that could be {names}. Which agency took the report?"
+        return f"Not made: the police report request. The agency could be {names}. Nothing made until I know which."
     if status.get("status") == "needs_agency":
-        return f"Needs a word from you: which agency took the report? The firm's list has {names}."
+        return (
+            "Not made: the police report request. I could not tell which agency took the report. "
+            f"The firm's list has {names}."
+        )
     return f"Not made: {status.get('reason')}"
 
 
