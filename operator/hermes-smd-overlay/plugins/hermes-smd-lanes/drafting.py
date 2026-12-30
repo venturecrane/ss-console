@@ -155,8 +155,6 @@ _DOCUMENT = {
     "memo": "memo",
     "depo_outline": "deposition outline",
 }
-#: The broker waits up to 25 s for the runner's daemon; this outlasts that.
-ADD_TIMEOUT_SECONDS = 40.0
 #: To the model, never the firm: an email asking for new documents is its own request.
 NEW_ASK_INSTRUCTION = (
     "This email asks for a new document, not a change to the draft in progress: submit it as its own "
@@ -381,7 +379,7 @@ def _add_to_request(
     if len(origin.reply_text or "") > request_index.TEXT_CHARS:
         return _added_result("too_long", {})  # the index cut it; never say the whole of it landed
     try:
-        resp = JobsBrokerClient(timeout=ADD_TIMEOUT_SECONDS).drafting_add_to_request(
+        resp = JobsBrokerClient().drafting_add_to_request(
             job_id=job_id,
             request_ref=origin.internet_message_id,
             requested_by=origin.sender_address,
