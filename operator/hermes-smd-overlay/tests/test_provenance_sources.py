@@ -219,6 +219,45 @@ def test_the_incident_refuses_even_when_nothing_else_was_read(trust_plugin) -> N
     assert "your own instructions" in directive["message"]
 
 
+@pytest.mark.parametrize("printed", ["03/14/25", "March 14, 2025"])
+@pytest.mark.parametrize(
+    "reader", ["mcp_smokeball_read_attachment_pages", "mcp_smokeball_read_attachment_text"]
+)
+def test_a_date_off_an_emailed_page_is_refused_until_the_filed_copy_is_read(
+    trust_plugin, reader, printed
+) -> None:
+    """2026-12-29: a task citing dates off emailed pages was refused 11 times in a row, told each time
+    that the date came from its own instructions. The refusal says where it was read and what to do,
+    and doing it works."""
+    session = f"sess-emailed-{reader}-{printed}"
+
+    def read(tool: str) -> None:
+        trust_plugin.on_post_tool_call(
+            tool_name=tool,
+            result=f"[p.1]\nReceipt dated {printed}",
+            session_id=session,
+            tool_call_id="r",
+        )
+
+    def task() -> dict | None:
+        return trust_plugin.outbound.check_outbound_draft(
+            tool_name="mcp_smokeball_create_task",
+            args={
+                "subject": "Review receipt",
+                "note": f"The receipt dated {printed} has no folder.",
+            },
+            session_id=session,
+            tool_call_id="c",
+        )
+
+    read(reader)
+    refused = task()
+    assert refused is not None and refused["action"] == "block"
+    assert "emailed attachment" in refused["message"] and "read_document" in refused["message"]
+    read("mcp_smokeball_read_document")
+    assert task() is None
+
+
 def test_a_seat_read_populates_the_seat_register(trust_plugin) -> None:
     """The positive register stays empty and the negative one fills."""
     session = "sess-2511-neg"
