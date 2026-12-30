@@ -11,7 +11,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { D1Database } from '@cloudflare/workers-types'
 import { ORG_ID } from '../src/lib/constants'
-import { ONLINE_PURCHASE_PRODUCT_SLUG } from '../src/lib/portal/operator-setup-access'
 import { migratedDb, seedEntity, seedOrg } from './_stubs/behavioural'
 
 const sent: Array<{ to: string; subject: string }> = []
@@ -42,7 +41,7 @@ async function checkout(db: D1Database): Promise<Response> {
   return handleOnlinePurchaseCompleted(
     db,
     're_test_key',
-    'https://portal.smd.services',
+    'https://portal.smd.services/portal/products/operator/setup',
     'https://admin.smd.services/admin/queue',
     {
       id: 'cs_tenant_probe',
@@ -51,7 +50,7 @@ async function checkout(db: D1Database): Promise<Response> {
       subscription: 'sub_probe',
       amount_total: 100,
       customer_details: { email: 'buyer@example.com', name: 'Buyer' },
-      metadata: { product_slug: ONLINE_PURCHASE_PRODUCT_SLUG },
+      metadata: { product_slug: 'hosted-agent' },
     }
   )
 }

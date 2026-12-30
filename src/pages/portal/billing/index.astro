@@ -8,9 +8,10 @@ import PortalListItem from '../../../components/portal/PortalListItem.astro'
 import { formatShortDate } from '../../../lib/portal/formatters'
 import { resolveInvoiceTone, resolveInvoiceStampLabel } from '../../../lib/portal/status'
 import { resolvePortalOfferings } from '../../../lib/portal/offerings'
-import type { SubscriptionRow } from '../../../lib/portal/product-access'
+import { isOnlineProduct, type SubscriptionRow } from '../../../lib/portal/product-access'
 import {
   canStartOperatorSubscription,
+  isOperatorSubscription,
   operatorMonthlyPriceCents,
   operatorSubscriptionHref,
   productDisplayName,
@@ -78,14 +79,11 @@ function canStart(sub: SubscriptionRow): boolean {
   return canStartOperatorSubscription(sub, seatPriceCents(sub))
 }
 
-// One product (ADR 0100): the self-serve offering's stored slug is an Operator.
-const SERIALS: Record<string, string> = { operator: 'OP', 'hosted-agent': 'OP' }
-
 function subscriptionHref(sub: SubscriptionRow): string {
   if (sub.product_slug === 'operator' && sub.instance_slug) {
     return operatorSubscriptionHref(sub.instance_slug)
   }
-  if (sub.product_slug === 'hosted-agent') return '/portal/products/operator/setup'
+  if (isOnlineProduct(sub.product_slug)) return '/portal/products/operator/setup'
   return `/portal/products/${sub.product_slug}`
 }
 
@@ -219,7 +217,7 @@ const csTone = startStatus === 'done' ? 'success' : 'error'
                 chrome="ticket"
                 variant="status"
                 href={subscriptionHref(sub)}
-                serial={SERIALS[sub.product_slug] ?? null}
+                serial={isOperatorSubscription(sub) ? 'OP' : null}
                 tone={stamp.tone}
                 toneLabel={stamp.label}
                 title={seatTitle(sub)}

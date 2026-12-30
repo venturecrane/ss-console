@@ -16,7 +16,11 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { listEngagements, type Engagement } from '../db/engagements'
 import { listQuotesForEntity, type Quote } from '../db/quotes'
-import { listActiveSubscriptionsForEntity, type SubscriptionRow } from './product-access'
+import {
+  isOnlineProduct,
+  listActiveSubscriptionsForEntity,
+  type SubscriptionRow,
+} from './product-access'
 import { listCustomerConfigsForEntity } from './customer-config'
 
 const ENGAGEMENT_TERMINAL_STATUSES = new Set(['completed', 'cancelled'])
@@ -54,7 +58,7 @@ export interface PortalOfferings {
   /** Every operator the client owns, in subscription created_at order. */
   operators: OperatorInstance[]
   /**
-   * The self-serve offering's subscription (stored product_slug 'hosted-agent'),
+   * The self-serve offering's subscription (isOnlineProduct, product-access.ts),
    * or null. It is one of the client's Operators (ADR 0100: one product, the
    * offering is commercial terms plus a starting preset); it is listed apart
    * from `operators` only because it has no instance slug until SMD names it.
@@ -118,7 +122,6 @@ export function deriveOfferings(input: {
   )
   const openProposal = input.quotes.find((q) => q.status === 'sent') ?? null
 
-  const bySlug = (slug: string) => input.subscriptions.find((s) => s.product_slug === slug) ?? null
   const displayNameFor = (slug: string) =>
     input.operatorConfigs.find((c) => c.customer_slug === slug)?.displayName ?? humanizeSlug(slug)
 
@@ -157,7 +160,7 @@ export function deriveOfferings(input: {
       pastEngagements,
     },
     operators,
-    boughtOnline: bySlug('hosted-agent'),
+    boughtOnline: input.subscriptions.find((s) => isOnlineProduct(s.product_slug)) ?? null,
     hasInvoices: input.hasInvoices,
     hasBillingRelationship,
     subscriptions: input.subscriptions,
