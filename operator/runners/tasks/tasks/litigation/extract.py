@@ -47,6 +47,7 @@ from ..text_rules import (
     docx_text,
     html_text,
     paged as _pages,
+    part_text,
 )
 
 #: This lane's reading rules (``matter/policy``): its floor, its 3 + 2 pages
@@ -181,8 +182,8 @@ def eml_text(data: bytes, ocr: Ocr | None) -> str:
     body_part = msg.get_body(preferencelist=("plain", "html"))
     body = ""
     if body_part is not None:
-        content = body_part.get_content()
-        body = html_text(content) if body_part.get_content_type() == "text/html" else str(content)
+        content = part_text(body_part)
+        body = html_text(content) if body_part.get_content_type() == "text/html" else content
     atts = []
     for part in msg.iter_attachments():
         payload = part.get_payload(decode=True)
