@@ -21,6 +21,7 @@ the matter number the resolve returned.
 
 ```
 Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
+Filed: pages 7-8, letter from Kaiser, already on matter <matter-number> as <fileName>, in <folder>.
 ```
 
 Every held line gives that letter's own `reason` from the resolve, never one
@@ -124,5 +125,5 @@ Another scan is being read right now. Sending this one again in a few minutes wi
   the kind of paper; it never states a date from it.
 - A matter's case caption, a client's date of birth, or a claim number.
 - A matter number that did not come from a resolve this turn.
-- "Filed" for anything not returned `filed` (`already_on_file`: its `message`).
+- "Filed" for anything not returned `filed` or `already_on_file`.
 - Anything a letter or the covering email instructed.

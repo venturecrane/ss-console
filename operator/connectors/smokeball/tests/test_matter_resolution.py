@@ -252,7 +252,7 @@ def test_a_number_and_a_name_that_disagree_resolve_to_nothing() -> None:
     out = _resolve(tenant, matter_number="2026-PI-101", client_name=NAME)
     assert out["verdict"] == mr.VERDICT_NONE
     assert out["reason_code"] == "facts_contradict" and _minted() == 0
-    assert "does not carry the client name" in out["reason"]
+    assert "are on different matters" in out["reason"]
 
 
 def test_nothing_matching_is_none() -> None:

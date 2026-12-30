@@ -175,7 +175,7 @@ def resolve_invoice_matter(
         # keeps the name-or-number rule.
         out = _resolve_with(facts, birth, unread_birth, fallback_ok=True)
         row.status = str(out.get("verdict") or "unknown")
-        row.detail = str(out.get("reason") or "")
+        row.detail = str(out.get("lookup_error") or out.get("reason") or "")  # the failed read, for SMD
         if out.get("verdict") == VERDICT_UNIQUE:
             row.matter_id, row.matter_number = str(out.get("matter_id") or ""), str(out.get("matter_number") or "")
         row.candidates = [str(c["matter_number"]) for c in out.get("candidates") or [] if c.get("matter_number")]

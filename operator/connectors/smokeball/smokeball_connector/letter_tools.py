@@ -509,9 +509,11 @@ def _file_pages(
     # what a restart cannot forget (paper_on_file.py). The claim is kept on a hit.
     looked = paper_on_file.look(_client(), matter, cut, safe_name, folder.get("id"))
     if looked.found:
-        there = paper_on_file.answer(_client(), matter, looked.found, folder.get("id"))
-        _remember(row, there["fileId"], there["fileName"], blob, from_scan=SCANNED_PAGES.any_in(want_sha, first, last))
-        return {**there, "created": False, "matter_id": matter, "pages": {"first": first, "last": last}}
+        there = paper_on_file.answer(_client(), matter, looked.found, folder.get("id"), firm_folder=True)
+        scanned = SCANNED_PAGES.any_in(want_sha, first, last)
+        _remember(row, there["fileId"], there["fileName"], blob, from_scan=scanned)
+        pages = {"first": first, "last": last}
+        return {**there, "created": False, "matter_id": matter, "pages": pages, "fromScan": scanned}
     try:
         result = _client().add_file(matter, safe_name, cut, folder_id=folder.get("id"))
     except Exception as exc:  # noqa: BLE001 - the upload raises a wide family

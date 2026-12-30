@@ -40,6 +40,8 @@ from __future__ import annotations
 import unicodedata
 from typing import Any
 
+from . import unplaced
+
 #: The reason a ``unique`` verdict from here carries; ``post_outcomes`` keys on it.
 NAME_DIFFERS = "the printed name differs from the firm's record; matched on date of birth and date of loss"
 
@@ -69,6 +71,10 @@ def _given(mr: Any, name: str) -> list[str]:
     """The printed given names, lowercased: every token but the last."""
     tokens = [t.lower() for t in mr._name_tokens(fold(name))]
     return tokens[:-1] if len(tokens) >= 2 else []
+
+
+def _searchable(printed: list[str]) -> bool:
+    return bool(printed) and len(printed[0]) >= _MIN_GIVEN and printed[0] not in _TITLES
 
 
 def _record_given(mr: Any, contact: dict[str, Any]) -> list[str]:
@@ -116,7 +122,7 @@ def _rows(mr: Any, client: Any, first: str) -> list[dict[str, Any]]:
 def contacts(mr: Any, client: Any, name: str, birth: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(contacts that match first given name and birth date, possible twins)."""
     printed = _given(mr, name)
-    if not printed or len(printed[0]) < _MIN_GIVEN or printed[0] in _TITLES:
+    if not _searchable(printed):
         return [], []
     rows = [c for c in _rows(mr, client, printed[0]) if isinstance(c.get("id"), str) and c["id"]]
     named = [c for c in rows if isinstance(c.get("person"), dict) and _same_given(mr, printed, _record_given(mr, c))]
@@ -140,16 +146,23 @@ def eligible(result: dict[str, Any], values: dict[str, str], parties: dict[str, 
 def resolve(mr: Any, client: Any, base: dict[str, Any], supplied: list[str], values: dict[str, str]) -> dict[str, Any]:
     """The fallback's own verdict. Raises ``mr.SearchFailed`` on a failed read."""
     flagged = dict(base)
+    if not _searchable(_given(mr, values[mr.FACT_NAME])):
+        return {
+            **flagged,
+            "verdict": mr.VERDICT_NONE,
+            "reason": "the name gives no first name that can be searched for",
+        }
     try:
         hits, twins = contacts(mr, client, values[mr.FACT_NAME], values[mr.FACT_BIRTH])
     except TooCommon:
         return {**flagged, "verdict": mr.VERDICT_NONE, "reason": "the first name is too common to search to the end"}
     if not hits:
-        return {**flagged, "verdict": mr.VERDICT_NONE, "reason": "no contact has that first name and date of birth"}
+        return {**flagged, "verdict": mr.VERDICT_NONE, "reason": "no contact was found with both"}
     records: dict[str, dict[str, Any]] = {}
     parties: dict[str, list[dict[str, Any]]] = {}
-    born = _matters(mr, client, hits, records, parties)
-    alike = _matters(mr, client, twins, records, parties)
+    partial: unplaced.Partial = {}
+    born = _matters(mr, client, hits, records, parties, partial)
+    alike = _matters(mr, client, twins, records, parties, partial)
     survivors = born | alike
     narrowing = [f for f in (mr.FACT_CLAIM, mr.FACT_LOSS, mr.FACT_CASE) if values[f]]
     layouts: dict[str, dict[str, list[str]]] = {}
@@ -171,7 +184,7 @@ def resolve(mr: Any, client: Any, base: dict[str, Any], supplied: list[str], val
                 "verdict": mr.VERDICT_NONE,
                 "reason": "not matched on both date of birth and date of loss",
             }
-    out = mr._verdict(sorted(survivors), flagged, facts, generated, records, parties, values, layouts)
+    out = mr._verdict(sorted(survivors), flagged, facts, generated, records, parties, values, layouts, partial)
     if out.get("verdict") == mr.VERDICT_UNIQUE:
         out["reason"], out["name_on_record_differs"] = NAME_DIFFERS, True
     if out.get("verdict") == mr.VERDICT_NONE:
@@ -185,10 +198,14 @@ def _matters(
     people: list[dict[str, Any]],
     records: dict[str, dict[str, Any]],
     parties: dict[str, list[dict[str, Any]]],
+    partial: unplaced.Partial,
 ) -> set[str]:
     found: set[str] = set()
     for contact in people:
-        for matter in mr._get(client, "/matters", ContactId=contact["id"], Limit=mr._SEARCH_LIMIT):
+        rows = mr._get(client, "/matters", ContactId=contact["id"], Limit=mr._SEARCH_LIMIT)
+        if len(rows) >= mr._SEARCH_LIMIT:
+            partial[mr.FACT_BIRTH] = unplaced.CUT
+        for matter in rows:
             mid = mr._matter_id(matter)
             if mid:
                 records.setdefault(mid, matter)

@@ -20,6 +20,12 @@ THE SENTENCE states facts and asks nothing. It names a fact by its kind and
 never prints the value: a claim number or a date of birth must not reach a reply
 from here. A fact the paper gave that settled nothing is named with why (not
 found, not checked, not readable), so it is never silently dropped.
+
+A SEARCH THAT STOPPED EARLY PROVES NOTHING IS MISSING. Each search reads one
+page. When a page came back full, a common name's client may be past its end, so
+the sentence says what was found and that the search stopped, never that the
+firm's record lacks it, and ``facts_contradict`` is kept for two things that
+were both read and differ.
 """
 
 from __future__ import annotations
@@ -35,6 +41,11 @@ NOTHING_TO_SEARCH = "nothing_to_search_on"
 LOOKUP_FAILED = "lookup_failed"
 CODES = frozenset({SEVERAL_FIT, NONE_FIT, CONTRADICT, ONE_FACT, NOTHING_TO_SEARCH, LOOKUP_FAILED})
 
+#: A fact whose search did not read everything there is -> why it did not.
+Partial = dict[str, str]
+CUT = "stopped at its limit, so more may be on file"
+UNSEARCHABLE = "could not be run, because it is written in characters the search cannot take"
+
 
 @dataclass(frozen=True)
 class Evidence:
@@ -48,6 +59,7 @@ class Evidence:
     parties: dict[str, list[dict[str, Any]]]
     values: dict[str, str]
     layouts: dict[str, dict[str, list[str]]]
+    partial: Partial
 
 
 def _words(facts: list[str]) -> str:
@@ -71,6 +83,10 @@ def _unread(ignored: list[str]) -> str:
     return f"{_words(ignored)} on the paper could not be read as one and {_be(ignored)} not used" if ignored else ""
 
 
+def _cut(e: Evidence) -> str:
+    return "; ".join(f"the search for {_words([fact])} {why}" for fact, why in e.partial.items())
+
+
 def _standing(e: Evidence, matter_id: str, fact: str) -> str:
     """How one matter stands to one narrowing fact: ``carries``, ``differs``
     (it records another value), ``silent`` or ``unchecked``."""
@@ -80,8 +96,8 @@ def _standing(e: Evidence, matter_id: str, fact: str) -> str:
         return "carries"
     if fact == mr.FACT_BIRTH:
         people = e.parties.get(matter_id, [])
-        if not people:
-            return "unchecked"
+        if not people or mr.FACT_NAME in e.partial:
+            return "unchecked"  # another person of that name may be on the matter, unread
         return "differs" if all(mr._birth_date(c) for c in people) else "silent"
     if matter_id not in e.layouts:
         return "unchecked"
@@ -104,19 +120,25 @@ def _sorted_facts(e: Evidence) -> dict[str, list[str]]:
 
 
 def nothing_fits(e: Evidence) -> dict[str, str]:
-    """No matter survived the facts that can be searched on."""
+    """No matter survived the facts that can be searched on. The number and the
+    name contradict each other only when both were found and every contact of
+    that name, and every matter of theirs, was read."""
     from .matter_resolution import FACT_NAME, FACT_NUMBER
 
     numbered, named = e.generated.get(FACT_NUMBER), e.generated.get(FACT_NAME)
-    tail = _unread(e.ignored)
+    tail = (_cut(e), _unread(e.ignored))
+    if numbered and named and not e.partial:
+        return _why(CONTRADICT, "the matter number and the client name on the paper are on different matters", *tail)
     if numbered and named is not None:
-        return _why(CONTRADICT, "the matter number on the paper is a matter that does not carry the client name", tail)
+        by_name = "that matter was not among those found" if named else "no matter was found"
+        return _why(NONE_FIT, f"a matter has the matter number on the paper, but {by_name} for the client name", *tail)
     if numbered is not None and named:
-        return _why(NONE_FIT, "no matter has the matter number on the paper, though the client name was found", tail)
+        found = "no matter was found for the matter number on the paper, though the client name was found"
+        return _why(NONE_FIT, found, *tail)
     looked_for = [f for f in (FACT_NUMBER, FACT_NAME) if f in e.generated]
     if not looked_for:
-        return _why(NONE_FIT, "the person it names has no matter", tail)
-    return _why(NONE_FIT, f"no matter was found for {_words(looked_for)} on the paper", tail)
+        return _why(NONE_FIT, "no matter was found for the person it names", *tail)
+    return _why(NONE_FIT, f"no matter was found for {_words(looked_for)} on the paper", *tail)
 
 
 def several_fit(e: Evidence) -> dict[str, str]:
@@ -125,14 +147,14 @@ def several_fit(e: Evidence) -> dict[str, str]:
     fits = _words(shared) if shared else "what the paper says"
     clauses = [f"{len(e.survivors)} matters fit {fits}"]
     if facts["some"]:
-        clauses.append(f"{_words(facts['some'])} {_be(facts['some'])} recorded on only some of them")
+        clauses.append(f"{_words(facts['some'])} {_was(facts['some'])} found on only some of them")
     if facts["differs"]:
         clauses.append(f"each of them records a different value for {_words(facts['differs'])}")
     if facts["silent"]:
         clauses.append(f"{_words(facts['silent'])} {_was(facts['silent'])} not found on any of them")
     if facts["unchecked"]:
         clauses.append(f"{_words(facts['unchecked'])} could not be checked against them")
-    return _why(SEVERAL_FIT, *clauses, _unread(e.ignored))
+    return _why(SEVERAL_FIT, *clauses, _cut(e), _unread(e.ignored))
 
 
 def one_fact(e: Evidence, matched_on: list[str]) -> dict[str, str]:
@@ -143,6 +165,7 @@ def one_fact(e: Evidence, matched_on: list[str]) -> dict[str, str]:
     rest = [
         f"{_words(facts['silent'])} {_was(facts['silent'])} not found on it" if facts["silent"] else "",
         f"{_words(facts['unchecked'])} could not be checked against it" if facts["unchecked"] else "",
+        _cut(e),
         _unread(e.ignored),
     ]
     if facts["differs"]:
@@ -188,12 +211,15 @@ def unread_fact(out: dict[str, Any], fact: str) -> None:
 __all__ = [
     "CODES",
     "CONTRADICT",
+    "CUT",
     "Evidence",
     "LOOKUP_FAILED",
     "NONE_FIT",
     "NOTHING_TO_SEARCH",
     "ONE_FACT",
+    "Partial",
     "SEVERAL_FIT",
+    "UNSEARCHABLE",
     "after_fallback",
     "lookup_failed",
     "nothing_fits",

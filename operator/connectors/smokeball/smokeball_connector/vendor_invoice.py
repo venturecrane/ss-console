@@ -388,7 +388,7 @@ def _file_invoice(client: Any, matter_id: str, file_name: str, blob: bytes, cfg:
         note = f"folder {cfg.folder_name!r} was not found on this matter, so the file went to the matter root"
     looked = paper_on_file.look(client, matter_id, blob, file_name, folder_id)
     if looked.found:
-        there = paper_on_file.answer(client, matter_id, looked.found, folder_id)
+        there = paper_on_file.answer(client, matter_id, looked.found, folder_id, firm_folder=True)
         where = (there["folder"] or {}).get("id")
         proof = {"ok": True, "detail": there["message"]}
         return {"filed": True, "fileId": there["fileId"], "folderId": where, "note": there["message"], "proof": proof}

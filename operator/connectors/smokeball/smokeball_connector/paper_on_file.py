@@ -19,6 +19,14 @@ read, the paper is filed as it always was and ``duplicateCheck`` on the result
 says the look was not finished. A second copy is visible and can be removed; a
 paper refused because a read failed is one the firm believes it has.
 
+THE LOOK IS SHORT. It runs before the upload, inside one 300 s tool call, and a
+vendor asking for a 30 s pause on every page of a listing once used the whole
+call up before anything was uploaded. So everything read here has
+``LOOK_SECONDS``, a call waiting behind another call for the same paper has
+``WAIT_SECONDS``, and a deadline the caller already set is never made longer.
+Out of time is one more way of "could not look". The bound ends with the look:
+the upload and its read-back keep their own time.
+
 THE INDEX LAGS AN UPLOAD, so the listing alone would miss a paper this process
 filed a moment ago. The ids this process filed are remembered per matter and
 hash, and read by id beside the listing. A restart forgets them; by then the
@@ -27,28 +35,53 @@ listing has them. A remembered file that was deleted since does not count.
 ANOTHER FOLDER. When the paper is on the matter in a folder other than the one
 asked for, nothing is uploaded and nothing is moved: a second copy is what the
 firm does not want, and where a document already sits is a person's choice. The
-answer says where it is and that this is not the folder asked for, so whoever
-asked can have it moved (``move_files_to_folder``).
+answer says where it is and that this is not the folder asked for, or not the
+one the firm's settings name when nobody asked for one, so it can be moved
+(``move_files_to_folder``).
 """
 
 from __future__ import annotations
 
 import hashlib
 import threading
+import time
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
+from . import draft_budget
 from .library import _entry_folder_id, _listing, _walk_folder_paths, list_matter_files, name_matches
 from .readback import _live, _size, file_and_prove
 
 ALREADY_ON_FILE = "already_on_file"
+
+#: The whole look: the listing, and opening the files that could be the paper.
+LOOK_SECONDS = 20.0
+#: Naming the folder of a paper already found.
+NAME_SECONDS = 10.0
+#: Waiting for another call that is filing this same paper: its look, its
+#: upload and its read-back's pauses (``readback.WAITS``, 31 s) fit in it.
+WAIT_SECONDS = 75.0
 
 _FILED: dict[tuple[str, str], str] = {}
 #: One filing at a time per matter and paper: the tools run on worker threads,
 #: and two calls for one paper would each look before the other had filed.
 _LOCKS: defaultdict[tuple[str, str], threading.Lock] = defaultdict(threading.Lock)
 _GUARD = threading.Lock()
+
+
+@contextmanager
+def _within(seconds: float) -> Iterator[None]:
+    """Every vendor call inside ends within ``seconds``, or sooner when the
+    caller's own deadline is nearer."""
+    left = draft_budget.remaining()
+    token = draft_budget.set_deadline(time.monotonic() + (seconds if left is None else min(seconds, left)))
+    try:
+        yield
+    finally:
+        draft_budget.reset_deadline(token)
 
 
 def sha(blob: bytes) -> str:
@@ -101,6 +134,11 @@ def look(client: Any, matter_id: str, data: bytes, file_name: str, folder_id: st
     first, or nothing."""
     if not data:
         return Look()
+    with _within(LOOK_SECONDS):
+        return _look(client, matter_id, data, file_name, folder_id)
+
+
+def _look(client: Any, matter_id: str, data: bytes, file_name: str, folder_id: str | None) -> Look:
     want, unfinished = sha(data), ""
     rows = _remembered(client, matter_id, (matter_id, want))
     try:
@@ -110,8 +148,14 @@ def look(client: Any, matter_id: str, data: bytes, file_name: str, folder_id: st
     unique = {_file_id(row): row for row in rows if _could_be(row, len(data), file_name)}
     for row in sorted(unique.values(), key=lambda r: bool(folder_id) and _entry_folder_id(r) != folder_id):
         try:
+            draft_budget.check("looking for a copy already on the matter")
             same = sha(client.download_file(matter_id, _file_id(row))[1]) == want
-        except Exception:  # noqa: BLE001 - as above
+        except draft_budget.OutOfTime:
+            return Look(
+                unfinished="the files already on the matter could not all be compared in the time allowed, "
+                "so a copy already on it could not be ruled out"
+            )
+        except Exception:  # noqa: BLE001 - one file that cannot be opened never stops the filing or the rest of the look
             unfinished = f"{full_name(row)!r} is on the matter at the same size and could not be opened to compare"
             continue
         if same:
@@ -126,15 +170,19 @@ def remember(matter_id: str, data: bytes, file_id: Any) -> None:
 
 def _folder_names(client: Any, matter_id: str) -> dict[str, str]:
     try:
-        tree = _listing(client.get(f"/matters/{matter_id}/documents/folders", Limit=500, Offset=0))
+        with _within(NAME_SECONDS):
+            tree = _listing(client.get(f"/matters/{matter_id}/documents/folders", Limit=500, Offset=0))
     except Exception:  # noqa: BLE001 - the paper is found either way; only the folder's name is missing
         return {}
     return {str(node.get("id")): " / ".join(path) for node, path in _walk_folder_paths(tree)}
 
 
-def answer(client: Any, matter_id: str, row: dict[str, Any], folder_id: str | None = None) -> dict[str, Any]:
+def answer(
+    client: Any, matter_id: str, row: dict[str, Any], folder_id: str | None = None, *, firm_folder: bool = False
+) -> dict[str, Any]:
     """The result for a paper already there: which file, which folder, and that
-    nothing was uploaded."""
+    nothing was uploaded. ``firm_folder``: ``folder_id`` is the one the firm's
+    settings name, so nobody asked for it and the answer does not say so."""
     here = _entry_folder_id(row)
     names = _folder_names(client, matter_id) if here or folder_id else {}
 
@@ -152,26 +200,38 @@ def answer(client: Any, matter_id: str, row: dict[str, Any], folder_id: str | No
         "folder": {"id": here, "name": names.get(here)} if here else None,
     }
     if folder_id:
-        out["inFolderAsked"] = here == folder_id
+        out["inFirmFolder" if firm_folder else "inFolderAsked"] = here == folder_id
         if here != folder_id:
-            message += f" It is not in {called(folder_id)}, which was asked for, and it was not moved."
+            whose = "where the firm's settings put such a paper" if firm_folder else "which was asked for"
+            message += f" It is not in {called(folder_id)}, {whose}, and it was not moved."
     return {**out, "message": message}
 
 
 def file_once(
     client: Any, matter_id: str, file_name: str, data: bytes, *, folder_id: str | None = None
 ) -> dict[str, Any]:
-    """``readback.file_and_prove``, unless this matter already holds this paper."""
+    """``readback.file_and_prove``, unless this matter already holds this paper.
+
+    A call that waited ``WAIT_SECONDS`` behind another for the same paper looks
+    and files without the lock and says so: the other may yet fail, and a paper
+    nobody filed is worse than one filed twice."""
     key = (matter_id, sha(data))
     with _GUARD:
         lock = _LOCKS[key]
-    with lock:
+    left = draft_budget.remaining()
+    held = lock.acquire(timeout=WAIT_SECONDS if left is None else max(0.0, min(WAIT_SECONDS, left)))
+    try:
         looked = look(client, matter_id, data, file_name, folder_id)
+        if not held and not looked.found:
+            looked = Look(unfinished="another call was still filing this same paper, so it may now be on it twice")
         if looked.found:
             return answer(client, matter_id, looked.found, folder_id)
         out = file_and_prove(client, matter_id, file_name, data, folder_id=folder_id)
         remember(matter_id, data, out.get("fileId"))
         return looked.noted(out)
+    finally:
+        if held:
+            lock.release()
 
 
 def forget() -> None:

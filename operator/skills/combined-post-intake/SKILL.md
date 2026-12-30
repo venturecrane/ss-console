@@ -331,9 +331,9 @@ document_kind)`:
   result carries `folderNote`, the matter has no such folder and the letter
   went to its root: add the note's words to that letter's line.
 
-Read the `status`. `filed` means filed. `already_on_file`: its line is the
-`message`. `refused`: **nothing was created**; put the `reason`
-on that letter's line in plain words.
+Read the `status`. `filed` means filed. `already_on_file` counts as filed: add
+its `fileName` and `folder`. `refused`: **nothing was created**; put the
+`reason` on that letter's line in plain words.
 
 Never call the filing tool twice for one letter. Never retry a refusal with a
 changed page range or a different matter to get it through.
@@ -343,7 +343,7 @@ matter to confirm: the read would manufacture a failure that did not happen.
 
 ### 4a. A medical bill: one row on the Medicals tab
 
-After a medical bill's pages are `filed` (step 4), and only then, call
+After a medical bill's pages are `filed` or `already_on_file`, and only then, call
 `add_medicals_row(matter_id, source_file_id, provider_name, charge, service_start, service_end, account_number, claimant_index, patient_name, provider_address)`:
 
 - `matter_id` and `source_file_id` are the filing's own `matter_id` and
@@ -465,9 +465,9 @@ re-read is not needed; what the list carries comes from the record.
 ### 4d. A settlement offer: one row on Negotiation Details
 
 Do this with the other keying, before step 4c. After a settlement offer's
-pages are `filed` (step 4), and only then, call
-`add_negotiation_rows(matter_id, rows, plaintiff_index, operator_tab)` with the filing's own
-`matter_id` and ONE entry in `rows`:
+pages are `filed` or `already_on_file`, and only then, call
+`add_negotiation_rows(matter_id, rows, plaintiff_index, operator_tab, source_file_id)` with the filing's
+`matter_id` and `fileId`, and ONE entry in `rows`:
 
 - `offer_amount` is the offer as the letter prints it, with only the dollar
   sign and the thousands commas taken out ("$25,000.00" is "25000.00"): never

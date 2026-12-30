@@ -9,14 +9,16 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 import pytest
 from test_birth_date_fallback import BIRTH, C1, LOSS, M1, _person
 from test_birth_date_fallback import Tenant as PeopleTenant
 from test_matter_resolution import CONTACT, D_CLAIM, M101, M107, NAME, P_CLAIM, Tenant, _item, _laid, _resolve
 
 from smokeball_connector import matter_resolution as mr
+from smokeball_connector import outcome_ledger as ol
+from smokeball_connector import post_outcomes, unplaced
 from smokeball_connector import resolution_token as rt
-from smokeball_connector import unplaced
 from smokeball_connector import vendor_invoice_tools as vit
 
 ONE = {CONTACT: [M101]}
@@ -58,7 +60,7 @@ def test_several_fit_and_each_records_another_claim_number() -> None:
 
 def test_several_fit_and_only_one_records_the_claim_number() -> None:
     out = _resolve(_laid({M101: [_item("p", **{P_CLAIM: "CLM-777888"})]}), client_name=NAME, claim_number="CLM-777888")
-    assert "the claim number is recorded on only some of them" in _why(out, mr.VERDICT_AMBIGUOUS, unplaced.SEVERAL_FIT)
+    assert "the claim number was found on only some of them" in _why(out, mr.VERDICT_AMBIGUOUS, unplaced.SEVERAL_FIT)
 
 
 def test_more_matters_than_the_layouts_are_read_for_says_the_fact_was_not_checked() -> None:
@@ -79,7 +81,7 @@ def test_more_matters_than_the_layouts_are_read_for_says_the_fact_was_not_checke
         ),
         (
             {"matter_number": "2031-XX-9", "client_name": NAME},
-            "no matter has the matter number on the paper, though the client name was found",
+            "no matter was found for the matter number on the paper, though the client name was found",
         ),
     ],
 )
@@ -87,12 +89,117 @@ def test_no_matter_fits(facts: dict[str, str], said: str) -> None:
     assert _why(_resolve(Tenant(), **facts), mr.VERDICT_NONE, unplaced.NONE_FIT) == said
 
 
-@pytest.mark.parametrize("name", [NAME, "Somebody Unknown"])
-def test_the_matter_number_names_a_matter_the_name_is_not_on(name: str) -> None:
-    out = _resolve(Tenant(contact_matters={CONTACT: [M107]}), matter_number="2026-PI-101", client_name=name)
+def test_the_matter_number_and_the_name_are_on_different_matters() -> None:
+    out = _resolve(Tenant(contact_matters={CONTACT: [M107]}), matter_number="2026-PI-101", client_name=NAME)
     reason = _why(out, mr.VERDICT_NONE, unplaced.CONTRADICT)
-    assert reason == "the matter number on the paper is a matter that does not carry the client name"
+    assert reason == "the matter number and the client name on the paper are on different matters"
     assert "candidates" not in out
+
+
+# ---- a search that did not read everything proves nothing is missing ----------
+
+
+class Paged(Tenant):
+    """The scripted tenant, answering no more rows than the ``Limit`` asked for,
+    as the vendor does."""
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        answer = super().handle(request)
+        if request.url.path in ("/contacts", "/matters") and answer.status_code == 200:
+            rows = answer.json()["value"][: int(request.url.params["Limit"])]
+            return httpx.Response(200, json={"value": rows})
+        return answer
+
+
+def _crowd(name: str, count: int, on: str | None = None) -> tuple[dict[str, Any], dict[str, list[str]]]:
+    """``count`` other contacts whose names hold ``name``, each on ``on``."""
+    ids = [f"c1000000-0000-4000-8000-{i:012d}" for i in range(count)]
+    return {i: {"id": i, "name": name} for i in ids}, {i: [on] if on else [] for i in ids}
+
+
+def _not_a_contradiction(out: dict[str, Any], limit: bool = True) -> str:
+    reason = _why(out, mr.VERDICT_NONE, unplaced.NONE_FIT)
+    assert "different" not in reason and "does not" not in reason
+    assert ("stopped at its limit, so more may be on file" in reason) is limit
+    return reason
+
+
+def test_a_name_that_was_not_found_does_not_contradict_the_number() -> None:
+    out = _resolve(Tenant(), matter_number="2026-PI-101", client_name="Somebody Unknown")
+    said = "a matter has the matter number on the paper, but no matter was found for the client name"
+    assert _not_a_contradiction(out, limit=False) == said
+
+
+def test_a_client_past_the_end_of_both_pages_is_not_called_missing() -> None:
+    """The reported fault: the right number, the right name, and a name search
+    that never reached the client."""
+    others, on = _crowd("Jordan Valencia", 60)
+    others[CONTACT], on[CONTACT] = {"id": CONTACT, "name": NAME}, [M101]
+    out = _resolve(Paged(contacts=others, contact_matters=on), matter_number="2026-PI-101", client_name=NAME)
+    assert "but no matter was found for the client name" in _not_a_contradiction(out)
+
+
+def test_more_people_of_one_name_than_are_followed_is_not_a_contradiction() -> None:
+    same, on = _crowd(NAME, mr.MAX_NAME_CONTACTS, M107)
+    same[CONTACT], on[CONTACT] = {"id": CONTACT, "name": NAME}, [M101]
+    out = _resolve(Paged(contacts=same, contact_matters=on), matter_number="2026-PI-101", client_name=NAME)
+    assert "that matter was not among those found for the client name" in _not_a_contradiction(out)
+
+
+def test_a_client_with_more_matters_than_one_page_is_not_a_contradiction() -> None:
+    ids = [f"m-{i}" for i in range(mr._SEARCH_LIMIT)]
+    matters = {**{i: {"id": i, "number": f"N-{i}"} for i in ids}, M101: {"id": M101, "number": "2026-PI-101"}}
+    tenant = Paged(matters=matters, contact_matters={CONTACT: [*ids, M101]})
+    _not_a_contradiction(_resolve(tenant, matter_number="2026-PI-101", client_name=NAME))
+
+
+def test_a_matter_number_past_the_end_of_its_page_is_said_to_be_unread() -> None:
+    longer = {f"m-{i}": {"id": f"m-{i}", "number": f"7{i:03d}"} for i in range(60)}
+    out = _resolve(Paged(matters={**longer, "m-last": {"id": "m-last", "number": "7"}}), matter_number="7")
+    assert "the search for the matter number stopped" in _not_a_contradiction(out)
+
+
+def test_a_full_page_of_a_common_first_name_still_lets_two_read_facts_contradict() -> None:
+    """The surname's page was read to its end, so every contact of that name was."""
+    others, on = _crowd("Jordan Other", 60)
+    others[CONTACT], on[CONTACT] = {"id": CONTACT, "name": NAME}, [M107]
+    tenant = Paged(contacts=others, contact_matters=on)
+    _why(_resolve(tenant, matter_number="2026-PI-101", client_name=NAME), mr.VERDICT_NONE, unplaced.CONTRADICT)
+
+
+def test_one_or_several_that_fit_say_when_more_may() -> None:
+    same, on = _crowd(NAME, mr.MAX_NAME_CONTACTS + 1, M107)
+    one = _resolve(Paged(contacts=same, contact_matters=on), client_name=NAME)
+    assert "the search for the client name stopped at its limit" in _why(one, mr.VERDICT_NONE, unplaced.ONE_FACT)
+    on[min(on)] = [M101]
+    several = _resolve(Paged(contacts=same, contact_matters=on), client_name=NAME)
+    assert "more may be on file" in _why(several, mr.VERDICT_AMBIGUOUS, unplaced.SEVERAL_FIT)
+
+
+def test_a_birth_date_is_unchecked_when_not_everyone_of_that_name_was_read() -> None:
+    people = [_person(f"c{i}", "Tamsin", "Okafor", "1990-01-01") for i in range(mr.MAX_NAME_CONTACTS + 1)]
+    tenant = PeopleTenant(people, {p["id"]: [M1] for p in people}, {})
+    out = mr.resolve_matter(tenant.client(), client_name="Tamsin Okafor", date_of_birth=BIRTH)
+    assert "the date of birth could not be checked against it" in _why(out, mr.VERDICT_NONE, unplaced.ONE_FACT)
+
+
+def test_a_name_no_search_can_be_built_from_is_said_to_be_unsearched() -> None:
+    tenant = Tenant()
+    out = _resolve(tenant, matter_number="2026-PI-101", client_name="\u738b\u5c0f\u660e")
+    assert "the search for the client name could not be run" in _not_a_contradiction(out, limit=False)
+    assert tenant.queries("/contacts") == []
+
+
+def test_the_birth_date_search_that_could_not_run_does_not_say_nobody_has_it() -> None:
+    out = mr.resolve_matter(
+        PeopleTenant([], {}, {}).client(),
+        client_name="Okafor",
+        date_of_birth=BIRTH,
+        date_of_loss=LOSS,
+        fallback_ok=True,
+    )
+    reason = _why(out, mr.VERDICT_NONE, unplaced.NONE_FIT)
+    assert "the name gives no first name that can be searched for" in reason and "no contact" not in reason
 
 
 def test_a_claim_number_that_is_not_the_matters_is_a_contradiction() -> None:
@@ -118,7 +225,7 @@ def test_the_birth_date_search_that_also_finds_nobody_keeps_what_the_name_found(
     )
     reason = _why(out, mr.VERDICT_NONE, unplaced.CONTRADICT)
     assert "date of loss and the date of birth on the paper are not the one it records" in reason
-    assert "no contact has that first name and date of birth" in reason and "candidates" not in out
+    assert "by first name and date of birth, no contact was found with both" in reason and "candidates" not in out
 
 
 def test_one_fact_alone_names_the_fact_that_was_not_found() -> None:
@@ -154,6 +261,16 @@ def test_a_lookup_that_failed_says_so_and_keeps_the_error_for_smd(path: str) -> 
     reason = _why(out, mr.VERDICT_SEARCH_FAILED, unplaced.LOOKUP_FAILED)
     assert reason == "the firm's matters could not be searched, so where the paper belongs is not known"
     assert "Error" in out["lookup_error"]
+
+
+def test_the_days_record_keeps_the_kind_of_lookup_that_failed(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    monkeypatch.setenv("SMD_POST_JOURNAL_DIR", str(tmp_path))
+    client = Tenant(fail="/contacts").client()
+    monkeypatch.setattr(vit, "_client", lambda: client)
+    sha = "a" * 64
+    out = vit.resolve_invoice_matter(client_name=NAME, sha256=sha, message_id="msg-1", first_page=2, last_page=3)
+    held = post_outcomes.derive("letter", 2, 3, ol.outcomes(sha, "msg-1"))
+    assert held["issue"] == "search_failed" and held["detail"] == out["lookup_error"] and "Error" in held["detail"]
 
 
 def test_papers_of_one_batch_each_carry_their_own_reason() -> None:
