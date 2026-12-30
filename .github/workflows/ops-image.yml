@@ -26,5 +26,9 @@ jobs:
           persist-credentials: false
       - name: Build the image
         run: docker build -t ops-image operator/ops-machine
+      # The runner's Ubuntu forbids a plain user its own network namespace, which the walled user's no-network
+      # python is made of. A Fly Machine has no such rule, so this throwaway runner is set the same.
+      - name: Allow a plain user a namespace, as a Fly Machine does
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Boot it as a workspace on a used volume, twice, and as smd-ops on a new one
         run: bash operator/ops-machine/boot-test.sh ops-image
