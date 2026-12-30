@@ -997,7 +997,6 @@ export type LogicInCodeMode = 'observe' | 'enforce'
 export interface LogicInCode {
   printed_source_check?: LogicInCodeMode
   post_record_derivation?: LogicInCodeMode
-  conflict_fence?: LogicInCodeMode
   fixed_wording?: LogicInCodeMode
   wording_rules?: LogicInCodeMode
   library_setup?: LogicInCodeMode

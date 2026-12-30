@@ -188,7 +188,7 @@ GOOD: dict[str, Any] = {
     },
     "combined_post_intake": {"medical_folder": [" Medical ", "Bills"]},
     "google_auth": {"subject": "seat@example.com", "scopes": ["synthetic-scope"]},
-    "logic_in_code": {"conflict_fence": "enforce", "printed_source_check": "enforce"},
+    "logic_in_code": {"fixed_wording": "enforce", "printed_source_check": "enforce"},
     "sender_enrollment": {"enabled": True},
     "staff_mailbox_reads": {"mailboxes": [" Principal@Example.com ", "second@example.com"]},
     "smokeball_layouts": {"settlement_negotiations_design": "00000000-0000-0000-0000-00000000000A"},

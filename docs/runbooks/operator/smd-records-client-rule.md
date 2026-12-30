@@ -9,9 +9,8 @@ records it from the seat. The attorney is not asked to confirm it again: his own
 email is the confirmation. The rule goes in through the same path a confirmed
 "yes" takes, and nobody is written to about it. He judges the next document.
 
-**On a seat where SMD records rules by hand** (`logic_in_code.rules_by_hand:
-enforce`), a rule anyone on the client's staff (`scope.inbound_allow_from`) writes
-in an email about the client's documents is recorded by the seat itself in that
+**A rule stated in an email.** A rule anyone on the client's staff
+(`scope.inbound_allow_from`) writes in an email about the client's documents is recorded by the seat itself in that
 turn, from their own words, through these same checks and this same install path
 (`workspace_broker/rule_record_stated.py`, the agent's `rule_record_stated` verb;
 its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
