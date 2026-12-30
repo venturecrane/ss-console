@@ -38,6 +38,14 @@ PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+|[^A-Za-z0-9]+")
 TOGETHER = "the image and the bundle say it to each other: together, at layout 4"
 ONE_RELEASE = "only programs of one release say it"
 WORKSPACE_SAYS = "the workspace says the old one until D; F"
+#: Read by name outside the seat, by programs that know only the old spelling
+#: (operator/bin/tests/test_seat_stored_names_wait.py holds the seat to the old one until slice E).
+E_FIRST = (
+    "slice E teaches its readers first: ops-machine/finisher/candidates.py and workspaces.json; bin/lib work_health.py, "
+    "_proof, _owed, _runs, _page_store and miss_derive.py; bin/participant-fence-replay.py; "
+    "src/lib/admin/medchron-tasks-read.ts; workrunner_adapters seat_calls.py, seat_demand.py, seat_litigation.py, "
+    "seat_negotiation.py and seat_chron.py"
+)
 STORED = "written in rows and files on the seat's volume; E moves them, F"
 CARDS = "the console hears both first; past cards keep it; F"
 RECORD = "past Record entries hold it: the generated reader of past names keeps hearing it"
@@ -242,7 +250,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "a broker verb; " + WORKSPACE_SAYS + ". job_note_send has a deny rule in eight/settings.json",
     ),
     (
-        r"handover_?|job_stopped|workrunner_waiting|finisher_partial|finisher_unfiled|finisher_|workrunner_|workrunner_delivery|workrunner|finisher",
+        r"handover_?|workrunner_waiting|finisher_partial|finisher_unfiled|finisher_|workrunner_|workrunner_delivery|workrunner|finisher",
         "",
         "b",
         "",
@@ -272,7 +280,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "b",
         "",
         "in Record entries, queued files, saved task files, card and wire bodies, and what the workspace sends; "
-        + STORED,
+        + E_FIRST,
     ),
     (
         r"job|jobs|lane|lanes",
@@ -287,7 +295,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "b",
         "",
-        "a folder on the volume that seat_calls.py opens by path; the constant changes now, its value in E; F",
+        "a folder on the volume that seat_calls.py opens by path; the constant changes now, its value in E; " + E_FIRST,
     ),
     (r"note-jobs", "", "b", "", STORED),
     (r"lane-holds?|lane_held|lane_hold", "", "b", "", STORED),
@@ -300,7 +308,14 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "a reason code: rows, Record entries and miss signatures (GitHub issues) hold it; F",
     ),
     (
-        r"job_stuck|job_hand_step|job_hand_helped|\w+_job_(failed|stopped)|workspace_job_stopped",
+        r"job_stopped|\w+_job_stopped",
+        "",
+        "b",
+        "",
+        "an ending, or an owed item's kind, in rows and Record entries; " + E_FIRST,
+    ),
+    (
+        r"job_stuck|job_hand_step|job_hand_helped|\w+_job_failed",
         "",
         "b",
         "",

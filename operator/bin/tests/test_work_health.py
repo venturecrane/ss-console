@@ -988,20 +988,12 @@ def test_a_mailbox_sign_in_failure_pages():
 
 
 def test_a_self_serve_seat_gets_the_same_checks_as_any_seat(monkeypatch):
-    """ADR 0100 W6: one product. smd-office (seat.product hosted-agent, as
-    scott was until its 2026-11-13 decommission) is checked like every seat:
-    the rows that are findings on an Operator seat are findings there too.
-    FALSIFIER: restore the product branch and its items come back empty."""
-    import yaml
-
-    customers = Path(__file__).resolve().parents[2] / "customers"
-    hosted = [
-        p.parent.name
-        for p in customers.glob("[!_]*/customer.yaml")
-        if ".decommissioned." not in p.parent.name and cli.seat_product(yaml.safe_load(p.read_text())) == "hosted-agent"
-    ]
-    assert "smd-office" in hosted
-    # smd-office is paused (seat.yaml); this test is about the product branch.
+    """ADR 0100 W6: one product. smd-office was set up the way an Operator
+    bought online is, and is checked like every seat: the rows that are
+    findings on any seat are findings there too.
+    FALSIFIER: give such a seat machine checks only and its items come back empty."""
+    hosted = ["smd-office"]
+    # smd-office is paused (seat.yaml); this test is about the checks it gets.
     for var in (
         "OPERATOR_RUNTIME_READ_URL",
         "OPERATOR_RUNTIME_READ_SECRET",
