@@ -355,11 +355,11 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DEMAND_TASK_PROGRESS:
     'INSTRUMENT. A gap audit and draft demand the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   LITIGATION_TASK_RELEASED:
-    'INTERNAL. The firm’s workspace handed a litigation status list it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
+    'INTERNAL. The firm’s workspace handed a litigation report it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
   LITIGATION_TASK_KIND_HELD:
-    'INTERNAL. The wait note on a litigation status list that has not started yet. The firm sees the job’s own started line, already mapped.',
+    'INTERNAL. The wait note on a litigation report that has not started yet. The firm sees the job’s own started line, already mapped.',
   LITIGATION_TASK_PROGRESS:
-    'INSTRUMENT. A litigation status list the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
+    'INSTRUMENT. A litigation report the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   DRAFTING_TASK_KIND_HELD:
     'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
 }
@@ -482,12 +482,12 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   LIBRARY_SETUP_ACCEPTED: () => "Made and filed a library file from the firm's own document",
   LIBRARY_SETUP_HELD: () => 'Paused setting up a library file for SMD to look at',
   LIBRARY_SETUP_FAILED: () => 'Could not finish setting up a library file',
-  LITIGATION_TASK_SUBMITTED: () => 'Started a litigation status list',
-  LITIGATION_TASK_RUNNING: () => 'Is preparing a litigation status list',
-  LITIGATION_TASK_HELD: () => 'Paused a litigation status list and surfaced why',
-  LITIGATION_TASK_DELIVERED: () => 'Filed a litigation status list in the firm library',
-  LITIGATION_TASK_FAILED: () => 'Could not finish a litigation status list',
-  LITIGATION_TASK_RESUME_REQUESTED: () => 'Was asked to resume a litigation status list',
+  LITIGATION_TASK_SUBMITTED: () => 'Started a litigation report',
+  LITIGATION_TASK_RUNNING: () => 'Is preparing a litigation report',
+  LITIGATION_TASK_HELD: () => 'Paused a litigation report and surfaced why',
+  LITIGATION_TASK_DELIVERED: () => 'Filed a litigation report in the firm library',
+  LITIGATION_TASK_FAILED: () => 'Could not finish a litigation report',
+  LITIGATION_TASK_RESUME_REQUESTED: () => 'Was asked to resume a litigation report',
   NEGOTIATION_TASK_SUBMITTED: () => 'Started a check for new offers',
   NEGOTIATION_TASK_RUNNING: () => 'Is checking for new offers',
   NEGOTIATION_TASK_DELIVERED: () => 'Checked for new offers and kept Negotiation Details current',

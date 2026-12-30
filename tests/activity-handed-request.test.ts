@@ -55,8 +55,8 @@ describe('a request the workspace makes, in Activity', () => {
     ],
     [
       LANE_SKILL.litigation,
-      'Started a litigation status list',
-      'Filed a litigation status list in the firm library',
+      'Started a litigation report',
+      'Filed a litigation report in the firm library',
     ],
     [LANE_SKILL.records, 'Started work on a request', 'Filed documents on the matter'],
     [

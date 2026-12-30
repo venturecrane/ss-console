@@ -6,8 +6,9 @@
   REPLY_FAILED record.
 
 Each is written in the transaction that makes it true, so neither can be there without the other. An entry that cannot
-be written leaves the row as it was, and the workspace is told to ask again later (:data:`UNWRITTEN`): no claim, no
-closed row and no reply without its entry, and nothing filed or sent twice, since the same delivery is asked for again.
+be written leaves the row as it was and answers :data:`UNWRITTEN`: no claim, no closed row and no reply without its
+entry. The workspace asks for a delivery again, so nothing is filed or sent twice; a claim that could not be written
+holds the request for SMD, as one always did.
 
 ONE PIECE OF WORK, ONE START. A row that names the seat task it came from (``job_id``) has its start in the Record from
 that task's own ledger, so none is written here. No ledger writes the filing of a handed-over request. A Routine has no
@@ -29,8 +30,8 @@ from .work_kinds import LANE_SKILL
 
 STARTED = "TASK_STARTED"
 FILED = "TASK_FILED"
-#: The delivery's or the claim's refusal when its entry cannot be written: ``seat_error`` is asked again later by every
-#: workspace (``eight/plumbing`` ``later``), and the row is as it was.
+#: The delivery's or the claim's refusal when its entry cannot be written, and the row is as it was: ``seat_error``,
+#: which every workspace already knows (a delivery is asked for again, ``eight/plumbing`` ``later``).
 UNWRITTEN = "seat_error:record"
 
 
@@ -58,13 +59,13 @@ def _write(
 ) -> None:
     from .handover_return import Refused
 
-    kind = _kind(row, env, on)
+    kind, matter = _kind(row, env, on), _one([str(t["matter_id"] or "") for t in on])
     entry = {
         "action_type": action,
         "actor": "workspace-broker",
         "actor_role": "broker",
         "skill_name": LANE_SKILL.get(kind),
-        "matter_ref": _one([str(t["matter_id"] or "") for t in on]) or None,
+        "matter_ref": matter if smd_owed._MATTER_ID.match(matter) else None,  # an id, never a name kept as one
         "metadata": json.dumps(
             {"owed_id": row["id"], "work_kind": kind, **counts}, sort_keys=True, separators=(",", ":")
         ),

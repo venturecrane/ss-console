@@ -108,6 +108,13 @@ def test_a_matter_that_is_only_the_seats_guess_is_not_said(db) -> None:
     assert _entries(db)[0][2] is None
 
 
+@pytest.mark.parametrize("kept", ["Jane Client v. Roe", "jane@example.com", "Roe, Jane"])
+def test_words_kept_where_a_matters_id_goes_are_never_written(db, kept) -> None:
+    handover_settle.claim(db, _open(db, matter=kept))
+    [(action, _, matter, _)] = _entries(db)
+    assert (action, matter) == ("TASK_STARTED", None)
+
+
 @pytest.mark.parametrize("kind", sorted(handover.STOPPED_KINDS))
 def test_a_stopped_seat_tasks_request_has_its_start_already_and_its_filing_is_still_said(db, kind) -> None:
     """The seat task's own ledger said it started, under the id the row names; nothing else says it was filed."""
