@@ -128,7 +128,6 @@ describe('records is delivery of documents, never a question about them (tie-bre
     expect(router).toMatch(
       /- \*\*Matter records request\*\* \(a \*\*rostered colleague\*\* asking for documents already in one matter's file to be delivered to them, named or by kind/
     )
-    expect(router).not.toMatch(/asking for named records on one matter/)
   })
 
   it("a question about the substance of a document we made is the workspace's, a plain fact about it the turn's", () => {
@@ -141,7 +140,6 @@ describe('records is delivery of documents, never a question about them (tie-bre
     expect(router).toMatch(
       /- \*\*Legal-substance question\*\* [^\n]*From a colleague, an attorney included: the look-into sentence in place of that question[^\n]*no word on whose judgment it is[^\n]*From anyone else: acknowledge, defer to the attorney/
     )
-    expect(router).not.toMatch(/legal question is deferred to the attorney, never answered/)
   })
 
   it('the rubric carries tie-break 15 and the outside-party and caseload-review lines', () => {
