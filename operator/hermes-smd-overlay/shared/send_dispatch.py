@@ -38,6 +38,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from shared import cost_breaker
+
 logger = logging.getLogger(__name__)
 
 
@@ -110,6 +112,9 @@ class CodeFixedRecipients:
 #: every model tool call, exactly as it strips the templated-body key, so a
 #: model cannot name an invitation of its own.
 CALENDAR_ARG = "_smd_calendar"
+
+#: Why nothing went while the seat is paused or stopped.
+PAUSED = "the Operator is paused, so nothing is sent until it is resumed"
 
 #: ``(payload, session_id) -> DispatchResult``. Published by the trust plugin.
 Sender = Callable[..., DispatchResult]
@@ -190,6 +195,8 @@ def dispatch(
         )
     if not to:
         return DispatchResult(sent=False, reason="no recipient")
+    if cost_breaker.sending_held():
+        return DispatchResult(sent=False, reason=PAUSED, recipients=tuple(to))
     if attachments:
         extra["attachments"] = list(attachments)
     if calendar:
@@ -218,6 +225,7 @@ def dispatch(
 __all__ = [
     "CALENDAR_ARG",
     "CodeFixedRecipients",
+    "PAUSED",
     "DispatchResult",
     "Sender",
     "available",

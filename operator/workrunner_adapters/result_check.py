@@ -88,7 +88,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from records_contract import file_marks, filing_check, first_copy
+from records_contract import file_marks, filing_check, first_copy, hidden
 
 from packs.general.handover import flow
 from packs.law_ca.chronology import values
@@ -446,6 +446,12 @@ def _cited(
     return findings, good, notes
 
 
+def _as_a_save_leaves_it(row: dict[str, Any]) -> Callable[[bytes], bytes]:
+    """What a save on this row's matter does to a live file, so a new version is told only of its own changes."""
+    matter = str(row.get("matter_id") or "")
+    return lambda live: file_marks.scrub(hidden.as_saved(live, matter, new=False))
+
+
 def _file_checks(
     files: list[File],
     row: dict[str, Any],
@@ -559,7 +565,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
     notes += marked + result_preferences.checked(home, result)  # the signer's own sentences only; never refuses
     revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
-    found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
+    found, noted = look_only.findings(home / CHECK_JSON, revised, _as_a_save_leaves_it(row))
     findings, notes = findings + found, notes + noted
     if prep is not None:
         found, noted = _document_findings(home, files, prep, good, row, result, replay, bar_bases)

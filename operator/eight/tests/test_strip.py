@@ -138,7 +138,47 @@ def test_a_new_document_carries_nothing_of_the_paper_it_was_started_from(prefix:
 
 def test_a_new_version_of_the_clients_own_document_keeps_what_it_holds() -> None:
     theirs = started_from_another()
-    assert strip.clean("Motion.docx", theirs, new=False)[0] == theirs
+    for own in (OTHER, OTHER.lower(), ""):  # its own matter, however the id is written; or none known
+        assert strip.clean("Motion.docx", theirs, new=False, matter=own)[0] == theirs
+
+
+HERE = "a1b2c3d4-0000-4000-8000-000000000001"
+
+
+@pytest.mark.parametrize(
+    "custom",
+    [
+        f'<property name="MatterId"><vt:lpwstr>{OTHER.lower()}</vt:lpwstr></property>',
+        f"<op:property fmtid='{{x}}' pid='7' name='MatterId'>\n <vt:lpwstr>{OTHER}</vt:lpwstr></op:property>",
+    ],
+)
+def test_a_new_version_that_says_it_is_another_matters_is_emptied_like_a_new_document(custom: str) -> None:
+    """107 of 530 of our own saved Word files said so (counted 2026-12-29): each new version of one carried it on."""
+    ours = _with(started_from_another(), "docProps/custom.xml", f"<Properties>{custom}</Properties>")
+    data, codes = strip.clean("Motion.docx", ours, new=False, matter=HERE)
+    assert codes == [] and data == strip.clean("Motion.docx", ours, new=True)[0] != ours
+
+
+@pytest.mark.parametrize(
+    "custom",
+    [
+        f'<property name="MatterId"><vt:lpwstr>{HERE}</vt:lpwstr></property>',
+        f'<property name="MatterTypeId"><vt:lpwstr>{OTHER}_CA</vt:lpwstr></property>',
+        '<property name="MatterId"><vt:lpwstr></vt:lpwstr></property>',
+        "",
+    ],
+)
+def test_a_new_version_that_names_this_matter_or_none_keeps_what_it_holds(custom: str) -> None:
+    theirs = _with(started_from_another(), "docProps/custom.xml", f"<Properties>{custom}</Properties>")
+    assert strip.clean("Motion.docx", theirs, new=False, matter=HERE)[0] == theirs
+
+
+def _with(data: bytes, part: str, text: str) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as was, zipfile.ZipFile(out, "w") as now:
+        for info in was.infolist():
+            now.writestr(info, text if info.filename == part else was.read(info))
+    return out.getvalue()
 
 
 def test_a_real_word_file_still_opens_with_every_word_and_style() -> None:

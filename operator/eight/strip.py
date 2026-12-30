@@ -38,10 +38,10 @@ def _words(data: bytes) -> str | None:
     return html.unescape("\n".join(_TAG.sub("", _HYPHEN_TAG.sub("-", _BREAK.sub("\n", part))) for part in parts))
 
 
-def clean(name: str, data: bytes, new: bool) -> tuple[bytes, list[str]]:
+def clean(name: str, data: bytes, new: bool, matter: str = "") -> tuple[bytes, list[str]]:
     """The bytes to save and the codes (:data:`SAY`) that stop them being saved. Our own marks go from any Office file;
-    a ``new`` one loses all it hides, since that came with the paper it was started from."""
-    data = hidden.emptied(data) if new else data
+    what another matter's paper left hidden in it goes too (records_contract ``hidden.as_saved``)."""
+    data = hidden.as_saved(data, matter, new)
     if not file_marks.is_office(name):
         return data, []
     if (words := _words(data)) is None:

@@ -1905,9 +1905,6 @@ matter_file_delivery:
 logic_in_code:
   library_setup: enforce
   wording_rules: enforce
-  # 2026-11-23, Captain: an attorney stating a rule gets one fixed sentence
-  # and SMD records it (rule_record_by_smd); no read-back loop with the firm.
-  rules_by_hand: enforce
   # 2026-12-06, Captain: the Document Library must hold the firm's own finished
   # documents and every draft must follow them. The library held one base form
   # for discovery responses and no finished example of any kind. On, the root

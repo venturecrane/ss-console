@@ -1,9 +1,13 @@
 """The documents filed with an SMD reply note (``note_verbs``): what the root
-command passes as ``filed``, and which of them a delivery proof vouches for.
+command passes as ``filed``, and which of them a delivery vouches for.
 
-A sha vouches only when it is on a ``DELIVERY_PROVEN`` row whose job is a job
-in the answered email's thread (2026-12-02, review r39): a document filed on
-another matter, or for another request, is no evidence for this note's numbers.
+A sha vouches only when it is on a delivery made for a request in the answered
+email's thread (2026-12-02, review r39): a document filed on another matter, or
+for another request, is no evidence for this note's numbers. A delivery is a
+seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
+(``handover_deliveries``). There a sha vouches only while it is the newest
+recorded for its file over every hand-over's delivery: a version a later
+delivery, or SMD's correction (``handover_correct``), replaced vouches no more.
 The job's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
@@ -18,11 +22,12 @@ be read raises ``ThreadUnreadable``, a refusal of its own, never "not filed".
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from typing import Any, Callable
 
-from . import work_kinds
+from . import handover_correct, work_kinds
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
@@ -43,6 +48,11 @@ _PROVEN_SQL = (
     "CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END "
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"
+)
+#: Every hand-over's delivery, with its request's email.
+_HANDED_SQL = (
+    "SELECT d.files_json, d.delivered_at, o.request_ref "
+    "FROM handover_deliveries d LEFT JOIN smd_owed o ON o.id = d.owed_id"
 )
 
 
@@ -147,10 +157,51 @@ def _in_thread(
     return {task for task, ref in refs.items() if ref and thread_of(ref) == thread}
 
 
+def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
+    """Each wanted sha's request emails from the hand-overs' deliveries, where it
+    is the newest recorded for its file; {} on a seat that has made none (no such
+    table). Two versions recorded at one time are both the newest."""
+    conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
+    try:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='handover_deliveries'").fetchone() is None:
+            return {}
+        rows = conn.execute(_HANDED_SQL).fetchall()
+    finally:
+        conn.close()
+    held: list[tuple[str, str, str]] = []
+    newest: dict[str, tuple[str, set[str]]] = {}
+    for files, delivered_at, ref in rows:
+        for f in _entries(files):
+            file_id, sha, at = (
+                str(f.get("file_id")),
+                str(f.get("sha256")),
+                handover_correct.recorded_at(f, delivered_at),
+            )
+            held.append((file_id, sha, str(ref or "")))
+            last, versions = newest.get(file_id, ("", set()))
+            if at >= last:
+                newest[file_id] = (at, versions | {sha} if at == last else {sha})
+    out: dict[str, set[str]] = {}
+    for file_id, sha, ref in held:
+        if sha in shas and ref and sha in newest[file_id][1]:
+            out.setdefault(sha, set()).add(ref)
+    return out
+
+
+def _entries(files_json: str) -> list[dict[str, Any]]:
+    """A delivery's files; an unreadable record, or an entry that is not an object, is none."""
+    try:
+        files = json.loads(files_json)
+    except ValueError:
+        return []
+    return [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+
+
 def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:
-    """The shas no ``DELIVERY_PROVEN`` row of a job in ``thread`` (the answered
-    email's conversation id) carries. Every sha when ``thread`` is unknown or
-    the audit db cannot be read (fail closed); ``ThreadUnreadable`` propagates."""
+    """The shas no delivery for a request in ``thread`` (the answered email's
+    conversation id) carries, a seat job's or a handed-over request's. Every sha
+    when ``thread`` is unknown or the audit db cannot be read (fail closed);
+    ``ThreadUnreadable`` propagates."""
     if not shas:
         return []
     if not audit_db or not thread:
@@ -159,9 +210,12 @@ def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Call
         proofs = _proofs(audit_db, set(shas))
         tasks = {task for pairs in proofs.values() for task in pairs}
         here = _in_thread(audit_db, tasks, thread, thread_of) if tasks else set()
+        left = [s for s in shas if not (proofs.get(s, set()) & here)]
+        handed = _handed_refs(audit_db, set(left)) if left else {}
+        placed = {ref for ref in set().union(*handed.values()) if thread_of(ref) == thread}
     except sqlite3.Error:
         return list(shas)
-    return [s for s in shas if not (proofs.get(s, set()) & here)]
+    return [s for s in left if not (handed.get(s, set()) & placed)]
 
 
 __all__ = ["MAX_FILED", "MAX_FILED_CHARS", "FiledRefused", "ThreadUnreadable", "filed_of", "mailbox_thread", "unproven"]

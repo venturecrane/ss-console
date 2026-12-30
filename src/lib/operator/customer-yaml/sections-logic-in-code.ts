@@ -15,7 +15,6 @@ import type { LogicInCode, LogicInCodeMode, ValidationError } from './types'
 export const LOGIC_IN_CODE_SWITCHES = [
   'printed_source_check',
   'post_record_derivation',
-  'conflict_fence',
   'fixed_wording',
   'wording_rules',
   'library_setup',

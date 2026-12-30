@@ -4,7 +4,6 @@ customer.yaml on every call (ADR 0104).
     logic_in_code:
       printed_source_check: observe   # or enforce
       post_record_derivation: observe # or enforce
-      conflict_fence: observe         # or enforce
       fixed_wording: observe          # or enforce
       wording_rules: observe          # or enforce
       library_setup: observe          # or enforce
@@ -64,7 +63,6 @@ DEFAULT_MODE = OBSERVE
 
 PRINTED_SOURCE_CHECK = "printed_source_check"
 POST_RECORD_DERIVATION = "post_record_derivation"
-CONFLICT_FENCE = "conflict_fence"
 FIXED_WORDING = "fixed_wording"
 #: Whether the job lanes put a firm's confirmed wording rules into what they send
 #: the model, and the install letter calls such a rule in effect
@@ -114,7 +112,6 @@ LIBRARY_EXAMPLES = "library_examples"
 KEYS = (
     PRINTED_SOURCE_CHECK,
     POST_RECORD_DERIVATION,
-    CONFLICT_FENCE,
     FIXED_WORDING,
     WORDING_RULES,
     LIBRARY_SETUP,
@@ -195,7 +192,6 @@ def load_switch(key: str, path: str | None = None) -> Switch:
 
 __all__ = [
     "BLOCK",
-    "CONFLICT_FENCE",
     "DEFAULT_MODE",
     "DEFAULT_PATH",
     "ENFORCE",

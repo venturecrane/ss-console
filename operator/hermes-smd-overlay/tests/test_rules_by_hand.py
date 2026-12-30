@@ -4,7 +4,7 @@ gets one fixed sentence and SMD keeps the record. The rule tool itself is
 ``test_stated_rules.py``; an open act winning over an old rule is
 ``test_establishment_confirm.py``.
 
-The setting ``logic_in_code.rules_by_hand`` is still in seats' files and read by
+The setting ``logic_in_code.rules_by_hand`` may still be in a seat's file and is read by
 nothing, so the fixture takes a mode and every mode behaves the same.
 """
 

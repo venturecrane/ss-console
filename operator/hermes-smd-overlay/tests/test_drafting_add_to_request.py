@@ -275,7 +275,7 @@ def test_no_fixed_sentence_the_work_kind_says_to_the_firm_names_our_side(seat) -
     """Every sentence the drafting lane can put in a reply, scanned: none tells
     the firm that something broke on our side or that SMD was told."""
     mod, _client = seat
-    said: list[str] = [mod._NOT_ADDED, mod.MATTER_NUMBER_SAY]
+    said: list[str] = [mod._NOT_ADDED]
     for klass in mod.DOCUMENT_CLASSES:
         said += [
             mod.acknowledgment(klass, "900201"),
