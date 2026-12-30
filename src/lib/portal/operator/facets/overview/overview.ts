@@ -14,9 +14,9 @@
  */
 
 import type { CustomerConfigRow } from '../../../customer-config'
-import { resolveOperatorWork, type WorkAuthorityRow } from '../work/work'
+import type { OperatorWorkModel } from '../work/work'
 import { resolveOperatorScope } from '../scope/scope'
-import { CLIENT_TIER_SENTENCE } from '../../tier-language'
+import { levelPhrase } from '../../tier-language'
 import { connectorRowsFromCustomerYaml } from '../../settings'
 
 /** Derived job-in-numbers: grid seats get tier counts, gridless a skills count. */
@@ -25,8 +25,9 @@ export type JobSummary =
       kind: 'grid'
       duties: number
       stages: number
-      /** Counts by start tier (today's setting), in fixed display order. */
+      /** Counts by the level in force, in fixed display order. */
       handles: number
+      asks: number
       prepares: number
       surfaces: number
     }
@@ -41,8 +42,6 @@ export interface OperatorOverviewModel {
    */
   publishedOn: string | null
   job: JobSummary
-  /** The same authority rows the work surface renders (shared derivation). */
-  authority: WorkAuthorityRow[]
   /** Connected system display names, from the connectors map keys. */
   systems: string[]
   /** The inbound roster (who it responds to), from the scope projection. */
@@ -67,6 +66,7 @@ export function jobLines(job: JobSummary): { headline: string; detail: string | 
   if (job.duties === 0) return null
   const fragments: string[] = []
   if (job.handles > 0) fragments.push(`${job.handles} handled`)
+  if (job.asks > 0) fragments.push(`${job.asks} asked first`)
   if (job.prepares > 0) fragments.push(`${job.prepares} prepared`)
   if (job.surfaces > 0) fragments.push(`${job.surfaces} surfaced`)
   return {
@@ -97,23 +97,25 @@ export function formatPublishedDate(syncedAt: string | null | undefined): string
 }
 
 /**
- * Compose the landing overview from the config projection, reusing the shared
- * facet resolvers so every number and list matches its chapter exactly.
+ * Compose the landing overview from the config projection and the Duties model
+ * the page renders, so every number matches the rows below it.
  */
-export function resolveOperatorOverview(config: CustomerConfigRow | null): OperatorOverviewModel {
-  const work = resolveOperatorWork(config)
-
+export function resolveOperatorOverview(
+  config: CustomerConfigRow | null,
+  work: OperatorWorkModel
+): OperatorOverviewModel {
   let job: JobSummary
   if (work.mode === 'grid') {
     const rows = work.sections.flatMap((s) => s.routines)
+    const at = (level: string) => rows.filter((r) => r.todaySentence === levelPhrase(level)).length
     job = {
       kind: 'grid',
       duties: rows.length,
       stages: work.sections.length,
-      handles: rows.filter((r) => r.todaySentence === CLIENT_TIER_SENTENCE['auto-handle']).length,
-      prepares: rows.filter((r) => r.todaySentence === CLIENT_TIER_SENTENCE['prepare-and-route'])
-        .length,
-      surfaces: rows.filter((r) => r.todaySentence === CLIENT_TIER_SENTENCE['flag-only']).length,
+      handles: at('autonomous'),
+      asks: at('confirm'),
+      prepares: at('draft_for_review'),
+      surfaces: at('refused'),
     }
   } else {
     job = { kind: 'skills', count: work.skills.length }
@@ -124,7 +126,6 @@ export function resolveOperatorOverview(config: CustomerConfigRow | null): Opera
   return {
     publishedOn: formatPublishedDate(config?.synced_at),
     job,
-    authority: work.authority,
     systems: connectorRowsFromCustomerYaml(config?.connectors ?? null).map((r) =>
       humanizeCapabilityName(r.capabilityName)
     ),
