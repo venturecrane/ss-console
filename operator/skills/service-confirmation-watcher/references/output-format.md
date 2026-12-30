@@ -68,7 +68,7 @@ Two defendants served on different dates; each has its own responsive-pleading c
 deadline. Each is surfaced for the attorney to confirm; neither is calendared here.
 ```
 
-## Shape C - Surface & ask (fail-closed: cannot read / not a confirmation / defendant ambiguous)
+## Shape C - Say so, ask nothing (fail-closed: cannot read / not a confirmation / defendant ambiguous)
 
 ```markdown
 # ⚠ Service Confirmation - needs a human - matter <matter number> - YYYY-MM-DD
@@ -116,7 +116,7 @@ When the wake line gives the matter a `facts_digest`, the note's last line is
 4. **Multiple defendants are Shape B - one clock per defendant.** Never a single collapsed
    clock; never one defendant's served date applied to another.
 5. **An unreadable POS, a document that is not a service confirmation, or a defendant that
-   cannot be resolved to a single defendant is Shape C** - surface and ask; never a
+   cannot be resolved to a single defendant is Shape C** - say so, ask nothing; never a
    guessed or defaulted date, method, or defendant.
 6. **No responsive pleading is filed, drafted, or characterized** anywhere.
 7. Statutes cited come **only** from the verified set (§412.20(a)(3), §430.40(a),

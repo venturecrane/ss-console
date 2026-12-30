@@ -135,6 +135,22 @@ def test_native_american_day_replaced_columbus_day_in_2022():
     assert courtdays.is_court_day(dt.date(2022, 10, 10)) and not courtdays.is_court_day(dt.date(2022, 9, 23))
 
 
+def test_the_2027_list_is_the_courts_own():
+    # https://courts.ca.gov/about/court-holidays, "Holiday Schedule 2027", read 2026-12-29. The courts' page leaves out
+    # Friday, December 31, 2027, which rule 1.11 makes the observed New Year's Day of 2028, a Saturday.
+    published = [(1, 1), (1, 18), (2, 12), (2, 15), (4, 9), (5, 31), (6, 18), (7, 5)]
+    published += [(9, 6), (9, 24), (11, 11), (11, 25), (11, 26), (12, 24)]
+    assert courtdays.holidays(2027) == {dt.date(2027, m, d) for m, d in [*published, (12, 31)]}
+
+
+def test_farmworkers_day_moves_from_march_31_to_april_10_in_2027():
+    assert not courtdays.is_court_day(dt.date(2026, 3, 31)) and courtdays.is_court_day(dt.date(2026, 4, 10))
+    assert courtdays.is_court_day(dt.date(2027, 3, 31))
+    assert not courtdays.is_court_day(dt.date(2028, 4, 10))  # a Monday: observed on the day itself
+    due, _ = respdue.due_from_service(dt.date(2027, 3, 1), "personal")
+    assert due == dt.date(2027, 3, 31)  # not rolled to April 1
+
+
 def test_a_weekend_holiday_moves_by_rule_1_11():
     # CCP 135 lets the Judicial Council designate the day; rule 1.11: Saturday to Friday, Sunday to Monday.
     assert not courtdays.is_court_day(dt.date(2026, 7, 3))  # July 4, 2026 is a Saturday
