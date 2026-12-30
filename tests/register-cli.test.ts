@@ -1,28 +1,22 @@
 /**
  * The obligation capture CLI's grounding gate (ADR 0088).
  *
- * The gate's whole job is to REFUSE. So the cases that matter are the refusals,
+ * An email is the usual source, and since 2026-12-30 no copy of it is kept, so its
+ * quote is NOT compared to it (see "an email is the source"). A file at a commit or
+ * a GitHub issue is still opened and matched; that gate's whole job is to REFUSE. So the cases that matter are the refusals,
  * and the falsifier for each is its mirror: a gate that refused everything
  * would pass every rejection test while being useless, so each rejection is
  * paired with an acceptance that must still work.
  *
  * The hardest case, and the reason normalization exists: a quote copied out of
- * a markdown letter arrives with smart quotes, line wrapping and emphasis
+ * a markdown file arrives with smart quotes, line wrapping and emphasis
  * markers that the source does not literally contain in that form. If those
  * were refused, agents would stop quoting accurately and start quoting
  * whatever passed — and the gate would have made grounding worse.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  mkdtempSync,
-  mkdirSync,
-  writeFileSync,
-  rmSync,
-  readFileSync,
-  readdirSync,
-  chmodSync,
-} from 'fs'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync, chmodSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -39,7 +33,6 @@ Nothing here changes the fee.
 
 let dir: string
 let journal: string
-let engagements: string
 
 async function loadLib() {
   return await import('../.claude/hooks/lib/register.mjs')
@@ -48,25 +41,21 @@ async function loadLib() {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'register-test-'))
   journal = join(dir, 'journal')
-  engagements = join(dir, 'engagements')
-  mkdirSync(join(engagements, 'operator/customers/ashton-price/correspondence'), {
-    recursive: true,
-  })
-  writeFileSync(
-    join(engagements, 'operator/customers/ashton-price/correspondence/26_letter.md'),
-    LETTER
-  )
   process.env.SS_OBLIGATION_JOURNAL_DIR = journal
-  process.env.SS_ENGAGEMENTS_DIR = engagements
 })
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
   delete process.env.SS_OBLIGATION_JOURNAL_DIR
-  delete process.env.SS_ENGAGEMENTS_DIR
 })
 
-const SOURCE = 'operator/customers/ashton-price/correspondence/26_letter.md'
+/** An email, cited the way an agent types it. */
+const EMAIL = { from: 'Pat@Example.com', sent: '2026-08-14', subject: 'The duplicated  tasks' }
+const EMAIL_REF = 'email from pat@example.com, 2026-08-14, "The duplicated tasks"'
+const emailFlags = Object.entries(EMAIL).flatMap(([k, v]) => [`--${k}`, v])
+/** A source code can open. Its text is handed in, so no git or network is needed. */
+const OPENABLE = 'git:abc1234:docs/agreement.md'
+const text = { sourceText: LETTER }
 
 function capture(overrides: Record<string, unknown> = {}) {
   return {
@@ -74,7 +63,7 @@ function capture(overrides: Record<string, unknown> = {}) {
     kind: 'deliverable',
     key: 'smokeball-task-cleanup',
     what: 'Clean up the duplicated Smokeball task set.',
-    source: SOURCE,
+    source: OPENABLE,
     quote: 'We will clean up the duplicated task set on your matters',
     ...overrides,
   }
@@ -103,14 +92,15 @@ describe('quote normalization', () => {
 describe('the grounding gate', () => {
   it('accepts a quote that is verbatim in the source', async () => {
     const { validateCapture } = await loadLib()
-    const result = validateCapture(capture())
+    const result = validateCapture(capture(), text)
     expect(result.ok).toBe(true)
   })
 
   it('accepts a quote whose only differences are wrapping and markdown', async () => {
     const { validateCapture } = await loadLib()
     const result = validateCapture(
-      capture({ quote: 'The chronology package runs once per billing cycle from the 15th' })
+      capture({ quote: 'The chronology package runs once per billing cycle from the 15th' }),
+      text
     )
     expect(result.ok).toBe(true)
   })
@@ -118,7 +108,8 @@ describe('the grounding gate', () => {
   it('refuses a quote that is not in the source', async () => {
     const { validateCapture } = await loadLib()
     const result = validateCapture(
-      capture({ quote: 'We will migrate your entire practice to a new system' })
+      capture({ quote: 'We will migrate your entire practice to a new system' }),
+      text
     )
     expect(result.ok).toBe(false)
     expect(result.error).toBe('quote_not_found')
@@ -130,7 +121,8 @@ describe('the grounding gate', () => {
     // extractor is unsupported, and they look like this.
     const { validateCapture } = await loadLib()
     const result: { ok: boolean; error?: string; nearest?: string } = validateCapture(
-      capture({ quote: 'We will remove the duplicate tasks from all of your matters' })
+      capture({ quote: 'We will remove the duplicate tasks from all of your matters' }),
+      text
     )
     expect(result.ok).toBe(false)
     expect(result.error).toBe('quote_not_found')
@@ -141,35 +133,93 @@ describe('the grounding gate', () => {
 
   it('refuses a quote too short to mean anything', async () => {
     const { validateCapture } = await loadLib()
-    const result = validateCapture(capture({ quote: 'we will' }))
+    const result = validateCapture(capture({ quote: 'we will' }), text)
     expect(result.ok).toBe(false)
     expect(result.error).toBe('quote_too_short')
   })
 
-  it('fails closed when the engagements repo is not checked out', async () => {
-    // "Cannot evaluate" must never read as "permitted" — the same
-    // discriminator the Law 2 guard uses.
-    process.env.SS_ENGAGEMENTS_DIR = join(dir, 'nonexistent')
+  it('refuses a source that is missing or that nothing can open, rather than skipping the check', async () => {
     const { validateCapture } = await loadLib()
-    const result = validateCapture(capture())
-    expect(result.ok).toBe(false)
-    expect(result.error).toBe('engagements_repo_absent')
+    expect(validateCapture(capture({ source: 'git:HEAD:no/such/file.md' })).ok).toBe(false)
+    // What a letter path used to be: refused, with the way to cite an email.
+    const path = validateCapture(capture({ source: 'some/folder/01_letter.md' }))
+    expect(path.error).toBe('unsupported_source')
+    expect(path.detail).toMatch(/--from, --sent, --subject/)
+  })
+})
+
+describe('an email is the source', () => {
+  const email = (over: Record<string, unknown> = {}) =>
+    capture({ source: undefined, ...EMAIL, ...over })
+
+  it('accepts sender, date, subject and a quote, and stores them as the reference', async () => {
+    const { validateCapture } = await loadLib()
+    expect(validateCapture(email())).toEqual({
+      ok: true,
+      sourceKind: 'letter',
+      sourceRef: EMAIL_REF,
+    })
   })
 
-  it('refuses a missing source file rather than skipping the check', async () => {
+  it('refuses a missing sender, date or subject, each by name', async () => {
     const { validateCapture } = await loadLib()
-    const result = validateCapture(
-      capture({ source: 'operator/customers/ashton-price/correspondence/99_absent.md' })
+    for (const [field, bad, error] of [
+      ['from', undefined, 'email_needs_a_sender'],
+      ['from', 'Pat Example', 'email_needs_a_sender'],
+      ['from', true, 'email_needs_a_sender'],
+      ['sent', undefined, 'email_needs_a_date'],
+      ['sent', 'last Friday', 'email_needs_a_date'],
+      ['sent', '2026-02-30', 'email_needs_a_date'],
+      ['sent', '2026-13-01', 'email_needs_a_date'],
+      ['sent', '2026-08-14 25:00', 'email_needs_a_date'],
+      ['subject', undefined, 'email_needs_a_subject'],
+      ['subject', '  ', 'email_needs_a_subject'],
+      ['subject', true, 'email_needs_a_subject'],
+    ] as const) {
+      expect(validateCapture(email({ [field]: bad })).error, `${field}=${bad}`).toBe(error)
+    }
+  })
+
+  it('tells two same-day emails under one subject apart by their time', async () => {
+    const { emailRef } = await loadLib()
+    const morning = emailRef({ ...EMAIL, sent: '2026-08-14 09:05' })
+    const evening = emailRef({ ...EMAIL, sent: '2026-08-14 17:40' })
+    expect([morning.ok, evening.ok]).toEqual([true, true])
+    expect(morning).not.toEqual(evening)
+  })
+
+  it('holds the quote to a length and nothing more: it cannot be compared to the email', async () => {
+    const { validateCapture } = await loadLib()
+    expect(validateCapture(email({ quote: 'we will' })).error).toBe('quote_too_short')
+    expect(validateCapture(email({ quote: 'words that no email anywhere has said' })).ok).toBe(true)
+  })
+
+  it('still wants a due date anchored in its own quote', async () => {
+    const { validateCapture } = await loadLib()
+    const due = { due: '2026-09-01', 'date-quote': 'you will have it by September 1 at noon' }
+    expect(validateCapture(email(due)).ok).toBe(true)
+    expect(validateCapture(email({ ...due, due: '2026-09-02' })).error).toBe(
+      'date_quote_lacks_date'
     )
-    expect(result.ok).toBe(false)
-    expect(result.error).toBe('source_not_found')
+  })
+
+  it('says in the usage that a client or matter name is never typed and the quote is unchecked', async () => {
+    const { main } = await loadLib()
+    const lines: string[] = []
+    const [log, error] = [console.log, console.error]
+    console.log = console.error = (...a: unknown[]) => void lines.push(a.join(' '))
+    await main(['help'])
+    console.log = log
+    console.error = error
+    expect(lines.join('\n')).toMatch(/Never type the name of a client or matter/)
+    expect(lines.join('\n')).toMatch(/NOT checked by code/)
   })
 })
 
 describe('dated obligations', () => {
   it('refuses a due date with no date quote', async () => {
     const { validateCapture } = await loadLib()
-    const result = validateCapture(capture({ due: '2026-10-15' }))
+    const result = validateCapture(capture({ due: '2026-10-15' }), text)
     expect(result.ok).toBe(false)
     expect(result.error).toBe('due_without_date_quote')
   })
@@ -183,7 +233,8 @@ describe('dated obligations', () => {
       capture({
         due: '2026-11-30',
         'date-quote': 'We will clean up the duplicated task set on your matters',
-      })
+      }),
+      text
     )
     expect(result.ok).toBe(false)
     expect(result.error).toBe('date_quote_lacks_date')
@@ -201,7 +252,8 @@ describe('dated obligations', () => {
         // the date quote, so it supplies one.
         'window-start': '2026-10-15',
         'window-end': '2026-11-14',
-      })
+      }),
+      text
     )
     expect(result.ok).toBe(true)
   })
@@ -260,8 +312,7 @@ describe('the journal', () => {
       'smokeball-task-cleanup',
       '--what',
       'Clean up the duplicated task set.',
-      '--source',
-      SOURCE,
+      ...emailFlags,
       '--quote',
       'We will clean up the duplicated task set on your matters',
     ])
@@ -343,8 +394,7 @@ process.stdout.write(JSON.stringify([{ results, success: true }]))
     'smokeball-task-cleanup',
     '--what',
     what,
-    '--source',
-    SOURCE,
+    ...emailFlags,
     '--quote',
     'We will clean up the duplicated task set on your matters',
   ]
@@ -362,7 +412,7 @@ process.stdout.write(JSON.stringify([{ results, success: true }]))
       kind: 'deliverable',
       origin: 'captured',
       origin_source: 'letter',
-      source_ref: SOURCE,
+      source_ref: EMAIL_REF,
       source_quote: 'We will clean up the duplicated task set on your matters',
       state: 'open',
       created_by_session: 'sess-write',

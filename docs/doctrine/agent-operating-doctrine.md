@@ -213,7 +213,7 @@ enforcement:
   - tests/memory-audit.test.ts
 incidents:
   - date: 2026-07-26
-    ref: Christa-reply session (critiqued the A&P pricing letter without loading the engagement posture sitting in the corpus; the write gate and read advisory exist because of this session)
+    ref: Christa-reply session (critiqued the A&P pricing letter without loading the engagement posture sitting in the corpus; the write gate exists because of this session)
   - date: 2026-06-03
     ref: feedback_no_revenue_band_anchoring (stale doc treated as live law; loading the wrong context is the sibling failure)
   - date: 2026-09-09
@@ -221,7 +221,7 @@ incidents:
 escalation: none pending
 ```
 
-Client-engagement work begins by reading `operator/customers/<slug>/dossier.md`. The write side is gated: an Edit or Write under an engagement directory without a dossier read this session is blocked by `engagement-guard.mjs` with the exact file named. The analysis side gets a radar nudge: reading correspondence without the dossier emits an advisory. Both are fail-open hygiene in the worktree-guard idiom, not safety gates. The deeper rule covers all context, not just dossiers: a memory index line, a doc title, or a section heading is a pointer to knowledge, not the knowledge. Follow the pointer before forming a view.
+Client-engagement work begins by reading `operator/customers/<slug>/dossier.md`. The write side is gated: an Edit or Write under an engagement directory without a dossier read this session is blocked by `engagement-guard.mjs` with the exact file named. Reading a client's email is not gated: read the email in the mailbox, cite its sender, date and subject, never save a copy, and load the dossier first by habit. (The advisory that fired on a letter file went with the letter files, 2026-12-30.) The gate is fail-open hygiene in the worktree-guard idiom, not a safety gate. The deeper rule covers all context, not just dossiers: a memory index line, a doc title, or a section heading is a pointer to knowledge, not the knowledge. Follow the pointer before forming a view.
 
 ### Law 3: The verb is the scope (retired 2026-12-10)
 
@@ -276,12 +276,11 @@ The Captain knows things that are not in the repo. When something you expect to 
 ```yaml
 id: claims-trace
 rule: client-sees-only-what-is-sourced
-statement: 'Client-facing numbers and terms trace to an ADR, a letter, or the Captain, with the source named. Runtime claims trace to an observation. Config is not runtime.'
+statement: 'Client-facing numbers and terms trace to an ADR, a sent email, or the Captain, with the source named. Runtime claims trace to an observation. Config is not runtime.'
 cost: high
 tier: gate
 enforcement:
   - tests/forbidden-strings.test.ts
-  - 'venturecrane/engagements: operator/customers/ashton-price/correspondence/README.md'
   - tests/customer-commitments.test.ts
 incidents:
   - date: 2026-07-26
@@ -293,7 +292,7 @@ incidents:
 escalation: none pending
 ```
 
-The fabrication policy (CLAUDE.md Pattern A/B) extended to every surface. In correspondence: every dollar amount, date, duration, or guarantee in a DRAFT letter traces to an ADR, a prior letter, or a dated statement from the Captain, recorded in the draft's provenance header; no source means an explicit TBD, never filler (convention in the correspondence README, header presence gated by forbidden-strings). In config and commitments: ADR 0075's compiled-contract pattern. In status reporting: a runtime claim cites an observation of the running system (`crane_verify`), never the config that promises it. Silence is not success; green proxies are not the property.
+The fabrication policy (CLAUDE.md Pattern A/B) extended to every surface. In correspondence: every dollar amount, date, duration, or guarantee in a DRAFT email traces to an ADR, an earlier email (sender, date and subject), or a dated statement from the Captain; no source means an explicit TBD, never filler. In config and commitments: ADR 0075's compiled-contract pattern. In status reporting: a runtime claim cites an observation of the running system (`crane_verify`), never the config that promises it. Silence is not success; green proxies are not the property.
 
 ### Law 6: Authored voice is authored
 
@@ -840,10 +839,10 @@ mechanisms:
   - id: obligation-capture-at-close
     file: .claude/skills/eos/SKILL.md
     hypothesis: 'A session that reads client correspondence is the only thing that knows what was promised in it, and it knows only until it ends. Surfacing that at close, as a check alongside the repo close-out checks, converts a promise into a register row instead of a memory nobody holds tomorrow.'
-    success_criterion: 'Zero weeks in which correspondence was read for a slug and neither a `register add` nor a `register add --kind none` was recorded for that slug, measured by joining session ids in ~/.claude/ss-obligation-journal against the read logs in ~/.claude/ss-read-log. A RATIO was deliberately rejected: subagents append to the parent session id, so "sessions where correspondence was read" is most engagement sessions, most of which owe nothing, and the share would read low whether or not the check works. Note the measurement only became possible on 2026-09-17: register.mjs read CLAUDE_SESSION_ID, which the harness never sets, so all eleven of the register first rows carry created_by_session = NULL and no earlier week can be scored.'
+    success_criterion: 'Zero weeks in which client email was read for a slug and neither a `register add` nor a `register add --kind none` was recorded for that slug, measured by joining session ids in ~/.claude/ss-obligation-journal against the read logs in ~/.claude/ss-read-log. (Since 2026-12-30 those logs hold the ids of emails opened, not client slugs: the session names the client, so the join shows a session that opened email and recorded nothing, not which client it was for.) A RATIO was deliberately rejected: subagents append to the parent session id, so "sessions where correspondence was read" is most engagement sessions, most of which owe nothing, and the share would read low whether or not the check works. Note the measurement only became possible on 2026-09-17: register.mjs read CLAUDE_SESSION_ID, which the harness never sets, so all eleven of the register first rows carry created_by_session = NULL and no earlier week can be scored.'
     review: 2026-12-31
     last_review: '2026-11-16, INCONCLUSIVE; MEASUREMENT REPAIRED. ~/.claude/ss-read-log held 2 logs (sessions of 2026-10-30 and 2026-11-03), both reading only the ashton-price dossier, and each of those sessions has a `none` entry in ~/.claude/ss-obligation-journal, so no scorable week fails. But read-tracker.mjs pruned logs after 7 days, shorter than this review interval, so every other week since 2026-09-17 had its evidence deleted before it could be scored; the journal shows 75 entries across 7 days (2026-10-01 to 2026-11-03), 24 with no session id. The TTL is now 45 days. The other change since the hypothesis was written: Law 15 moved client-document work into each client ops workspace, so laptop sessions no longer read correspondence (none logged since 2026-11-03). Next review must count the ops workspace sessions, by reading D1 register rows by created_by_session and the workspace read logs, or the criterion measures a laptop that no longer does this work.'
-    on_failure: 'Delete Check I. Its detector is PostToolUse on `Read` only, so a letter opened with Bash, reached by Grep, or pasted into the prompt is invisible: a positive signal is trustworthy and a negative one means nothing. If the recorded rate stays low, the honest conclusion is that the trigger cannot see the work, not that agents need reminding harder. A check that fires on a fraction of the cases it names teaches everyone to treat its silence as absence.'
+    on_failure: 'Delete Check I. Its detector is PostToolUse on the Gmail tools that open an email, so one read in Chrome, seen in a search result, read from a client workspace or pasted into the prompt is invisible: an empty log means nothing. If the recorded rate stays low, the honest conclusion is that the trigger cannot see the work, not that agents need reminding harder. A check that fires on a fraction of the cases it names teaches everyone to treat its silence as absence.'
   - id: memory-audit
     file: .claude/hooks/memory-audit.mjs
     hypothesis: 'Making index-to-store reachability computable turns silent memory loss into a detectable state, so a tiered index (a capped always-on MEMORY.md, depth behind sub-indexes and an attic) can be compacted without dropping memories on the floor (Law 2: an index line is the pointer, and a deleted pointer is a deleted memory).'

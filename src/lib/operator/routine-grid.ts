@@ -78,6 +78,7 @@ export interface RoutineGrid {
   adr: string
   seat: string
   persona: string
+  /** The email that committed the grid: sender, date and subject. Older grids name a letter file. */
   source_letter: string
   /**
    * The signed (or signature-draft) agreement whose Schedule A-1 this grid

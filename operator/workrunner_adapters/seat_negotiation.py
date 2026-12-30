@@ -7,7 +7,7 @@
   taken (the row RUNNING with a ``workrunner`` reason), its stage note with the cost so far, given back to
   wait, or ended failed with a code (a declared stop: the next slot runs).
 - ``negotiation_plan``: ``python -m tasks.negotiation.plan_by_workspace <job> --by workrunner``, root, read
-  only: one JSON line, the slot's new documents (at most 20, oldest first, each with its text as the seat
+  only: one JSON line, the slot's new documents (the seat sets the most, oldest first, each with its text as the seat
   extracts it), each matter's Negotiation Details tab as it stands, who the firm is, and the files the seat
   could not read. Valid for a waiting or a taken job. In place of the job, ``--held --ids-only`` gives the
   seat's held documents' ids, matters and counters with nothing fetched, and ``--files <id,...>`` plans
