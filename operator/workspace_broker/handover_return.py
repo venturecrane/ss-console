@@ -419,11 +419,11 @@ def deliver(
         if charged:
             on = {**dict(row), "matter_number": charged.get("matter_number") or row["matter_number"]}
             _chron(handover_chron.debit, conn, db_path, on, owed_id, now, chronology, charged["matter_id"] or "")
-        handover_record.filed(conn, row, tasks, proven)
         owes = _rule_reply_unsent(conn, owed_id)
         conn.commit()
     finally:
         conn.close()
+    handover_record.filed(db_path, row, tasks, proven)
     return {"ok": True, "delivered": True, **owes}
 
 

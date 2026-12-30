@@ -333,7 +333,6 @@ def claim(db_path: str, owed_id: str) -> None:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-            handover_record.started(conn, db_path, row)
             conn.execute(
                 "UPDATE smd_owed SET claimed_at = CASE claimed_at WHEN '' THEN ? ELSE claimed_at END, "
                 "deadline_at = CASE WHEN deadline_at > ? "
@@ -342,6 +341,7 @@ def claim(db_path: str, owed_id: str) -> None:
             )
     finally:
         conn.close()
+    handover_record.started(db_path, row)
 
 
 def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[str, Any]:

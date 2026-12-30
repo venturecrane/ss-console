@@ -270,37 +270,29 @@ def test_a_delivery_stands_whole_when_its_entry_cannot_be_written(db, caplog) ->
     assert _actions(db) == [handover_record.STARTED] and verify_chain(_rows(db, "audit_log"))["ok"] is True
 
 
-def test_an_entry_that_fails_after_it_was_inserted_is_undone_alone(db, monkeypatch) -> None:
+@pytest.mark.parametrize("harm", ["DROP TABLE audit_log", "ROLLBACK trigger", "corrupt page"])
+def test_a_damaged_record_leaves_the_claim_and_the_delivery_saved(db, harm) -> None:
     owed = _open(db)
-    handover_return.read_row(db, owed)
-    real = handover_record.append_in
-
-    def then_broken(conn, row):
-        real(conn, row)
-        raise ValueError("anything at all")
-
-    monkeypatch.setattr(handover_record, "append_in", then_broken)
-    assert _deliver(db, owed, _file(None))["delivered"] is True
-    assert _actions(db) == [handover_record.STARTED] and _rows(db)[0]["closed_at"]
-
-
-def test_a_transaction_sqlite_ended_itself_is_never_called_delivered(db) -> None:
-    owed = _open(db)
-    handover_return.read_row(db, owed)
     conn = sqlite3.connect(db)
-    conn.execute(
-        "CREATE TRIGGER broken BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ROLLBACK, 'database or disk is full'); END"
-    )
+    if harm == "ROLLBACK trigger":
+        conn.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ROLLBACK, 'full'); END")
+    elif harm == "corrupt page":
+        page = conn.execute("SELECT rootpage FROM sqlite_master WHERE name = 'audit_log'").fetchone()[0]
+        size = conn.execute("PRAGMA page_size").fetchone()[0]
+    else:
+        conn.execute(harm)
     conn.commit()
     conn.close()
-    with pytest.raises(sqlite3.Error):
-        _deliver(db, owed, _file(None))
-    _mend(db)
-    assert _rows(db)[0]["closed_at"] is None and _rows(db, "handover_deliveries") == []
+    if harm == "corrupt page":
+        with open(db, "r+b") as f:
+            f.seek((page - 1) * size)
+            f.write(b"\xff" * size)
+    assert handover_return.read_row(db, owed)["claimed_at"]
     assert _deliver(db, owed, _file(None))["delivered"] is True
+    assert _rows(db)[0]["closed_at"] and len(_rows(db, "handover_deliveries")) == 1
 
 
-def test_an_entry_written_and_a_delivery_that_then_fails_leaves_neither(db, monkeypatch) -> None:
+def test_a_delivery_that_fails_is_never_said_filed(db, monkeypatch) -> None:
     owed = _open(db)
     handover_return.read_row(db, owed)
 
