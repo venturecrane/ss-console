@@ -58,6 +58,7 @@ from . import (
     litigation_handed,
     rule_said,
     seat_note,
+    seat_writes,
     smd_owed,
 )
 from .audit_ledger import _iso_utc
@@ -286,7 +287,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "request_graph_id": row["request_graph_id"],
         "conversation_id": row["conversation_id"],
         "claimed_at": row["claimed_at"],
-        "envelope": env,
+        "envelope": seat_writes.beside(db_path, row, env, [*(t["matter_id"] for t in tasks), guessed.get("id")]),
         "tasks": tasks,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),

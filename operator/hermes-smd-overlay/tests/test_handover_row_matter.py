@@ -233,3 +233,45 @@ def test_a_malformed_matter_still_opens_the_row_with_no_matter(broker) -> None:
         conn.close()
     assert len(ids) == 4
     assert all(handover_return.read_row(broker.audit_db_path, i)["matter_id"] == "" for i in ids)
+
+
+@pytest.mark.parametrize("ending", ["reply", "none"])
+def test_a_turn_still_copying_after_its_look_into_reply_holds_the_workspace_until_it_ends(
+    relay_mod,  # noqa: F811 - the imported fixture
+    broker,
+    tmp_path,
+    ending: str,
+) -> None:
+    """The reply is the turn's first call, so nothing finished before it; the turn may end with text or without.
+
+    FALSIFIER: drop the mark in ``turn_over.owe_reply`` or the clearing in ``turn_over.note`` and a mark below is wrong."""
+    mod, _d1, _sent = relay_mod
+    with (tmp_path / "proofs" / "lane-proofs.yaml").open("a", encoding="utf-8") as proofs:
+        proofs.write("  - request\nhandover_options:\n  - whole_email\n")
+    mod.turn_over._ACTED.clear()
+    _record_origin(sender=GREG, message_id="msg_in", inbox_id="inbox_x")
+    reply = {"tool_name": "agentmail:create_draft", "args": _draft([GREG], text=LOOK_INTO)}
+    mod.on_pre_tool_call(session_id="s1", **reply)
+    mod.on_post_tool_call(session_id="s1", **reply)
+    assert _row(broker)["seat_turn_open"] is True
+    copy = {"tool_name": "mcp_smokeball_copy_files_to_folder", "args": {"matter_id": M_A}}
+    assert mod.on_pre_tool_call(session_id="s1", **copy) is None  # the turn's own acts go on
+    mod.on_post_tool_call(session_id="s1", **copy)
+    assert _row(broker)["seat_turn_open"] is True
+    if ending == "reply":
+        mod.on_post_llm_call(session_id="s1", assistant_response="Done.", user_message="")
+    mod.on_turn_end(session_id="s1", completed=ending == "reply", failed=ending == "none")
+    assert _row(broker)["seat_turn_open"] is False and not mod.turn_over._OWED
+
+
+def test_a_reply_sent_after_its_turn_ended_marks_nothing(relay_mod, broker) -> None:  # noqa: F811
+    """A held reply released by the sweep: no turn's end is left to clear a mark."""
+    mod, _d1, _sent = relay_mod
+    mod.turn_over._ACTED.clear()
+    sent = {
+        "in_reply_to": "msg_in",
+        "could_not": "looking_into",
+        "recipient": GREG,
+    }
+    mod.turn_over.owe_reply("REPLY_SENT", sent, matter=None)
+    assert _row(broker)["seat_turn_open"] is False and not mod.turn_over._OWED
