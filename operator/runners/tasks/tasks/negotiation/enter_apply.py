@@ -166,7 +166,7 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
             state / state_mod.MOVES, {state_mod.SINCE: mp["moves"]["since"], **got, **({mid: yes} if yes else {})}
         )
     offer_check.remember(state, mp["held"])
-    arrivals.commit(state_mod.LANE, mid, mp["cursor"], data=state)
+    arrivals.commit(state_mod.WORK_KIND, mid, mp["cursor"], data=state)
 
 
 def notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:

@@ -15,7 +15,7 @@ same monotonic states:
 
 WHAT EACH ENDING MEANS (carried from the demand lane, ss#3085 / ss#3087):
 ``failed`` is OUR machinery (truncation, an incomplete audit, a gate on our
-own output, a render fault). It is resumable through ``drafting_job_resume``
+own output, a render fault). It is resumable through ``drafting_task_resume``
 and the requester is told NOTHING (the reply binding refuses it; SMD's
 shortfall alert carries it). ``held`` is a cause in the FILE or the REQUEST
 (the record lacks what the document needs, the request names no matter). It
@@ -42,7 +42,7 @@ THE SUBMIT ENVELOPE (``validate_envelope``), the verb payload:
                                                         job before any paid call
                                                         when it is above it (the
                                                         firm file is the runner's,
-                                                        root:jobs 0640, unreadable
+                                                        root:tasks 0640, unreadable
                                                         here). Absent: the firm's
                                                         cap alone (2026-11-24, a
                                                         $35 cap SMD could enforce
@@ -387,7 +387,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     """The drafting lane on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its cents check and its UPDATE."""
 
-    JOBS = "drafting_tasks"
+    TASKS = "drafting_tasks"
     SPEND = "drafting_spend"
 
     def _create(self, conn: sqlite3.Connection) -> None:

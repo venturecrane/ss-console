@@ -93,9 +93,9 @@ def _seat(tmp_path):
 
 
 def _checked(v, old, broker):
-    req = {"action": "medchron_job_submit", "envelope": {"cap_usd": 150}}
+    req = {"action": "medchron_task_submit", "envelope": {"cap_usd": 150}}
     return verbs_mod._medchron(
-        broker, "medchron_job_submit", {**req, "redo": {**_redo_block(old), "check_only": True}}, 0, ROOT
+        broker, "medchron_task_submit", {**req, "redo": {**_redo_block(old), "check_only": True}}, 0, ROOT
     )
 
 
@@ -137,14 +137,14 @@ def test_the_verb_table_refuses_a_checked_redo_whose_request_email_is_not_in_the
     request email resolves as a reply would bind (``reply_binding.request_email``)."""
     v, _db, _queue = verbs
     old = _delivered(v)
-    req = {"action": "medchron_job_submit", "envelope": {"cap_usd": 150}}
+    req = {"action": "medchron_task_submit", "envelope": {"cap_usd": 150}}
     ok = {"graph_message_id": "g-1", "sender": "admin@example.test"}
     for found, checked in ((None, False), ({"graph_message_id": ""}, False), (ok, True)):
         broker, asked, lookup = _broker(v, found, _seat(tmp_path))
         monkeypatch.setattr(msgraph_lookup, "find_received", lookup)
         out = verbs_mod._medchron(
             broker,
-            "medchron_job_submit",
+            "medchron_task_submit",
             {**req, "redo": {**_redo_block(old), "check_only": True}},
             0,
             ROOT,

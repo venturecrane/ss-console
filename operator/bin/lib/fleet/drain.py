@@ -16,7 +16,7 @@ lost by it:
 * THE FINGERPRINT RULE. A job pauses for a release only when the release does
   not change that kind of job's own code. The marker's ``drain`` value is
   ``{"<lane>": "<target fingerprint>"}`` from the target bundle's manifest
-  (``lane_fingerprints``, written by scripts/ci-publish-bundle.sh); the seat
+  (``work_kind_fingerprints``, written by scripts/ci-publish-bundle.sh); the seat
   compares it with its own and pauses only on equality. A seat on an image
   older than this ignores the key and the release waits as before.
 * A PAUSED JOB IS IDLE ONLY FOR A MATCHING TARGET (:func:`paused_reasons`).
@@ -72,9 +72,10 @@ def load_work_kinds(path: Path = DRAIN_WORK_KINDS) -> frozenset[str]:
     return frozenset(work_kinds)
 
 
-def lane_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]:
-    """The ``lane_fingerprints`` a bundle manifest carries; {} for an older bundle (no drain)."""
-    raw = (manifest or {}).get("lane_fingerprints")
+def work_kind_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]:
+    """The ``work_kind_fingerprints`` a bundle manifest carries (``lane_fingerprints`` in one published before
+    2026-12-30); {} for an older bundle (no drain)."""
+    raw = (manifest or {}).get("work_kind_fingerprints", (manifest or {}).get("lane_fingerprints"))
     if not isinstance(raw, dict):
         return {}
     return {
@@ -111,12 +112,14 @@ def work_kind_of_heartbeat(name: str) -> str | None:
 
 
 def _paused_entry(entry: Any) -> dict[str, str] | None:
-    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None."""
+    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None.
+
+    A seat with the newer names says ``task_id`` and ``work_kind`` for the first two."""
     if not isinstance(entry, dict):
         return None
     out: dict[str, str] = {}
-    for key in ("job_id", "lane", "fingerprint"):
-        value = entry.get(key)
+    for key, now in (("job_id", "task_id"), ("lane", "work_kind"), ("fingerprint", "fingerprint")):
+        value = entry.get(now, entry.get(key))
         if not isinstance(value, str) or not value:
             return None
         out[key] = value
@@ -136,7 +139,7 @@ def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[s
         if isinstance(found, list):
             raw.extend(found)
         elif found:
-            bad.append(f"cannot evaluate a paused-job record: {found!r}"[:200])
+            bad.append(f"cannot evaluate a paused-task record: {found!r}"[:200])
     seen: dict[str, dict[str, str]] = {}
     for entry in raw:
         task = _paused_entry(entry)

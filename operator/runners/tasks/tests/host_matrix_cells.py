@@ -14,7 +14,7 @@ from typing import Any, Callable
 from host_matrix_kit import (
     CLOCK,
     ENDINGS,
-    LANES,
+    WORK_KINDS,
     NOT_APPLICABLE,
     PASSED_ENV,
     SLUG,
@@ -35,7 +35,9 @@ from host_matrix_lanes import KITS, WorkKindKit, break_settings, remove
 from host_matrix_normal import Normal, fixed_root, readers
 
 #: Every cell the matrix runs: lane x ending, less the declared not-applicable.
-CELLS = tuple(f"{lane}/{ending}" for lane in LANES for ending in ENDINGS if f"{lane}/{ending}" not in NOT_APPLICABLE)
+CELLS = tuple(
+    f"{lane}/{ending}" for lane in WORK_KINDS for ending in ENDINGS if f"{lane}/{ending}" not in NOT_APPLICABLE
+)
 #: The endings a verdict-returning child stands for.
 VERDICT_ENDINGS = (
     "delivered",
@@ -101,17 +103,19 @@ class Run:
         from jobs_testkit import PRICING
 
         pricing.write_text(json.dumps(PRICING), encoding="utf-8")
-        mp.setenv("JOBS_PRICING_JSON", str(pricing))
+        mp.setenv("TASKS_PRICING_JSON", str(pricing))
         mp.setenv("CUSTOMER_SLUG", SLUG)
-        mp.setenv("SMD_JOB_STOP_GRACE_SECONDS", "0")
-        mp.setenv("SMD_JOBS_GATE_URL", "http://127.0.0.1:1")
+        mp.setenv("SMD_TASK_STOP_GRACE_SECONDS", "0")
+        mp.setenv("SMD_TASKS_GATE_URL", "http://127.0.0.1:1")
         mp.setenv("WEBHOOK_SECRET_MCP", WAKE_SECRET)
         if self.kit.queue_env:
             mp.setenv(self.kit.queue_env, str(seat.run_dir / work_kinds.KIND_QUEUE_DIR[self.kit.queue_work_kind]))
         for k, v in self.kit.env(seat).items():
             mp.setenv(k, v)
         if self.ending != "lane_unproven":
-            keys = sorted({work_kind_proof.lane_key(lane, {}) for lane in work_kinds.QUEUED_KINDS} | self._own_key())
+            keys = sorted(
+                {work_kind_proof.work_kind_key(lane, {}) for lane in work_kinds.QUEUED_KINDS} | self._own_key()
+            )
             (seat.run_dir / work_kind_proof.AUTHORED_NAME).write_text(
                 "lanes:\n" + "".join(f"  {k}: {{verify_id: vfy_01KTJ0BX0000000000000000AA}}\n" for k in keys)
             )
@@ -131,7 +135,7 @@ class Run:
         from tasks.broker_client import BrokerClient
         from tasks.daemon import Daemon
 
-        self.mp.setenv("SMD_JOBS_GATE_URL", f"http://127.0.0.1:{port}")
+        self.mp.setenv("SMD_TASKS_GATE_URL", f"http://127.0.0.1:{port}")
         d = Daemon(
             run_dir=self.seat.run_dir,
             broker=BrokerClient(str(self.seat.socket_path)),
@@ -272,7 +276,7 @@ def _stopped_queued(r: Run) -> None:
     from tasks import smd_stop
 
     jid = r.submit()
-    smd_stop.stop_queued(r.lane.queue, r.lane.job_dir(jid), by="smd@example.test", why="matrix stop", at=CLOCK)
+    smd_stop.stop_queued(r.lane.queue, r.lane.task_dir(jid), by="smd@example.test", why="matrix stop", at=CLOCK)
     r.snap("smd stop (queued)", "stopped")
     r.tick("sweep")
     r.tick("idle")
@@ -343,7 +347,7 @@ def _resume_failed(r: Run) -> None:
     r.launches.ending = "failed"
     jid = r.submit()
     r.tick("run")
-    req: dict[str, Any] = {"action": f"{r.kit.verbs}_job_resume", "job_id": jid, "reason": "the matrix fixed it"}
+    req: dict[str, Any] = {"action": f"{r.kit.verbs}_task_resume", "job_id": jid, "reason": "the matrix fixed it"}
     if r.lane_name == "drafting":
         req["by"] = "matrix"  # a drafting resume names who at SMD took it
     if r.lane_name == "medchron":
@@ -361,7 +365,7 @@ def _work_kind_unproven(r: Run) -> None:
     r.submit()
     r.tick("unproven")
     env = json.loads((r.lane.queue / f"{r.job_id}.json").read_text(encoding="utf-8"))
-    key = work_kind_proof.lane_key(r.lane.LANE, env)
+    key = work_kind_proof.work_kind_key(r.lane.WORK_KIND, env)
     work_kind_proof.append_event(
         r.seat.run_dir, {"event": "proven", "key": key, "verify_id": "vfy_01KTJ0BX0000000000000000AA"}
     )

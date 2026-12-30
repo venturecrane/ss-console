@@ -165,7 +165,7 @@ def test_a_cap_in_one_worker_stops_every_worker_and_starts_no_paid_call_after(tm
     assert not list((r.data / "m").glob("*/unread.json"))  # a stop is no matter's failure
     # a resume with the line lifted reads every matter and delivers
     r2 = LitigationRun(
-        r.job.job_dir,
+        r.job.task_dir,
         inputs_dir=str(tmp_path / "inputs"),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

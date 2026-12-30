@@ -158,7 +158,7 @@ def test_check_work_kinds_takes_the_validator_s_answer_only_where_the_digest_dif
     # An image from before fleet build recorded digests is judged the same way.
     problems, notes = check_work_kinds("s", {"litigation": "new"}, None, ["litigation"], False, [], answer(True))
     assert problems == [] and notes
-    # A declaration is a person's call and is read first; --accept-lane-inputs never asks.
+    # A declaration is a person's call and is read first; --accept-kind-inputs never asks.
     asked.clear()
     decl = [{"since": "1" * 40, "lanes": ["litigation"], "by": "x", "date": "d", "why": "w"}]
     problems, notes = check_work_kinds(
@@ -168,7 +168,7 @@ def test_check_work_kinds_takes_the_validator_s_answer_only_where_the_digest_dif
     problems, notes = check_work_kinds(
         "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], True, [], answer(False)
     )
-    assert problems == [] and "accepted by --accept-lane-inputs" in notes[0] and asked == []
+    assert problems == [] and "accepted by --accept-kind-inputs" in notes[0] and asked == []
 
 
 class _Stub:

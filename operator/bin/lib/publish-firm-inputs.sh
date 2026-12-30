@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # publish-firm-inputs.sh: the ONE writer of a firm's lane inputs to R2.
 #
-#   publish-firm-inputs.sh <slug> <lane> <src-dir> [--runner-checkout <path>] [--validator-log <file>]
+#   publish-firm-inputs.sh <slug> <kind> <src-dir> [--runner-checkout <path>] [--validator-log <file>]
 #
 # Two callers, the same bytes the same way (2026-11-05):
-#   * provisioning: lib/stage-<lane>-inputs.sh and provision-customer.sh's
+#   * provisioning: lib/stage-<kind>-inputs.sh and provision-customer.sh's
 #     medchron step, which keep their own engagements-main gate around it;
 #   * the engagements repo's publish-firm-inputs workflow, on every merge to its
 #     main (docs/handbook/firm-inputs-publish-workflow.yml.example), so a firm's
 #     configuration reaches its seat without a reprovision. The seat's live
 #     applier adopts what lands here.
 #
-# <lane> is a firm-input lane of operator/contracts/work-kinds.yaml (read here
+# <kind> is a firm-input lane of operator/contracts/work-kinds.yaml (read here
 # from its generated shell form, operator/templates/_work-kinds.generated.sh):
 # medchron, the one-file lane, or a directory lane; or attorneys (the firm's
 # attorney roster, one attorneys.json; a firm input that is not a job lane).
-# <src-dir> is engagements operator/customers/<slug>/<lane>/ (for medchron, the
+# <src-dir> is engagements operator/customers/<slug>/<kind>/ (for medchron, the
 # directory holding firm.yaml). Nothing here reads git: whoever calls this
 # decides that <src-dir> is reviewed (engagements origin/main).
 #
@@ -31,13 +31,13 @@
 #      A publisher that skipped this step would DELETE the firm's exemplars.
 #   2. lists every key it will write, through the lane's own filters, and
 #      refuses the whole publish if any key falls outside
-#      vaults/<slug>/<lane>/[A-Za-z0-9._/-]+ (medchron: exactly
+#      vaults/<slug>/<kind>/[A-Za-z0-9._/-]+ (medchron: exactly
 #      vaults/<slug>/medchron-firm.yaml) or carries a ".." segment;
-#   3. syncs to vaults/<slug>/<lane>/ with --delete (gone means gone; medchron
+#   3. syncs to vaults/<slug>/<kind>/ with --delete (gone means gone; medchron
 #      is one object, copied);
 #   4. reads the lane's marker yaml back and compares it byte for byte.
 #
-# Exit: 0 published (last line "published <slug>/<lane> etag=<8hex>");
+# Exit: 0 published (last line "published <slug>/<kind> etag=<8hex>");
 #       1 refused by the validator (its lines are printed, or written to
 #         --validator-log, whose first line is echoed: the validator may quote
 #         config, so a public log takes the file form);
@@ -64,10 +64,10 @@ source "${_HERE}/../../../scripts/lib/r2-creds.sh"
 
 _say() { echo "publish-firm-inputs: $*" >&2; }
 _listed() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac; } # <word> <space-separated list>
-_usage() { _say "$*"; _say "usage: publish-firm-inputs.sh <slug> <lane> <src-dir> [--runner-checkout <path>] [--validator-log <file>]"; exit 2; }
+_usage() { _say "$*"; _say "usage: publish-firm-inputs.sh <slug> <kind> <src-dir> [--runner-checkout <path>] [--validator-log <file>]"; exit 2; }
 
-[ "$#" -ge 3 ] || _usage "expected <slug> <lane> <src-dir>"
-SLUG="$1"; LANE="$2"; SRC="$3"; shift 3
+[ "$#" -ge 3 ] || _usage "expected <slug> <kind> <src-dir>"
+SLUG="$1"; KIND="$2"; SRC="$3"; shift 3
 RUNNER="${_DEFAULT_RUNNER}"; VLOG=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -78,11 +78,11 @@ while [ "$#" -gt 0 ]; do
 done
 
 [[ "${SLUG}" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]] || _usage "not a seat slug: ${SLUG}"
-[[ "${LANE}" =~ ^[a-z][a-z0-9_]*$ ]] || _usage "not a lane: ${LANE}"
-if _listed "${LANE}" "${SMD_FIRM_INPUT_DIR_KINDS}"; then MARKER="${LANE}-firm.yaml"
-elif [ "${LANE}" = "attorneys" ] && _listed "${LANE}" "${SMD_FIRM_INPUT_EXTRAS}"; then MARKER="attorneys.json"
-elif [ "${LANE}" = "medchron" ] && _listed "${LANE}" "${SMD_FIRM_INPUT_FILE_KINDS}"; then MARKER="firm.yaml"
-else _usage "not a lane: ${LANE}"
+[[ "${KIND}" =~ ^[a-z][a-z0-9_]*$ ]] || _usage "not a kind of work: ${KIND}"
+if _listed "${KIND}" "${SMD_FIRM_INPUT_DIR_KINDS}"; then MARKER="${KIND}-firm.yaml"
+elif [ "${KIND}" = "attorneys" ] && _listed "${KIND}" "${SMD_FIRM_INPUT_EXTRAS}"; then MARKER="attorneys.json"
+elif [ "${KIND}" = "medchron" ] && _listed "${KIND}" "${SMD_FIRM_INPUT_FILE_KINDS}"; then MARKER="firm.yaml"
+else _usage "not a kind of work: ${KIND}"
 fi
 # The directory key spaces a publish may write: every directory lane, and the extras.
 KEY_KINDS="$(printf '%s' "${SMD_FIRM_INPUT_DIR_KINDS} ${SMD_FIRM_INPUT_EXTRAS}" | tr ' ' '|')"
@@ -91,7 +91,7 @@ KEY_KINDS="$(printf '%s' "${SMD_FIRM_INPUT_DIR_KINDS} ${SMD_FIRM_INPUT_EXTRAS}" 
 [ -d "${RUNNER}" ] || _usage "no runner checkout at ${RUNNER}"
 if _unset="$(r2_first_unset_cred)"; then _usage "${_unset} is not set"; fi
 BUCKET="$(r2_bucket)"
-if [ "${LANE}" = "medchron" ]; then PREFIX="vaults/${SLUG}/medchron-firm.yaml"; else PREFIX="vaults/${SLUG}/${LANE}/"; fi
+if [ "${KIND}" = "medchron" ]; then PREFIX="vaults/${SLUG}/medchron-firm.yaml"; else PREFIX="vaults/${SLUG}/${KIND}/"; fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -103,7 +103,7 @@ trap 'rm -rf "${WORK}"' EXIT
 # against the declaration (tests/publish-firm-inputs.test.ts), so a directory
 # lane added there cannot publish with no filter arm unnoticed.
 FILTERS=()
-case "${LANE}" in
+case "${KIND}" in
   demand|drafting) FILTERS=(--exclude "eval/*" --exclude "request-brief-*") ;;
   litigation) FILTERS=(--exclude "eval/*" --exclude "*.md") ;;
   attorneys) FILTERS=(--exclude "*" --include "attorneys.json") ;;
@@ -140,19 +140,19 @@ if [ -f "${PYPATH}/import-roots" ]; then
     if [ -d "${RUNNER}/${root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${RUNNER}/${root}"; fi
   done < "${PYPATH}/import-roots"
 fi
-if [ "${LANE}" = "medchron" ]; then
+if [ "${KIND}" = "medchron" ]; then
   VMOD="${PKG}.medchron.config"
 else
-  VMOD="${PKG}.${LANE}.firm"
+  VMOD="${PKG}.${KIND}.firm"
 fi
 [ -f "${PYPATH}/$(echo "${VMOD}" | tr . /).py" ] || {
-  _say "the runner at ${RUNNER} has no ${LANE} validator (${VMOD}); not publishing unvalidated ${LANE} inputs"
+  _say "the runner at ${RUNNER} has no ${KIND} validator (${VMOD}); not publishing unvalidated ${KIND} inputs"
   exit 4
 }
 command -v uv >/dev/null 2>&1 || { _say "uv is not on PATH; the validator cannot run"; exit 4; }
 
 STAGE="${SRC}"
-if [ "${LANE}" = "drafting" ]; then
+if [ "${KIND}" = "drafting" ]; then
   # The R2 backfill (Law 15). Runs BEFORE the delete-sync, always.
   STAGE="${WORK}/stage"
   mkdir -p "${STAGE}"
@@ -182,7 +182,7 @@ PY
 fi
 
 vrc=0
-if [ "${LANE}" = "medchron" ]; then
+if [ "${KIND}" = "medchron" ]; then
   # httpx: the runner's config check reaches the stage modules for two lists of class names, and those import
   # the seat client (2026-12-06: a publish of a one-line budget change was reported "refused" with a traceback,
   # because the runner the seat ran needed httpx and this environment had only pyyaml). A check that crashes
@@ -216,13 +216,13 @@ else
 fi
 case "${vrc}" in
   0) ;;
-  1) _say "the ${LANE} firm inputs for ${SLUG} do not validate against the runner at ${RUNNER}; nothing was written"; exit 1 ;;
-  *) _say "the ${LANE} validator for ${SLUG} could not run (rc=${vrc}); the inputs were not judged, nothing was written"; exit 4 ;;
+  1) _say "the ${KIND} firm inputs for ${SLUG} do not validate against the runner at ${RUNNER}; nothing was written"; exit 1 ;;
+  *) _say "the ${KIND} validator for ${SLUG} could not run (rc=${vrc}); the inputs were not judged, nothing was written"; exit 4 ;;
 esac
 
 # ---------- 2. every key this publish writes, guarded ----------
 nkeys=0
-if [ "${LANE}" = "medchron" ]; then
+if [ "${KIND}" = "medchron" ]; then
   [[ "${PREFIX}" =~ ^vaults/${SLUG}/medchron-firm\.yaml$ ]] || { _say "refusing to write R2 key ${PREFIX}"; exit 1; }
   nkeys=1
 else
@@ -232,24 +232,24 @@ else
     _included "${rel}" || continue
     key="${PREFIX}${rel}"
     if [[ ! "${key}" =~ ^vaults/${SLUG}/(${KEY_KINDS})/[A-Za-z0-9._/-]+$ || "/${rel}/" == */../* ]]; then
-      _say "refusing to write R2 key outside vaults/${SLUG}/${LANE}/: ${key}"
+      _say "refusing to write R2 key outside vaults/${SLUG}/${KIND}/: ${key}"
       keys_ok=0
     fi
     nkeys=$((nkeys + 1))
   done < <(find "${STAGE}" \( -type f -o -type l \) -print0)
   [ "${keys_ok}" -eq 1 ] || { _say "nothing was written"; exit 1; }
 fi
-_included "${MARKER}" || [ "${LANE}" = "medchron" ] || { _say "the lane filters drop ${MARKER}; refusing"; exit 2; }
+_included "${MARKER}" || [ "${KIND}" = "medchron" ] || { _say "the lane filters drop ${MARKER}; refusing"; exit 2; }
 
 # ---------- 3. the write ----------
 _say "publishing ${nkeys} file(s) to s3://${BUCKET}/${PREFIX}"
-if [ "${LANE}" = "medchron" ]; then
+if [ "${KIND}" = "medchron" ]; then
   r2 s3 cp "${STAGE}/${MARKER}" "s3://${BUCKET}/${PREFIX}" --only-show-errors \
     || { _say "R2 upload of the medchron firm config failed"; exit 3; }
   MKEY="${PREFIX}"
 else
   r2 s3 sync "${STAGE}/" "s3://${BUCKET}/${PREFIX}" --delete "${FILTERS[@]}" --only-show-errors \
-    || { _say "R2 sync of the ${LANE} firm inputs failed"; exit 3; }
+    || { _say "R2 sync of the ${KIND} firm inputs failed"; exit 3; }
   MKEY="${PREFIX}${MARKER}"
 fi
 
@@ -259,4 +259,4 @@ r2 s3 cp "s3://${BUCKET}/${MKEY}" "${WORK}/readback" --only-show-errors \
 cmp -s "${STAGE}/${MARKER}" "${WORK}/readback" \
   || { _say "the read-back of ${MKEY} differs from what was published"; exit 3; }
 etag="$(r2 s3api head-object --bucket "${BUCKET}" --key "${MKEY}" --query ETag --output text 2>/dev/null | tr -d '"' || true)"
-echo "published ${SLUG}/${LANE} etag=${etag:0:8}"
+echo "published ${SLUG}/${KIND} etag=${etag:0:8}"

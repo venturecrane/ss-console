@@ -252,7 +252,7 @@ jobs:
       # Each seat's lane-proofs.yaml is validated by the seat's own
       # validator (python -m tasks.work_kind_proof, run through uv with pyyaml) before
       # it is written to the vault the seat adopts it from
-      # (scripts/lib/lane-proofs-publish.sh).
+      # (scripts/lib/kind-proofs-publish.sh).
       - name: Set up uv (the kind-of-work proofs validator)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
@@ -485,7 +485,7 @@ jobs:
 
   # The tasks bundle (its key is `jobs`, ADR 0100 W3): the tasks package and the Smokeball connector
   # venvs, built on merge INSIDE the core seat image at their /opt paths by the
-  # same script the Dockerfile runs (operator/templates/jobs-runtime.sh), and
+  # same script the Dockerfile runs (operator/templates/tasks-runtime.sh), and
   # published to R2 as a candidate (scripts/ci-publish-bundle.sh). The release
   # controller then rolls it only to the seats whose customer.yaml authors a kind
   # of work. After build-seat-image, so a merge that built an image builds its

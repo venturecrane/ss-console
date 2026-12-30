@@ -81,7 +81,7 @@ def _check(m: Any, origin: Any, text: str = "", html: str = "") -> bool:
 
 def test_the_drafting_acknowledgment_end_to_end(mod: Any, monkeypatch) -> None:  # noqa: F811
     """Submit, its ``say``, the reply plugin's note, the body compared."""
-    drafting = load_plugin("hermes-smd-lanes").drafting
+    drafting = load_plugin("hermes-smd-tasks").drafting
 
     class _Broker:
         def drafting_submit(self, envelope):
@@ -89,12 +89,12 @@ def test_the_drafting_acknowledgment_end_to_end(mod: Any, monkeypatch) -> None: 
 
     monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Broker())
     origin = _email()
-    result = drafting.drafting_job_submit(
+    result = drafting.drafting_task_submit(
         {"matter_id": "m-1", "matter_number": "4417", "document_class": "discovery_response"},
         session_id=SESSION,
     )
     assert json.loads(result)["say"] == ACK
-    mod.on_post_tool_call(tool_name="drafting_job_submit", session_id=SESSION, result=result)
+    mod.on_post_tool_call(tool_name="drafting_task_submit", session_id=SESSION, result=result)
     assert _check(mod, origin, text=ACK) is True and _held(mod) == []
     # Whitespace and curly quotes are the broker's comparison, not a mismatch.
     assert _check(
@@ -106,7 +106,7 @@ def test_the_drafting_acknowledgment_end_to_end(mod: Any, monkeypatch) -> None: 
 
 def test_an_added_word_is_held_with_the_sentence_quoted(mod: Any) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "drafting_job_submit", {"accepted": True, "say": ACK})
+    _note(mod, "drafting_task_submit", {"accepted": True, "say": ACK})
     shortly = ACK.replace("you'll get a reply", "you'll get a reply shortly")
     assert _check(mod, origin, text=shortly) is False
     (name, args, kwargs) = next(c for c in mod.calls if c[0] == "_held")
@@ -118,7 +118,7 @@ def test_a_greeting_a_sign_off_and_an_answer_beside_the_sentence_go(mod: Any) ->
     """A say is a REQUIRED BLOCK, not the whole reply (the review's design): a
     second question in the same email is answered in its own paragraph."""
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     answer = "The trial in matter 4417 is set for the spring calendar."
     assert _check(mod, origin, text=f"Hi,\n\n{ACK}\n\n{answer}\n\nThanks,") is True
 
@@ -133,7 +133,7 @@ def test_a_greeting_a_sign_off_and_an_answer_beside_the_sentence_go(mod: Any) ->
 )
 def test_a_say_turn_refuses_mechanics_in_the_other_paragraphs(mod: Any, leak: str) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     assert _check(mod, origin, text=f"{ACK}\n\n{leak}") is False
     (name, args, kwargs) = [c for c in mod.calls if c[0] == "_held"][-1]
     assert "must not describe how the work is done" in kwargs["_detail"]
@@ -149,7 +149,7 @@ def test_a_say_turn_refuses_mechanics_in_the_other_paragraphs(mod: Any, leak: st
 )
 def test_ordinary_legal_email_beside_a_say_is_not_mechanics(mod: Any, ordinary: str) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     assert _check(mod, origin, text=f"{ACK}\n\n{ordinary}") is True
 
 
@@ -172,7 +172,7 @@ def test_the_records_acknowledgment_still_passes(mod: Any) -> None:  # noqa: F81
         "Received. Your request for records on matter 4417 is queued; the files and an answer "
         "for each item will come back in this thread."
     )
-    _note(mod, "records_job_submit", {"accepted": True, "job_id": "01J1", "say": records_ack})
+    _note(mod, "records_task_submit", {"accepted": True, "job_id": "01J1", "say": records_ack})
     assert _check(mod, origin, text=records_ack) is True
     assert _check(mod, origin, html=f"<p>{records_ack}</p>") is True
 
@@ -181,7 +181,7 @@ def test_say_none_adds_no_block_and_holds_nothing_by_itself(mod: Any) -> None:  
     """Review 2026-11-19: "none" swallowed the rest of the email. FALSIFIER:
     hold every body on a lone "none" and the second question goes unanswered."""
     origin = _email()
-    _note(mod, "records_job_submit", {"accepted": False, "say": "none"})
+    _note(mod, "records_task_submit", {"accepted": False, "say": "none"})
     assert _check(mod, origin, text="The trial is set for March 3.") is True
     assert _held(mod) == []
 
@@ -194,7 +194,7 @@ def test_a_two_ask_email_with_the_broker_down_answers_the_other_ask_only(
     broker down: the trial date goes out, and no acknowledgment of the brief."""
     from shared.tasks_client import TasksBrokerError
 
-    drafting = load_plugin("hermes-smd-lanes").drafting
+    drafting = load_plugin("hermes-smd-tasks").drafting
 
     class _Down:
         def drafting_submit(self, envelope):
@@ -202,13 +202,13 @@ def test_a_two_ask_email_with_the_broker_down_answers_the_other_ask_only(
 
     monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Down())
     origin = _email("Draft the mediation brief for 4410, and what's the trial date?")
-    raw = drafting.drafting_job_submit(
+    raw = drafting.drafting_task_submit(
         {"matter_id": "m-1", "matter_number": "4410", "document_class": "mediation_brief"},
         session_id=SESSION,
     )
     assert json.loads(raw)["say"] == "none"
     mod.relay_checks.note_say(
-        {"tool_name": "drafting_job_submit", "session_id": SESSION, "result": raw}
+        {"tool_name": "drafting_task_submit", "session_id": SESSION, "result": raw}
     )
     assert _check(mod, origin, text="The trial is set for March 3.") is True
     claimed = (
@@ -218,18 +218,18 @@ def test_a_two_ask_email_with_the_broker_down_answers_the_other_ask_only(
 
 
 def test_the_add_to_request_say_is_enforced_unchanged(mod: Any) -> None:  # noqa: F811
-    drafting = load_plugin("hermes-smd-lanes").drafting
+    drafting = load_plugin("hermes-smd-tasks").drafting
     say = drafting._say(
         "applied", {"matter_number": "4417", "document_class": "discovery_response"}
     )
     origin = _email()
-    _note(mod, "drafting_job_add_to_request", {"result": "applied", "say": say})
+    _note(mod, "drafting_task_add_to_request", {"result": "applied", "say": say})
     assert _check(mod, origin, text=say) is True
 
 
 def test_a_later_email_is_not_held_to_an_earlier_emails_sentence(mod: Any) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     other = inbound.InboundOrigin(sender_address=SENDER, message_id="AAMkOTHER=", inbox_id="op@x")
     assert _check(mod, other, text="A different answer.") is True
     assert _check(mod, origin, text="A different answer.") is False
@@ -255,7 +255,7 @@ def test_other_words_are_capped_at_two_redrafts_on_a_seat_without_held_notice(mo
     count and a model that keeps adding a greeting loops until the turn ends."""
     assert mod.held_notice.policy({}).enabled is False
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     shortly = ACK.replace("you'll get a reply", "you'll get a reply shortly")
     for _ in range(4):
         assert _check(mod, origin, text=f"Hi,\n\n{shortly}") is False
@@ -364,7 +364,7 @@ def test_a_draft_with_both_says_reversed_is_sent_first_time(mod: Any) -> None:  
     the order check and this first draft is held."""
     origin = _email("Always cite the local rule. Also draft responses for matter 4417.")
     _note(mod, "establish_propose", {"say": RULE_SAY})
-    _note(mod, "drafting_job_submit", {"accepted": True, "say": ACK})
+    _note(mod, "drafting_task_submit", {"accepted": True, "say": ACK})
     assert _check(mod, origin, text=f"{ACK}\n\n{RULE_SAY}") is True
     assert _held(mod) == []
 
@@ -372,7 +372,7 @@ def test_a_draft_with_both_says_reversed_is_sent_first_time(mod: Any) -> None:  
 def test_a_missing_say_is_named_alone_and_the_notice_lists_both(mod: Any) -> None:  # noqa: F811
     origin = _email()
     _note(mod, "establish_propose", {"say": RULE_SAY})
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     answer = "The trial in matter 4417 is set for the spring calendar."
     assert _check(mod, origin, text=f"{ACK}\n\n{answer}") is False
     detail = [c for c in mod.calls if c[0] == "_held"][-1][2]["_detail"]
@@ -392,7 +392,7 @@ def test_a_one_say_relay_hold_allows_other_paragraphs(mod: Any) -> None:  # noqa
     """One required sentence is a paragraph, not the whole reply: its notice
     must not contradict that (the relay registers it as a required block)."""
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ACK})
+    _note(mod, "drafting_task_submit", {"say": ACK})
     shortly = ACK.replace("you'll get a reply", "you'll get a reply shortly")
     assert _check(mod, origin, text=shortly) is False
     detail = [c for c in mod.calls if c[0] == "_held"][-1][2]["_detail"]
@@ -441,7 +441,7 @@ def test_a_required_block_that_may_hold_the_models_words_is_still_read(
     """FALSIFIER: leave every required block out of the scan, not only a stated rule's sentence, and a block
     holding the model's own figure and citation passes the content floor."""
     origin = _email("Always ask for a number.")
-    _note(mod, "drafting_job_submit", {"say": MODELS_WORDS})
+    _note(mod, "drafting_task_submit", {"say": MODELS_WORDS})
     ask = (_Cfg(), "law", SESSION, origin, None, SENDER)
     assert mod.relay_checks._content_floor(*ask, f"Hi,\n\n{MODELS_WORDS}") is None
 

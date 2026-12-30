@@ -62,7 +62,7 @@ class Held(Exception):
 
 
 # ---- when it runs ---------------------------------------------------------------------------
-#: The lane-proof key of a response job that builds its exhibits (``work_kind_proof.lane_key``).
+#: The lane-proof key of a response job that builds its exhibits (``work_kind_proof.work_kind_key``).
 KEY = "document-drafter.discovery_response_exhibits"
 
 
@@ -87,10 +87,10 @@ def wanted(data: Path, firm_data: dict[str, Any] | None, units: list[dict[str, A
             and any(u.get("variant") == xp.PRODUCTION for u in units))  # fmt: skip
 
 
-def mark_envelope(job_dir: Path) -> None:
-    """The job's envelope says ``exhibits``, so ``work_kind_proof.lane_key`` reads
+def mark_envelope(task_dir: Path) -> None:
+    """The job's envelope says ``exhibits``, so ``work_kind_proof.work_kind_key`` reads
     this path's key for the proof result. Never raises."""
-    p = Path(job_dir) / "envelope.json"
+    p = Path(task_dir) / "envelope.json"
     try:
         env = json.loads(p.read_text(encoding="utf-8"))
         if isinstance(env, dict) and env.get("exhibits") is not True:
@@ -160,7 +160,7 @@ def _readers(run: Any) -> R.Readers:
 
     return R.Readers(
         run.data, run.doorway, X.sources(run.data),
-        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log,
+        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.task_dir / "page_store.json", log=run.log,
     )  # fmt: skip
 
 
@@ -192,7 +192,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     data = Path(run.data)
     if not wanted(data, run.firm.data, units) or held(data):
         return None
-    mark_envelope(run.job.job_dir)
+    mark_envelope(run.job.task_dir)
     facts = run._json("facts.json")
     if _joint(facts):
         hold(data, "a matter with more than one client", run.log)

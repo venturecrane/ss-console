@@ -80,11 +80,11 @@ class Mint:
 #: reason is on every file's row.
 STAGES = Mint(2, (5.0,), "MINT FAIL ({msg}); retrying once", False, "mint failed twice: {msg}")
 #: The demand, litigation and negotiation pulls: a pause after each failure.
-LANES = Mint(2, (2.0, 4.0), "mint failed ({msg}); attempt {n} of 2", True, "mint failed twice")
+WORK_KINDS = Mint(2, (2.0, 4.0), "mint failed ({msg}); attempt {n} of 2", True, "mint failed twice")
 
 
 def mint(
-    seat: Any, matter_id: str, ids: list[str], log: Callable[[str], None], how: Mint = LANES
+    seat: Any, matter_id: str, ids: list[str], log: Callable[[str], None], how: Mint = WORK_KINDS
 ) -> dict[str, dict[str, Any]]:
     """``{file id: minted row}`` for one batch; after every attempt failed,
     each id's row carries the error (one file's failure is one row)."""
@@ -177,7 +177,7 @@ def pull(
     row: Callable[[dict[str, Any], dict[str, Any]], None],
     *,
     log: Callable[[str], None],
-    how: Mint = LANES,
+    how: Mint = WORK_KINDS,
     done: Callable[[int], None] | None = None,
     pause: float = 0.0,
 ) -> None:
@@ -346,7 +346,7 @@ def resolve(rows: dict[str, dict[str, Any]], file_id: str) -> Path | None:
 __all__ = [
     "BATCH",
     "HTTP_ABSENT",
-    "LANES",
+    "WORK_KINDS",
     "RETRY_PASSES",
     "RETRY_PAUSE_SECONDS",
     "STAGES",

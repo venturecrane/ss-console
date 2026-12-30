@@ -103,7 +103,7 @@ def check_task(
     # queue, and the daemon never claims it (``work_kind_proof.WORKSPACE_STATE``).
     if not queued_ok and (d.queue / f"{job_id}.json").exists():
         raise Refused(f"job {job_id} is still queued; the daemon would run it. Nothing was written.")
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     try:
         env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -129,7 +129,7 @@ def proof_request(d: Any, job_id: str, files: list[dict[str, Any]], *, review: s
     """The ``DELIVERY_PROVEN`` row: ids, sizes and hashes only, never a name."""
     return {
         "action": "delivery_proof_record",
-        "lane": d.LANE,
+        "lane": d.WORK_KIND,
         "job_id": job_id,
         "attempt": attempt,
         "review": review,

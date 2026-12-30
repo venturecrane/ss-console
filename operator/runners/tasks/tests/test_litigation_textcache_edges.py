@@ -51,8 +51,8 @@ def _two_matters() -> dict[str, list]:
 
 
 def test_a_hit_on_a_second_matter_adds_it_and_purge_is_right_both_ways(tmp_path, monkeypatch):
-    d = tmp_path / "tc"
-    monkeypatch.setenv(textcache.ENV, str(d))
+    d = tmp_path / "volume" / "litigation" / "textcache"
+    monkeypatch.setenv(textcache.DATA_ENV, str(tmp_path / "volume"))
     _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
     _b, cb = _through_extract(tmp_path, "job-bb", CountingSeat(_two_matters()))
     assert _ocr_calls(cb) == 0  # the second matter's copy of the same scan is a hit
@@ -139,7 +139,7 @@ def test_a_lost_cached_text_is_healed_never_recorded_as_unreadable(tmp_path):
     b._stage("extract", b._extract)
     assert json.loads((b.data / "extract.json").read_text())[M1]["failed"] == []
     assert "OCR TEXT" in (m / "txt" / "f-s1.txt").read_text() and seat.fetched == []  # filled again
-    shutil.rmtree(tmp_path / "litigation-textcache")
+    shutil.rmtree(textcache.cache_dir())
     (m / "txt" / "f-s1.txt").unlink()
     (m / "extracted.jsonl").unlink()
     b._put("extract", {"status": "reopened"})
@@ -150,19 +150,17 @@ def test_a_lost_cached_text_is_healed_never_recorded_as_unreadable(tmp_path):
 
 def test_a_cache_that_cannot_write_is_recorded_in_the_task_state(tmp_path, monkeypatch):
     (tmp_path / "afile").write_text("not a dir")
-    monkeypatch.setenv(textcache.ENV, str(tmp_path / "afile" / "tc"))
+    monkeypatch.setenv(textcache.DATA_ENV, str(tmp_path / "afile"))
     a, _ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
     assert a.cache.quiet and a._state()["cache_disabled"]
 
 
-def test_the_work_kind_hands_the_child_the_cache_dir(tmp_path):
+def test_the_work_kind_hands_the_child_the_cache_dir(tmp_path, monkeypatch):
     from test_litigation_lane import _work_kind
 
-    from tasks.litigation_work_kind import TEXTCACHE_ENV
-
     work_kind, _client = _work_kind(tmp_path)
-    work_kind.textcache_dir = str(tmp_path / "cache")
-    assert work_kind._child_env("J1", tmp_path)[TEXTCACHE_ENV] == str(tmp_path / "cache")
+    monkeypatch.setenv(textcache.STORE_ENV, str(tmp_path / "cache"))
+    assert work_kind._child_env("J1", tmp_path)[textcache.STORE_ENV] == str(tmp_path / "cache")
 
 
 def test_a_document_read_by_vision_is_recorded_with_its_file_and_page(tmp_path):

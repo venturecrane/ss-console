@@ -28,7 +28,7 @@ OLD_VERSION = "202610181200-12345678"
 CAPS = {
     "schema_version": 1,
     "paths": ["/app/operator/templates/drafting/drafting_gate_check.py", "/opt/connectors/smokeball/.venv/bin/python"],
-    "tools": ["email_search", "medchron_job_submit"],
+    "tools": ["email_search", "medchron_task_submit"],
     "verbs": ["note_record"],
     "action_classes": ["read", "internal_write"],
 }

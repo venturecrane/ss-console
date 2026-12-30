@@ -1,4 +1,4 @@
-"""The ``records_job_submit`` broker verb (records_verbs.py): who may ask, the hand-over to the firm's
+"""The ``records_task_submit`` broker verb (records_verbs.py): who may ask, the hand-over to the firm's
 workspace, and the one item SMD is given when a request was not handed over."""
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def submit(broker, *, pid=GATEWAY_PID, uid=AGENT_UID, **over):
         "matter_id": "100123",
     }
     env = {k: v for k, v in {**env, **over}.items() if v is not None}
-    return broker.handle({"action": "records_job_submit", "envelope": env}, peer_pid=pid, peer_uid=uid)
+    return broker.handle({"action": "records_task_submit", "envelope": env}, peer_pid=pid, peer_uid=uid)
 
 
 def owed(db: str) -> list[dict]:
@@ -263,8 +263,8 @@ def test_when_nothing_could_be_recorded_the_answer_says_so(seat, off):
 
 def test_the_submit_is_the_gateways_alone_and_the_only_records_task_verb(seat):
     """FALSIFIER: admit the agent uid and an execute_code child could ask for a firm's papers."""
-    gates = {v.name: v.auth for v in verbs.VERBS if v.name.startswith("records_job")}
-    assert gates == {"records_job_submit": frozenset({verbs.GATEWAY})}
+    gates = {v.name: v.auth for v in verbs.VERBS if v.name.startswith("records_task")}
+    assert gates == {"records_task_submit": frozenset({verbs.GATEWAY})}
     for pid, uid in ((1, 0), (7, AGENT_UID)):
         with pytest.raises(PermissionError):
             submit(seat["broker"], pid=pid, uid=uid)
@@ -272,7 +272,7 @@ def test_the_submit_is_the_gateways_alone_and_the_only_records_task_verb(seat):
 
 def test_the_parity_assert_fires_when_a_row_is_missing(monkeypatch):
     """The import-time parity check exists and fails on a mismatch."""
-    monkeypatch.setattr(records_verbs, "VERBS", (*records_verbs.VERBS, "records_job_extra"))
+    monkeypatch.setattr(records_verbs, "VERBS", (*records_verbs.VERBS, "records_task_extra"))
     spec = importlib.util.spec_from_file_location("workspace_broker._verbs_probe", verbs.__file__)
     mod = importlib.util.module_from_spec(spec)
     mod.__package__ = "workspace_broker"

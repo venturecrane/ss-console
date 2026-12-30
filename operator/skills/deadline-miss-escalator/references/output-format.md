@@ -134,7 +134,7 @@ their own words, with or without a number.
 
 **Every numbered line starts `N. matter ` or `N. NNNN-`**, single items and
 group lines alike, so a line names its matter first. A matter number shaped `NNNN-...` ("2026-PI-105") leads its line bare;
-any other number keeps the word in front ("matter 201520 Crawford"), and an
+any other number keeps the word in front ("matter 299011 Crawford"), and an
 absent one reads "matter with no number on record" or "matter number
 unavailable" (`digest_items.head_words`). The item lines listed under an "Open,
 not tied to one task" group are `-` bullets, never numbered.

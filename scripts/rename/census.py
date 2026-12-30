@@ -38,12 +38,10 @@ SQL = re.compile(
     r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|FROM|WHERE|ORDER BY|JOIN|VALUES|PRIMARY KEY|NOT NULL)\b"
 )
 TABLES = re.compile(
-    r"(medchron|demand|drafting|litigation|negotiation|library_setup|note|records|casefile)_jobs|medchron_job_(units|work)"
+    rf"({verdicts.KIND}|casefile)_jobs|medchron_job_(units|work)"
     r"|handover_\w+|outbox_jobs|jobs"
 )
-ACTION = re.compile(
-    r"((MEDCHRON|DEMAND|DRAFTING|LITIGATION|NEGOTIATION|LIBRARY_SETUP|NOTE|RECORDS)_)?_?(JOB_[A-Z_]*|LANE_HELD)"
-)
+ACTION = re.compile(rf"(({verdicts.KIND.upper()})_)?_?(JOB_[A-Z_]*|LANE_HELD)")
 #: The seat's Linux account and group, where a command or a mode is spelled.
 ACCOUNT = re.compile(
     r"(\b(root|jobs|hermes|workspace-broker):|-[ogU] ?|--re[ug]id[= ]|--[ug]id[= ]|getent \w+ |(user|group)add .*"
@@ -295,11 +293,27 @@ def seat(path: str) -> bool:
     return path.startswith("operator/") and not path.startswith(verdicts.WORKSPACE)
 
 
+def still_says(said: list[Use]) -> str:
+    """Who writes the old name today: the seat until slice D or E lets it stop, the workspace, or nobody."""
+    writes = [use for use in said if use.way == "writes" and not TESTS.search(use.path)]
+    if any(seat(use.path) and not use.path.startswith("operator/runners/jobs/") for use in writes):
+        return "the seat"
+    if any(use.path.startswith(verdicts.WORKSPACE) and not TESTS.search(use.path) for use in said):
+        return "the workspace"
+    if any(use.way == "names" and seat(use.path) and not TESTS.search(use.path) for use in said):
+        return "the seat holds it: said or heard, by the line"
+    return "nobody: only heard"
+
+
 def table(found: list[Use]) -> tuple[list[str], list[str]]:
     rows: dict[tuple[str, str], list[Use]] = collections.defaultdict(list)
     for use in found:
         rows[use.name, use.seam].append(use)
-    lines = ["\t".join(("name", "seam", "verdict", "new name", "reason", "writes", "reads", "names", "test files"))]
+    lines = [
+        "\t".join(
+            ("name", "seam", "verdict", "new name", "reason", "still says it", "writes", "reads", "names", "test files")
+        )
+    ]
     unsettled = []
     for (name, seam), said in sorted(rows.items(), key=lambda row: (row[0][1], row[0][0].lower(), row[0][0])):
         if not any(seat(use.path) and not TESTS.search(use.path) for use in said):
@@ -316,6 +330,7 @@ def table(found: list[Use]) -> tuple[list[str], list[str]]:
                     verdict,
                     new,
                     reason,
+                    still_says(said) if verdict == "b" else "",
                     *(spans(said, way) for way in ("writes", "reads", "names")),
                     str(tests),
                 )

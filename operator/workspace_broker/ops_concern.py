@@ -40,7 +40,7 @@ from . import task_measures
 from .work_kinds import WORK_KINDS
 
 #: The concern's keys, as the request and the stored row carry them.
-LANE, MATTER, LIMIT = "lane", "matter_number", "limit"
+WORK_KIND, MATTER, LIMIT = "lane", "matter_number", "limit"
 _MATTER = re.compile(r"^[0-9A-Za-z][0-9A-Za-z ._/:-]{0,63}$")
 DELIVERED = "delivered"
 
@@ -51,9 +51,9 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
     An unknown lane or a malformed matter number is dropped rather than refused:
     the request itself still reaches SMD, it is only not tied to a job."""
     out: dict[str, Any] = {}
-    work_kind = str(request.get(LANE) or "").strip()
+    work_kind = str(request.get(WORK_KIND) or "").strip()
     if work_kind in WORK_KINDS:
-        out[LANE] = work_kind
+        out[WORK_KIND] = work_kind
     matter = str(request.get(MATTER) or "").strip()
     if matter and _MATTER.match(matter):
         out[MATTER] = matter
@@ -91,7 +91,7 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
 
     A limit ask on a seat that proceeds, and a document already delivered on the
     matter, are not SMD's to decide; each reply tells the Operator what to do."""
-    work_kind = concern.get(LANE)
+    work_kind = concern.get(WORK_KIND)
     if concern.get(LIMIT) and task_measures.lifted(customer_yaml):
         return {
             "ok": True,
@@ -130,4 +130,4 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
     }
 
 
-__all__ = ["DELIVERED", "LANE", "LIMIT", "MATTER", "delivered_tasks", "document_work_kinds", "parse", "refusal"]
+__all__ = ["DELIVERED", "WORK_KIND", "LIMIT", "MATTER", "delivered_tasks", "document_work_kinds", "parse", "refusal"]

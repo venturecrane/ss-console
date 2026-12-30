@@ -5,7 +5,7 @@ wrote to its state file (the wake text included) for one ordinary job, captured
 before the 2026-11-10 money fixes. A change to how a lane runs or records a job
 must leave these equal, except the paths ``allowed-changes.json`` names for
 that case. Each case runs the lane's real class through the same test kit its
-own suite uses. Set ``JOBS_WRITE_LANE_GOLDENS=1`` to rewrite them (and then
+own suite uses. Set ``TASKS_WRITE_ENDING_GOLDENS=1`` to rewrite them (and then
 read the diff).
 """
 
@@ -98,9 +98,11 @@ def test_an_ordinary_task_records_what_the_golden_holds(tmp_path, monkeypatch, c
     records, state = CASES[case](tmp_path, monkeypatch)
     got = _normal(tmp_path, {"records": records, "state": state})
     path = GOLDENS / f"{case}.json"
-    if os.environ.get("JOBS_WRITE_LANE_GOLDENS"):
+    if os.environ.get("TASKS_WRITE_ENDING_GOLDENS"):
         path.write_text(json.dumps(got, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     want = _normal(tmp_path, json.loads(path.read_text(encoding="utf-8")))
     # Only this change's own entries: one the merge-base carried excuses nothing.
-    allowed = ALLOWED[case] if os.environ.get("JOBS_WRITE_LANE_GOLDENS") else gk.reviewed_allowed("lane_endings")[case]
+    allowed = (
+        ALLOWED[case] if os.environ.get("TASKS_WRITE_ENDING_GOLDENS") else gk.reviewed_allowed("lane_endings")[case]
+    )
     assert [d for d in _diffs(want, got) if d not in allowed] == []

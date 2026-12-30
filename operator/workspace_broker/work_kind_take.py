@@ -6,7 +6,7 @@ moves from the lane's waiting state to ``running`` with a reason that starts
 ``workrunner``, which is how the ops machine's pickup and every reader tell a
 workspace job from one the seat's own route runs. When the workspace gives it back
 (``release``), the row goes back to the lane's waiting state with its
-``lane_unproven: <key>`` note, as it stood before the take.
+``task_for_workspace: <key>`` note, as it stood before the take.
 
 That one move (each lane's ``RELEASE_EDGE``: the chronology's ``running ->
 submitted``, for one) is off the lane's table of
@@ -28,9 +28,11 @@ from pathlib import Path
 from typing import Any
 
 #: Every row of an open take carries a reason starting with this.
-WORKRUNNER_PREFIX = "workrunner"
+DOCUMENT_DELIVERABLES_PREFIX = "workrunner"
 #: The waiting note a release returns the row to (``tasks.work_kind_proof.HOLD_PREFIX``).
-WAITING_PREFIX = "lane_unproven: "
+WAITING_PREFIX = "task_for_workspace: "
+#: Both words of it: the one above, and the one on rows noted before 2026-12-30.
+WAITING_PREFIXES = (WAITING_PREFIX, "lane_unproven: ")
 #: How old a lane's heartbeat may be and still say whether the seat is paused; the daemon writes one every poll.
 HEARTBEAT_FRESH_S = 600
 
@@ -49,9 +51,11 @@ def debit_now(fields: dict[str, Any], state: str, row: dict[str, Any] | None) ->
     if DEBIT_NOW not in fields:
         return
     cur = row or {}
-    ours = cur.get("state") == "running" and str(cur.get("reason") or "").startswith(WORKRUNNER_PREFIX)
+    ours = cur.get("state") == "running" and str(cur.get("reason") or "").startswith(DOCUMENT_DELIVERABLES_PREFIX)
     if fields[DEBIT_NOW] is not True or not ours or state not in ("running", "delivered", "failed"):
-        raise ValueError(f"{DEBIT_NOW} dates only a running work-runner job's spend, delivery or ending")
+        raise ValueError(
+            f"{DEBIT_NOW} dates only a running Document Deliverables System task's spend, delivery or ending"
+        )
 
 
 #: The two same-state notes on a lane the workspace takes that get audit rows of their own
@@ -74,14 +78,14 @@ def seat_paused(queue_dir: Path, heartbeat: str) -> bool:
 
 def note_kind(waiting: str, state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
     """Which same-state record this is, when it gets an audit row of its own, else None: the lane gate's
-    note on a waiting job (the lane's ``waiting`` state, reason ``lane_unproven: <key>``), or a note while the
+    note on a waiting job (the lane's ``waiting`` state, reason ``task_for_workspace: <key>``), or a note while the
     firm's workspace runs it (``running``, a ``workrunner`` reason: its stage or its cost so far). The ops
     machine's pickup and the hourly work-health read a job's wait and progress from these rows (2026-12-08,
     the negotiation watch)."""
     reason = str(row.get("reason") or "")
-    if state == waiting and "reason" in fields and reason.startswith(WAITING_PREFIX):
+    if state == waiting and "reason" in fields and reason.startswith(WAITING_PREFIXES):
         return LANE_HELD
-    if state == "running" and reason.startswith(WORKRUNNER_PREFIX) and ({"stage", "cents"} & set(fields)):
+    if state == "running" and reason.startswith(DOCUMENT_DELIVERABLES_PREFIX) and ({"stage", "cents"} & set(fields)):
         return PROGRESS
     return None
 
@@ -101,10 +105,10 @@ def guard_release(job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, A
     row to its waiting note."""
     if (cur["state"], state) != edge:
         return
-    if not str(cur["reason"] or "").startswith(WORKRUNNER_PREFIX):
+    if not str(cur["reason"] or "").startswith(DOCUMENT_DELIVERABLES_PREFIX):
         raise ValueError(f"illegal transition {edge[0]} -> {edge[1]}")
-    if not str(fields.get("reason") or "").startswith(WAITING_PREFIX):
-        raise ValueError(f"job {job_id} released goes back to waiting with its lane_unproven note as its reason")
+    if not str(fields.get("reason") or "").startswith(WAITING_PREFIXES):
+        raise ValueError(f"job {job_id} released goes back to waiting with its task_for_workspace note as its reason")
 
 
 __all__ = [
@@ -112,7 +116,8 @@ __all__ = [
     "LANE_HELD",
     "PROGRESS",
     "WAITING_PREFIX",
-    "WORKRUNNER_PREFIX",
+    "WAITING_PREFIXES",
+    "DOCUMENT_DELIVERABLES_PREFIX",
     "debit_now",
     "seat_paused",
     "guard_release",

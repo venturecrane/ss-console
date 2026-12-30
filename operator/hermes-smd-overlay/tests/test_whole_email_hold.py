@@ -380,7 +380,7 @@ def test_every_write_tool_is_decided(hermes_registry) -> None:
 
 def test_a_connector_or_plugin_write_still_starts_the_count_again(hermes_registry) -> None:
     assert own_state_writes.acts_for_the_firm(MOVE)  # a connector's (toolset mcp-*)
-    assert own_state_writes.acts_for_the_firm("drafting_job_submit")  # an SMD plugin's
+    assert own_state_writes.acts_for_the_firm("drafting_task_submit")  # an SMD plugin's
     assert not own_state_writes.acts_for_the_firm(READ) and not own_state_writes.acts_for_the_firm(
         ""
     )

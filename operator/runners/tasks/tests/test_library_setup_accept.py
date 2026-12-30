@@ -402,7 +402,7 @@ def test_identity_only_reads_whole_lines():
 # Every test below goes through the REAL objects the job reads (library_setup_testkit):
 # the real SmokeballLibrary and load_library_config over a made-up seat config, the
 # real drafting loader over a made-up inputs directory, logic_in_code's own Switch,
-# and the real DraftingLane for the hand-off. A look-alike stub once hid a property
+# and the real DraftingWorkKind for the hand-off. A look-alike stub once hid a property
 # called as a method (``inputs.attorneys()``) until a firm's real inputs raised.
 
 CLIENT_MATTER = "00000000-0000-0000-0000-0000000c11e7"
@@ -577,11 +577,11 @@ class Broker:
 
 
 def _work_kind(tmp_path, broker):
-    from tasks.drafting_work_kind import DraftingBroker, DraftingLane
+    from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 
     clock = iter(range(0, 100_000, 60))
     (tmp_path / "run" / "q").mkdir(parents=True)
-    return DraftingLane(
+    return DraftingWorkKind(
         run_dir=tmp_path / "run",
         broker=DraftingBroker(broker),
         runner_cmd=["true"],

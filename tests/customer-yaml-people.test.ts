@@ -134,7 +134,18 @@ describe('seat.role', () => {
     const s = seat()
     delete s.seat.role
     const r = validate(s)
-    expect(r.ok && r.value.seat).toEqual({ kind: 'customer', product: 'hosted-agent' })
+    expect(r.ok && r.value.seat).toEqual({ kind: 'customer' })
+  })
+
+  it('a file that still says how the seat was bought validates, and the word is not kept', () => {
+    const s = seat() as unknown as { seat: Record<string, unknown> }
+    for (const product of ['operator', 'hosted-agent']) {
+      s.seat.product = product
+      const r = validate(s)
+      expect(r.ok && r.value.seat).toEqual({ kind: 'customer', role: 'couples' })
+    }
+    s.seat.product = 'something-else'
+    expect(codesAt(s as never)).toEqual([['EnumViolation', 'seat.product']])
   })
 })
 

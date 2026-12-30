@@ -3,14 +3,14 @@
 Three thin verbs over the capability broker's ``medchron_*`` surface
 (ss-console ``operator/workspace_broker/medchron_verbs.py``):
 
-* ``medchron_job_submit``: hand a resolved matter and its clients to the
+* ``medchron_task_submit``: hand a resolved matter and its clients to the
   runner on this Machine. The broker validates the envelope, checks the
   firm's page allowance for the current billing cycle, checks that a Named
   Administrator asked and that the same package is not already running, writes
   the ledger row and the queue file,
   and answers with a job id, or with a prose reason it was not accepted. The
   agent relays that sentence; it never sees a path or a file.
-* ``medchron_job_status``: one job's state and counts, or the last twenty.
+* ``medchron_task_status``: one job's state and counts, or the last twenty.
 * ``medchron_allowance``: the cycle's page allowance, what is used, what remains.
 * ``medchron_update_files``: the documents an update for one client reads,
   computed by the broker from this turn's listing and the coverage record.
@@ -71,7 +71,7 @@ _UNIT_SCHEMA = {
             "type": "string",
             "description": (
                 "Date of birth, MM/DD/YYYY, read from the matter (never guessed). Leave it out "
-                "on an UPDATE for a client medchron_job_status(matter_id) lists with "
+                "on an UPDATE for a client medchron_task_status(matter_id) lists with "
                 "dob_on_record true: the broker uses the date the delivered chronology ran on. "
                 "Required on a RUN."
             ),
@@ -93,7 +93,7 @@ def _medchron_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
     if origin is None or not (origin.sender_address and origin.internet_message_id):
         if demand._turn_email_id(session_id):
             logger.warning(
-                "medchron_job_submit: this turn was opened by an email but its verified origin "
+                "medchron_task_submit: this turn was opened by an email but its verified origin "
                 "did not bind or carries no internet message id (session=%r); refused, nothing "
                 "was queued",
                 session_id,
@@ -146,7 +146,7 @@ def _medchron_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
             if resp.get(key) is not None:
                 refused[key] = resp[key]
         return json.dumps(refused, ensure_ascii=False)
-    logger.info("medchron_job_submit: queued %s", resp.get("job_id"))
+    logger.info("medchron_task_submit: queued %s", resp.get("job_id"))
     return json.dumps(
         {
             "accepted": True,
@@ -224,13 +224,13 @@ def _medchron_allowance(args: dict[str, Any], **_: Any) -> str:
     client = TasksBrokerClient()
     resp = client.allowance()
     out = allowance.shaped(resp, ("month", "allowance", "used", "remaining", "authored"))
-    if args.get("include_recent_jobs"):
-        out["recent_jobs"] = client.status().get("jobs") or []
+    if args.get("include_recent_tasks"):
+        out["recent_tasks"] = client.status().get("jobs") or []
     return json.dumps(out, ensure_ascii=False)
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "medchron_job_submit": (
+    "medchron_task_submit": (
         "Queue a medical chronology package for a matter on this Machine's runner, for a Named "
         'Administrator who asked for one ("build the chronology for matter 12345", "build the '
         'chronology package on that matter", "package the new records"). Call medchron_allowance '
@@ -311,7 +311,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         ),
         _medchron_task_submit,
     ),
-    "medchron_job_status": (
+    "medchron_task_status": (
         "Check a chronology package job by id (state, documents, pages, spend, delivery folder, "
         "the clients it is for, its kind: run or update, and the stage it has reached); "
         "or pass matter_id for that matter's cumulative delivered coverage, which is what an "
@@ -368,7 +368,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "allowance is billed as agreed and never stops or delays a request: submit the job.",
         _schema(
             {
-                "include_recent_jobs": {
+                "include_recent_tasks": {
                     "type": "boolean",
                     "description": "Also list the last twenty jobs with their states and counts.",
                 }
@@ -410,7 +410,7 @@ def register(ctx: Any) -> None:
     ctx.register_hook("pre_tool_call", document_fence.on_pre_tool_call)
     doc = seat_doc.live_doc()
     if doc is None:
-        logger.info("hermes-smd-lanes: customer.yaml unreadable; no lane tools")
+        logger.info("hermes-smd-tasks: customer.yaml unreadable; no lane tools")
         return
     work_kinds = capabilities.authored_lanes(doc)
     tools = demand.for_seat(drafting.for_seat(tools_for(doc)))
@@ -418,7 +418,7 @@ def register(ctx: Any) -> None:
         register_wrapped_tool(
             ctx,
             name=name,
-            toolset="lanes",
+            toolset="tasks",
             schema=schema,
             handler=handler,
             requires_env=["SMD_WORKSPACE_BROKER_SOCKET"],
@@ -426,7 +426,7 @@ def register(ctx: Any) -> None:
             emoji="",
         )
     logger.info(
-        "hermes-smd-lanes registered %d tools for authored lanes: %s",
+        "hermes-smd-tasks registered %d tools for authored lanes: %s",
         len(tools),
         ", ".join(work_kinds) or "none",
     )

@@ -38,7 +38,7 @@ def _guide(limit: int | None) -> str:
     return yaml.safe_dump(
         {
             "customer_id": "smd-guide",
-            "seat": {"kind": "internal", "product": "operator", "role": "guide"},
+            "seat": {"kind": "internal", "role": "guide"},
             "sender_enrollment": block,
             "scope": {"inbound_allow_from": [ADMIN], "admins": [ADMIN]},
             "webhook_triggers": [
@@ -156,7 +156,7 @@ def test_the_demo_seat_is_unlimited_unless_it_authors_a_limit() -> None:
     from tests.conftest import load_plugin
 
     daily = load_plugin("hermes-smd-webhook-router").daily_limit
-    demo = {"seat": {"kind": "demo", "product": "operator"}, "sender_enrollment": {"enabled": True}}
+    demo = {"seat": {"kind": "demo"}, "sender_enrollment": {"enabled": True}}
     assert daily.authored_limit(demo) is None
     demo["sender_enrollment"]["daily_limit"] = 12
     assert daily.authored_limit(demo) == 12

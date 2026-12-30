@@ -99,7 +99,7 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
     path.write_text(
         yaml.safe_dump(_doc("smd-note", connectors={"P": {"backend": "mcp:smokeball"}}))
     )
-    work_kinds = _cli("lanes", str(path))
+    work_kinds = _cli("work-kinds", str(path))
     assert work_kinds.returncode == 0 and work_kinds.stdout.split() == ["note"]
     assert _cli("connector", "smokeball", str(path)).returncode == 0
     (tmp_path / "bare.yaml").write_text("personas: []\n")
@@ -108,7 +108,7 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
 
 def test_an_unreadable_config_is_cannot_evaluate_never_no_work_kinds(tmp_path: Path) -> None:
     """Exit 3, nothing on stdout: boot then starts every lane and the self-test runs every check."""
-    out = _cli("lanes", str(tmp_path / "missing.yaml"))
+    out = _cli("work-kinds", str(tmp_path / "missing.yaml"))
     assert out.returncode == 3 and out.stdout == "" and "cannot read" in out.stderr
 
 

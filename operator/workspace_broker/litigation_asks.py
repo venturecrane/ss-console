@@ -1,7 +1,7 @@
 """The list of what would move, and the yes it waits for (2026-12-28).
 
 A staff reassignment's first run writes nothing. It ends held ``awaiting_go`` with its list on the job's row
-(``plan_json``). When its email goes out (``job_note_send``), the broker opens one pending act that carries that list by
+(``plan_json``). When its email goes out (``task_note_send``), the broker opens one pending act that carries that list by
 id (``act_staff_move``) and writes the email from the same list: every case number that moves, each case left alone with
 the request's own words, the tasks, and the events, those on another case or on none named as such. A yes queues a second
 job from the act (``litigation_moves``). A no, no answer in time, or a newer list for the same outgoing person ends the

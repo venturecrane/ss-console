@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def _claim(home: Path, *args: str, now: int) -> str:
         "OPS_FINISHER_BOOT_ID": "boot-a",
         "OPS_FINISHER_LAUNCH": "true",
     }
-    argv = [str(BIN / "ops-finisher-claim"), *args]
+    argv = [str(BIN / "ops-coordinator-take"), *args]
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
@@ -97,7 +98,7 @@ def _exe(path: Path, text: str) -> None:
 
 
 def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
-    """ops-workrunner-run on one claim of ``kind`` whose driver prints ``end``: (the driver's argv, the claim's end)."""
+    """ops-coordinator-run on one claim of ``kind`` whose driver prints ``end``: (the driver's argv, the claim's end)."""
     home, repo, fake = tmp / "home", tmp / "repo", tmp / "bin"
     (home / "finisher" / "claims").mkdir(parents=True, exist_ok=True)
     (home / "finisher" / "claims" / f"{ROW}.json").write_text(json.dumps({"job": ROW, "kind": kind}))
@@ -108,12 +109,14 @@ def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
         'case "$*" in *--check-kind*) exit 0 ;; -c*) echo 3600; exit 0 ;; esac\n'
         f'echo "$*" > {tmp}/driver\necho "WORKRUNNER_END {ROW} {end}"\n',
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp}/claim.log\n')
+    _exe(fake / "ops-coordinator-take", f'#!/bin/sh\necho "$@" >> {tmp}/claim.log\n')
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -123,7 +126,7 @@ def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
         "OPS_FINISHER_BIN": str(fake),
         **extra,
     }
-    subprocess.run([str(BIN / "ops-workrunner-run"), ROW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
+    subprocess.run([str(BIN / "ops-coordinator-run"), ROW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
     return (tmp / "driver").read_text(), (tmp / "claim.log").read_text().strip()
 
 
@@ -136,12 +139,12 @@ def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path
 def test_a_request_passed_on_at_intake_is_taken_by_the_eight_components_whatever_the_switch_says(
     tmp_path: Path,
 ) -> None:
-    """The one driver of a hand-over; its task is left for bin/ops-monitor, never in the form a person takes. FALSIFIER:
+    """The one driver of a hand-over; its task is left for bin/ops-supervisor, never in the form a person takes. FALSIFIER:
     read the switch here, and a request is taken by code nothing here can finish."""
     for n, value in enumerate((None, True, "standalone")):
         tmp = tmp_path / str(n)
         at = tmp / "repo" / "operator" / "ops-machine" / "workspaces.json"
-        at.parent.mkdir(parents=True)
+        at.parent.mkdir(parents=True, exist_ok=True)
         monitor = {} if value is None else {"eight": value}
         at.write_text(json.dumps({"workspaces": {"x": {"seat_app": "hermes-x", "monitor": monitor}}}))
         driver, ended = _run(tmp, "as_asked", "to_monitor")
@@ -232,11 +235,9 @@ def test_a_recipe_kind_still_runs_the_seat_job_driver(tmp_path: Path) -> None:
 
 def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) -> None:
     """The candidate line ``handover`` is the work runner's: claimed in workrunner mode, kind as_asked."""
-    import shutil
-
-    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick = tmp_path / "bin" / "ops-coordinator-tick"
     tick.parent.mkdir()
-    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-coordinator-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")
     shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
@@ -245,7 +246,7 @@ def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) 
         "#!/bin/sh\n"
         'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
         f'echo "$*" >> {tmp_path}/ssh.log\n'
-        'case "$*" in *finisher-awake*) echo finisher-awake ;; *"claim start"*) echo "STARTED x attempt 1" ;; esac\n',
+        'case "$*" in *finisher-awake*) echo finisher-awake ;; *"take start"*) echo "STARTED x attempt 1" ;; esac\n',
     )
     home = tmp_path / "home"
     line = f"CAND\\tacme\\tops-acme\\t{ROW}\\tas_asked\\thandover"
@@ -270,8 +271,8 @@ def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) 
     }
     subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
     sent = (tmp_path / "ssh.log").read_text()
-    assert f"/opt/ops/bin/ops-finisher-claim start {ROW} as_asked workrunner" in sent
-    assert f"ops-finisher-claim orphans {ROW}" in sent  # offered: its claim is never orphaned while the row is open
+    assert f"/opt/ops/bin/ops-coordinator-take start {ROW} as_asked workrunner" in sent
+    assert f"ops-coordinator-take orphans {ROW}" in sent  # offered: its claim is never orphaned while the row is open
 
 
 def test_a_recipe_job_waits_for_a_live_hand_over_and_recipe_jobs_still_run_beside_each_other(tmp_path: Path) -> None:
@@ -406,7 +407,7 @@ _FAILING_AGENT = (
 
 
 def _gated(tmp: Path, kind: str, end: str) -> tuple[bool, str]:
-    """ops-workrunner-run with a walled agent whose canary never passes: (whether the driver ran, the claim's end)."""
+    """ops-coordinator-run with a walled agent whose canary never passes: (whether the driver ran, the claim's end)."""
     agent = tmp / "agent"
     _exe(agent, _FAILING_AGENT.format(tmp=tmp))
     try:

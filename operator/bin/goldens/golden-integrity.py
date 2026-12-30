@@ -213,7 +213,7 @@ def code_path(work: Path) -> dict[str, str]:
 def regenerate(work: Path, py: Path, cap: Path | None, out: Path, names: set[str]) -> None:
     """Each set's harness, in the base tree; a harness's own pass or fail is
     not the verdict (the files it writes are compared below)."""
-    env = {**code_path(work), "JOBS_GOLDENS_OUT": str(out)}
+    env = {**code_path(work), "TASKS_GOLDENS_OUT": str(out)}
     runner = ["-c", "runners/tasks/pyproject.toml"]
     if names & {"host_matrix", "wire"}:
         run([str(py), "-m", "pytest", *runner, f"{RUNNER_TESTS}/test_host_matrix_goldens.py", "-q", "-n", "4", "-k",
@@ -222,7 +222,7 @@ def regenerate(work: Path, py: Path, cap: Path | None, out: Path, names: set[str
     if "ledgers" in names:
         run([str(py), "-m", "pytest", "-p", "no:cacheprovider", "workspace_broker/tests/test_ledger_goldens.py", "-q",
              "-n", "4", "-k", "not every"], work, env, check=False)  # fmt: skip
-    kit_env = {**code_path(work), "JOBS_WRITE_KIT_GOLDENS": "1", "JOBS_WRITE_LANE_GOLDENS": "1"}
+    kit_env = {**code_path(work), "TASKS_WRITE_KIT_GOLDENS": "1", "TASKS_WRITE_ENDING_GOLDENS": "1"}
     runner_tests = (t for f in FAMILIES if f.name in names and f.writes_with == "runner" for t in f.tests)
     for test in (f"{RUNNER_TESTS}/{t}" for t in runner_tests):
         # One file at a time, in the family's order: the model facts read the
@@ -457,6 +457,17 @@ def move_package(tree: Path) -> None:
         shutil.rmtree(tree.parent / ".git")  # only for the tool's file list; ``as_own_base`` makes its own
 
 
+def settle_text(tree: Path) -> None:
+    """The names written as text in the base's code, by one rule (``scripts/rename/settled_text.py``): this PR's
+    instrument says the new ones. The recorded answers are not touched, so each one a new name changes is still named
+    in its set's list."""
+    tool = REPO / "scripts/rename/settled_text.py"
+    if tool.is_file():
+        index(tree.parent)
+        run(["uv", "run", "--no-project", "--python", "3.13", str(tool), "--root", str(tree.parent), "--apply"], REPO)
+        shutil.rmtree(tree.parent / ".git")  # only for the tool's file list
+
+
 def check(a: argparse.Namespace, tmp: Path) -> tuple[list[str], list[str]]:
     """(problems, notices)."""
     base, work = extract(a.base, tmp / "base"), extract(a.base, tmp / "work")
@@ -466,6 +477,7 @@ def check(a: argparse.Namespace, tmp: Path) -> tuple[list[str], list[str]]:
     new = [f for f in families if introduced(f, base)]
     present = [f for f in families if f not in new]
     rename_words(work)
+    settle_text(work)
     overlay(work)
     clear_outputs(work, present)
     index(work.parent)

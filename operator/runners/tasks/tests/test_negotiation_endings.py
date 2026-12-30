@@ -94,7 +94,7 @@ def _triage(seat: Seat, *, closed: set[tuple[str, str]] | None = None) -> list[A
         rows.append({"action_type": "DELIVERY_PROVEN", "metadata": rows[-1]["metadata"]})
     for r in rows:
         r["ts"] = (now - timedelta(hours=1)).isoformat()
-    cfg = types.SimpleNamespace(ended_job_hours=72, lanes={})
+    cfg = types.SimpleNamespace(ended_task_hours=72, lanes={})
     assert work_health.stamped(rows)
     return work_health_proof.delivery_proof_items("seat", rows, cfg, now, closed)  # type: ignore[arg-type]
 

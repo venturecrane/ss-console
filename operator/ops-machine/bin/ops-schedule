@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""ops-schedule install | off <name> | on <name> | list | ticks: this Machine's cron schedule, whole, from the image.
+
+The image's file is the schedule (/opt/ops/crontab-workspace on a client workspace, /opt/ops/crontab on smd-ops). The
+entrypoint runs ``install`` at every boot: it writes ~/.crontab whole from that file and loads it. Nothing is appended
+to or edited in ~/.crontab any more, so a changed line needs no code of its own to reach a volume that has an older one
+(until 2026-12-30 the entrypoint added five lines by name and rewrote a sixth, and one workspace ran a line pointed by
+hand at another copy of its script).
+
+TO STOP A SCHEDULE (docs/runbooks/operator/finisher.md, "Stop it"): ``ops-schedule off <name>``, as ops. The name is
+the script's (``ops-schedule list`` prints them all). It takes effect at once and holds across reboots and new images:
+the names that are off are kept in ~/schedules-off, one a line (# starts a comment), and ``install`` writes each of
+their lines as a comment. ``ops-schedule on <name>`` takes it out again. A name no schedule has is refused, exit 2.
+
+A LINE COMMENTED OUT IN ~/.crontab BY HAND, which was the stop before this script, still stops: ``install`` reads the
+file it is about to replace, and a schedule whose line is commented out there (with a note before it or not), with no live line for the same script,
+goes into ~/schedules-off. So a stop set before this image was deployed holds. A file an older image wrote is kept
+beside it (~/.crontab.old-<time>), never deleted.
+
+A script's old name (a link beside it in the image) means the script: in ~/schedules-off, on the command line and in a
+crontab. A line that is off names it too, so an older image put back by a rollback, whose entrypoint adds any line it
+does not find by its old name, finds it and leaves the stop alone.
+
+``ticks`` prints the names ps may show for the scripts scheduled now, old and new, one a line (bin/ops-idle-stop).
+
+Exit 0 done; 2 a name or a usage that is not one; 1 anything else (the schedule loaded before is still loaded).
+Test seams: OPS_SCHEDULE_FILE (the image's file), OPS_SCHEDULE_BIN (its scripts).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Iterable
+from pathlib import Path
+
+HOME = Path(os.environ.get("HOME", "/home/ops"))
+TAB, OFF = HOME / ".crontab", HOME / "schedules-off"
+BIN = Path(os.environ.get("OPS_SCHEDULE_BIN") or Path(__file__).resolve().parent)
+WORKSPACE = Path("/etc/smd-ops-workspace")
+HEADER = "# Written whole by ops-schedule from the image, at every boot. Do not edit: ops-schedule off <name> stops a line."
+#: Five cron fields and a command. The first three hold no word, so a comment in prose is never read as a schedule.
+LINE = re.compile(r"^((?:[0-9*][0-9*/,-]*\s+){3}[0-9A-Za-z*][0-9A-Za-z*/,-]*\s+[0-9A-Za-z*][0-9A-Za-z*/,-]*)\s+(\S.*)$")
+#: Five cron fields anywhere in a commented line, whatever note a person wrote before them.
+STOPPED = re.compile(
+    r"(?:[0-9*][0-9*/,-]*\s+){3}(?:[0-9*][0-9*/,-]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z,-]*)\s+"
+    r"(?:[0-9*][0-9*/,-]*|(?:mon|tue|wed|thu|fri|sat|sun)[a-z,-]*)\s+(\S.*)$",
+    re.IGNORECASE,
+)
+OFF_LINE = "# off, in ~/schedules-off"
+SHELLS = {"bash", "sh", "env"}
+
+
+def image_file() -> Path:
+    named = os.environ.get("OPS_SCHEDULE_FILE")
+    return Path(named or ("/opt/ops/crontab-workspace" if WORKSPACE.exists() else "/opt/ops/crontab"))
+
+
+def real(name: str) -> str:
+    """The script a name means: an old name is a link beside the script it is now."""
+    at = BIN / name
+    return at.resolve().name if at.is_symlink() else name
+
+
+def old_names(name: str) -> list[str]:
+    return sorted(p.name for p in BIN.iterdir() if p.is_symlink() and real(p.name) == name) if BIN.is_dir() else []
+
+
+def script(command: str) -> str:
+    """The script a schedule's command runs, by the name it has now."""
+    for word in command.split():
+        if os.path.basename(word) not in SHELLS and "=" not in word:
+            return real(os.path.basename(word))
+    return ""
+
+
+def scheduled(command: str, known: Iterable[str]) -> str:
+    """The first of the ``known`` scripts a command names, wherever it stands (``cd x && <script>``); "" for none."""
+    return next((n for w in re.split(r"[\s;&|()'\"`]+", command) if (n := real(os.path.basename(w))) in known), "")
+
+
+def schedules(text: str, known: Iterable[str] = ()) -> tuple[dict[str, str], dict[str, str]]:
+    """(the live lines, the lines commented out) of a crontab, by the script each runs. A commented line counts when
+    it holds five cron fields and, after them, one of the ``known`` scripts; this script's own off lines do not."""
+    live: dict[str, str] = {}
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        bare = line.strip()
+        if bare.startswith("#"):
+            found = None if bare.startswith(OFF_LINE) else STOPPED.search(bare)
+            if found and (name := scheduled(found[1], known)):
+                out[name] = bare
+        elif found := LINE.match(bare):
+            live[scheduled(found[2], known) or script(found[2])] = bare
+    return live, out
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+
+
+def names_off() -> list[str]:
+    words = (line.split("#")[0].strip() for line in read(OFF).splitlines())
+    return list(dict.fromkeys(real(w) for w in words if w))
+
+
+def write(path: Path, text: str) -> None:
+    """Whole or not at all: a full disk or a kill leaves the file there was."""
+    new = path.with_name(path.name + ".new")
+    new.write_text(text, encoding="utf-8")
+    new.chmod(0o600)
+    new.replace(path)
+
+
+def rendered(image: str, off: list[str]) -> str:
+    lines = [HEADER]
+    for line in image.splitlines():
+        found = None if line.lstrip().startswith("#") else LINE.match(line.strip())
+        name = script(found[2]) if found else ""
+        if name and name in off:
+            was = "".join(f" (was {old})" for old in old_names(name))
+            line = f"{OFF_LINE}{was}: {line}"
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def install(switched_on: str = "") -> int:
+    image = read(image_file())
+    known, _ = schedules(image)
+    if not known:
+        print(f"ops-schedule: no schedule in {image_file()}; nothing changed", file=sys.stderr)
+        return 1
+    before = read(TAB)
+    off = [n for n in names_off() if n != switched_on]
+    live, stopped = schedules(before, known)
+    carried = [n for n in stopped if n in known and n not in live and n not in off and n != switched_on]
+    for name in carried:
+        print(f"ops-schedule: {name} was commented out in {TAB}: it stays off")
+    for name in off:
+        if name not in known:
+            print(f"ops-schedule: ~/schedules-off names {name}, which this Machine does not schedule")
+    if before and not before.startswith("# Written whole by ops-schedule"):
+        kept = TAB.with_name(f".crontab.old-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
+        if not kept.exists():
+            write(kept, before)
+            print(f"ops-schedule: the crontab there was is kept as {kept}")
+        for name in sorted(set(live) - set(known)):
+            print(f"ops-schedule: not carried over, no schedule of this image: {live[name]}")
+    if carried or switched_on:
+        said = "# The schedules that are off on this Machine (ops-schedule off|on <name>), one script a line.\n"
+        write(OFF, said + "".join(f"{n}\n" for n in [*off, *carried]))
+    write(TAB, rendered(image, [*off, *carried]))
+    done = subprocess.run(["crontab", str(TAB)], check=False)
+    if done.returncode:
+        print(f"ops-schedule: crontab refused {TAB} (exit {done.returncode})", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    known, _ = schedules(read(image_file()))
+    if argv == ["install"]:
+        return install()
+    if len(argv) == 2 and argv[0] in ("off", "on"):
+        name = real(argv[1])
+        if name not in known:
+            print(f"ops-schedule: no schedule here is named {argv[1]}; they are: {' '.join(known)}", file=sys.stderr)
+            return 2
+        if argv[0] == "on":
+            rc = install(switched_on=name)
+        else:
+            if name not in names_off():
+                said = read(OFF)
+                write(OFF, said + ("" if not said or said.endswith("\n") else "\n") + f"{name}\n")
+            rc = install()
+        if rc == 0:
+            print(f"{name} is {argv[0]}")
+        return rc
+    if argv == ["list"]:
+        off, (live, _) = names_off(), schedules(read(TAB), known)
+        for name, line in known.items():
+            print(f"{'off' if name in off else 'on' if name in live else 'NOT INSTALLED'}\t{name}\t{line}")
+        return 0
+    if argv == ["ticks"]:
+        live, _ = schedules(read(TAB), known)
+        for name in live:
+            if (BIN / name).exists():  # a script of ours; never a general program a line happens to run
+                print("\n".join([name, *old_names(name)]))
+        return 0
+    print("usage: ops-schedule install | off <name> | on <name> | list | ticks", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except OSError as gone:
+        print(f"ops-schedule: {gone}", file=sys.stderr)
+        sys.exit(1)

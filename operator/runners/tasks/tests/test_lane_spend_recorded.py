@@ -90,7 +90,7 @@ def _medchron(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int |
     return d, lambda: broker.records[-1][2].get("cents")
 
 
-LANES = {
+WORK_KINDS = {
     "demand": _demand,
     "drafting": _drafting,
     "litigation": _litigation,
@@ -99,10 +99,10 @@ LANES = {
 }
 
 
-@pytest.mark.parametrize("lane_name", sorted(LANES))
+@pytest.mark.parametrize("lane_name", sorted(WORK_KINDS))
 def test_a_task_without_usage_or_verdict_still_records_nothing_spent(tmp_path, monkeypatch, lane_name):
     """The rule never invents spend: no usage rows, no verdict, 0 (or no figure)."""
-    work_kind, cents = LANES[lane_name](tmp_path, monkeypatch)
+    work_kind, cents = WORK_KINDS[lane_name](tmp_path, monkeypatch)
     _script(work_kind, "import sys\nsys.exit(1)\n")
     work_kind.tick()
     assert not cents()

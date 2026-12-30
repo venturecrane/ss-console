@@ -46,7 +46,7 @@ class _FakeD1:
 def _seat(tmp_path: Path, monkeypatch, *, role: str | None, policy: dict | None) -> None:
     roles = tmp_path / "roles"
     roles.mkdir(exist_ok=True)
-    seat: dict = {"kind": "customer", "product": "operator"}
+    seat: dict = {"kind": "customer"}
     if role:
         seat["role"] = role
         manifest: dict = {"role": role, "persona": "persona.md"}

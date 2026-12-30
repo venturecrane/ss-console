@@ -17,7 +17,7 @@ a lane, unchanged, with a recorder wrapped around the model client:
 
 ``goldens/paid_calls/<case>.jsonl`` holds one event per line. A change to any of
 it fails, except the dotted paths ``allowed-changes.json`` names for that case.
-``JOBS_WRITE_KIT_GOLDENS=1`` rewrites the goldens (then read the diff).
+``TASKS_WRITE_KIT_GOLDENS=1`` rewrites the goldens (then read the diff).
 
 Two more goldens pin the facts the kit will centralise: the cost function over
 a usage grid (``cost-grid.json``), every limit sentence over a grid of inputs

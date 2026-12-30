@@ -81,7 +81,7 @@ class _WorkKind:
         self.jd, self.fail, self.sent = jd, fail, []
         self.broker = self
 
-    def job_dir(self, job_id: str) -> Path:
+    def task_dir(self, job_id: str) -> Path:
         return self.jd
 
     def record(self, job_id: str, state: str, fields: dict) -> dict:

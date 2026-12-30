@@ -77,7 +77,7 @@ def seat(tmp_path, monkeypatch) -> Seat:
         "handover_options: [whole_email]\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path / "proofs"))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path / "proofs"))
     monkeypatch.setattr(audit_verbs, "peer_parent_pid", lambda _pid: 42)  # the gateway's child
     found = Seat(tmp_path / "broker")
     found.arrives(EMAIL)

@@ -64,8 +64,8 @@ def asked(monkeypatch):
     return mod
 
 
-def _plan(job_dir: Path) -> None:
-    data = job_dir / "data"
+def _plan(task_dir: Path) -> None:
+    data = task_dir / "data"
     data.mkdir(parents=True, exist_ok=True)
     (data / served.PLAN).write_text(json.dumps({"sets": [asdict(SET)]}), encoding="utf-8")
     units = [{"key": "set-1", "variant": SET.set_type, "label": "Special Interrogatories, Set One", "served": 0}]
@@ -177,12 +177,12 @@ def test_a_hand_delivery_one_response_short_is_never_recorded(seat, asked):
     """Wired: ``plan`` (the dry run and the live run both) refuses before any write."""
     broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
-    _plan(work_kind.job_dir(jid))
-    short = _record(_doc(work_kind.job_dir(jid) / "short.docx", [1, 2]))
+    _plan(work_kind.task_dir(jid))
+    short = _record(_doc(work_kind.task_dir(jid) / "short.docx", [1, 2]))
     with pytest.raises(Refused, match="no response to asked number 3"):
         dbs.plan(work_kind, jid, short, quiet=False)
     assert _row(broker, jid)["state"] == "failed"
-    whole = _record(_doc(work_kind.job_dir(jid) / "whole.docx", [1, 2, 3]))
+    whole = _record(_doc(work_kind.task_dir(jid) / "whole.docx", [1, 2, 3]))
     p = dbs.plan(work_kind, jid, whole, quiet=False)
     assert fa.answers_line(p["answers"]) == "ANSWERS: checked against the served sets"
     dbs.apply(work_kind, p)
@@ -198,7 +198,7 @@ def test_an_unchecked_hand_delivery_says_so_in_the_record_row_and_on_every_run(
     broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     rec = tmp_path / "record.json"
-    rec.write_text(json.dumps(_record(_doc(work_kind.job_dir(jid) / "w.docx", [1, 2, 3]))))
+    rec.write_text(json.dumps(_record(_doc(work_kind.task_dir(jid) / "w.docx", [1, 2, 3]))))
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)
     monkeypatch.setattr(dbs.drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
@@ -215,14 +215,14 @@ def test_an_owed_set_recorded_on_a_delivered_task_runs_the_same_check(seat, aske
     """The second hand-filing path (``served_deliver.plan_set``) checks before anything else."""
     _broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "failed")
-    _plan(work_kind.job_dir(jid))
-    short = _record(_doc(work_kind.job_dir(jid) / "short.docx", [1, 2]))
+    _plan(work_kind.task_dir(jid))
+    short = _record(_doc(work_kind.task_dir(jid) / "short.docx", [1, 2]))
     with pytest.raises(Refused, match="no response to asked number 3"):
         dbs.plan_set(work_kind, jid, short, "Responses to Special Interrogatories, Set One", quiet=True)
 
 
 def _unknown(monkeypatch, set_type: str) -> None:
-    monkeypatch.setattr(fa, "_served_review", lambda job_dir: {"set-1": {"set_type": set_type}})
+    monkeypatch.setattr(fa, "_served_review", lambda task_dir: {"set-1": {"set_type": set_type}})
 
 
 def test_a_set_whose_asked_numbers_are_unknown_is_recorded_unchecked(tmp_path, asked, monkeypatch):
@@ -244,8 +244,8 @@ def test_a_form_set_with_no_checked_boxes_needs_smds_reason(tmp_path, asked, mon
     assert v["unchecked_reason"] == "checked boxes 1 to 17 by hand against the form"  # the record keeps it
 
 
-def _two_sets(job_dir: Path) -> None:
-    data = job_dir / "data"
+def _two_sets(task_dir: Path) -> None:
+    data = task_dir / "data"
     data.mkdir(parents=True, exist_ok=True)
     second = served.ServedSet(**{**asdict(SET), "set_number": 2})
     (data / served.PLAN).write_text(json.dumps({"sets": [asdict(SET), asdict(second)]}), encoding="utf-8")

@@ -105,7 +105,7 @@ from .transmit_verbs import dispatch_transmit
 KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
 TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
-#: The kinds that bind with no wake: their reply is sent in code by the broker's own ``job_note_send``,
+#: The kinds that bind with no wake: their reply is sent in code by the broker's own ``task_note_send``,
 #: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
 CODE_ONLY_KINDS = frozenset({"handover_job"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
@@ -269,7 +269,7 @@ def _medchron_ledger(broker: BrokerContext) -> MedchronLedger:
     return MedchronLedger(str(broker.audit_db_path), queue)
 
 
-def job_ledger(broker: BrokerContext, kind: str) -> Any:
+def task_ledger(broker: BrokerContext, kind: str) -> Any:
     return _marking_ledger(broker, kind)
 
 
@@ -372,7 +372,7 @@ def reply_key(kind: str, ident: str, row: dict[str, Any]) -> str:
 def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> tuple[dict[str, Any], str]:
     """A job binding's ledger checks: (the row, its reply key), or refused."""
     noun = _NOUN[kind]
-    row = job_ledger(broker, kind).read(ident)
+    row = task_ledger(broker, kind).read(ident)
     if row is None:
         raise BindingRefused(f"there is no {noun} job with that id")
     refused = stop_note.refusal(kind, noun, ident, row, replyable_states(kind))
@@ -774,7 +774,7 @@ __all__ = [
     "BindingRefused",
     "Verified",
     "bind_verb",
-    "job_ledger",
+    "task_ledger",
     "reply_verb",
     "scheduled_subject",
     "verify",

@@ -20,7 +20,7 @@ wire, the audit rows, every ``daemon.json``, the job files, the child
 launches, the wakes, the log lines, the run dir's files and what the busy
 probe and the lane counts read of it.
 
-The old version is the operator tree ``$JOBS_CROSS_VERSION_OLD`` names
+The old version is the operator tree ``$TASKS_CROSS_VERSION_OLD`` names
 (``bin/goldens/cross-version-hosts.py --base <sha>`` extracts the merge-base's
 and runs this file); unset, both sides are this tree, and the file checks the
 instrument itself (a restart at any tick changes nothing a cell records).
@@ -50,14 +50,14 @@ from host_matrix_kit import (
 )
 from host_matrix_lanes import remove
 
-OLD_ENV = "JOBS_CROSS_VERSION_OLD"
-#: The lanes checked (comma-separated); unset, every lane in ``LANES``.
-WORK_KINDS_ENV = "JOBS_CROSS_VERSION_LANES"
+OLD_ENV = "TASKS_CROSS_VERSION_OLD"
+#: The lanes checked (comma-separated); unset, every lane in ``WORK_KINDS``.
+WORK_KINDS_ENV = "TASKS_CROSS_VERSION_KINDS"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 WORKER = TESTS / "host_cross_version_worker.py"
 #: The lanes whose host this check holds (the families moved onto the one host).
-LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
+WORK_KINDS = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
 
 #: Ticks per cell's steps (``host_matrix_cells.STEPS``); a run that ticks a
 #: different number of times fails, so a changed step list cannot go unseen.
@@ -91,7 +91,7 @@ def _old() -> Path:
 
 def _work_kinds() -> tuple[str, ...]:
     raw = os.environ.get(WORK_KINDS_ENV, "")
-    return tuple(x for x in raw.replace(",", " ").split() if x) or LANES
+    return tuple(x for x in raw.replace(",", " ").split() if x) or WORK_KINDS
 
 
 def _ticks(cell: str) -> int:

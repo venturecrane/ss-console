@@ -39,7 +39,7 @@ from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
 from .work_kind_ledger import RecentTasks, SpendMeter, StateRecord
-from .work_kind_take import WORKRUNNER_PREFIX, guard_release, release_table
+from .work_kind_take import DOCUMENT_DELIVERABLES_PREFIX, guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -56,7 +56,7 @@ _ALLOWED_NEXT = {
     "failed": {"running"},
 }
 #: The release edge (``work_kind_take.release_table``): the firm's workspace gives a job it took back to the
-#: lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note (``tasks.negotiation.workspace_task``).
+#: lane gate's wait, ``queued`` with its ``task_for_workspace: <key>`` note (``tasks.negotiation.workspace_task``).
 #: Off the table above, and illegal, word for word, for any row the workspace did not take.
 RELEASE_EDGE = ("running", "queued")
 #: The reason of a run ended because it was still queued or running when the next slot came (``negotiation_verbs``
@@ -252,7 +252,7 @@ def _check_fields(state: str, fields: dict[str, Any]) -> None:
         raise ValueError(f"unknown state {state!r}")
     unknown = set(fields) - set(REPORT_FIELDS)
     if unknown:
-        raise ValueError(f"negotiation_job_record carries only {list(REPORT_FIELDS)}; got {sorted(unknown)}")
+        raise ValueError(f"negotiation_task_record carries only {list(REPORT_FIELDS)}; got {sorted(unknown)}")
     for key in ("cents", *COUNT_FIELDS):
         value = fields.get(key)
         if key in fields and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
@@ -291,7 +291,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     its DDL, its notices and its UPDATE. Its reply mark is its own (a job's or
     a notice's, by id)."""
 
-    JOBS = "negotiation_tasks"
+    TASKS = "negotiation_tasks"
     SPEND = "negotiation_spend"
 
     def _next(self) -> dict[str, Any]:
@@ -312,7 +312,9 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             )
         if state == "failed" and str(fields.get("reason") or "").startswith(GAVE_WAY):
             taken = (
-                cur["state"] == "running" and reason.startswith(WORKRUNNER_PREFIX) and not reason.startswith(ENTERING)
+                cur["state"] == "running"
+                and reason.startswith(DOCUMENT_DELIVERABLES_PREFIX)
+                and not reason.startswith(ENTERING)
             )
             if cur["state"] != "queued" and not taken:
                 raise ValueError(f"negotiation job {job_id} does not give way: {cur['state']}, {reason or 'no reason'}")

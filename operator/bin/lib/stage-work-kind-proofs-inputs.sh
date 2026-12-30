@@ -10,7 +10,7 @@
 # operator/customers/<slug>/lane-proofs.yaml in THIS repo (lane keys, dates and
 # evidence ids only; reviewed in a PR like any config) is validated against
 # this checkout's runner (python -m tasks.work_kind_proof) and copied to
-# vaults/<slug>/lane-proofs.yaml by scripts/lib/lane-proofs-publish.sh, the
+# vaults/<slug>/lane-proofs.yaml by scripts/lib/kind-proofs-publish.sh, the
 # same helper every merge to main runs (scripts/ci-publish-customer-configs.sh).
 # A merged change therefore reaches a running seat without this script: the
 # seat's root config applier adopts the object live (config_applier.work_kind_proofs,
@@ -19,10 +19,10 @@
 # REMOVED (gone means gone); a seat keeps the copy it last adopted
 # (fail-static), so a lane is un-proven by a revocation, never by deleting
 # this file.
-# shellcheck source=../../../scripts/lib/lane-proofs-publish.sh
-source "${REPO_ROOT}/scripts/lib/lane-proofs-publish.sh"
+# shellcheck source=../../../scripts/lib/kind-proofs-publish.sh
+source "${REPO_ROOT}/scripts/lib/kind-proofs-publish.sh"
 _LP_WORK="$(mktemp -d)"
-if lane_proofs_publish "${SLUG}" "${REPO_ROOT}/operator/customers/${SLUG}/lane-proofs.yaml" "${_LP_WORK}"; then
+if kind_proofs_publish "${SLUG}" "${REPO_ROOT}/operator/customers/${SLUG}/lane-proofs.yaml" "${_LP_WORK}"; then
   rm -rf "${_LP_WORK}"
   log "lane-proofs.yaml staged for ${SLUG}"
 else

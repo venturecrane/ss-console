@@ -54,7 +54,7 @@ class _RecordingCtx:
 _PLUGINS = {
     "hermes-smd-workspace": 18,
     "hermes-smd-peer-memory": 1,
-    "hermes-smd-lanes": 19,  # ss-console #2614 submit / status / allowance / update files, the demand job's three, the drafting job's four and its library setup submit and choose, the litigation job's two, moving a colleague's cases' two, the negotiation watch's status, a records request's submit (an SMD note's status went with its turn, 2026-12-12)
+    "hermes-smd-tasks": 19,  # ss-console #2614 submit / status / allowance / update files, the demand job's three, the drafting job's four and its library setup submit and choose, the litigation job's two, moving a colleague's cases' two, the negotiation watch's status, a records request's submit (an SMD note's status went with its turn, 2026-12-12)
 }
 
 
@@ -72,7 +72,7 @@ def _registered_tools(plugin_name: str) -> dict:
 
 @pytest.mark.parametrize("plugin_name,expected_count", _PLUGINS.items())
 def test_every_registered_tool_is_function_shaped(plugin_name, expected_count, request):
-    if plugin_name == "hermes-smd-lanes":
+    if plugin_name == "hermes-smd-tasks":
         # ADR 0100: lane tools register only where a lane is authored, so the
         # pinned count is a seat that authors every lane.
         request.getfixturevalue("authors_everything")

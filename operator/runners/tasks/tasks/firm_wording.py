@@ -63,7 +63,7 @@ from smokeball_connector import logic_in_code
 
 from . import seat_layout, wording_rules_store
 
-ENV_DIR = "JOBS_SPEC_DIR"
+ENV_DIR = "TASKS_SPEC_DIR"
 #: The spec applier's install dir (``spec_applier/__main__.py``).
 DEFAULT_DIR = seat_layout.SPECS
 #: The job's frozen selection, beside its state.

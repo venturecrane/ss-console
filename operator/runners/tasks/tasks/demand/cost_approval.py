@@ -9,7 +9,7 @@ WHY (2026-11-06). A demand whose estimate is over the firm's
 ``per_job_cap_usd`` stops before anything is paid (``run._estimate``), as
 ``failed`` with the setting's name and the estimate, after the free pull and
 preflight have run. ``failed`` is the right ending: it is the one a person can
-resume (``demand_job_resume``), and the stages already done are recorded in
+resume (``demand_task_resume``), and the stages already done are recorded in
 ``data/state.json``, so a resume skips the free pull and goes straight back
 to the estimate. What did not exist was a way to say yes to THIS job: the only
 lever was the firm's cap itself, which every later demand would inherit.
@@ -48,9 +48,9 @@ class Refused(RuntimeError):
 
 
 # ---- the approval file the runner reads ----------------------------------------
-def _approvals(job_dir: Path) -> list[dict[str, Any]]:
+def _approvals(task_dir: Path) -> list[dict[str, Any]]:
     try:
-        data = json.loads((Path(job_dir) / APPROVAL_FILE).read_text(encoding="utf-8"))
+        data = json.loads((Path(task_dir) / APPROVAL_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     rows = data.get("approvals") if isinstance(data, dict) else None
@@ -64,18 +64,18 @@ def _usd(v: Any) -> float | None:
     return f if math.isfinite(f) and f > 0 else None
 
 
-def approved_usd(job_dir: Path) -> float:
+def approved_usd(task_dir: Path) -> float:
     """Every dollar SMD approved past the firm's cap for this job, summed. An
     unreadable file, or a row that is not a positive amount, is no approval:
     the cap stays as the firm set it."""
-    return round(sum(u for u in (_usd(r.get("usd")) for r in _approvals(job_dir)) if u is not None), 2)
+    return round(sum(u for u in (_usd(r.get("usd")) for r in _approvals(task_dir)) if u is not None), 2)
 
 
-def write_approval(job_dir: Path, *, usd: float, by: str, attempt: int, at: str | None = None) -> Path:
-    rows = _approvals(job_dir)
+def write_approval(task_dir: Path, *, usd: float, by: str, attempt: int, at: str | None = None) -> Path:
+    rows = _approvals(task_dir)
     stamp = at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rows.append({"usd": round(float(usd), 2), "by": by, "at": stamp, "attempt": int(attempt)})
-    p = Path(job_dir) / APPROVAL_FILE
+    p = Path(task_dir) / APPROVAL_FILE
     p.write_text(json.dumps({"approvals": rows}, sort_keys=True), encoding="utf-8")
     return p
 
@@ -96,14 +96,14 @@ def plan_approve(d: Any, job_id: str, *, usd: Any, by: str) -> dict[str, Any]:
     if (d.queue / f"{job_id}.json").exists() or (d.queue / f"{MARKER_PREFIX}{job_id}.json").exists():
         raise Refused(f"job {job_id} is already queued to run; nothing was written")
     attempt = int(d._daemon_state(job_id).get("attempts") or 1)
-    if any(int(r.get("attempt") or 0) == attempt for r in _approvals(d.job_dir(job_id))):
+    if any(int(r.get("attempt") or 0) == attempt for r in _approvals(d.task_dir(job_id))):
         raise Refused(f"job {job_id} already has an approval on attempt {attempt}; nothing was written")
     cents = int(round(amount * 100))
     return {
         "job_id": job_id,
         "decision": {"usd": round(amount, 2), "by": by.strip(), "attempt": attempt},
         "resume": {
-            "action": "demand_job_resume",
+            "action": "demand_task_resume",
             "job_id": job_id,
             "reason": f"{CAP_SETTING} widened by SMD for this job only: {cents:,} cents more ({by.strip()})",
         },
@@ -117,9 +117,9 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     from ..broker_client import BrokerError
 
     task_id, dec = p["job_id"], p["decision"]
-    path = d.job_dir(task_id) / APPROVAL_FILE
+    path = d.task_dir(task_id) / APPROVAL_FILE
     before = path.read_text(encoding="utf-8") if path.is_file() else None
-    write_approval(d.job_dir(task_id), usd=dec["usd"], by=dec["by"], attempt=dec["attempt"])
+    write_approval(d.task_dir(task_id), usd=dec["usd"], by=dec["by"], attempt=dec["attempt"])
     d._chown_child(path)
     try:
         d.broker.client._request(p["resume"])

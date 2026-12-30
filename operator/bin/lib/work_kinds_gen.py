@@ -66,7 +66,7 @@ _FIELDS = {
     "skill",
     "queued",
     "queue_dir",
-    "jobs_dir",
+    "tasks_dir",
     "child_pid",
     "wake_word",
     "scheduled",
@@ -81,7 +81,7 @@ _FIELDS = {
     "silent_stops",
     "reply_to_asker_only",
 }
-_QUEUE_DIRS = ("queue_dir", "jobs_dir", "child_pid")
+_QUEUE_DIRS = ("queue_dir", "tasks_dir", "child_pid")
 _TS_KEY = re.compile(r"\A[A-Za-z_$][A-Za-z0-9_$]*\Z")
 
 
@@ -91,7 +91,7 @@ class Lane:
     skill: str
     queued: bool = False
     queue_dir: str | None = None
-    jobs_dir: str | None = None
+    tasks_dir: str | None = None
     child_pid: str | None = None
     wake_word: str | None = None
     scheduled: bool = False
@@ -143,7 +143,7 @@ def _work_kind(name: object, spec: object) -> Lane:
     dirs = {k: _str(name, spec, k, _DIRNAME) for k in _QUEUE_DIRS}
     if queued != all(dirs.values()) or (not queued and any(dirs.values())):
         raise ValueError(
-            f"job lanes: {name}: a queued lane names queue_dir, jobs_dir and child_pid; no other lane does"
+            f"job lanes: {name}: a queued lane names queue_dir, tasks_dir and child_pid; no other lane does"
         )
     firm_inputs = spec.get("firm_inputs")
     if firm_inputs not in (None, "file", "dir"):
@@ -171,7 +171,7 @@ def _work_kind(name: object, spec: object) -> Lane:
         skill=skill,
         queued=queued,
         queue_dir=dirs["queue_dir"],
-        jobs_dir=dirs["jobs_dir"],
+        tasks_dir=dirs["tasks_dir"],
         child_pid=dirs["child_pid"],
         wake_word=wake_word,
         scheduled=spec.get("scheduled") is True,
@@ -200,7 +200,7 @@ def load(path: Path) -> Declaration:
     if not isinstance(extras, list) or not all(isinstance(e, str) and _LANE.match(e) for e in extras):
         raise ValueError(f"{path}: firm_input_extras must be a list of names")
     names = [work_kind.name for work_kind in lanes]
-    for column in ("skill", "wake_word", "audit_prefix", "queue_dir", "jobs_dir", "child_pid"):
+    for column in ("skill", "wake_word", "audit_prefix", "queue_dir", "tasks_dir", "child_pid"):
         values = [getattr(work_kind, column) for work_kind in lanes if getattr(work_kind, column) is not None]
         if len(values) != len(set(values)) and column != "skill":
             raise ValueError(f"{path}: two lanes share a {column}")
@@ -249,7 +249,7 @@ def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
         (
             "KIND_TASKS_DIR",
             "Queued lane -> its job dirs under the run dir.",
-            {work_kind.name: work_kind.jobs_dir for work_kind in lanes if work_kind.queued},
+            {work_kind.name: work_kind.tasks_dir for work_kind in lanes if work_kind.queued},
         ),
         (
             "KIND_CHILD_PID",

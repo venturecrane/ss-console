@@ -5,7 +5,7 @@ client seat (ashton-price) is the first ring and takes every release kind with
 no wait on its release twin (ap-staging), which still takes every release, in
 a ring after the client. These tests pin that on every path a release can reach
 the client: the controller's tick, a laptop full run, a laptop ``--only``, the
-jobs-bundle rings, and the rings file the generator writes.
+tasks-bundle rings, and the rings file the generator writes.
 
 Each test names its falsifier.
 """

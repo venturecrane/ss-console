@@ -120,11 +120,11 @@ def call(broker, action, *, pid=GATEWAY_PID, uid=AGENT_UID, **req):
 
 
 def submit(broker, *, pid=GATEWAY_PID, uid=AGENT_UID, **over):
-    return call(broker, "litigation_job_submit", pid=pid, uid=uid, envelope=_env(**over))
+    return call(broker, "litigation_task_submit", pid=pid, uid=uid, envelope=_env(**over))
 
 
 def scheduled(broker, *, pid=CRON_PID, uid=AGENT_UID):
-    return call(broker, "litigation_job_submit", pid=pid, uid=uid, envelope={"trigger": "scheduled"})
+    return call(broker, "litigation_task_submit", pid=pid, uid=uid, envelope={"trigger": "scheduled"})
 
 
 def audit_rows(db: str) -> list[tuple[str, dict]]:
@@ -351,8 +351,8 @@ def test_a_spent_month_refuses(seat) -> None:
     broker.litigation._now = lambda: datetime.now(timezone.utc)
     firm.write_text(FIRM.format(budget=1))
     task = submit(broker)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 100})
+    call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 100})
     out = submit(broker, message_ref="<again@mail.firm.example>")
     assert out["accepted"] is False and "budget is spent" in out["reason"]
 
@@ -371,7 +371,7 @@ def test_an_extra_envelope_key_refuses(seat) -> None:
     broker, _, _, _, _ = seat
     env = _env()
     env["file_to_matter_id"] = LIBRARY
-    out = call(broker, "litigation_job_submit", envelope=env)
+    out = call(broker, "litigation_task_submit", envelope=env)
     assert out["accepted"] is False and "exactly" in out["reason"]
 
 
@@ -409,7 +409,9 @@ def test_one_scheduled_task_per_pacific_date(seat) -> None:
     broker, _, yaml_path, _, _ = seat
     yaml_path.write_text(_yaml(cron=LIVE_CRON))
     first = scheduled(broker)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=first, state="held", fields={"reason": "scope_empty: x"})
+    call(
+        broker, "litigation_task_record", pid=1, uid=0, job_id=first, state="held", fields={"reason": "scope_empty: x"}
+    )
     out = scheduled(broker)
     assert out["accepted"] is False and out["job_id"] == first
 
@@ -435,7 +437,7 @@ def test_scheduled_initiation_off_refuses(seat) -> None:
 
 def test_a_scheduled_envelope_names_nothing_else(seat) -> None:
     broker, _, _, _, _ = seat
-    out = call(broker, "litigation_job_submit", pid=1, uid=0, envelope={"trigger": "scheduled", "requester": ADMIN})
+    out = call(broker, "litigation_task_submit", pid=1, uid=0, envelope={"trigger": "scheduled", "requester": ADMIN})
     assert out["accepted"] is False
 
 
@@ -451,7 +453,7 @@ def test_root_may_author_a_scheduled_runs_text_and_the_requester_stays_the_recip
         "columns_words": "complaint filed, served, answers",
     }
     env = {"trigger": "scheduled", "request_text": text, "asked": asked}
-    out = call(broker, "litigation_job_submit", pid=1, uid=0, envelope=env)
+    out = call(broker, "litigation_task_submit", pid=1, uid=0, envelope=env)
     assert out["accepted"] is True and (out["report"], out["columns"]) == ("status", "court")
     task = json.loads(queued(queue)[0].read_text())
     assert task["request_text"] == text and task["requester"] == ADMIN and task["trigger"] == "scheduled"
@@ -460,12 +462,12 @@ def test_root_may_author_a_scheduled_runs_text_and_the_requester_stays_the_recip
 def test_only_root_authors_a_scheduled_runs_text(seat) -> None:
     broker, _, yaml_path, _, _ = seat
     yaml_path.write_text(_yaml(cron=LIVE_CRON))
-    out = call(broker, "litigation_job_submit", pid=CRON_PID, uid=AGENT_UID,
+    out = call(broker, "litigation_task_submit", pid=CRON_PID, uid=AGENT_UID,
                envelope={"trigger": "scheduled", "request_text": "complaint filed only", "asked": {}})  # fmt: skip
     assert out["accepted"] is False
     blank = call(
         broker,
-        "litigation_job_submit",
+        "litigation_task_submit",
         pid=1,
         uid=0,
         envelope={"trigger": "scheduled", "request_text": " ", "asked": {}},
@@ -483,11 +485,11 @@ def test_status_is_counts_only_and_root_sees_the_month(seat) -> None:
     broker.litigation._now = lambda: datetime.now(timezone.utc)
     task = submit(broker)["job_id"]
     root = {"pid": 1, "uid": 0}
-    call(broker, "litigation_job_record", **root, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", **root, job_id=task, state="running", fields={})
     files = [{"role": "workbook", "name": "status.xlsx", "size": 1234, "sha256": "a" * 64, "file_id": "f1"}]
     call(
         broker,
-        "litigation_job_record",
+        "litigation_task_record",
         **root,
         job_id=task,
         state="delivered",
@@ -501,23 +503,23 @@ def test_status_is_counts_only_and_root_sees_the_month(seat) -> None:
             "folder_id": "fold",
         },
     )
-    got = call(broker, "litigation_job_status", job_id=task)["job"]
+    got = call(broker, "litigation_task_status", job_id=task)["job"]
     assert got["state"] == "delivered" and got["matters_total"] == 60 and got["flags_new"] == 3
     assert got["file"] == {"name": "status.xlsx", "size": 1234, "sha256": "a" * 64}
     assert "row" not in got and "request_ref" not in got
-    listing = call(broker, "litigation_job_status")
+    listing = call(broker, "litigation_task_status")
     assert "month_cents" not in listing
-    root_listing = call(broker, "litigation_job_status", **root)
+    root_listing = call(broker, "litigation_task_status", **root)
     assert root_listing["month_cents"] == 4200 and root_listing["monthly_budget_cents"] == 75000
 
 
 def test_the_record_audit_carries_counts_and_never_a_file_list(seat) -> None:
     broker, db, _, _, _ = seat
     task = submit(broker)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={})
     call(
         broker,
-        "litigation_job_record",
+        "litigation_task_record",
         pid=1,
         uid=0,
         job_id=task,
@@ -534,10 +536,10 @@ def test_a_discovery_breakdowns_delivered_record_with_its_counts_lands(seat) -> 
     row stayed ``running`` and its DELIVERED audit row was never written."""
     broker, db, _, _, _ = seat
     task = submit(broker)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={})
     counts = {"d12_read_chunks": 350, "d12_verify_chunks": 346, "d12_audit_chunks": 344, "d12_declined": 3}
     out = call(
-        broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="delivered",
+        broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="delivered",
         fields={"stage": "report", "cents": 100, "counts": counts},
     )  # fmt: skip
     assert out["job"]["state"] == "delivered" and out["job"]["counts"] == counts
@@ -549,10 +551,10 @@ def test_a_lost_wake_on_a_delivered_task_is_audited_never_refused(seat) -> None:
     litigation job was refused ("carries only ..."), so no record of it landed."""
     broker, db, _, _, _ = seat
     task = submit(broker)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="delivered", fields={"cents": 100})
+    call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="delivered", fields={"cents": 100})
     wake = {"wake_failed": True, "outcome": "http 503"}
-    out = call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="delivered", fields={"wake": wake})
+    out = call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="delivered", fields={"wake": wake})
     assert out["job"]["state"] == "delivered" and "wake" not in out["job"]
     kind, meta = audit_rows(db)[-1]
     assert kind == "LITIGATION_TASK_DELIVERED" and meta["wake"] == wake
@@ -562,18 +564,18 @@ def test_record_refuses_an_unknown_field_and_an_illegal_move(seat) -> None:
     broker, _, _, _, _ = seat
     task = submit(broker)["job_id"]
     with pytest.raises(ValueError):
-        call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={"matter": "x"})
+        call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={"matter": "x"})
     with pytest.raises(ValueError):
-        call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="delivered", fields={})
+        call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="delivered", fields={})
 
 
 def test_record_and_resume_are_root_only(seat) -> None:
     broker, _, _, _, _ = seat
     task = submit(broker)["job_id"]
     with pytest.raises(PermissionError):
-        call(broker, "litigation_job_record", job_id=task, state="running", fields={})
+        call(broker, "litigation_task_record", job_id=task, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(broker, "litigation_job_resume", job_id=task, reason="x")
+        call(broker, "litigation_task_resume", job_id=task, reason="x")
 
 
 def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
@@ -581,15 +583,15 @@ def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     task = submit(broker)["job_id"]
     root = {"pid": 1, "uid": 0}
     with pytest.raises(ValueError):
-        call(broker, "litigation_job_resume", **root, job_id=task, reason="fixed")
-    call(broker, "litigation_job_record", **root, job_id=task, state="failed", fields={"reason": "unexpected: x"})
+        call(broker, "litigation_task_resume", **root, job_id=task, reason="fixed")
+    call(broker, "litigation_task_record", **root, job_id=task, state="failed", fields={"reason": "unexpected: x"})
     with pytest.raises(ValueError):
-        call(broker, "litigation_job_resume", **root, job_id=task, reason="")
-    out = call(broker, "litigation_job_resume", **root, job_id=task, reason="the extractor is fixed")
+        call(broker, "litigation_task_resume", **root, job_id=task, reason="")
+    out = call(broker, "litigation_task_resume", **root, job_id=task, reason="the extractor is fixed")
     assert out["queued"] is True and (queue / f".resume-{task}.json").is_file()
     assert audit_rows(db)[-1][0] == "LITIGATION_TASK_RESUME_REQUESTED"
     # failed -> running bumps the attempt (the reply binding's key).
-    call(broker, "litigation_job_record", **root, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", **root, job_id=task, state="running", fields={})
     assert broker.litigation.ledger.read(task)["attempt"] == 2
 
 
@@ -604,12 +606,12 @@ def test_a_held_task_carries_its_firm_safe_hold_class(seat) -> None:
     broker, _, _, _, _ = seat
     task = submit(broker)["job_id"]
     root = {"pid": 1, "uid": 0}
-    call(broker, "litigation_job_record", **root, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", **root, job_id=task, state="running", fields={})
     reason = "gate_refused: the gates refused the list: save date (1526)"
     call(
-        broker, "litigation_job_record", **root, job_id=task, state="held", fields={"stage": "gates", "reason": reason}
+        broker, "litigation_task_record", **root, job_id=task, state="held", fields={"stage": "gates", "reason": reason}
     )
-    got = call(broker, "litigation_job_status", job_id=task)["job"]
+    got = call(broker, "litigation_task_status", job_id=task)["job"]
     assert got["state"] == "held" and got["hold_class"] == "smd_finishing"
 
 
@@ -622,14 +624,14 @@ CLOSE_WHY = "SMD filed the status list by hand on 10-14 and told the requester i
 def _held(broker) -> str:
     task = submit(broker)["job_id"]
     root = {"pid": 1, "uid": 0}
-    call(broker, "litigation_job_record", **root, job_id=task, state="running", fields={})
-    call(broker, "litigation_job_record", **root, job_id=task, state="held", fields={"reason": "gate_refused: x"})
+    call(broker, "litigation_task_record", **root, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", **root, job_id=task, state="held", fields={"reason": "gate_refused: x"})
     return task
 
 
 def close(broker, job, **over):
     req = {"job_id": job, "reason": CLOSE_WHY, "source_ref": VFY, **over}
-    return call(broker, "litigation_job_close", pid=1, uid=0, **req)
+    return call(broker, "litigation_task_close", pid=1, uid=0, **req)
 
 
 def test_close_moves_a_held_task_to_failed_once_with_an_ids_only_audit_row(seat) -> None:
@@ -673,10 +675,10 @@ def test_close_refuses_every_state_but_held(seat) -> None:
     task = submit(broker)["job_id"]
     with pytest.raises(ValueError, match="is queued"):
         close(broker, task)
-    call(broker, "litigation_job_record", **root, job_id=task, state="running", fields={})
+    call(broker, "litigation_task_record", **root, job_id=task, state="running", fields={})
     with pytest.raises(ValueError, match="is running"):
         close(broker, task)
-    call(broker, "litigation_job_record", **root, job_id=task, state="failed", fields={"reason": "unexpected: x"})
+    call(broker, "litigation_task_record", **root, job_id=task, state="failed", fields={"reason": "unexpected: x"})
     with pytest.raises(ValueError, match="is failed"):
         close(broker, task)
     with pytest.raises(ValueError, match="no such job"):
@@ -710,7 +712,7 @@ def test_close_is_root_only(seat) -> None:
     task = _held(broker)
     for pid, uid in ((GATEWAY_PID, AGENT_UID), (CRON_PID, AGENT_UID)):
         with pytest.raises(PermissionError):
-            call(broker, "litigation_job_close", pid=pid, uid=uid, job_id=task, reason=CLOSE_WHY, source_ref=VFY)
+            call(broker, "litigation_task_close", pid=pid, uid=uid, job_id=task, reason=CLOSE_WHY, source_ref=VFY)
     assert broker.litigation.ledger.read(task)["state"] == "held"
 
 
@@ -721,10 +723,10 @@ def test_a_closed_task_never_resumes_or_moves(seat) -> None:
     task = _held(broker)
     close(broker, task)
     with pytest.raises(ValueError, match="closed by SMD"):
-        call(broker, "litigation_job_resume", pid=1, uid=0, job_id=task, reason="try again")
+        call(broker, "litigation_task_resume", pid=1, uid=0, job_id=task, reason="try again")
     assert not (queue / f".resume-{task}.json").exists()
     with pytest.raises(ValueError, match="closed by SMD"):
-        call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
+        call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={})
 
 
 def test_an_older_ledger_gains_the_close_columns(tmp_path) -> None:

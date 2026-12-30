@@ -60,7 +60,7 @@ if mode == 'deaf':
 
 @pytest.fixture(autouse=True)
 def _fingerprints(tmp_path, monkeypatch):
-    p = tmp_path / "lane-fingerprints.json"
+    p = tmp_path / "kind-fingerprints.json"
     p.write_text(json.dumps({"medchron": FP, "drafting": FP, "demand": FP}))
     monkeypatch.setenv(work_kind_fingerprint.ENV, str(p))
     return p
@@ -133,12 +133,17 @@ def test_a_work_kind_that_cannot_pause_never_drains(tmp_path):
 def test_which_work_kinds_pause():
     """The lanes whose checkpoints were read for this (the report names each)."""
     from tasks import drafting_work_kind, litigation_work_kind, negotiation_work_kind
-    from tasks.demand_work_kind import DemandLane
-    from tasks.medchron.lane import MedchronLane
+    from tasks.demand_work_kind import DemandWorkKind
+    from tasks.medchron.lane import MedchronWorkKind
 
-    assert drafting_work_kind.DraftingLane.DRAINS_FOR_RELEASE
-    # The chronology lane runs no child since 2026-12-12 (``MedchronLane.RUNS_ON_SEAT``), so nothing of it pauses.
-    for cls in (DemandLane, negotiation_work_kind.NegotiationLane, litigation_work_kind.LitigationLane, MedchronLane):
+    assert drafting_work_kind.DraftingWorkKind.DRAINS_FOR_RELEASE
+    # The chronology lane runs no child since 2026-12-12 (``MedchronWorkKind.RUNS_ON_SEAT``), so nothing of it pauses.
+    for cls in (
+        DemandWorkKind,
+        negotiation_work_kind.NegotiationWorkKind,
+        litigation_work_kind.LitigationWorkKind,
+        MedchronWorkKind,
+    ):
         assert cls.DRAINS_FOR_RELEASE is False, cls
 
 
@@ -159,9 +164,9 @@ def _start_paused(tmp_path: Path, make: Any) -> tuple[Any, Any, str, list[str]]:
     armed = {"done": False}
 
     def poll() -> None:  # the fleet writes its marker once the child is running
-        if not armed["done"] and (work_kind.run_dir / work_kinds.KIND_CHILD_PID[work_kind.LANE]).exists():
+        if not armed["done"] and (work_kind.run_dir / work_kinds.KIND_CHILD_PID[work_kind.WORK_KIND]).exists():
             armed["done"] = True
-            _marker(work_kind, {work_kind.LANE: FP})
+            _marker(work_kind, {work_kind.WORK_KIND: FP})
         real()
 
     work_kind.poll_requests = poll
@@ -185,8 +190,8 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     work_kind, client, jid, own = _start_paused(tmp_path, make)
     st = work_kind._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
-    assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["lane"] == work_kind.LANE
-    assert (work_kind.job_dir(jid) / stop_request.NAME).is_file()
+    assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["lane"] == work_kind.WORK_KIND
+    assert (work_kind.task_dir(jid) / stop_request.NAME).is_file()
     # No failed, no held: nothing the firm or triage reads as a failure. A lane
     # with progress notes adds exactly one: the pause, a note the broker applies
     # without a transition (``drafting_progress.is_note``; internal audit row).
@@ -197,7 +202,7 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     assert work_kind.tick() is None
     hb = _hb(work_kind)
     assert hb["running"] is None and hb["quiesced"] is True
-    assert hb["paused_for_release"] == [{"job_id": jid, "lane": work_kind.LANE, "fingerprint": FP}]
+    assert hb["paused_for_release"] == [{"task_id": jid, "work_kind": work_kind.WORK_KIND, "fingerprint": FP}]
     assert _moves(client) == ["running"]
     # The release ends: the marker goes, the job resumes on the real (fake) runner.
     (work_kind.run_dir / quiesce.NAME).unlink()
@@ -207,7 +212,7 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     assert len(_pause_notes(client)) == (1 if make is _drafting else 0)
     st = work_kind._daemon_state(jid)
     assert not st.get(release_drain.FIELD) and not st.get("infra_requeues")
-    assert not (work_kind.job_dir(jid) / stop_request.NAME).exists()
+    assert not (work_kind.task_dir(jid) / stop_request.NAME).exists()
     work_kind.heartbeat(running=None)
     assert _hb(work_kind)["paused_for_release"] == []
 
@@ -231,14 +236,14 @@ def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_pat
     real = work_kind.poll_requests
 
     def poll() -> None:
-        if (work_kind.run_dir / work_kinds.KIND_CHILD_PID[work_kind.LANE]).exists():
+        if (work_kind.run_dir / work_kinds.KIND_CHILD_PID[work_kind.WORK_KIND]).exists():
             _marker(work_kind, {"medchron": "ffff"} if why == "mismatch" else None)
         real()
 
     work_kind.poll_requests = poll
     assert work_kind.tick() != "interrupted"  # exit 0: the child ran to its own end
     jid = next(d.name for d in work_kind.jobs.iterdir() if (d / "daemon.json").is_file())
-    assert not (work_kind.job_dir(jid) / stop_request.NAME).exists()
+    assert not (work_kind.task_dir(jid) / stop_request.NAME).exists()
     assert not work_kind._daemon_state(jid).get(release_drain.FIELD)
 
 
@@ -246,7 +251,7 @@ def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_pat
 class _WorkKind:
     """What run_child reads of a lane, and nothing else."""
 
-    LANE = "medchron"
+    WORK_KIND = "medchron"
     DRAINS_FOR_RELEASE = True
     heartbeat_seconds = 30.0
 
@@ -359,14 +364,14 @@ def test_a_withdrawn_drain_is_forgotten_so_a_later_machine_stop_is_no_pause(tmp_
 class _Settled:
     """What ``settle`` reads of a lane."""
 
-    LANE = "medchron"
+    WORK_KIND = "medchron"
 
     def __init__(self, root: Path) -> None:
         self.root = root
         self.release_drains = {"J1": FP}
         self.state: dict[str, Any] = {"state": "running"}
 
-    def job_dir(self, job_id: str) -> Path:
+    def task_dir(self, job_id: str) -> Path:
         return self.root / job_id
 
     def _daemon_state(self, job_id: str) -> dict[str, Any]:
@@ -414,7 +419,7 @@ def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
             raise PermissionError("denied")
 
     class D:
-        LANE = "medchron"
+        WORK_KIND = "medchron"
         jobs = Jobs()
 
     assert release_drain.listed(D(), daemon_mod.TERMINAL) == []

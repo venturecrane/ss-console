@@ -38,7 +38,7 @@ class _Broker(ud.FakeBroker):
         self.queue_dir: Path | None = None
 
     def _request(self, req):
-        if req["action"] == "medchron_job_resume":
+        if req["action"] == "medchron_task_resume":
             if self.refuse_resume:
                 raise ValueError("refused for the test")
             self.resumes.append(req)
@@ -62,7 +62,7 @@ def _held(tmp_path: Path, *outcomes: dict):
     real.rows[JOB].update(reason=real.records[-1][2].get("reason"))
     # The real runner also writes its verdict as a file (verdict.py); the
     # fake one only prints it.
-    (d.job_dir(JOB) / "verdict.json").write_text(json.dumps(list(outs)))
+    (d.task_dir(JOB) / "verdict.json").write_text(json.dumps(list(outs)))
     return d, real, state
 
 
@@ -114,7 +114,7 @@ def test_approve_resumes_through_the_broker_with_the_overrun_by_default(tmp_path
     (req,) = broker.resumes
     assert req["allowance_approved_pages"] == 1210 and req["allowance_approved_by"] == "Scott"
     assert req["redo"] == [] and req["reason"].startswith("allowance overage approved by SMD: 1,210 pages")
-    assert allowance.approved_pages(d.job_dir(JOB)) == 1210
+    assert allowance.approved_pages(d.task_dir(JOB)) == 1210
     assert d._daemon_state(JOB)["allowance_decision"]["decision"] == "approved"
 
 
@@ -122,7 +122,7 @@ def test_approve_takes_an_explicit_page_count(tmp_path):
     d, broker, _ = _held(tmp_path)
     allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=2000))
     assert broker.resumes[0]["allowance_approved_pages"] == 2000
-    assert allowance.approved_pages(d.job_dir(JOB)) == 2000
+    assert allowance.approved_pages(d.task_dir(JOB)) == 2000
 
 
 def test_approve_refuses_twice_on_the_same_hold(tmp_path):
@@ -158,7 +158,7 @@ def test_a_refused_resume_takes_the_approval_back_out(tmp_path):
     broker.refuse_resume = True
     with pytest.raises(allowance.Refused, match="taken back out"):
         allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
-    assert allowance.approved_pages(d.job_dir(JOB)) == 0
+    assert allowance.approved_pages(d.task_dir(JOB)) == 0
     assert "allowance_decision" not in d._daemon_state(JOB)
 
 
@@ -180,7 +180,7 @@ def test_approve_on_a_spent_allowance_releases_the_whole_read(tmp_path):
     allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
     (req,) = broker.resumes
     assert req["allowance_approved_pages"] == 900
-    assert allowance.approved_pages(d.job_dir(JOB)) == 900
+    assert allowance.approved_pages(d.task_dir(JOB)) == 900
 
 
 def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budget_is_raised(tmp_path):
@@ -193,7 +193,7 @@ def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budg
     broker.month["cents_used"] = 49_000  # 490 of the synthetic firm's 500 USD; reading costs 19
     with pytest.raises(allowance.Refused, match="Raise monthly_budget_usd"):
         allowance.plan_approve(d, JOB, by="Scott", pages=None)
-    assert broker.resumes == [] and allowance.approved_pages(d.job_dir(JOB)) == 0
+    assert broker.resumes == [] and allowance.approved_pages(d.task_dir(JOB)) == 0
     assert broker.rows[JOB]["reason"] == SPENT_HOLD and d._daemon_state(JOB)["state"] == "held"
     firm = Path(d.firm_config)
     cfg = yaml.safe_load(firm.read_text(encoding="utf-8"))

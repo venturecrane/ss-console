@@ -24,7 +24,7 @@ REFUSED, so no caller can forget: a write with no matter id (it could never be
 purged or probed), a failure or refusal marker, a rehearsal's stub, a scan or
 skip mark, and empty text. A read-only store (a rehearsal) never writes.
 
-ON BY ``JOBS_TEXTCACHE_DIR`` only (every lane seat's boot sets it,
+ON BY ``TASKS_TEXTCACHE_DIR`` only (every lane seat's boot sets it,
 ``templates/entrypoint-work-kinds.sh``). Unset, the store is off and counts what was
 paid, so a job records ``store: off`` instead of looking like a store with no
 hits. A write that fails is logged once and the store goes quiet; it is an
@@ -50,7 +50,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 #: The env var that switches the store on and names its dir.
-ENV = "JOBS_TEXTCACHE_DIR"
+ENV = "TASKS_TEXTCACHE_DIR"
 PAGES = "pages"
 LOCK = ".lock"
 STATS = ".stats.json"
@@ -366,10 +366,10 @@ def record(path: Path, lane: str, on: bool, hits: int, misses: int, quiet: str =
     write_atomic(path, json.dumps(doc, sort_keys=True))
 
 
-def read_record(job_dir: Path) -> dict[str, Any] | None:
+def read_record(task_dir: Path) -> dict[str, Any] | None:
     """A job's store record as its ledger row carries it, or None when the job
     read no page (or ran before the store existed)."""
-    doc = _read(Path(job_dir) / RECORD)
+    doc = _read(Path(task_dir) / RECORD)
     if not isinstance(doc, dict) or doc.get("store") not in ("on", "off"):
         return None
     return {
@@ -381,7 +381,7 @@ def read_record(job_dir: Path) -> dict[str, Any] | None:
 def from_env(
     lane: str, *, read_only: bool = False, log: Callable[[str], None] = print, record_to: Path | None = None
 ) -> PageStore:
-    """The store for a lane that reads a page by itself: on when ``JOBS_TEXTCACHE_DIR`` is set."""
+    """The store for a lane that reads a page by itself: on when ``TASKS_TEXTCACHE_DIR`` is set."""
     return PageStore(os.environ.get(ENV) or None, lane=lane, read_only=read_only, log=log, record_to=record_to)
 
 
@@ -394,10 +394,10 @@ def child_env() -> dict[str, str]:
     return {ENV: os.environ[ENV]} if os.environ.get(ENV) else {}
 
 
-def task_fields(job_dir: Path) -> dict[str, Any]:
+def task_fields(task_dir: Path) -> dict[str, Any]:
     """``{"page_store": ...}`` for a job's final ledger record, or {} when the
     job read no page (``workspace_broker/page_store_meta`` puts it on the row)."""
-    rec = read_record(job_dir)
+    rec = read_record(task_dir)
     return {"page_store": rec} if rec is not None else {}
 
 

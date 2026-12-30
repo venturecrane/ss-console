@@ -29,7 +29,7 @@ def proofs(tmp_path, monkeypatch):
     """The seat's lane-proof directory, with the switch written by each test."""
     base = tmp_path / "proofs"
     base.mkdir()
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(base))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(base))
 
     def switch(*reasons: str) -> None:
         body = "schema: 1\nlanes: {}\nrevoked: []\n"
@@ -237,8 +237,8 @@ def test_the_sweep_verb_is_the_runners(seat, tmp_path, proofs) -> None:
     broker, db, *_ = seat
     broker.audit_db_path = db
     with pytest.raises(PermissionError):
-        call(broker, "handover_sweep")
-    assert call(broker, "handover_sweep", uid=0) == {"ok": True, "ended": []}
+        call(broker, "handed_sweep")
+    assert call(broker, "handed_sweep", uid=0) == {"ok": True, "ended": []}
 
 
 # -- a drafting job that ended held or failed -------------------------------------------
@@ -246,7 +246,7 @@ def test_the_sweep_verb_is_the_runners(seat, tmp_path, proofs) -> None:
 
 def _task_ends(broker, state: str, reason: str) -> str:
     task = submit(broker)["job_id"]
-    call(broker, "drafting_job_record", uid=0, job_id=task, state=state, fields={"reason": reason})
+    call(broker, "drafting_task_record", uid=0, job_id=task, state=state, fields={"reason": reason})
     return task
 
 
@@ -284,8 +284,8 @@ def test_a_task_stop_row_leaves_the_open_read_once_the_task_is_delivered(seat, p
     proofs("job_stopped")
     task = _task_ends(broker, "failed", "revise_not_pinned: a sentence")
     assert len(smd_owed.open_items(db)["owed"]) == 1
-    call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=task, state="delivered", fields={"reason": "done"})
+    call(broker, "drafting_task_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "drafting_task_record", uid=0, job_id=task, state="delivered", fields={"reason": "done"})
     assert smd_owed.open_items(db)["owed"] == []
 
 
@@ -423,7 +423,7 @@ def test_a_held_drafting_task_with_a_filed_document_opens_no_row(seat, proofs) -
     filed = {"files": [{"name": "brief.docx", "size": 10, "role": "draft"}], "folder_id": "F1"}
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE drafting_tasks SET delivery_json = ? WHERE id = ?", (json.dumps(filed), task))
-    call(broker, "drafting_job_record", uid=0, job_id=task, state="held", fields={"reason": "rule_unmet: x"})
+    call(broker, "drafting_task_record", uid=0, job_id=task, state="held", fields={"reason": "rule_unmet: x"})
     assert smd_owed.open_items(db)["owed"] == []
 
 
@@ -459,10 +459,10 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
         resolve_agent_uid=lambda: AGENT_UID,
     )
     proofs("job_stopped")
-    task = m_call(v, "medchron_job_submit", envelope=envelope(request_ref="<chron1@mail.firm.example>"))["job_id"]
+    task = m_call(v, "medchron_task_submit", envelope=envelope(request_ref="<chron1@mail.firm.example>"))["job_id"]
     m_call(
         v,
-        "medchron_job_record",
+        "medchron_task_record",
         peer_pid=1,
         peer_uid=ROOT,
         job_id=task,
@@ -497,7 +497,7 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
     proofs("job_stopped")
     task = d_submit(broker)["job_id"]
     d_call(
-        broker, "demand_job_record", uid=0, job_id=task, state="failed", fields={"reason": "placeholder_in_paper: x"}
+        broker, "demand_task_record", uid=0, job_id=task, state="failed", fields={"reason": "placeholder_in_paper: x"}
     )
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (

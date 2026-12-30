@@ -1,6 +1,6 @@
 """The audit's concurrency is a firm lever, bounded, defaulting to 4.
 
-WHY (2026-10-22). The Curtis chronology reached its audit with 4,902 claims
+WHY (2026-10-22). One large chronology reached its audit with 4,902 claims
 and a client waiting; the audit waits on the model, so its time is close to
 claims / workers, and the 4 was a constant no one could change for one firm.
 """

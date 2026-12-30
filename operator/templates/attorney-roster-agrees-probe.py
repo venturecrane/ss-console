@@ -29,8 +29,8 @@ import sys
 ROOT = os.environ.get("SMD_SEAT_ROOT", "")
 PATHS = {
     "SMD_ATTORNEY_ROSTER_DIR": "/var/lib/smd-config/attorneys",
-    "JOBS_DRAFTING_INPUTS": "/var/lib/smd-config/drafting",
-    "JOBS_DEMAND_INPUTS": "/var/lib/smd-config/demand",
+    "TASKS_DRAFTING_INPUTS": "/var/lib/smd-config/drafting",
+    "TASKS_DEMAND_INPUTS": "/var/lib/smd-config/demand",
     "SMD_CUSTOMER_YAML_PATH": "/var/lib/smd-config/customer.yaml",
 }
 

@@ -39,7 +39,7 @@
 #
 # ORDER IS DECLARED. Every generated sequence keeps the order of `lanes:` below.
 # It is the gateway's tool-registration order (shared/capabilities.py WORK_KINDS,
-# which hermes-smd-lanes walks to register each lane's tools), so changing it
+# which hermes-smd-tasks walks to register each lane's tools), so changing it
 # changes the order of the tools the model sees.
 #
 # COLUMNS (each lane; absent means "no" / "none")
@@ -47,7 +47,7 @@
 #   queued           true: the runner takes its jobs from a queue under the
 #                    run dir (lane-proof and the stop tool cover it), so it has
 #   queue_dir          that queue,
-#   jobs_dir           its job dirs (a finished job's envelope),
+#   tasks_dir           its job dirs (a finished job's envelope),
 #   child_pid          and its child pid file. The chronology's predate the
 #                      other lanes and carry no prefix.
 #   wake_word        the word a job's completion wake uses ("<word> job <ULID>")
@@ -84,7 +84,7 @@ lanes:
     skill: medical-chronology-maintainer
     queued: true
     queue_dir: queue
-    jobs_dir: jobs
+    tasks_dir: jobs
     child_pid: child.pid
     wake_word: chronology
     request_card: true
@@ -97,7 +97,7 @@ lanes:
     skill: demand-letter-drafter
     queued: true
     queue_dir: demand-queue
-    jobs_dir: demand-jobs
+    tasks_dir: demand-jobs
     child_pid: demand-child.pid
     wake_word: demand
     request_card: true
@@ -110,7 +110,7 @@ lanes:
     skill: document-drafter
     queued: true
     queue_dir: drafting-queue
-    jobs_dir: drafting-jobs
+    tasks_dir: drafting-jobs
     child_pid: drafting-child.pid
     wake_word: drafting
     request_card: true
@@ -125,7 +125,7 @@ lanes:
     skill: litigation-status
     queued: true
     queue_dir: litigation-queue
-    jobs_dir: litigation-jobs
+    tasks_dir: litigation-jobs
     child_pid: litigation-child.pid
     wake_word: litigation
     scheduled: true
@@ -143,7 +143,7 @@ lanes:
     skill: negotiation-watch
     queued: true
     queue_dir: negotiation-queue
-    jobs_dir: negotiation-jobs
+    tasks_dir: negotiation-jobs
     child_pid: negotiation-child.pid
     wake_word: negotiation
     scheduled: true

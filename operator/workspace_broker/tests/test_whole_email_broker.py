@@ -28,7 +28,7 @@ NOTE = "Filed the invented email on the matter."
 def switch(tmp_path, monkeypatch):
     base = tmp_path / "proofs"
     base.mkdir()
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(base))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(base))
 
     def write(*options: str, reasons: tuple[str, ...] = (handover.NO_REPLY, handover.REQUEST)) -> None:
         body = "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n" + "".join(f"  - {r}\n" for r in reasons)

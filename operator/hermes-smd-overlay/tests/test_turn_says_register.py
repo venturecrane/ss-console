@@ -30,7 +30,7 @@ def _detail(m: Any) -> str:
 def test_three_says_make_one_reply_in_call_order(mod: Any) -> None:  # noqa: F811
     origin = _email()
     for say in (ONE, TWO, THREE):
-        _note(mod, "drafting_job_submit", {"say": say})
+        _note(mod, "drafting_task_submit", {"say": say})
     assert _check(mod, origin, text=f"{ONE}\n\n{TWO}\n\n{THREE}") is True
     # One line between them is the same reply.
     assert _check(mod, origin, text=f"{ONE}\n{TWO}\n{THREE}") is True
@@ -38,23 +38,23 @@ def test_three_says_make_one_reply_in_call_order(mod: Any) -> None:  # noqa: F81
 
 def test_a_reply_carrying_only_the_last_say_is_held_with_the_whole_reply_quoted(mod: Any) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ONE})
-    _note(mod, "records_job_submit", {"say": TWO})
+    _note(mod, "drafting_task_submit", {"say": ONE})
+    _note(mod, "records_task_submit", {"say": TWO})
     assert _check(mod, origin, text=TWO) is False
     assert f'own paragraph: "{ONE}"' in _detail(mod)
 
 
 def test_the_same_say_twice_is_one_paragraph(mod: Any) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ONE})
-    _note(mod, "drafting_job_submit", {"say": ONE})
+    _note(mod, "drafting_task_submit", {"say": ONE})
+    _note(mod, "drafting_task_submit", {"say": ONE})
     assert _check(mod, origin, text=ONE) is True
 
 
 def test_a_none_with_a_real_say_is_the_real_say(mod: Any) -> None:  # noqa: F811
     origin = _email()
-    _note(mod, "records_job_submit", {"say": "none"})
-    _note(mod, "drafting_job_submit", {"say": ONE})
+    _note(mod, "records_task_submit", {"say": "none"})
+    _note(mod, "drafting_task_submit", {"say": ONE})
     assert _check(mod, origin, text=ONE) is True
 
 
@@ -63,7 +63,7 @@ def test_a_none_alone_holds_nothing_and_tier_two_waits_for_a_real_sentence(mod: 
     It applies only beside a real fixed sentence (tier 1 is the every-reply
     check). FALSIFIER: apply tier 2 on a none-only turn."""
     origin = _email()
-    _note(mod, "records_job_submit", {"say": "none"})
+    _note(mod, "records_task_submit", {"say": "none"})
     assert _check(mod, origin, text="Got it.") is True
     assert _check(mod, origin, text="Our team will look at the schedule.") is True
 
@@ -80,7 +80,7 @@ def test_every_part_the_draft_carries_must_be_the_reply(mod: Any) -> None:  # no
     """An AgentMail-shaped draft carries text and HTML; other words in the HTML
     would be sent."""
     origin = _email()
-    _note(mod, "drafting_job_submit", {"say": ONE})
+    _note(mod, "drafting_task_submit", {"say": ONE})
     assert _check(mod, origin, text=ONE, html=f"<p>{ONE}</p>") is True
     # The block rule holds in the HTML part too: there the sentence is missing.
     assert _check(mod, origin, text=ONE, html="<p>Received. Your memo is in hand.</p>") is False

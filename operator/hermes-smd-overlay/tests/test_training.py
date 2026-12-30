@@ -56,7 +56,7 @@ def _seat_doc(
         progress["managed"] = True
     return {
         "customer_id": "guide-test",
-        "seat": {"kind": "internal", "product": "operator", "role": role},
+        "seat": {"kind": "internal", "role": role},
         "sender_enrollment": {"enabled": True},
         "scope": {"inbound_allow_from": [ADMIN], "admins": [ADMIN]},
         "personas": [

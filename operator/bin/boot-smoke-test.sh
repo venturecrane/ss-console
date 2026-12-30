@@ -308,7 +308,7 @@ vendor_inconclusive() {
 IDLE_STALE_MARK="SMD_IDLE_STALE"
 idle_stale() {
   [[ "$2" == *"${IDLE_STALE_MARK}"* ]] || return 1
-  check_warn "$1: $(printf '%s\n' "$2" | grep -m1 'stale pidfile' || echo 'a stale job-child pidfile')"
+  check_warn "$1: $(printf '%s\n' "$2" | grep -m1 'stale pidfile' || echo 'a stale task-child pidfile')"
 }
 
 ssh_check() { # <step> <command as reported> <command as run on the Machine>
@@ -543,7 +543,7 @@ authored() {
 }
 # A lane is ALSO authored when this checkout's customer.yaml enables the skill
 # that drives it, the expectation the in-image self-test uses (selftest.sh
-# lane_skill). Without it this smoke pass-skipped a seat that offered demand
+# work_kind_skill). Without it this smoke pass-skipped a seat that offered demand
 # letters with no demand inputs (pilot-smokeball, 2026-10-23); the image failed it.
 kind_authored() {
   if [ "$1" = medchron ]; then
@@ -557,7 +557,7 @@ kind_authored() {
 # image booted its thread. The same predicate the entrypoint uses. Cannot evaluate
 # reads as runs.
 running_kinds() {
-  PYTHONPATH="${OVERLAY_DIR}" uv run --quiet --no-project --with pyyaml python3 -m shared.capabilities lanes "${CUSTOMER_YAML}" 2>/dev/null
+  PYTHONPATH="${OVERLAY_DIR}" uv run --quiet --no-project --with pyyaml python3 -m shared.capabilities work-kinds "${CUSTOMER_YAML}" 2>/dev/null
 }
 kind_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
@@ -584,7 +584,7 @@ kind_skill_enabled() {
 from shared import capabilities, seat_config
 doc = seat_config.load(sys.argv[1], encoding="utf-8", on_missing="raise")
 print(*capabilities.enabled_skills(doc), sep="\n")' "${CUSTOMER_YAML}")" \
-    || fail "lane-skill-enabled — could not read the enabled skills from ${CUSTOMER_YAML} (reason above)"
+    || fail "kind-skill-enabled — could not read the enabled skills from ${CUSTOMER_YAML} (reason above)"
   grep -qxF "${skill}" <<<"${on}"
 }
 

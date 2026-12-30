@@ -421,7 +421,9 @@ def test_seat_and_output_classes_apply_live() -> None:
     volume yaml, never rendered into SOUL.md.
     """
     assert live_writable("seat.kind")
-    assert live_writable("seat.product")
+    assert live_writable(
+        "seat.product"
+    )  # a copy published before 2026-12-30 still holds it; the diff drops it
     assert live_writable("output_classes.staff.voice_spec")
     assert live_writable("output_classes.outbound_client.format_spec")
 

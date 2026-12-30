@@ -48,7 +48,7 @@ class World:
         self.tmp, self.home, self.space = tmp, tmp / "home", tmp / "space"
         self.claims = self.space / "finisher" / "claims"
         self.claims.mkdir(parents=True)
-        for name in ("ops-finisher-tick", "ops-lock-run", "ops-bounded"):
+        for name in ("ops-coordinator-tick", "ops-lock-run", "ops-bounded"):
             (tmp / "bin").mkdir(exist_ok=True)
             shutil.copy(BIN / name, tmp / "bin" / name)
         _exe(tmp / "bin" / "ops-triage", f'#!/bin/sh\necho "$2" >> {tmp}/subjects\ncat "$3" >> {tmp}/mails\n')
@@ -57,8 +57,8 @@ class World:
             "#!/bin/bash\n"
             'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
             'cmd="${@: -1}"\n'
-            'case "$cmd" in *finisher-awake*) echo finisher-awake ;; /opt/ops/bin/ops-finisher-claim*)\n'
-            f"  HOME={self.space} exec bash {BIN}/ops-finisher-claim ${{cmd#/opt/ops/bin/ops-finisher-claim}} ;; esac\n",
+            'case "$cmd" in *finisher-awake*) echo finisher-awake ;; /opt/ops/bin/ops-coordinator-take*)\n'
+            f"  HOME={self.space} exec bash {BIN}/ops-coordinator-take ${{cmd#/opt/ops/bin/ops-coordinator-take}} ;; esac\n",
         )
         spaces = {"acme": {"app": "ops-acme", "seat_app": "hermes-acme",
                            "workrunner": {"enabled_kinds": enabled}, "handover": {"reasons": ["request"]}}}  # fmt: skip
@@ -90,7 +90,7 @@ class World:
             "OPS_FINISHER_BOOT_ID": "boot-new",
             "OPS_FINISHER_LAUNCH": "true",
         }
-        subprocess.run([str(self.tmp / "bin" / "ops-finisher-tick")], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
+        subprocess.run([str(self.tmp / "bin" / "ops-coordinator-tick")], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
 
     def text(self, name: str) -> str:
         path = self.tmp / name

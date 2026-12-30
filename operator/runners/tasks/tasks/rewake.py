@@ -1,4 +1,4 @@
-"""`jobs rewake <job_id> --by WHO --why WHY [--lane LANE] [--again]`: start
+"""`jobs rewake <job_id> --by WHO --why WHY [--lane WORK_KIND] [--again]`: start
 one finished job's DELIVER turn again, so the email it owed goes out.
 
 The case it exists for (A&P 201167, 2026-10-20): a negotiation alert's turn
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import seat_layout
-from .work_kind_proof_cli import DEFAULT_RUN_DIR, JOBS
+from .work_kind_proof_cli import DEFAULT_RUN_DIR, TASKS
 
 #: Proof alerts a re-send must be able to raise again within the day.
 _RESET_ALERTS = ("reply_unproven:", "wake_lost:")
@@ -81,7 +81,7 @@ def post_id(d: Any, job_id: str, wake: dict[str, Any]) -> str:
     gateway admitted it re-posts under the same id and is deduped."""
     if stamp(d._daemon_state(job_id), wake):
         d._write_state(job_id, wake=wake, wake_seq=wake["seq"])
-    return handoff_id(d.LANE, job_id, wake)
+    return handoff_id(d.WORK_KIND, job_id, wake)
 
 
 def _iso(epoch: float) -> str:
@@ -133,7 +133,7 @@ def rewake(
     clock: Callable[[], float] = time.time,
     thread: ThreadCheck | None = None,
 ) -> int:
-    p = run_dir / JOBS[lane] / job_id / "daemon.json"
+    p = run_dir / TASKS[lane] / job_id / "daemon.json"
     if not p.is_file():
         print(f"no {lane} job {job_id} on this seat (wiped at 72 h, or never here)")
         return 2
@@ -221,7 +221,7 @@ def _run(args: Any) -> int:
 def add(sub: Any) -> None:
     rw = sub.add_parser("rewake", help="start one finished job's DELIVER turn again (a stopped alert or reply)")
     rw.add_argument("job_id", help="the job id (for a negotiation alert, the notice id)")
-    rw.add_argument("--lane", choices=sorted(JOBS), default="negotiation")
+    rw.add_argument("--lane", choices=sorted(TASKS), default="negotiation")
     rw.add_argument("--run-dir", default=DEFAULT_RUN_DIR)
     rw.add_argument("--by", default="", help="who is re-sending")
     rw.add_argument("--why", default="", help="why the first one did not go")

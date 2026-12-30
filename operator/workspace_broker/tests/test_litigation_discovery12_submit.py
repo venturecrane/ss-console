@@ -75,10 +75,10 @@ def test_root_may_send_it_on_the_scheduled_path_to_the_authored_recipient(seat) 
     text = "The 12-section discovery breakdown on all litigated files."
     env = {"trigger": "scheduled", "request_text": text, "asked": BREAKDOWN}
     yaml_path.write_text(_yaml())
-    off = call(broker, "litigation_job_submit", pid=1, uid=0, envelope=env)
+    off = call(broker, "litigation_task_submit", pid=1, uid=0, envelope=env)
     assert off["accepted"] is False and "not switched on" in off["reason"]
     yaml_path.write_text(_on(_yaml()))
-    out = call(broker, "litigation_job_submit", pid=1, uid=0, envelope=env)
+    out = call(broker, "litigation_task_submit", pid=1, uid=0, envelope=env)
     assert out["accepted"] is True and out["report"] == "discovery12", out
     task = json.loads(queued(queue)[0].read_text())
     assert task["report"] == "discovery12" and task["requester"] == ADMIN and task["trigger"] == "scheduled"

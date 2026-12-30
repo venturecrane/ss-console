@@ -4,35 +4,35 @@ The firm's workspace takes an open hand-over row (``handover.py``), does the wor
 through four root-only verbs, each run by root's ``tasks.handover_seat`` command, which the workspace
 driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 
-* ``handover_row``: one open hand-over row with what the workspace lays out as inputs: the request
+* ``handed_row``: one open hand-over row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
   words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
-  (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handover_mail``). The first
+  (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handed_mail``). The first
   read is the workspace's claim (``claimed_at``), and the Record's entry that the work started
-  (``handover_record``). A row not open, or not the workspace's, is refused.
-* ``handover_answered``: whether a reply went out in the row's thread after its claim (``answered_since.py``),
+  (``handed_record``). A row not open, or not the workspace's, is refused.
+* ``handed_answered``: whether a reply went out in the row's thread after its claim (``answered_since.py``),
   asked by the workspace's finish before anything is filed or sent; with ``reclaim`` the claim moves to now,
   so the thread the work is read again with holds that reply. Nothing is closed: the agent judges what is left.
-* ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
+* ``handed_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
   claim (``handover_mail.py``), for the workspace only;
-* ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, with the Record's entry for the
-  documents it filed, ``handover_record``; the reply writes its own). The filed documents (each read back by id on the matter,
+* ``handed_deliver``: the row delivered (recorded in ``handover_deliveries``, with the Record's entry for the
+  documents it filed, ``handed_record``; the reply writes its own). The filed documents (each read back by id on the matter,
   with its sha256) and the workspace's own ``message``, or with none an answer's checked sentences in code's
   fixed words (``handover_settle.reply_text``), are recorded in ``handover_deliveries`` and the row is closed. The
-  reply then goes out once, in code, through the broker's own ``job_note_send`` (no model, no gateway
+  reply then goes out once, in code, through the broker's own ``task_note_send`` (no model, no gateway
   turn) under the bound-reply claim as kind ``handover_job`` (``reply_binding.py``; this module's
   :class:`HandedLedger` marks it). A row another route
   delivered meanwhile (closed) answers ``already_delivered``; nothing is recorded twice. It closes only its own
   row: another request in the same conversation is never closed by it (:func:`deliver`).
-* ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
+* ``handed_end``: the workspace could not: the row ends could-not with one code of the closed list
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
-* ``handover_stage``: the workspace finished the row and STAGED it for SMD's check
+* ``handed_stage``: the workspace finished the row and STAGED it for SMD's check
   (workrunner_adapters/handover_staged.py): nothing filed, nothing sent. The row stays open and the
   workspace's; ``staged_at`` is set once and its deadline moves to ``handover.STAGED_DEADLINE`` from then, so
   the seat's 3-hour clock never ends a result that only waits on the check. A row not open, or not the
   workspace's, is refused.
-* ``handover_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
+* ``handed_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
   the job, by the one rule (``handover.hands_over``), when the seat has ``job_stopped`` on and the job
   filed nothing. A job of the general kind (``as_asked``) never opens one, so a hand-over can never hand
   over again.
@@ -52,7 +52,7 @@ from . import (
     handover,
     handover_chron,
     handover_correct,
-    handover_record,
+    handed_record,
     handover_settle,
     handover_tasks,
     litigation_handed,
@@ -73,13 +73,13 @@ ADD_ATTACH = "ALTER TABLE handover_deliveries ADD COLUMN attach_json TEXT NOT NU
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 VERBS: tuple[str, ...] = (
-    "handover_row",
-    "handover_mail",
-    "handover_deliver",
-    "handover_end",
-    "handover_stage",
-    "handover_stop_open",
-    "handover_answered",
+    "handed_row",
+    "handed_mail",
+    "handed_deliver",
+    "handed_end",
+    "handed_stage",
+    "handed_stop_open",
+    "handed_answered",
 )
 
 
@@ -155,7 +155,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
 
 def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
     """Every document an earlier hand-over made for a task of the same lane and matter, newest first by when its bytes
-    were delivered or last corrected (``handover_correct``), of the same document class
+    were delivered or last corrected (``handed_correct``), of the same document class
     (``klass`` None: of any; a task's own, or its row's from before tasks), each
     ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
     conn = _connect(db_path)
@@ -188,7 +188,7 @@ def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, o
 
 def _inferred(env: dict[str, Any]) -> bool:
     """Whether the row's matter is only the seat's guess (``smd_owed.INFERRED``): never prepared from or filed on
-    until the workspace confirms it (``handover_matter``)."""
+    until the workspace confirms it (``handed_matter``)."""
     return env.get(smd_owed.SET_BY) == smd_owed.INFERRED
 
 
@@ -291,7 +291,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "tasks": tasks,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
-        # The seat's guess, apart: the workspace confirms it, or another, through ``handover_matter``.
+        # The seat's guess, apart: the workspace confirms it, or another, through ``handed_matter``.
         "inferred_matter_id": str(guessed.get("id") or ""),
         "inferred_matter_number": str(guessed.get("number") or ""),
         "delivered": _delivered(db_path, row, env, tasks),
@@ -424,7 +424,7 @@ def deliver(
         conn.commit()
     finally:
         conn.close()
-    handover_record.filed(db_path, row, tasks, proven)
+    handed_record.filed(db_path, row, tasks, proven)
     return {"ok": True, "delivered": True, **owes}
 
 
@@ -615,7 +615,7 @@ def _answer(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
     db = _db(broker)
-    if action == "handover_row":
+    if action == "handed_row":
         owed = str(request.get("owed_id") or "")
         if broker.msgraph is not None:
             from . import handover_mail
@@ -625,14 +625,14 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
         return _answer(lambda: handover_settle.row_answer(broker.msgraph, read_row(db, owed)))
-    if action == "handover_mail":
+    if action == "handed_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}
         from . import handover_mail
 
         ops = broker.msgraph
         return _answer(lambda: handover_mail.mail(db, ops, str(request.get("owed_id") or "")))
-    if action == "handover_deliver":
+    if action == "handed_deliver":
         attach = request.get("attach")
         return handover_settle.or_discard(
             attach,
@@ -653,7 +653,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 )
             ),
         )
-    if action == "handover_end":
+    if action == "handed_end":
         code = str(request.get("code") or "")
         if code not in handover.COULD_NOT or code == "deadline":
             return {"ok": False, "error": "not_a_could_not_code"}
@@ -663,12 +663,12 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 "ended": handover.end_could_not(db, _append(broker), _owed_id(request.get("owed_id")), code),
             }
         )
-    if action == "handover_stage":
+    if action == "handed_stage":
         return _answer(lambda: handover_settle.stage(db, str(request.get("owed_id") or ""), request.get("tasks")))
-    if action == "handover_answered":
+    if action == "handed_answered":
         owed, reclaim = str(request.get("owed_id") or ""), request.get("reclaim") is True
         return _answer(lambda: answered(db, owed, reclaim, broker.msgraph))
-    if action == "handover_stop_open":
+    if action == "handed_stop_open":
         opened = open_stop(
             db,
             _append(broker),

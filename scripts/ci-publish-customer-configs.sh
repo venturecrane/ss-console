@@ -4,7 +4,7 @@
 #   fleet/specs/<slug>/<sha256>.json      the compiled seat spec, content-addressed
 #   vaults/<slug>/spec-pointer.json       names that spec and signs its bytes
 #   vaults/<slug>/lane-proofs.yaml        the kinds of work the seat's own route
-#                                         runs (scripts/lib/lane-proofs-publish.sh,
+#                                         runs (scripts/lib/kind-proofs-publish.sh,
 #                                         shared with the provisioner), validated by
 #                                         python -m tasks.work_kind_proof first, written
 #                                         before the spec that names its sha256
@@ -126,8 +126,8 @@ assert_spec_key() {
 
 # shellcheck source=lib/seat-spec-inputs.sh
 source "${SCRIPT_DIR}/lib/seat-spec-inputs.sh"
-# shellcheck source=lib/lane-proofs-publish.sh
-source "${SCRIPT_DIR}/lib/lane-proofs-publish.sh"
+# shellcheck source=lib/kind-proofs-publish.sh
+source "${SCRIPT_DIR}/lib/kind-proofs-publish.sh"
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "${work_dir}"' EXIT
@@ -257,7 +257,7 @@ publish_seat() {
   # carries a spec naming bytes it does not hold.
   still_main_head || return 0
   lp_rc=0
-  lane_proofs_publish "$slug" "operator/customers/${slug}/lane-proofs.yaml" "$work_dir" | sed "s/^/${slug}: /" || lp_rc=$?
+  kind_proofs_publish "$slug" "operator/customers/${slug}/lane-proofs.yaml" "$work_dir" | sed "s/^/${slug}: /" || lp_rc=$?
   if [[ "$lp_rc" -eq 2 ]]; then
     echo "::error::${slug}: lane-proofs.yaml upload state is unknown: it was sent but not verified (above), so the seat may adopt it; nothing else published for this seat"
     fail=1

@@ -30,7 +30,7 @@ from bin.tests.test_fleet_bundles import V1, V2, World
 HERE = Path(busy.__file__).resolve().parent
 FP_A = "a" * 64
 FP_B = "b" * 64
-LANES = frozenset({"drafting"})
+WORK_KINDS = frozenset({"drafting"})
 
 
 def _facts(**kw: Any) -> dict[str, Any]:
@@ -76,17 +76,18 @@ def test_a_drain_list_naming_an_unknown_work_kind_is_refused(tmp_path: Path) -> 
     assert drain.load_work_kinds(tmp_path / "absent.yaml") == frozenset()
 
 
-def test_manifest_fingerprints_are_read_only_when_well_formed() -> None:
-    assert drain.lane_fingerprints({"lane_fingerprints": {"drafting": FP_A, "records": "not hex!"}}) == {
-        "drafting": FP_A
-    }
-    assert drain.lane_fingerprints({"name": "jobs"}) == {} and drain.lane_fingerprints(None) == {}
+@pytest.mark.parametrize(
+    "key", ["work_kind_fingerprints", "lane_fingerprints"]
+)  # the second: published before 2026-12-30
+def test_manifest_fingerprints_are_read_only_when_well_formed(key: str) -> None:
+    assert drain.work_kind_fingerprints({key: {"drafting": FP_A, "records": "not hex!"}}) == {"drafting": FP_A}
+    assert drain.work_kind_fingerprints({"name": "jobs"}) == {} and drain.work_kind_fingerprints(None) == {}
 
 
 # -- the judgement ----------------------------------------------------------------------
 def test_an_idle_seat_asks_for_no_drain() -> None:
     assert not busy.decide(_facts(), target={"drafting": FP_A}).busy
-    assert drain.drain_for(_facts(), LANES, {"drafting": FP_A}, _judge({"drafting": FP_A})) == {}
+    assert drain.drain_for(_facts(), WORK_KINDS, {"drafting": FP_A}, _judge({"drafting": FP_A})) == {}
 
 
 def test_a_drafting_task_whose_work_kind_code_is_unchanged_is_asked_to_pause() -> None:
@@ -94,13 +95,13 @@ def test_a_drafting_task_whose_work_kind_code_is_unchanged_is_asked_to_pause() -
     # beat is "other work": no drain is ever written.
     target = {"drafting": FP_A}
     assert busy.decide(DRAFTING, target=target).busy
-    assert drain.drain_for(DRAFTING, LANES, target, _judge(target)) == {"drafting": FP_A}
+    assert drain.drain_for(DRAFTING, WORK_KINDS, target, _judge(target)) == {"drafting": FP_A}
 
 
 def test_no_drain_when_the_release_names_no_fingerprint_for_the_work_kind() -> None:
-    # An older target bundle (no lane_fingerprints): the seat cannot compare, so nothing pauses.
+    # An older target bundle (no work_kind_fingerprints): the seat cannot compare, so nothing pauses.
     for target in (None, {}, {"records": FP_A}):
-        assert drain.drain_for(DRAFTING, LANES, target, _judge(target)) == {}
+        assert drain.drain_for(DRAFTING, WORK_KINDS, target, _judge(target)) == {}
 
 
 @pytest.mark.parametrize(
@@ -120,7 +121,7 @@ def test_no_drain_while_anything_else_holds_the_release(other: dict[str, Any]) -
     facts = _facts(children=[_child()], lanes=[_beat()])
     facts.update(other)
     target = {"drafting": FP_A, "litigation": FP_A, "medchron": FP_A}
-    assert drain.drain_for(facts, LANES, target, _judge(target)) == {}
+    assert drain.drain_for(facts, WORK_KINDS, target, _judge(target)) == {}
 
 
 def test_a_paused_task_is_idle_only_for_the_fingerprint_it_paused_under() -> None:
@@ -133,7 +134,15 @@ def test_a_paused_task_is_idle_only_for_the_fingerprint_it_paused_under() -> Non
     assert unknown.busy and "names no fingerprint" in unknown.reasons[0]
     # A paused job on changed code is other work: a second drafting job is not paused under it.
     both = dict(PAUSED_A, children=[_child()])
-    assert drain.drain_for(both, LANES, {"drafting": FP_B}, _judge({"drafting": FP_B})) == {}
+    assert drain.drain_for(both, WORK_KINDS, {"drafting": FP_B}, _judge({"drafting": FP_B})) == {}
+
+
+def test_a_paused_task_said_in_the_newer_names_is_the_same_task() -> None:
+    # FALSIFIER: read only job_id and lane, and a renamed seat's paused task can never be judged: no release lands.
+    said = [{"task_id": "job-1", "work_kind": "drafting", "fingerprint": FP_A}]
+    old = [{"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}]
+    new, known = (drain.paused_tasks(_facts(lanes=[_beat(running=None, paused_for_release=r)])) for r in (said, old))
+    assert new == known == (old, [])
 
 
 def test_a_paused_task_record_that_cannot_be_read_is_busy() -> None:
@@ -167,7 +176,7 @@ def _gate(fly: FakeFly) -> busy.BusyGate:
     def sleep(s: float) -> None:
         clock[0] += s
 
-    return busy.BusyGate(fly, "test", sleep=sleep, clock=lambda: clock[0], drain_work_kinds=LANES)
+    return busy.BusyGate(fly, "test", sleep=sleep, clock=lambda: clock[0], drain_work_kinds=WORK_KINDS)
 
 
 def test_the_gate_asks_for_a_pause_then_reads_the_paused_task_as_idle() -> None:
@@ -245,7 +254,7 @@ def _publish_with(w: World, version: str, fingerprints: dict[str, str] | None) -
     key = bundle_manifest_key("jobs", version)
     manifest = json.loads(w.r2.get_bytes(key) or b"{}")
     if fingerprints is not None:
-        manifest["lane_fingerprints"] = fingerprints
+        manifest["work_kind_fingerprints"] = fingerprints
     w.r2.put_bytes(key, json.dumps(manifest).encode())
 
 
@@ -272,7 +281,7 @@ def _record(w: World) -> list[Any]:
 
 def _world(fingerprints: dict[str, str] | None) -> World:
     w = World(["lane-a"])
-    w.gate._drain_work_kinds = LANES
+    w.gate._drain_work_kinds = WORK_KINDS
     _publish_with(w, V1, fingerprints)
     _publish_with(w, V2, fingerprints)
     assert w.run("lane-a", V1).state == "done"
@@ -334,7 +343,7 @@ def test_a_rolled_back_release_keeps_the_marker_and_its_drain_until_the_verdict(
 class _AlignWithFingerprints:
     """An aligner whose target bundle names the seat's own fingerprints: equal, yet the image changes."""
 
-    def lane_fingerprints(self, al: Any) -> tuple[dict[str, str], str]:
+    def work_kind_fingerprints(self, al: Any) -> tuple[dict[str, str], str]:
         return {"drafting": FP_A}, "lane fingerprints from m/cur.json"
 
 

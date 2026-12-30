@@ -22,7 +22,7 @@
 #   listed, so the caller's log line says which.
 #
 # THE STATE FILE (2026-10-23). The same verdict is written, root-owned 0644,
-# to ${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/<prefix>.inputs as one word:
+# to ${SMD_KIND_INPUTS_STATE_DIR:-/run/smd-kinds}/<prefix>.inputs as one word:
 # fetched | kept (fetch failed, the seat's earlier copy stays) | absent (a clean
 # vault listing holds none) | unreachable (the vault holds them or could not be
 # listed, and this seat has no copy). The in-image self-test (selftest.sh
@@ -42,7 +42,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
 
 _record_kind_inputs_state() { # <prefix> <fetched|kept|absent|unreachable>
-  local dir="${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}" tmp
+  local dir="${SMD_KIND_INPUTS_STATE_DIR:-/run/smd-kinds}" tmp
   install -d -o root -g root -m 0755 "${dir}" || return 1
   tmp="$(mktemp "${dir}/.$1.inputs.XXXXXX")" || return 1
   if printf '%s\n' "$2" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${dir}/$1.inputs"; then
@@ -56,7 +56,7 @@ _fetch_kind_inputs() {
   local prefix="$1" dest="$2" marker="$3" attempt err src state
   src="s3://${R2_BUCKET_CONFIG}/vaults/${CUSTOMER_SLUG}/${prefix}/"
   _FETCH_INPUTS_STATE=""
-  rm -f "${SMD_LANE_INPUTS_STATE_DIR:-/run/smd-kinds}/${prefix}.inputs"
+  rm -f "${SMD_KIND_INPUTS_STATE_DIR:-/run/smd-kinds}/${prefix}.inputs"
   for attempt in 1 2 3; do
     rm -rf "${dest}.r2.tmp"
     if err=$(AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" \
@@ -96,7 +96,7 @@ _fetch_kind_inputs() {
 # marker object's ETag: ${CONFIG_DIR}/records -> records.v1a2b3c4d/, and the
 # chronology's ${CONFIG_DIR}/medchron-firm.yaml -> medchron-firm.v1a2b3c4d.yaml.
 # The boot fetches into <live>.r2.tmp as before, then _adopt_kind_inputs owns the
-# copy root:jobs, VALIDATES it with the runner's own validator from the jobs
+# copy root:tasks, VALIDATES it with the runner's own validator from the jobs
 # bundle venv, and only then renames it to its version and swaps the symlink with
 # one rename. A refused copy is removed, the live symlink stays, and the verdict
 # word is `rejected`. The root firm-inputs applier (overlay firm_inputs_applier)
@@ -153,9 +153,9 @@ _kind_inputs_begin() {
   _kind_inputs_label "vaults/${CUSTOMER_SLUG}/$1/$1-firm.yaml"
 }
 
-# _own_kind_inputs <path>: root:jobs, dirs 0750, files 0640 (a trailing / follows the link).
+# _own_kind_inputs <path>: root:tasks, dirs 0750, files 0640 (a trailing / follows the link).
 _own_kind_inputs() {
-  chown -R root:jobs "$1"
+  chown -R root:tasks "$1"
   if [ -d "$1" ]; then
     find "$1" -type d -exec chmod 0750 {} +
     find "$1" -type f -exec chmod 0640 {} +
@@ -204,37 +204,37 @@ _prune_kind_versions() {
 # with NO copy the lane could not run anyway, so it adopts with a loud line and
 # the runner's own gate still checks every job).
 _adopt_kind_inputs() {
-  local lane="$1" live="$2" staged="$3" label="${_KIND_LABEL:-}" ver marker rc=0
+  local kind="$1" live="$2" staged="$3" label="${_KIND_LABEL:-}" ver marker rc=0
   if [ -z "${label}" ]; then
     marker="${staged}"
-    if [ -d "${staged}" ]; then marker="${staged}/${lane}-firm.yaml"; fi
+    if [ -d "${staged}" ]; then marker="${staged}/${kind}-firm.yaml"; fi
     label="$({ sha256sum "${marker}" 2>/dev/null || shasum -a 256 "${marker}"; } | cut -c1-8)" || label=""
   fi
   _own_kind_inputs "${staged}"
-  _validate_kind_inputs "${lane}" "${staged}" || rc=$?
+  _validate_kind_inputs "${kind}" "${staged}" || rc=$?
   if [ "${rc}" = 1 ]; then
     rm -rf "${staged}"
-    _record_kind_inputs_state "${lane}" rejected || log "WARN: could not record the ${lane} inputs state"
-    log "ERROR: the ${lane} firm inputs in the vault (version ${label}) do not validate, so they were NOT adopted; keeping $(readlink "${live}" 2>/dev/null || echo 'no copy'): ${_VALIDATE_OUT}"
+    _record_kind_inputs_state "${kind}" rejected || log "WARN: could not record the ${kind} inputs state"
+    log "ERROR: the ${kind} firm inputs in the vault (version ${label}) do not validate, so they were NOT adopted; keeping $(readlink "${live}" 2>/dev/null || echo 'no copy'): ${_VALIDATE_OUT}"
     return 1
   fi
   if [ "${rc}" = 2 ] && [ -e "${live}" ]; then
     rm -rf "${staged}"
-    _record_kind_inputs_state "${lane}" kept || log "WARN: could not record the ${lane} inputs state"
-    log "WARN: the ${lane} firm validator could not run (${_VALIDATE_OUT}); keeping the existing copy, version ${label} not adopted"
+    _record_kind_inputs_state "${kind}" kept || log "WARN: could not record the ${kind} inputs state"
+    log "WARN: the ${kind} firm validator could not run (${_VALIDATE_OUT}); keeping the existing copy, version ${label} not adopted"
     return 1
   fi
   if [ "${rc}" = 2 ]; then
-    log "WARN: the ${lane} firm validator could not run (${_VALIDATE_OUT}) and this seat has no copy; adopting version ${label} UNCHECKED"
+    log "WARN: the ${kind} firm validator could not run (${_VALIDATE_OUT}) and this seat has no copy; adopting version ${label} UNCHECKED"
   fi
   ver="$(_kind_version_path "${live}" "${label}")"
   rm -rf "${ver}"
   if ! { mv "${staged}" "${ver}" && touch "${ver}" && _swap_kind_link "${live}" "${ver}"; }; then
     rm -rf "${staged}"
-    log "ERROR: could not commit the ${lane} firm inputs version ${label} at ${live}"
+    log "ERROR: could not commit the ${kind} firm inputs version ${label} at ${live}"
     return 1
   fi
   _prune_kind_versions "${live}"
-  log "${lane} firm inputs refreshed from R2 into ${live} (version ${label})"
+  log "${kind} firm inputs refreshed from R2 into ${live} (version ${label})"
   return 0
 }

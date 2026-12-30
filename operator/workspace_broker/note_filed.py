@@ -7,7 +7,7 @@ for another request, is no evidence for this note's numbers. A delivery is a
 seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
 (``handover_deliveries``). There a sha vouches only while it is the newest
 recorded for its file over every hand-over's delivery: a version a later
-delivery, or SMD's correction (``handover_correct``), replaced vouches no more.
+delivery, or SMD's correction (``handed_correct``), replaced vouches no more.
 The job's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request

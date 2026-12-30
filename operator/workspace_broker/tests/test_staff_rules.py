@@ -583,7 +583,7 @@ def test_a_quiet_ending_still_says_the_one_sentence(desk, quiet) -> None:
     assert EVERYONE not in note and rule_said.IN_NOTE in note
     assert quiet(owed)["reply_owed"] is True
     sent = desk.broker.handle(
-        {"action": "job_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
+        {"action": "task_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
     )
     assert sent["outcome"] == "sent", sent
     assert plain_html(EVERYONE) in desk.box.bodies[-1]["message"]["body"]["content"] and len(desk.box.replies()) == 1

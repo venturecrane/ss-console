@@ -729,7 +729,7 @@ def test_the_litigation_lane_reaches_no_one_else_at_the_firm(tmp_path: Path) -> 
 
 def test_a_requested_litigation_reply_anchors_on_its_task_id(tmp_path: Path) -> None:
     """FALSIFIER: drop litigation_job from the fence's JOB_KINDS (the anchor is
-    refused as malformed) or from reply_binding.job_ledger (the job is read on
+    refused as malformed) or from reply_binding.task_ledger (the job is read on
     another lane's ledger and is unverifiable)."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
@@ -830,7 +830,7 @@ def test_a_note_anchors_on_its_request_email_by_graph_id(tmp_path: Path) -> None
     """An SMD note (note_verbs.py) is recorded against the colleague's request
     by its Graph id. Her participants are reachable; nobody else at the firm.
     FALSIFIER: drop note_job from the fence's JOB_KINDS / _ANCHOR_FIELD (the
-    anchor is refused as malformed) or from reply_binding.job_ledger (the note
+    anchor is refused as malformed) or from reply_binding.task_ledger (the note
     is looked up on another lane's ledger and is unverifiable)."""
     from workspace_broker.note_ledger import NoteLedger
 

@@ -97,7 +97,7 @@ def _scope(args: dict[str, Any]) -> dict[str, Any] | str:
     return out
 
 
-def litigation_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+def litigation_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
         return _refuse(
@@ -137,7 +137,7 @@ def litigation_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
         if resp.get("job_id"):
             out["job_id"] = resp["job_id"]
         return json.dumps(out, ensure_ascii=False)
-    logger.info("litigation_job_submit: queued %s", resp.get("job_id"))
+    logger.info("litigation_task_submit: queued %s", resp.get("job_id"))
     return json.dumps(
         {
             "accepted": True,
@@ -162,7 +162,7 @@ def _project(job: Any) -> dict[str, Any] | None:
     return out
 
 
-def litigation_job_status(args: dict[str, Any], **_: Any) -> str:
+def litigation_task_status(args: dict[str, Any], **_: Any) -> str:
     task_id = str(args.get("job_id") or "").strip()
     if not task_id:
         return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
@@ -190,7 +190,7 @@ def litigation_job_status(args: dict[str, Any], **_: Any) -> str:
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "litigation_job_submit": (
+    "litigation_task_submit": (
         "Queue one of the firm's litigation reports for the Named Administrator whose email opened "
         "this turn: the status list, the deadlines report or the discovery breakdown. Read the whole "
         "email and pass the report they want, never one they mention or say they do not want, with "
@@ -277,14 +277,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
             },
             ["report"],
         ),
-        litigation_job_submit,
+        litigation_task_submit,
     ),
-    "litigation_job_status": (
+    "litigation_task_status": (
         "A litigation status job by id: its state and stage, and counts (matters, matters re-read "
         "this run, new flags) and the filed workbook's name and size. Never matter facts.",
         _schema({"job_id": STRING}, ["job_id"]),
-        litigation_job_status,
+        litigation_task_status,
     ),
 }
 
-__all__ = ["TOOLS", "litigation_job_status", "litigation_job_submit"]
+__all__ = ["TOOLS", "litigation_task_status", "litigation_task_submit"]

@@ -82,8 +82,8 @@ class _ProofTwin:
     """A lane proof run's twin (``proof_run.twin``) as settle sees it: the
     proof flag in its child env, and a broker that must never be written."""
 
-    LANE = "demand"
-    child_env = {"JOBS_PROOF_RUN": "1"}
+    WORK_KIND = "demand"
+    child_env = {"TASKS_PROOF_RUN": "1"}
 
     class broker:
         @staticmethod
@@ -236,7 +236,7 @@ def test_a_failed_task_arms_no_watch_since_no_reply_is_owed(tmp_path):
 
 def test_a_negotiation_notice_arms_its_watch_without_a_requester(tmp_path):
     d, broker = ud._daemon(tmp_path)
-    d.job_dir("N1").mkdir(parents=True)
+    d.task_dir("N1").mkdir(parents=True)
     d._write_state("N1", state="delivered", notice=True)
     watch.arm_reply_watch(d, "N1")
     assert d._daemon_state("N1")["reply_watch"]["state"] == "delivered"
@@ -275,7 +275,7 @@ def _watching(tmp_path: Path, *, attempts: int = 1, state: str = "delivered"):
     d, _ = ud._daemon(tmp_path)
     broker = ReplyBroker()
     d.broker = broker
-    d.job_dir("01A").mkdir(parents=True)
+    d.task_dir("01A").mkdir(parents=True)
     d._write_state("01A", state=state, attempts=attempts)
     d._write_state(
         "01A",
@@ -420,7 +420,7 @@ def _agentmail_watching(tmp_path: Path, sends: int):
     d, _ = _watching(tmp_path)
     broker = AgentMailBroker(sends)
     d.broker = broker
-    (d.job_dir("01A") / "envelope.json").write_text(json.dumps({"requested_by": "admin@example.test"}))
+    (d.task_dir("01A") / "envelope.json").write_text(json.dumps({"requested_by": "admin@example.test"}))
     return d, broker
 
 
@@ -464,7 +464,7 @@ def test_a_graph_seat_never_takes_the_dispatched_path(tmp_path):
 
 def test_alerts_deduplicate_per_code_and_attempt_and_re_raise_after_a_day(tmp_path):
     d, broker = ud._daemon(tmp_path)
-    d.job_dir("01A").mkdir(parents=True)
+    d.task_dir("01A").mkdir(parents=True)
     d._write_state("01A", state="held", attempts=1)
     assert watch.alert(d, "01A", "review_held", "x") is True
     assert watch.alert(d, "01A", "review_held", "x") is False
@@ -480,7 +480,7 @@ def test_alerts_deduplicate_per_code_and_attempt_and_re_raise_after_a_day(tmp_pa
 
 def test_an_alert_the_broker_cannot_take_is_logged_never_raised(tmp_path):
     d, broker = ud._daemon(tmp_path)
-    d.job_dir("01A").mkdir(parents=True)
+    d.task_dir("01A").mkdir(parents=True)
     broker.down = True
 
     def refuse(_req):
@@ -497,7 +497,7 @@ def test_an_alert_the_broker_cannot_take_is_logged_never_raised(tmp_path):
 
 def _resumable(tmp_path: Path, marker: dict):
     d, broker = ud._daemon(tmp_path)
-    jd = d.job_dir("01A")
+    jd = d.task_dir("01A")
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(ud._envelope("01A")))
     d._write_state("01A", state="held", attempts=1)
@@ -509,9 +509,9 @@ def _resumable(tmp_path: Path, marker: dict):
 def test_a_release_writes_the_release_marker_for_exactly_the_next_attempt(tmp_path):
     d = _resumable(tmp_path, {"redo": [], "release_review": True})
     argv = resume_mod.start_run(d, "01A", ["jobs", "run"])
-    marker = d.job_dir("01A") / resume_mod.RELEASE_MARKER
+    marker = d.task_dir("01A") / resume_mod.RELEASE_MARKER
     assert json.loads(marker.read_text())["reason"] == "checked" and argv == ["jobs", "run"]
-    assert not (d.job_dir("01A") / resume_mod.REDO_MARKER).exists()
+    assert not (d.task_dir("01A") / resume_mod.REDO_MARKER).exists()
     resume_mod.start_run(d, "01A", ["jobs", "run"])  # the attempt after: consumed
     assert not marker.exists()
 
@@ -519,8 +519,8 @@ def test_a_release_writes_the_release_marker_for_exactly_the_next_attempt(tmp_pa
 def test_a_redo_of_the_review_writes_its_marker_and_never_reaches_argv(tmp_path):
     d = _resumable(tmp_path, {"redo": ["review"]})
     assert resume_mod.start_run(d, "01A", ["jobs", "run"]) == ["jobs", "run"]
-    assert (d.job_dir("01A") / resume_mod.REDO_MARKER).exists()
-    assert not (d.job_dir("01A") / resume_mod.RELEASE_MARKER).exists()
+    assert (d.task_dir("01A") / resume_mod.REDO_MARKER).exists()
+    assert not (d.task_dir("01A") / resume_mod.RELEASE_MARKER).exists()
 
 
 def test_a_redo_of_review_and_a_stage_passes_only_the_stage(tmp_path):
@@ -531,7 +531,7 @@ def test_a_redo_of_review_and_a_stage_passes_only_the_stage(tmp_path):
 def test_a_plain_resume_leaves_neither_marker(tmp_path):
     d = _resumable(tmp_path, {"redo": []})
     for name in (resume_mod.RELEASE_MARKER, resume_mod.REDO_MARKER):
-        (d.job_dir("01A") / name).write_text("{}")  # left from an earlier attempt
+        (d.task_dir("01A") / name).write_text("{}")  # left from an earlier attempt
     resume_mod.start_run(d, "01A", ["jobs", "run"])
-    assert not (d.job_dir("01A") / resume_mod.RELEASE_MARKER).exists()
-    assert not (d.job_dir("01A") / resume_mod.REDO_MARKER).exists()
+    assert not (d.task_dir("01A") / resume_mod.RELEASE_MARKER).exists()
+    assert not (d.task_dir("01A") / resume_mod.REDO_MARKER).exists()

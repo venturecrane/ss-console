@@ -1,21 +1,17 @@
-# A client ops workspace's schedule (smd-ops has its own, ./crontab). Installed
-# to /home/ops/.crontab on first boot by the entrypoint; edit it there.
+# A client ops workspace's schedule (smd-ops has its own, ./crontab). The image's copy is the schedule: the
+# entrypoint writes ~/.crontab whole from it at every boot (bin/ops-schedule), so change it here. To stop one line
+# on a workspace: ops-schedule off <the script's name>.
 PATH=/home/ops/bin:/opt/ops/bin:/usr/local/bin:/usr/bin:/bin
 HOME=/home/ops
 TZ=America/Phoenix
 # Stop the Machine when nobody is attached and no job is running (see the script).
 */10 * * * * /opt/ops/bin/ops-idle-stop >> /home/ops/logs/idle-stop.log 2>&1
-# Move a Claude session stuck at its account's usage limit to the other account
-# (bin/ops-claude-failover; the entrypoint also adds this line to a volume crontab that lacks it).
+# Move a Claude session stuck at its account's usage limit to the other account.
 * * * * * /opt/ops/bin/ops-claude-failover >> /home/ops/logs/claude-failover.log 2>&1
-# Tell a handed-off task's session that stopped at its prompt with no outcome to
-# carry on (bin/ops-task-nudge; the entrypoint also adds this line to a volume
-# crontab that lacks it).
+# Tell a handed-off task's session that stopped at its prompt with no outcome to carry on.
 */5 * * * * /opt/ops/bin/ops-task-nudge >> /home/ops/logs/task-nudge.log 2>&1
-# Keep the monitor agent running while a firm job request waits for it (bin/ops-monitor; the entrypoint
-# also adds this line to a volume crontab that lacks it).
-*/5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1
-# Keep the firm's Document Library stocked with each attorney's own finished papers (bin/ops-library-keeper;
-# off unless workspaces.json workrunner.stock_keeper is true; the entrypoint also adds this line to a volume
-# crontab that lacks it).
+# The Supervisor of the Document Deliverables System: one look while a firm request waits.
+*/5 * * * * /opt/ops/bin/ops-supervisor >> /home/ops/logs/monitor.log 2>&1
+# Keep the firm's Document Library stocked with each attorney's own finished papers (off unless workspaces.json
+# workrunner.stock_keeper is true).
 23 * * * * /opt/ops/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1

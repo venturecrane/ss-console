@@ -80,7 +80,7 @@ def started(db_path: str, row: Any) -> None:
             tasks = _tasks(db_path, env)
             _write(db_path, STARTED, row, tasks, env, tasks=len(tasks))
     except Exception:  # whatever went wrong, the claim stands
-        logger.exception("handover_record: the start of %s was not written", row["id"])
+        logger.exception("handed_record: the start of %s was not written", row["id"])
 
 
 def filed(db_path: str, row: Any, tasks: list[dict[str, Any]], files: list[dict[str, Any]]) -> None:
@@ -98,7 +98,7 @@ def filed(db_path: str, row: Any, tasks: list[dict[str, Any]], files: list[dict[
         for task, n in counts.items():
             _write(db_path, FILED, row, by_id.get(task, tasks), env, files=n, **({"task": task} if task else {}))
     except Exception:  # whatever went wrong, the delivery stands
-        logger.exception("handover_record: the filing of %s was not written", row["id"])
+        logger.exception("handed_record: the filing of %s was not written", row["id"])
 
 
 __all__ = ["FILED", "STARTED", "filed", "started"]

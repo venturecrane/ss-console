@@ -21,7 +21,7 @@ _WAKE_WORK_KINDS = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_TASK_KIND
 
 
 def test_every_work_kind_writes_a_delivery_proof_row() -> None:
-    assert delivery_proof.LANES == frozenset(jl.WORK_KINDS)
+    assert delivery_proof.WORK_KINDS == frozenset(jl.WORK_KINDS)
 
 
 def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> None:
@@ -35,7 +35,7 @@ def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> N
 
 
 def test_reply_binding_names_every_waking_kind() -> None:
-    # A code-only kind binds with no wake (its reply is the broker's job_note_send, handover_return.py).
+    # A code-only kind binds with no wake (its reply is the broker's task_note_send, handover_return.py).
     assert set(reply_binding._NOUN) == set(jl.WAKE_WORD_TASK_KIND.values()) | reply_binding.CODE_ONLY_KINDS
     # Every waking kind's ledger carries the reply mark (the chronology's since
     # 2026-11-13: records and medchron had no reply-once mark; a reply could go
@@ -46,4 +46,4 @@ def test_reply_binding_names_every_waking_kind() -> None:
 
 
 def test_the_help_review_reads_every_queued_work_kind_and_library_setup() -> None:
-    assert set(help_signals.LANES) == set(jl.QUEUED_KINDS) | {"library_setup"}
+    assert set(help_signals.WORK_KINDS) == set(jl.QUEUED_KINDS) | {"library_setup"}

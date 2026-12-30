@@ -205,8 +205,8 @@ def _set(set_type, n, by, number=1, text=None):
     }
 
 
-def _write_served(job_dir: Path, sets_: list) -> None:
-    (job_dir / served.FILE).write_text(json.dumps({"sets": sets_}))
+def _write_served(task_dir: Path, sets_: list) -> None:
+    (task_dir / served.FILE).write_text(json.dumps({"sets": sets_}))
 
 
 def test_a_served_file_that_is_not_json_or_has_no_sets_is_invalid(tmp_path):
@@ -425,7 +425,7 @@ def _delivered_with_owed(seat, owed: list[str]) -> str:
     _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
     dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), quiet=True))
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     proof = [{"file_id": f["file_id"], "size": f["bytes"], "sha256": f["sha256"]} for f in _rec()["files"]]
     (jd / "verdict.json").write_text(json.dumps([{"outcome": "delivered", "proof": {"files": proof}}]))
     rows = [{"set": SROG_SET, "drafted_by": "operator", "status": "filed", "document": "A.docx"}]
@@ -461,7 +461,7 @@ def test_smd_records_an_owed_set_on_a_delivered_task_proof_first_and_marks_it_fi
     assert [x["file_id"] for x in broker.drafting.ledger.proven_files(jid)][-1] == "file-form"
     filed = delivery["served_sets"][1]
     assert filed["status"] == "filed" and filed["told"] is False and filed["recorded_at"]
-    rows = json.loads((work_kind.job_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
+    rows = json.loads((work_kind.task_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
     assert rows[1]["status"] == "filed" and rows[1]["document"] == "Form Responses.docx"
     with pytest.raises(dbs.Refused, match="already filed"):
         dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
@@ -527,7 +527,7 @@ def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch)
     again = dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
     assert again["finish"] is True
     dbs.apply_set(work_kind, again)
-    rows = json.loads((work_kind.job_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
+    rows = json.loads((work_kind.task_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
     assert rows[1]["status"] == "filed"
     assert len(json.loads(_row(broker, jid)["delivery_json"])["files"]) == 3  # nothing recorded twice
 
@@ -582,7 +582,7 @@ class _Broker:
 
     def _request(self, req):
         self.asked.append(req)
-        if req["action"] == "drafting_job_status":
+        if req["action"] == "drafting_task_status":
             return {"job": {"state": self.state}}
         return {"ok": True}
 
@@ -719,7 +719,7 @@ def test_the_cli_resume_asks_the_broker_with_a_reason(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):  # a resume names who took it (2026-12-02)
         served.main(["resume", JID, "--why", "named the sets"], client=b)
     assert served.main(["resume", JID, "--why", "named the sets", "--by", "pat"], client=b) == 0
-    assert b.asked[-1] == {"action": "drafting_job_resume", "job_id": JID, "reason": "named the sets", "by": "pat"}
+    assert b.asked[-1] == {"action": "drafting_task_resume", "job_id": JID, "reason": "named the sets", "by": "pat"}
 
 
 @pytest.mark.parametrize(

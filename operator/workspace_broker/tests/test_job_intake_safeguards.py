@@ -210,7 +210,7 @@ def test_root_submit_still_queues_the_seat_task(seat, switch) -> None:
     """SMD's own submit (root) is never passed on: it queues the lane's job, owed item or not."""
     broker, db, _yaml, queue = seat
     switch(True)
-    got = drafting_t.call(broker, "drafting_job_submit", pid=1, uid=0,
+    got = drafting_t.call(broker, "drafting_task_submit", pid=1, uid=0,
                           envelope=drafting_t._envelope(request_ref=SECOND, document_class="memo"))  # fmt: skip
     assert got["accepted"] is True and len(drafting_t.queued(queue)) == 1 and _rows(db) == []
 
@@ -278,7 +278,7 @@ def _unlisted(broker, ref: str, klass: str = "", **over):
     class out, test_drafting_tools); an envelope without it is malformed, as before."""
     env = drafting_t._envelope(request_ref=ref, request_text=f"Invented ask {ref}: draft a motion in limine.", **over)
     env["document_class"] = klass
-    return drafting_t.call(broker, "drafting_job_submit", envelope=env)
+    return drafting_t.call(broker, "drafting_task_submit", envelope=env)
 
 
 @pytest.mark.parametrize("klass", ["", "motion_in_limine", "Motion in limine", "other"])

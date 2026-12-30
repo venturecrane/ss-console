@@ -9,7 +9,7 @@ Each side is its version's own code: the seat's start-up (the folder move of ``e
 links, ``task_tables``), its runner and its broker; the workspace's seat calls. Only the network, Smokeball and the
 mailbox are made up (``workspace_cross_version_seat.py``).
 
-The old version is the tree ``$JOBS_CROSS_VERSION_AS_RELEASED`` names (``bin/goldens/cross-version-hosts.py``);
+The old version is the tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names (``bin/goldens/cross-version-hosts.py``);
 unset, both are this tree and one case checks the instrument."""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from negotiation_ws_kit import both, event
 
-OLD_ENV = "JOBS_CROSS_VERSION_AS_RELEASED"
+OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 OLD = Path(os.environ.get(OLD_ENV) or NEW)
@@ -41,7 +41,8 @@ log() { echo "$*"; }; install() { mkdir -p "${@: -1}"; }; mountpoint() { false; 
 mount() { rmdir "$3"; ln -s "$2" "$3"; }
 rm -rf "$1/run"; mkdir -p "$1/run"
 . "$2/_seat-layout.generated.sh"
-SMD_AUTHORED_LANES=negotiation SMD_JOBS_VOLUME_ROOT="$1" JOBS_DATA_DIR=unset
+SMD_AUTHORED_KINDS=negotiation SMD_TASKS_VOLUME_ROOT="$1" TASKS_DATA_DIR=unset
+SMD_AUTHORED_LANES=$SMD_AUTHORED_KINDS SMD_JOBS_VOLUME_ROOT="$1" JOBS_DATA_DIR=unset  # the old names, for main's seat
 eval "$(sed -n '/^# >>> jobs-volume/,/^# <<< jobs-volume/p' "$2/entrypoint-work-kinds.sh")"
 mkdir -p "$1${SMD_LAYOUT_NEGOTIATION_QUEUE}" "$1/opt/data/audit"; ln -s "$1/opt/data/audit" "$1${SMD_LAYOUT_AUDIT_RUN}"
 """

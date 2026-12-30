@@ -47,7 +47,7 @@ QUEUES = dict(work_kinds.KIND_QUEUE_DIR)
 
 
 #: Each daemon lane's job dirs (a finished job's envelope, kept 72 h).
-JOBS = dict(work_kinds.KIND_TASKS_DIR)
+TASKS = dict(work_kinds.KIND_TASKS_DIR)
 
 
 def _work_kind_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str | None:
@@ -57,10 +57,10 @@ def _work_kind_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str 
         if (run_dir / q / f"{job_id}.json").is_file():
             return work_kind
     if finished:
-        for work_kind, j in JOBS.items():
+        for work_kind, j in TASKS.items():
             if (run_dir / j / job_id / "envelope.json").is_file():
                 return work_kind
-        for work_kind in JOBS:
+        for work_kind in TASKS:
             if (proof_run.kept_dir(run_dir, work_kind) / f"{job_id}.json").is_file():
                 return work_kind
     return None
@@ -110,7 +110,7 @@ def _dry_run(run_dir: Path, job_id: str, wait: float) -> int:
 
 
 def _keep(run_dir: Path, job_id: str) -> int:
-    for work_kind, j in JOBS.items():
+    for work_kind, j in TASKS.items():
         if (run_dir / j / job_id / "envelope.json").is_file():
             dest = proof_run.keep(run_dir, work_kind, run_dir / j, job_id)
             print(f"{job_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({work_kind} lane)")

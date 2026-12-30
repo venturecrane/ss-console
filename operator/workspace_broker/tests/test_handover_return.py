@@ -169,8 +169,8 @@ def test_the_workspace_ends_a_row_could_not_with_a_listed_code_only(db, switched
         ledger = type("L", (), {"append": staticmethod(append)})()
 
     for bad in ("deadline", "i_saw_a_name", ""):
-        assert handover_return.verb(Broker(), "handover_end", {"owed_id": owed, "code": bad}, 0, 0)["ok"] is False
-    out = handover_return.verb(Broker(), "handover_end", {"owed_id": owed, "code": "legal_judgment_needed"}, 0, 0)
+        assert handover_return.verb(Broker(), "handed_end", {"owed_id": owed, "code": bad}, 0, 0)["ok"] is False
+    out = handover_return.verb(Broker(), "handed_end", {"owed_id": owed, "code": "legal_judgment_needed"}, 0, 0)
     assert out == {"ok": True, "ended": True}
     assert _row(path, owed)["taker"] == handover.TAKER_SMD
     assert "could_not:legal_judgment_needed" in pages[-1]["detail"]
@@ -379,11 +379,11 @@ def test_an_undelivered_hand_over_has_no_reply(tmp_path, monkeypatch) -> None:
 
 
 def test_the_broker_sends_a_delivered_hand_overs_reply_in_code_once(tmp_path, monkeypatch) -> None:
-    """The seat's command calls ``job_note_send`` right after the delivery: no model, no gateway turn."""
+    """The seat's command calls ``task_note_send`` right after the delivery: no model, no gateway turn."""
     owed = _delivered(tmp_path, monkeypatch)
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    send = {"action": "job_note_send", "kind": "handover_job", "job_id": owed}
+    send = {"action": "task_note_send", "kind": "handover_job", "job_id": owed}
     assert broker.handle(send, peer_pid=1, peer_uid=0)["outcome"] == "sent"
     assert broker.handle(send, peer_pid=1, peer_uid=0)["outcome"] == "already_sent"
     assert len(box.replies()) == 1
@@ -399,7 +399,7 @@ def test_a_hand_over_back_with_smd_is_never_replied_to(tmp_path, monkeypatch) ->
     handover.end_could_not(path, lambda r: "row", owed, "needs_firm_input")
     box = FakeMailbox()
     out = _broker(tmp_path, box).handle(
-        {"action": "job_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
+        {"action": "task_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
     )
     assert out["outcome"] == "not_owed" and box.replies() == []
 
@@ -410,13 +410,13 @@ def test_each_return_verb_is_root_only_and_answers_through_the_broker(tmp_path, 
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(str(broker.audit_db_path), lambda r: "row")
     root = {"peer_pid": 1, "peer_uid": 0}
-    assert broker.handle({"action": "handover_row", "owed_id": owed}, **root)["row"]["id"] == owed
-    stop = {"action": "handover_stop_open", "job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA", "kind": "legal_memo",
+    assert broker.handle({"action": "handed_row", "owed_id": owed}, **root)["row"]["id"] == owed
+    stop = {"action": "handed_stop_open", "job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA", "kind": "legal_memo",
             "stop_code": "revise_not_pinned", "request_ref": "<CAx@mail.firm.example>", "handover": True}  # fmt: skip
     assert broker.handle(stop, **root) == {"ok": True, "opened": True}
-    deliver = {"action": "handover_deliver", "owed_id": owed, "form": "revision", "files": FILED, "answer": []}
+    deliver = {"action": "handed_deliver", "owed_id": owed, "form": "revision", "files": FILED, "answer": []}
     assert broker.handle(deliver, **root) == {"ok": True, "delivered": True}
-    end = {"action": "handover_end", "owed_id": owed, "code": "outside_the_file"}
+    end = {"action": "handed_end", "owed_id": owed, "code": "outside_the_file"}
     assert broker.handle(end, **root) == {"ok": True, "ended": False}  # delivered: closed, nothing to end
     with pytest.raises(PermissionError):
-        broker.handle({"action": "handover_row", "owed_id": owed}, peer_pid=42, peer_uid=1000)
+        broker.handle({"action": "handed_row", "owed_id": owed}, peer_pid=42, peer_uid=1000)

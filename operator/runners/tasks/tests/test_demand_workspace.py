@@ -28,7 +28,7 @@ def _waiting(seat) -> str:
     """A demand submitted as the gateway submits one and noted by the lane gate (its proof revoked)."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
-        {"action": "demand_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
+        {"action": "demand_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert out["accepted"], out
     jid = out["job_id"]
@@ -40,7 +40,7 @@ def _waiting(seat) -> str:
 def _record(seat, jid: str, state: str, fields: dict) -> None:
     broker, *_ = seat
     broker.handle(
-        {"action": "demand_job_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+        {"action": "demand_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
     )
 
 
@@ -96,7 +96,7 @@ def test_a_demand_the_old_work_kind_touched_is_never_taken_nor_recorded_by_the_w
     """The hard rule: the workspace never claims or re-drives a demand the seat's own route ran, held or ended."""
     broker, _client, work_kind, _db, queue = seat
     jid = _waiting(seat)
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (work_kind.queue / f"{jid}.json").replace(jd / "envelope.json")  # the old lane's claim
     _record(seat, jid, "running", {})
@@ -122,8 +122,8 @@ def test_the_inputs_carry_the_firms_own_cap_and_what_smd_approved_past_it(seat, 
     got = wj.inputs(work_kind, jid, seat_factory=lambda: _FactsSeat())
     assert got["limits"]["cap_usd"] == cap and got["facts"]["client_name"] == "Alpha Example"
     assert "demand-firm.yaml" in got["firm"] and got["roster"] is None
-    work_kind.job_dir(jid).mkdir(parents=True, exist_ok=True)
-    cost_approval.write_approval(work_kind.job_dir(jid), usd=5.0, by="smd", attempt=1)
+    work_kind.task_dir(jid).mkdir(parents=True, exist_ok=True)
+    cost_approval.write_approval(work_kind.task_dir(jid), usd=5.0, by="smd", attempt=1)
     assert wj.inputs(work_kind, jid, seat_factory=lambda: _FactsSeat())["limits"]["cap_usd"] == cap + 5.0
 
 

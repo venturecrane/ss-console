@@ -103,7 +103,7 @@ def hold_allowance(d: Any, job_id: str, *, by: str, pages: int, left: int, over:
 
 def approved(d: Any, job_id: str) -> int:
     """The pages SMD approved past the allowance for this job (``allowance-approval.json``)."""
-    return allowance.approved_pages(d.job_dir(job_id))
+    return allowance.approved_pages(d.task_dir(job_id))
 
 
 def run(d: Any, act: Callable[[Any], Any]) -> int:

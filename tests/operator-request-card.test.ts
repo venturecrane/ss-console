@@ -313,6 +313,10 @@ describe('tasksQueued', () => {
     expect(tasksQueued(['staff_reassign_move'])).toBe('litigation')
     // A retired kind of work's submit names nothing (the case file kind of work, 2026-12-09).
     expect(tasksQueued(['casefile_job_submit'])).toBe('')
+    // The same submits by their later names.
+    expect(tasksQueued(['drafting_task_submit', 'demand_task_submit'])).toBe('demand,drafting')
+    expect(tasksQueued(['drafting_job_submit', 'drafting_task_submit'])).toBe('drafting')
+    expect(tasksQueued(['medchron_task_status', 'casefile_task_submit'])).toBe('')
   })
 })
 
@@ -604,6 +608,28 @@ describe('POST /api/internal/operator-request-card', () => {
     vi.unstubAllGlobals()
   })
 
+  describe("a card said in the Product Definition's words (0161)", () => {
+    it('sent again after the seat is renamed is the same card: one row, one email', async () => {
+      // FALSIFIER: drop the card_key rewrite in request-card-wire-names.ts and there are two of each.
+      expect((await post(laneBody())).status).toBe(200)
+      const [first] = await rows()
+      const again = laneBody({
+        card_key: `${HASH}:task_for_workspace:document-drafter.discovery_set`,
+        kind: 'task_for_workspace',
+        lane: undefined,
+        work_kind: {
+          key: 'document-drafter.discovery_set',
+          task_work_kind: 'drafting',
+          held_task: HELD,
+          why: 'never_proven',
+        },
+      })
+      expect((await post(again)).status).toBe(200)
+      expect(await rows()).toEqual([first])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('a card reporting success on a seat that is not a customer (0147)', () => {
     async function setKind(kind: string | null): Promise<void> {
       await db
@@ -846,11 +872,13 @@ describe('POST /api/internal/operator-request-card', () => {
       expect((await post(payload)).status).toBe(200)
     }
     const stored = Object.fromEntries((await rows()).map((r) => [r.card_key, r.task_kind]))
-    const taskCards = payloads.filter((p) => p.kind === 'job_done')
-    expect(taskCards.some((p) => (p.job as { kind?: unknown } | null)?.kind)).toBe(true)
+    const taskCards = payloads.filter((p) => p.kind === 'task_done')
+    expect(taskCards.some((p) => (p.task as { kind?: unknown } | null)?.kind)).toBe(true)
     for (const payload of taskCards) {
-      const job = payload.job as { kind?: string | null } | null
-      expect(stored[String(payload.card_key)]).toBe(job?.kind ?? null)
+      const task = payload.task as { kind?: string | null } | null
+      // Stored under the key the console has always used, so a card sent before the seat's release is not sent again.
+      const key = String(payload.card_key).replace(':task_done', ':job_done')
+      expect(stored[key]).toBe(task?.kind ?? null)
     }
   })
 

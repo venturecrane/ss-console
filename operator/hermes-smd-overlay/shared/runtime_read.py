@@ -63,6 +63,7 @@ SUPPORTED_KINDS: frozenset[str] = frozenset(
         "config_export",
         "entitlements",
         "usage_export",
+        "medchron_tasks",
         "medchron_jobs",
         "smd_owed",
     }
@@ -75,13 +76,14 @@ _REAL_KINDS: frozenset[str] = frozenset(
         "config_export",
         "entitlements",
         "usage_export",
+        "medchron_tasks",
         "medchron_jobs",
         "smd_owed",
     }
 )
 
 # Chronology-package jobs (ss-console #2614): the broker's projection of its
-# medchron_jobs ledger. States, counts, cents, the delivery folder id. Never
+# medchron_tasks ledger. States, counts, cents, the delivery folder id. Never
 # the envelope, never a document (ADR 0052: the console is a management
 # surface). The broker already projects to this set; the gate pins it again so
 # a widened ledger cannot widen the seam by accident.
@@ -112,7 +114,7 @@ _MEDCHRON_TASKS_COLUMNS: tuple[str, ...] = (
 )
 
 # SMD's page credits against the allowance (2026-10-29), carried beside the
-# jobs in the same ``medchron_jobs`` payload. Counts, times and ids only; the
+# jobs in the same ``medchron_tasks`` payload. Counts, times and ids only; the
 # credit's author and free-text reason stay on the seat. Byte-pinned to the
 # broker's ``medchron_credits.CREDIT_PROJECTION``.
 _MEDCHRON_CREDIT_COLUMNS: tuple[str, ...] = ("id", "created_at", "applies_at", "pages", "job_id")
@@ -283,7 +285,7 @@ def read_runtime(
 
     if kind in _SOCKET_READS:
         # Broker-owned, read over the broker socket, not ``db_path``:
-        # ``medchron_jobs`` (the agent-uid-gated ``medchron_job_list``, this gate
+        # ``medchron_tasks`` (the agent-uid-gated ``medchron_task_list``, this gate
         # process being the agent uid on a non-gateway PID) and
         # ``smd_owed`` (work SMD owes a firm person, open until closed, NO
         # lookback: the hourly triage's read, ``workspace_broker/smd_owed.py``). A broker that is down: an honest
@@ -364,7 +366,7 @@ def _read_config_export(section: str, customer_yaml_path: str | None) -> dict[st
 
 
 def _read_medchron_tasks() -> dict[str, Any]:
-    """The chronology-package ledger as the ``medchron_jobs`` kind (ss-console
+    """The chronology-package ledger as the ``medchron_tasks`` kind (ss-console
     #2614). One page, newest first as the broker orders it; an unreachable or
     unconfigured broker is an honest empty page."""
     from shared.tasks_client import TasksBrokerClient, TasksBrokerError
@@ -385,6 +387,8 @@ def _read_smd_owed() -> dict[str, Any]:
 
 
 _SOCKET_READS = {
+    "medchron_tasks": _read_medchron_tasks,
+    # The page's name before 2026-12-30: the console and the workspace's pickup still ask by it.
     "medchron_jobs": _read_medchron_tasks,
     "smd_owed": _read_smd_owed,
 }

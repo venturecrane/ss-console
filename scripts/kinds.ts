@@ -50,7 +50,7 @@ import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { loadSeatInventory } from './lib/seat-inventory.ts'
-import { parseSince } from './request-cards.ts'
+import { parseSince, TASK_ENDING_KINDS, UNPROVEN_KINDS } from './request-cards.ts'
 import { wranglerD1 } from './lib/wrangler-d1.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -147,7 +147,7 @@ export interface Request {
 
 /** The attempt a job_done key carries; a key from before job_done_key reads as 1. */
 export function attemptOf(cardKey: string): number {
-  const m = /:job_done:[a-z]+-(\d+)$/.exec(cardKey)
+  const m = /:(?:job|task)_done:[a-z]+-(\d+)$/.exec(cardKey)
   return m ? Number(m[1]) : 1
 }
 
@@ -172,8 +172,14 @@ function latestEnding(endings: readonly Card[]): Card | undefined {
 // A request handed to the firm's workspace (migration 0155) is a request too: its
 // `handed` card names the request's kind of work, and its `handed_done` card is that
 // kind's ending, as a job_done card is for a task the seat ran.
-const REQUEST_KINDS = new Set(['replied', 'no_reply', 'lane_unproven', 'handed', 'handed_waiting'])
-const ENDING_KINDS = new Set(['job_done', 'handed_done'])
+const REQUEST_KINDS = new Set([
+  'replied',
+  'no_reply',
+  ...UNPROVEN_KINDS,
+  'handed',
+  'handed_waiting',
+])
+const ENDING_KINDS = new Set([...TASK_ENDING_KINDS, 'handed_done'])
 
 /** The kinds of work a request touched: queued on its first reply, ended, or named when it was handed. */
 function workKindsOf(queued: string | null | undefined, ends: Card[], cards: Card[]): Set<string> {
@@ -211,7 +217,7 @@ function toRequest(slug: string, id: string, cards: Card[]): Request | null {
     kinds,
     kindSeen,
     unproven: cards
-      .filter((c) => c.kind === 'lane_unproven' && c.task_kind)
+      .filter((c) => UNPROVEN_KINDS.includes(c.kind) && c.task_kind)
       .map((c) => c.task_kind ?? ''),
   }
 }
@@ -285,11 +291,10 @@ export function workKindOfKey(taskKind: string, workKinds: readonly WorkKind[]):
   return workKinds.find((w) => w.skill === skill)?.key ?? null
 }
 
-/** The kind of work a shortfall's tool belongs to: `<kind>_job`, `<kind>_job_status`, ... */
+/** The kind of work a shortfall's tool belongs to: `<kind>_job`, `<kind>_job_status`, `<kind>_task_status`, ... */
 export function workKindOfTool(tool: string, workKinds: readonly WorkKind[]): string | null {
-  return (
-    workKinds.find((w) => tool === `${w.key}_job` || tool.startsWith(`${w.key}_job_`))?.key ?? null
-  )
+  const key = /^(.+?)_(?:job|task)(?:_|$)/.exec(tool)?.[1]
+  return workKinds.find((w) => w.key === key)?.key ?? null
 }
 
 function topFailure(

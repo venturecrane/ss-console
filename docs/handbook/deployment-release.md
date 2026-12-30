@@ -61,8 +61,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/bundles.py
   - label: operator/bin/lib/fleet/bundle_align.py (the image step points a seat that does document work at its bundle before it boots)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/bundle_align.py
-  - label: operator/templates/jobs-bundle-commit-probe.py (the self-test refuses a bundle older than the image)
-    href: https://github.com/venturecrane/ss-console/blob/main/operator/templates/jobs-bundle-commit-probe.py
+  - label: operator/templates/tasks-bundle-commit-probe.py (the self-test refuses a bundle older than the image)
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/templates/tasks-bundle-commit-probe.py
   - label: operator/bin/lib/fleet/ordering.py (when a seat may take a skills or bundle release)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/ordering.py
   - label: scripts/ci-publish-bundle.sh
@@ -870,7 +870,7 @@ do document work. A merge touching a path in `.github/operator-bundle-paths.txt`
 the deploy workflow's `publish-bundle` job (`scripts/ci-publish-bundle.sh`)
 build the two venvs inside the seat image this merge built (else the newest
 completed image built from main), at the same paths, with
-`operator/templates/jobs-runtime.sh`, the script the Dockerfile itself runs. It
+`operator/templates/tasks-runtime.sh`, the script the Dockerfile itself runs. It
 uploads `fleet/bundles/jobs/<version>.tar.zst`, reads it back, then the manifest
 `fleet/bundles/jobs/<version>.json` (name, version, sha256, size, source
 commit, base image, Python version), and records `fleet_releases` kind

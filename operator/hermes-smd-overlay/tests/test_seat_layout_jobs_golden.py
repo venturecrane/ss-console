@@ -38,8 +38,8 @@ GOLDEN: dict[str, tuple[object, object]] = {
         "/opt/tasks/.venv/bin/python",
     ),
     "installer._LINK_ROOTS": (installer._LINK_ROOTS, ("/usr/", "/opt/tasks/", "/opt/connectors/")),
-    "manifest.JOBS.mounts": (
-        manifest.JOBS.mounts,
+    "manifest.TASKS.mounts": (
+        manifest.TASKS.mounts,
         (("tasks", "/opt/tasks"), ("connectors/smokeball", "/opt/connectors/smokeball")),
     ),
 }

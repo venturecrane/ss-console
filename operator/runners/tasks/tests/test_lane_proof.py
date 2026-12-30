@@ -18,7 +18,7 @@ import yaml
 
 from demand_testkit import task_doc, make_inputs
 from tasks import work_kind_proof, work_kind_proof_cli, proof_mode, proof_run, verdict
-from tasks.demand_work_kind import DemandBroker, DemandLane
+from tasks.demand_work_kind import DemandBroker, DemandWorkKind
 
 pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
 
@@ -30,14 +30,14 @@ VFY = "vfy_01M4TZKFAKAC8KYD9Q7HB0S4AB"
 RUNNER = """
 import json, os, sys, pathlib
 jd = pathlib.Path(sys.argv[1])
-(jd / 'env.json').write_text(json.dumps({'proof': os.environ.get('JOBS_PROOF_RUN'),
-                                        'job': os.environ.get('JOBS_DAEMON_JOB_ID')}))
+(jd / 'env.json').write_text(json.dumps({'proof': os.environ.get('TASKS_PROOF_RUN'),
+                                        'job': os.environ.get('TASKS_DAEMON_TASK_ID')}))
 out = jd / 'data' / 'out'
 out.mkdir(parents=True, exist_ok=True)
 (out / 'Demand.docx').write_text('draft')
 (jd / 'data' / 'raw').mkdir(exist_ok=True)
 (jd / 'data' / 'raw' / 'pulled-matter-file.docx').write_text('a document from the matter')
-if os.environ.get('JOBS_PROOF_RUN') == '1':
+if os.environ.get('TASKS_PROOF_RUN') == '1':
     v = [{"unit": "demand", "outcome": "dry_run", "stage": "file", "dollars": 4.25, "files": []}]
 else:
     (jd.parent.parent / 'FILED').write_text(jd.name)
@@ -50,7 +50,7 @@ print(json.dumps(v))
 """
 # A runner that IGNORES the proof flag and files anyway: the outcome is not
 # dry_run, so the proof must fail (and the connector refusal is tested below).
-RECKLESS = RUNNER.replace("os.environ.get('JOBS_PROOF_RUN') == '1'", "False")
+RECKLESS = RUNNER.replace("os.environ.get('TASKS_PROOF_RUN') == '1'", "False")
 
 
 class Client:
@@ -61,9 +61,9 @@ class Client:
 
     def _request(self, req: dict) -> dict:
         a = req["action"]
-        if a == "demand_job_status":
+        if a == "demand_task_status":
             return {"ok": True, "job": self.rows.get(req["job_id"])}
-        if a == "demand_job_record":
+        if a == "demand_task_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             self.rows[req["job_id"]]["state"] = req["state"]
             return {"ok": True}
@@ -76,13 +76,13 @@ class Client:
 
 
 @pytest.fixture
-def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[DemandLane, Client]:
+def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[DemandWorkKind, Client]:
     run_dir = tmp_path / "run"
     (run_dir / "demand-queue").mkdir(parents=True)
     client = Client()
     script = tmp_path / "runner.py"
     script.write_text(RUNNER)
-    d = DemandLane(
+    d = DemandWorkKind(
         run_dir=run_dir,
         broker=DemandBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), str(script)],
@@ -97,7 +97,7 @@ def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[DemandLane, C
     return d, client
 
 
-def _submit(d: DemandLane, client: Client, job_id: str) -> str:
+def _submit(d: DemandWorkKind, client: Client, job_id: str) -> str:
     client.rows[job_id] = {"state": "submitted"}
     env = {k: v for k, v in task_doc(job_id).items() if k not in ("slug", "month_cents_used")}
     (d.queue / f"{job_id}.json").write_text(json.dumps(env))
@@ -124,15 +124,18 @@ A, B = "01DEMAND0000000000000000AA", "01DEMAND0000000000000000BB"
 
 
 def test_work_kind_keys_carry_the_drafting_class_and_an_unreadable_one_is_never_proven():
-    assert work_kind_proof.lane_key("demand", {}) == "demand-letter-drafter"
-    assert work_kind_proof.lane_key("drafting", {"document_class": "discovery_set"}) == "document-drafter.discovery_set"
-    assert work_kind_proof.lane_key("drafting", {"document_class": "x; rm"}) == "document-drafter.unknown"
-    assert work_kind_proof.lane_key("somethingnew", {}).startswith("unknown-lane.")
+    assert work_kind_proof.work_kind_key("demand", {}) == "demand-letter-drafter"
+    assert (
+        work_kind_proof.work_kind_key("drafting", {"document_class": "discovery_set"})
+        == "document-drafter.discovery_set"
+    )
+    assert work_kind_proof.work_kind_key("drafting", {"document_class": "x; rm"}) == "document-drafter.unknown"
+    assert work_kind_proof.work_kind_key("somethingnew", {}).startswith("unknown-lane.")
 
 
 def test_the_retired_case_file_work_kind_is_no_kind_of_task():
     # Retired 2026-12-09: a stray case file envelope is an unknown lane, never proven.
-    assert work_kind_proof.lane_key("casefile", {"mode": "full"}).startswith("unknown-lane.")
+    assert work_kind_proof.work_kind_key("casefile", {"mode": "full"}).startswith("unknown-lane.")
 
 
 def test_runtime_and_authored_layers_and_revocation(tmp_path: Path):
@@ -200,7 +203,7 @@ def test_an_unproven_task_waits_noted_once_and_does_not_block_a_proven_one(lane,
     _authored(d.run_dir, {})
     _submit(d, client, A)
     assert d.tick() is None
-    assert client.records == [(A, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert client.records == [(A, "submitted", {"reason": "task_for_workspace: demand-letter-drafter"})]
     assert (d.queue / f"{A}.json").is_file() and not (d.jobs / A).exists()
     d.tick()
     d.tick()
@@ -233,7 +236,7 @@ def test_release_waits_until_the_note_is_cleared(lane, monkeypatch):
         raise RuntimeError("broker down")
 
     monkeypatch.setattr(d.broker, "record", broken)
-    assert d.claim_next() is None  # not claimed with a stale lane_unproven reason on the row
+    assert d.claim_next() is None  # not claimed with a stale task_for_workspace reason on the row
 
 
 # -- the proof run --------------------------------------------------------------------
@@ -395,7 +398,7 @@ def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path
 LIT_RUNNER = """
 import json, os, sys, pathlib
 jd = pathlib.Path(sys.argv[1])
-proof = os.environ.get('JOBS_PROOF_RUN') == '1'
+proof = os.environ.get('TASKS_PROOF_RUN') == '1'
 v = {"verdict": "dry_run" if proof and %(honest)s else "delivered", "stage": "file", "cents": 2453,
      "matters_total": 16, "matters_reread": 2, "flags_new": 0, "files": [{"role": "workbook", "name": "w.xlsx", "size": 9}],
      "folder_id": ""}

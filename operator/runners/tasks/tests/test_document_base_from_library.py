@@ -26,7 +26,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-JOBS = Path(__file__).resolve().parents[1] / "tasks"
+TASKS = Path(__file__).resolve().parents[1] / "tasks"
 
 #: (receiver name, attribute) of every call that renders a document in a firm's format.
 FIRM_RENDERERS: frozenset[tuple[str, str]] = frozenset(
@@ -66,10 +66,10 @@ def _calls(node: ast.AST) -> set[tuple[str, str]]:
 
 def _render_sites() -> set[str]:
     sites: set[str] = set()
-    for path in sorted(JOBS.rglob("*.py")):
+    for path in sorted(TASKS.rglob("*.py")):
         if "tests" in path.parts:
             continue
-        rel = path.relative_to(JOBS).as_posix()
+        rel = path.relative_to(TASKS).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for fn in ast.walk(tree):
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -96,7 +96,7 @@ def _render_sites() -> set[str]:
 
 def _calls_library(site: str, call: str) -> bool:
     rel, fn = site.split("::")
-    node = _functions(JOBS / rel).get(fn)
+    node = _functions(TASKS / rel).get(fn)
     return node is not None and ("library_pick", call) in _calls(node)
 
 
@@ -134,10 +134,10 @@ def test_the_guard_can_fail(tmp_path: Path, monkeypatch) -> None:
     import shutil
 
     copy = tmp_path / "jobs"
-    shutil.copytree(JOBS, copy)
+    shutil.copytree(TASKS, copy)
     (copy / "drafting" / "rogue_lane.py").write_text(
         "from . import render\n\ndef deliver(md, out, fmt):\n    return render.render(md, 'memo', out, fmt, None)\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(__import__(__name__), "JOBS", copy)
+    monkeypatch.setattr(__import__(__name__), "TASKS", copy)
     assert "drafting/rogue_lane.py::deliver" in _render_sites() - SITES.keys()

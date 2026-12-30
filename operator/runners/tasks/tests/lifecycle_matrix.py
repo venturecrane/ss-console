@@ -67,7 +67,7 @@ class Life:
         return BrokerClient(str(self.seat.socket_path))
 
     def child(self, lane: Any, job_id: str, argv: list[str], **_kw: Any) -> tuple[int, str]:
-        jd = lane.job_dir(job_id)
+        jd = lane.task_dir(job_id)
         self.run.launches.rows.append({"job_id": job_id, "argv": list(argv)})
         while self.during:
             self.during.pop(0)()
@@ -153,7 +153,7 @@ def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
     _author_allowance(r.seat.root / "customer.yaml")
     life = Life(run=r)
     from tasks import child as child_mod
-    from tasks.medchron import lane as medchron_lane
+    from tasks.medchron import lane as medchron_work_kind
 
     mp.setattr(child_mod, "run_child", life.child)
     from tasks import work_kind_fingerprint
@@ -161,8 +161,8 @@ def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
     mp.setenv(
         work_kind_fingerprint.ENV, str(r.seat.root / work_kind_fingerprint.NAME)
     )  # written by ``release_drain`` only
-    if hasattr(medchron_lane, "run_child"):
-        mp.setattr(medchron_lane, "run_child", life.child)
+    if hasattr(medchron_work_kind, "run_child"):
+        mp.setattr(medchron_work_kind, "run_child", life.child)
     return life, serve(r.seat, r.broker)
 
 
@@ -236,11 +236,11 @@ def _resume(life: Life, jid: str, **extra: Any) -> None:
     from tasks.broker_client import BrokerError
 
     try:
-        life.client()._request({"action": "medchron_job_resume", "job_id": jid, "reason": "the matrix fixed it",
+        life.client()._request({"action": "medchron_task_resume", "job_id": jid, "reason": "the matrix fixed it",
                                 "redo": [], **extra})  # fmt: skip
-        life.acts.append(("medchron_job_resume", "accepted"))
+        life.acts.append(("medchron_task_resume", "accepted"))
     except BrokerError:
-        life.acts.append(("medchron_job_resume", "refused"))
+        life.acts.append(("medchron_task_resume", "refused"))
 
 
 def _marker(life: Life, jid: str, intervention: str, redo: list[str]) -> None:
@@ -277,5 +277,5 @@ def _hand(life: Life, jid: str) -> None:
 
 
 def _resubmit(life: Life, jid: str) -> None:
-    reply = life.client()._request({"action": "medchron_job_submit", "envelope": _envelope("2026-PI-102", "m-1")})
-    life.acts.append(("medchron_job_submit", "accepted" if reply.get("accepted") else "refused"))
+    reply = life.client()._request({"action": "medchron_task_submit", "envelope": _envelope("2026-PI-102", "m-1")})
+    life.acts.append(("medchron_task_submit", "accepted" if reply.get("accepted") else "refused"))

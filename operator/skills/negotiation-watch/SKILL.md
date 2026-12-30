@@ -150,7 +150,7 @@ negotiation-watch skill's DELIVER mode for negotiation job <id>." followed by
 The wake is a pointer; the record is the fact.
 
 **When the outcome is `failed`** the failure is SMD's, not the firm's. Send the
-firm NOTHING: no bind, no message to anyone. Call `negotiation_job_status` with the
+firm NOTHING: no bind, no message to anyone. Call `negotiation_task_status` with the
 `job_id` once (that call raises SMD's shortfall alert) and end the turn.
 
 **When the outcome is `notice`:**
@@ -159,7 +159,7 @@ firm NOTHING: no bind, no message to anyone. Call `negotiation_job_status` with 
    line. The broker answers mode `new_message` with the recipient and the subject
    already set; use them as given. **If the bind is refused, send NOTHING to
    anyone** and end the turn stating the refusal sentence in your own output.
-2. **Read the notice** with `negotiation_job_status` (`job_id`). Its `message` is
+2. **Read the notice** with `negotiation_task_status` (`job_id`). Its `message` is
    the email, composed in code from the offer as read and the entry as read back.
 3. **Send once** with `create_draft` addressed to the bound person only. The body
    is the notice's `message`, word for word, followed by a blank line and

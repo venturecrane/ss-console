@@ -368,7 +368,6 @@ describe('generated handbook content matches the tree', () => {
       slug: 'x',
       kind: 'customer',
       purpose: 'client',
-      product: 'operator',
       role: null,
       vertical: 'law-firm',
     }

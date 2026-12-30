@@ -110,7 +110,7 @@
           "ok": true
         },
         "request": {
-          "action": "negotiation_job_status",
+          "action": "negotiation_task_status",
           "job_id": "<ULID1>"
         }
       }

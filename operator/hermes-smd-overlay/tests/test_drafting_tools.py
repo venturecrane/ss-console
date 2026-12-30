@@ -1,4 +1,4 @@
-"""The drafting job's agent tools (hermes-smd-lanes/drafting.py).
+"""The drafting job's agent tools (hermes-smd-tasks/drafting.py).
 
 The demand job's rules for five litigation document classes. Who asked is never
 the model's to say: requested_by, request_ref and the request text come from the
@@ -69,7 +69,7 @@ def _clear() -> None:
 def drafting(monkeypatch):
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").drafting
+    mod = load_plugin("hermes-smd-tasks").drafting
     client = _Client()
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
@@ -120,7 +120,7 @@ def test_the_requester_and_request_come_from_the_email(drafting) -> None:
     mod, client = drafting
     _email()
     out = json.loads(
-        mod.drafting_job_submit(
+        mod.drafting_task_submit(
             {**MATTER, "requested_by": "someone@else.example", "request_ref": "<x@y>"}
         )
     )
@@ -147,7 +147,7 @@ def test_the_requester_and_request_come_from_the_email(drafting) -> None:
 
 def test_the_schema_has_no_requester_field_and_enumerates_the_classes(drafting) -> None:
     mod, _ = drafting
-    schema = mod.TOOLS["drafting_job_submit"][1]
+    schema = mod.TOOLS["drafting_task_submit"][1]
     props = schema["properties"]
     assert not {"requested_by", "request_ref", "request_text"} & set(props)
     assert schema["additionalProperties"] is False
@@ -161,7 +161,7 @@ def _switched(monkeypatch, tmp_path, on: bool) -> None:
         "handover_reasons:\n  - request\n" if on else ""
     )
     (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
 
 
 class _Broker(_Client):
@@ -185,7 +185,7 @@ def broker_of(monkeypatch, tmp_path):
     requests over (``on``) or not."""
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").drafting
+    mod = load_plugin("hermes-smd-tasks").drafting
 
     def make(answer: str, *, on: bool = True) -> tuple[object, _Broker]:
         _switched(monkeypatch, tmp_path, on)
@@ -217,7 +217,7 @@ def test_off_the_switch_a_class_outside_the_list_is_refused_byte_for_byte_as_bef
     _email()
     plain = {k: v for k, v in MATTER.items() if k != "document_class"}
     for call in ({**plain, **args}, {**args}):
-        assert mod.drafting_job_submit(call) == MAIN_REFUSAL
+        assert mod.drafting_task_submit(call) == MAIN_REFUSAL
     assert client.envelopes == []
 
 
@@ -229,17 +229,17 @@ def test_off_the_switch_the_tool_is_offered_as_before(broker_of) -> None:
 def test_on_a_switched_seat_the_class_may_be_left_out(broker_of) -> None:
     """The model sees the class as optional only where the tool takes an ask without one."""
     mod, _client = broker_of("handed")
-    description, schema, handler = mod.for_seat(mod.TOOLS)["drafting_job_submit"]
+    description, schema, handler = mod.for_seat(mod.TOOLS)["drafting_task_submit"]
     assert (
         set(schema["required"]) == {"matter_id", "matter_number"}
-        and handler is mod.drafting_job_submit
+        and handler is mod.drafting_task_submit
     )
     assert schema["properties"]["document_class"]["enum"] == CLASSES
     assert mod.CLASS_LESS_NOTE in description
     assert (
         "Leave it out when none of these" in schema["properties"]["document_class"]["description"]
     )
-    assert set(mod.TOOLS["drafting_job_submit"][1]["required"]) == {
+    assert set(mod.TOOLS["drafting_task_submit"][1]["required"]) == {
         "matter_id",
         "matter_number",
         "document_class",
@@ -269,7 +269,7 @@ def test_each_class_the_tool_takes_is_described_by_what_the_email_asks(drafting)
     line of its own carrying each of its asks, in the enum's order; every ask the pages carried is still there."""
     mod, _client = drafting
     asks = mod.drafting_asks
-    prop = mod.TOOLS["drafting_job_submit"][1]["properties"]["document_class"]
+    prop = mod.TOOLS["drafting_task_submit"][1]["properties"]["document_class"]
     lines = prop["description"].split("\n")
     assert prop["enum"] == list(mod.DOCUMENT_CLASSES)
     at = []
@@ -308,12 +308,12 @@ def test_a_switched_seat_is_told_the_workspace_takes_the_request(broker_of) -> N
     """The routing page reads the lane's skill only where the submit does not say the workspace takes the request:
     the sentence is on the switched seat's tool, with the asks still in the class description, and nowhere else."""
     mod, _client = broker_of("handed")
-    description, schema, _handler = mod.for_seat(mod.TOOLS)["drafting_job_submit"]
+    description, schema, _handler = mod.for_seat(mod.TOOLS)["drafting_task_submit"]
     assert description.endswith(mod.demand.HANDED_NOTE)
     assert schema["properties"]["document_class"]["description"].startswith(
-        mod.TOOLS["drafting_job_submit"][1]["properties"]["document_class"]["description"]
+        mod.TOOLS["drafting_task_submit"][1]["properties"]["document_class"]["description"]
     )
-    assert mod.demand.HANDED_NOTE not in mod.TOOLS["drafting_job_submit"][0]
+    assert mod.demand.HANDED_NOTE not in mod.TOOLS["drafting_task_submit"][0]
 
 
 @pytest.mark.parametrize(
@@ -327,7 +327,7 @@ def test_on_a_switched_seat_a_class_less_ask_is_submitted_once_and_says_nothing(
     mod, client = broker_of("handed")
     _email()
     plain = {k: v for k, v in MATTER.items() if k != "document_class"}
-    out = json.loads(mod.drafting_job_submit({**plain, **args}))
+    out = json.loads(mod.drafting_task_submit({**plain, **args}))
     assert out["say"] == "none" and out["code"] == "handed_to_workspace", out
     (env,) = client.envelopes
     assert env["document_class"] == args.get("document_class", "")
@@ -338,7 +338,7 @@ def test_on_a_switched_seat_a_class_less_ask_is_submitted_once_and_says_nothing(
 def test_on_a_switched_seat_a_class_less_ask_with_no_matter_asks_nothing(broker_of) -> None:
     mod, client = broker_of("handed")
     _email()
-    out = json.loads(mod.drafting_job_submit({}))
+    out = json.loads(mod.drafting_task_submit({}))
     assert (
         out["code"] == "matter_number_missing"
         and out["say"] == mod.drafting_filed.LOOK_INTO_SAY
@@ -352,9 +352,9 @@ def test_a_class_less_ask_the_broker_never_answered_ends_as_a_listed_one_does(br
     mod, _client = broker_of("down")
     _email()
     plain = {k: v for k, v in MATTER.items() if k != "document_class"}
-    listed = json.loads(mod.drafting_job_submit(dict(MATTER)))
+    listed = json.loads(mod.drafting_task_submit(dict(MATTER)))
     _email()
-    classless = json.loads(mod.drafting_job_submit(plain))
+    classless = json.loads(mod.drafting_task_submit(plain))
     assert listed["code"] == classless["code"] == "broker_unanswered"
     assert listed["say"] == classless["say"] == "none"
     assert listed["instruction"] == classless["instruction"]
@@ -367,7 +367,7 @@ def test_a_class_less_ask_the_broker_never_answered_ends_as_a_listed_one_does(br
 
 def test_the_description_forbids_drafting_in_the_turn(drafting) -> None:
     mod, _ = drafting
-    text = mod.TOOLS["drafting_job_submit"][0]
+    text = mod.TOOLS["drafting_task_submit"][0]
     assert "Never draft in the turn" in text and "files the document in the matter" in text
 
 
@@ -376,35 +376,35 @@ def test_a_wake_in_the_emails_session_submits_nothing(drafting) -> None:
     mod, client = drafting
     _email()
     _turn(f"Run the document-drafter skill's DELIVER mode for drafting job {JOB}.")
-    assert json.loads(mod.drafting_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.drafting_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
 def test_a_turn_no_email_opened_submits_nothing(drafting) -> None:
     mod, client = drafting
     provenance.note_session("cron_abc_20261006_120000")
-    out = json.loads(mod.drafting_job_submit(MATTER))
+    out = json.loads(mod.drafting_task_submit(MATTER))
     assert out["accepted"] is False and client.envelopes == []
 
 
 def test_an_email_without_its_message_id_submits_nothing(drafting) -> None:
     mod, client = drafting
     _email(imid="")
-    assert json.loads(mod.drafting_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.drafting_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
 def test_an_email_whose_words_could_not_be_read_submits_nothing(drafting) -> None:
     mod, client = drafting
     _email(text="   ")
-    assert json.loads(mod.drafting_job_submit(MATTER))["accepted"] is False
+    assert json.loads(mod.drafting_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
 
 def test_a_rehearsal_files_elsewhere(drafting) -> None:
     mod, client = drafting
     _email()
-    mod.drafting_job_submit(
+    mod.drafting_task_submit(
         {
             **MATTER,
             "file_to_matter_id": "1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23",
@@ -429,7 +429,7 @@ def test_a_broker_refusal_with_no_code_is_smds_and_says_it_could_not(drafting, m
 
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Refuses())
     _email()
-    out = json.loads(mod.drafting_job_submit(MATTER))
+    out = json.loads(mod.drafting_task_submit(MATTER))
     assert out["code"] == "not_accepted" and out["say"] == "none"
     assert out["forbid"] == {
         "matter": "900201",
@@ -457,7 +457,7 @@ def test_a_revision_the_broker_routed_is_named_as_one(drafting, monkeypatch) -> 
 
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Revises())
     _email(text="Please take the record cites out of the filed brief.")
-    out = json.loads(mod.drafting_job_submit(MATTER))
+    out = json.loads(mod.drafting_task_submit(MATTER))
     assert out["say"] == (
         "Received. We'll make those changes to the mediation brief for matter 900201 and reply in "
         "this thread when the new version is filed."
@@ -466,8 +466,8 @@ def test_a_revision_the_broker_routed_is_named_as_one(drafting, monkeypatch) -> 
 
 
 def test_the_tools_are_classified() -> None:
-    assert classify_tool("drafting_job_submit").action_class is ActionClass.INTERNAL_WRITE
-    assert classify_tool("drafting_job_status").action_class is ActionClass.READ
+    assert classify_tool("drafting_task_submit").action_class is ActionClass.INTERNAL_WRITE
+    assert classify_tool("drafting_task_status").action_class is ActionClass.READ
     assert classify_tool("drafting_allowance").action_class is ActionClass.READ
 
 
@@ -484,9 +484,9 @@ def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
     client.drafting_status(JOB)
     client.drafting_allowance()
     assert sent == [
-        {"action": "drafting_job_submit", "envelope": {"x": 1}},
-        {"action": "drafting_job_status"},
-        {"action": "drafting_job_status", "job_id": JOB},
+        {"action": "drafting_task_submit", "envelope": {"x": 1}},
+        {"action": "drafting_task_status"},
+        {"action": "drafting_task_status", "job_id": JOB},
         {"action": "drafting_allowance"},
     ]
 
@@ -520,7 +520,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> N
 
     mod, _client = drafting
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
-    result = mod.drafting_job_status({"job_id": JOB})
+    result = mod.drafting_task_status({"job_id": JOB})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "drafting_job_failed")
 
@@ -530,7 +530,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(drafting, monkeypatch) -> N
 
     mod, _client = drafting
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
-    result = mod.drafting_job_status({"job_id": JOB})
+    result = mod.drafting_task_status({"job_id": JOB})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)
 
@@ -575,7 +575,7 @@ class _Answers:
 def _submit(mod, monkeypatch, resp: dict, **args) -> tuple[str, dict]:
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Answers(resp))
     _email(text="Draft responses to the discovery on matter 4417.")
-    raw = mod.drafting_job_submit(
+    raw = mod.drafting_task_submit(
         {**MATTER, "matter_number": "4417", "document_class": "discovery_response", **args}
     )
     return raw, json.loads(raw)
@@ -602,7 +602,7 @@ def test_the_acknowledgment_names_the_matter_the_broker_validated(drafting, monk
 
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Echoes())
     _email()
-    out = json.loads(mod.drafting_job_submit({**MATTER, "matter_number": "4417"}))
+    out = json.loads(mod.drafting_task_submit({**MATTER, "matter_number": "4417"}))
     assert "for matter 4417-A " in out["say"]
 
 
@@ -699,7 +699,7 @@ def test_a_broker_that_did_not_answer_sends_nothing(drafting, monkeypatch) -> No
 
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Down())
     _email()
-    out = json.loads(mod.drafting_job_submit(MATTER))
+    out = json.loads(mod.drafting_task_submit(MATTER))
     # Nothing could be recorded, so nothing is said; the request is listed unanswered.
     assert out["code"] == "broker_unanswered" and out["say"] == "none"
 
@@ -751,7 +751,7 @@ def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, m
 def test_every_broker_firm_code_has_a_sentence() -> None:
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").drafting
+    mod = load_plugin("hermes-smd-tasks").drafting
     assert {"not_admin", "class_not_enabled", "allowance_spent", "underway"} <= set(mod.FIRM_SAY)
     for sentence in mod.FIRM_SAY.values():
         assert "\u2014" not in sentence
@@ -765,7 +765,7 @@ def test_a_reply_carrying_a_drafting_task_id_is_refused_by_the_outbound_checklis
     from shared import output_checklist as oc
 
     mod, _ = drafting
-    assert "never write it in a reply" in mod.TOOLS["drafting_job_status"][0]
+    assert "never write it in a reply" in mod.TOOLS["drafting_task_status"][0]
     body = f"Received. Drafting job {JOB} is underway."
     for surface in (oc.STAFF_SEND, oc.EXTERNAL_REPLY):
         assert [v.rule for v in oc.refusing(oc.check(body, surface))] == ["internal_id"]
@@ -842,12 +842,12 @@ def test_every_refusal_of_the_submit_reaches_the_audit_row_as_its_code(
     FALSIFIER: read only the reason (as before) and every one of these rows says ``not_accepted``."""
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").drafting
+    mod = load_plugin("hermes-smd-tasks").drafting
     audit = load_plugin("hermes-smd-audit").emit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Answers(answer))
     _clear()
     _email(**email)
-    out = mod.drafting_job_submit(dict(args))
+    out = mod.drafting_task_submit(dict(args))
     assert audit._outcome_from_result(out) == ("shortfall", want), out
     _clear()
 
@@ -857,7 +857,7 @@ def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_co
 ) -> None:
     mod, _client = drafting
     audit = load_audit()
-    assert audit._outcome_from_result(mod.drafting_job_submit(MATTER)) == (
+    assert audit._outcome_from_result(mod.drafting_task_submit(MATTER)) == (
         "shortfall",
         "no_email_this_turn",
     )
@@ -868,7 +868,7 @@ def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_co
         mod, "_add_to_request", lambda *_a, **_k: json.dumps({"result": "applied", "say": "x"})
     )
     _email()
-    assert audit._outcome_from_result(mod.drafting_job_submit(MATTER)) == ("shortfall", "underway")
+    assert audit._outcome_from_result(mod.drafting_task_submit(MATTER)) == ("shortfall", "underway")
 
 
 def load_audit():  # type: ignore[no-untyped-def]

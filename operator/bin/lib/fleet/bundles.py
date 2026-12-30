@@ -3,7 +3,7 @@
 WHAT A BUNDLE IS. The job runner venv (/opt/tasks, with its pricing table)
 and the Smokeball connector venv (/opt/connectors/smokeball), built by CI on
 merge inside the published core image at those exact paths
-(scripts/ci-publish-bundle.sh, operator/templates/jobs-runtime.sh), packed as
+(scripts/ci-publish-bundle.sh, operator/templates/tasks-runtime.sh), packed as
 fleet/bundles/jobs/<version>.tar.zst with a manifest beside it. A seat reads its
 pointer, vaults/<slug>/bundles/jobs-pointer.json = {"version", "manifest_key",
 "manifest_sha256"}, AT BOOT ONLY: it verifies and installs the version, bind
@@ -96,9 +96,9 @@ from .settings_names import SettingsNames
 from .skills import image_capabilities
 from .smoke import Check
 
-JOBS = "jobs"
+TASKS = "jobs"
 # A later release of the seat reports this bundle by its new name; one that reports either has it.
-REPORTED_AS = {JOBS: ("tasks", JOBS)}
+REPORTED_AS = {TASKS: ("tasks", TASKS)}
 OVERLAY = str(Path(__file__).resolve().parents[3] / "hermes-smd-overlay")
 # Boot plus the bundle install (download, verify, extract, import check) before
 # the first beat that can report it. The image read-back allows 6 minutes for a
@@ -168,7 +168,7 @@ def authoring_rings(rings: list[Ring], authoring: set[str]) -> list[Ring]:
 
 
 # -- what a seat reports ---------------------------------------------------------------
-def reported(row: dict[str, Any] | None, name: str = JOBS) -> str | None:
+def reported(row: dict[str, Any] | None, name: str = TASKS) -> str | None:
     """The version a fleet_status row says the seat runs bundle ``name`` at, or None."""
     raw = (row or {}).get("bundles_json")
     if not raw:
@@ -200,7 +200,7 @@ def deferrals(
     base_of: Callable[[str], str | None],
 ) -> dict[str, str]:
     """The seats that may not take this bundle release yet (ordering.deferrals, shared with skills)."""
-    name = release.get("artifact_name") or JOBS
+    name = release.get("artifact_name") or TASKS
     return ordering.deferrals(
         f"bundle {name}",
         release.get("ss_console_sha"),
@@ -308,7 +308,7 @@ class BundleRollout:
             return self._point_without_restart(seat, name, version, pointer, previous, key, sha)
         # The lane code this bundle carries: a running job whose lane code it does
         # not change may be paused at a safe point instead of waited on (drain.py).
-        self.gate.set_target(seat, drain.lane_fingerprints(manifest))
+        self.gate.set_target(seat, drain.work_kind_fingerprints(manifest))
         if dry_run:
             verdict = self.gate.probe(seat)
             if verdict.busy:

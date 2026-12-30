@@ -67,7 +67,7 @@ def test_the_straggler_put_keeps_co_assignees_categories_and_owner(tmp_path: Pat
 def test_the_straggler_puts_are_pinned_on_the_wire(tmp_path: Path) -> None:
     """Every task PUT the move sends (a full replace: operator/CLAUDE.md, the task
     PUT), byte for byte: goldens/task_puts/litigation_reassign.json. One task
-    carries categories, one does not. ``JOBS_WRITE_KIT_GOLDENS=1`` rewrites it."""
+    carries categories, one does not. ``TASKS_WRITE_KIT_GOLDENS=1`` rewrites it."""
     v = Vendor(world())
     verdict(make_run(tmp_path, v))
     got = gk.wire_writes([w for w in v.writes if w[0] == "PUT" and w[1].startswith("/tasks/")])
@@ -191,7 +191,7 @@ def test_names_resolve_with_whitespace_case_and_a_first_name_prefix() -> None:
 
 
 def test_a_proof_run_stops_before_the_first_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JOBS_PROOF_RUN", "1")
+    monkeypatch.setenv("TASKS_PROOF_RUN", "1")
     v = Vendor(world())
     out = verdict(make_first(tmp_path, v))
     assert out["verdict"] == "dry_run" and out["stage"] == "matters"
@@ -232,10 +232,10 @@ def test_the_wake_carries_names_numbers_and_counts_only() -> None:
 
 
 def test_the_reassignment_waits_for_its_own_proof_run() -> None:
-    from tasks.work_kind_proof import lane_key
+    from tasks.work_kind_proof import work_kind_key
 
-    assert lane_key("litigation", {"report": "reassign"}) == "litigation-status.reassign"
-    assert lane_key("litigation", {}) == "litigation-status"
+    assert work_kind_key("litigation", {"report": "reassign"}) == "litigation-status.reassign"
+    assert work_kind_key("litigation", {}) == "litigation-status"
 
 
 # ---- the additional assisting list (the 2026-10-15 dry-run defect) ------------------------
@@ -391,7 +391,7 @@ def test_a_repeating_event_is_not_written_and_is_counted_as_staying(tmp_path: Pa
 
 
 def test_a_proof_run_counts_the_events_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JOBS_PROOF_RUN", "1")
+    monkeypatch.setenv("TASKS_PROOF_RUN", "1")
     v = Vendor(world())
     out = verdict(make_first(tmp_path, v, all_events=True))
     assert out["verdict"] == "dry_run" and out["counts"]["events_to_move"] == 4 and v.writes == []

@@ -23,7 +23,7 @@ from typing import Any
 from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
-ENV_DIR = "JOBS_DEMAND_INPUTS"
+ENV_DIR = "TASKS_DEMAND_INPUTS"
 DEFAULT_DIR = seat_layout.DEMAND_INPUTS
 CONFIG_NAME = "demand-firm.yaml"
 

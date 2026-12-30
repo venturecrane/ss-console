@@ -35,10 +35,10 @@ class Slow(Scripted):
         return _msg(f"HANDWRITING: no\nA typed page, image {hashlib.sha256(data.encode()).hexdigest()[:10]}.")
 
 
-def _run(tmp: Path, job_dir: Path, firm: Path, data_root: Path, workers: int, mp: pytest.MonkeyPatch):
+def _run(tmp: Path, task_dir: Path, firm: Path, data_root: Path, workers: int, mp: pytest.MonkeyPatch):
     mp.setattr(vision_stage, "VISION_WORKERS", workers)
     client = Slow()
-    sr = _sr(job_dir, firm, data_root, client)
+    sr = _sr(task_dir, firm, data_root, client)
     _seed_scan(
         sr,
         {
@@ -54,10 +54,10 @@ def _run(tmp: Path, job_dir: Path, firm: Path, data_root: Path, workers: int, mp
 
 
 def test_eight_pages_at_once_write_what_one_at_a_time_wrote(
-    job_dir: Path, firm_config_path: Path, data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    task_dir: Path, firm_config_path: Path, data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    c1, one = _run(tmp_path, job_dir, firm_config_path, data_root, 1, monkeypatch)
-    c8, eight = _run(tmp_path, job_dir, firm_config_path, data_root, 8, monkeypatch)
+    c1, one = _run(tmp_path, task_dir, firm_config_path, data_root, 1, monkeypatch)
+    c8, eight = _run(tmp_path, task_dir, firm_config_path, data_root, 8, monkeypatch)
     assert c1.peak == 1 and c8.peak > 1
     assert len(c1.calls) == len(c8.calls) == 9
     assert sorted(json.dumps(c, sort_keys=True) for c in c1.calls) == sorted(
@@ -94,7 +94,7 @@ class Gated(Slow):
 
 
 def test_a_failed_save_halts_the_pool_before_the_queued_pages_are_paid_for(
-    job_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch: pytest.MonkeyPatch
+    task_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The third save raises (a full disk). Before it, only the first wave and
     the two workers freed by saves 1 and 2 have started; after it, a worker
@@ -113,7 +113,7 @@ def test_a_failed_save_halts_the_pool_before_the_queued_pages_are_paid_for(
 
     monkeypatch.setattr(vision_stage, "append_jsonl", save)
     client = Gated(free=3, gate=failed)
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _twenty_pages(sr)
     with pytest.raises(OSError):
         vision_stage.run(sr)
@@ -123,7 +123,7 @@ def test_a_failed_save_halts_the_pool_before_the_queued_pages_are_paid_for(
 
 
 def test_no_page_starts_once_a_stop_is_requested(
-    job_dir: Path, firm_config_path: Path, data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    task_dir: Path, firm_config_path: Path, data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The stop lands before the second call is even sent (the doorway's
     pre-call hook writes it), so each worker starts at most the one page whose
@@ -140,7 +140,7 @@ def test_no_page_starts_once_a_stop_is_requested(
             flag.write_text("stop")
 
     client = Slow()
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     sr.before_request = hook
     _twenty_pages(sr)
     with pytest.raises(stop_request.StopRequested):

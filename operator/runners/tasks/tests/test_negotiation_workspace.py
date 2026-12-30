@@ -55,13 +55,13 @@ def test_a_taken_run_goes_back_to_waiting_and_the_old_route_cannot_use_the_edge(
     seat.take(task)
     assert seat.row(task)["state"] == "running" and seat.row(task)["reason"].startswith("workrunner")
     wj.release(seat.lane, task, by="workrunner")
-    assert seat.row(task)["state"] == "queued" and seat.row(task)["reason"].startswith("lane_unproven: ")
+    assert seat.row(task)["state"] == "queued" and seat.row(task)["reason"].startswith("task_for_workspace: ")
     assert seat.client.audit_types()[-1] == "NEGOTIATION_TASK_RELEASED"
     other = seat.ledger.read_task(task)
     assert other is not None
     seat.ledger.record(task, "running", {"reason": "claimed by the seat's own route"})
     try:
-        seat.ledger.record(task, "queued", {"reason": "lane_unproven: negotiation"})
+        seat.ledger.record(task, "queued", {"reason": "task_for_workspace: negotiation"})
     except ValueError as exc:
         assert "illegal transition running -> queued" in str(exc)
     else:
@@ -338,7 +338,7 @@ def test_a_run_whose_envelope_names_no_firm_domain_decides_nothing(tmp_path, mon
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
     task, plan = _ready(seat, capsys)
-    env_path = seat.lane.job_dir(task) / "envelope.json"
+    env_path = seat.lane.task_dir(task) / "envelope.json"
     env = json.loads(env_path.read_text())
     env_path.write_text(json.dumps({**env, "firm_domains": []}))
     code, out = seat.enter(

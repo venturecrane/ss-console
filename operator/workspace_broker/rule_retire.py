@@ -37,7 +37,7 @@ VERB = "rule_retire_by_smd"
 PROBE = "rule_retire_probe"
 
 
-#: The firm's drafting file, which only root can read (root:jobs 0640).
+#: The firm's drafting file, which only root can read (root:tasks 0640).
 FIRM_FILE_NAME = "drafting-firm.yaml"
 
 

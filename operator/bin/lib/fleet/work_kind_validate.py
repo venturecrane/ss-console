@@ -122,7 +122,7 @@ class WorkKindValidator:
         )
 
     def _ask(self, marker: bytes, module: str, target_sha: str) -> bool | None:
-        with tempfile.TemporaryDirectory(prefix="lane-validate-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="kind-validate-") as tmp:
             root = Path(tmp)
             archive = root / "runner.tar"
             roots = self._import_roots(target_sha)

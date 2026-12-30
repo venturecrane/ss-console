@@ -42,9 +42,9 @@ def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
 def _litigation_textcache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Every test gets its own litigation text cache (never the volume's
     default, never one shared across tests)."""
-    d = tmp_path / "litigation-textcache"
-    monkeypatch.setenv("JOBS_LITIGATION_TEXTCACHE_DIR", str(d))
-    return d
+    home = tmp_path / "text-store-home"
+    monkeypatch.setattr("tasks.textcache.DEFAULT_DATA_DIR", str(home))
+    return home / "litigation" / "textcache"
 
 
 @pytest.fixture(autouse=True)
@@ -82,7 +82,7 @@ def _spec_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Every test reads an empty spec store of its own (firm_rules.py), never
     the seat's install path."""
     d = tmp_path / "spec-store"
-    monkeypatch.setenv("JOBS_SPEC_DIR", str(d))
+    monkeypatch.setenv("TASKS_SPEC_DIR", str(d))
     return d
 
 
@@ -108,7 +108,7 @@ def data_root(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def job_dir(tmp_path: Path, data_root: Path) -> Path:
+def task_dir(tmp_path: Path, data_root: Path) -> Path:
     d = tmp_path / "job"
     d.mkdir()
     (d / "job.yaml").write_text(task_yaml(data_root), encoding="utf-8")
@@ -198,4 +198,4 @@ def _every_work_kind_proven(request: pytest.FixtureRequest, monkeypatch: pytest.
     monkeypatch.setattr(work_kind_proof, "admits", lambda *a, **k: True)
 
 
-os.environ.setdefault("JOBS_TEST", "1")
+os.environ.setdefault("TASKS_TEST", "1")

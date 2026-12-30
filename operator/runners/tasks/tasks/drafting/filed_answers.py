@@ -54,17 +54,17 @@ def _asked() -> Any:
         ) from exc
 
 
-def _served_review(job_dir: Path) -> dict[str, dict[str, Any]]:
+def _served_review(task_dir: Path) -> dict[str, dict[str, Any]]:
     """What ``served_review`` counts against, from the job's frozen served plan;
     empty when the job froze none (no plan, nothing to count against)."""
-    data = Path(job_dir) / "data"
+    data = Path(task_dir) / "data"
     try:
         plan = json.loads((data / "state.json").read_text(encoding="utf-8")).get("units") or []
     except (OSError, ValueError, AttributeError):
         return {}
     if not served.has_plan(plan) or not (data / served.PLAN).is_file():
         return {}
-    return served.review_map(served.frozen(data, Path(job_dir)), plan)
+    return served.review_map(served.frozen(data, Path(task_dir)), plan)
 
 
 def _verdict(codes: list[str], lines: list[str], unchecked_reason: str | None) -> dict[str, Any]:
@@ -130,7 +130,7 @@ def _filed_text(name: str, f: dict[str, Any]) -> str:
 
 
 def check_answers(
-    job_dir: Path, rec: dict[str, Any], *, unchecked_reason: str | None = None, whole_task: bool = True
+    task_dir: Path, rec: dict[str, Any], *, unchecked_reason: str | None = None, whole_task: bool = True
 ) -> dict[str, Any]:
     """Refuse a record whose drafted response answers other numbers than its
     served set asks; Refused names the file and the numbers only. Returns the
@@ -140,7 +140,7 @@ def check_answers(
     For a whole job (not one owed set, ``whole_task=False``) every served set
     is filed or named not filed (``_not_filed``)."""
     mod = _asked()
-    review = _served_review(job_dir)
+    review = _served_review(task_dir)
     if not review:
         return _verdict(
             [NO_PLAN], ["no draft was checked: the job froze no served plan to count against"], unchecked_reason

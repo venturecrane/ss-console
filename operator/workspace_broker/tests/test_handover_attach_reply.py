@@ -128,12 +128,12 @@ def _seat(tmp_path: Path, box: FakeMailbox, yaml_text: str = FILES_YAML):
 
 
 def _deliver(broker, owed: str, attach, **over) -> dict:
-    ask = {"action": "handover_deliver", "owed_id": owed, "form": "answer", "files": [], "answer": [], "message": WORDS}
+    ask = {"action": "handed_deliver", "owed_id": owed, "form": "answer", "files": [], "answer": [], "message": WORDS}
     return broker.handle({**ask, "attach": attach, **over}, **ROOT)
 
 
 def _reply(broker, owed: str) -> dict:
-    return broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    return broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
 
 
 def _open(broker) -> int:
@@ -257,7 +257,7 @@ def test_a_set_with_a_paper_never_wholly_spooled_is_refused_and_drops_the_rest(t
 def test_the_row_says_whether_the_person_who_asked_may_be_sent_papers(tmp_path, spool) -> None:
     box = DraftBox()
     broker, owed = _seat(tmp_path, box)
-    ask = {"action": "handover_row", "owed_id": owed}
+    ask = {"action": "handed_row", "owed_id": owed}
     assert "attach" in broker.handle(ask, **ROOT)["supports"]
     box.inbox_status = 503  # could not look is never "may not"
     assert "attach" in broker.handle(ask, **ROOT)["supports"]

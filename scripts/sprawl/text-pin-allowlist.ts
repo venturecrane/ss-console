@@ -298,6 +298,8 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Privacy: the training report reads records only through the progress store; the purge clears the field it names.',
   'operator/hermes-smd-overlay/tests_e2e/test_guide_desk_rehearsal.py':
     'Contract: every tool the desk procedure names is offered on the email surface.',
+  'tests/ops-run.test.ts':
+    'Security: the workspace image grants sudo for exactly two scripts, by each spelling.',
   'tests/ops-requests.test.ts':
     'Contract: every task table is covered by the request index queries.',
   'operator/hermes-smd-overlay/tests/test_heartbeat.py':

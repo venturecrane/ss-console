@@ -26,7 +26,7 @@ from .. import arrivals
 from . import look, plan_budget, seat_view, state as state_mod
 from .select import EMAILS, EXTENSIONS, extension, full_name, select
 
-LANE = "negotiation"
+WORK_KIND = "negotiation"
 #: The most documents one run reads (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation").
 MAX_DOCS = 20
 #: A progress line every this many matters listed (``plan_budget.Pace``).
@@ -180,7 +180,7 @@ def _matter(
     """One matter's files (``files``, else listed now), cursor, seed and new files. Raises when any of them
     cannot be read."""
     files = arrivals.list_files(seat, mid) if files is None else files
-    prior = arrivals.cursor(LANE, mid, data=state)
+    prior = arrivals.cursor(WORK_KIND, mid, data=state)
     m = Matter(row, files, prior, moved=set(state_mod.moves(state).get(mid) or []))
     if prior is None:
         m.seeded, early = seat_view.seed_split(
@@ -200,7 +200,7 @@ def _matter(
 
 
 __all__ = [
-    "LANE",
+    "WORK_KIND",
     "MAX_ATTEMPTS",
     "MAX_DOCS",
     "Matter",

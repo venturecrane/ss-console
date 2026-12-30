@@ -8,7 +8,7 @@ the job. A reassignment's effect is a hundred scattered writes, so "the job
 row names the job" is not enough: every write is appended here (intent before
 the request, result after, flushed to disk), and the verdict carries the list
 (method, path, status) so the broker writes it onto the job's audit row
-(``litigation_job_record`` ``writes``). Nothing in it names a client: a method,
+(``litigation_task_record`` ``writes``). Nothing in it names a client: a method,
 ``/matters/<id>`` or ``/tasks/<id>``, a status, a digest of the body, and
 ``before``: the staff ids that were there (a matter's main and additional
 assisting staff with the open tasks that were the outgoing person's, a task's
@@ -79,9 +79,9 @@ class Journal:
         return out
 
 
-def no_verdict(job_dir: Path, code: int) -> dict[str, Any]:
+def no_verdict(task_dir: Path, code: int) -> dict[str, Any]:
     """The ending of a litigation run that left no verdict, with every write a move had begun by then."""
-    writes = Journal(job_dir / "data").results()
+    writes = Journal(task_dir / "data").results()
     reason = f"no_verdict: the runner exited {code} without a verdict"
     return {"verdict": "failed", "stage": None, "reason": reason, **({"writes": writes} if writes else {})}
 

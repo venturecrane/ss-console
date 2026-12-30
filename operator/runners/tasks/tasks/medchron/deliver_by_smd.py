@@ -48,7 +48,7 @@ recorder armed the wake by default. ``--quiet`` is accepted and changes nothing.
 
 Root only, on the seat, with the jobs venv's python: the same uid and
 environment as the runner daemon (`SMD_WORKSPACE_BROKER_SOCKET`,
-`CUSTOMER_SLUG`, `SMD_JOBS_RUN_DIR`); any the shell does not set is read from
+`CUSTOMER_SLUG`, `SMD_TASKS_RUN_DIR`); any the shell does not set is read from
 the running daemon's own environment, by name only (`hand_delivery.daemon_env`).
 
 WHY THIS EXISTS (2026-10-14). Two chronology updates on one seat were
@@ -132,10 +132,10 @@ UPDATE_LINE = "Request: update into the delivered chronology."
 REPLY_KIND = "medchron_job"
 RECORDABLE_FROM = frozenset({"failed", "held"})
 #: ``--by`` for the work runner's own delivery (``workrunner_adapters/seat_calls.py`` ``BY``).
-WORKRUNNER = "workrunner"
+DOCUMENT_DELIVERABLES = "workrunner"
 #: The run block of the work runner's delivery: the runner's own, nobody stepping in
 #: (``workspace_broker/run_meta.py`` ``EVENTS``).
-WORKRUNNER_EVENT = "workrunner_delivery"
+DOCUMENT_DELIVERABLES_EVENT = "workrunner_delivery"
 #: The review notes' counts a work-runner record may carry, each optional: rows marked
 #: not confirmed against their cited page, rows read from a page image, and files on
 #: the matter not read. The reply states each one present, pointing to the review notes.
@@ -406,7 +406,7 @@ def plan(
     confirms; ``already_recorded`` means the work runner's delivery of this very
     record fully landed, and nothing is written."""
     who = by.strip()
-    wr = who == WORKRUNNER
+    wr = who == DOCUMENT_DELIVERABLES
     fields = parse_record(rec, workrunner=wr)
     dig = record_digest(job_id, fields, update=update, notify=notify, by=who, read=_page_numbers(rec) if wr else None)
     st = d._daemon_state(job_id)
@@ -431,7 +431,7 @@ def plan(
         )
     else:
         email = hand_notify.gate(
-            d.job_dir(job_id),
+            d.task_dir(job_id),
             rec,
             fields["delivery"]["files"],
             notify=notify,
@@ -447,8 +447,8 @@ def plan(
         task = "\n".join(lines)
     if wr:
         # The Operator's own delivery: the runner's block, nobody stepping in.
-        run_block = run_record.block(WORKRUNNER_EVENT, by="code", with_release=True)
-        fields = {**fields, "delivery": {**fields["delivery"], "by": WORKRUNNER}}
+        run_block = run_record.block(DOCUMENT_DELIVERABLES_EVENT, by="code", with_release=True)
+        fields = {**fields, "delivery": {**fields["delivery"], "by": DOCUMENT_DELIVERABLES}}
     else:
         # The delivered record says SMD delivered it (run_record.py): a run
         # SMD finished by hand is never counted as one that needed nobody.
@@ -469,7 +469,7 @@ def plan(
         "proof": hand_delivery.proof_request(d, job_id, fields["delivery"]["files"], review="passed", attempt=1),
         "state": {
             "state": "delivered",
-            "delivered_by": WORKRUNNER if wr else "smd",
+            "delivered_by": DOCUMENT_DELIVERABLES if wr else "smd",
             "reason": None,
             "wake": hand_notify.wake(task, notify),
             **({"recorded_digest": dig} if wr else {}),
@@ -485,8 +485,10 @@ def plan_addition(d: Any, job_id: str, rec: Any, *, by: str) -> dict[str, Any]:
     """Files SMD filed by hand on a chronology already delivered, as an addition to that delivery. Raises
     Refused. Writes nothing here; ``apply`` writes the record and the proof, and nothing else."""
     who = by.strip()
-    if not who or who == WORKRUNNER:
-        raise Refused("--by names who at SMD filed the files; an addition is SMD's, never the work runner's")
+    if not who or who == DOCUMENT_DELIVERABLES:
+        raise Refused(
+            "--by names who at SMD filed the files; an addition is SMD's, never the Document Deliverables System's"
+        )
     if not isinstance(rec, dict):
         raise Refused("the addition must be a JSON object: {files, exhibits, folder_id}")
     row = d.broker.status(job_id)
@@ -534,7 +536,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
         return
     if not p.get("already_recorded"):
         hand_delivery.apply(d, p)
-    if p.get("state", {}).get("delivered_by") == WORKRUNNER:
+    if p.get("state", {}).get("delivered_by") == DOCUMENT_DELIVERABLES:
         smd_stop.set_aside_queue_copy(d, p["job_id"], "delivered by the firm's workspace")
 
 
@@ -590,7 +592,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quiet", action="store_true", help="accepted for older commands; recording sends no email anyway")
     ap.add_argument("--dry-run", action="store_true", help="print what would be written and its digest; write nothing")
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed (required with --by workrunner)")
-    ap.add_argument("--by", default="", help=f"'{WORKRUNNER}' for the work runner's own delivery; else SMD by hand")
+    ap.add_argument(
+        "--by",
+        default="",
+        help=f"'{DOCUMENT_DELIVERABLES}' for the Document Deliverables System's own delivery; else SMD by hand",
+    )
     ap.add_argument(
         "--addition",
         action="store_true",
@@ -628,7 +634,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         dry_run=a.dry_run,
         confirm=a.confirm,
-        need_confirm=a.by.strip() == WORKRUNNER,
+        need_confirm=a.by.strip() == DOCUMENT_DELIVERABLES,
         done=f"recorded {a.job_id} delivered; {after}",
     )
 
@@ -637,8 +643,8 @@ __all__ = [
     "ENV",
     "REPLY_KIND",
     "UPDATE_LINE",
-    "WORKRUNNER",
-    "WORKRUNNER_EVENT",
+    "DOCUMENT_DELIVERABLES",
+    "DOCUMENT_DELIVERABLES_EVENT",
     "Refused",
     "apply",
     "main",

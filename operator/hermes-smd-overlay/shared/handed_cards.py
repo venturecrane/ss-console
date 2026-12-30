@@ -6,7 +6,7 @@ firm's workspace (``workspace_broker/handover.py``: at intake, reason ``request`
 reason ``no_reply``; a stopped job; a reply that could not help) has neither: no lane job is written, the
 seat sends nothing of its own on it (``whole_email``), and the workspace's one reply goes out through the
 broker. So from 2026-12-15, when job requests began going to the workspace at intake, such a request
-produced no ``job_done`` card, and from 2026-12-23, with ``whole_email`` on, no card at all: its no-reply
+produced no ``task_done`` card, and from 2026-12-23, with ``whole_email`` on, no card at all: its no-reply
 alarm was offered to the hand-over, found the row already open, and was marked done unsent.
 
 Its cards are read here from the hand-over row itself (``smd_owed`` in the same audit db file the job
@@ -73,7 +73,7 @@ REASONS = frozenset(
     }
 )
 #: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind): the one list.
-LANES = frozenset(work_kinds.WORK_KINDS)
+WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 _STOPPED_KIND_WORK_KIND = {
     "drafting_job_stopped": "drafting",
     "medchron_job_stopped": "medchron",
@@ -146,7 +146,9 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
         env = _envelope(env_raw)
         also = env.get("also")
         work_kind = (
-            env.get("lane") if env.get("lane") in LANES else _STOPPED_KIND_WORK_KIND.get(str(kind))
+            env.get("lane")
+            if env.get("lane") in WORK_KINDS
+            else _STOPPED_KIND_WORK_KIND.get(str(kind))
         )
         out.append(
             {
@@ -159,7 +161,7 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                     if isinstance(a, dict) and isinstance(a.get("request_ref"), str)
                 ],
                 "reason": reason if reason in REASONS else "other",
-                "lane": work_kind,
+                "work_kind": work_kind,
                 "taker": str(taker or ""),
                 "claimed": bool(claimed),
                 "claimed_at": _parse(claimed),
@@ -255,7 +257,7 @@ def _card(key: str, kind: str, base: dict, received: datetime, at: datetime, ext
         "replies": 0,
         "refused": 0,
         "failed": 0,
-        "job": None,
+        "task": None,
         **extra,
     }
 
@@ -294,14 +296,14 @@ def _done_card(
     # its own and names no outcome.
     state = {"delivered": "delivered", "could_not": "failed"}.get(ended)
     task = (
-        {"lane": row["lane"], "state": state, "reason": ended, "id": None, "kind": None}
-        if row["lane"] and state
+        {"work_kind": row["work_kind"], "state": state, "reason": ended, "id": None, "kind": None}
+        if row["work_kind"] and state
         else None
     )
     extra = {
         "replies": 1 if reached else 0,
-        "job": task,
-        "handover": {**how, "ending": ended, "reply_sent": reached},
+        "task": task,
+        "handed": {**how, "ending": ended, "reply_sent": reached},
     }
     return _card(key, "handed_done", base, received, max(at, handed_at), extra)
 
@@ -337,12 +339,12 @@ def cards(
         reached = any(v in replied for v in by_row.get(row["id"], [vid]))
         how = {
             "reason": row["reason"],
-            "lane": row["lane"],
+            "work_kind": row["work_kind"],
             "added": added,
             "claimed": row["claimed"],
         }
         if card_key(vid, "handed") not in done and now - handed_at < WINDOW:
-            extra = {"handover": {**how, "ending": None, "reply_sent": None}}
+            extra = {"handed": {**how, "ending": None, "reply_sent": None}}
             out.append(_card(card_key(vid, "handed"), "handed", base, received, handed_at, extra))
         ended = ending(row)
         if ended is not None and card_key(vid, "handed_done") not in done:
@@ -357,7 +359,7 @@ def cards(
             and now - handed_at >= UNCLAIMED_AFTER
             and card_key(vid, "handed_waiting") not in done
         ):
-            extra = {"handover": {**how, "ending": None, "reply_sent": False}}
+            extra = {"handed": {**how, "ending": None, "reply_sent": False}}
             key = card_key(vid, "handed_waiting")
             out.append(_card(key, "handed_waiting", base, received, now, extra))
     return out

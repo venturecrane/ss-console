@@ -9,7 +9,7 @@ itself in one root call (``note_send.py``), which binds ``note_job``
 (``reply_binding.py``) and sends the recorded words, verbatim, as a reply on the
 colleague's email, copying that email's vetted participants
 (``MsGraphOps._request_participants``). The root command and the model turn that
-sent a recorded note (``note_record``, ``note_job_status``) are removed.
+sent a recorded note (``note_record``, ``note_task_status``) are removed.
 
 Peer gating, per verb (``verbs.py`` declares and checks it first):
 

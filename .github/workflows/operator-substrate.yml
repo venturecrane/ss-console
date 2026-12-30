@@ -366,7 +366,7 @@ jobs:
       # examples through its library package (workrunner_adapters/
       # library_choice.py), and the pack holds each document to the falling
       # order in library/pick.py, as the workspace's jobs venv has them
-      # (ops-machine/bin/ops-jobs-venv). Its package imports the MCP server
+      # (ops-machine/bin/ops-tasks-venv). Its package imports the MCP server
       # base, whose pinned mcp and pydantic the step above installs.
       # --no-deps: its dependencies are those pins.
       - name: Install the connector SDK (the library rule both drafting routes take)

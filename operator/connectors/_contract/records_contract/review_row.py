@@ -55,7 +55,7 @@ REASON_CHARS = 500
 #: ``reply_binding.JOB_KINDS``): ``job`` is ``{"kind": <one>, "job_id": <ULID>}``.
 TASK_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
 TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
-#: ``job`` of a row SMD approved as answering no job (``approve --no-job``).
+#: ``job`` of a row SMD approved as answering no job (``approve --no-task``).
 #: Not digested: it records the decision, it does not change what is sent.
 TASK_NONE = "none"
 #: ``author`` of a row SMD wrote by hand (a reply SMD composed and sent through

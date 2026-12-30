@@ -13,7 +13,7 @@ makes the library file is piece 3b.
 * ``roster``: which attorneys a request may name, and the name each is filed
   under (the third partial attorney list; the unified roster replaces it).
 * ``job``: the run, from ``job.json`` to its verdict.
-* ``cli``: ``jobs library-setup <job_dir>``.
+* ``cli``: ``jobs library-setup <task_dir>``.
 """
 
 from __future__ import annotations

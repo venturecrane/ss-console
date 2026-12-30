@@ -213,7 +213,7 @@ def open_page(send: Any = None) -> dict[str, Any]:
     delivered drafting job with a served set still owed, with no lookback
     (broker ``smd_owed_open``). ``unavailable`` when the broker could not be
     read, so the triage never takes "could not look" for "nothing owed"."""
-    empty: dict[str, Any] = {"entries": [], "owed_jobs": [], "cursor": None}
+    empty: dict[str, Any] = {"entries": [], "owed_tasks": [], "cursor": None}
     if send is None and not os.environ.get(_SOCKET_ENV, ""):
         return {**empty, "unavailable": True}
     try:
@@ -225,7 +225,7 @@ def open_page(send: Any = None) -> dict[str, Any]:
         return {**empty, "unavailable": True}
     return {
         "entries": [r for r in answer.get("owed") or [] if isinstance(r, dict)],
-        "owed_jobs": [r for r in answer.get("owed_jobs") or [] if isinstance(r, dict)],
+        "owed_tasks": [r for r in answer.get("owed_tasks") or [] if isinstance(r, dict)],
         "cursor": None,
     }
 

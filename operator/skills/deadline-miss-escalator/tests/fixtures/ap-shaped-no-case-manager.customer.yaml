@@ -6,7 +6,6 @@ customer_id: pilot-smokeball
 customer_name: Pilot Law (Smokeball Staging)
 seat:
   kind: proving
-  product: operator
 output_classes:
   staff:
     voice_spec: expected

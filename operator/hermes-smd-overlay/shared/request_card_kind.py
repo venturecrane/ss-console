@@ -1,7 +1,7 @@
-"""The kind of job a ``job_done`` request card names (``job.kind``).
+"""The kind of job a ``task_done`` request card names (``task.kind``).
 
-A kind is the job's LANE-PROOF KEY, the name the lane-proof gate already gives
-each kind of job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``lane_key``):
+A kind is the job's WORK_KIND-PROOF KEY, the name the lane-proof gate already gives
+each kind of job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``work_kind_key``):
 the lane's skill, plus the class for the lanes whose classes are different
 jobs. SMD reads it to count how each kind of job ended, so a kind that is not
 the key the gate really uses would count one job under another's name. Hence
@@ -9,7 +9,7 @@ the rule: a kind is named only when the ledger row says exactly which key the
 job ran under, and is None otherwise, never the bare skill of a lane whose
 key carries a class.
 
-What each lane's ledger row says, mirrored from ``lane_key``:
+What each lane's ledger row says, mirrored from ``work_kind_key``:
 
 * drafting: ``document_class``, with ``revise_`` before it when the job
   revises a delivered document (``revise_of`` set; work_kind_proof.py:102-106, the
@@ -35,6 +35,16 @@ import sqlite3
 
 from shared import work_kind_proofs, work_kinds
 
+#: A card key written before 2026-12-30, kept in the store: its kind by the name the cards have now.
+_OLDER_KEY = re.compile(r"^([0-9a-f]{64}:)(job_done|lane_unproven)(?=:|$)")
+_KIND_NOW = {"job_done": "task_done", "lane_unproven": "task_for_workspace"}
+
+
+def key_now(key: str) -> str:
+    """A stored card key as it is written now, so a card sent under its old name is never sent again."""
+    return _OLDER_KEY.sub(lambda m: m[1] + _KIND_NOW[m[2]], key)
+
+
 #: A drafting class: work_kind_proof.py ``_CLASS_RE``.
 _CLASS_RE = re.compile(r"^[a-z_]{1,40}$")
 #: The litigation reports that are their own key (work_kind_proof.py:108-122).
@@ -49,12 +59,12 @@ KIND_SQL = {
     "drafting": (
         "SELECT request_ref, state, reason, matter_number, updated_at, attempt,"
         " CASE WHEN revise_of IS NOT NULL THEN 'revise_' || document_class ELSE document_class END"
-        " AS job_class, id FROM drafting_tasks"
+        " AS task_class, id FROM drafting_tasks"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
     "litigation": (
         "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt,"
-        " report AS job_class, id"
+        " report AS task_class, id"
         " FROM litigation_tasks WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
 }
@@ -64,7 +74,7 @@ def work_kind_rows(
     conn: sqlite3.Connection, lane: str, horizon: str, fallbacks: tuple[str, ...]
 ) -> list:
     """One lane's job rows as ``(ref, state, reason, matter, updated_at,
-    attempt, job_class, id)``. Tries the class read, then each of today's
+    attempt, task_class, id)``. Tries the class read, then each of today's
     statements in ``fallbacks`` (which carry no class) on "no such column".
     Any other error, "no such table" included, is the caller's."""
     statements = ((KIND_SQL[lane], True),) if lane in KIND_SQL else ()
@@ -80,19 +90,19 @@ def work_kind_rows(
     return []
 
 
-def kind_of(lane: str, job_class: object) -> str | None:
+def kind_of(lane: str, task_class: object) -> str | None:
     """The job's lane-proof key, or None when its row does not say which."""
     skill = work_kinds.KIND_SKILL.get(lane)
-    if skill is None or lane not in KIND_SQL or not isinstance(job_class, str):
+    if skill is None or lane not in KIND_SQL or not isinstance(task_class, str):
         return None
     if lane == "litigation":
-        if job_class == _LITIGATION_PLAIN:
+        if task_class == _LITIGATION_PLAIN:
             return skill
-        if job_class not in _LITIGATION_KEYED:
+        if task_class not in _LITIGATION_KEYED:
             return None
-    elif not _CLASS_RE.match(job_class):
+    elif not _CLASS_RE.match(task_class):
         return None
-    key = f"{skill}.{job_class}"
+    key = f"{skill}.{task_class}"
     return key if work_kind_proofs.KEY_RE.match(key) else None
 
 

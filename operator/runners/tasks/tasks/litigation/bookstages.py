@@ -128,7 +128,7 @@ class BookStages:
 
     def _review(self) -> None:
         self._ensure_per_case()
-        args = (self.data, self.job.job_dir, self._out(), self._shown(), self._matters())
+        args = (self.data, self.job.task_dir, self._out(), self._shown(), self._matters())
         status = review_mod.run(
             *args,
             tagged=self._tagged(),

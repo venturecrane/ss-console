@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 #: The jobs run dir (``seat_layout.TASKS_RUN`` when unset).
-RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
+RUN_DIR_ENV = "SMD_TASKS_RUN_DIR"
 #: The workspace broker's socket.
 SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 #: The seat token's name on a client workspace. Kept from the agents: only a seat call of ours holds it.

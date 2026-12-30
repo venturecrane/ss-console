@@ -38,7 +38,7 @@ def test_a_hand_filing_names_who_filed_it_and_keeps_its_served_sets(seat) -> Non
     numbering pin is gone (``set_units.served_numbers`` reads None)."""
     broker, _client, work_kind, db, _q = seat
     jid = _ended(seat, "stopped")
-    data = work_kind.job_dir(jid) / "data"
+    data = work_kind.task_dir(jid) / "data"
     data.mkdir(parents=True)
     (data / "served-plan.json").write_text(json.dumps({"sets": SERVED}))
     (data / saved.UNIT_FILE).write_text(json.dumps({"label": "x", "answers": [{"number": "1.1"}]}))

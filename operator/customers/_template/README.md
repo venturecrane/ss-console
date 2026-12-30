@@ -22,7 +22,7 @@ A preset is the starting set of capabilities and defaults for a market or an off
 | [`presets/self-serve/customer.yaml`](presets/self-serve/customer.yaml)   | One general-assistant persona, Telegram plus allowlisted-sender email, web search, the day-one jobs the product page sells; `external_send: confirm` | A self-serve purchase, authored from the buyer's intake row (runbook `docs/runbooks/hosted-agent/concierge.md`) |
 | [`presets/couples/customer.yaml`](presets/couples/customer.yaml)         | The couples role (ADR 0090): two partners, spaces (ADR 0091), the role's skills                                                                      | A couples seat (runbook `docs/runbooks/hosted-agent/couples-setup.md`)                                          |
 
-The seat's `seat.product` value names the offering whose commercial terms the seat is on (`operator` or `hosted-agent`, the stored values). Nothing on a seat branches on it: what a seat runs is derived from the skills it enables and the connectors it binds (`operator/hermes-smd-overlay/shared/capabilities.py`).
+What a seat runs is derived from the skills it enables and the connectors it binds (`operator/hermes-smd-overlay/shared/capabilities.py`).
 
 ## Usage
 

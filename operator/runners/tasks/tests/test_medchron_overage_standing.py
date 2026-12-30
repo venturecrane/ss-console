@@ -43,7 +43,7 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
         after_replay = list(_billed(life, jid))
         allowance.approve_standing(life.lane, jid, need=5, pages=7, left=2)  # more pages: only the difference
         seven = {**REC, "read": [{"file_id": "d1", "pages": [1, 2, 3, 4, 5, 6, 7]}]}
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.DOCUMENT_DELIVERABLES))
         return {
             "first": first,
             "newest": newest,

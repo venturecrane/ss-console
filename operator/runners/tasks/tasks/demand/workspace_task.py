@@ -115,7 +115,7 @@ def limits(d: Any, job_id: str, firm: Any) -> dict[str, Any]:
     b = firm.data["budget"]
     cents_used, remaining = d.broker.month_state(job_id)
     return {
-        "cap_usd": float(b["per_job_cap_usd"]) + cost_approval.approved_usd(d.job_dir(job_id)),
+        "cap_usd": float(b["per_job_cap_usd"]) + cost_approval.approved_usd(d.task_dir(job_id)),
         "monthly_budget_usd": float(b["monthly_budget_usd"]),
         "month_cents_used": int(cents_used),
         "allowance_remaining": int(remaining),

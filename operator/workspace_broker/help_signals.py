@@ -10,7 +10,7 @@ read that closes that gap.
 
 WHAT IT RETURNS, AND WHAT IT NEVER DOES. One row per held or failed job updated
 inside the window: its lane, its state, its hold class (the firm-safe token from
-``hold_class.classify``, or ``lane_unproven`` for a job waiting on its lane's
+``hold_class.classify``, or ``task_for_workspace`` for a job waiting on its lane's
 proof, the same reason prefix ``request_cards._HOLD_SQL`` reads), and its
 ``request_ref`` (the request email's internet message id, so the review can
 count distinct requesters by joining the agent's own request index). Never a
@@ -31,41 +31,42 @@ from typing import Any
 
 from . import hold_class
 from .broker_context import BrokerContext
+from .work_kind_take import WAITING_PREFIXES
 
-VERB = "help_job_signals"
+VERB = "help_task_signals"
 DEFAULT_WINDOW_DAYS = 7
 MAX_WINDOW_DAYS = 30
 #: A hold waiting on its lane's proof (``lane_proofs``), not a hold class.
-WORK_KIND_UNPROVEN = "lane_unproven"
+WORK_KIND_UNPROVEN = "task_for_workspace"
 
 #: One fixed statement per lane, written out whole.
 _SQL: dict[str, str] = {
     "demand": (
         "SELECT state, reason, request_ref FROM demand_tasks WHERE substr(updated_at,1,19) >= ?"
-        " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
+        " AND (state IN ('held','failed') OR (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%'))"
     ),
     "drafting": (
         "SELECT state, reason, request_ref FROM drafting_tasks WHERE substr(updated_at,1,19) >= ?"
-        " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
+        " AND (state IN ('held','failed') OR (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%'))"
     ),
     "litigation": (
         "SELECT state, reason, request_ref FROM litigation_tasks WHERE substr(updated_at,1,19) >= ?"
-        " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
+        " AND (state IN ('held','failed') OR (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%'))"
     ),
     "medchron": (
         "SELECT state, reason, request_ref FROM medchron_tasks WHERE substr(updated_at,1,19) >= ?"
-        " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
+        " AND (state IN ('held','failed') OR (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%'))"
     ),
     "negotiation": (
         "SELECT state, reason, request_ref FROM negotiation_tasks WHERE substr(updated_at,1,19) >= ?"
-        " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
+        " AND (state IN ('held','failed') OR (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%'))"
     ),
     "library_setup": (
         "SELECT state, reason, request_ref FROM library_setup_tasks WHERE substr(updated_at,1,19) >= ?"
-        " AND (state IN ('held','failed') OR reason LIKE 'lane_unproven:%')"
+        " AND (state IN ('held','failed') OR (reason LIKE 'task_for_workspace:%' OR reason LIKE 'lane_unproven:%'))"
     ),
 }
-LANES: tuple[str, ...] = tuple(_SQL)
+WORK_KINDS: tuple[str, ...] = tuple(_SQL)
 
 
 def _window(request: dict[str, Any]) -> int:
@@ -77,7 +78,7 @@ def _window(request: dict[str, Any]) -> int:
 
 def _class_of(lane: str, state: object, reason: object) -> str | None:
     text = str(reason or "")
-    if text.startswith(WORK_KIND_UNPROVEN + ":"):
+    if text.startswith(tuple(p.strip() for p in WAITING_PREFIXES)):
         return WORK_KIND_UNPROVEN
     if state == "held":
         return hold_class.classify(lane, text)[0]
@@ -87,7 +88,7 @@ def _class_of(lane: str, state: object, reason: object) -> str | None:
 def read_rows(audit_db_path: str | None, *, days: int, now: datetime | None = None) -> dict[str, Any]:
     """The rows and the lanes read. Raises when the ledger cannot be read."""
     if not audit_db_path:
-        raise ValueError("help_job_signals: no audit ledger is configured on this seat")
+        raise ValueError("help_task_signals: no audit ledger is configured on this seat")
     moment = now or datetime.now(timezone.utc)
     horizon = (moment - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
     conn = sqlite3.connect(f"file:{audit_db_path}?mode=ro", uri=True, timeout=5)
@@ -117,7 +118,7 @@ def read_rows(audit_db_path: str | None, *, days: int, now: datetime | None = No
         conn.close()
 
 
-def help_job_signals(
+def help_task_signals(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
     return {"ok": True, **read_rows(broker.audit_db_path, days=_window(request))}
@@ -125,10 +126,10 @@ def help_job_signals(
 
 __all__ = [
     "DEFAULT_WINDOW_DAYS",
-    "LANES",
+    "WORK_KINDS",
     "WORK_KIND_UNPROVEN",
     "MAX_WINDOW_DAYS",
     "VERB",
-    "help_job_signals",
+    "help_task_signals",
     "read_rows",
 ]

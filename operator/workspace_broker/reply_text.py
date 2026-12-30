@@ -208,7 +208,7 @@ def texts_for(broker: BrokerContext, kind: str, job_id: str) -> list[str]:
         # No audit ledger, so no job ledger to read and nothing the bind could
         # send either. Never open a ledger at a path derived from None.
         return []
-    row = reply_binding.job_ledger(broker, kind).read(job_id)
+    row = reply_binding.task_ledger(broker, kind).read(job_id)
     return fixed_texts(broker, kind, row) if row else []
 
 
@@ -224,7 +224,7 @@ def with_reply_text(kind: str, handler: Handler) -> Handler:
         out = handler(broker, action, request, pid, uid)
         task_id = str(request.get("job_id") or "").strip()
         task = out.get("job") if isinstance(out, dict) else None
-        if not (action.endswith("_job_status") and task_id and isinstance(task, dict)):
+        if not (action.endswith("_task_status") and task_id and isinstance(task, dict)):
             return out
         try:
             if not enforcing(broker):

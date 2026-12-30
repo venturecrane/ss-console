@@ -31,7 +31,7 @@ from .r2 import R2, bundle_pointer_key
 from .runner import Refusal, ToolingError
 from .skills import capabilities_of
 
-JOBS = "jobs"
+TASKS = "jobs"
 SEATS_FILE = "the seat's customer.yaml"
 #: What a refusal says after naming what cannot read the file.
 WAY_BACK = "The old customer.yaml must go back first: publish the file in the old words, then do this again"
@@ -82,7 +82,7 @@ class SettingsNames:
 
     def pointer(self, seat: str) -> Any | None:
         """The jobs bundle the seat's next boot mounts, or None when it has none."""
-        return self.r2.get_json(bundle_pointer_key(seat, JOBS))
+        return self.r2.get_json(bundle_pointer_key(seat, TASKS))
 
     def image_refusal(self, seat: str, image: str, target: Any) -> str:
         """Why ``seat`` must not be deployed on ``image`` with the bundle ``target`` names, or the one

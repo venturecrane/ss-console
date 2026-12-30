@@ -169,6 +169,35 @@ def test_health_tells_the_gateway_it_is_the_gateway(tmp_path: Path) -> None:
     assert verbs.dispatch(broker, forged, STRANGER_PID, AGENT_UID)["caller_is_gateway"] is False
 
 
+#: What the workspace's programs still call, in the words they use (seat_chron, seat_handover, a saved allow rule).
+STILL_SAID = {  # each an old name, and the verb it is
+    "medchron_job_" + "status": "medchron_task_status",
+    "drafting_job_" + "record": "drafting_task_record",
+    "job_" + "measures_record": "task_measures_record",
+    "job_" + "note_send": "task_note_send",
+    "handover_" + "row": "handed_row",
+    "handover_" + "deliver": "handed_deliver",
+}
+
+
+def test_an_old_name_is_the_same_verb_behind_the_same_gate() -> None:
+    """FALSIFIER: gate the word the caller said, not the verb it is, and a stranger's old name falls to the gateway's
+    refusal while root's is refused outright."""
+    assert STILL_SAID.items() <= verbs.OLDER.items()
+    assert not set(verbs.OLDER) & set(verbs.TABLE)
+    said: list[str] = []
+    broker = _bare_broker()
+    for old, name in STILL_SAID.items():
+        verb = verbs.TABLE[name]
+        with pytest.raises(PermissionError):
+            verbs.dispatch(broker, {"action": old}, STRANGER_PID, STRANGER_UID)
+        table = {**verbs.TABLE, name: verbs.Verb(name, verb.auth, lambda _b, called, *_: said.append(called) or {})}
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(verbs, "TABLE", table)
+            verbs.dispatch(broker, {"action": old}, STRANGER_PID, 0)
+    assert said == list(STILL_SAID.values())
+
+
 def test_an_unknown_action_is_gateway_gated_then_refused_by_name() -> None:
     broker = _bare_broker()
     with pytest.raises(PermissionError):
@@ -184,26 +213,26 @@ def test_refusal_vocabulary_per_class() -> None:
     with pytest.raises(PermissionError, match="requires a caller running as the agent uid"):
         verbs.dispatch(broker, {"action": "emitted_wake_append"}, GATEWAY_PID, STRANGER_UID)
     with pytest.raises(PermissionError, match="is not permitted for this caller"):
-        verbs.dispatch(broker, {"action": "medchron_job_record"}, GATEWAY_PID, AGENT_UID)
+        verbs.dispatch(broker, {"action": "medchron_task_record"}, GATEWAY_PID, AGENT_UID)
 
 
 def test_the_drafting_work_kind_has_the_demand_work_kinds_gates_minus_the_rerun() -> None:
-    """FALSIFIER: open drafting_job_record or _resume to the gateway and the
+    """FALSIFIER: open drafting_task_record or _resume to the gateway and the
     agent could move a job or spend money a person did not decide to."""
     gates = {v.name: v.auth for v in verbs.VERBS}
-    for suffix in ("job_submit", "job_status", "allowance", "job_record", "job_resume"):
+    for suffix in ("task_submit", "task_status", "allowance", "task_record", "task_resume"):
         assert gates[f"drafting_{suffix}"] == gates[f"demand_{suffix}"], suffix
-    assert "drafting_job_rerun" not in gates
+    assert "drafting_task_rerun" not in gates
 
 
 def test_the_litigation_work_kind_gates() -> None:
-    """FALSIFIER: open litigation_job_record or _resume past root and the agent
+    """FALSIFIER: open litigation_task_record or _resume past root and the agent
     could move a job or re-run a spend nobody decided on; drop the agent class
     from submit and the weekday cron's pre_run can never queue its run."""
     gates = {v.name: v.auth for v in verbs.VERBS}
-    assert gates["litigation_job_submit"] == frozenset({verbs.GATEWAY, verbs.ROOT, verbs.AGENT})
-    assert gates["litigation_job_status"] == gates["drafting_job_status"]
-    assert gates["litigation_job_record"] == frozenset({verbs.ROOT})
-    assert gates["litigation_job_resume"] == frozenset({verbs.ROOT})
-    assert gates["litigation_job_close"] == frozenset({verbs.ROOT})
+    assert gates["litigation_task_submit"] == frozenset({verbs.GATEWAY, verbs.ROOT, verbs.AGENT})
+    assert gates["litigation_task_status"] == gates["drafting_task_status"]
+    assert gates["litigation_task_record"] == frozenset({verbs.ROOT})
+    assert gates["litigation_task_resume"] == frozenset({verbs.ROOT})
+    assert gates["litigation_task_close"] == frozenset({verbs.ROOT})
     assert "litigation_allowance" not in gates

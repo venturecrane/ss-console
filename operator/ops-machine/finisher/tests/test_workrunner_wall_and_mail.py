@@ -32,12 +32,14 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
         f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\nsleep 60 &\necho $! > {tmp_path}/child\nwait\n',
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(fake / "ops-coordinator-take", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )  # a checkout the run brings to main
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -49,7 +51,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         "OPS_WORKRUNNER_KILL_AFTER_SECONDS": "1",
     }
     began = time.monotonic()
-    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
     assert time.monotonic() - began < 20
     assert (tmp_path / "claim.log").read_text().split() == ["end", JOB, "1", "held", "workrunner_wall_clock"]
     child = int((tmp_path / "child").read_text())
@@ -73,12 +75,14 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
         '#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n'
         f'echo "WORKRUNNER_END {JOB} memory_ceiling not_read=0 second=0"\nkill -KILL $$\n',
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(fake / "ops-coordinator-take", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -87,7 +91,7 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
-    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
     assert (tmp_path / "claim.log").read_text().split() == ["end", JOB, "1", "held", "workrunner_memory_ceiling"]
 
 
@@ -98,9 +102,9 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     """Fix 4. A read-back that never matched (and the other codes where a filing is or may be on the
     matter, a run stopped at its memory ceiling among them, 2026-12-09) is mailed with the warning a partial
     filing gets, never as SMD's to finish by hand."""
-    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick = tmp_path / "bin" / "ops-coordinator-tick"
     tick.parent.mkdir()
-    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-coordinator-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", f'#!/bin/sh\ncp "$3" {tmp_path}/mail.txt\n')
@@ -109,7 +113,7 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
         tmp_path / "path" / "fly",
         "#!/bin/sh\n"
         'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
-        f'case "$*" in *"claim report"*) echo "{report}" ;; esac\n',
+        f'case "$*" in *"take report"*) echo "{report}" ;; esac\n',
     )
     home = tmp_path / "home"
     _exe(home / "bin" / "ss-env", "#!/bin/sh\nexit 0\n")
@@ -145,7 +149,7 @@ def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_on
     record = {"job": JOB, "kind": "discovery_response", "mode": "workrunner", "attempt": 1, "started_at": started,
               "state": "running", "reason": None, "ended_at": None, "reported": False}  # fmt: skip
     (claims / f"{JOB}.json").write_text(json.dumps(record))
-    claim = str(BIN / "ops-finisher-claim")
+    claim = str(BIN / "ops-coordinator-take")
 
     def run(*args: str, now: int) -> str:
         env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "OPS_FINISHER_NOW": str(now)}
@@ -181,7 +185,7 @@ def _running_claim(tmp_path: Path, attempt: int = 1, kind: str = "discovery_resp
 
 
 def _claim_run(tmp_path: Path, *args: str, now: int = 1_000_100) -> str:
-    argv = [str(BIN / "ops-finisher-claim"), *args]
+    argv = [str(BIN / "ops-coordinator-take"), *args]
     return subprocess.run(argv, env=_claim_env(tmp_path, now), capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
@@ -231,7 +235,7 @@ UNREACHED = "seat_unreachable:plan_seat_unreachable_no_negotiation_plan_from_the
 def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_two(
     tmp_path: Path, driver: str, reason: str
 ) -> None:
-    """The whole path at $0: ops-workrunner-run with the real ops-finisher-claim, a driver killed with no
+    """The whole path at $0: ops-coordinator-run with the real ops-coordinator-take, a driver killed with no
     ending (rc 137, as on 12-09), or one whose seat stayed out of reach through its restart wait (12-14), then
     the next tick's start: attempt 2 of the same job is launched."""
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
@@ -242,12 +246,14 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
         f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n{driver}\n',
     )
     fake.mkdir(exist_ok=True)
-    shutil.copy(BIN / "ops-finisher-claim", fake / "ops-finisher-claim")
+    shutil.copy(BIN / "ops-coordinator-take", fake / "ops-coordinator-take")
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     _running_claim(home)
     env = {
@@ -257,7 +263,7 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
-    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
     record = json.loads((home / "finisher" / "claims" / f"{JOB}.json").read_text())
     assert (record["state"], record["reason"]) == ("retry", reason)
     assert _claim_run(home, "start", JOB, "discovery_response", "workrunner").split()[:4] == [

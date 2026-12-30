@@ -9,7 +9,7 @@ watcher). $0, read-only against Smokeball.
   passing a partial list for a whole one.
 * ``list_files`` is the seat's full file listing for one matter.
 * The cursor is a per-matter manifest ``{file_id: dateModified}``, stored under
-  ``$JOBS_DATA_DIR/arrivals/<lane>/manifest/<matter_id>.json``. It is
+  ``$TASKS_DATA_DIR/arrivals/<lane>/manifest/<matter_id>.json``. It is
   namespaced by lane: one lane's commit never moves another's.
 * ``arrivals`` returns, per matter, the file rows that are new or whose
   ``dateModified`` moved since that lane's cursor, filtered by the lane's own
@@ -35,7 +35,7 @@ from . import seat_layout
 PAGE = 500
 MAX_ROWS = 50_000
 LIST_PAUSE_SECONDS = 0.3
-DATA_ENV = "JOBS_DATA_DIR"
+DATA_ENV = "TASKS_DATA_DIR"
 DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
 _LANE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 _MATTER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")

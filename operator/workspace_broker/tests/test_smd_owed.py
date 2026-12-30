@@ -85,10 +85,10 @@ def test_a_malformed_call_is_the_models_to_correct_once_then_owed(owed_seat) -> 
     owed item said to draft it by hand. FALSIFIER: owe the first attempt."""
     broker, db, _yaml, _q = owed_seat
     bad = {**_envelope(), "document_class": "sonnet"}
-    first = call(broker, "drafting_job_submit", envelope=bad)
+    first = call(broker, "drafting_task_submit", envelope=bad)
     assert first["code"] == "envelope_invalid" and first["correct_call"] is True
     assert "smd_told" not in first and _open(db) == []
-    again = call(broker, "drafting_job_submit", envelope=bad)
+    again = call(broker, "drafting_task_submit", envelope=bad)
     assert again["smd_told"] is True and len(_open(db)) == 1
 
 
@@ -220,7 +220,7 @@ def test_the_open_read_has_no_lookback_and_lists_owed_served_sets(owed_seat) -> 
         conn.close()
     out = call(broker, "smd_owed_open", pid=1, uid=AGENT_UID)
     assert [r["created_at"] for r in out["owed"]] == ["2026-01-02T00:00:00.000Z"]
-    (task,) = out["owed_jobs"]
+    (task,) = out["owed_tasks"]
     assert task["id"] == "01JSERVEDAAAAAAAAAAAAAAAAA" and task["message_ref"] == "<CAsrv@mail.firm.example>"
 
 
@@ -231,14 +231,14 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     _refuse_on_our_side(broker)
     (row,) = _open(db)
     tasks = tmp_path / "jobs"
-    owed_id = smd_owed.open_job(db, str(tasks), row["id"])
+    owed_id = smd_owed.open_task(db, str(tasks), row["id"])
     status = broker.drafting.ledger.read(owed_id)
     assert status["state"] == "failed" and status["request_ref"] == REQUEST
     env = json.loads((tasks / owed_id / "envelope.json").read_text())
     assert (env["job_id"], env["requester"], env["message_ref"]) == (owed_id, "admin@firm.example", REQUEST)
     # A part-way failure (the daemon state lost) is finished by running again.
     (tasks / owed_id / "daemon.json").unlink()
-    assert smd_owed.open_job(db, str(tasks), owed_id) == owed_id
+    assert smd_owed.open_task(db, str(tasks), owed_id) == owed_id
     assert json.loads((tasks / owed_id / "daemon.json").read_text())["state"] == "failed"
     conn = sqlite3.connect(db)
     try:
@@ -247,9 +247,9 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     finally:
         conn.close()
     with pytest.raises(ValueError):
-        smd_owed.open_job(db, str(tasks), owed_id)
+        smd_owed.open_task(db, str(tasks), owed_id)
     assert _open(db) == []  # delivered: no longer owed
-    assert smd_owed.main(["open-job", "01JNOTRECORDEDXXXXXXXXXXXX", "--db", db, "--jobs-dir", str(tasks)]) == 2
+    assert smd_owed.main(["open-task", "01JNOTRECORDEDXXXXXXXXXXXX", "--db", db, "--tasks-dir", str(tasks)]) == 2
 
 
 def test_a_task_on_another_matter_from_the_same_email_leaves_the_owed_item_open(owed_seat) -> None:
@@ -272,6 +272,6 @@ def test_an_envelope_with_no_request_ref_is_always_the_models_to_correct(owed_se
     FALSIFIER: key the attempt mark on the empty ref."""
     broker, db, _yaml, _q = owed_seat
     for _ in range(3):
-        out = call(broker, "drafting_job_submit", envelope={**_envelope(), "request_ref": ""})
+        out = call(broker, "drafting_task_submit", envelope={**_envelope(), "request_ref": ""})
         assert out["code"] == "envelope_invalid" and out["correct_call"] is True
     assert _open(db) == []

@@ -51,7 +51,7 @@ def _seed(tmp_path: Path, body: str) -> tuple[Path, Path, Path]:
 
 
 def _with_seat(role: str | None) -> str:
-    seat = "seat:\n  kind: customer\n  product: hosted-agent\n"
+    seat = "seat:\n  kind: customer\n"
     if role is not None:
         seat += f"  role: {role}\n"
     return VALID_YAML + "\n" + seat

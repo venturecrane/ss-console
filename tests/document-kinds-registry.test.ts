@@ -231,7 +231,7 @@ describe('every copy of the kind list agrees with the registry', () => {
   const DOCX = 'operator/connectors/smokeball/smokeball_connector/docx_format.py'
   const LIBRARY = 'operator/connectors/smokeball/smokeball_connector/library.py'
   const LEDGER = 'operator/workspace_broker/drafting_ledger.py'
-  const DRAFTING_TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/drafting.py'
+  const DRAFTING_TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-tasks/drafting.py'
 
   it("the renderer's DOCUMENT_CLASSES is the registry's chat_tool kinds, in its order", () => {
     expect(disagreement(members(DOCX, PY_DOCUMENT_CLASSES, DQ), RENDERED, 'ordered')).toBeNull()

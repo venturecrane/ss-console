@@ -56,17 +56,17 @@ def _revision(seat) -> str:
     first = _ended(seat, "stopped")
     dbs.apply(work_kind, dbs.plan(work_kind, first, _rec(), quiet=True))
     out = broker.handle(
-        {"action": "drafting_job_submit", "envelope": _envelope(REPLY, ASK)}, peer_pid=GATEWAY_PID, peer_uid=4242
+        {"action": "drafting_task_submit", "envelope": _envelope(REPLY, ASK)}, peer_pid=GATEWAY_PID, peer_uid=4242
     )
     assert out["accepted"] and out["mode"] == "revise", out
     jid = out["job_id"]
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
     assert json.loads((jd / "envelope.json").read_text())["revise"]["prior_job_id"] == first
     for state, fields in (("running", {}), ("failed", {"cents": 80, "reason": "stopped_by_smd: by workrunner"})):
         broker.handle(
-            {"action": "drafting_job_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+            {"action": "drafting_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
         )
     (jd / "daemon.json").write_text(json.dumps({"claimed": True, "state": "stopped_by_smd", "attempts": 1}))
     return jid

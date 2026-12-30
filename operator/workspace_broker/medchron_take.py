@@ -5,7 +5,7 @@ The seat's job runner takes a waiting chronology for the firm's workspace
 a reason that starts ``workrunner``, which is how the ops machine's pickup and
 every reader tell a workspace job from one the seat's own route runs. When the
 workspace gives it back (``release``), the row goes ``running -> submitted``
-with its lane_unproven waiting note, as it stood before the take.
+with its task_for_workspace waiting note, as it stood before the take.
 
 That one move is off the chronology's table of moves (``_ALLOWED_NEXT``), and
 it stays illegal, word for word, for any row the workspace did not take: the
@@ -25,7 +25,7 @@ from .work_kinds import both_actions
 # for the chronology's readers.
 from .work_kind_take import DEBIT_NOW as DEBIT_NOW
 from .work_kind_take import WAITING_PREFIX as WAITING_PREFIX
-from .work_kind_take import WORKRUNNER_PREFIX as WORKRUNNER_PREFIX
+from .work_kind_take import DOCUMENT_DELIVERABLES_PREFIX as DOCUMENT_DELIVERABLES_PREFIX
 from .work_kind_take import debit_now as debit_now
 from .work_kind_take import guard_release, release_table
 
@@ -44,7 +44,7 @@ RELEASED_AUDIT_TYPE = "MEDCHRON_TASK_RELEASED"
 #: the allowance, that approval): not a new start. Under MEDCHRON_TASK_RUNNING each showed the firm's
 #: portal another "Is building a medical chronology package" line; this row is kept off its feed.
 PROGRESS_AUDIT_TYPE = "MEDCHRON_TASK_PROGRESS"
-#: The lane gate's note on a waiting chronology, ``lane_unproven: <key>`` or its clearing (""), written
+#: The lane gate's note on a waiting chronology, ``task_for_workspace: <key>`` or its clearing (""), written
 #: in the same ``submitted`` state (``tasks/work_kind_proof.py``). Under MEDCHRON_TASK_SUBMITTED it showed the
 #: firm a second "Started a medical chronology package"; this row is kept off its feed. The drafting
 #: lane's twin is ``drafting_work_kind_held.LANE_HELD_AUDIT_TYPE``.
@@ -68,14 +68,14 @@ def record_audit_type(before: dict[str, Any] | None, state: str, was_released: C
         return WORK_KIND_HELD_AUDIT_TYPE
     if released(prev, state):
         return RELEASED_AUDIT_TYPE
-    ours = str((before or {}).get("reason") or "").startswith(WORKRUNNER_PREFIX)
+    ours = str((before or {}).get("reason") or "").startswith(DOCUMENT_DELIVERABLES_PREFIX)
     if prev == state == "running" and ours:
         return PROGRESS_AUDIT_TYPE
     return PROGRESS_AUDIT_TYPE if (prev, state) == ("submitted", "running") and was_released() else None
 
 
 #: Who delivered, on a delivered row's ``delivery_json`` (``tasks.medchron.deliver_by_smd --by workrunner``).
-WORKRUNNER_BY = "workrunner"
+DOCUMENT_DELIVERABLES_BY = "workrunner"
 
 
 def reply_in_code(row: dict[str, Any] | None) -> bool:
@@ -89,7 +89,7 @@ def reply_in_code(row: dict[str, Any] | None) -> bool:
         delivery = json.loads(row.get("delivery_json") or "{}")
     except (TypeError, ValueError):
         return False
-    return isinstance(delivery, dict) and delivery.get("by") == WORKRUNNER_BY
+    return isinstance(delivery, dict) and delivery.get("by") == DOCUMENT_DELIVERABLES_BY
 
 
 class WorkspaceRelease:
@@ -125,8 +125,8 @@ __all__ = [
     "RELEASED_AUDIT_TYPE",
     "RELEASE_EDGE",
     "WAITING_PREFIX",
-    "WORKRUNNER_BY",
-    "WORKRUNNER_PREFIX",
+    "DOCUMENT_DELIVERABLES_BY",
+    "DOCUMENT_DELIVERABLES_PREFIX",
     "WORKSPACE_WAITING",
     "WorkspaceRelease",
     "debit_now",

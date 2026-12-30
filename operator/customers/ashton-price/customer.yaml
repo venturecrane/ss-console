@@ -46,13 +46,12 @@ firm_identity:
   website: 'www.ashtonandprice.com'
 
 # ---- SEAT DESCRIPTOR ----
-# What this seat IS. Kind and product only; lifecycle state is DERIVED from
+# What this seat IS. Kind only; lifecycle state is DERIVED from
 # probes of the running system and is deliberately absent here — a state field
 # is a claim an agent can write, and a claim an agent can write is one that rots.
 # A&P's REAL production Smokeball tenant; a real firm's real matters.
 seat:
   kind: customer
-  product: operator
 
 # ---- OUTPUT CLASSES (ADR 0083) ----
 # Mirrors the proving seat's declaration (pilot-smokeball, fixtures -> pilot ->
@@ -959,7 +958,7 @@ personas:
       # itself, workspace_broker/note_send.py, with no model turn): SMD has the
       # Operator tell a firm colleague something in her own thread, in words the
       # Captain approved. Activated on the Captain's word, 2026-10-15 ("yes, we
-      # need to add that capability"), after the Tursic 203795 correction had to
+      # need to add that capability"), after one matter's correction had to
       # go from his own mailbox because the Operator could not send it. Proven on
       # smd-staging first (vfy_01M5137PJ2AHY35BXQ2SGBW6R9). Every initiation flag
       # is false: no firm person, schedule or webhook starts it. The entry stays

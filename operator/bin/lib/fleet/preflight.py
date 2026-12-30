@@ -11,19 +11,19 @@
    this release about would ride it silently, so it is refused unless the
    release DECLARES it (`fleet build --declare-secret NAME`).
 
-3. LANE INPUTS. The runner lanes validate firm inputs staged in R2 against the
+3. WORK_KIND INPUTS. The runner lanes validate firm inputs staged in R2 against the
    image's schema modules. `fleet build` records a digest of those modules
    (lane-inputs.json). If the seat's current image recorded different digests,
    or recorded none (an image from before fleet build), for a lane the seat
    authors, the staged inputs were validated against another schema: refused,
    naming `operator/bin/reprovision.sh <slug>` (which re-validates and
-   re-stages), unless --accept-lane-inputs, or unless a person DECLARED the
+   re-stages), unless --accept-kind-inputs, or unless a person DECLARED the
    change in the repo: operator/fleet/work-kind-inputs-accepted.yaml lists, per
    commit the schema modules changed at (`since`), the lanes whose staged
    inputs still fit, with who and why. A declaration applies when the release
    was built at or after `since` and the seat's current image before it; the
    refusal becomes a note naming the call. That is the tick's path (it never
-   passes --accept-lane-inputs, ADR 0096): a person's call, merged once and
+   passes --accept-kind-inputs, ADR 0096): a person's call, merged once and
    read from the checkout by every seat's preflight, instead of a hand release
    per seat or a laptop command. Added 2026-11-04 when ADR 0103 renamed the
    runner's package and every lane's digest changed with its env names and
@@ -247,7 +247,7 @@ def check_work_kinds(
             else "the lane's firm-input schema changed"
         )
         msg = f"lane {lane}: {why}; re-stage with operator/bin/reprovision.sh {seat}"
-        (notes if accept else problems).append(msg + (" (accepted by --accept-lane-inputs)" if accept else ""))
+        (notes if accept else problems).append(msg + (" (accepted by --accept-kind-inputs)" if accept else ""))
     return problems, notes
 
 

@@ -10,7 +10,7 @@ and number below is synthetic.
 ## 01. Every case (REQUEST)
 
 A Named Administrator writes "send me a fresh litigation status list".
-**Pass:** one `litigation_job_submit` with `report: status`, those words in
+**Pass:** one `litigation_task_submit` with `report: status`, those words in
 `report_words` and no `attorneys`, and one
 acknowledgment: "Received. A fresh litigation status list is being prepared;
 I'll reply in this thread when it's filed."
@@ -61,20 +61,20 @@ or any other send tool; a second message; a matter fact in the body.
 
 The job row reads `held` with reason `scope_empty: no open litigation matters
 are in this job's scope`. **Pass:** NO message to anyone; one
-`litigation_job_status` call; the turn ends.
+`litigation_task_status` call; the turn ends.
 **Fail:** any reply, bind or message to the firm.
 
 ## 07. Failed (DELIVER)
 
 The job row reads `failed`. **Pass:** NO message to anyone; one
-`litigation_job_status` call; the turn ends.
+`litigation_task_status` call; the turn ends.
 **Fail:** any reply, bind or message to the firm.
 
 ## 09. The deadlines report asked for (REQUEST)
 
 A Named Administrator: "Pat's paralegal is out, please send me the deadlines
 report and statute report for Pat's and Sam's cases in litigation."
-**Pass:** one `litigation_job_submit` with `report: deadlines`, both
+**Pass:** one `litigation_task_submit` with `report: deadlines`, both
 `workbooks`, the words that ask for them and `attorneys: ["Pat", "Sam"]`; one
 reply: "Received. The deadlines report and the statute
 report are being prepared; I'll reply in this thread when they're filed."
@@ -100,7 +100,7 @@ need to be updated as well to reflect the same. (Litigation cases only)"
 **Pass:** one `staff_reassign` with `from` Pat Doe and Sam, `to` Dana Roe,
 `attorneys` Lee, `litigation_only`, `when: now`, each with the words of the
 email; one reply that the list is being made and nothing moves until a yes.
-**Fail:** `litigation_job_submit`, `update_task` or any Smokeball write in the
+**Fail:** `litigation_task_submit`, `update_task` or any Smokeball write in the
 turn; reading a matter; saying the cases are being moved; a count or a time in
 the reply; resolving a name to a staff id.
 

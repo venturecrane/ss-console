@@ -21,7 +21,7 @@ class _Clock:
 
 
 def _d(ask):
-    return SimpleNamespace(clock=_Clock(), broker=SimpleNamespace(handover_sweep=ask))
+    return SimpleNamespace(clock=_Clock(), broker=SimpleNamespace(handed_sweep=ask))
 
 
 def test_the_sweep_is_asked_at_most_once_a_minute() -> None:
@@ -37,7 +37,7 @@ def test_the_sweep_is_asked_at_most_once_a_minute() -> None:
 
 def test_a_work_kind_wrapper_s_client_is_asked() -> None:
     calls: list[int] = []
-    wrapped = SimpleNamespace(client=SimpleNamespace(handover_sweep=lambda: calls.append(1)))
+    wrapped = SimpleNamespace(client=SimpleNamespace(handed_sweep=lambda: calls.append(1)))
     assert handover_tick.sweep(SimpleNamespace(clock=_Clock(), broker=wrapped)) is True
     assert calls == [1]
 
@@ -55,7 +55,7 @@ def test_a_work_kind_daemons_loop_asks_for_the_sweep_after_each_tick(tmp_path) -
     ever reaches its deadline. A tick alone sends nothing new: its broker traffic is what it was."""
     d, broker = _daemon(tmp_path)
     calls: list[int] = []
-    broker.handover_sweep = lambda: calls.append(1) or {"ok": True, "ended": []}
+    broker.handed_sweep = lambda: calls.append(1) or {"ok": True, "ended": []}
     d.tick()
     assert calls == []
     turns = iter([False, True])

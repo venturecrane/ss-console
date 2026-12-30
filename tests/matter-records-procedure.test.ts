@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
  * On 11-02/03 a records request ran inside the Operator's chat turn: the model
  * chose which files to search, how often and with what words, retyped the
  * finder's page ranges and got them wrong, and nothing in a turn can stop spend.
- * The turn now makes one submit (`records_job_submit`) and says nothing about
+ * The turn now makes one submit (`records_task_submit`) and says nothing about
  * the request; the workspace's one reply carries the papers. This pins that text,
  * and pins that the in-turn procedure (the page finder, the stage tool and the
  * facts marker) is gone from every skill the model reads.
@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest'
 
 const ROUTER = 'operator/skills/matter-inbox-router/SKILL.md'
 const RECORDS = 'operator/skills/matter-records/SKILL.md'
-const TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/records.py'
+const TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-tasks/records.py'
 const HEADING = '## Requests for matter records'
 const WITHDRAWN = ['find_pages_in_file', 'stage_matter_files', '[[FILE FACTS]]']
 
@@ -47,7 +47,7 @@ describe('matter records procedure (router)', () => {
   })
 
   it('submits when the submit tool is present, and says nothing of a `none` request', () => {
-    expect(body).toMatch(/\*\*If `records_job_submit` is among your tools\*\*/)
+    expect(body).toMatch(/\*\*If `records_task_submit` is among your tools\*\*/)
     expect(body).toMatch(/pass(?:ing)? the matter number exactly as the email writes it/)
     expect(body).toMatch(
       /When it says `none`, never tell the colleague the request was received, queued or refused, and then follow the answer's `instruction`/

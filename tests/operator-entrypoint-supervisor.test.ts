@@ -140,7 +140,7 @@ function scenario(dir: string, body: string, env: Record<string, string> = {}) {
     'set -euo pipefail',
     `log() { echo "$*" >> "${dir}/log"; }`,
     `export OUT="${dir}" TMPDIR="${dir}" PATH="${bin}:$PATH"`,
-    `JOBS_RUN_DIR="${dir}/run"`,
+    `TASKS_RUN_DIR="${dir}/run"`,
     body,
   ].join('\n')
   writeFileSync(`${dir}/entry.sh`, script)
@@ -265,7 +265,7 @@ smd_supervisor_boot
     ${process.env.PYTHON ?? 'python3'} "$OUT/daemon.py" && rc=0 || rc=$?
     { [ "\${rc}" = 130 ] || [ -n "\${_mc_stop}" ]; } && break
   done ) &
-SMD_JOBS_LOOP_PID=$!
+SMD_TASKS_LOOP_PID=$!
 unset DROPPED_SECRET
 export LATE_VAR=late
 smd_supervise
@@ -304,7 +304,7 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the Machine stop drains before 
     const until = Math.floor(Date.now() / 1000) + 1800
     const marker = `{"until": ${until}, "by": "fleet:ops@laptop", "reason": "fleet release"}`
     const r = await runStop(
-      `printf '%s\\n' '${marker}' > "\${JOBS_RUN_DIR}/quiesce"\n${NEW_SHAPE()}`
+      `printf '%s\\n' '${marker}' > "\${TASKS_RUN_DIR}/quiesce"\n${NEW_SHAPE()}`
     )
     expect(r.code, r.log).toBe(0)
     const q = JSON.parse(readFileSync(`${r.dir}/run/quiesce`, 'utf8'))
@@ -436,7 +436,7 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the held gateway and the quiesc
         'bash',
         [
           '-c',
-          `set -euo pipefail\nlog() { :; }\nJOBS_RUN_DIR="${dir}/run"\n. "${SUPERVISOR}"\nsmd_quiesce_clear_stale`,
+          `set -euo pipefail\nlog() { :; }\nTASKS_RUN_DIR="${dir}/run"\n. "${SUPERVISOR}"\nsmd_quiesce_clear_stale`,
         ],
         { encoding: 'utf8' }
       )
@@ -463,7 +463,7 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the held gateway and the quiesc
         'bash',
         [
           '-c',
-          `set -euo pipefail\nlog() { :; }\nJOBS_RUN_DIR="${dir}/run"\n. "${SUPERVISOR}"\n` +
+          `set -euo pipefail\nlog() { :; }\nTASKS_RUN_DIR="${dir}/run"\n. "${SUPERVISOR}"\n` +
             `smd_quiesce_write machine-stop "Machine stop (SIGTERM)" 600\ncp run/quiesce run/after-stop\nsmd_quiesce_clear_stale`,
         ],
         { encoding: 'utf8', cwd: dir }
@@ -642,7 +642,7 @@ describe('entrypoint.sh wires the supervisor', () => {
   })
 
   it('records the daemon loop pid and ends in smd_supervise, never an exec into bootstrap', () => {
-    expect(code).toMatch(/done \) &\n\s+SMD_JOBS_LOOP_PID=\$!/)
+    expect(code).toMatch(/done \) &\n\s+SMD_TASKS_LOOP_PID=\$!/)
     expect(code.trimEnd().endsWith('smd_supervise')).toBe(true)
     expect(code).not.toMatch(/exec\s+setpriv/)
   })

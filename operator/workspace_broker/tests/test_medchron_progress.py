@@ -31,11 +31,11 @@ OTHER_MATTER = {"id": "m-9", "number": "2026-PI-909", "title": "Other v. Other"}
 
 
 def _submit(v, **over):
-    return call(v, "medchron_job_submit", envelope=envelope(**over))
+    return call(v, "medchron_task_submit", envelope=envelope(**over))
 
 
 def _record(v, job_id, state, **fields):
-    return call(v, "medchron_job_record", peer_pid=1, peer_uid=ROOT, job_id=job_id, state=state, fields=fields)
+    return call(v, "medchron_task_record", peer_pid=1, peer_uid=ROOT, job_id=job_id, state=state, fields=fields)
 
 
 # ---- duplicate by person ------------------------------------------------------------
@@ -116,10 +116,10 @@ def test_a_running_rows_status_names_its_client_kind_and_stage_and_never_its_fin
     before = audit_types(ledger._db_path)
     _record(v, task, "running", stage="compose", expected_finish="2026-11-20T03:00:00Z")
     assert audit_types(ledger._db_path) == before, "a stage note writes no audit row"
-    got = call(v, "medchron_job_status", job_id=task)["job"]
+    got = call(v, "medchron_task_status", job_id=task)["job"]
     assert got["clients"] == ["Alpha Example"] and got["kind"] == "run" and got["stage"] == "compose"
     assert "expected_finish" not in got and "dob" not in json.dumps(got)
-    listed = call(v, "medchron_job_status")["jobs"][0]
+    listed = call(v, "medchron_task_status")["jobs"][0]
     assert listed["clients"] == ["Alpha Example"] and listed["stage"] == "compose"
     conn = sqlite3.connect(v.ledger._db_path)
     stored = conn.execute("SELECT expected_finish FROM medchron_tasks WHERE id = ?", (task,)).fetchone()[0]

@@ -600,7 +600,7 @@ def test_translate_marketing_role_disables_native_web(tmp_path, monkeypatch):
     fleet-default test protects stays on."""
     body = VALID_YAML.replace(
         "customer_id:",
-        "seat:\n  kind: customer\n  product: operator\n  role: marketing\ncustomer_id:",
+        "seat:\n  kind: customer\n  role: marketing\ncustomer_id:",
         1,
     )
     assert "role: marketing" in body
@@ -623,7 +623,7 @@ def test_translate_guide_role_disables_outside_sources(tmp_path, monkeypatch):
     native web toolset and the establishment toolset come off its menu; reading the library (file, skills) stays."""
     body = VALID_YAML.replace(
         "customer_id:",
-        "seat:\n  kind: internal\n  product: operator\n  role: guide\ncustomer_id:",
+        "seat:\n  kind: internal\n  role: guide\ncustomer_id:",
         1,
     )
     assert "role: guide" in body

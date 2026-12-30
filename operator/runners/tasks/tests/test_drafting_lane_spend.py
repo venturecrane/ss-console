@@ -154,7 +154,7 @@ def test_config_missing_on_a_task_that_already_spent_records_that_spend(tmp_path
     work_kind, client = _work_kind(tmp_path, inputs=False)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "deferred"
-    data = work_kind.job_dir(jid) / "data"
+    data = work_kind.task_dir(jid) / "data"
     data.mkdir(parents=True, exist_ok=True)
     (data / "usage-ledger.jsonl").write_text(json.dumps(ROW) + "\n")
     work_kind._write_state(jid, retry_after=0)

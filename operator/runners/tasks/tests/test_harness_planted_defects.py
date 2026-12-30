@@ -37,9 +37,9 @@ def test_an_empty_or_swapped_secret_in_the_child_env_fails_the_golden(tmp_path, 
     the Anthropic key in its place; with secrets masked to presence both looked
     right. (The chronology host was the vehicle until its child was removed,
     2026-12-12; the litigation host hands its child the same keys.)"""
-    from tasks.litigation_work_kind import LitigationLane
+    from tasks.litigation_work_kind import LitigationWorkKind
 
-    real = LitigationLane._child_env
+    real = LitigationWorkKind._child_env
 
     def swapped(self: Any, job_id: str, jd: Any) -> dict[str, str]:
         env = real(self, job_id, jd)
@@ -47,7 +47,7 @@ def test_an_empty_or_swapped_secret_in_the_child_env_fails_the_golden(tmp_path, 
         env["SMOKEBALL_CLIENT_SECRET"] = env["ANTHROPIC_API_KEY"]
         return env
 
-    monkeypatch.setattr(LitigationLane, "_child_env", swapped)
+    monkeypatch.setattr(LitigationWorkKind, "_child_env", swapped)
     found = diffs(_want("litigation/delivered"), _got(tmp_path, monkeypatch, "litigation/delivered"))
     assert any(d.endswith(".env.SMOKEBALL_API_KEY") for d in found), found
     assert any(d.endswith(".env.SMOKEBALL_CLIENT_SECRET") for d in found), found
@@ -111,13 +111,13 @@ def test_a_direct_verb_answering_a_different_value_fails_the_wire(tmp_path, monk
 
     def reworded(self: Any, request: dict[str, Any], *a: Any) -> Any:
         reply = real(self, request, *a)
-        if request.get("action") == "medchron_job_list" and isinstance(reply, dict):
+        if request.get("action") == "medchron_task_list" and isinstance(reply, dict):
             reply = {**reply, "planted": "x"} if reply.get("ok") else {**reply, "message": "reworded"}
         return reply
 
     monkeypatch.setattr(server.Broker, "handle", reworded)
     got = direct(tmp_path, monkeypatch)
-    assert got["medchron_job_list"] != read()["direct"]["medchron_job_list"]
+    assert got["medchron_task_list"] != read()["direct"]["medchron_task_list"]
 
 
 def test_a_cell_whose_live_wire_changed_fails_against_its_row(tmp_path, monkeypatch, real_work_kind_gate):

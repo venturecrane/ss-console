@@ -31,31 +31,31 @@ Seats declared in the repository (`operator/customers/`). Whether each one is ru
 
 **Client seats**
 
-| Seat | Purpose | Product | Role | Vertical |
-|---|---|---|---|---|
-| `ashton-price` | client | operator | none | law-firm |
-| `ashton-price-marketing` | client | operator | marketing | law-firm |
-| `brokery` | client, stopped on purpose | hosted-agent | none | real-estate |
-| `captain-mark` | client, stopped on purpose | hosted-agent | couples | mixed |
+| Seat | Purpose | Role | Vertical |
+|---|---|---|---|
+| `ashton-price` | client | none | law-firm |
+| `ashton-price-marketing` | client | marketing | law-firm |
+| `brokery` | client, stopped on purpose | none | real-estate |
+| `captain-mark` | client, stopped on purpose | couples | mixed |
 
 **SMD's own: pre-production**
 
-| Seat | Purpose | Product | Role | Vertical |
-|---|---|---|---|---|
-| `ap-staging` | release-twin of `ashton-price` | operator | none | law-firm |
+| Seat | Purpose | Role | Vertical |
+|---|---|---|---|
+| `ap-staging` | release-twin of `ashton-price` | none | law-firm |
 
 **SMD's own: demo**
 
-| Seat | Purpose | Product | Role | Vertical |
-|---|---|---|---|---|
-| `pilot-smokeball` | demo, stopped on purpose | operator | none | law-firm |
+| Seat | Purpose | Role | Vertical |
+|---|---|---|---|
+| `pilot-smokeball` | demo, stopped on purpose | none | law-firm |
 
 **SMD's own: internal**
 
-| Seat | Purpose | Product | Role | Vertical |
-|---|---|---|---|---|
-| `smd-guide` | internal, stopped on purpose | operator | guide | mixed |
-| `smd-office` | internal, stopped on purpose | hosted-agent | none | mixed |
+| Seat | Purpose | Role | Vertical |
+|---|---|---|---|
+| `smd-guide` | internal, stopped on purpose | guide | mixed |
+| `smd-office` | internal, stopped on purpose | none | mixed |
 
 <!-- END GENERATED: seat roster -->
 
@@ -72,7 +72,7 @@ Every seat declares a kind, and the kind never changes over the seat's life (`sr
 | sandbox | Disposable, realistic, no real data | No |
 | demo | SMD's demo seat: a fictional firm on SMD's own test systems, shown to a prospect | No |
 
-The **product** column says which commercial terms the seat is on: `operator` (built with the client) or `hosted-agent` (the stored value for an Operator bought online). Both are the one Operator; nothing on a seat branches on this column (ADR 0100). A **role** is a packaged job, such as `couples` ([ADR 0090](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0090-hosted-agent-roles.md)).
+Every seat is the one Operator, whether it was built with the client or bought online (ADR 0100). A **role** is a packaged job, such as `couples` ([ADR 0090](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0090-hosted-agent-roles.md)).
 
 Only `customer` seats appear in the hourly work-health checks as individual lines; SMD's own seats are counted together, so a problem on a client seat is never buried under test noise.
 

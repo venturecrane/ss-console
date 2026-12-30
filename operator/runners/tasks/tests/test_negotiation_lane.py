@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-from tasks.negotiation_work_kind import NegotiationBroker, NegotiationLane, wake_task
+from tasks.negotiation_work_kind import NegotiationBroker, NegotiationWorkKind, wake_task
 from tasks.skill_load import load_line
 
 JOB = "01KTJ0BX0000000000000000NG"
@@ -35,11 +35,11 @@ class FakeClient:
 
     def _request(self, req: dict) -> dict:
         a = req["action"]
-        if a == "negotiation_job_status":
+        if a == "negotiation_task_status":
             if "job_id" not in req:
                 return {"ok": True, "month_cents": 77}
             return {"ok": True, "job": self.rows.get(req["job_id"])}
-        if a == "negotiation_job_record":
+        if a == "negotiation_task_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             return {"ok": True, "notice_ids": self.notice_ids if req["state"] == "delivered" else []}
         if a.startswith("delivery_"):  # the daemon's proven-delivery verbs (proof/watch.py)
@@ -54,7 +54,7 @@ def _work_kind(tmp_path: Path, notices: list, notice_ids=(), script: str | None 
     client = FakeClient(notice_ids)
     p = tmp_path / "runner.py"
     p.write_text(script or DELIVERED.replace("NOTICES", json.dumps(notices)))
-    work_kind = NegotiationLane(
+    work_kind = NegotiationWorkKind(
         run_dir=run_dir,
         broker=NegotiationBroker(client),
         runner_cmd=[sys.executable, str(p)],

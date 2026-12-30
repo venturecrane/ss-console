@@ -64,13 +64,13 @@ def _wait(lane: Any, job_id: str) -> dict[str, Any] | None:
         SLEEP(POLL_SECONDS)
 
 
-def hand_over(lane: Any, job_id: str, job_dir: Path, verdict: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def hand_over(lane: Any, job_id: str, task_dir: Path, verdict: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """(the state to record, its fields) for a child that filed the made file."""
     from .broker_client import BrokerError
 
     report = {k: verdict[k] for k in ("filed", "residue", "chart_source", "contract") if k in verdict}
     try:
-        data = (Path(job_dir) / "data" / MADE_NAME).read_bytes()
+        data = (Path(task_dir) / "data" / MADE_NAME).read_bytes()
     except OSError:
         return _held("made_file_missing", report)
     if len(data) > MAX_BYTES:

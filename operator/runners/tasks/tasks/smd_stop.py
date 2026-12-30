@@ -26,16 +26,16 @@ root on the seat) writes :data:`MARKER` into the job's dir. From there:
 
 WHY THE LEDGER SAYS ``failed``. Every lane's ledger already treats ``failed``
 as terminal, refuses any client reply for it, and lets only a root
-``*_job_resume`` revive it. A new ledger state would be seven schema changes for
+``*_task_resume`` revive it. A new ledger state would be seven schema changes for
 the same behaviour; the reason prefix carries the distinction, and the daemon's
 own state names it outright.
 
 WHY A FILE THE DAEMON READS, NOT A BROKER VERB. The broker cannot traverse the
-job dirs (``resume.py``: ``jobs/`` is root:jobs 0710 and the broker is not
+job dirs (``resume.py``: ``jobs/`` is root:tasks 0710 and the broker is not
 root), and the daemon's lane thread is inside ``run_child`` for as long as the
 job runs, so nothing it would poll in the queue is read until the job ends.
 Root writes the marker straight into the job dir; only root can (the dir is
-the jobs uid's 0700 and the Operator's agent uid has no path to it and no tool).
+the tasks uid's 0700 and the Operator's agent uid has no path to it and no tool).
 
 A MACHINE STOP IS UNCHANGED. ``.stop-request`` and :data:`MARKER` are two
 files. A seat restart writes only the first and the job resumes on the next
@@ -48,7 +48,7 @@ stop does NOT remove it: ``run_child`` refuses to start a child for a job with
 the marker, and the job is recorded stopped instead.
 
 A JOB THAT NEVER STARTED (2026-11-06). A&P memo job 01M6PNY4 sat submitted in
-the drafting queue, held ``lane_unproven``, after its ask had been answered
+the drafting queue, held ``task_for_workspace``, after its ask had been answered
 by hand. Nothing ended it: the stop refused a job with no job dir, and
 ``claim_next`` never read the ledger row, so marking the row failed would not
 have stopped it running the day the memo lane was proven. Two rules close it:
@@ -84,7 +84,7 @@ STATE = "stopped_by_smd"
 REASON_PREFIX = "stopped_by_smd:"
 #: Said in a stop's ledger reason when its spend could not be priced, with the cause.
 SPEND_UNKNOWN = "spend unknown"
-GRACE_ENV = "SMD_JOB_STOP_GRACE_SECONDS"
+GRACE_ENV = "SMD_TASK_STOP_GRACE_SECONDS"
 #: How long a stopped child gets to reach its own checkpoint before the
 #: daemon terminates it. Long enough for an in-flight call to come back (its
 #: tokens are billed whether or not we wait for them), short enough that the
@@ -102,10 +102,10 @@ def grace_seconds() -> float:
         return DEFAULT_GRACE_SECONDS
 
 
-def read(job_dir: Path | str) -> dict[str, Any] | None:
+def read(task_dir: Path | str) -> dict[str, Any] | None:
     """The stop request in a job dir, or None. An unreadable marker still
     stops the job: its presence is the request."""
-    p = Path(job_dir) / MARKER
+    p = Path(task_dir) / MARKER
     if not p.is_file():
         return None
     try:
@@ -115,11 +115,11 @@ def read(job_dir: Path | str) -> dict[str, Any] | None:
     return doc if isinstance(doc, dict) else {"by": "unknown", "why": "unreadable stop request"}
 
 
-def request(job_dir: Path | str, *, by: str, why: str, at: float) -> dict[str, Any]:
+def request(task_dir: Path | str, *, by: str, why: str, at: float) -> dict[str, Any]:
     """Write the stop request (root). 0644 in the child's own 0700 dir: the
     child reads it, nobody else can reach it."""
     doc = {"by": by.strip()[:120], "why": why.strip()[:300], "at": round(float(at), 3)}
-    p = Path(job_dir) / MARKER
+    p = Path(task_dir) / MARKER
     tmp = p.with_name(f".{MARKER}.tmp")
     tmp.write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
     os.chmod(tmp, 0o644)
@@ -127,8 +127,8 @@ def request(job_dir: Path | str, *, by: str, why: str, at: float) -> dict[str, A
     return doc
 
 
-def clear(job_dir: Path | str) -> None:
-    (Path(job_dir) / MARKER).unlink(missing_ok=True)
+def clear(task_dir: Path | str) -> None:
+    (Path(task_dir) / MARKER).unlink(missing_ok=True)
 
 
 def reason_of(req: dict[str, Any]) -> str:
@@ -141,7 +141,7 @@ def finish(d: Any, job_id: str, code: int, out: str) -> bool:
     False when there is no stop request, or when the job reached a real ending
     before the stop landed (delivered, held, refused): that work happened and
     is recorded as itself by the lane's own report."""
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     req = read(jd)
     if req is None:
         return False
@@ -150,11 +150,11 @@ def finish(d: Any, job_id: str, code: int, out: str) -> bool:
         isinstance(o, dict) and (str(o.get("outcome")) in FINISHED or str(o.get("verdict")) in FINISHED)
         for o in outcomes
     ):
-        logger.warning("%s job %s reached its own ending before SMD's stop; recorded as that", d.LANE, job_id)
+        logger.warning("%s job %s reached its own ending before SMD's stop; recorded as that", d.WORK_KIND, job_id)
         return False
     from .broker_client import BrokerError
 
-    cents, unknown = spend.priced(jd, d.LANE)
+    cents, unknown = spend.priced(jd, d.WORK_KIND)
     recorded = True
     try:
         d.broker.record(
@@ -164,9 +164,9 @@ def finish(d: Any, job_id: str, code: int, out: str) -> bool:
         )
     except (BrokerError, ValueError) as exc:
         recorded = False
-        logger.error("could not record SMD's stop of %s job %s: %s (the state file keeps it)", d.LANE, job_id, exc)
+        logger.error("could not record SMD's stop of %s job %s: %s (the state file keeps it)", d.WORK_KIND, job_id, exc)
     _write_stopped(d, job_id, req, code=code, cents=cents, unknown=unknown, recorded=recorded)
-    logger.warning("%s job %s stopped by SMD (exit %s); final, never resumed", d.LANE, job_id, code)
+    logger.warning("%s job %s stopped by SMD (exit %s); final, never resumed", d.WORK_KIND, job_id, code)
     return True
 
 
@@ -235,13 +235,13 @@ def _write_json(path: Path, doc: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def stop_queued(queue: Path | str, job_dir: Path | str, *, by: str, why: str, at: float) -> bool:
+def stop_queued(queue: Path | str, task_dir: Path | str, *, by: str, why: str, at: float) -> bool:
     """Root's stop of a job still in its lane's queue: True when its envelope
     was there. The marker is written FIRST, then an unclaimed state, then the
     envelope moves (one rename): a claim racing this finds the marker in the
     job dir, and ``run_child`` refuses to start it. Idempotent: a second call
     keeps the first request and finds no envelope to move."""
-    jd = Path(job_dir)
+    jd = Path(task_dir)
     env = Path(queue) / f"{jd.name}.json"
     if not env.is_file():
         return False
@@ -294,7 +294,7 @@ def take_unclaimed(d: Any, *, running: str | None = None) -> list[str]:
                 done.append(jd.name)
         return done
     except Exception as exc:  # noqa: BLE001 - a sweep that raised would end the lane's wait loop
-        logger.error("%s lane: SMD stop sweep failed: %s", getattr(d, "LANE", "?"), exc)
+        logger.error("%s lane: SMD stop sweep failed: %s", getattr(d, "WORK_KIND", "?"), exc)
         return []
 
 
@@ -305,10 +305,10 @@ def _record_unclaimed(d: Any, job_id: str, st: dict[str, Any]) -> bool:
     from . import task_lock
 
     try:
-        with task_lock.held(d.job_dir(job_id), wait=False):
+        with task_lock.held(d.task_dir(job_id), wait=False):
             return _record_stopped(d, job_id, st)
     except task_lock.Busy:
-        logger.warning("%s job %s: a confirm holds it; SMD's stop is recorded once it ends", d.LANE, job_id)
+        logger.warning("%s job %s: a confirm holds it; SMD's stop is recorded once it ends", d.WORK_KIND, job_id)
         return False
 
 
@@ -316,9 +316,9 @@ def _record_stopped(d: Any, job_id: str, st: dict[str, Any]) -> bool:
     from . import work_kind_proof
     from .broker_client import BrokerError
 
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     req = read(jd) or {"by": "unknown", "why": "unreadable stop request"}
-    cents, unknown = spend.priced(jd, d.LANE)
+    cents, unknown = spend.priced(jd, d.WORK_KIND)
     try:
         d.broker.record(
             job_id,
@@ -332,18 +332,18 @@ def _record_stopped(d: Any, job_id: str, st: dict[str, Any]) -> bool:
         except (BrokerError, ValueError):
             row = None
         if row is None or str(row.get("state") or "") not in LEDGER_ENDED:
-            logger.error("could not record SMD's stop of %s job %s: %s; trying again", d.LANE, job_id, exc)
+            logger.error("could not record SMD's stop of %s job %s: %s; trying again", d.WORK_KIND, job_id, exc)
             d._write_state(job_id, stop_retry_after=d.clock() + RETRY_SECONDS)
             return False
         # The row already ended (delivered, or failed and refusing a note):
         # there is nothing left to record, only the state to close.
         recorded = False
-        logger.warning("%s job %s: its ledger row is already %s; closed here", d.LANE, job_id, row.get("state"))
+        logger.warning("%s job %s: its ledger row is already %s; closed here", d.WORK_KIND, job_id, row.get("state"))
     _write_stopped(d, job_id, req, code=None, cents=cents, unknown=unknown, recorded=recorded)
     work_kind_proof.set_aside_hold(d, job_id, jd / HOLD_KEPT)
     logger.warning(
         "%s job %s stopped by SMD while not running (was %s); final, never claimed",
-        d.LANE,
+        d.WORK_KIND,
         job_id,
         st.get("state") or "queued",
     )
@@ -365,7 +365,7 @@ def stale_envelope(d: Any, job_id: str, row: dict[str, Any]) -> str | None:
     ``finished_at`` beside its final state. Without this the take's leftover
     queue copy was claimed: its held reason overwritten, and on a proven lane
     the held job run again."""
-    jd = d.job_dir(job_id)
+    jd = d.task_dir(job_id)
     if read(jd) is not None:
         return "SMD stopped it"
     st = d._daemon_state(job_id) if jd.is_dir() else {}
@@ -400,10 +400,10 @@ def set_aside(d: Any, env_path: Path, job_id: str, why: str) -> None:
 
     Path(env_path).replace(aside / Path(env_path).name)
     retention.mark_set_aside(aside / Path(env_path).name)
-    holds_aside = Path(d.run_dir) / work_kind_proof.HOLDS_DIR / ENDED_DIR / f"{d.LANE}-{job_id}.json"
+    holds_aside = Path(d.run_dir) / work_kind_proof.HOLDS_DIR / ENDED_DIR / f"{d.WORK_KIND}-{job_id}.json"
     if work_kind_proof.set_aside_hold(d, job_id, holds_aside):
         retention.mark_set_aside(holds_aside)
-    logger.warning("%s job %s not claimed: %s; its envelope is set aside in %s", d.LANE, job_id, why, aside)
+    logger.warning("%s job %s not claimed: %s; its envelope is set aside in %s", d.WORK_KIND, job_id, why, aside)
 
 
 __all__ = [
