@@ -75,8 +75,7 @@ class Record:
             return dict(step="", said={}, steps={}, opened=time.time(), restarts=0, stopped="", told="")
 
     def save(self, **now: Any) -> None:
-        """``steps``: each paid run by its name and the step open when it was set aside, a ready-made one too, for the
-        report of what the request cost. A request begun before this was kept has none, and is reported so."""
+        """``steps``: each paid run and the step open when it was set aside, for the report of what a request cost."""
         if self.state["step"] and "steps" in self.state:
             for run in (self.home / cost.RUNS).glob("*.given"):
                 self.state["steps"].setdefault(run.stem, self.state["step"])

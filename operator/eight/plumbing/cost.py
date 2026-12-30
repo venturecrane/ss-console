@@ -161,8 +161,7 @@ def reserve(home: Path, kind: str, share: float, least: float = 0.0, most: float
 
 
 def settle_agent(result: Path, session: str, projects: Path | None = None) -> None:
-    """A killed agent's run settled from its transcript, by model as a run that ended says it (``modelUsage``); with
-    none it stays counted at all it was given."""
+    """A killed agent's run settled, by model, from its transcript; with none it stays counted at all it was given."""
     usd = transcript_usd(session, projects)
     if usd is not None and 0 <= (total := sum(usd.values())) < math.inf:
         split = {model: {"costUSD": round(x, 6)} for model, x in usd.items()}
