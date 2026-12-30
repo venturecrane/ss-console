@@ -1290,6 +1290,10 @@ def test_a_delivered_task_with_a_work_kind_alert_is_not_called_undelivered():
     odd = said | {"metadata": json.dumps(proof.meta(said) | {"detail": left.replace("1001", "26-#1 (Doe & Roe)")})}
     (line,) = proof.delivery_proof_items(SEAT, [odd], CFG, NOW)  # a firm numbers its matters as it likes
     assert line.what.endswith("with 2 events left off; matters 26-#1 (Doe & Roe), 1002.")
+    unread = left.replace("2 events", "0 events") + "; 1 paper could not be read in full"
+    papers = _row("DELIVERY_PROOF_FAILED", at, job_id="N1", lane="negotiation", code="review_held", detail=unread)
+    (line,) = proof.delivery_proof_items(SEAT, [papers, proven], CFG, NOW)
+    assert line.what.endswith("with 0 events left off; matters 1001, 1002; 1 paper could not be read in full.")
     mismatch = _row("DELIVERY_PROOF_FAILED", at, job_id="N1", lane="negotiation", code="readback_mismatch", detail="x")
     assert _kinds(proof.delivery_proof_items(SEAT, [said, mismatch], CFG, NOW)) == ["job_failed", "job_hand_step"]
     held = _row("DELIVERY_PROOF_FAILED", at, job_id="N2", lane="negotiation", code="review_held", detail="held")

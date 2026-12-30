@@ -18,8 +18,9 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
   paper was new. SMD is told, an agreed event once (``_Matter.heard``); what is not agreed may be a new thing about
   the same papers, so it is told each time.
-* A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, neither held here nor a source of a row
-  entered: held for SMD, the firm told nothing.
+* A NEW DOCUMENT WITH A PAGE OR ATTACHMENT NOBODY COULD READ, not a source of a row entered: held for SMD, also
+  when an event of it is held for another reason; the firm told nothing. An EARLIER one is not told: it was judged
+  when it was new, and whether it gave a row then is not known here.
 * ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
   LIMIT: one email saved to two matters in different runs, or as files whose bytes differ, is entered on both.
 * A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
@@ -27,8 +28,9 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
 only on papers saved earlier is not entered and told to no one: they were judged when they were new.
 
-SMD hears by count, with the matter's number (``events_for_smd``, which the delivered verdict's proof block
-carries to the hourly triage: ``offer_check.proof``); what each one is about is kept in ``held.json``.
+SMD hears by count, with the matter's number (``events_for_smd``, of which ``papers_for_smd`` are papers that
+could not be read, which the delivered verdict's proof block carries to the hourly triage:
+``offer_check.proof``); what each one is about is kept in ``held.json``.
 
 A DOCUMENT LEFT FOR THE NEXT SITTING (``later``: this one's reads would have passed the job's spend limit) stays
 NEW, no try is counted, and SMD hears once per document.
@@ -122,6 +124,7 @@ class _Matter:
     def hold(self, fid: str, about: dict[str, Any], reason: str, files: list[str]) -> None:
         """One thing SMD looks at (``held.json``), counted for the run's proof block."""
         self.counts["events_for_smd"] += 1
+        self.counts["papers_for_smd"] += int(about["kind"] == "unread")
         self.held.append({"matter_id": self.m.id, "matter_number": self.matter["number"], "file_id": fid,
                           "file": self.meta(fid)["name"], "files": files, **about, "reason": reason,
                           "held_by": "code"})  # fmt: skip
@@ -300,12 +303,11 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
 
 
 def _unread(pm: _Matter, read: list[str], p: Papers) -> None:
-    """Each document read in this run that has a page or attachment without text, unless this run held it for SMD
-    or entered a row from it."""
-    seen = {f for h in pm.held for f in h["files"]}
-    seen |= {f for o in pm.outcomes if o["status"] == "enter" for f in o["files"]}
+    """Each document read in this run that has a page or attachment without text, unless this run entered a row
+    from it."""
+    gave = {f for o in pm.outcomes if o["status"] == "enter" for f in o["files"]}
     for fid in read:
-        if fid not in seen and (p.docs[fid].unread or any(x.unread for x in p.messages[fid])):
+        if fid not in gave and p.docs[fid].unread:
             pm.hold(fid, {"side": "", "kind": "unread", "cents": None, "date": "", "row": None}, NO_TEXT, [fid])
 
 
