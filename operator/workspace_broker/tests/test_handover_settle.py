@@ -451,12 +451,7 @@ def test_the_quiet_ending_is_refused_for_what_is_not_the_operators_reply(tmp_pat
     owed = _open(broker.audit_db_path)
     firm = _mail(box, 1, "admin@firm.example", _received() + timedelta(minutes=10))
     early = _mail(box, 2, MAILBOX, _received() - timedelta(minutes=10))  # before the request
-    promise = _mail(box, 3, MAILBOX, _received() + timedelta(minutes=20))
-    broker.ledger.append({"action_type": "REPLY_SENT", "actor": "operator", "metadata": json.dumps(
-        {"in_reply_to": GRAPH_ID, "could_not": "looking_into",
-         "sent_message_id": promise["internetMessageId"]})})  # fmt: skip
-    for named in (firm["id"], early["id"], promise["id"], promise["internetMessageId"], "AAMkNOSUCH0000=",
-                  GRAPH_ID):  # fmt: skip
+    for named in (firm["id"], early["id"], "AAMkNOSUCH0000=", GRAPH_ID):
         assert _quiet(broker, owed, named) == {"ok": False, "error": "not_answered"}, named
     assert _quiet(broker, owed, None) == {"ok": False, "error": "unworded"}
     assert _deliver(broker, owed, form="already_answered", answered_by="x", message="x")["error"] == "unworded"
@@ -466,6 +461,21 @@ def test_the_quiet_ending_is_refused_for_what_is_not_the_operators_reply(tmp_pat
     assert _row(broker.audit_db_path, owed)["closed_at"] is None
     box.inbox_status = None
     assert _quiet(_broker(tmp_path, box), owed, late["internetMessageId"]) == {"ok": True, "delivered": True}
+
+
+@pytest.mark.parametrize("code", ["looking_into", "cannot_find"])
+def test_a_reply_that_answers_and_also_promises_can_close_the_request(tmp_path, code) -> None:
+    """FALSIFIER (2026-12-30): a full answer that also said "Let me look into that" could never be named as the answer,
+    so a request with nothing owed went to SMD as stuck. The words' code decides nothing: the workspace read them."""
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    path = str(broker.audit_db_path)
+    owed = _open(path)
+    sent = _mail(box, 1, MAILBOX, _received() + timedelta(minutes=1))
+    broker.ledger.append({"action_type": "REPLY_SENT", "actor": "operator", "metadata": json.dumps(
+        {"in_reply_to": GRAPH_ID, "could_not": code, "sent_message_id": sent["internetMessageId"]})})  # fmt: skip
+    assert _quiet(broker, owed, sent["id"]) == {"ok": True, "delivered": True}
+    assert _row(path, owed)["closed_at"]
 
 
 # -- a no-reply row opens as before: whether the thread was answered is the workspace's call ---------------
