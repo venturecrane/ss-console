@@ -15,7 +15,8 @@ def _refusal(seat: Any) -> str:
 
     email = seat.mail["request"]
     at = str(email.get("received_at") or "")
-    if str(seat.row().get("reason") or "") not in nothing_asked.REASONS:
+    row = seat.row()
+    if nothing_asked.a_request(str(row.get("reason") or ""), str(row.get("refusal_code") or ""), row.get("envelope")):
         return nothing_asked.A_REQUEST
     ours = [m for m in seat.visible() if not seat._firm(m) and str(m.get("received_at")) < at]
     if not ours:
