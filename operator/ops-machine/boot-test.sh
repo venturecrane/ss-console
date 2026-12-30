@@ -23,7 +23,7 @@ docker run --rm --entrypoint bash -v boot-ws:/home/ops "$image" -c '
   install -d -o 1001 -g 1001 -m 0700 /home/ops/finisher-jobs && chown 1000:1000 /home/ops/.crontab'
 
 workspace() {
-  check "$1: the schedule is this image's" as_ops "$1" bash -c '[ -n "$(crontab -l)" ] && ! /opt/ops/bin/ops-schedule list | grep "^NOT INSTALLED"'
+  check "$1: the schedule is this image's" as_ops "$1" bash -c '[ -n "$(crontab -l)" ] && s=$(/opt/ops/bin/ops-schedule list) && [ -n "$s" ] && ! grep "^NOT INSTALLED" <<<"$s"'
   check "$1: the supervisor's line is on" as_ops "$1" bash -c 'crontab -l | grep -E "^[^#]*/opt/ops/bin/ops-supervisor "'
   check "$1: no line runs the checkout's copy" as_ops "$1" bash -c '! crontab -l | grep -E "^[^#].*dev/ss-console"'
   check "$1: the line a person stopped stays stopped" as_ops "$1" bash -c '! crontab -l | grep -E "^[^#]*ops-task-nudge" && /opt/ops/bin/ops-schedule list | grep -E "^off.*ops-task-nudge"'
@@ -31,6 +31,7 @@ workspace() {
   check "$1: the walled agent answers sudo by its name" as_ops "$1" bash -c '{ sudo -n /opt/ops/bin/walled-agent --accounts || true; } 2>&1 | grep "^CLIENT_KEY"'
   check "$1: and by its old name" as_ops "$1" bash -c '{ sudo -n /opt/ops/bin/workrunner-agent --accounts || true; } 2>&1 | grep "^CLIENT_KEY"'
   check "$1: the wall check runs by its old name" as_ops "$1" sudo -n -u walled /opt/ops/bin/finisher-walls
+  for p in walled finisher; do check "$1: the no-network python has python-docx, by /opt/ops/$p" docker exec -u walled -e HOME=/home/walled "$1" "/opt/ops/$p/offline" python3 -c 'import docx'; done
   check "$1: ops has no other sudo" as_ops "$1" bash -c '! sudo -n /bin/true'
   check "$1: every old name still leads to its script" as_ops "$1" bash -c 'n=0; while read -r old new; do [ "$(readlink /opt/ops/bin/$old)" = "$new" ] && [ -x "/opt/ops/bin/$old" ] || { echo "$old"; exit 1; }; n=$((n + 1)); done < <(grep -vE "^(#|$)" /opt/ops/old-names); [ "$n" -ge 1 ]'
 }
@@ -43,7 +44,7 @@ workspace ws2
 
 docker volume create boot-smd >/dev/null
 boot smd boot-smd
-check "smd: the schedule is this image's" as_ops smd bash -c '[ -n "$(crontab -l)" ] && ! /opt/ops/bin/ops-schedule list | grep "^NOT INSTALLED"'
+check "smd: the schedule is this image's" as_ops smd bash -c '[ -n "$(crontab -l)" ] && s=$(/opt/ops/bin/ops-schedule list) && [ -n "$s" ] && ! grep "^NOT INSTALLED" <<<"$s"'
 check "smd: the pickup's line is on" as_ops smd bash -c 'crontab -l | grep -E "^[^#]*/opt/ops/bin/ops-coordinator-tick"'
 check "smd: no workspace line" as_ops smd bash -c '! crontab -l | grep -E "^[^#]*ops-supervisor"'
 
