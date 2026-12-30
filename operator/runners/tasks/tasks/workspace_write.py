@@ -53,13 +53,12 @@ import json
 import logging
 import os
 import sys
-import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import hand_delivery, task_lock, work_kind_proof, seat_bound, smd_stop, workspace_take
+from . import hand_delivery, retention, task_lock, work_kind_proof, seat_bound, smd_stop, workspace_take
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
@@ -270,7 +269,7 @@ def run(
             raise Refused(f"this seat runs no {w.binding.noun} lane; nothing was written")
         if dry_run:
             # In the seat's run dir, root's own: a waiting job has no job dir yet, and the folder goes either way.
-            with tempfile.TemporaryDirectory(prefix=f"ws-{w.verb}-{job_id}-", dir=lane.run_dir) as tmp:
+            with retention.workspace_scratch(lane, f"{w.verb}-{job_id}") as tmp:
                 p = plan(lane, job_id, rec, w, by=by, scratch=Path(tmp), dry_run=True)
         else:
             if not confirm or not plan_seen:
