@@ -183,9 +183,15 @@ def html_canon_v1(markup: str) -> str:
     return "".join(out)
 
 
+def plain_html(text: str) -> str:
+    """The words as HTML that reads back as exactly the words: each paragraph escaped, line breaks kept."""
+    paragraphs = [p for p in text.replace("\r\n", "\n").split("\n\n") if p.strip()]
+    return "".join(f"<p>{html.escape(p).replace(chr(10), '<br>')}</p>" for p in paragraphs)
+
+
 def html_body_sha256(markup: str) -> str:
     """sha256 (hex) over utf-8 of :func:`html_canon_v1` -- THE stamp function."""
     return hashlib.sha256(html_canon_v1(markup).encode("utf-8")).hexdigest()
 
 
-__all__ = ["html_body_sha256", "html_canon_v1"]
+__all__ = ["html_body_sha256", "html_canon_v1", "plain_html"]

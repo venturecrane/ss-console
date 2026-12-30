@@ -51,7 +51,6 @@ ANSWERS, each with ``job_id`` ("" when nothing was recorded):
 
 from __future__ import annotations
 
-import html as html_lib
 import re
 import sqlite3
 import threading
@@ -61,6 +60,7 @@ from typing import Any
 
 from . import bound_replies, delivered_matter, note_filed, note_hand_filing, note_verbs, reply_binding
 from .broker_context import BrokerContext
+from .html_canon import plain_html
 from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 from .note_ledger import NEW_MESSAGE_REF_PREFIX, NoteExists, text_digest
 from .recipient_policy import normalize_address, sender_key
@@ -71,14 +71,6 @@ WHY_MAX = 300
 #: Who asked for the note: the work runner's question
 #: (``workrunner:<seat job>:<wait id>:<code>``). A hand note names none.
 ORIGIN = re.compile(r"^workrunner:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}$")
-
-
-def plain_html(text: str) -> str:
-    """The words as HTML that reads back as exactly the words: each paragraph
-    escaped, line breaks kept. The twin of the overlay's
-    ``task_reply.plain_html`` (the relay sends a code-worded reply the same way)."""
-    paragraphs = [p for p in text.replace("\r\n", "\n").split("\n\n") if p.strip()]
-    return "".join(f"<p>{html_lib.escape(p).replace(chr(10), '<br>')}</p>" for p in paragraphs)
 
 
 class _RowLocks:
@@ -304,4 +296,4 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-__all__ = ["ORIGIN", "VERBS", "for_send", "plain_html", "send_verb"]
+__all__ = ["ORIGIN", "VERBS", "for_send", "send_verb"]
