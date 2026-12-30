@@ -34,6 +34,7 @@ import {
 } from './vertical-floors'
 import { PERMISSION_SCALE, permissionValue, permissionWord } from './permission-scale'
 import type { RoutineGrid, RoutineGridRow } from './routine-grid'
+import { readLevel } from './customer-yaml/settings-names'
 import { EXPOSURE_ACTION_CLASSES, type AuthoredExposureActionClass } from './customer-yaml/types'
 
 /** A persona's levels by kind of action, as the seat holds them. */
@@ -73,7 +74,7 @@ export function levelsOf(
   for (const kind of EXPOSURE_ACTION_CLASSES) {
     const authored = persona?.entitlements.exposure?.[kind]
     const bound = persona?.entitlements.exposure_ceiling?.[kind] ?? authored ?? 'refused'
-    const saved = overrides?.[kind]
+    const saved = readLevel(kind, overrides?.[kind])
     const level = isCeiling(saved) ? mostRestrictive([saved, bound]) : authored
     bounds[kind] = bound
     if (level) exposure[kind] = level

@@ -22,7 +22,14 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.mark.parametrize(
-    ("level", "word"), [("handles_it", ""), ("autonomous", ""), ("refused", seat_limit.NOT_PERMITTED)]
+    ("level", "word"),
+    [
+        ("handles_it", ""),
+        ("prepares_it", ""),
+        ("draft_for_review", ""),
+        ("autonomous", ""),
+        ("refused", seat_limit.NOT_PERMITTED),
+    ],
 )
 def test_the_limit_is_read_with_what_the_sdk_declares(settings: Path, level: str, word: str) -> None:
     """FALSIFIER: leave PyYAML undeclared, and every seat's limit reads as ``seat_limit_unread``: no save, no reply."""

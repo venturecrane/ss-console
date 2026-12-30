@@ -33,6 +33,7 @@ import { seatSlugs } from '../scripts/lib/seat-inventory'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { validate } from '../src/lib/operator/customer-yaml'
+import { readLevel } from '../src/lib/operator/customer-yaml/settings-names'
 import { PERMISSION_SCALE } from '../src/lib/operator/permission-scale'
 import { validateRoutineGrid } from '../src/lib/operator/routine-grid'
 import { isCeiling, restrictiveness } from '../src/lib/operator/vertical-floors'
@@ -76,6 +77,16 @@ describe('shipped customer configs validate (projection parity)', () => {
           formatErrors(result.errors)
       )
     }
+  })
+
+  it.each(slugs)('%s: no routine is at a level its kind of action no longer has', (slug) => {
+    const path = join(CUSTOMERS_DIR, slug, 'routine-grid.yaml')
+    if (!existsSync(path)) return
+    const grid = parseYaml(readFileSync(path, 'utf-8')) as {
+      rows: { enforcement?: { exposure_keys?: Record<string, string> } }[]
+    }
+    const levels = grid.rows.flatMap((r) => Object.entries(r.enforcement?.exposure_keys ?? {}))
+    expect(levels.filter(([kind, level]) => readLevel(kind, level) !== level)).toEqual([])
   })
 })
 

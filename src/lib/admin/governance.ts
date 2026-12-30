@@ -23,6 +23,7 @@ import {
   isCeiling,
   type Ceiling,
 } from '../operator/vertical-floors'
+import { readLevel } from '../operator/customer-yaml/settings-names'
 import {
   ACCEPTED_ACTION_CLASSES,
   SAVING_LEVELS,
@@ -107,7 +108,7 @@ function parseExposure(raw: unknown): Partial<Record<AuthoredExposureActionClass
   const rec = exposure as Record<string, unknown>
   for (const cls of ACCEPTED_ACTION_CLASSES) {
     if (cls === 'read') continue
-    const v = rec[cls]
+    const v = readLevel(cls, rec[cls])
     if (isCeiling(v)) out[cls] = v
   }
   return out

@@ -70,7 +70,9 @@ TABLE = [
     # what was written, alone
     Case("every live seat's own shape: autonomous", OK),
     Case("the shape with a ceiling written too", OK, [persona(A, A)]),
-    Case("draft_for_review, which no validated file says", NO, [persona(D)]),
+    Case("the older draft_for_review", OK, [persona(D)]),
+    Case("the older one as the limit too", OK, [persona(D, D)]),
+    Case("the older one as the limit of a refused save", NO, [persona("refused", D)]),
     Case("confirm", NO, [persona("confirm")]),
     Case("refused", NO, [persona("refused")]),
     Case("nothing written for saves", NO, [persona()]),
@@ -254,7 +256,7 @@ def test_every_mix_of_what_was_written_the_ceiling_and_the_change(tmp_path, monk
 
 def test_a_change_made_by_the_gates_own_writer_is_the_one_read(tmp_path, monkeypatch) -> None:
     seat = Seat(tmp_path, monkeypatch, Case("", "", [persona(A)]))
-    for level, want in (("refused", NO), (A, OK)):
+    for level, want in (("refused", NO), (D, OK), ("refused", NO), (A, OK)):
         seat._env(GATEWAY)
         change = [{"action_class": KIND, "ceiling": level}]
         exposure_override.set_overrides(persona="operator", changes=change, actor_id="a", reason="r")

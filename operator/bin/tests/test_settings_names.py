@@ -34,7 +34,8 @@ def test_the_embedded_table_is_the_contract() -> None:
     assert [(k["at"], k["new"], k["old"]) for k in words.CONTRACT["keys"]] == list(sc.SETTING_KEYS)
     values = [(v["at"], bool(v.get("each_value")), v["map"]) for v in words.CONTRACT["values"]]
     assert values == list(sc.SETTING_VALUES)
-    assert set(words.CONTRACT) == {"version", "scale", "keys", "values"}
+    assert words.CONTRACT["older_levels"] == sc.OLDER_LEVELS
+    assert set(words.CONTRACT) == {"version", "scale", "keys", "values", "older_levels"}
 
 
 def test_the_scale_is_the_seats_order_and_the_settings_words() -> None:
@@ -51,8 +52,8 @@ def test_the_scale_is_the_seats_order_and_the_settings_words() -> None:
 def test_a_current_file_is_read_exactly_as_before(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     plain, before = yaml.safe_load(source), yaml.safe_load(source)
-    if sc.uses_new_names(plain):
-        pytest.skip("this file is already in the new words; the next test reads it")
+    if words.read(path) != plain:
+        pytest.skip("this file has a new word or an older level; the tests below read those")
     assert sc.canonical(plain) == before and sc.canonical(plain) is not plain and plain == before
     # The dump too: key order and YAML's shared nodes are what a program writes back out.
     assert yaml.safe_dump(sc.parse(source), sort_keys=False) == yaml.safe_dump(before, sort_keys=False)
@@ -70,6 +71,21 @@ def test_a_file_in_the_new_words_is_read_as_the_old_one(path: Path) -> None:
     assert got == old and new == kept and sc.load(path, encoding="utf-8", on_missing="raise") == old
     assert words.text(got) == words.text(old)  # the keys' order as well
     assert sc.canonical(got) == got
+
+
+@pytest.mark.parametrize("where", ["exposure", "exposure_ceiling"])
+@pytest.mark.parametrize("spelled", ["draft_for_review", "prepares_it"])
+def test_an_older_level_is_read_as_the_one_that_took_its_place(where: str, spelled: str) -> None:
+    """Only for the kind that no longer has it, only among its levels, and a file in the old words stays one."""
+    levels = {"internal_write": spelled, "external_send": spelled, "commitment": spelled}
+    doc = {"personas": [{}, {"entitlements": {where: levels}}], "internal_write": spelled}
+    got = sc.canonical(doc)
+    sends = "draft_for_review"
+    want = {"internal_write": "autonomous", "external_send": sends, "commitment": sends}
+    assert got["personas"][1]["entitlements"] == {where: want} and got["internal_write"] == spelled
+    assert sc.canonical(got) == got and doc["personas"][1]["entitlements"][where] is levels
+    assert sc.uses_new_names(doc) is (spelled == "prepares_it")
+    assert sc.changed_level("internal_write", sends) == "autonomous" and sc.changed_level("commitment", sends) == sends
 
 
 def test_a_files_words_are_told_from_its_text_too() -> None:

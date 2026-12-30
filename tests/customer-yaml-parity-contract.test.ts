@@ -37,7 +37,7 @@ const MANIFEST_PATH = fileURLToPath(
 // separators) — independent of file formatting, so prettier here cannot break
 // it. MUST equal _PINNED_CONTENT_SHA256 in the overlay's
 // test_validator_parity_contract.py. Update in BOTH repos when fixture data changes.
-const PINNED_CONTENT_SHA256 = '47c5ff59e9be970273567aee137d51b0ba3653d402f071d0165216457e7f1dd4'
+const PINNED_CONTENT_SHA256 = '440d60f485de10ca5036cc015798bd53ad26186f08b3cf2b8dea549a885b0a86'
 
 interface Fixture {
   name: string
@@ -92,5 +92,17 @@ it('a saving level that does not exist is refused with what to write', () => {
     expect(said, name).toEqual([
       expect.stringContaining('write handles_it (autonomous), or refused'),
     ])
+  }
+})
+
+it('the older saving level means autonomous', () => {
+  const older = manifest.fixtures.filter((f) => f.name.endsWith('_read_as_autonomous'))
+  expect(older).toHaveLength(4)
+  for (const { name, yaml } of older) {
+    const result = validate(parseYaml(yaml))
+    if (!result.ok) throw new Error(name)
+    const granted = result.value.personas[0].entitlements
+    const levels = name.includes('_limit_') ? granted.exposure_ceiling : granted.exposure
+    expect(levels?.internal_write, name).toBe('autonomous')
   }
 })
