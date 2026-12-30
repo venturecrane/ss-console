@@ -1009,8 +1009,7 @@ def check_outbound_draft(
         # Not a body-bearing draft tool; the outbound gate doesn't apply.
         return None
 
-    if tool_name in object_identity.MESSAGE_DRAFT_TOOLS:
-        _fix_dashes(args)
+    _fix_dashes(args if tool_name in object_identity.MESSAGE_DRAFT_TOOLS else None)
     body = _extract_body(args)
     if body is None or not body.strip():
         if not _body_is_required(tool_name):
