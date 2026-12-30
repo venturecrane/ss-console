@@ -75,7 +75,9 @@ final:
   notes the engine's date is to be **read and confirmed** by the attorney.
 - Where the firm confirms deadlines are computed **by hand today**, the skill may
   present the base window (30 days, §2030.260 / §2031.260 / §2033.250) plus the
-  method extension (§1013 / §1010.6, per the capture spec), always flagged
+  method extension (§1013 / §1010.6; electronic service adds its two court days only
+  where the date with them falls before January 1, 2027, else the date without them,
+  said so), always flagged
   **"proposed, confirm"** and **never** calendared silently or treated as final.
   One caveat rides this by-hand path: when the served party is the **plaintiff and the
   discovery was served early in the case (near service of the summons)**, the 30-day base
