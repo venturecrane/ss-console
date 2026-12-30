@@ -19,8 +19,6 @@ from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from eight.plumbing.thread import whole
-from tasks.budget import BudgetError, Pricing  # pyright: ignore[reportMissingImports] - the task runner
-from tasks.ledger import usage_dict  # pyright: ignore[reportMissingImports] - the task runner
 
 LIMIT, RUNS = "cap_usd", "worker-runs"
 #: What a request may cost where the firm's settings name no ``limit_usd``: today's (handover_job.py ``DEFAULT_CAP_USD``).
@@ -174,6 +172,8 @@ def settle_agent(result: Path, session: str, projects: Path | None = None) -> No
 def transcript_usd(session: str, projects: Path | None = None) -> dict[str, float] | None:
     """What a session cost by model, by its own transcript and those of the agents it started. None when there is no
     transcript, or it used a model without a price: that is never nothing."""
+    from tasks import budget, ledger  # pyright: ignore[reportMissingImports] - the task runner
+
     at = projects or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     found = [*at.glob(f"*/{session}.jsonl"), *at.glob(f"*/{session}/subagents/*.jsonl")]
     used: dict[str, tuple[str, dict[str, Any]]] = {}  # a message comes over several lines, its last one whole
@@ -188,9 +188,9 @@ def transcript_usd(session: str, projects: Path | None = None) -> dict[str, floa
                 used[str(message.get("id") or f"{path}:{n}")] = (model, usage)
     out: dict[str, float] = {}
     try:
-        price = Pricing.load(PRICES).price_row
+        price = budget.Pricing.load(PRICES).price_row
         for model, u in used.values():
-            out[model] = out.get(model, 0.0) + price({"model": model, **usage_dict(SimpleNamespace(**u))})
-    except (BudgetError, KeyError, ValueError, TypeError, AttributeError):
+            out[model] = out.get(model, 0.0) + price({"model": model, **ledger.usage_dict(SimpleNamespace(**u))})
+    except (budget.BudgetError, KeyError, ValueError, TypeError, AttributeError):
         return None
     return out if found else None

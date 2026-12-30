@@ -103,8 +103,8 @@ def _approve(broker: BrokerContext, now: seat.Seat, email: dict[str, str], reque
         how = "" if said == "no" else f" {words.not_approved(now.totals.in_force > now.settings.per_cycle_usd)}"
         return _answer(broker, now) + how, rules.NOT_A_YES
     if outcome == rules.APPROVED:
-        by = {"who": email["sender"], "email_id": email["internet_message_id"], "words": given}
-        store.record(then.db, then.window, store.APPROVAL, usd, at=now.at, **by)
+        who, imid = email["sender"], email["internet_message_id"]
+        store.record(then.db, then.window, store.APPROVAL, usd, at=now.at, who=who, email_id=imid, words=given)
     after, _opening = store.cycle_totals(then.db, then.window, then.settings)
     return words.approved(after, then.window), outcome
 
