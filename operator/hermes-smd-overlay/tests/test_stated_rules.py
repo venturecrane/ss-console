@@ -208,6 +208,7 @@ def test_a_quote_that_is_not_their_words_is_never_recorded(stated):
         {"whose": "sender"},
         {"whose": "Avery Quill", "reader": "adjuster", "about": "layout"},
         {"about": "something_else"},
+        {"about": "files"},
         {"doc_kinds": []},
     ],
 )

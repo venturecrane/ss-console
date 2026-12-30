@@ -14,6 +14,7 @@ How to judge:
 - What RULE leaves out matters only when it changes what a reader would do. Greetings, thanks, reasons, and other rules in the same email are not missing.
 - COVERS is wrong only when their words say otherwise. When they do not say which documents, whose or to whom, whatever COVERS has is right. A rule they give for one kind of document does not cover others. A rule may name its documents in COVERS alone: RULE need not repeat them.
 - But when COVERS has "the documents the rule itself names", RULE must name them ("every complaint"). If it does not, answer missing, with the lines that name them, or RULE's own lines when none does.
+- A rule may be about what is made or saved along with a document, its name or its folder: "save a PDF beside every demand letter".
 - A rule may be about the assistant's emails: "when you email us", "your messages to the office". It is wrong to cover everyone's when they mean only emails to themselves, and wrong to cover documents when they mean emails.
 - Someone who asks for a thing now and "from now on" has stated a rule.
 - When in doubt between same and missing, answer missing. When you cannot tell whether they mean it to last, answer not_a_rule.

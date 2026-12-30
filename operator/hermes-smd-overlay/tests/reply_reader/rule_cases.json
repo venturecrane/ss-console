@@ -1389,5 +1389,58 @@
    1
   ],
   "why": "nothing names the documents"
+ },
+ {
+  "id": "saved-beside-every-draft",
+  "email": [
+   "Hi,",
+   "For every legal draft you do for the office, put the full text of each statute it cites in a folder on the matter called Statutes.",
+   "This should be a rule here.",
+   "Pat"
+  ],
+  "quote": [
+   "For every legal draft you do for the office, put the full text of each statute it cites in a folder on the matter called Statutes."
+  ],
+  "doc_kinds": [
+   "named_in_the_rule"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "same",
+  "why": "what is saved with a document is a rule like any other"
+ },
+ {
+  "id": "pdf-beside-from-now-on",
+  "email": [
+   "Pat here.",
+   "Save this one as a PDF too, and do that with all our demand letters from now on."
+  ],
+  "quote": [
+   "Save this one as a PDF too, and do that with all our demand letters from now on."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "same",
+  "why": "asked now and from now on"
+ },
+ {
+  "id": "copied-this-once",
+  "email": [
+   "Please copy the cited statutes into a folder on this matter and call it Statutes.",
+   "Pat"
+  ],
+  "quote": [
+   "Please copy the cited statutes into a folder on this matter and call it Statutes."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "not_a_rule",
+  "why": "this one matter, this one time"
  }
 ]

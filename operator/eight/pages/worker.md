@@ -158,4 +158,4 @@ Beside these, where there are any:
 - An act the Operator's note says waits, which the client's file shows is done,
   by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
 - Lasting preferences, every one:
-  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind, or their words for it>", "about": "<wording, layout, or emails: only how emails to everyone read>"}]`.
+  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind, or their words for it>", "about": "<wording, layout, files: what is saved with a document, its name and folder, or emails: only how emails to everyone read>"}]`.

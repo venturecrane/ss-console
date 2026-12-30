@@ -27,7 +27,8 @@ signer's own, and keeps it:
 * the kind is the Library's name for it, a variant (``.<variant>``) its kind. One of the store's
   (``shared.wording_rules_store.KINDS``; the seat image copies that file into the broker) is kept as it is, any
   other as ``NAMED_IN_RULE``: the sentence's own words say which documents. ``about`` says whether it
-  is about wording or layout (:data:`ABOUT`, the store's two properties), or only about how the Operator's emails to
+  is about wording, layout or the files saved with a document (:data:`ABOUT`, each to one of the store's two
+  properties), or only about how the Operator's emails to
   everyone read, which is the turn's to keep and never recorded here (:data:`EMAILS`);
 * at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind, and none once the property
   holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
@@ -88,7 +89,7 @@ PROPERTY_CAP = 30
 OUTPUT_CLASS, PROPERTY = "work_product", "voice"
 #: What the lead says a sentence is about -> the store's property for it (shared.wording_rules ``PROPERTIES``,
 #: voice and format; a test pins them). The lead names it; code never classifies a sentence.
-ABOUT = {"wording": PROPERTY, "layout": "format"}
+ABOUT = {"wording": PROPERTY, "layout": "format", "files": PROPERTY}
 #: What it says of a sentence about the Operator's emails and no document.
 EMAILS = "emails"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")

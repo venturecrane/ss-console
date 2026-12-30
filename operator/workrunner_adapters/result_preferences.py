@@ -68,10 +68,10 @@ MAX_CHARS, MAX_KEPT = 300, 5
 MAX_TRIES = 4
 #: All of a pass's calls, this row's and the retries of others: the delivery is already done.
 BUDGET_S = 300.0
-ABOUT = ("wording", "layout")
+ABOUT = ("wording", "layout", "files")
 NOT_SIGNER = "the requester is not the attorney who signs this document"
 NOT_STORE_KIND = "not a kind the firm's rules can be kept for"
-NOT_SHAPE = 'a preference is {"quote": text or a list of texts, "kind": name, "about": "wording" or "layout"}'
+NOT_SHAPE = 'a preference is {"quote": text or a list of texts, "kind": name, "about": "wording", "layout" or "files"}'
 NOT_CHECKED = "the preferences could not be checked"
 SIZE = f"a preference is at most {MAX_CHARS} characters"
 NOT_THEIR_WORDS = "not the words of a message the requester sent in this thread, in order"
