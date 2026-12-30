@@ -32,7 +32,6 @@ YAML = f"""
 scope:
   inbound_allow_from: ['@firm.example', {SCOTT}]
   admins: [{ALICE}, {SCOTT}]
-  rule_requests_to: [{ALICE}, {SCOTT}]
 escalation:
   red_flag_recipients: [{ALICE}, {SCOTT}]
 personas:

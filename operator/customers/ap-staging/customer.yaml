@@ -593,9 +593,6 @@ scope:
     - ss-probe-admin@agentmail.to
     - ScottDurgan@smdopslab.onmicrosoft.com
     - scott@smd.services
-  rule_requests_to:
-    - ScottDurgan@smdopslab.onmicrosoft.com
-    - scott@smd.services
   ops_reply_from:
     - scott@smd.services
     - team@smd.services
