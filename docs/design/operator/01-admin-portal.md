@@ -205,7 +205,7 @@ flat-file/owned-memory state and agent-skill inventory.
 
 ### 5.7 People & access
 
-The client's own users and their client-internal roles (the re-derived administrator (stored as `principal`)/staff/compliance idea). SMD can
+The client's own users and their client-internal roles (the re-derived administrator (stored as `principal`)/staff idea). SMD can
 add/remove client users and set their roles (SMD always can; the client _also_ can iff the people-access switch is on).
 Seeds the first administrator at onboarding.
 

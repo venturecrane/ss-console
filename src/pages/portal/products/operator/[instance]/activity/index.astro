@@ -1,6 +1,7 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../../../lib/portal/operator/client-rbac'
 import {
   defaultAuditDateRange,
   distinctAuditSkills,
@@ -33,10 +34,9 @@ import { env } from 'cloudflare:workers'
  * URL: portal.smd.services/portal/products/operator/activity
  *
  * Differences from the legacy /audit viewer (which this supersedes):
- *   - Read for ALL THREE client roles (principal | staff | compliance). The
- *     activity record is a trust centerpiece; everyone in the firm may read it
- *     (§5.5). Compliance is read-only by definition; the evidence-export entry
- *     is the only operable element, gated to principal/compliance.
+ *   - Read for both client roles. The activity record is a trust centerpiece;
+ *     everyone in the firm may read it (§5.5). The retention and evidence block
+ *     is for administrators only.
  *   - Fed by the frozen ADR 0043 runtime read path (loadActivityPage →
  *     readMachineRuntime), not the legacy per-feature stub. Fails closed to an
  *     honest empty list until OPERATOR_RUNTIME_READ_URL is wired.
@@ -57,7 +57,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {
@@ -66,9 +66,8 @@ if (access.kind === 'redirect') {
 const { user, client, roles } = access
 
 const isPrincipal = roles.includes('principal')
-const isCompliance = roles.includes('compliance')
 // Most-privileged role label for the runtime read-audit row.
-const actorRole = isPrincipal ? 'principal' : isCompliance ? 'compliance' : 'staff'
+const actorRole = isPrincipal ? 'principal' : 'staff'
 
 const config = access.config
 const customerSlug = access.customerSlug
@@ -105,7 +104,7 @@ const emptyHeading = 'No activity yet'
 const emptyBody =
   'Every action your Operator takes is recorded here: drafts created, sends approved, identity changes, memory access.'
 
-// Compliance & retention block (principal/compliance only). Resolve the
+// Compliance & retention block (administrators only). Resolve the
 // retention posture for display; the override projection is not wired yet, so
 // pass null and fall back to the vertical default (honest, no fabrication).
 const rawVertical = config?.vertical ?? null
@@ -113,15 +112,13 @@ const vertical: Vertical | null =
   rawVertical !== null && (ACCEPTED_VERTICALS as readonly string[]).includes(rawVertical)
     ? (rawVertical as Vertical)
     : null
-const complianceView =
-  isPrincipal || isCompliance
-    ? resolveComplianceView({
-        complianceEnabled: config?.compliance_enabled ?? false,
-        vertical,
-        auditLogDaysOverride: null,
-        callerRoles: roles,
-      })
-    : null
+const complianceView = isPrincipal
+  ? resolveComplianceView({
+      complianceEnabled: config?.compliance_enabled ?? false,
+      vertical,
+      auditLogDaysOverride: null,
+    })
+  : null
 ---
 
 <PortalShell

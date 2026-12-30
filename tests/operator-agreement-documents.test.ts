@@ -30,7 +30,6 @@ import { getOperatorAgreementKey } from '../src/lib/storage/r2'
 import {
   getOperatorAgreementForKey,
   listAgreementsForInstance,
-  AGREEMENT_READER_ROLES,
 } from '../src/lib/portal/agreement-documents'
 
 const TODAY = new Date('2026-08-29T18:00:00Z')
@@ -108,15 +107,8 @@ describe('getOperatorAgreementForKey', () => {
     expect(decision.kind).toBe('allowed')
   })
 
-  it('allows the compliance role too — the same set the Compliance page admits', async () => {
-    const db = makeDb({ row: ROW, roles: ['compliance'] })
-    const decision = await getOperatorAgreementForKey(db, { ...args, key: ROW.storage_key })
-    expect(decision.kind).toBe('allowed')
-    expect(AGREEMENT_READER_ROLES).toEqual(['principal', 'compliance'])
-  })
-
-  it('REFUSES a role outside the governance set', async () => {
-    const db = makeDb({ row: ROW, roles: ['staff'] })
+  it.each(['staff', 'compliance'])('REFUSES anyone but an administrator (%s)', async (role) => {
+    const db = makeDb({ row: ROW, roles: [role] })
     const decision = await getOperatorAgreementForKey(db, { ...args, key: ROW.storage_key })
     expect(decision.kind).toBe('forbidden')
   })

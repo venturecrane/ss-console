@@ -80,11 +80,11 @@ describe('listOperatorUsers', () => {
 
   it('groups multiple roles per user in canonical order', async () => {
     await addUser(db, 'u1', 'owner@acme.test', 'Owner')
-    await grant(db, 'r1', 'u1', 'compliance')
+    await grant(db, 'r1', 'u1', 'staff')
     await grant(db, 'r2', 'u1', 'principal')
     const users = await listOperatorUsers(db, ENTITY_ID)
     expect(users).toHaveLength(1)
-    expect(users[0].roles).toEqual(['principal', 'compliance']) // canonical order
+    expect(users[0].roles).toEqual(['principal', 'staff']) // canonical order
     expect(users[0].email).toBe('owner@acme.test')
   })
 
@@ -99,7 +99,7 @@ describe('listOperatorUsers', () => {
   it('drops unknown role strings rather than guessing', async () => {
     await addUser(db, 'u1', 'a@acme.test', 'A')
     await grant(db, 'r1', 'u1', 'staff')
-    await grant(db, 'r2', 'u1', 'superuser') // not a client role
+    await grant(db, 'r2', 'u1', 'compliance') // an old grant, no longer a client role
     const users = await listOperatorUsers(db, ENTITY_ID)
     expect(users[0].roles).toEqual(['staff'])
   })
@@ -119,7 +119,7 @@ describe('principalCount', () => {
     expect(
       principalCount([
         { user_id: 'a', email: 'a', name: null, roles: ['principal'] },
-        { user_id: 'b', email: 'b', name: null, roles: ['staff', 'compliance'] },
+        { user_id: 'b', email: 'b', name: null, roles: ['staff'] },
         { user_id: 'c', email: 'c', name: null, roles: ['principal', 'staff'] },
       ])
     ).toBe(2)
@@ -131,6 +131,5 @@ describe('roleBadge', () => {
   it('maps every client role to a token-based badge', () => {
     expect(roleBadge('principal').label).toBe('Administrator')
     expect(roleBadge('staff').classes).toContain('--ss-color-complete')
-    expect(roleBadge('compliance').label).toBe('Compliance')
   })
 })

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { resolveOperatorAccess } from '../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../lib/portal/operator/client-rbac'
 import { createChangeRequest } from '../../../../lib/portal/operator/change-request'
 import { safeReturnTo, instanceFromOperatorPath } from '../../../../lib/portal/operator/return-to'
 import { changeRequestDomainLabel } from '../../../../lib/admin/change-request-inbox'
@@ -34,8 +35,6 @@ import { changeRequestFlashCookie } from '../../../../lib/portal/operator/change
  * to render a confirmation or error banner.
  */
 
-const ALL_CLIENT_ROLES = ['principal', 'staff', 'compliance'] as const
-
 function redirect(returnTo: string, status: 'filed' | 'invalid' | 'error'): Response {
   // Show-once flash cookie, not a query param: a `?cr=` banner survives
   // reloads and bookmarks; the flash renders exactly once (Captain,
@@ -61,7 +60,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   const access = await resolveOperatorAccess(env.DB, locals, {
-    allowedRoles: ALL_CLIENT_ROLES,
+    allowedRoles: CLIENT_ROLES,
     customerSlug: instance,
   })
   if (access.kind === 'redirect') {

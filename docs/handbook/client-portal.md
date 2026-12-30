@@ -113,7 +113,7 @@ Portal sign-in is enforced in `src/middleware.ts`. Two paths are accepted, Clerk
 The `users.role` column (`admin` or `client`) is the line:
 
 - The **admin** portal requires `admin`. A signed-in client who opens an admin page is sent to `/portal`; an admin API call without the role gets 401 if not signed in and 403 if signed in without it (`enforceAdminAuth`).
-- The **portal** accepts any signed-in user at the first check, then each page narrows. Operator pages narrow most: a linked business, an active Operator subscription, and at least one role (`principal`, `staff` or `compliance`; migration 0038). Anything less shows the right empty state.
+- The **portal** accepts any signed-in user at the first check, then each page narrows. Operator pages narrow most: a linked business, an active Operator subscription, and at least one role (administrator, stored as `principal`, or `staff`; migration 0038). Anything less shows the right empty state.
 
 Session cookies are per host, so a portal cookie works only on `portal.smd.services` and an admin cookie only on `admin.smd.services` ([The Website](/admin/playbook/the-website)).
 

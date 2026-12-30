@@ -1,6 +1,7 @@
 ---
 import PortalShell from '../../../../../../layouts/PortalShell.astro'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
+import { CLIENT_ROLES } from '../../../../../../lib/portal/operator/client-rbac'
 import {
   CALENDAR_ITEM_TYPES,
   CALENDAR_SORTS,
@@ -54,11 +55,7 @@ import { env } from 'cloudflare:workers'
  *   - Clerk session (middleware)
  *   - Local entity bound to the active Clerk organization
  *   - Active Operator subscription on this customer
- *   - Caller holds principal OR operator OR compliance role
- *
- * Unlike drafts, calendar grants access to compliance because the
- * calendar is a read surface — viewing what the AI scheduled is part
- * of the audit posture, not a doer surface that changes state.
+ *   - Caller holds a client role (administrator or staff)
  */
 
 const instance = Astro.params.instance
@@ -66,7 +63,7 @@ if (!instance) return Astro.redirect('/portal/products/operator')
 const operatorBase = `/portal/products/operator/${instance}`
 
 const access = await resolveOperatorAccess(env.DB, Astro.locals, {
-  allowedRoles: ['principal', 'staff', 'compliance'],
+  allowedRoles: CLIENT_ROLES,
   customerSlug: instance,
 })
 if (access.kind === 'redirect') {

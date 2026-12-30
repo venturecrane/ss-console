@@ -20,6 +20,7 @@
 import type { Entity } from '../db/entities'
 import type { PortalUserRow } from '../auth/clerk-bridge'
 import { getPortalClient } from './session'
+import type { ClientRole } from './operator/client-rbac'
 import { getProductSubscription, listProductRoles, type SubscriptionRow } from './product-access'
 
 export const ONLINE_PURCHASE_PRODUCT_SLUG = 'hosted-agent'
@@ -35,13 +36,13 @@ export type OperatorSetupAccess =
       user: PortalUserRow
       client: Entity
       subscription: SubscriptionRow
-      roles: string[]
+      roles: ClientRole[]
     }
 
 export interface ResolveOperatorSetupAccessOptions {
   /** Roles that grant access. This vocabulary is `principal` only at
    * launch (single-user product); the vocabulary can widen later. */
-  allowedRoles: readonly string[]
+  allowedRoles: readonly ClientRole[]
 }
 
 /**

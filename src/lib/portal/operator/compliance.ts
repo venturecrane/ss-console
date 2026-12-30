@@ -4,21 +4,15 @@
  * Backs the dedicated Compliance view at
  * `/portal/products/operator/compliance` (issue #895).
  *
- * The view exists because sub-50-attorney PI firms often don't retain
- * ethics counsel — the Compliance role is folded into the principal —
- * but firms that DO bring on outside counsel need a separation-of-duties
- * surface where the audit log, retention controls, and evidence packet
- * generation live together without operator-facing surfaces.
+ * One page where a client's administrators find the audit log, the
+ * retention posture and the evidence packet together.
  *
  * `compliance_enabled` on `customer.yaml` is the explicit opt-in. The
  * caller decides what to do when it is false (the page renders an empty
  * state per docs/style/empty-state-pattern.md; no fabricated controls).
  *
- * Retention controls are READ-ONLY in this view. Mutation lives in
- * principal-only Settings (where the rest of customer.yaml editing
- * lives) — this view shows what is currently in effect so compliance
- * reviewers can confirm the firm's audit-history posture without
- * needing principal credentials. The current value comes from the
+ * Retention is READ-ONLY in this view: it shows what is currently in
+ * effect. The current value comes from the
  * projected `customer.yaml.memory.retention.audit_log_days`; when the
  * projection has not yet been wired (today), the resolver returns null
  * for the override and the view falls back to displaying the vertical's
@@ -56,11 +50,6 @@ export interface ComplianceView {
   /** Vertical-aware retention posture, or null when the firm's
    * vertical is not yet on file (entity row has vertical=null). */
   retention: RetentionPosture | null
-  /** Roles the calling user holds. Used by the view to render the
-   * read-only banner for principals (who can see this view too as a
-   * summary) versus the active-controls path for compliance-role
-   * users. The set is derived upstream by resolveOperatorAccess. */
-  callerRoles: string[]
 }
 
 /**
@@ -82,9 +71,8 @@ export function resolveComplianceView(input: {
   complianceEnabled: boolean
   vertical: Vertical | null
   auditLogDaysOverride: number | null
-  callerRoles: string[]
 }): ComplianceView {
-  const { complianceEnabled, vertical, auditLogDaysOverride, callerRoles } = input
+  const { complianceEnabled, vertical, auditLogDaysOverride } = input
 
   let retention: RetentionPosture | null = null
   if (vertical !== null) {
@@ -104,13 +92,12 @@ export function resolveComplianceView(input: {
   return {
     enabled: complianceEnabled,
     retention,
-    callerRoles,
   }
 }
 
 /**
  * Friendly label for a retention window. Days are an unfamiliar unit
- * for non-technical compliance reviewers; this renders the equivalent
+ * for most readers; this renders the equivalent
  * year count alongside.
  *
  * Examples:
