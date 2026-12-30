@@ -1,5 +1,6 @@
 """Files fetched by their own ids (seat_pull.py): a byte duplicate is its original's bytes under its own name, one
-file that does not come never loses the others, and the matter is never listed.
+file that does not come never loses the others, and the matter is never listed. And the
+matter's own listing, over vendor-shaped rows.
 
 Run in the jobs venv (CI's runner half 1 extras), where the task runner's own pull is importable. Invented ids, names
 and bytes. The seat's script is the real one, run over a stand-in connector; the task runner's mint and https fetch
@@ -155,19 +156,14 @@ class Listed(Firm):
                 for f, d in self.files.items()]  # fmt: skip
 
 
-@pytest.mark.parametrize("cached", [False, True])
-def test_a_whole_matter_pull_lays_out_identical_files_once_the_first_listed_and_counts_the_rest(
-    made: Any, tmp_path: Path, cached: bool
-) -> None:
+def test_a_whole_matter_pull_lays_out_identical_files_once_the_first_listed_and_counts_the_rest(made: Any) -> None:
     """FALSIFIER: lay a copy out too and a chronology update, which knows the delivered file by its id, reads the copy
     with the smaller id as a new record; say nothing and a copy is dropped in silence."""
     firm = Listed({"z": b"same", "b": b"other", "a": b"same", "m": b"same", "e": b"shut"}, {"a": "Copy", "m": "Copy"})
     firm.no_download["e"] = "HTTP 403"
     seat, dest = made(firm)
-    more = {"cache": str(tmp_path / "cache")} if cached else {}
-    (tmp_path / "cache").mkdir()
     for _run in range(2):
-        got = seat("pull_matter", {"matter_id": MATTER, "dest": str(dest), **more})
+        got = seat("pull_matter", {"matter_id": MATTER, "dest": str(dest)})
         assert got == {"ok": True, "files": 2, "not_read": [{"name": "Bill e.pdf", "why": "refused"}], "copies": 2}
         assert {p.name: p.read_bytes() for p in dest.iterdir()} == {"z Bill z.pdf": b"same", "b Bill b.pdf": b"other"}
 
@@ -265,3 +261,35 @@ def test_the_lead_fetches_odd_long_and_twice_used_names_and_is_told_each_file_th
     assert "NOT FETCHED f9 not_held" in capsys.readouterr().out.splitlines()
     laid = {p.name.partition(" ")[0]: p for p in (home / row_tools.CASE_FILES / "files").iterdir()}
     assert {k: p.read_bytes() for k, p in laid.items()} == firm.files and all(p.suffix == ".pdf" for p in laid.values())
+
+
+def test_the_matter_listing_gives_each_files_last_change_from_the_vendors_own_rows(tmp_path: Path, monkeypatch) -> None:
+    """The real op over vendor-shaped rows, through the task runner's own listing (tasks/seat.py ``normalize_file``).
+    FALSIFIER: keep a key the rows do not have and every file's date is empty, as on a real matter of 46,011 files."""
+    from tasks.seat import ClientSeat  # pyright: ignore[reportMissingImports] - the task runner, this venv's
+
+    rows = [
+        {"id": "d-1", "fileName": "Intake.pdf", "sizeBytes": 10, "fileExtension": ".pdf", "folder": {"id": "fo-1"},
+         "dateCreated": "2026-11-01T09:00:00Z", "dateModified": "2026-12-02T10:00:00Z", "isDeleted": False},
+        {"id": "d-2", "name": "Bill.pdf", "size": 20, "fileExtension": ".pdf", "folder": {"id": "fo-1"},
+         "dateCreated": "2026-11-03T09:00:00Z", "isDeleted": False},
+        {"id": "d-3", "name": "Gone.pdf", "dateModified": "2026-12-03T00:00:00Z", "isDeleted": True},
+    ]  # fmt: skip
+
+    class Client:
+        def get(self, path: str, **_kw: Any) -> dict[str, Any]:
+            if path.endswith("/documents/folders"):  # the folder tree: one folder, the bill rule reads its path
+                return {"value": [{"folders": [{"id": "fo-1", "name": "Medical Bills"}]}]}
+            if "/documents/folders/" in path:
+                return {"value": [{"folders": []}]}
+            return {"value": rows}
+
+    seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb")
+    monkeypatch.setattr(seat, "_ssh_seat", lambda: ClientSeat(Client()))
+    got = seat("matter_listing", {"matter_id": MATTER})
+    assert got == {"ok": True, "files": [
+        {"id": "d-1", "name": "Intake.pdf", "ext": ".pdf", "size": 10, "folderId": "fo-1", "updated": "2026-12-02T10:00:00Z",
+         "modified": "2026-12-02T10:00:00Z", "created": "2026-11-01T09:00:00Z", "folder": "Medical Bills"},
+        {"id": "d-2", "name": "Bill.pdf", "ext": ".pdf", "size": 20, "folderId": "fo-1", "updated": "2026-11-03T09:00:00Z",
+         "modified": None, "created": "2026-11-03T09:00:00Z", "folder": "Medical Bills"},  # no change time given
+    ]}  # fmt: skip

@@ -101,8 +101,8 @@ class LitigationOps(TakeOps):
     def op_litigation_inputs(
         self, job: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """The job file the seat's route would write (``dry``: any job; with ``envelope``, the one a replay rebuilt
-        for a job the seat no longer keeps, on the command's stdin: nothing is written to the seat's disk)."""
+        """The job file the seat's route would write (``dry``: any job; with ``envelope``, the one the
+        workspace holds for a list inside a request, on the command's stdin: nothing is written to the seat's disk)."""
         more = [*(["--with-state"] if with_state else []), *(["--dry"] if dry else [])]
         if dry and envelope is not None:
             more.append("--envelope-stdin")

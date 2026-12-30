@@ -15,6 +15,7 @@ import os
 import pickle
 import re
 import shlex
+import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -157,6 +158,20 @@ def _seed_kinds(broker: Any) -> dict[str, str]:
     return {op: KITS[kind].submit(broker, seat) for op, kind in KINDS.items()}
 
 
+def _states(broker: Any) -> list[tuple[str, str]]:
+    """Every row of every kind of work's ledger, by the names the booted version gives its tables: id and state."""
+    from workspace_broker.demand_ledger import DemandLedger
+    from workspace_broker.drafting_ledger import DraftingLedger
+    from workspace_broker.litigation_ledger import LitigationLedger
+    from workspace_broker.medchron_ledger import MedchronLedger
+    from workspace_broker.negotiation_ledger import NegotiationLedger
+
+    ledgers = (DraftingLedger, MedchronLedger, DemandLedger, NegotiationLedger, LitigationLedger)
+    with sqlite3.connect(f"file:{broker.audit_db_path}?mode=ro", uri=True) as db:
+        held = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
+        return [row for at in ledgers if at.JOBS in held for row in db.execute(f"SELECT {at.ID}, state FROM {at.JOBS}")]  # noqa: S608 - the ledgers' own names
+
+
 def _seen(broker: Any, smokeball: Any, mailbox: Any, slot: str) -> dict[str, Any]:
     """What the firm has: rows written on the matter, notices of the slot, and replies in the request's thread."""
     return {
@@ -187,6 +202,8 @@ def python(argv: list[str]) -> int:
             print(json.dumps(_seed(at, broker, smokeball.value)))
         elif argv[0] == "seed_kinds":
             print(json.dumps(_seed_kinds(broker)))
+        elif argv[0] == "states":
+            print(json.dumps(_states(broker)))
         elif argv[0] == "seen":
             print(json.dumps(_seen(broker, smokeball.value, mailbox.value, argv[1])))
         elif (
