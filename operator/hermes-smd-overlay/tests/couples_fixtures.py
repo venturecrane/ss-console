@@ -58,7 +58,6 @@ def couples_yaml(**overrides: Any) -> dict[str, Any]:
             },
         ],
         "spaces": {"shared_telegram_chat": GROUP},
-        "memory": {"memory_enabled": False, "user_profile_enabled": False},
     }
     doc.update(overrides)
     return doc

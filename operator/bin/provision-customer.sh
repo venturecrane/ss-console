@@ -363,7 +363,7 @@ fi
 
 # ---------- Step 5: create volume (idempotent, 10GB) ----------
 # Volume hosts: customer.yaml (R2-mirrored copy), audit.db SQLite, Hermes
-# profiles + flat-file memory (MEMORY.md/USER.md) under /opt/data/profiles/,
+# profiles under /opt/data/profiles/,
 # voice samples cache, OAuth token files (ADR 0010). Phase 2 adds Postgres +
 # Redis (Honcho) + observations.db. 10GB is the floor (was 1GB pre-§6);
 # per-customer fixed disk pressure should not be a thing we manage per customer.

@@ -4823,7 +4823,7 @@
       "block-malformed-deep": "raise TypeError reads=1",
       "block-missing": "raise TranslateError reads=1",
       "empty": "raise TranslateError reads=1",
-      "good": "return value:list 588bd8d1d3978177 reads=2",
+      "good": "return value:list 350f346636de7b89 reads=2",
       "missing": "raise TranslateError",
       "not-mapping": "raise TranslateError reads=1",
       "real-0e29268fcb": "return value:list reads=2",

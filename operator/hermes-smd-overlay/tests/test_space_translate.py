@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import pytest
 import yaml
 
 from bootstrap.translate import translate_customer_yaml
@@ -81,31 +82,21 @@ def _rendered(tmp_path, body: str) -> bytes:
     return (hermes_home / "profiles" / "marcus" / "config.yaml").read_bytes()
 
 
-def test_people_forces_native_memory_off_even_when_authored_on(tmp_path):
-    """FALSIFIER: return ``authored`` unconditionally in ``_memory_block``."""
-    config = _config(tmp_path, VALID_YAML + PEOPLE)
-    assert config["memory"]["memory_enabled"] is False
-    assert config["memory"]["user_profile_enabled"] is False
-    # The authored bindings ride along untouched.
-    assert config["memory"]["d1_namespace"] == "acme"
-
-
-def test_people_overrides_an_authored_true(tmp_path):
-    body = VALID_YAML.replace(
-        "memory:\n  d1_namespace: acme",
-        "memory:\n  memory_enabled: true\n  user_profile_enabled: true\n  d1_namespace: acme",
-    )
-    assert "memory_enabled: true" in body
-    config = _config(tmp_path, body + PEOPLE)
-    assert config["memory"]["memory_enabled"] is False
-    assert config["memory"]["user_profile_enabled"] is False
-
-
-def test_people_disables_the_memory_toolset(tmp_path):
-    """MEMORY.md is injected unless the flags are off; the toolset comes off too
-    so no memory tool writes into the shared file. FALSIFIER: drop the
-    ``disabled_toolsets.append("memory")`` line."""
-    config = _config(tmp_path, VALID_YAML + PEOPLE)
+@pytest.mark.parametrize("extra", ["", PEOPLE], ids=["one-person seat", "shared seat"])
+@pytest.mark.parametrize("authored", ["", "memory_enabled: true\n  user_profile_enabled: true\n  "])
+def test_the_runtimes_own_two_files_are_off_whatever_the_seat_authored(tmp_path, extra, authored):
+    """One of each per profile, no author, read whoever is asking. FALSIFIER:
+    return ``authored`` unconditionally in ``_memory_block``, or put ``memory``
+    back on the menu. The authored bindings ride along untouched."""
+    body = VALID_YAML.replace("  d1_namespace: acme", f"  {authored}d1_namespace: acme", 1)
+    config = _config(tmp_path, body + extra)
+    assert config["memory"] == {
+        "d1_namespace": "acme",
+        "r2_vault_path": "vaults/acme/",
+        "vectorize_index": "hermes-acme-vault",
+        "memory_enabled": False,
+        "user_profile_enabled": False,
+    }
     assert "memory" in config["agent"]["disabled_toolsets"]
 
 
@@ -146,17 +137,9 @@ def test_couples_role_with_refused_code_lists_each_toolset_once(tmp_path):
     assert disabled.count("smd_couples_no_file_writes") == 1
 
 
-def test_seat_without_people_is_unchanged(tmp_path):
-    """REGRESSION: no people, no role: the memory block is the authored mapping
-    verbatim and no memory/file toolset is disabled."""
-    config = _config(tmp_path, VALID_YAML)
-    assert config["memory"] == {
-        "d1_namespace": "acme",
-        "r2_vault_path": "vaults/acme/",
-        "vectorize_index": "hermes-acme-vault",
-    }
-    assert "memory" not in config["agent"]["disabled_toolsets"]
-    assert "file" not in config["agent"]["disabled_toolsets"]
+def test_seat_without_people_keeps_its_file_tools(tmp_path):
+    """REGRESSION: no people, no role: no file toolset is disabled."""
+    assert "file" not in _config(tmp_path, VALID_YAML)["agent"]["disabled_toolsets"]
 
 
 def test_a_role_other_than_couples_is_unchanged(tmp_path):

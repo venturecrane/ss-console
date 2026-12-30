@@ -111,7 +111,6 @@ def test_every_row_of_the_table_is_exercised() -> None:
             }
         ],
         "people": [{"channel": "telegram"}],
-        "memory": {"user_profile_enabled": False},
         "machine": {"lane_memory_mb": {"demand": 512}},
         "users": [{"role": "principal"}, {"role": "staff"}],
     }
@@ -204,7 +203,6 @@ def test_the_same_word_off_its_path_is_another_setting() -> None:
         "personas": [{"skills": [{"per_task_cap_usd": 1, "settings": {"set": "asks_first"}}], "role": "administrator"}],
         "scope": {"people": [{"communication_channel": "x"}], "role": "administrator"},
         "personas[]": {"permissions": 1},
-        "memory": [{"relationships_enabled": True}],
         "machine": {"machine": {"work_memory_mb": 1}},
     }
     assert sc.canonical(doc) == doc and not sc.uses_new_names(doc)

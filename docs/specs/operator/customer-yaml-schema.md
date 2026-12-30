@@ -128,8 +128,6 @@ memory: # REQUIRED; isolation invariants (ADR 0009)
   d1_namespace: <slug> # MUST equal customer_id
   r2_vault_path: <string> # MUST equal "vaults/{customer_id}/"
   vectorize_index: <slug> # MUST equal "hermes-{customer_id}-vault"
-  memory_enabled: <bool> # OPTIONAL; Hermes native memory, passed through
-  user_profile_enabled: <bool> # OPTIONAL
   peer_memory_enabled: <bool> # OPTIONAL
   retention: # OPTIONAL
     audit_log_days: <int> # read by decommission (resolve_audit_log_days in operator/bin/lib/decommission.py); see audit-retention.md
@@ -383,10 +381,6 @@ telegram:
   group_chats: ['-1001234567890'] # chat gate (Hermes allowed_chats)
   group_sessions_per_user: false # the group is one shared conversation
 
-memory:
-  memory_enabled: false # Hermes native memory, passed through
-  user_profile_enabled: false
-
 personas:
   - cron:
       - skill: couples-checkin
@@ -397,8 +391,7 @@ personas:
 
 Cross-field rules (`src/lib/operator/customer-yaml/sections-people.ts`):
 
-- `people` requires `spaces`, `memory.memory_enabled: false`,
-  `memory.user_profile_enabled: false`, and a `space` on every cron entry.
+- `people` requires `spaces`, and a `space` on every cron entry.
 - A cron `space` names `shared` or `person:<id>` for a `people[].id`. A `space`
   or a `spaces:` block on a seat without `people:` is rejected.
 - Each person's email is on `scope.inbound_allow_from`.
