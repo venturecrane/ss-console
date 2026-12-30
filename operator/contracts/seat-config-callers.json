@@ -8791,11 +8791,11 @@
     },
     "operator/hermes-smd-overlay/shared/d1_env.py::d1_client_from_env": {
      "behaviour": {
-      "both": "return value:D1Client 6de736f6d54ea874",
+      "both": "return value:D1Client 199338e1200cf6f1",
       "empty": "raise RuntimeError",
       "padded": "raise ValueError",
       "unset": "raise RuntimeError",
-      "valid": "return value:D1Client 6de736f6d54ea874",
+      "valid": "return value:D1Client 199338e1200cf6f1",
       "whitespace": "raise ValueError"
      },
      "calls": [

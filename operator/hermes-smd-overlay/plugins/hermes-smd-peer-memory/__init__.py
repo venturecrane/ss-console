@@ -7,21 +7,24 @@ Hermes' native memory is per-profile and identity-blind (one MEMORY.md/USER.md,
 no per-peer keying, no capture nudge), so this plugin builds the per-peer layer
 on top of it without touching Hermes core.
 
-Three hooks at the pinned Hermes ref (v2026.5.16):
+Two hooks and one tool:
 
-- ``pre_llm_call`` (run_agent.py:12447-12457) — carries the ONLY per-peer id
-  Hermes threads (``sender_id``). This hook does double duty: (1) stash
-  ``sender_id`` keyed by ``session_id`` so the capture path can attribute the
-  peer server-side, and (2) inject that peer's active preferences into the turn.
-- ``post_tool_call`` (model_tools.py) — carries ``args`` + ``session_id`` but
-  NOT ``sender_id``. When the agent called :data:`TOOL_NAME`, this is where the
-  row is written: the peer is resolved from the stash (the agent never supplies
-  it, so it cannot record a preference for someone else), the session taint-gate
-  is checked, and the validated preference is persisted.
-- ``on_session_end`` — drop the session's stashed sender.
+- ``pre_llm_call`` carries the ONLY per-peer id Hermes threads (``sender_id``) and
+  the turn's own message. It stashes who is speaking and what they wrote, keyed by
+  ``session_id``, and injects that peer's active preferences into the turn.
+- :data:`TOOL_NAME`'s handler checks and writes in one place, so its answer is what
+  happened. The peer comes from the stash (the agent never supplies it, so it
+  cannot touch another person's preference) by the session id Hermes hands the
+  handler (``shared.provenance.resolve_session``); an ambiguous one is refused.
+- ``on_session_end`` drops the session's stash.
+
+The latest thing a person said is what is followed: the agent reads that a message
+changes or ends a listed preference and names it by its tag (``replaces``); code
+only checks that the tag is one of that person's own active rows, and that the
+words quoted for it are theirs.
 
 Capture is explicit, not black-box: the agent (which can read the request) calls
-:data:`TOOL_NAME` to record a concrete stated/demonstrated preference. Inference
+the tool to record a concrete stated/demonstrated preference. Inference
 of traits is rejected by construction (the schema has no trait field and the
 tool's source enum is the only provenance).
 
@@ -45,10 +48,11 @@ import os
 from collections import OrderedDict
 from typing import Any
 
-from shared import seat_config
+from shared import provenance, rule_confirm, seat_config, stated_rules
 from shared import space as space_mod
+from shared.customer_config import peer_memory_enabled
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_TAINT, origin_of_turn
+from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, bind_turn, origin_of_turn
 from shared.tool_registration import register_wrapped_tool
 
 from . import schemas, space_memory, store  # noqa: F401 — surface module imports for tests
@@ -64,8 +68,9 @@ TOOL_DESCRIPTION = (
     "('reply in bullet points', 'always loop in my partner', 'don't send anything "
     "without my OK') or when you DEMONSTRABLY observe one in how they work. Record "
     "a concrete, actionable preference, never a personality judgement or trait "
-    "label. The person is attributed automatically from the current conversation; "
-    "you do not name them."
+    "label. When what they say changes or ends a preference listed for them, name "
+    "that one in `replaces`. The answer says whether it was kept. The person is "
+    "attributed automatically from the current conversation; you do not name them."
 )
 
 TOOL_SCHEMA: dict[str, Any] = {
@@ -76,7 +81,24 @@ TOOL_SCHEMA: dict[str, Any] = {
             "description": (
                 "The concrete, actionable preference, phrased as how to work with "
                 "them. e.g. 'Wants short bullet summaries, not prose.' Never a trait "
-                "label like 'is impatient'."
+                "label like 'is impatient'. Leave it out only when they want a listed "
+                "one ended and nothing in its place."
+            ),
+        },
+        "replaces": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "The tags (in brackets, at the start of its line in this turn's list) of "
+                "every listed preference that what they say now changes or ends."
+            ),
+        },
+        "quote": {
+            "type": "string",
+            "description": (
+                "Their own words for it, copied character for character from what they "
+                "wrote in this message. Needed for everything but a new 'demonstrated' "
+                "preference."
             ),
         },
         "why": {
@@ -96,7 +118,7 @@ TOOL_SCHEMA: dict[str, Any] = {
             ),
         },
     },
-    "required": ["preference", "source"],
+    "required": ["source"],
 }
 
 
@@ -108,12 +130,14 @@ _CUSTOMER_SLUG: str | None = None
 # is rebuild-class: it cannot change under a running process).
 _SPACE_MODE: bool = False
 
-# sender_id stash, keyed by session_id. Hermes carries sender_id only on
-# pre_llm_call; the capture path (post_tool_call) reads it back from here so the
+# Who is speaking on each session's turn, and what they wrote, keyed by session_id.
+# Hermes carries both only on pre_llm_call; the tools read them back from here so the
 # peer is attributed server-side. Bounded LRU so a long-lived Machine cannot
 # grow it without limit; on_session_end evicts eagerly.
 _MAX_SESSIONS = 4096
 _sender_by_session: OrderedDict[str, str] = OrderedDict()
+#: Beside it, for a session an email opened: what its sender wrote (:func:`_wrote`).
+_wrote_by_session: dict[str, str] = {}
 
 
 def bind_runtime(
@@ -164,26 +188,46 @@ def _resolve_peer(session_id: str, sender_id: str, user_message: Any = None) -> 
     return sender_id
 
 
-def _stash_sender(session_id: str, sender_id: str) -> None:
-    _sender_by_session[session_id] = sender_id
-    _sender_by_session.move_to_end(session_id)
+def _wrote(session_id: str, user_message: Any) -> str | None:
+    """What the person wrote in the email this turn is; ``None`` in a chat.
+
+    "" on a later turn of an email's session (a wake): its message is not theirs.
+    A chat has no such text: Hermes puts the message being answered and attached
+    text into the same string (``[Replying to: "..."]``), so nothing says which
+    words are the sender's, and a chat turn keeps the taint rule alone."""
+    bind_turn(session_id, user_message)
+    if SESSION_INBOUND_ORIGIN.get(session_id) is None:
+        return None
+    origin = SESSION_INBOUND_ORIGIN.bound_this_turn(session_id)
+    return rule_confirm.requester_text(user_message, origin.sender_address) if origin else ""
+
+
+def _forget(session_id: str) -> None:
+    _sender_by_session.pop(session_id, None)
+    _wrote_by_session.pop(session_id, None)
+
+
+def _stash_turn(session_id: str, peer: str | None, user_message: Any) -> None:
+    """Keep this turn's speaker and words; a turn with neither leaves none behind."""
+    _forget(session_id)
+    if not session_id or not peer:
+        return
+    wrote = _wrote(session_id, user_message)
+    if wrote is not None:
+        _wrote_by_session[session_id] = wrote
+    _sender_by_session[session_id] = peer
     while len(_sender_by_session) > _MAX_SESSIONS:
-        _sender_by_session.popitem(last=False)
+        _forget(next(iter(_sender_by_session)))
 
 
-def _persona_slug(args: Any = None) -> str:
-    """Resolve the active persona slug (mirrors the audit plugin's resolution).
+def _persona_slug() -> str:
+    """The active persona slug.
 
-    Single-persona Machines (ADR 0011 v1) commonly leave these unset; an empty
+    Single-persona Machines (ADR 0011 v1) commonly leave it unset; an empty
     slug is stored as-is and read back as the all-persona superset, so capture
     and inject stay consistent within a Machine.
     """
-    persona = seat_config.persona()
-    if not persona and isinstance(args, dict):
-        candidate = args.get("persona_slug") or args.get("persona")
-        if isinstance(candidate, str) and candidate.strip():
-            persona = candidate.strip()
-    return persona
+    return seat_config.persona()
 
 
 def on_pre_llm_call(**kwargs: Any) -> dict | None:
@@ -204,8 +248,7 @@ def on_pre_llm_call(**kwargs: Any) -> dict | None:
         session_id = kwargs.get("session_id") or ""
         sender_id = kwargs.get("sender_id") or ""
         peer_id = _resolve_peer(session_id, sender_id, kwargs.get("user_message"))
-        if session_id and peer_id:
-            _stash_sender(session_id, peer_id)
+        _stash_turn(session_id, peer_id, kwargs.get("user_message"))
 
         if not peer_id or _D1 is None or not _CUSTOMER_SLUG:
             return None
@@ -226,13 +269,10 @@ def _space_pre_llm_call(kwargs: dict[str, Any]) -> dict | None:
     try:
         session_id = kwargs.get("session_id") or ""
         sender_id = str(kwargs.get("sender_id") or "")
+        _forget(session_id)  # nobody is left from the last turn if the next line fails
         current = space_memory.resolve(session_id)
         peer = space_memory.speaker(current, sender_id)
-        if session_id:
-            if peer:
-                _stash_sender(session_id, peer)
-            else:
-                _sender_by_session.pop(session_id, None)
+        _stash_turn(session_id, peer, kwargs.get("user_message"))
         if _D1 is None or not _CUSTOMER_SLUG:
             return None
         block = space_memory.context_block(
@@ -244,143 +284,136 @@ def _space_pre_llm_call(kwargs: dict[str, Any]) -> dict | None:
         return None
 
 
-def on_pre_tool_call(**kwargs: Any) -> dict | None:
-    """Space mode: refuse a memory write whose space is unresolved or whose turn
-    is tainted, so the model is told rather than acked. A no-op on every other
-    seat and for every other tool. Exception-safe: a hook that cannot decide
-    refuses."""
-    if not _SPACE_MODE:
-        return None
-    tool_name = kwargs.get("tool_name") or ""
-    if tool_name not in (TOOL_NAME, space_memory.REMEMBER_TOOL):
-        return None
-    try:
-        return space_memory.pre_tool_block(tool_name, str(kwargs.get("session_id") or ""))
-    except Exception:  # noqa: BLE001 — refusing is the safe shape
-        logger.warning("hermes-smd-peer-memory: pre_tool_call failed; refusing", exc_info=True)
-        return {"action": "block", "message": f"{tool_name} refused: memory is unavailable"}
+#: What the agent is told of a call that wrote nothing.
+_NOT_KEPT = "Nothing was kept, changed or ended: {} Do not say that anything was."
+_NO_TURN = "whose conversation this is could not be told."
+_NO_STORE = "it could not be saved just now."
 
 
-def record_peer_preference_tool(args: dict[str, Any], **_: Any) -> str:
-    """Agent-callable capture tool. Validates and acknowledges.
+def _not_kept(why: str) -> str:
+    return json.dumps({"ok": False, "error": _NOT_KEPT.format(why)})
 
-    By Hermes' dispatch contract this handler receives no session/sender
-    context, so it does NOT write — it validates the agent's input and returns
-    an ack. The actual attributed write happens in :func:`on_post_tool_call`,
-    which has both the args and the session_id needed to resolve the peer.
 
-    The ack key is ``ok``, not ``recorded`` (ss-console#2552). This string is the
-    last thing the model reads before composing its reply, and handing it the
-    word "recorded" is part of how a confirm email came to read "That preference
-    is recorded to your profile". No caller reads this key — the write is driven
-    from the tool ARGS in :func:`on_post_tool_call` — so the vocabulary is free
-    to be service-shaped.
+def _refusal(clean: dict[str, Any], session_id: str) -> str | None:
+    """Why this turn may not keep ``clean``, or ``None``.
+
+    What a person said, and any change to what is listed for them, needs their own
+    words when the turn is an email: found there, it is kept even on a turn that
+    also read outside mail or a document. An email's session on a turn that is not
+    its person's own message keeps nothing. An observed preference, and everything
+    in a chat, keeps the taint rule (ADR 0048 §2f): injected content must not
+    plant durable per-peer memory."""
+    wrote = _wrote_by_session.get(session_id)
+    if wrote is not None and (clean["source"] == "stated" or clean["replaces"] or not wrote):
+        if stated_rules.own_words(clean["quote"], wrote):
+            return None
+        return (
+            "`quote` is not in what the person wrote in this email. If they did say it "
+            "there, call again with `quote` copied exactly from their own words."
+        )
+    if SESSION_TAINT.is_tainted(session_id):
+        return (
+            "this turn read content from outside the conversation, and memory keeps "
+            "only what the people here said."
+        )
+    return None
+
+
+def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
+    """Keep, change or end one preference of the person speaking, and say which.
+
+    The only place a preference is checked and written. The answer key is ``ok``,
+    not ``recorded`` (ss-console#2552): this string is the last thing the model
+    reads before composing its reply, and handing it the word "recorded" is part
+    of how a confirm email came to read "That preference is recorded to your
+    profile".
     """
-    clean, error = store.parse_capture_args(args if isinstance(args, dict) else {})
-    if error:
-        return json.dumps({"ok": False, "error": error})
-    return json.dumps({"ok": True, "preference": clean["preference"], "source": clean["source"]})
-
-
-def on_post_tool_call(**kwargs: Any) -> None:
-    """When the agent called the capture tool, persist the preference.
-
-    Expected kwargs (post_tool_call): tool_name, args, result, task_id,
-    session_id, tool_call_id, duration_ms.
-
-    Attribution is server-side: the peer is the stashed sender for this
-    session, never an agent-supplied value. A taint-flagged session cannot
-    write (ADR 0048 §2f) — durable per-peer memory must not be plantable by
-    injected content; reads and drafts on a tainted turn are unaffected.
-    Exception-safe.
-    """
-    if _SPACE_MODE:
-        _space_post_tool_call(kwargs)
-        return
+    clean, error = store.parse_capture_args(args)
+    if error or clean is None:
+        return _not_kept(f"{error}.")
     try:
-        if (kwargs.get("tool_name") or "") != TOOL_NAME:
-            return
+        session_id = provenance.resolve_session(kwargs.get("session_id"))
+        peer = _sender_by_session.get(session_id) if session_id else None
+        # A webhook route is a channel: a preference kept under it would be every
+        # unattributed sender's.
+        if not peer or peer.startswith("webhook:"):
+            return _not_kept(_NO_TURN)
         if _D1 is None or not _CUSTOMER_SLUG:
-            logger.warning("hermes-smd-peer-memory: capture skipped (store inactive)")
-            return
-
-        session_id = kwargs.get("session_id") or ""
-        if session_id and SESSION_TAINT.is_tainted(session_id):
-            logger.warning(
-                "hermes-smd-peer-memory: capture refused on tainted session %s", session_id
-            )
-            return
-
-        sender_id = _sender_by_session.get(session_id)
-        if not sender_id:
-            logger.warning(
-                "hermes-smd-peer-memory: capture skipped — no sender stashed for session %s",
-                session_id,
-            )
-            return
-
-        raw_args = kwargs.get("args") if isinstance(kwargs.get("args"), dict) else {}
-        clean, error = store.parse_capture_args(raw_args)
-        if error:
-            logger.warning("hermes-smd-peer-memory: capture rejected: %s", error)
-            return
-
+            return _not_kept(_NO_STORE)
+        why = _refusal(clean, session_id)
+        if why:
+            logger.warning("hermes-smd-peer-memory: preference refused (session=%s)", session_id)
+            return _not_kept(why)
+        space = ""
+        if _SPACE_MODE:
+            current = space_memory.resolve(session_id)
+            if current is None:
+                return _not_kept(space_memory.UNRESOLVED)
+            space = current.key
         store.record_preference(
             _D1,
             customer_slug=_CUSTOMER_SLUG,
-            peer_id=sender_id,
-            persona_slug=_persona_slug(raw_args),
+            peer_id=peer,
+            persona_slug=_persona_slug(),
             preference=clean["preference"],
             why=clean["why"],
             how_to_apply=clean["how_to_apply"],
             source=clean["source"],
             session_id=session_id,
+            space=space,
+            replaces=clean["replaces"],
         )
-        logger.info(
-            "hermes-smd-peer-memory: recorded preference (session=%s source=%s)",
-            session_id,
-            clean["source"],
-        )
-    except Exception:  # noqa: BLE001 — never raise out of a hook
-        logger.warning("hermes-smd-peer-memory: post_tool_call failed", exc_info=True)
+    except store.NotListed as exc:
+        return _not_kept(f"[{exc}] is not the tag of one of this person's listed preferences.")
+    except Exception:  # noqa: BLE001 — a tool that raises tells the model nothing useful
+        logger.warning("hermes-smd-peer-memory: preference not written", exc_info=True)
+        return _not_kept(_NO_STORE)
+    logger.info(
+        "hermes-smd-peer-memory: preference kept=%s ended=%d (session=%s source=%s)",
+        clean["preference"] is not None,
+        len(clean["replaces"]),
+        session_id,
+        clean["source"],
+    )
+    done = {"preference": clean["preference"]} if clean["preference"] else {}
+    return json.dumps({"ok": True, **done, "ended": clean["replaces"]})
 
 
-def _space_post_tool_call(kwargs: dict[str, Any]) -> None:
-    """Space mode: write a remember / preference into the turn's own space."""
+def remember_tool(args: dict[str, Any], **kwargs: Any) -> str:
+    """Space mode: keep a fact in the turn's own space, and say whether it was."""
+    fact, error = store.parse_remember_args(args)
+    if error or fact is None:
+        return _not_kept(f"{error}.")
     try:
-        tool_name = kwargs.get("tool_name") or ""
-        if tool_name not in (TOOL_NAME, space_memory.REMEMBER_TOOL):
-            return
+        session_id = provenance.resolve_session(kwargs.get("session_id"))
+        if not session_id:
+            return _not_kept(_NO_TURN)
         if _D1 is None or not _CUSTOMER_SLUG:
-            logger.warning("hermes-smd-peer-memory: %s skipped (store inactive)", tool_name)
-            return
-        session_id = kwargs.get("session_id") or ""
-        raw_args = kwargs.get("args") if isinstance(kwargs.get("args"), dict) else {}
-        space_memory.write(
+            return _not_kept(_NO_STORE)
+        why = space_memory.remember(
             _D1,
+            fact,
             customer_slug=_CUSTOMER_SLUG,
-            tool_name=tool_name,
-            args=raw_args,
             session_id=session_id,
-            stashed_peer=_sender_by_session.get(session_id),
-            persona=_persona_slug(raw_args),
-            status=kwargs.get("status"),
+            peer=_sender_by_session.get(session_id),
+            persona=_persona_slug(),
         )
-    except Exception:  # noqa: BLE001 — never raise out of a hook
-        logger.warning("hermes-smd-peer-memory: post_tool_call failed", exc_info=True)
+    except Exception:  # noqa: BLE001 — a tool that raises tells the model nothing useful
+        logger.warning("hermes-smd-peer-memory: remember not written", exc_info=True)
+        why = _NO_STORE
+    return _not_kept(why) if why else json.dumps({"ok": True, "fact": fact})
 
 
 def on_session_end(**kwargs: Any) -> None:
-    """Evict the session's stashed sender. Exception-safe."""
+    """Evict the session's stash. Exception-safe."""
     try:
-        session_id = kwargs.get("session_id") or ""
-        _sender_by_session.pop(session_id, None)
+        _forget(kwargs.get("session_id") or "")
     except Exception:  # noqa: BLE001 — never raise out of a hook
         logger.warning("hermes-smd-peer-memory: on_session_end failed", exc_info=True)
 
 
 def register(ctx) -> None:
-    """Plugin entry point. Wires four hooks + the capture tool (and, on a seat that
+    """Plugin entry point. Wires two hooks + the capture tool (and, on a seat that
     authors ``people:``, the ``remember`` tool), then binds D1.
 
     Registers the hooks and the tool (so Hermes' contract holds), then
@@ -395,15 +428,13 @@ def register(ctx) -> None:
     a config this process cannot read, keeps the behaviour every seat had
     before the switch existed.
     """
-    if not _peer_memory_enabled():
+    if not peer_memory_enabled():
         logger.info(
             "hermes-smd-peer-memory: memory.peer_memory_enabled is false on this seat; "
             "nothing registered"
         )
         return
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
-    ctx.register_hook("pre_tool_call", on_pre_tool_call)
-    ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("on_session_end", on_session_end)
     register_wrapped_tool(
         ctx,
@@ -423,7 +454,7 @@ def register(ctx) -> None:
             name=space_memory.REMEMBER_TOOL,
             toolset="relationship",
             schema=space_memory.REMEMBER_SCHEMA,
-            handler=space_memory.remember_tool,
+            handler=remember_tool,
             requires_env=["SMD_CUSTOMER_SLUG"],
             description=space_memory.REMEMBER_DESCRIPTION,
             emoji="",
@@ -466,24 +497,6 @@ def register(ctx) -> None:
         )
 
 
-#: The authored switch, under ``memory:`` in customer.yaml.
-ENABLED_KEY = "peer_memory_enabled"
-
-
-def _peer_memory_enabled() -> bool:
-    """False only when the seat's config says ``memory.peer_memory_enabled:
-    false``. A config that cannot be read keeps the plugin on, exactly as it
-    was before the switch existed (the switch narrows; an unreadable config is
-    not an instruction to change a seat)."""
-    from shared.customer_config import CustomerConfig
-
-    try:
-        memory = CustomerConfig.from_volume().raw.get("memory")
-    except Exception:  # noqa: BLE001 - unreadable keeps today's behaviour
-        return True
-    return not (isinstance(memory, dict) and memory.get(ENABLED_KEY) is False)
-
-
 def _decide_space_mode() -> bool:
     """Whether this seat authors ``people:``. A block that cannot be read counts
     as space mode: then nothing is injected and every write is refused, which is
@@ -506,9 +519,9 @@ __all__ = [
     "TOOL_NAME",
     "TOOL_SCHEMA",
     "bind_runtime",
-    "on_post_tool_call",
     "on_pre_llm_call",
     "on_session_end",
     "record_peer_preference_tool",
     "register",
+    "remember_tool",
 ]

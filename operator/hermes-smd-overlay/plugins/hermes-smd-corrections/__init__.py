@@ -33,13 +33,8 @@ reach a spec — promotion is human — but a queue seeded by a stranger is a qu
 an administrator can be walked through, and peer-memory already refuses capture
 on a tainted session for this reason.
 
-The refusal is a HOOK rather than a check inside the handler because Hermes hands
-a tool handler only ``task_id`` and ``user_task`` (``model_tools.py`` dispatch) —
-**never ``session_id``**, which is what the taint register is keyed by. That is
-why ``hermes-smd-peer-memory`` splits capture across ``post_tool_call``. Blocking
-in ``pre_tool_call`` — which receives ``session_id`` AND is the one hook that can
-block — is strictly better here: the write either happens or the agent is told it
-did not, in the same turn, rather than being acknowledged and dropped.
+The refusal is a HOOK, ``pre_tool_call``, which blocks before the handler runs:
+the write either happens or the agent is told it did not, in the same turn.
 
 WHY AN ADMIN CHECK, WHEN THE TAINT REFUSAL ALREADY EXISTS (ss-console #2429).
 The taint gate answers "did this turn read outside content"; it does not answer

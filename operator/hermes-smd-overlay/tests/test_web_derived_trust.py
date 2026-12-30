@@ -12,7 +12,8 @@ gate's own.
 
 from __future__ import annotations
 
-import logging
+import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -312,15 +313,15 @@ def test_calendar_refuses_writes_on_web_derived():
         assert result is not None and result["action"] == "block", tool
 
 
-def test_peer_memory_refuses_capture_on_web_derived(monkeypatch, caplog):
+def test_peer_memory_refuses_capture_on_web_derived(monkeypatch):
     peer = load_plugin("hermes-smd-peer-memory")
     monkeypatch.setattr(peer, "_SPACE_MODE", False)
-    monkeypatch.setattr(peer, "_D1", object())
     monkeypatch.setattr(peer, "_CUSTOMER_SLUG", "seat")
+    monkeypatch.setattr(peer, "_D1", SimpleNamespace(query=lambda *a: []))
+    peer.on_pre_llm_call(session_id=SID, sender_id="tg:1", user_message="hi")
     SESSION_TAINT.mark(SID, TRUST_CLASS_WEB_DERIVED)
-    with caplog.at_level(logging.WARNING):
-        peer.on_post_tool_call(tool_name=peer.TOOL_NAME, args={}, result="{}", session_id=SID)
-    assert "refused on tainted session" in caplog.text
+    out = json.loads(peer.record_peer_preference_tool({"preference": "x"}, session_id=SID))
+    assert out["ok"] is False and "outside the conversation" in out["error"]
 
 
 def test_no_taint_consumer_matches_a_specific_external_class():
