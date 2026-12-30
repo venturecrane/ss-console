@@ -9,6 +9,7 @@ against a tmp sqlite file with no Machine env. The hook glue lives in
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from . import schemas
@@ -18,6 +19,14 @@ from . import schemas
 # is rejected — there is no inference path (that would be Honcho by the back
 # door, rejected per ADR 0048).
 VALID_SOURCES: frozenset[str] = frozenset({"stated", "demonstrated"})
+
+#: Characters of a row's id that name it to the agent (:func:`tag_of`).
+TAG_CHARS = 8
+
+
+class NotListed(ValueError):
+    """A tag that does not name exactly one of this person's active preferences; says so."""
+
 
 # Soft caps so a single capture can't bloat the injected context or the row.
 _FIELD_CAP = 600
@@ -44,27 +53,37 @@ def ensure_schema(client: Any) -> None:
         client.execute(ddl)
 
 
-def _clip(value: Any) -> str | None:
+def clip(value: Any) -> str | None:
     """Normalize an optional free-text field: trimmed str or None, capped."""
     if isinstance(value, str) and value.strip():
         return value.strip()[:_FIELD_CAP]
     return None
 
 
+def tag_of(row: dict[str, Any]) -> str:
+    """How a listed preference is named by the agent: the start of its row id."""
+    return str(row.get("id") or "")[:TAG_CHARS]
+
+
 def parse_capture_args(args: Any) -> tuple[dict[str, Any] | None, str | None]:
     """Validate the agent-supplied capture args.
 
     Returns ``(clean, None)`` on success or ``(None, error)`` on rejection.
-    ``preference`` is required and non-empty; ``source`` defaults to ``stated``
-    and must be one of :data:`VALID_SOURCES`; ``why`` / ``how_to_apply`` are
-    optional. No trait/label field is accepted by construction.
+    ``preference`` may be left out only when ``replaces`` names what is taken
+    back; ``source`` defaults to ``stated`` and must be one of
+    :data:`VALID_SOURCES`; ``why`` / ``how_to_apply`` / ``quote`` are optional
+    here. No trait/label field is accepted by construction.
     """
     if not isinstance(args, dict):
         return None, "args must be an object"
 
-    preference = args.get("preference")
-    if not isinstance(preference, str) or not preference.strip():
-        return None, "preference is required and must be a non-empty string"
+    replaces = args.get("replaces") or []
+    if not isinstance(replaces, list) or not all(isinstance(t, str) for t in replaces):
+        return None, "replaces must be a list of tags"
+
+    preference = clip(args.get("preference"))
+    if preference is None and (args.get("preference") is not None or not replaces):
+        return None, "preference must be a non-empty string, left out only to end a listed one"
 
     source = args.get("source")
     if source is None or source == "":
@@ -74,13 +93,25 @@ def parse_capture_args(args: Any) -> tuple[dict[str, Any] | None, str | None]:
 
     return (
         {
-            "preference": preference.strip()[:_FIELD_CAP],
-            "why": _clip(args.get("why")),
-            "how_to_apply": _clip(args.get("how_to_apply")),
+            "preference": preference,
+            "why": clip(args.get("why")),
+            "how_to_apply": clip(args.get("how_to_apply")),
             "source": source,
+            "replaces": list(dict.fromkeys(t.strip().strip("[]").strip() for t in replaces)),
+            "quote": args.get("quote"),
         },
         None,
     )
+
+
+#: Whose rows a write may touch: one person's, in one persona, space and kind.
+_OWN_ACTIVE = (
+    "customer_slug = ? AND peer_id = ? AND persona_slug = ? AND space = ? AND kind = ? "
+    "AND superseded_by IS NULL"
+)
+_END = (
+    "UPDATE peer_preferences SET superseded_by = ?, ended_at = datetime('now'), ended_in = ? WHERE "
+)
 
 
 def record_preference(
@@ -89,7 +120,7 @@ def record_preference(
     customer_slug: str,
     peer_id: str,
     persona_slug: str,
-    preference: str,
+    preference: str | None,
     why: str | None,
     how_to_apply: str | None,
     source: str,
@@ -98,56 +129,73 @@ def record_preference(
     space: str = "",
     kind: str = "preference",
     from_web: bool = False,
-) -> str:
-    """Insert one active preference for a peer; return its id.
+    replaces: Sequence[str] = (),
+) -> str | None:
+    """Keep one preference and end the ones it ``replaces``; return the new id.
 
-    Recency wins: any active row for the same (customer, peer, persona, space,
-    kind) whose text matches case-insensitively/trimmed is marked
-    ``superseded_by`` the new id first, so re-statements don't pile duplicates
-    while genuinely different preferences coexist. Captain prunes via the admin
-    Learned lane. ``recorded_at`` is left to the table default (``datetime('now')``).
+    ``replaces`` are tags (:func:`tag_of`) of this person's own active rows.
+    With no ``preference`` those rows are only taken back, and the return is
+    ``None``. A tag that is not exactly one such row raises :class:`NotListed`
+    and nothing at all is written: every write here lands together or not at
+    all. An active row with the same words (case-insensitive, trimmed) is ended
+    too, so a restatement leaves one row; other preferences coexist. An ended
+    row keeps its words, with ``superseded_by``, ``ended_at`` and ``ended_in``
+    saying by what, when and where. ``recorded_at`` is the table default.
 
     ``space`` and ``kind`` (ADR 0091) default to the values every row written
     before them carries, so a seat with no spaces writes and supersedes exactly
-    as before. A restatement in one space never supersedes the same words kept
-    in another: the two rows have different readers.
+    as before. What is said in one space never ends a row kept in another: the
+    two rows have different readers.
     """
     if kind not in schemas.KINDS:
         raise ValueError(f"kind must be one of {sorted(schemas.KINDS)}")
+    scope = (customer_slug, peer_id, persona_slug, space, kind)
+    ending = [_listed_id(client, tag, scope, session_id) for tag in replaces]
     pref_id = new_id or uuid.uuid4().hex
+    by = (schemas.TAKEN_BACK if preference is None else pref_id, session_id)
 
-    client.execute(
-        "UPDATE peer_preferences SET superseded_by = ? "
-        "WHERE customer_slug = ? AND peer_id = ? AND persona_slug = ? "
-        "AND space = ? AND kind = ? "
-        "AND superseded_by IS NULL AND lower(trim(preference)) = lower(trim(?))",
-        pref_id,
-        customer_slug,
-        peer_id,
-        persona_slug,
-        space,
-        kind,
-        preference,
+    writes: list[tuple[str, tuple]] = [
+        (f"{_END}id = ? AND {_OWN_ACTIVE}", (*by, row_id, *scope)) for row_id in ending
+    ]
+    if preference is not None:
+        same_words = "AND lower(trim(preference)) = lower(trim(?))"
+        writes.append((f"{_END}{_OWN_ACTIVE} {same_words}", (*by, *scope, preference)))
+        writes.append(
+            (
+                "INSERT INTO peer_preferences "
+                "(id, customer_slug, peer_id, persona_slug, space, kind, preference, why, "
+                "how_to_apply, source, session_id, from_web) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (pref_id, *scope, preference, why, how_to_apply, source, session_id, int(from_web)),
+            )
+        )
+    client.execute_all(writes)
+    return None if preference is None else pref_id
+
+
+def _listed_id(client: Any, tag: str, scope: tuple[str, ...], session_id: str) -> str:
+    """The one active row in ``scope`` that ``tag`` names."""
+    found = client.query(
+        f"SELECT id FROM peer_preferences WHERE {_OWN_ACTIVE} AND substr(id, 1, ?) = ?",
+        *scope,
+        TAG_CHARS,
+        tag,
     )
-    client.execute(
-        "INSERT INTO peer_preferences "
-        "(id, customer_slug, peer_id, persona_slug, preference, why, how_to_apply, source, "
-        "session_id, space, kind, from_web) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        pref_id,
-        customer_slug,
-        peer_id,
-        persona_slug,
-        preference,
-        why,
-        how_to_apply,
-        source,
-        session_id,
-        space,
-        kind,
-        1 if from_web else 0,
-    )
-    return pref_id
+    if len(found) != 1:
+        ended_here = client.query(
+            "SELECT id FROM peer_preferences WHERE customer_slug = ? AND peer_id = ? AND "
+            "persona_slug = ? AND space = ? AND kind = ? AND ended_in = ? AND substr(id, 1, ?) = ?",
+            *scope,
+            session_id,
+            TAG_CHARS,
+            tag,
+        )
+        if ended_here and not found:
+            raise NotListed(
+                f"[{tag}] was already ended in this conversation: call again without it."
+            )
+        raise NotListed(f"[{tag}] is not the tag of one of this person's listed preferences.")
+    return str(found[0]["id"])
 
 
 def active_preferences(
@@ -208,12 +256,38 @@ _CAPTURE_NUDGE = (
     "them, or concretely demonstrates one, record it with the "
     "record_peer_preference tool: one concrete working preference per call, "
     "marked stated or demonstrated. Never record a trait label or a guess. "
-    "If they change a preference, record the new version. "
+    "Copy what they said into `quote`. When it changes or ends a preference listed "
+    "above, give that line's tag in `replaces`, with the new preference, or alone "
+    "when they only want it ended. An exception for "
+    "this one time changes nothing. Never show a tag to anyone. When the tool "
+    "answers that nothing was kept, do not say anything was kept, changed or ended. "
     "Do this silently. Acknowledge what they asked for in terms of what you "
     "will now do, and never tell them a preference was recorded, that a record "
     "or profile about them exists, or where it is kept. If they ask you "
     "directly what you know about how they like to work, answer completely."
 )
+
+
+def _preference_lines(rows: list[dict[str, Any]], space: str = "") -> list[str]:
+    """The person's active preferences as context lines, or nothing when there are
+    none. A line starts with its tag when this turn can change it: a row kept in
+    another space has none (:func:`record_preference`)."""
+    if not rows:
+        return []
+    lines = [
+        "How the person you are replying to likes you to work with them "
+        "(captured from what they have stated or demonstrated, never assumed). "
+        "Apply these in how you respond:"
+    ]
+    for row in rows[:_RENDER_CAP]:
+        tag = tag_of(row) if (row.get("space") or "") == space else ""
+        line = f"- [{tag}] {row['preference']}" if tag else f"- {row['preference']}"
+        if row.get("why"):
+            line += f" (why: {row['why']})"
+        if row.get("how_to_apply"):
+            line += f" [apply: {row['how_to_apply']}]"
+        lines.append(line)
+    return [*lines, ""]
 
 
 def render_preference_block(rows: list[dict[str, Any]], *, peer_id: str) -> str:
@@ -225,25 +299,7 @@ def render_preference_block(rows: list[dict[str, Any]], *, peer_id: str) -> str:
     and carries no meaning for the model; the block is framed as "the person
     you are replying to".
     """
-    lines: list[str] = []
-    if rows:
-        lines.append(
-            "How the person you are replying to likes you to work with them "
-            "(captured from what they have stated or demonstrated, never assumed). "
-            "Apply these in how you respond:"
-        )
-        for row in rows[:_RENDER_CAP]:
-            line = f"- {row['preference']}"
-            why = row.get("why")
-            how = row.get("how_to_apply")
-            if why:
-                line += f" (why: {why})"
-            if how:
-                line += f" [apply: {how}]"
-            lines.append(line)
-        lines.append("")
-    lines.append(_CAPTURE_NUDGE)
-    return "\n".join(lines)
+    return "\n".join([*_preference_lines(rows), _CAPTURE_NUDGE])
 
 
 # ---------------------------------------------------------------------------
@@ -344,9 +400,11 @@ def render_space_block(
     preferences: list[dict[str, Any]],
     *,
     private: bool,
+    space: str,
 ) -> str:
-    """The per-turn context block on a space-mode seat. Each memory is labeled
-    with whether it is shared or private to the person in this conversation."""
+    """The per-turn context block on a space-mode seat, in the turn's ``space``.
+    Each memory is labeled with whether it is shared or private to the person in
+    this conversation."""
     lines: list[str] = []
     if private:
         lines.extend([_PRIVATE_SPACE_NOTE, ""])
@@ -358,28 +416,18 @@ def render_space_block(
                 tag += ", from a web search"
             lines.append(f"- [{tag}] {row['preference']}")
         lines.append("")
-    if preferences:
-        lines.append(
-            "How the person you are replying to likes you to work with them "
-            "(captured from what they have stated or demonstrated, never assumed). "
-            "Apply these in how you respond:"
-        )
-        for row in preferences[:_RENDER_CAP]:
-            line = f"- {row['preference']}"
-            if row.get("why"):
-                line += f" (why: {row['why']})"
-            if row.get("how_to_apply"):
-                line += f" [apply: {row['how_to_apply']}]"
-            lines.append(line)
-        lines.append("")
+    lines.extend(_preference_lines(preferences, space))
     lines.append(_REMEMBER_NUDGE)
     lines.append(_CAPTURE_NUDGE)
     return "\n".join(lines)
 
 
 __all__ = [
+    "NotListed",
+    "TAG_CHARS",
     "VALID_SOURCES",
     "active_preferences",
+    "clip",
     "parse_remember_args",
     "render_space_block",
     "space_rows",
@@ -387,4 +435,5 @@ __all__ = [
     "parse_capture_args",
     "record_preference",
     "render_preference_block",
+    "tag_of",
 ]

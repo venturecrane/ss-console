@@ -61,6 +61,15 @@ def test_memory_snapshot_writes_identifier_columns_and_drops_rowid():
     assert conn.execute('SELECT COUNT(*) FROM "memory_facts"').fetchone()[0] == 2
 
 
+def test_memory_snapshot_keeps_an_ended_preference_ended():
+    conn = sqlite3.connect(":memory:")
+    row = {"_rowid": 1, "id": "a1", "preference": "Three lines", "superseded_by": None, "ended_at": None}
+    ended = {**row, "_rowid": 2, "id": "b2", "superseded_by": "taken_back", "ended_at": "2026-12-29 17:00:00"}
+    _write_memory_snapshot(conn, "peer_preferences", [row, ended])
+    kept = conn.execute("SELECT id, superseded_by, ended_at FROM peer_preferences ORDER BY id").fetchall()
+    assert kept == [("a1", None, None), ("b2", "taken_back", "2026-12-29 17:00:00")]
+
+
 def _run(coro):
     return asyncio.new_event_loop().run_until_complete(coro)
 

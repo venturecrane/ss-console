@@ -2,9 +2,10 @@
 
 One row per captured preference. A peer (``peer_id`` = the stable per-person
 sender id Hermes threads on ``pre_llm_call``) accumulates many rows over time;
-the ACTIVE set for a peer is the rows with ``superseded_by IS NULL``. Recency
-wins: re-stating an identical preference supersedes the prior copy rather than
-piling duplicates (see :func:`store.record_preference`).
+the ACTIVE set for a peer is the rows with ``superseded_by IS NULL``. The latest
+thing they said wins: a changed preference ends the rows it replaces, one taken
+back ends with no new row, and an identical restatement ends the prior copy.
+Nothing is deleted (see :func:`store.record_preference`).
 
 The table lives on the per-customer AGENT-STATE D1 binding
 (``SMD_D1_AGENT_STATE_BINDING``, falling back to ``SMD_D1_AUDIT_BINDING``) —
@@ -35,6 +36,8 @@ CREATE TABLE IF NOT EXISTS peer_preferences (
     session_id      TEXT NOT NULL DEFAULT '',
     recorded_at     TEXT NOT NULL DEFAULT (datetime('now')),
     superseded_by   TEXT,
+    ended_at        TEXT,
+    ended_in        TEXT,
     space           TEXT NOT NULL DEFAULT '',
     kind            TEXT NOT NULL DEFAULT 'preference',
     from_web        INTEGER NOT NULL DEFAULT 0
@@ -59,7 +62,15 @@ PEER_PREFERENCES_ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
     # ss-console #3283: 1 when the row was kept on a turn that had read outside
     # content (a web search); see shared.space_taint.
     ("from_web", "ALTER TABLE peer_preferences ADD COLUMN from_web INTEGER NOT NULL DEFAULT 0"),
+    # When a row was ended, and the session it was ended in. NULL on an active row
+    # and on one ended before these columns: ``superseded_by`` alone says "ended".
+    ("ended_at", "ALTER TABLE peer_preferences ADD COLUMN ended_at TEXT"),
+    ("ended_in", "ALTER TABLE peer_preferences ADD COLUMN ended_in TEXT"),
 )
+
+#: ``superseded_by`` of a row its person took back with nothing in its place; any
+#: other value is the id of the row that replaced it.
+TAKEN_BACK = "taken_back"
 
 #: The values ``kind`` may hold.
 KINDS: frozenset[str] = frozenset({"preference", "memory"})
@@ -106,4 +117,5 @@ __all__ = [
     "PEER_PREFERENCES_ACTIVE_INDEX_DDL",
     "PEER_PREFERENCES_BY_PERSONA_INDEX_DDL",
     "PEER_PREFERENCES_DDL",
+    "TAKEN_BACK",
 ]

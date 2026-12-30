@@ -14,9 +14,12 @@ the per-peer layer on top of it — zero changes to Hermes core.
 
 | Hook | Role |
 | --- | --- |
-| `pre_llm_call` | Carries the only per-peer id Hermes threads (`sender_id`). Stashes it by `session_id`, and injects the per-peer context block: the peer's active preferences (when any exist) plus, on every sender-attributed turn, the capture instruction telling the agent to record stated/demonstrated preferences via `record_peer_preference` (without it the lane never fills — ss #1941). |
-| `post_tool_call` | When the agent called `record_peer_preference`, resolves the peer from the stash (server-side — the agent never names them), checks the session taint-gate, and writes the row. |
-| `on_session_end` | Evicts the session's stashed sender. |
+| `pre_llm_call` | Carries the only per-peer id Hermes threads (`sender_id`) and the turn's message. Stashes who is speaking and, on an email, what they wrote themselves, by `session_id`, and injects the per-peer context block: the peer's active preferences, each with a short tag, plus, on every sender-attributed turn, the capture instruction (without it the lane never fills, ss #1941). |
+| `on_session_end` | Evicts the session's stash. |
+
+The `record_peer_preference` handler checks and writes in one place, so its
+answer is what happened: `ok: true` with what was kept and which tags ended, or
+`ok: false`, why, and that the reply must not say otherwise.
 
 Capture is **explicit**, via the agent-callable `record_peer_preference` tool:
 the agent records a concrete *stated* or *demonstrated* preference. There is no
@@ -24,17 +27,28 @@ inference path — trait/psychological labelling is rejected by construction (no
 trait column; `source` is the only provenance). This is the line that keeps the
 learned lane from becoming Honcho-by-the-back-door.
 
+**The latest thing they said is followed.** When what a person says, in any
+words, changes or ends a listed preference, the agent names it by its tag in
+`replaces`, with the new preference or alone. The agent reads the meaning; the
+code checks that each tag is exactly one of that person's own active rows (same
+customer, person, persona, space and kind) and writes nothing if any is not. An
+ended row keeps its words, with `superseded_by` (the new row's id, or
+`taken_back`), `ended_at` and `ended_in` (the session).
+
 ## Trust contract (ADR 0048)
 
 - **Stated or demonstrated only. Never a trait label.** "Wants bullet
   summaries" ✓. "Is impatient" ✗.
 - **Server-side attribution.** The peer is the turn's sender, resolved from the
   stash; the agent cannot record a preference for someone else.
-- **Taint-aware.** A session fed untrusted content cannot write a preference —
-  injected instructions must not plant durable per-peer memory. Reads/drafts on
-  a tainted turn are unaffected.
-- **Reversible + inspectable.** Recency wins (an identical restatement
-  supersedes the prior copy via `superseded_by`); Captain reads and overrides
+- **Taint-aware.** A turn that read untrusted content keeps only what one of the
+  firm's own people stated in this email, in their exact words (`quote`), with no
+  `why` or `how_to_apply`: injected instructions must not plant durable per-peer
+  memory. A sender off the roster, a *demonstrated* preference and a chat (where
+  Hermes mixes in the message being answered) keep nothing there. A clean turn
+  needs no quote. In an email's session, a turn that is not the person's own
+  message keeps nothing.
+- **Reversible + inspectable.** Nothing is deleted; Captain reads and overrides
   through the admin Learned lane (ss-console `memory_export?table=peer_preferences`).
 
 ## Storage
@@ -66,11 +80,13 @@ native memory is off (`bootstrap.translate`) and this plugin replaces it:
   It takes no space argument, and it is registered only on a space-mode seat.
 - A person's Telegram id and email resolve to one `person:<id>`, so their
   preferences follow them across channels.
-- A write whose space is unresolved, or on a tainted turn, is refused in
-  `pre_tool_call` (the model sees the refusal) and again in `post_tool_call`,
-  which also skips any call another hook blocked.
+- A write whose space is unresolved is refused, and so is a `remember` on a
+  tainted turn outside the person's own space.
+- A preference kept in another space is shown without a tag: it is changed where
+  it was said.
 
-The `space` and `kind` columns are added by `store.ensure_schema` to a table
+The columns after the first release (`space`, `kind`, `from_web`, `ended_at`,
+`ended_in`) are added by `store.ensure_schema` to a table
 created before them (`schemas.PEER_PREFERENCES_ADDED_COLUMNS`): that is this
 table's migration. Older rows read `''` / `'preference'` and are never injected
 on a space-mode seat. A seat without `people:` never enters the space branch.
