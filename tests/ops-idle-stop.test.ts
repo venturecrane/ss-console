@@ -27,7 +27,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { imageBin } from './_support/workspace-bin'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const rulesDigest = () =>
@@ -35,7 +36,9 @@ const rulesDigest = () =>
     .update(readFileSync(join(REPO_ROOT, 'operator/runners/tasks/tasks/firmbase/hunt_rules.py')))
     .digest('hex')
     .slice(0, 16)
-const SCRIPT = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-idle-stop')
+const image = mkdtempSync(join(tmpdir(), 'ops-image-'))
+const SCRIPT = join(imageBin(image), 'ops-idle-stop')
+afterAll(() => rmSync(image, { recursive: true, force: true }))
 const KEEPER = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-library-keeper')
 
 const dirs: string[] = []

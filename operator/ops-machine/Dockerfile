@@ -67,8 +67,11 @@ COPY crontab /opt/ops/crontab
 # A client workspace's Claude auto-mode rules; the entrypoint fills and installs
 # them every boot (bin/ops-workspace-automode).
 COPY workspace-automode.json /opt/ops/workspace-automode.json
-# Some scripts have an old name too, a link beside them: the build fails on one that points at nothing.
+# Some scripts have an old name too (old-names: `<old> <new>`, one a line), a link beside them made here: the build
+# fails on a name that is taken and on a link that points at nothing.
+COPY old-names /opt/ops/old-names
 RUN chmod 0755 /opt/ops/bin/* \
+ && while read -r old new; do ln -s "$new" "/opt/ops/bin/$old" || exit 1; done < /opt/ops/old-names \
  && if find /opt/ops/bin -xtype l | grep .; then echo 'a link in /opt/ops/bin points at nothing' >&2; exit 1; fi
 
 # The walled user the agent runs as (bin/walled-agent,

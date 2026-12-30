@@ -96,11 +96,11 @@ def test_a_code_cut_exhibit_is_recorded_as_an_exhibit() -> None:
 
 
 def _claim(home: Path, *args: str, now: int, boot: str) -> str:
-    """ops-finisher-claim as a tick runs it, its clock and its boot id given."""
+    """ops-coordinator-take as a tick runs it, its clock and its boot id given."""
     import os
     import subprocess
 
-    claim = Path(finish_from.__file__).resolve().parents[1] / "ops-machine" / "bin" / "ops-finisher-claim"
+    claim = Path(finish_from.__file__).resolve().parents[1] / "ops-machine" / "bin" / "ops-coordinator-take"
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_FINISHER_NOW": str(now), "OPS_FINISHER_FREE_MB": "99999",
            "OPS_FINISHER_BOOT_ID": boot, "OPS_FINISHER_LAUNCH": "true"}  # fmt: skip
     return subprocess.run([str(claim), *args], env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test

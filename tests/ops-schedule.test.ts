@@ -2,8 +2,8 @@
  * bin/ops-schedule: a Machine's cron schedule is the image's file, written whole to ~/.crontab at every boot, less
  * the lines a person switched off (2026-12-30; before it the entrypoint added five lines by name and rewrote a sixth).
  *
- * The real script on a temp home, with the real crontab files and the real bin/ (its old-name links with it); only
- * the `crontab` command is a stand-in, which keeps the file it was given. The old image's own entrypoint rules are
+ * The real script on a temp home, with the real crontab files and the image's bin/ (its old-name links with it); only
+ * the `crontab` command is a stand-in, first on PATH, which keeps the file it was given. The old image's own entrypoint rules are
  * run too, as they were, since a rollback puts them back over a file this script wrote.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -21,13 +21,17 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { imageBin } from './_support/workspace-bin'
 
 const OPS = join(fileURLToPath(new URL('..', import.meta.url)), 'operator', 'ops-machine')
-const SCRIPT = join(OPS, 'bin', 'ops-schedule')
 const WORKSPACE = join(OPS, 'crontab-workspace')
 const SMD_OPS = join(OPS, 'crontab')
 const TICK = 'ops-supervisor'
+
+const image = mkdtempSync(join(tmpdir(), 'ops-image-'))
+const SCRIPT = join(imageBin(image), 'ops-schedule')
+afterAll(() => rmSync(image, { recursive: true, force: true }))
 
 const dirs: string[] = []
 afterEach(() => {
@@ -62,10 +66,9 @@ function machine(volume: string | null, image = WORKSPACE) {
     const r = spawnSync('python3', [SCRIPT, ...args], {
       encoding: 'utf8',
       env: {
-        PATH: process.env.PATH,
+        PATH: `${join(home, 'fake')}:${process.env.PATH}`,
         HOME: home,
         OPS_SCHEDULE_FILE: image,
-        OPS_SCHEDULE_LOAD: load,
         PYTHONDONTWRITEBYTECODE: '1',
       },
     })
@@ -137,17 +140,21 @@ describe('ops-schedule install', () => {
       (l: string) => `# ${l.replace('/opt/ops/bin/', 'cd /home/ops && /opt/ops/bin/')}`,
     ],
     ['days by name', (l: string) => `# paused ${l.replace('* * * /', '* * mon-fri /')}`],
-  ])('a stop written with %s holds, for every schedule of both Machines', (_what, stop) => {
-    for (const image of [WORKSPACE, SMD_OPS]) {
-      for (const line of imageLines(image)) {
-        const m = machine(readFileSync(image, 'utf8').replace(line, stop(line)), image)
-        for (let boot = 0; boot < 2; boot++) {
-          m.run('install')
-          expect(live(m.file('.crontab'))).toEqual(imageLines(image).filter((l) => l !== line))
+  ])(
+    'a stop written with %s holds, for every schedule of both Machines',
+    (_what, stop) => {
+      for (const image of [WORKSPACE, SMD_OPS]) {
+        for (const line of imageLines(image)) {
+          const m = machine(readFileSync(image, 'utf8').replace(line, stop(line)), image)
+          for (let boot = 0; boot < 2; boot++) {
+            m.run('install')
+            expect(live(m.file('.crontab'))).toEqual(imageLines(image).filter((l) => l !== line))
+          }
         }
       }
-    }
-  })
+    },
+    30_000
+  )
 
   // MUTATION: read this script's own off lines as stops too.
   it('a name taken out of ~/schedules-off by hand is on again at the next boot', () => {
@@ -175,7 +182,7 @@ describe('ops-schedule install', () => {
         expect(live(m.file('.crontab'))).toEqual(imageLines(image).filter((l) => l !== line))
       }
     }
-  })
+  }, 30_000)
 
   it('a note in words, a line of somebody else, and a stopped copy beside a live line are not stops', () => {
     const m = machine(

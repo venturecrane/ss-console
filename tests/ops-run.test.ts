@@ -23,7 +23,8 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { imageBin, oldNames } from './_support/workspace-bin'
 
 const OP = join(fileURLToPath(new URL('..', import.meta.url)), 'operator')
 const OPS = join(OP, 'ops-machine')
@@ -235,23 +236,36 @@ describe('the launcher', () => {
 })
 
 describe('a script with a new name', () => {
-  const OLD = {
-    'ops-finisher-tick': 'ops-coordinator-tick',
-    'ops-finisher-claim': 'ops-coordinator-take',
-    'ops-workrunner-run': 'ops-coordinator-run',
-    'workrunner-agent': 'walled-agent',
-    'finisher-walls': 'walls',
-    'ops-monitor': 'ops-supervisor',
-    'ops-jobs-venv': 'ops-tasks-venv',
-  }
-  it.each(Object.entries(OLD))(
-    '%s is a link beside %s, so both spellings run the one file',
+  const image = mkdtempSync(join(tmpdir(), 'ops-image-'))
+  const bin = imageBin(image)
+  afterAll(() => rmSync(image, { recursive: true, force: true }))
+
+  it.each(oldNames())(
+    '%s is a link the image makes to %s, and no file of the checkout',
     (old, now) => {
-      expect(lstatSync(join(BIN, old)).isSymbolicLink()).toBe(true)
-      expect(readlinkSync(join(BIN, old))).toBe(now) // relative, so it holds wherever the image puts the folder
-      expect(lstatSync(join(BIN, now)).isFile()).toBe(true)
+      expect(lstatSync(join(bin, old)).isSymbolicLink()).toBe(true)
+      expect(readlinkSync(join(bin, old))).toBe(now) // beside it, so it holds wherever the folder is
+      expect(lstatSync(join(BIN, now)).isFile()).toBe(true) // the real file, never a link to a link
+      expect(existsSync(join(BIN, old))).toBe(false)
     }
   )
+
+  it('the seven that were renamed are on the list, and git holds no link', () => {
+    expect(oldNames()).toHaveLength(7)
+    const links = readdirSync(BIN, { withFileTypes: true }).filter((f) => f.isSymbolicLink())
+    expect(links).toEqual([])
+  })
+
+  it('a ~/bin copy by an old name is pointed at the image link, and a second boot is quiet', () => {
+    const home = join(image, 'home-bin')
+    mkdirSync(home)
+    writeFileSync(join(home, 'ops-monitor'), 'a copy kept by hand')
+    const sync = () =>
+      spawnSync('bash', [join(bin, 'ops-home-bin-sync'), bin, home], { encoding: 'utf8' })
+    expect(sync().stdout).toContain('ops-monitor now points at')
+    expect(readlinkSync(join(home, 'ops-monitor'))).toBe(join(bin, 'ops-monitor'))
+    expect(sync().stdout).toBe('')
+  })
 
   /** Every command sudo lets anyone run, as it is typed, and as whom: the image's rules file, parsed. */
   function grants(): string[] {
@@ -273,12 +287,21 @@ describe('a script with a new name', () => {
 
   // MUTATION: take the old spelling out of its alias. sudo matches the path as typed, never where a link leads.
   it('sudo lets each spelling through, as typed, to the same user, and nothing beside them', () => {
-    expect(grants()).toEqual([
-      'ops ALL=(walled) /opt/ops/bin/walls',
-      'ops ALL=(walled) /opt/ops/bin/finisher-walls',
-      'ops ALL=(root) /opt/ops/bin/walled-agent *',
-      'ops ALL=(root) /opt/ops/bin/workrunner-agent *',
-    ])
+    const given = grants()
+    const names = given.map((g) => g.replace(/ \*$/, ''))
+    const of = (name: string) =>
+      names.filter((g) => basename(g) === name).map((g) => g.slice(0, -name.length))
+    // whatever is on the list: an old name has the very grants its script has
+    const uneven = oldNames().filter(([old, now]) => of(old).join() !== of(now).join())
+    expect({ given, uneven }).toEqual({
+      given: [
+        'ops ALL=(walled) /opt/ops/bin/walls',
+        'ops ALL=(walled) /opt/ops/bin/finisher-walls',
+        'ops ALL=(root) /opt/ops/bin/walled-agent *',
+        'ops ALL=(root) /opt/ops/bin/workrunner-agent *',
+      ],
+      uneven: [],
+    })
   })
 
   it("the agent's canary is keyed to real files, never to a link a new image could leave as it was", () => {

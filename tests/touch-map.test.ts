@@ -103,16 +103,13 @@ describe('touch map: single paths', () => {
     ['operator/eight/tests/test_finish.py', 'none'],
     ['operator/ops-machine/finisher/candidates.py', 'client-work'],
     // The workspace programs that run a client's job, by the component they
-    // belong to, under their names and their old ones, and their launcher.
+    // belong to, and their launcher.
     ['operator/ops-machine/bin/ops-supervisor', 'client-work'],
     ['operator/ops-machine/bin/ops-coordinator-take', 'client-work'],
     ['operator/ops-machine/bin/ops-coordinator-run', 'client-work'],
     ['operator/ops-machine/bin/walled-agent', 'client-work'],
     ['operator/ops-machine/bin/walls', 'client-work'],
     ['operator/ops-machine/bin/ops-coordinator-tick', 'client-work'],
-    ['operator/ops-machine/bin/ops-monitor', 'client-work'],
-    ['operator/ops-machine/bin/workrunner-agent', 'client-work'],
-    ['operator/ops-machine/bin/finisher-walls', 'client-work'],
     ['operator/ops-machine/run', 'client-work'],
     ['operator/ops-machine/workspaces.json', 'seat'],
     // The workspace's own upkeep runs no client job.

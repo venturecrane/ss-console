@@ -24,8 +24,7 @@ does not find by its old name, finds it and leaves the stop alone.
 ``ticks`` prints the names ps may show for the scripts scheduled now, old and new, one a line (bin/ops-idle-stop).
 
 Exit 0 done; 2 a name or a usage that is not one; 1 anything else (the schedule loaded before is still loaded).
-Test seams: OPS_SCHEDULE_FILE (the image's file), OPS_SCHEDULE_BIN (its scripts), OPS_SCHEDULE_LOAD (the crontab
-command).
+Test seams: OPS_SCHEDULE_FILE (the image's file), OPS_SCHEDULE_BIN (its scripts).
 """
 
 from __future__ import annotations
@@ -154,7 +153,7 @@ def install(switched_on: str = "") -> int:
         said = "# The schedules that are off on this Machine (ops-schedule off|on <name>), one script a line.\n"
         write(OFF, said + "".join(f"{n}\n" for n in [*off, *carried]))
     write(TAB, rendered(image, [*off, *carried]))
-    done = subprocess.run([os.environ.get("OPS_SCHEDULE_LOAD", "crontab"), str(TAB)], check=False)
+    done = subprocess.run(["crontab", str(TAB)], check=False)
     if done.returncode:
         print(f"ops-schedule: crontab refused {TAB} (exit {done.returncode})", file=sys.stderr)
         return 1

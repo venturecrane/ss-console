@@ -73,8 +73,8 @@ export const TOUCH_RULES = [
   // The workspace's programs that run a client's task, named for the component
   // they belong to: `coordinator` (its tick, its taking of a task and a task's
   // run), `supervisor`, and `walled` and `walls` (the agent and its fence);
-  // until 2026-12-30 `finisher`, `workrunner` and `monitor`, which the old-name
-  // links still carry. A new program of any of them carries its name and is
+  // until 2026-12-30 `finisher`, `workrunner` and `monitor`, which a change from
+  // before then still names. A new program of any of them carries its name and is
   // caught here; the workspace's own upkeep (triage, failover, idle stop, sweep,
   // the shell) is not. The launcher they all start the checkout's code with is
   // one of them.
