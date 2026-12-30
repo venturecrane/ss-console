@@ -334,10 +334,6 @@ def render_plain(text: str) -> str:
     return "\n".join(out).rstrip("\n") + ("\n" if text.endswith("\n") else "")
 
 
-#: An em or en dash with its horizontal whitespace, for a rendered report. A line
-#: beginning with a dash is a list item, so newlines are never absorbed.
-_REPORT_DASH = re.compile(r"[ \t]*[—–][ \t]*")
-
 #: A spaced em dash between two plain lower-case words, the one dash a comma can
 #: stand for. A name has a capital; a measured range has a figure before its unit.
 _PLAIN_DASH = re.compile(r"(?<!\d )\b([a-z]+) — (?=[a-z]+\b)")
@@ -376,16 +372,15 @@ def render_message_plain(text: str) -> str:
     """A model's message as the plain text a person reads, before any scan.
 
     :func:`render_plain` (headings, ``**bold**``, backtick spans), then the
-    underscore emphasis markers, then every dash as a comma. For a send whose
+    underscore emphasis markers, then :func:`normalize_dashes`. For a send whose
     text is a model's final response with no chance to retry (a routine's email,
     ``shared.space_delivery``): the caller scans AND sends the result, so the
-    inspected text and the delivered text are the same bytes. Subtractive except
-    the dash, which becomes a comma.
+    inspected text and the delivered text are the same bytes.
     """
     out = render_plain(text)
     out = _RE_UNDER_BOLD.sub(r"\1", out)
     out = _RE_UNDER_EM.sub(r"\1", out)
-    return _REPORT_DASH.sub(", ", out)
+    return normalize_dashes(out)
 
 
 def _strip_inline(raw: str) -> str:
