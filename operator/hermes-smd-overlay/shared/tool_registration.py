@@ -17,11 +17,42 @@ then found no top-level ``parameters`` key and advertised every overlay tool to 
 model with empty parameters — the model saw the tool name but could not pass any
 argument (``query``, ``message_id``, ``mailbox``, ...). Routing every registration
 through :func:`register_wrapped_tool` makes that shape impossible to get wrong.
+
+It is also where a renamed tool is offered under its older name (``shared.older_names``),
+so no plugin has to remember to: a skill of the release before asks whether that name is
+among the tools, and Hermes' "Did you mean" answers only a call.
 """
 
 from __future__ import annotations
 
+from functools import wraps
 from typing import Any
+
+from shared.older_names import by_older_argument, older_name
+
+
+def _hearing_older_arguments(schema: dict[str, Any], handler: Any) -> tuple[dict[str, Any], Any]:
+    """``schema`` and ``handler`` taking each renamed argument under its older name too.
+
+    Hermes refuses an argument a closed schema does not declare, so the older one is
+    declared; the handler sees today's name only, and today's wins when both are given.
+    """
+    parameters = schema["parameters"]
+    properties = parameters.get("properties") or {}
+    today = by_older_argument(properties)
+    if not today:
+        return schema, handler
+    older = {
+        was: {**properties[now], "description": f"The same as {now}, under its earlier name."}
+        for was, now in today.items()
+    }
+
+    @wraps(handler)
+    def heard(args: dict[str, Any], **kwargs: Any) -> Any:
+        given = {today[k]: v for k, v in args.items() if k in today}
+        return handler({**given, **{k: v for k, v in args.items() if k not in today}}, **kwargs)
+
+    return {**schema, "parameters": {**parameters, "properties": {**properties, **older}}}, heard
 
 
 def register_wrapped_tool(
@@ -43,6 +74,10 @@ def register_wrapped_tool(
     through unchanged (its description is backfilled from ``description`` only if
     absent). Everything else (``requires_env``, ``emoji``, ``check_fn``, ...) is
     forwarded to ``ctx.register_tool`` untouched via ``**kwargs``.
+
+    A renamed tool is registered twice: the older entry has the same parameters and
+    the same handler, and says in one line which tool it is. A renamed argument is
+    taken under both names, whatever the tool is called.
     """
     if "parameters" in schema:
         wrapped: dict[str, Any] = {**schema}
@@ -51,11 +86,17 @@ def register_wrapped_tool(
     else:
         wrapped = {"description": description, "parameters": schema}
 
-    ctx.register_tool(
-        name=name,
-        toolset=toolset,
-        schema=wrapped,
-        handler=handler,
-        description=description,
-        **kwargs,
-    )
+    wrapped, handler = _hearing_older_arguments(wrapped, handler)
+    offered = [(name, wrapped, description)]
+    if (older := older_name(name)) != name:
+        same = f"The same tool as {name}, under its earlier name. Call one of them, once."
+        offered.append((older, {**wrapped, "description": same}, same))
+    for called, said, line in offered:
+        ctx.register_tool(
+            name=called,
+            toolset=toolset,
+            schema=said,
+            handler=handler,
+            description=line,
+            **kwargs,
+        )
