@@ -331,6 +331,23 @@ def test_a_rule_about_layout_is_kept_as_layout(desk) -> None:
     assert kept in desk.store()
 
 
+@pytest.mark.parametrize(
+    ("words", "kind"),
+    [
+        ("For every legal draft, save each statute it cites in a folder on the matter.", "named_in_the_rule"),
+        ("Save a PDF beside the Word file of each demand letter.", "demand_letter"),
+    ],
+)
+def test_a_rule_about_what_is_saved_with_a_document_is_kept(desk, words, kind) -> None:
+    """FALSIFIER: it went to SMD, and the person was told it was not set up (2026-12-30)."""
+    desk.email(PARALEGAL, words)
+    out = desk.state(words, kind, about="files")
+    assert out["accepted"] is True and "for everyone here: " in out["say"] and words[:40] in out["say"]
+    desk.install()
+    kept = desk.store()[out["proposal_id"]]
+    assert (kept["text"], kept["doc_kinds"]) == (words, [kind])
+
+
 def test_words_that_are_not_in_this_email_are_never_recorded(desk) -> None:
     desk.email(PARALEGAL, "Thanks, all good.", quoted=RULE)
     assert desk.state(RULE, "demand_letter")["accepted"] is False

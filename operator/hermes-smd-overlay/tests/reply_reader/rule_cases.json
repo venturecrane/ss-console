@@ -1389,5 +1389,142 @@
    1
   ],
   "why": "nothing names the documents"
+ },
+ {
+  "id": "saved-beside-every-draft",
+  "email": [
+   "Hi,",
+   "For every legal draft you do for the office, put the full text of each statute it cites in a folder on the matter called Statutes.",
+   "This should be a rule here.",
+   "Pat"
+  ],
+  "quote": [
+   "For every legal draft you do for the office, put the full text of each statute it cites in a folder on the matter called Statutes."
+  ],
+  "doc_kinds": [
+   "named_in_the_rule"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "same",
+  "why": "what is saved with a document is a rule like any other",
+  "about": "files"
+ },
+ {
+  "id": "pdf-beside-from-now-on",
+  "email": [
+   "Pat here.",
+   "Save this one as a PDF too, and do that with all our demand letters from now on."
+  ],
+  "quote": [
+   "Save this one as a PDF too, and do that with all our demand letters from now on."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "same",
+  "why": "asked now and from now on",
+  "about": "files"
+ },
+ {
+  "id": "copied-this-once",
+  "email": [
+   "Please copy the cited statutes into a folder on this matter and call it Statutes.",
+   "Pat"
+  ],
+  "quote": [
+   "Please copy the cited statutes into a folder on this matter and call it Statutes."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "want": "not_a_rule",
+  "why": "this one matter, this one time",
+  "about": "files"
+ },
+ {
+  "id": "saved-and-sent",
+  "email": [
+   "Save each demand letter in the Demands folder and email a copy to Robin.",
+   "Pat"
+  ],
+  "quote": [
+   "Save each demand letter in the Demands folder and email a copy to Robin."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "about": "files",
+  "want": "missing",
+  "lines": [
+   1
+  ],
+  "why": "sending, holding and permission are not the assistant's to keep"
+ },
+ {
+  "id": "held-until",
+  "email": [
+   "Hold each demand letter until Friday.",
+   "Pat"
+  ],
+  "quote": [
+   "Hold each demand letter until Friday."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "about": "files",
+  "want": "missing",
+  "lines": [
+   1
+  ],
+  "why": "sending, holding and permission are not the assistant's to keep"
+ },
+ {
+  "id": "filed-without-asking",
+  "email": [
+   "You can file each demand letter without asking me.",
+   "Pat"
+  ],
+  "quote": [
+   "You can file each demand letter without asking me."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "about": "files",
+  "want": "missing",
+  "lines": [
+   1
+  ],
+  "why": "sending, holding and permission are not the assistant's to keep"
+ },
+ {
+  "id": "named-and-foldered",
+  "email": [
+   "Name every demand letter with the client's last name first and keep it in the Demands folder.",
+   "Pat"
+  ],
+  "quote": [
+   "Name every demand letter with the client's last name first and keep it in the Demands folder."
+  ],
+  "doc_kinds": [
+   "demand_letter"
+  ],
+  "whose": "everyone",
+  "reader": null,
+  "about": "files",
+  "want": "same",
+  "why": "names and folders are"
  }
 ]
