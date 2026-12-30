@@ -78,6 +78,13 @@ class NegotiationBroker:
         """The slot of now queued, as its cron's pre_run asks; a refusal is the broker's to give."""
         return self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
 
+    def recent(self) -> list[dict[str, Any]]:
+        """The latest runs, newest first: each one's id, state and reason (one is open at a time)."""
+        v = self.client._request({"action": "negotiation_job_status"}).get("jobs")
+        if not isinstance(v, list):
+            raise BrokerError("negotiation_job_status carried no list of runs")
+        return v
+
     def month_cents(self, exclude_job_id: str) -> int:
         """This Pacific month's negotiation spend, the job itself left out
         (``exclude_job_id``): its child adds its own spend, so a resumed job

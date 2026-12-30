@@ -11,7 +11,8 @@ missing field was never entered. ``add_negotiation_rows`` fills rows the way
 re-read immediately before the write, then read back and report each row.
 ``refresh_operator_details`` (runner-only, not a tool) is the one change to an
 entered value: a tab summary the Operator itself wrote, kept true after a run
-adds a row. A summary the firm wrote is refused.
+adds a row. A summary the firm wrote is refused. ``layout_take_back`` (also
+runner-only) clears one row the Operator itself entered.
 
 Classified READ and INTERNAL_WRITE: the firm's own record, nothing sent,
 signed or settled."""
@@ -311,7 +312,8 @@ def _same(key: str, want: Any, got: Any) -> bool:
         return norm("demand_amount", want) == norm("demand_amount", got)
     if field == "date":
         return norm("demand_date", want) == norm("demand_date", got)
-    return str(want).strip() == str(got if got is not None else "").strip()
+    # A cleared field reads back as None, on either side of the comparison.
+    return str(want if want is not None else "").strip() == str(got if got is not None else "").strip()
 
 
 def _row_prefix(key: str) -> str:
@@ -571,8 +573,7 @@ def refresh_operator_details(
     matter_id: str, details: str, expected: str, plaintiff_index: int | None = None
 ) -> dict[str, Any]:
     """Rewrite a Negotiation Details SUMMARY the Operator itself wrote, so it
-    says what the tab now holds. The one change to an entered value this
-    connector makes, and only this narrow: the value on the tab must still be
+    says what the tab now holds. It is this narrow: the value on the tab must still be
     exactly ``expected`` (what the caller read and based ``details`` on) AND
     open with the Operator's own "Entered <date> from the offer letters ..."
     sentence, and ``details`` must open with it too. A summary the firm wrote

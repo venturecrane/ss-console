@@ -147,6 +147,16 @@ def label_of(row: dict[str, Any], side: str) -> str:
     return label if side == "theirs" and label.removesuffix(_LIMITS).endswith(kinds) else ""
 
 
+def own_entry(row: dict[str, Any]) -> bool:
+    """Whether a row has the form of one the Operator entered: figures of ONE side only (one event, one row),
+    under a note in ``note``'s whole form whose label is that side's. Refuses an answer someone added beside our
+    demand, a note in other words, and one cut short. A person's edit can still keep the form, and no pattern can
+    tell: that is judged by whoever reads the note (``take_back``'s dry run)."""
+    sides = [s for s, p in (("ours", "demand"), ("theirs", "offer"))
+             if any(row.get(f"{p}_{f}") not in (None, "") for f in ("amount", "date"))]  # fmt: skip
+    return len(sides) == 1 and bool(label_of(row, sides[0]))
+
+
 def details_for(tab: dict[str, Any], today: str) -> str:
     """The summary an EMPTY tab gets with its first row; never one already set."""
     if tab.get("rows") or tab.get("details"):
@@ -168,6 +178,7 @@ __all__ = [
     "note",
     "number",
     "operator_kept",
+    "own_entry",
     "party",
     "real_date",
     "source_phrase",
