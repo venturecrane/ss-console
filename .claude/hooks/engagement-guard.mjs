@@ -145,7 +145,7 @@ try {
     process.stderr.write(
       `engagement-guard: the engagements repo is not checked out at ${engagementsDir()}, so Law 2 ` +
         `cannot be evaluated for "${suffix}" -- and "cannot evaluate" must not read as "permitted". ` +
-        `Client dossiers and correspondence live in the private repo. Clone it:\n\n` +
+        `Client dossiers and agreements live in the private repo. Clone it:\n\n` +
         `  git clone https://github.com/venturecrane/engagements.git ${engagementsDir()}\n\n` +
         `(Set SS_ENGAGEMENTS_DIR if you keep it elsewhere.)\n`
     )

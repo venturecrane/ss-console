@@ -129,7 +129,7 @@ Secrets never enter any of these tables; non-secret references (token pointers) 
 
 | Table | What it holds |
 | --- | --- |
-| `client_obligations` | The obligation register (migration 0117, [ADR 0088](/admin/playbook/obligation-register)): every piece of work SMD owes a client. Carries a window (`window_start`/`window_end`) distinct from `due_at`, a closed nine-value `kind`, and a pointer to the source that created it. `origin` says whether the row was `imported` (derived each run from GitHub, `fleet_alert_state`, `operator_change_requests`) or `captured` (recorded from a client letter with a verbatim quote the CLI string-matched). Failure is `parked`, never terminal. |
+| `client_obligations` | The obligation register (migration 0117, [ADR 0088](/admin/playbook/obligation-register)): every piece of work SMD owes a client. Carries a window (`window_start`/`window_end`) distinct from `due_at`, a closed nine-value `kind`, and a pointer to the source that created it. `origin` says whether the row was `imported` (derived each run from GitHub, `fleet_alert_state`, `operator_change_requests`) or `captured` (recorded from an email, cited by sender, date and subject with a short quote no code checks). Failure is `parked`, never terminal. |
 | `reconcile_runs` | One row per reconciler pass, with both denominators and the Actions run URL. `client_obligations.reconcile_run_id` is a foreign key into it, which is what makes "only a CI run may certify closure" a database constraint rather than a convention. |
 
 ## Conventions

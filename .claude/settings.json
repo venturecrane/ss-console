@@ -90,7 +90,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Read",
+        "matcher": "Read|mcp__claude_ai_Gmail__get_thread|mcp__claude_ai_Gmail__get_message",
         "hooks": [
           {
             "type": "command",

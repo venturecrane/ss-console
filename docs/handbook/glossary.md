@@ -49,7 +49,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **A&P.** Short for Ashton & Price, the first client running an Operator in production. Handbook pages that cite the first live engagement use the abbreviation.
 
-**obligation register.** The single list of every piece of work SMD owes a client, held in the D1 table `client_obligations` and read from a terminal with `.claude/bin/register list`. Most rows are imported nightly; obligations stated in client letters are recorded by the session that reads them (ADR 0088). See [What We Owe Clients](/admin/playbook/obligation-register).
+**obligation register.** The single list of every piece of work SMD owes a client, held in the D1 table `client_obligations` and read from a terminal with `.claude/bin/register list`. Most rows are imported nightly; obligations stated in client emails are recorded by the session that reads them (ADR 0088). See [What We Owe Clients](/admin/playbook/obligation-register).
 
 ## Running SMD day to day
 
@@ -67,7 +67,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **attested.** Evidence SMD can show exists but cannot check itself, such as a filing inside a client's own system where SMD's checks hold no credential. Different from evidence a check can probe directly ([What We Owe Clients](/admin/playbook/obligation-register)).
 
-**`/eos` Check I.** The end-of-session step that asks whether the session read client correspondence and, if so, whether every promise in it was recorded in the obligation register. It records; it never blocks ([What We Owe Clients](/admin/playbook/obligation-register)).
+**`/eos` Check I.** The end-of-session step that asks whether the session read client email and, if so, whether every promise in it was recorded in the obligation register. It records; it never blocks ([What We Owe Clients](/admin/playbook/obligation-register)).
 
 **team@.** `team@smd.services`, the shared inbox where SMD's systems send every alert and report, from "SMD Services Ops". Reading it is the first step of the daily routine ([The Administrator's Week](/admin/playbook/administrators-week)).
 

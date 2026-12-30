@@ -6,7 +6,7 @@
  *   1. IMPORT. Derive obligations from every source a machine can enumerate --
  *      client-labelled GitHub issues, open fleet_alert_state rows, operator
  *      change requests. Derived capture is the half that cannot be forgotten;
- *      the CLI covers only letters, which no source exposes.
+ *      the CLI covers only emails, which no source exposes.
  *   2. PROBE. For every non-terminal row, re-read the real surface and decide
  *      verified / still open / overdue / cannot-evaluate. Never reads a `done`
  *      flag: a status column is a claim about the world, and the world is what
