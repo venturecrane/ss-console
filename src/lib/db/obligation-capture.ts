@@ -1,8 +1,8 @@
 /**
- * The letter-capture side of the obligation register (ADR 0088).
+ * The hand-capture side of the obligation register (ADR 0088).
  *
- * `.claude/bin/register` records obligations stated in client letters and
- * marks them delivered by citing the letter that kept them. Until 2026-09-25 it
+ * `.claude/bin/register` records obligations stated in client emails and
+ * marks them delivered by citing the email that kept them. Until 2026-09-25 it
  * did that with its own string-built SQL shipped to `wrangler d1 execute`: a
  * second write implementation of `client_obligations` beside
  * `upsertObligation`, whose column lists had already drifted (review
@@ -158,7 +158,7 @@ export async function markDeliveredAttested(
  *
  * The inverse of `markDeliveredAttested`: nothing was delivered, so the row
  * goes to `cancelled`, never through `delivered`. The evidence is the client's
- * own letter withdrawing the ask, read off the archive's main, and the
+ * own email withdrawing the ask, cited by sender, date and subject, and the
  * disposition names it so a later reader can tell "we dropped it" from "they
  * did". The reconciler's `withdraw` covers imported rows whose source cleared;
  * this is the hand-captured half, and it is a Captain act (found 2026-09-28:
@@ -204,7 +204,7 @@ export async function markCancelledAttested(
  * `active` row still carrying the withdrawn delivery's receipt would probe
  * present every night and be refused certification every night. With the
  * evidence gone the row probes `absent` and is owed work again, which is what
- * a reopened promise is. The disposition names the letter and the reason, so
+ * a reopened promise is. The disposition names the email and the reason, so
  * the row still says why it left `delivered`.
  */
 export async function markReopenedAttested(
@@ -286,9 +286,8 @@ export async function markRetired(
  * Record that a row is waiting on someone else (`-> awaiting_external`), then
  * READ IT BACK.
  *
- * The evidence is a letter on the archive's main that says the next step is
- * theirs; the disposition stores its commit-pinned locator and the verbatim
- * quote. The evidence_* columns are deliberately NOT set: an attested row with
+ * The evidence is an email that says the next step is theirs; the disposition
+ * stores its reference and the verbatim quote. The evidence_* columns are deliberately NOT set: an attested row with
  * a receipt probes `present`, and the nightly run would then certify work
  * nobody did. A row in this state does not raise the undated aging alert,
  * because "open N days" is then a fact about the other party, not about us.

@@ -270,7 +270,7 @@ function assertRecurringWindow(input: UpsertObligationInput): void {
  *
  * Identity is (customer_slug, kind, stable_key). On conflict this refreshes
  * the human sentence, the quotes, the dates and last_seen_at — and
- * deliberately does NOT touch `state`. Re-extracting a letter or re-importing
+ * deliberately does NOT touch `state`. Re-recording an email or re-importing
  * from GitHub proves an obligation is still stated at its source; it must
  * never resurrect a row somebody already closed.
  */

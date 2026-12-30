@@ -4,6 +4,7 @@
 - **Date:** 2026-07-27
 - **Revised:** 2026-08-01
 - **Amended:** 2026-10-22 by [ADR 0095](./0095-one-repository-for-the-seat-runtime.md) (Decision §2's build dependency is gone)
+- **Amended:** 2026-12-30 (Captain): `venturecrane/engagements` no longer keeps copies of client emails. The email in the mailbox is the record: read it there, cite its sender, date and subject, never save a copy in either repository.
 - **Issue:** [#1960](https://github.com/venturecrane/ss-console/issues/1960), [#2116](https://github.com/venturecrane/ss-console/issues/2116)
 - **Builds on:** ADR 0015 (Hermes fork posture — the overlay's open-source decision)
 
