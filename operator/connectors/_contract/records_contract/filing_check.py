@@ -88,15 +88,15 @@ def _office(name: str) -> bool:
     return name.lower().endswith((".docx", ".xlsx"))
 
 
-def _new(doc: Document) -> Document:
-    """A new document with nothing hidden in it from the paper it was started from; a new version as it is."""
-    return doc if doc.revises else replace(doc, data=hidden.emptied(doc.data))
+def _as_saved(doc: Document) -> Document:
+    """``doc`` with nothing hidden in it that came from another matter's paper."""
+    return replace(doc, data=hidden.as_saved(doc.data, doc.matter, new=not doc.revises))
 
 
 def ready(doc: Document, checks: Checks) -> Document:
-    """``doc`` as it is filed: a new one emptied of what it hides, and an office file through the pack's filing scrub.
+    """``doc`` as it is filed: emptied of what another matter's paper left hidden in it, and an office file through the pack's filing scrub.
     A scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
-    doc = _new(doc)
+    doc = _as_saved(doc)
     if checks.ready is None or not _office(doc.name):
         return doc
     try:
@@ -126,7 +126,7 @@ def check(
         if getattr(checks, part) is None and _needed(part, docs):
             out.append({"code": "check_unavailable", "file": "", "part": part})
     for doc in docs:
-        doc = _new(doc)
+        doc = _as_saved(doc)
         if checks.ready is not None and _office(doc.name):
             try:
                 doc = replace(doc, data=checks.ready(doc.data))
