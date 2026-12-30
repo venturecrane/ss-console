@@ -1,14 +1,15 @@
 """Which newly saved documents the negotiation watch reads: an offer-related
-file NAME, in a format it can read, and every EMAIL saved near one (``near``).
+file NAME, in a format it can read. The emails saved near one (``near``) go with
+it as earlier papers (``view``), whatever they are called.
 
 An email that sends a demand is often saved under its subject alone (a claim number and a name): the
 demand's letter was read, the email never was, and the demand was taken for one that never went out
-(2026-12-29). The names cannot tell which email sent it, so all that were saved around that time are read
-and the readers say which, whatever they are called.
+(2026-12-29).
 
-COVERAGE GAP (named on purpose, in the skill doc too): with no such file near it, an
-offer saved as "Scan_0042.pdf" or "Correspondence.pdf" is not read, and its
-offer is not entered or announced. The firm's own offer letters and the
+COVERAGE GAP (named on purpose, in the skill doc too): selection is by name. An
+offer saved as "Scan_0042.pdf" or "Correspondence.pdf", or made only in an email
+whose name says nothing of one, is not entered or announced, and an email saved
+after its letter was read is not looked at. The firm's own offer letters and the
 carriers' emails are named by the staff who save them, which is what the
 2026-10-09 backfill measured; a generic name is the residue.
 """
@@ -30,7 +31,7 @@ NAME = re.compile(
 )
 EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".msg", ".eml"})
 EMAILS = frozenset({".msg", ".eml"})
-#: How long before or after a file an email is saved to be read with it.
+#: How long before or after a file an email is saved to go with it.
 NEAR = dt.timedelta(hours=1)
 
 

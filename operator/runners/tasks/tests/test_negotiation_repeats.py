@@ -207,34 +207,3 @@ def test_a_paper_that_never_opens_stays_counted_after_its_last_try(tmp_path, mon
         counts.append(plan["not_read"])
         assert seat.enter(job, seat.record(job, plan, both(), failed=("e1",) if new[-1] else ()), capsys)[0] == 0
     assert (new, counts) == ([True, True, True, False, False], [1, 1, 1, 1, 1])
-
-
-@pytest.mark.parametrize("opens", [True, False])
-def test_an_unread_email_saved_near_an_offer_is_told_to_smd_once_and_never_to_the_firm(
-    tmp_path, monkeypatch, capsys, opens
-):
-    """One whose attachment is a scan, and one no try opens: read only for when it was saved, counted like any other."""
-    seat = _seat(tmp_path, monkeypatch)
-    seat.sb.add_file("o1", "Offer o1", carrier_email(OFFER, 5), "2026-10-05T18:00:00Z")
-    seat.sb.add_file("x1", "Lunch Friday", _email_with_scan() if opens else b"", "2026-10-05T18:20:00Z")
-    offer, told, texts = _offer("o1", about_words="Dana Example"), [], []
-    for n in range(5):
-        before = len(seat.client.alerts)
-        job, _dry = seat.run(both(*([] if n else [offer])), capsys, failed=() if opens or n > 2 else ("x1",))
-        told += [(n, a["detail"]) for a in seat.client.alerts[before:]]
-        texts += [x["text"] for x in seat.notices(job)]
-    ((when, detail),) = told
-    assert when == (0 if opens else 2)
-    assert detail.endswith("0 events left off; matter 200123; 1 paper could not be read in full")
-    assert len(texts) == 1 and "$15,000" in texts[0]
-
-
-def test_two_scans_nobody_has_read_are_two_papers(tmp_path, monkeypatch, capsys):
-    """An earlier paper saved twice is given once, by its words; these have none, so nothing says they are one."""
-    seat = _seat(tmp_path, monkeypatch)
-    for fid in ("s1", "s2"):
-        seat.sb.add_file(fid, f"Offer {fid}", _scan(), "2026-10-05T18:00:00Z", ext=".pdf")
-    seat.run(both(), capsys)
-    seat.sb.add_file("r9", "Offer r9", _reply(9), "2026-10-09T18:00:00Z")
-    plan = seat.plan(seat.submit(), capsys)
-    assert ({d["file_id"] for d in plan["earlier"]}, plan["not_read"]) == ({"s1", "s2"}, 2)

@@ -4,10 +4,8 @@ anything (``enter_by_workspace``), which refuses to write when the two differ.
 
 For every open matter, and every matter that left Open with a document kept new: its files, its cursor, and its NEW files. A matter the watch has never seen is
 seeded (``seat_view.seed_split``), and its earlier offer-named files are read quietly when its tabs
-hold no offer. Of the new files, the ones whose NAME is offer-related are read, and the emails saved near an offer-named
-file of the matter, new or not (``select.near``). An email an earlier run passed unread is new again when an offer-named
-file is saved near it: nobody has judged it. At most ``MAX_DOCS`` files a run, the offer-named first, then the oldest
-saved: the rest stay new for the next run.
+hold no offer. Of the new files, the ones whose NAME is offer-related are read. At most ``MAX_DOCS`` named files a run, oldest saved first: the rest
+stay new for the next run.
 
 Read only: nothing here writes the firm's records or the lane's state.
 """
@@ -24,7 +22,7 @@ from typing import Any
 
 from .. import arrivals
 from . import plan_budget, seat_view, state as state_mod
-from .select import EXTENSIONS, extension, full_name, near, select
+from .select import EXTENSIONS, extension, full_name, select
 
 LANE = "negotiation"
 #: The most documents one run reads (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation").
@@ -49,11 +47,6 @@ class Matter:
     quiet: set[str] = field(default_factory=set)
     named: list[dict[str, Any]] = field(default_factory=list)
     unnamed: list[dict[str, Any]] = field(default_factory=list)
-    #: Files an earlier run passed without reading, their names saying nothing of an offer (``state_mod.NOT_READ``).
-    passed: set[str] = field(default_factory=set)
-    #: The emails read only for being saved near an offer. Any email of the matter may be one, so the firm is told
-    #: nothing of one that cannot be read; SMD is, as of any other.
-    beside: set[str] = field(default_factory=set)
 
     @property
     def id(self) -> str:
@@ -67,7 +60,7 @@ class Matter:
 @dataclass
 class Scan:
     matters: list[Matter]
-    #: The files this run reads, oldest saved first, at most ``MAX_DOCS``: (matter id, file id).
+    #: The named files this run reads, oldest saved first, at most ``MAX_DOCS``: (matter id, file id).
     planned: list[tuple[str, str]]
     #: Named new files left for a later run (past the cap).
     left: int
@@ -150,8 +143,8 @@ def scan(
         matters.append(m)
         if n % PROGRESS_EVERY == 0:
             pace.line("listing", n=n, of=len(rows), skipped=len(skipped))
-    named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: (not select(x[1]), saved_key(x[1])))
-    planned = [(mid, str(f["id"])) for mid, f in sorted(named[:MAX_DOCS], key=lambda x: saved_key(x[1]))]
+    named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: saved_key(x[1]))
+    planned = [(mid, str(f["id"])) for mid, f in named[:MAX_DOCS]]
     pace.line("listed", n=len(rows), skipped=len(skipped), named=len(named), planned=len(planned))
     return Scan(matters=matters, planned=planned, left=max(0, len(named) - MAX_DOCS), skipped=skipped)
 
@@ -182,14 +175,8 @@ def _matter(
         m.quiet = set(quiet_kept.get(mid) or []) if isinstance(quiet_kept, dict) else set()
         base = prior
     new = arrivals.new_since(files, base)
-    kept = state_mod.load(state / state_mod.NOT_READ, {})
-    m.passed = {str(i) for i in kept.get(mid) or []} if isinstance(kept, dict) else set()
-    again = near([f for f in files if str(f["id"]) in m.passed and f not in new], [f for f in new if select(f)])
-    beside = near(new, [f for f in files if select(f)])
-    read = [*(f for f in new if select(f) or f in beside), *again]
-    m.beside = {str(f["id"]) for f in read if not select(f)}
-    m.named = sorted(read, key=saved_key)
-    m.unnamed = sorted((f for f in new if f not in read and readable(f)), key=saved_key)
+    m.named = sorted((f for f in new if select(f)), key=saved_key)
+    m.unnamed = sorted((f for f in new if not select(f) and readable(f)), key=saved_key)
     if m.named or m.unnamed:
         read_tabs(mid)  # the tabs the run decides against; a matter whose tabs do not read waits
     return m

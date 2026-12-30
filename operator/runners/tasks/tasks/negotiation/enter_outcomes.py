@@ -26,8 +26,7 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
   when it was new, and whether it gave a row then is not known here.
 * ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``): held for SMD, the firm told nothing. KNOWN
   LIMIT: one email saved to two matters in different runs, or as files whose bytes differ, is entered on both.
-* A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told; SMD
-  alone of an email read only for being saved near an offer (``scan.Matter.beside``).
+* A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
 only on papers saved earlier is not entered and told to no one: they were judged when they were new.
@@ -54,6 +53,7 @@ from smokeball_connector.layout_sections import ROWS
 
 from .. import arrivals
 from . import notice as notice_mod, quotes, rows as rows_mod, scan as scan_mod, state as state_mod, votes
+from .select import select
 from .votes import ACCEPTANCE, Agreed, Papers, Question
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -252,8 +252,10 @@ def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers) -> bool:
 
 
 def _earlier(sources: list[votes.Source], p: Papers) -> bool:
-    """One of its papers is an earlier one: the firm heard of the event when that paper was new."""
-    return any(f in p.docs and f not in p.new for f, _n in sources)
+    """One of its papers is an earlier offer-named one: the firm heard of the event when that paper was new, which
+    an email there only for being saved near an offer never was (``select.near``)."""
+    old = [d for f, _n in sources if (d := p.docs.get(f)) and f not in p.new]
+    return any(select({"name": d.name, "ext": d.ext}) for d in old)
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,
@@ -333,7 +335,7 @@ def _failed(pm: _Matter, fid: str) -> None:
         return
     pm.attempts[fid] = None
     pm.hold(fid, {"side": "", "kind": "unread", "cents": None, "date": "", "row": None}, GAVE_UP, [fid])
-    if fid not in pm.m.quiet | pm.m.beside:
+    if fid not in pm.m.quiet:
         rec = {"unread": True, "status": "not_entered", "reason": GAVE_UP}
         text = notice_mod.compose(pm.matter, pm.meta(fid), rec)
         pm.notices.append({"type": "fixed", "text": text, "matter": pm.matter})
@@ -385,8 +387,7 @@ def _finish(pm: _Matter, read: set[str]) -> dict[str, Any]:
     base = m.prior if m.prior is not None else arrivals.manifest_of(m.seeded)
     live = arrivals.manifest_of(m.files)
     rows = [{"id": fid, "modified": stamp} for fid, stamp in live.items() if fid not in kept]
-    # One passed unread and wanted now is left off, so the next run finds it new.
-    rows += [{"id": fid, "modified": base[fid]} for fid in sorted(kept - m.passed) if fid in base]
+    rows += [{"id": fid, "modified": base[fid]} for fid in sorted(kept) if fid in base]
     files = {fid: sorted({*pm.before(fid), *pm.sent.get(fid, [])}) for fid in sorted(pm.kept)}
     return {
         "matter": pm.matter,
@@ -398,7 +399,6 @@ def _finish(pm: _Matter, read: set[str]) -> dict[str, Any]:
         "quiet": sorted(m.quiet & kept),
         "retrying": {"number": pm.matter["number"], "title": pm.matter["title"], "files": files} if files else None,
         "not_read": sorted({str(f["id"]) for f in m.unnamed} - read),
-        "taken": sorted({str(f["id"]) for f in m.named} & m.passed),
         "counts": dict(pm.counts),
         "outcomes": pm.outcomes,
     }

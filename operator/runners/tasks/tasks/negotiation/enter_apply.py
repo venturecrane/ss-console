@@ -155,10 +155,9 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
         else:
             got[mid] = value
         state_mod.dump(state / name, got)
-    taken = set(mp.get("taken") or [])  # none in a plan an earlier release saved
-    if mp["not_read"] or taken:
+    if mp["not_read"]:
         got = state_mod.load(state / state_mod.NOT_READ, {})
-        got[mid] = sorted({*got.get(mid, []), *mp["not_read"]} - taken)
+        got[mid] = sorted({*got.get(mid, []), *mp["not_read"]})
         state_mod.dump(state / state_mod.NOT_READ, got)
     offer_check.remember(state, mp["held"])
     arrivals.commit(state_mod.LANE, mid, mp["cursor"], data=state)

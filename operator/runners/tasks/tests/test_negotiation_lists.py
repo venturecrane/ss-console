@@ -11,8 +11,9 @@ import pytest
 from negotiation_ws_kit import M1, Seat, aside, both, carrier_email, docx, eml, event, listed, multi
 
 from tasks import arrivals
-from tasks.negotiation import state as state_mod, votes
+from tasks.negotiation import doc_text, state as state_mod, votes
 from tasks.negotiation.enter_apply import TAB_CHANGED
+from tasks.workspace_write import Transient
 from workspace_broker.negotiation_ledger import subject
 
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
@@ -32,8 +33,8 @@ def _seat(tmp_path, monkeypatch, rows: Any = None, tabs: tuple[str, ...] = ()) -
     return seat
 
 
-def _save(seat: Seat, fid: str, name: str, blob: bytes, day: int = 5, ext: str = ".eml", minute: int = 0) -> None:
-    seat.sb.add_file(fid, name, blob, f"2026-10-{day:02d}T18:{minute:02d}:00Z", ext=ext)
+def _save(seat: Seat, fid: str, name: str, blob: bytes, day: int = 5, ext: str = ".eml") -> None:
+    seat.sb.add_file(fid, name, blob, f"2026-10-{day:02d}T18:00:00Z", ext=ext)
 
 
 def _firm_email(body: str, day: int) -> bytes:
@@ -419,46 +420,37 @@ def test_a_tab_changed_before_the_confirm_is_read_again(tmp_path, monkeypatch, c
     assert code == 5 and seat.sb.writes == [] and seat.notices(job) == []
 
 
-# -- the email that sent a letter, whatever it was saved as ---------------------------------------------------------
+# -- the emails saved near a new offer paper, given as earlier papers ------------------------------------------------
 
 
-def _letter_and_what_sent_it(seat: Seat, *, letter_at: int, email_at: int, first: str) -> dict[str, Any]:
-    """Our demand's letter, and its email saved as its subject alone; ``first`` was read by an earlier run."""
-    letter = f"October 5, 2026\nRe: Dana Example\n{DEMAND}\nPat Lawyer"
-    save = {
-        "l1": lambda: _save(seat, "l1", "Demand letter", docx(letter), 5, ".docx", letter_at),
-        "e1": lambda: _save(
-            seat, "e1", "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5), minute=email_at
-        ),
-    }
-    save.pop(first)() if first else None
-    if first:
-        arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
-        state_mod.dump(seat.state / state_mod.NOT_READ, {M1: ["e1"]} if first == "e1" else {})
-    for one in save.values():
-        one()
-    sent = {"by": "email", "file": "e1", "message": 0, "words": "Attached."}
-    return event(
-        [("l1", 0), ("e1", 0)], DEMAND, "demand", 250000, "2026-10-05", date_words="October 5, 2026", sent=sent
-    )
+def _near(seat: Seat, fid: str, blob: bytes, minute: int = 12, mid: str = M1) -> None:
+    """An email saved as its subject alone, ``minute`` past the hour the offer papers are saved at."""
+    seat.sb.add_file(fid, "CLM-0042 Dana Example", blob, f"2026-10-05T18:{minute:02d}:00Z", mid=mid)
 
 
-@pytest.mark.parametrize("first", ["", "l1", "e1"])
-def test_a_demand_whose_email_is_named_by_its_subject_is_entered(tmp_path, monkeypatch, capsys, first):
-    """FALSIFIER: choose papers by their names alone, and the email that proves the demand went out is never read:
-    not beside the letter, not when it was saved first, and not when it is saved after the letter was read."""
+def test_a_demand_whose_email_is_named_by_its_subject_is_entered(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: choose papers by their names alone, and the email that proves the demand went out is never read."""
     seat = _seat(tmp_path, monkeypatch)
-    said = _letter_and_what_sent_it(seat, letter_at=50 if first == "e1" else 0, email_at=50 if first == "l1" else 0,
-                                    first=first)  # fmt: skip
+    _save(seat, "l1", "Demand letter", docx(f"October 5, 2026\nRe: Dana Example\n{DEMAND}\nPat Lawyer"), ext=".docx")
+    _near(seat, "e1", _firm_email("Attached. Dana Example.", 5))
     job = seat.submit()
     seat.take(job)
     plan = seat.plan(job, capsys)
-    assert {d["file_id"] for d in [*plan["documents"], *plan["earlier"]]} == {"l1", "e1"}
-    # The email passed by its name was judged by nobody: it is new when the letter comes.
-    assert set(plan["planned"]) == ({"e1"} if first == "l1" else {"l1", "e1"})
-    code, _out = seat.enter(job, seat.record(job, plan, both(said)), capsys)
-    assert code == 0
+    assert (plan["planned"], [d["file_id"] for d in plan["earlier"]]) == (["l1"], ["e1"])
+    sent = {"by": "email", "file": "e1", "message": 0, "words": "Attached."}
+    said = event([("l1", 0)], DEMAND, "demand", 250000, "2026-10-05", date_words="October 5, 2026", sent=sent)
+    assert seat.enter(job, seat.record(job, plan, both(said)), capsys)[0] == 0
     assert [(r["demand_amount"], r["demand_date"]) for r in _rows(seat).values()] == [("250000", "2026-10-05")]
+
+
+def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    words = "We accept your demand and tender $15,000."
+    _save(seat, "a1", "Acceptance", carrier_email(words, 9), 9)
+    job, _dry = seat.run(both(event([("a1", 0)], words, "acceptance", 15000, "2026-10-09")), capsys)
+    (notice,) = seat.notices(job)
+    assert "accepted our demand of $15,000, per" in notice["text"]
+    assert subject(dict(notice)) == "Acceptance, matter 200123"
 
 
 def test_an_email_far_from_any_offer_or_that_is_no_email_is_not_read(tmp_path, monkeypatch, capsys):
@@ -473,70 +465,78 @@ def test_an_email_far_from_any_offer_or_that_is_no_email_is_not_read(tmp_path, m
     assert plan["planned"] == ["o1"] and plan["earlier"] == []
 
 
-def test_an_earlier_email_saved_twice_is_given_to_the_readers_once(tmp_path, monkeypatch, capsys):
+def test_an_email_that_comes_after_its_offer_was_read_enters_nothing_the_firm_took_off(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: read a nearby email as new, and the offer the firm cleared is entered and emailed again."""
     seat = _seat(tmp_path, monkeypatch)
-    for fid in ("e1", "e2"):
-        _save(seat, fid, "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5))
-    arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
-    _save(seat, "l1", "Demand letter", docx(f"Re: Dana Example\n{DEMAND}"), 5, ".docx", 20)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    seat.run(both(_offer()), capsys)
+    _rows(seat).clear()
+    _near(seat, "e1", carrier_email(OFFER, 5))
     job = seat.submit()
     seat.take(job)
-    assert [d["file_id"] for d in seat.plan(job, capsys)["earlier"]] == ["e1"]
+    plan = seat.plan(job, capsys)
+    assert plan["planned"] == [] and plan["earlier"] == []
+    assert seat.enter(job, seat.record(job, plan, both(_offer("e1"))), capsys)[0] == 0
+    assert _rows(seat) == {} and seat.notices(job) == []
 
 
-def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
+def test_one_email_saved_near_two_matters_offers_keeps_neither_out(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: count a nearby email as this run's own, and the two offers read as one saved to two matters."""
+    seat, other = _seat(tmp_path, monkeypatch), "22222222-2222-4222-8222-222222222222"
+    seat.sb.matter(other, "200456", "Roe v. Example")
+    arrivals.commit("negotiation", other, [], data=seat.state)
+    both_matters = carrier_email("Our letters are attached.", 5)
+    lists = {}
+    for mid, fid, amount in ((M1, "o1", 15000), (other, "o2", 22000)):
+        words = f"We are authorized to offer ${amount:,} to resolve all claims of Dana Example."
+        seat.sb.add_file(fid, "Offer", carrier_email(words, 5), "2026-10-05T18:00:00Z", mid=mid)
+        _near(seat, f"e-{fid}", both_matters, mid=mid)
+        lists[mid] = both(event([(fid, 0), (f"e-{fid}", 0)], words, "offer", amount, "2026-10-05"))
+    job, _dry = seat.run(lists, capsys)
+    assert [seat.sb.tabs[mid][0]["rows"][0]["offer_amount"] for mid in (M1, other)] == ["15000", "22000"]
+    assert [n["status"] for n in seat.notices(job)] == ["entered", "entered"]
+
+
+@pytest.mark.parametrize("fault", [doc_text.Unreadable("empty"), Transient("could not be fetched now")])
+def test_a_nearby_email_that_cannot_be_had_leaves_the_offer_entered(tmp_path, monkeypatch, capsys, fault):
     seat = _seat(tmp_path, monkeypatch)
-    words = "We accept your demand and tender $15,000."
-    _save(seat, "a1", "Acceptance", carrier_email(words, 9), 9)
-    job, _dry = seat.run(both(event([("a1", 0)], words, "acceptance", 15000, "2026-10-09")), capsys)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    _near(seat, "e1", b"")
+    whole = doc_text.fetch
+
+    def fetch(s: Any, mid: str, f: dict[str, Any], scratch: Any) -> Any:
+        if f["id"] == "e1":
+            raise fault
+        return whole(s, mid, f, scratch)
+
+    monkeypatch.setattr(doc_text, "fetch", fetch)
+    job, _dry = seat.run(both(_offer()), capsys)
+    assert [r["offer_amount"] for r in _rows(seat).values()] == ["15000"]
     (notice,) = seat.notices(job)
-    assert "accepted our demand of $15,000, per" in notice["text"]
-    assert subject(dict(notice)) == "Acceptance, matter 200123"
+    assert notice["status"] == "entered"
 
 
-# -- an email read only for being saved near an offer ---------------------------------------------------------------
-
-
-@pytest.mark.parametrize("kept_by_firm", [False, True])
-def test_an_offer_in_an_email_passed_by_its_name_is_entered_or_the_firm_told(
-    tmp_path, monkeypatch, capsys, kept_by_firm
-):
-    """FALSIFIER: give a passed email to the readers as a paper already judged, and an offer made only in it is seen
-    and dropped, and one that could not be entered is told to nobody at the firm."""
-    seat = _seat(tmp_path, monkeypatch)
-    if kept_by_firm:
-        seat.sb.tabs[M1][0] |= {"rows": {0: {"row": 0, "offer_amount": "9000"}}, "details": "Ours."}
-    _save(seat, "e1", "CLM-0042 Dana Example", carrier_email(OFFER, 5), 5)
-    seat.run(both(), capsys)
-    _save(seat, "d1", "Demand response", docx("Re: Dana Example\nPlease call."), 5, ".docx", 20)
-    job, _dry = seat.run(both(_offer("e1")), capsys)
-    (notice,) = seat.notices(job)
-    assert notice["status"] == ("not_entered" if kept_by_firm else "entered") and "$15,000" in notice["text"]
-    assert len(seat.sb.writes) == (0 if kept_by_firm else 1)
-    # Read once: a later paper finds it among the earlier ones.
-    _save(seat, "d2", "Demand question", docx("Re: Dana Example\nPlease write."), 5, ".docx", 40)
-    again = seat.submit()
-    seat.take(again)
-    plan = seat.plan(again, capsys)
-    assert plan["planned"] == ["d2"] and "e1" in [d["file_id"] for d in plan["earlier"]]
-
-
-def test_emails_saved_in_bulk_keep_no_offer_waiting_and_no_demand_from_the_readers(tmp_path, monkeypatch, capsys):
+def test_many_nearby_emails_take_no_offers_place_and_come_after_the_offer_papers(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "dem", "Demand letter", docx(DEMAND), 1, ext=".docx")
     seat.run(both(), capsys)
-    for n in range(25):
-        _save(seat, f"m{n:02d}", f"Status {n}", carrier_email(f"note {n}", 5), 5)
-    seat.run(both(), capsys)
-    _save(seat, "o1", "Offer", carrier_email(OFFER, 6), 5, minute=30)
-    seen: list[str] = []
-    for n in range(2):
-        job = seat.submit()
-        seat.take(job)
-        plan = seat.plan(job, capsys)
-        if not n:
-            assert "o1" in plan["planned"] and "dem" in [d["file_id"] for d in plan["earlier"]]
-        seen += plan["planned"]
-        assert seat.enter(job, seat.record(job, plan, both(*([_offer("o1", 6)] if not n else []))), capsys)[0] == 0
-    # The rest are read in the next run, each once.
-    assert sorted(seen) == sorted(["o1", *(f"m{n:02d}" for n in range(25))])
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    for n in range(30):
+        _near(seat, f"m{n:02d}", carrier_email(f"note {n}", 5), minute=n + 1)
+    job = seat.submit()
+    seat.take(job)
+    plan = seat.plan(job, capsys)
+    assert plan["planned"] == ["o1"] and plan["left"] == 0
+    # The nearest first after the offer papers: what the readers have no room for goes from the end.
+    assert [d["file_id"] for d in plan["earlier"]] == ["dem", *(f"m{n:02d}" for n in range(19))]
+
+
+def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_firm(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: take a nearby email for a paper the firm heard of when it was new, and it hears of neither."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][0] |= {"rows": {0: {"row": 0, "offer_amount": "9000"}}, "details": "Ours."}
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    _near(seat, "e1", carrier_email(OFFER, 5))
+    job, _dry = seat.run(both(_offer("o1", "e1")), capsys)
+    (notice,) = seat.notices(job)
+    assert notice["status"] == "not_entered" and "$15,000" in notice["text"]
