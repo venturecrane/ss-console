@@ -78,7 +78,7 @@ def _send(to: str, body: str):
 
 def test_a_withheld_send_carries_no_matter_note(seat, recorded) -> None:
     """The ceiling already routed it to a person. The notes that rode on that
-    row stopped nothing and are gone (2026-12-30): one record, its own words."""
+    row stopped nothing and are gone: one record, its own words."""
     _seed_closed_party_set()
     _content_read(M_A)
     _content_read(M_B)

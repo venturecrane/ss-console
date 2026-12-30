@@ -123,7 +123,7 @@ def _gate(vg, *, action_class_value="external_send_client", session_id=SESSION):
 
 def test_declared_class_with_an_intact_unread_spec_passes(voice_gate, monkeypatch, spec_tree):
     """Declared + installed + verified ⇒ the autonomous send proceeds; nothing
-    asks whether this turn opened the page (Captain, 2026-12-30)."""
+    asks whether this turn opened the page (Captain)."""
     _set_config(monkeypatch, output_classes=_DECLARING)
     calls = _capture_audit(monkeypatch, voice_gate)
     assert _gate(voice_gate) is None

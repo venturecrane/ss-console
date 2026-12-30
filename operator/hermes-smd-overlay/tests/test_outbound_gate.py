@@ -35,7 +35,7 @@ from tests.conftest import load_plugin
 # (operator/safety_substrate/fabrication_markers.json). This sha256 pins the
 # vendored bytes so the two repos cannot silently drift.
 #
-# Pinned to version 2026-12-30.1 (the em-dash marker retired). TODO(PR-B-merge): switch the loader's
+# Pinned to the version that retired the em-dash marker. TODO(PR-B-merge): switch the loader's
 # vendoring note to the pinned raw-URL on main.
 #
 # NOTE on what this guard does NOT cover. It hashes the VENDORED file against a

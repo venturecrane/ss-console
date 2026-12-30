@@ -434,6 +434,7 @@
     "ledger_golden_kit.fix_clock",
     "test_lane_goldens._RANDOM_ID",
     "test_lane_goldens._normal",
-    "decisions_frozen.cases.py"
+    "decisions_frozen.cases.py",
+    "decisions_frozen.tables.py"
   ]
 }

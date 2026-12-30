@@ -324,6 +324,18 @@ RELAY: tuple[Case, ...] = (
         "provenance_raises", "condition", provenance__register_for=_err("RuntimeError", "register")
     ),
     case(
+        "facts_marker_unfilled",
+        "condition",
+        knobs={
+            "args": {
+                "to": ["greg@whitfield.example"],
+                "subject": "Re: New matter",
+                "text": "Here is what I found. [[FILE FACTS]]",
+                "html": "",
+            }
+        },
+    ),
+    case(
         "facts_clean",
         "condition",
         _file_facts=_FACTS,

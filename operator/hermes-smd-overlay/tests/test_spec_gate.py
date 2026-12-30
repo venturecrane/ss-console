@@ -2,7 +2,7 @@
 
 It binds only where the seat declares a spec, and refuses a spec that is missing
 (outside mail), altered or unreadable. Whether the turn READ the voice spec is
-not asked (Captain, 2026-12-30): a colleague gets the reply either way.
+not asked (Captain): a colleague gets the reply either way.
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ def test_gate_is_silent_when_the_class_declares_none(monkeypatch, spec_tree):
 
 
 def test_a_colleague_gets_the_reply_when_the_voice_page_was_never_opened(monkeypatch, spec_tree):
-    """The rule removed on 2026-12-30: installed, intact, not read this turn."""
+    """The removed rule: installed, intact, not read this turn."""
     _declare(monkeypatch, {"staff": {"voice_spec": "expected", "format_spec": "none"}})
     assert (
         spec_gate.check_spec_gate(
