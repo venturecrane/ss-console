@@ -106,14 +106,11 @@ def _send(
     texts = reply_text.fixed_texts(broker, kind, row)
     if len(texts) != 1 or not texts[0].strip():
         return "refused", "the record gives no single wording for this reply"
-    payload = {"comment": texts[0]}
-    if litigation_asks.asks(kind, row):
-        payload["html"] = litigation_asks.as_html(texts[0])
     try:
         reply_binding.reply_verb(
             broker,
             "msgraph_reply_bound",
-            {"binding": binding, "payload": payload, "audit_extra": {"sent_by": "job_note"}},
+            {"binding": binding, "payload": {"comment": texts[0]}, "audit_extra": {"sent_by": "job_note"}},
             pid,
             uid,
         )

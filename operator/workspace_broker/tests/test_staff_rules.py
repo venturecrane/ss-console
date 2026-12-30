@@ -34,6 +34,7 @@ from workspace_broker import (
     seat_note,
     smd_owed,
 )
+from workspace_broker.html_canon import plain_html
 from workspace_broker.rule_said import wording_rules_store
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
@@ -585,7 +586,7 @@ def test_a_quiet_ending_still_says_the_one_sentence(desk, quiet) -> None:
         {"action": "job_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
     )
     assert sent["outcome"] == "sent", sent
-    assert EVERYONE in desk.box.bodies[-1]["comment"] and len(desk.box.replies()) == 1
+    assert plain_html(EVERYONE) in desk.box.bodies[-1]["message"]["body"]["content"] and len(desk.box.replies()) == 1
     assert "reply_owed" not in quiet(owed)
 
 

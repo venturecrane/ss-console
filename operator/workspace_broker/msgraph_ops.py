@@ -68,7 +68,7 @@ from pathlib import Path
 from typing import Any
 
 from .audit_ledger import new_row_token
-from .html_canon import html_body_sha256
+from .html_canon import html_body_sha256, plain_html
 from . import msgraph_reply_files
 from .msgraph_auth import load_credential, seat_mailbox
 from .msgraph_redirect import send_redirected
@@ -775,8 +775,9 @@ class MsGraphOps:
         if not message_id:
             raise MsGraphRefused("reply requires the source message_id")
         comment = str(payload.get("comment") or "").strip()
-        html = str(payload.get("html") or "").strip()
-        if not (comment or html):
+        # Every reply is HTML by here, whoever sent it: Graph runs a bare comment's lines together (``_reply_body``).
+        html = str(payload.get("html") or "").strip() or plain_html(comment)
+        if not html:
             raise MsGraphRefused("refusing to send an empty reply")
         if self._read_credential_path is None:
             raise MsGraphTransportError(
@@ -811,20 +812,21 @@ class MsGraphOps:
         # delivered reply into an error the caller may retry.
         mailbox = self.mailbox()
         if files is not None:
-            stamped, cc = msgraph_reply_files.transmit(self, payload, files, policy, sender, redirect, cc, audit_token)
+            stamped, cc = msgraph_reply_files.transmit(
+                self, message_id, html, files, policy, sender, redirect, cc, audit_token
+            )
         elif redirect:
             stamped = send_redirected(
                 self,
                 message_id,
                 redirect,
-                comment,
                 html,
                 audit_token,
                 transport_error=MsGraphTransportError,
                 refused=MsGraphRefused,
             )
         else:
-            stamped = self._post_reply(message_id, comment, html, audit_token, cc)
+            stamped = self._post_reply(message_id, html, audit_token, cc)
         located = (
             self._locate_sent(audit_token, conversation_id=conversation_id)
             if stamped
@@ -908,12 +910,12 @@ class MsGraphOps:
                     out.append(address)
         return out
 
-    def _post_reply(self, message_id: str, comment: str, html: str, audit_token: str, cc: list[str]) -> bool:
+    def _post_reply(self, message_id: str, html: str, audit_token: str, cc: list[str]) -> bool:
         """``POST /messages/{id}/reply`` to the derived sender, copying ``cc``
         (the request's vetted participants). True iff stamped."""
         reply_path = self._mail_path("messages", message_id, "reply")
         try:
-            self._request(reply_path, "POST", _with_cc(self._reply_body(comment, html, audit_token), cc))
+            self._request(reply_path, "POST", _with_cc(self._reply_body(html, audit_token), cc))
             return True
         except MsGraphTransportError as exc:
             # ONE retry, and only on 400. Graph's reference says the ``message``
@@ -926,61 +928,23 @@ class MsGraphOps:
             # so it propagates rather than risking the same message twice.
             if getattr(exc, "status", None) != 400:
                 raise
-        self._request(reply_path, "POST", _with_cc(self._reply_body(comment, html, ""), cc))
+        self._request(reply_path, "POST", _with_cc(self._reply_body(html, ""), cc))
         return False
 
     @staticmethod
-    def _reply_body(comment: str, html: str, audit_token: str = "") -> dict[str, Any]:
-        """The ``/reply`` request body: an HTML body when one was rendered,
-        otherwise today's bare comment.
+    def _reply_body(html: str, audit_token: str = "") -> dict[str, Any]:
+        """The ``/reply`` request body: always HTML, never Graph's bare ``comment``.
 
-        ss#2489 — WHY THIS IS NOT COSMETIC. Graph composes the reply message IN
-        HTML (its own reference says so where it explains ``Prefer:
-        outlook.timezone``), so a plain-text ``comment`` is dropped into an HTML
-        body and every newline in it collapses. Live on hermes-ashton-price
-        2026-08-20: four replies reached the firm as one unbroken block. The raw
-        MIME named the cause — the text/html part carried the text inline with
-        ZERO ``<br>``, and text/plain was that HTML with the tags stripped.
+        Graph composes a reply in HTML, so a plain ``comment`` lost every newline
+        and the reply reached the reader as one unbroken block (ss#2489). Every
+        reply is therefore given its HTML in ``reply``, whoever sent it.
 
-        ``comment`` and ``message.body`` are mutually exclusive: Graph answers
-        400 when both are present, so this returns one or the other and never
-        merges them.
-
-        WHAT WE GIVE UP, STATED RATHER THAN DISCOVERED LATER. The ``comment``
-        form produces a reply that carries the quoted original beneath it.
-        Whether Graph still appends that quote when the caller supplies
-        ``message.body`` is not documented, and this code does not assume either
-        way — the first live reply settles it. If the quote is gone and the firm
-        wants it, the fallback is ``createReply`` + ``PATCH`` + ``send``, which
-        prepends to the draft Graph already built. That was not taken here
-        because it is three calls where one will do, and a partial failure
-        strands a half-written draft in the client's own Drafts folder.
-
-        The recipient lock is untouched either way: Graph derives the recipients
-        from the source message and this body sets none.
-
-        ss#2499 -- THE AUDIT HEADER, AND WHAT IS AND IS NOT PROVEN. The ``message``
-        object on ``/reply`` is live-proven on this tenant: it is how the HTML
-        body above reaches the firm (``vfy_01M0H94SS3ETAV5B12P0KPHMMR``, a real
-        Operator reply read back out of the mailbox as MIME). Graph's own
-        reference says the parameter carries "any writeable properties for the
-        reply", and ``internetMessageHeaders`` is writeable at creation, so
-        stamping it here is documented rather than guessed. What is NOT proven is
-        the pairing on the bare-comment path -- ``comment`` beside a ``message``
-        that carries only headers. That one is documented-accepted and untested
-        on the wire, which is why the caller retries once unstamped on a 400
-        instead of letting a client's reply fail on a doc-derived assumption.
+        The recipient lock is untouched: Graph derives the recipients from the
+        source message and this body sets none. The audit header rides on the same
+        ``message`` object (ss#2499); a 400 for it is retried once without it.
         """
+        message: dict[str, Any] = {"body": {"contentType": "HTML", "content": html}}
         headers = _audit_headers(audit_token)
-        if html:
-            message: dict[str, Any] = {"body": {"contentType": "HTML", "content": html}}
-            if headers:
-                message["internetMessageHeaders"] = headers
-            return {"message": message}
-        body: dict[str, Any] = {"comment": comment}
         if headers:
-            # Headers only -- never a body here. ``comment`` and ``message.body``
-            # are mutually exclusive (Graph answers 400), and that exclusion is
-            # about the BODY, not about the message object itself.
-            body["message"] = {"internetMessageHeaders": headers}
-        return body
+            message["internetMessageHeaders"] = headers
+        return {"message": message}

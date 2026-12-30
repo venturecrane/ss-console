@@ -14,7 +14,6 @@ here or in ``fixed_wording``, and close when they are sent. The go-ahead is the 
 
 from __future__ import annotations
 
-import html as html_lib
 import sqlite3
 import time
 from datetime import datetime
@@ -218,12 +217,6 @@ def words(row: dict[str, Any], zone: str) -> str:
     return _waiting_words(row, zone) if hold_of(row) == hold_class.AWAITING_GO else _case_words(row)
 
 
-def as_html(text: str) -> str:
-    """The same words with their lines kept: the mail service runs a plain reply's lines together."""
-    parts = (html_lib.escape(p, quote=False).replace("\n", "<br>") for p in text.split("\n\n"))
-    return "".join(f"<p>{p}</p>" for p in parts)
-
-
 def seat_doc(broker: BrokerContext) -> dict[str, Any]:
     """The seat's settings, read as every act reads them."""
     if broker.establishment is None:
@@ -362,7 +355,6 @@ __all__ = [
     "TOLD",
     "answered",
     "answers",
-    "as_html",
     "asks",
     "end",
     "is_open",
