@@ -6,7 +6,7 @@
     python -m tasks.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
 The first is a run (waiting, or taken by the work runner: ``tasks.workspace_plan``): the slot's new
-offer-named files by each matter's cursor, oldest saved first, at most 20 (``view.job_view``). The other two
+offer papers by each matter's cursor, at most 20, and its other new emails to look at (``view.job_view``). The other two
 are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
 holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
@@ -25,13 +25,15 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
 * ``documents``: each file to read, oldest first: ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
   ``sha256``, ``text`` (the seat's own reader, no model), ``scan`` and, for a scan, ``transcriptions`` (each
   kept transcription, the first being ``text``); or ``unreadable`` with its code (send it back as failed);
-* ``earlier``: the same of each planned matter's other offer-named files of the last sixty days, then of the
-  emails saved near a planned document, for the readers to see the whole negotiation (``view``); never sent back as read;
+* ``earlier``: the same of each planned matter's other offer papers of the last sixty days, for the readers to see the
+  whole negotiation (``view``); never sent back as read;
+* ``emails``: each other new email to ask the one question of (``look``): ``file_id`` and ``text``, its own text and the
+  opening of each attachment; ``emails_waiting``, how many more there are; the answers go back as the record's ``looked``;
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
   Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
   ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);
 * ``asks`` and ``readers`` (``votes``: the instructions and how many readers), ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
-  ``max_docs``, ``left``, ``not_read`` (how many of both lists' papers have text missing), ``firm`` (its own mail domains), ``not_found``, and for a run the caps
+  ``max_docs``, ``left``, ``not_read`` (how many papers have text missing, and emails were let go unread), ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
 
 EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now (the same command again goes on).

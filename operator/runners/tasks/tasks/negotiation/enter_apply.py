@@ -159,6 +159,12 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
         got = state_mod.load(state / state_mod.NOT_READ, {})
         got[mid] = sorted({*got.get(mid, []), *mp["not_read"]})
         state_mod.dump(state / state_mod.NOT_READ, got)
+    if mp.get("moves"):
+        got = state_mod.moves(state)
+        yes = sorted({*got.get(mid, []), *mp["moves"]["files"]})
+        state_mod.dump(
+            state / state_mod.MOVES, {state_mod.SINCE: mp["moves"]["since"], **got, **({mid: yes} if yes else {})}
+        )
     offer_check.remember(state, mp["held"])
     arrivals.commit(state_mod.LANE, mid, mp["cursor"], data=state)
 

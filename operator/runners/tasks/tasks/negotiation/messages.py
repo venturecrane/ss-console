@@ -185,13 +185,14 @@ def _heads(lines: list[str]) -> list[_Head]:
     return out
 
 
-def _clean_body(lines: list[str]) -> str:
+def clean_body(lines: list[str]) -> str:
+    """The text without the lines that only mark a page or a forward: "" for a scan nobody could read."""
     kept = [x for x in lines if not (_FORWARD.match(x) or _ORIGINAL.match(x) or _PAGE.match(x))]
     return "\n".join(kept).strip()
 
 
 def _letter(lines: list[str], index: int, form: str) -> Message:
-    return Message(index, form, "", "", None, _clean_body(lines))
+    return Message(index, form, "", "", None, clean_body(lines))
 
 
 def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
@@ -207,8 +208,19 @@ def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
     return out
 
 
+def sections(text: str) -> list[tuple[str, str]]:
+    """``("", the document's own text)``, then ``(name, text)`` of each attachment."""
+    return [(name, "\n".join(said)) for name, said in _sections((text or "").splitlines())]
+
+
+def quoted(text: str, ext: str = "") -> range:
+    """The numbers (``split``) of the messages a document's own text quotes under its newest one: neither that one nor
+    anything attached."""
+    return range(1, len(split(sections(text)[0][1], ext)))
+
+
 def _split_section(lines: list[str], first_form: str, start: int, email_head: bool) -> list[Message]:
-    said = _clean_body(lines)
+    said = clean_body(lines)
     if first_form == ATTACHMENT and (not said or said.startswith(UNOPENED)):
         return [Message(start, ATTACHMENT, "", "", None, NO_TEXT)]
     heads = _heads(lines)
@@ -233,7 +245,7 @@ def _split_section(lines: list[str], first_form: str, start: int, email_head: bo
                 f.get("from", ""),
                 to,
                 parse_date(f.get("sent") or f.get("date") or ""),
-                _clean_body(lines[h.end : end]),
+                clean_body(lines[h.end : end]),
                 f.get("subject", ""),
             )
         )
@@ -271,9 +283,12 @@ __all__ = [
     "ON_WROTE",
     "REPLY",
     "Message",
+    "clean_body",
     "domains",
     "header",
     "parse_date",
+    "quoted",
     "render",
+    "sections",
     "split",
 ]
