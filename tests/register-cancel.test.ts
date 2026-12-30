@@ -1,51 +1,33 @@
 /**
- * `register cancel` -- the half of the register that retires a letter-stated
- * promise the CLIENT released (ADR 0088).
+ * `register cancel` -- the half of the register that retires a promise the
+ * CLIENT released (ADR 0088).
  *
- * Found 2026-09-28: A&P withdrew a request two hours after the scope reply went
- * out ("lets just scratch this for now"), and the row it had created could
- * only leave `open` by a reconciler that refuses captured rows or by a
- * hand-written UPDATE. `deliver` records a promise kept; this records one
- * released, and it must hold the same evidence line: the client's letter, on
- * the archive's main, quoted verbatim, and never the letter that made the
- * promise. Each refusal below is paired with the acceptance it must not break.
- *
- * Fixture shape is register-deliver.test.ts's: a real bare origin, because the
- * claim under test is "the letter is on origin/main".
+ * Found 2026-09-28: a client withdrew a request two hours after the scope reply
+ * went out, and the row it had created could only leave `open` by a reconciler
+ * that refuses captured rows or by a hand-written UPDATE. `deliver` records a
+ * promise kept; this records one released, on the client's own email, never the
+ * email that made the promise. Each refusal below is paired with the acceptance
+ * it must not break. All text is invented: this repo is public.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { execFileSync } from 'child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { VALID_TRANSITIONS } from '../src/lib/db/obligations'
 
-const DIR = 'operator/customers/acme-fixture/correspondence'
-const PROMISE = `${DIR}/20_scott-to-client_we-will-send-terms.md`
-const WITHDRAWN = `${DIR}/21_client-to-scott_scratch-this-for-now.md`
-const DRAFT = `${DIR}/22_client-to-scott_never-archived.md`
-
-const PROMISE_TEXT = 'We will nail down the scope with you first, then put a number on it.\n'
-const WITHDRAWN_TEXT =
-  'I have a basic build for one already, lets just scratch this for now as well.\n'
-const QUOTE = 'lets just scratch this for now as well'
+const OLD_LETTER = 'operator/customers/acme-fixture/correspondence/20_promise.md'
+const PROMISE = 'email from sender@example.com, 2026-12-01, "The widget terms"'
+const WITHDRAWN = {
+  from: 'client@example.com',
+  sent: '2026-12-03',
+  subject: 'Re: The widget terms',
+}
+const WITHDRAWN_REF = 'email from client@example.com, 2026-12-03, "Re: The widget terms"'
+const QUOTE = 'please drop the widget terms for now'
 
 let dir: string
-let engagements: string
-let origin: string
 let dbState: string
-
-const FIXTURE_ENV = Object.fromEntries(
-  Object.entries({ ...process.env, HUSKY: '0' }).filter(([k]) => !k.startsWith('GIT_'))
-)
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-    cwd,
-    encoding: 'utf8',
-    env: FIXTURE_ENV,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
 
 async function loadLib() {
   return await import('../.claude/hooks/lib/register.mjs')
@@ -111,27 +93,12 @@ async function silence<T>(fn: () => Promise<T>): Promise<{ value: T; out: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'register-cancel-'))
-  origin = join(dir, 'origin.git')
-  engagements = join(dir, 'engagements')
-  git(dir, 'init', '--quiet', '--bare', '--initial-branch=main', origin)
-  git(dir, 'clone', '--quiet', origin, engagements)
-  git(engagements, 'config', 'user.email', 'test@example.com')
-  git(engagements, 'config', 'user.name', 'test')
-  mkdirSync(join(engagements, DIR), { recursive: true })
-  writeFileSync(join(engagements, PROMISE), PROMISE_TEXT)
-  writeFileSync(join(engagements, WITHDRAWN), WITHDRAWN_TEXT)
-  git(engagements, 'add', '.')
-  git(engagements, 'commit', '--quiet', '-m', 'archive letters')
-  git(engagements, 'push', '--quiet', 'origin', 'HEAD:main')
-  writeFileSync(join(engagements, DRAFT), WITHDRAWN_TEXT)
-
   dbState = join(dir, 'db.json')
   const stub = join(dir, 'd1.cjs')
   writeFileSync(stub, D1_STUB)
   chmodSync(stub, 0o755)
   setRows([openRow()])
 
-  process.env.SS_ENGAGEMENTS_DIR = engagements
   process.env.SS_OBLIGATION_JOURNAL_DIR = join(dir, 'journal')
   process.env.SS_REGISTER_D1_CMD = stub
   process.env.CANCEL_DB = dbState
@@ -140,7 +107,6 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
   for (const k of [
-    'SS_ENGAGEMENTS_DIR',
     'SS_OBLIGATION_JOURNAL_DIR',
     'SS_REGISTER_D1_CMD',
     'CANCEL_DB',
@@ -154,7 +120,7 @@ const cancelArgs = (over: Record<string, string> = {}) => {
   const a = {
     client: 'acme-fixture',
     key: 'marketing-terms',
-    evidence: WITHDRAWN,
+    ...WITHDRAWN,
     quote: QUOTE,
     ...over,
   }
@@ -178,16 +144,16 @@ describe('the states a row can be cancelled from', () => {
 })
 
 describe('validateCancellation', () => {
-  const letter = { ok: true, text: WITHDRAWN_TEXT, suffix: WITHDRAWN, locator: 'x' }
+  const email = { ok: true, ref: WITHDRAWN_REF }
 
-  it("accepts a captured open row, the client's letter, and a quote from it", async () => {
+  it("accepts a captured open row, the client's email, and a quote from it", async () => {
     const { validateCancellation } = await loadLib()
-    expect(validateCancellation(openRow(), letter, QUOTE)).toEqual({ ok: true })
+    expect(validateCancellation(openRow(), email, QUOTE)).toEqual({ ok: true })
   })
 
   it('refuses an imported row: its source withdraws it on the nightly run', async () => {
     const { validateCancellation } = await loadLib()
-    expect(validateCancellation(openRow({ origin: 'imported' }), letter, QUOTE).error).toBe(
+    expect(validateCancellation(openRow({ origin: 'imported' }), email, QUOTE).error).toBe(
       'imported_rows_close_from_their_source'
     )
   })
@@ -195,41 +161,34 @@ describe('validateCancellation', () => {
   it('refuses a row already settled', async () => {
     const { validateCancellation } = await loadLib()
     for (const state of ['delivered', 'verified', 'closed', 'cancelled', 'void']) {
-      expect(validateCancellation(openRow({ state }), letter, QUOTE).error).toBe(
+      expect(validateCancellation(openRow({ state }), email, QUOTE).error).toBe(
         'not_cancellable_from_state'
       )
     }
   })
 
-  it('refuses the letter that made the promise as proof it was released', async () => {
+  it('refuses the email that made the promise as proof it was released', async () => {
     const { validateCancellation } = await loadLib()
-    const promise = { ok: true, text: PROMISE_TEXT, suffix: PROMISE, locator: 'x' }
-    expect(
-      validateCancellation(openRow(), promise, 'nail down the scope with you first, then').error
-    ).toBe('evidence_is_the_promise')
+    expect(validateCancellation(openRow(), { ok: true, ref: PROMISE }, QUOTE).error).toBe(
+      'evidence_is_the_promise'
+    )
   })
 
-  it("refuses a quote that is not in the client's letter", async () => {
+  it('refuses a quote too short to bind the email to this row', async () => {
     const { validateCancellation } = await loadLib()
-    const r = validateCancellation(openRow(), letter, 'lets just cancel this for good as well')
-    expect(r.error).toBe('quote_not_found')
-  })
-
-  it('refuses a quote too short to bind the letter to this row', async () => {
-    const { validateCancellation } = await loadLib()
-    expect(validateCancellation(openRow(), letter, 'scratch this').error).toBe('quote_too_short')
+    expect(validateCancellation(openRow(), email, 'drop this').error).toBe('quote_too_short')
   })
 })
 
 describe('register cancel, end to end', () => {
-  it('cancels, names the client letter in the disposition, and reads it back', async () => {
+  it('cancels, names the client email in the disposition, and reads it back', async () => {
     const { main } = await loadLib()
     const { value, out } = await silence(() => main(cancelArgs()))
     expect(value).toBe(0)
     const db = readDb()
     expect(db.rows[0].state).toBe('cancelled')
-    expect(db.rows[0].evidence_locator).toMatch(/^venturecrane\/engagements@[0-9a-f]{12}:/)
-    expect(db.rows[0].disposition).toMatch(/^client withdrew the ask: venturecrane\/engagements@/)
+    expect(db.rows[0].evidence_locator).toBe(WITHDRAWN_REF)
+    expect(db.rows[0].disposition).toBe(`client withdrew the ask: ${WITHDRAWN_REF}`)
     const update = db.sql.find((s) => /^UPDATE/i.test(s)) ?? ''
     expect(update).toContain("SET state = 'cancelled'")
     expect(update).not.toContain("'delivered'")
@@ -247,22 +206,31 @@ describe('register cancel, end to end', () => {
     expect(readDb().rows[0].state).toBe('open')
   })
 
-  it('refuses an unarchived letter and writes nothing', async () => {
+  it('cancels a row recorded from a letter file, before emails were cited', async () => {
     const { main } = await loadLib()
-    const { value, err } = await silence(() => main(cancelArgs({ evidence: DRAFT })))
-    expect(value).toBe(1)
-    expect(err).toMatch(/evidence_not_on_main/)
-    expect(readDb().sql.some((s) => /^UPDATE/i.test(s))).toBe(false)
+    setRows([openRow({ source_ref: OLD_LETTER })])
+    expect((await silence(() => main(cancelArgs()))).value).toBe(0)
+    expect(readDb().rows[0]).toMatchObject({ state: 'cancelled', source_ref: OLD_LETTER })
   })
 
-  it('refuses the promise letter as evidence and writes nothing', async () => {
+  it('refuses an email with no date, and the promise itself, and writes nothing', async () => {
     const { main } = await loadLib()
-    const { value, err } = await silence(() =>
-      main(cancelArgs({ evidence: PROMISE, quote: 'nail down the scope with you first, then' }))
-    )
-    expect(value).toBe(1)
-    expect(err).toMatch(/evidence_is_the_promise/)
-    expect(readDb().rows[0].state).toBe('open')
+    const undated = cancelArgs()
+    undated.splice(undated.indexOf('--sent'), 2)
+    const promise = cancelArgs({
+      from: 'sender@example.com',
+      sent: '2026-12-01',
+      subject: 'The widget terms',
+    })
+    for (const [args, error] of [
+      [undated, /email_needs_a_date/],
+      [promise, /evidence_is_the_promise/],
+    ] as const) {
+      const { value, err } = await silence(() => main([...args]))
+      expect(value).toBe(1)
+      expect(err).toMatch(error)
+    }
+    expect(readDb().sql.some((s) => /^UPDATE/i.test(s))).toBe(false)
   })
 
   it('requires every argument and says which is missing', async () => {
@@ -271,6 +239,6 @@ describe('register cancel, end to end', () => {
       main(['cancel', '--client', 'acme-fixture', '--key', 'marketing-terms'])
     )
     expect(value).toBe(1)
-    expect(err).toMatch(/--evidence is required/)
+    expect(err).toMatch(/--quote is required/)
   })
 })

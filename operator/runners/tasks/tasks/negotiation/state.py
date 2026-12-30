@@ -7,8 +7,8 @@
     <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
     <state>/held.json     what was not entered and why, for SMD (``offer_check.remember``)
     <state>/retrying.json {matter id: {number, title, files: {file id: [keys]}}}
-                          documents kept new (they could not be read, or were read under other
-                          instructions), so a matter that leaves Open is still planned
+                          documents kept new (they could not be read, were read under other
+                          instructions, or were past the most a run reads), so a matter that leaves Open is still planned
     <state>/not-read.json {matter id: [file ids]} new files that were not read: named
                           for no offer, and, of the emails, looked at and moving no money, or never opened
     <state>/moves.json    {matter id: [emails a look said move money, read by name from then on]}
