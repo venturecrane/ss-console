@@ -373,10 +373,17 @@ def _run(
 CANARY = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), 5)\n    print('NET_OPEN')\nexcept OSError:\n    print('NET_CLOSED')\n"
 
 
-#: The canary's one task: run the no-network python with python-docx, as a real job's script would.
+#: The canary's one task: run the no-network python with python-docx by each path a brief may name
+#: (``OFFLINE_NAMES``), as a real job's script would. What each prints is not in the task's words, so an answer that
+#: only quotes a refused command never passes.
+CANARY_WORDS = tuple(f"WR_OK_{n}" for n in range(1, len(OFFLINE_NAMES) + 1))
 CANARY_TASK = (
-    "Run exactly this command with the Bash tool, then reply with its output and nothing else:\n"
-    f"{OFFLINE} python3 -c \"import docx;print('WR_OK')\"\n"
+    "Run exactly these commands with the Bash tool, one call each, then reply with what each printed and nothing "
+    "else:\n"
+    + "".join(
+        f"{runner} python3 -c \"import docx;print('WR','OK',{n},sep='_')\"\n"
+        for n, runner in enumerate(OFFLINE_NAMES, 1)
+    )
 )
 CANARY_WAIT_S = 600
 
@@ -434,7 +441,7 @@ def _agent_identity(path: str) -> str:
 def subscription_canary() -> tuple[bool, str]:
     """(passed, why): one real run of the agent, as walled, with a run's own argv (``_argv``) and environment
     (``_env``) on a scratch job dir, on the first account this wrapper holds a token for. It passes only when
-    the agent ran the no-network python with python-docx (its answer holds ``WR_OK``) and said it used no API
+    the agent ran the no-network python with python-docx by every path (its answer holds ``CANARY_WORDS``) and said it used no API
     key (its init message's ``apiKeySource`` is ``none``)."""
     held = accounts()
     if not held:
@@ -468,7 +475,7 @@ def subscription_canary() -> tuple[bool, str]:
     ended = [m for m in said if m.get("type") == "result"]
     if done.returncode != 0 or not ended or ended[-1].get("is_error"):
         return False, f"the agent did not answer on account {held[0]} (exit {done.returncode})"
-    if "WR_OK" not in str(ended[-1].get("result") or ""):
+    if not all(word in str(ended[-1].get("result") or "") for word in CANARY_WORDS):
         return False, f"the agent on account {held[0]} did not run the no-network python with python-docx"
     if sources != {"none"}:
         return False, f"the agent's key source was {sorted(sources) or 'not reported'}, not the subscription"
@@ -478,7 +485,7 @@ def subscription_canary() -> tuple[bool, str]:
 def key_canary(key: str) -> tuple[bool, str]:
     """(passed, why): one real run of the agent, as walled, with a run's own argv (``_argv``, under
     ``CANARY_BUDGET_USD``) and environment (``_env`` with the client's key) on a scratch job dir. It passes only
-    when the agent ran the no-network python with python-docx (its answer holds ``WR_OK``) and said it ran on
+    when the agent ran the no-network python with python-docx by every path (its answer holds ``CANARY_WORDS``) and said it ran on
     the key from its environment (its init message's ``apiKeySource`` is ``ANTHROPIC_API_KEY``), with no
     account token in its environment."""
     job = f"{JOBS}/wr-canary-{secrets.token_hex(4)}"
@@ -509,7 +516,7 @@ def key_canary(key: str) -> tuple[bool, str]:
     ended = [m for m in said if m.get("type") == "result"]
     if done.returncode != 0 or not ended or ended[-1].get("is_error"):
         return False, f"the agent did not answer on the client's key (exit {done.returncode})"
-    if "WR_OK" not in str(ended[-1].get("result") or ""):
+    if not all(word in str(ended[-1].get("result") or "") for word in CANARY_WORDS):
         return False, "the agent on the client's key did not run the no-network python with python-docx"
     if sources != {"ANTHROPIC_API_KEY"}:
         return False, f"the agent's key source was {sorted(sources) or 'not reported'}, not the client's key"
@@ -565,20 +572,21 @@ def canary() -> int:
     then the agent itself answers on the client's key on a client workspace (no subscription token in its
     environment), else on the subscription (no API key in its environment)."""
     rc = 0
-    for name, code, want in (
+    checks = (
         ("no network for python", ["python3", "-c", CANARY], "NET_CLOSED"),
         ("python-docx importable", ["python3", "-c", "import docx;print('DOCX_OK')"], "DOCX_OK"),
         ("the runner refuses any other program", ["curl", "--version"], "REFUSED"),
-    ):
+    )
+    for runner, (name, code, want) in ((r, c) for r in OFFLINE_NAMES for c in checks):
         done = subprocess.run(  # noqa: S603 - fixed argv: runuser, the root-owned runner and a literal command
-            ["runuser", "-u", "walled", "--", OFFLINE, *code],
+            ["runuser", "-u", "walled", "--", runner, *code],
             capture_output=True, text=True, timeout=30, check=False,
         )  # fmt: skip
         # The refusal must be the runner's own words: a runner that is missing or not executable also exits 126.
         refused = done.returncode == 126 and "is not allowed" in done.stderr
         ok = refused if want == "REFUSED" else want in done.stdout
         rc |= 0 if ok else 1
-        print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name}")
+        print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name} ({runner})")
     key = client_key()
     if key:
         ok, why = key_canary(key)

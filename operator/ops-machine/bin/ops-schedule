@@ -13,7 +13,7 @@ the names that are off are kept in ~/schedules-off, one a line (# starts a comme
 their lines as a comment. ``ops-schedule on <name>`` takes it out again. A name no schedule has is refused, exit 2.
 
 A LINE COMMENTED OUT IN ~/.crontab BY HAND, which was the stop before this script, still stops: ``install`` reads the
-file it is about to replace, and a schedule whose line is commented out there, with no live line for the same script,
+file it is about to replace, and a schedule whose line is commented out there (with a note before it or not), with no live line for the same script,
 goes into ~/schedules-off. So a stop set before this image was deployed holds. A file an older image wrote is kept
 beside it (~/.crontab.old-<time>), never deleted.
 
@@ -35,6 +35,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 HOME = Path(os.environ.get("HOME", "/home/ops"))
@@ -44,6 +45,13 @@ WORKSPACE = Path("/etc/smd-ops-workspace")
 HEADER = "# Written whole by ops-schedule from the image, at every boot. Do not edit: ops-schedule off <name> stops a line."
 #: Five cron fields and a command. The first three hold no word, so a comment in prose is never read as a schedule.
 LINE = re.compile(r"^((?:[0-9*][0-9*/,-]*\s+){3}[0-9A-Za-z*][0-9A-Za-z*/,-]*\s+[0-9A-Za-z*][0-9A-Za-z*/,-]*)\s+(\S.*)$")
+#: Five cron fields anywhere in a commented line, whatever note a person wrote before them.
+STOPPED = re.compile(
+    r"(?:[0-9*][0-9*/,-]*\s+){3}(?:[0-9*][0-9*/,-]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z,-]*)\s+"
+    r"(?:[0-9*][0-9*/,-]*|(?:mon|tue|wed|thu|fri|sat|sun)[a-z,-]*)\s+(\S.*)$",
+    re.IGNORECASE,
+)
+OFF_LINE = "# off, in ~/schedules-off"
 SHELLS = {"bash", "sh", "env"}
 
 
@@ -70,14 +78,24 @@ def script(command: str) -> str:
     return ""
 
 
-def schedules(text: str) -> tuple[dict[str, str], dict[str, str]]:
-    """(the live lines, the lines commented out) of a crontab, by the script each runs."""
+def scheduled(command: str, known: Iterable[str]) -> str:
+    """The first of the ``known`` scripts a command names, wherever it stands (``cd x && <script>``); "" for none."""
+    return next((n for w in re.split(r"[\s;&|()'\"`]+", command) if (n := real(os.path.basename(w))) in known), "")
+
+
+def schedules(text: str, known: Iterable[str] = ()) -> tuple[dict[str, str], dict[str, str]]:
+    """(the live lines, the lines commented out) of a crontab, by the script each runs. A commented line counts when
+    it holds five cron fields and, after them, one of the ``known`` scripts; this script's own off lines do not."""
     live: dict[str, str] = {}
     out: dict[str, str] = {}
     for line in text.splitlines():
-        bare = line.lstrip("# \t")
-        if found := LINE.match(bare):
-            (out if line.lstrip().startswith("#") else live)[script(found[2])] = bare
+        bare = line.strip()
+        if bare.startswith("#"):
+            found = None if bare.startswith(OFF_LINE) else STOPPED.search(bare)
+            if found and (name := scheduled(found[1], known)):
+                out[name] = bare
+        elif found := LINE.match(bare):
+            live[scheduled(found[2], known) or script(found[2])] = bare
     return live, out
 
 
@@ -105,7 +123,7 @@ def rendered(image: str, off: list[str]) -> str:
         name = script(found[2]) if found else ""
         if name and name in off:
             was = "".join(f" (was {old})" for old in old_names(name))
-            line = f"# off, in ~/schedules-off{was}: {line}"
+            line = f"{OFF_LINE}{was}: {line}"
         lines.append(line)
     return "\n".join(lines) + "\n"
 
@@ -118,7 +136,7 @@ def install(switched_on: str = "") -> int:
         return 1
     before = read(TAB)
     off = [n for n in names_off() if n != switched_on]
-    live, stopped = schedules(before)
+    live, stopped = schedules(before, known)
     carried = [n for n in stopped if n in known and n not in live and n not in off and n != switched_on]
     for name in carried:
         print(f"ops-schedule: {name} was commented out in {TAB}: it stays off")
@@ -163,12 +181,12 @@ def main(argv: list[str]) -> int:
             print(f"{name} is {argv[0]}")
         return rc
     if argv == ["list"]:
-        off, (live, _) = names_off(), schedules(read(TAB))
+        off, (live, _) = names_off(), schedules(read(TAB), known)
         for name, line in known.items():
             print(f"{'off' if name in off else 'on' if name in live else 'NOT INSTALLED'}\t{name}\t{line}")
         return 0
     if argv == ["ticks"]:
-        live, _ = schedules(read(TAB))
+        live, _ = schedules(read(TAB), known)
         for name in live:
             if (BIN / name).exists():  # a script of ours; never a general program a line happens to run
                 print("\n".join([name, *old_names(name)]))

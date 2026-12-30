@@ -344,7 +344,7 @@ def others_running(home: Path = Path.home(), ps: Callable[[], str] = _ps, mine: 
         words = args.split()
         # any job, ops-job itself or as its shell's script
         job = any(os.path.basename(w) == "ops-job" for w in words[:2])
-        if job or "ops-workrunner-run" in args:
+        if job or "ops-coordinator-run" in args or "ops-workrunner-run" in args:  # one script, by either name
             return True
         claude = any(os.path.basename(w) == "claude" for w in words[:2])  # claude, or the shim as a shell's script
         if claude and PRINT_FLAGS & set(words):

@@ -183,7 +183,7 @@ def test_a_link_or_another_users_file_is_never_read(wall: dict[str, Any], monkey
     assert _main(wall, monkeypatch, capsys, "--accounts") == (0, "\n")
 
 
-def _said(source: str, result: str = "WR_OK") -> str:
+def _said(source: str, result: str = "WR_OK_1\nWR_OK_2") -> str:
     init = {"type": "system", "subtype": "init", "apiKeySource": source}
     return f"{json.dumps(init)}\n{json.dumps({'type': 'result', 'is_error': False, 'result': result})}\n"
 
@@ -202,11 +202,15 @@ def test_the_canary_is_a_real_run_and_passes_only_on_the_subscription_with_the_p
     expected[expected.index("--output-format") + 1] = "stream-json"
     assert argv[3:] == [*expected, "--verbose"] and job.startswith(f"{agent.JOBS}/wr-canary-")
     assert kw["env"] == agent._env(f"{agent.JOBS}/.config-{os.path.basename(job)}", TOKENS["B"])
-    assert f"{agent.OFFLINE} python3" in kw["input"] and "WR_OK" in kw["input"]
+    for runner in ("/opt/ops/walled/offline", "/opt/ops/finisher/offline"):  # the image's, and the checkout's word
+        assert f"{runner} python3" in kw["input"]
+    assert not any(word in kw["input"] for word in agent.CANARY_WORDS)  # quoting the task is no pass
     for said, why_not in (
         (_said("ANTHROPIC_API_KEY"), "key source"),  # the program says it ran on a key
         (_said("none", "ImportError: No module named docx"), "did not run the no-network python"),
-        (_said("none", "WR_OK " + TOKENS["B"]), "held a credential"),
+        (_said("none", "WR_OK_1\npermission denied"), "did not run the no-network python"),  # one path of the two
+        (_said("none", "WR_OK_2"), "did not run the no-network python"),
+        (_said("none", "WR_OK_1 WR_OK_2 " + TOKENS["B"]), "held a credential"),
     ):
         act["said"] = said
         ok, why = agent.subscription_canary()
@@ -246,6 +250,30 @@ def test_the_canary_marks_this_image_and_only_a_full_pass_on_this_image_counts(
     assert _main(wall, monkeypatch, capsys, "--canary")[0] == 1  # a failed canary removes the mark
     assert not Path(agent.CANARY_MARK).exists()
     assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 1
+
+
+@pytest.mark.parametrize("dead", ["/opt/ops/walled/offline", "/opt/ops/finisher/offline"])
+def test_the_canary_fails_when_either_path_to_the_no_network_python_is_dead(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any, dead: str
+) -> None:
+    """The checkout still tells the agent the older path. FALSIFIER: prove one path, and a job gets a dead other."""
+    agent, act = wall["agent"], wall["act"]
+    act["said"] = _said("none")
+
+    def run(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        if argv[:4] == ["runuser", "-u", "walled", "--"] and argv[4] == dead:
+            return subprocess.CompletedProcess(argv, 127, stdout="", stderr="No such file or directory")
+        if "curl" in argv:
+            return subprocess.CompletedProcess(argv, 126, stdout="", stderr="offline: curl is not allowed")
+        if argv[:4] == ["runuser", "-u", "walled", "--"] and argv[4].endswith("/offline"):
+            return subprocess.CompletedProcess(argv, 0, stdout="NET_CLOSED DOCX_OK", stderr="")
+        return subprocess.CompletedProcess(argv, 0, stdout=act["said"], stderr="")
+
+    monkeypatch.setattr(agent.subprocess, "run", run)
+    rc, out = _main(wall, monkeypatch, capsys, "--canary")
+    failed = [line for line in out.splitlines() if line.startswith("FAIL")]
+    assert rc == 1 and len(failed) == 3 and all(dead in line for line in failed), out
+    assert not Path(agent.CANARY_MARK).exists()
 
 
 def test_a_new_agent_program_is_a_new_image_key_even_at_the_same_size_and_time(

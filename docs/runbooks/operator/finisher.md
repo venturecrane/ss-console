@@ -983,7 +983,23 @@ the Machine's checkout holds `operator/ops-machine/run`
 (`ls -l ~/dev/ss-console/operator/ops-machine/run`), and `crontab -l | diff - ~/.crontab`
 prints nothing. A line stopped with `crontab -e` is only in the running Machine, not in
 `~/.crontab`, and no reboot or deploy keeps it: comment it out in `~/.crontab` too, and
-the new image carries it over. After each:
+the new image carries it over.
+
+Then compare the live lines of the volume's schedule with the file the new image
+installs, read from the checkout: `crontab-workspace` on a workspace, `crontab` on smd-ops.
+As ops, before each of the two deploys:
+
+```bash
+live() { grep -E '^[[:space:]]*[^#[:space:]]' "$1" | sort; }
+diff <(live ~/.crontab) <(live ~/dev/ss-console/operator/ops-machine/crontab-workspace)
+```
+
+The new image writes its own file over whatever is there, so settle every difference
+before deploying. Expected: a script by its old name on one side and its new name on the
+other, and (on the workspace) the library keeper pointed at the checkout's copy. A line only
+on the volume is lost unless it goes into the image's file first; a line only in the image's
+file starts running at the deploy, so one that was stopped by deleting it is stopped
+again with `# ` and the line in `~/.crontab`. After each:
 
 1. `ops-selftest`: every line PASS, among them the launcher, the schedule and, on
    the workspace, the walls (as `walled`) and the agent's canary.

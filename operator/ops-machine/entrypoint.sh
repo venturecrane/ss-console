@@ -123,8 +123,10 @@ fi
 # What a person stopped stays stopped (~/schedules-off, and a line commented out in the crontab it replaces). As ops,
 # with nothing of this process's environment. A failure is logged and the boot goes on with the crontab there was: a
 # Machine with no schedule never stops when idle and takes no request, so the self-test fails on it.
-if ! runuser -u ops -- env -i HOME="$HOME_DIR" PATH=/opt/ops/bin:/usr/bin:/bin /opt/ops/bin/ops-schedule install; then
-  echo "!!! ops-schedule did not install this image's schedule (exit $?); loading the crontab there was" >&2
+rc=0
+runuser -u ops -- env -i HOME="$HOME_DIR" PATH=/opt/ops/bin:/usr/bin:/bin /opt/ops/bin/ops-schedule install || rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "!!! ops-schedule did not install this image's schedule (exit $rc); loading the crontab there was" >&2
   [ ! -f "$HOME_DIR/.crontab" ] || crontab -u ops "$HOME_DIR/.crontab" || echo "!!! and that crontab did not load" >&2
 fi
 service cron start >/dev/null

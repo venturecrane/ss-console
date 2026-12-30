@@ -127,6 +127,46 @@ describe('ops-schedule install', () => {
     }
   )
 
+  // MUTATION: read a stop only where the five fields begin the comment. The old image kept each of these off.
+  it.each([
+    ['a note and a date before it', (l: string) => `# OFF 12-20: ${l}`],
+    ['a note and a date with no colon', (l: string) => `# OFF 12-20 ${l}`],
+    ['one word against the mark', (l: string) => `#off ${l}`],
+    [
+      'a command that starts with something else',
+      (l: string) => `# ${l.replace('/opt/ops/bin/', 'cd /home/ops && /opt/ops/bin/')}`,
+    ],
+    ['days by name', (l: string) => `# paused ${l.replace('* * * /', '* * mon-fri /')}`],
+  ])('a stop written with %s holds, for every schedule of both Machines', (_what, stop) => {
+    for (const image of [WORKSPACE, SMD_OPS]) {
+      for (const line of imageLines(image)) {
+        const m = machine(readFileSync(image, 'utf8').replace(line, stop(line)), image)
+        for (let boot = 0; boot < 2; boot++) {
+          m.run('install')
+          expect(live(m.file('.crontab'))).toEqual(imageLines(image).filter((l) => l !== line))
+        }
+      }
+    }
+  })
+
+  // MUTATION: read this script's own off lines as stops too.
+  it('a name taken out of ~/schedules-off by hand is on again at the next boot', () => {
+    const m = machine(null)
+    m.run('install')
+    m.run('off', TICK)
+    writeFileSync(join(m.home, 'schedules-off'), '')
+    m.run('install')
+    expect(live(m.file('.crontab'))).toEqual(imageLines())
+  })
+
+  it('a live line that reaches its script another way is that schedule, so an old stop beside it is none', () => {
+    const m = machine(
+      `*/5 * * * * cd /home/ops && /opt/ops/bin/ops-monitor\n# old: */9 * * * * /opt/ops/bin/ops-monitor\n`
+    )
+    m.run('install')
+    expect(live(m.file('.crontab'))).toEqual(imageLines())
+  })
+
   it('every schedule can be stopped so, on both Machines, and only that one is off', () => {
     for (const image of [WORKSPACE, SMD_OPS]) {
       for (const line of imageLines(image)) {
@@ -280,12 +320,12 @@ describe('the entrypoint', () => {
   it('installs the schedule as ops, with an empty environment, and boots on when it fails', () => {
     // Its own lines, run with stand-ins for the three programs they call. MUTATION: let a failure end the boot
     // (set -e), or leave the old crontab unloaded, and a Machine boots with no schedule or not at all.
-    const from = entry.indexOf('if ! runuser -u ops -- env -i')
+    const from = entry.indexOf('rc=0\nrunuser -u ops -- env -i')
     const body = entry.slice(from, entry.indexOf('\nfi\n', from) + 4)
     const home = mkdtempSync(join(tmpdir(), 'ops-entry-'))
     dirs.push(home)
     for (const [name, rc] of [
-      ['runuser', 1],
+      ['runuser', 7],
       ['crontab', 0],
     ] as const) {
       writeFileSync(
@@ -295,12 +335,12 @@ describe('the entrypoint', () => {
       chmodSync(join(home, name), 0o755)
     }
     writeFileSync(join(home, '.crontab'), OLD_VOLUME)
-    const out = execFileSync('bash', ['-euc', `HOME_DIR=${home}\n${body}\necho booted`], {
+    const boot = spawnSync('bash', ['-euc', `HOME_DIR=${home}\n${body}\necho booted`], {
       encoding: 'utf8',
       env: { PATH: `${home}:${process.env.PATH}` },
-      stdio: ['ignore', 'pipe', 'ignore'],
     })
-    expect(out).toBe('booted\n')
+    expect(boot.stdout).toBe('booted\n')
+    expect(boot.stderr).toContain('(exit 7)') // its own exit code, not that of the test on it
     expect(readFileSync(join(home, 'calls'), 'utf8').split('\n')).toEqual([
       `runuser -u ops -- env -i HOME=${home} PATH=/opt/ops/bin:/usr/bin:/bin /opt/ops/bin/ops-schedule install`,
       `crontab -u ops ${home}/.crontab`,
