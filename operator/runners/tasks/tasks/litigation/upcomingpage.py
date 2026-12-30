@@ -18,6 +18,7 @@ job does not hold.
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 from . import book, courtdates, respdue
@@ -81,25 +82,25 @@ def _set_name(r: dict[str, Any]) -> str:
     return name or kind
 
 
-def _due(v: Any, sourced: bool) -> tuple[str, str]:
+def _due(v: Any, sourced: bool, ours: bool = True) -> tuple[str, str]:
     """(the Due cell, the rule a computed date was worked out by, "" for the firm's own entry)."""
     v = v if isinstance(v, dict) else {}
     if not v.get("date"):
         return NOT_IN_FILE, ""
     basis = v.get("basis") or {}
     on = basis.get("served")
-    if v.get("tag") == FIRM_ENTRY or not on or _worked_out(on, basis.get("method")) != v["date"]:
+    if v.get("tag") == FIRM_ENTRY or not on or _worked_out(on, basis.get("method"), ours) != v["date"]:
         return held(v, sourced), ""  # not the date served's own proposal: its paper (Discovery Details) says so
-    said = "; ".join(x for x in (f"from served {on}", book._src(v)) if x)
+    other = respdue.other_reading(dt.date.fromisoformat(str(on)), basis.get("method"), ours)
+    or_else = f"or {other} if the 2 court days for electronic service {'still' if ours else 'no longer'} count"
+    said = "; ".join(x for x in (f"from served {on}", or_else if other else "", book._src(v)) if x)
     return f"{v['date']} ({said})", str(basis.get("rule") or "")
 
 
-def _worked_out(on: str, method: Any) -> str:
+def _worked_out(on: str, method: Any, ours: bool) -> str:
     """The due date the served date works out to (``respdue.due_from_service``)."""
-    import datetime as dt
-
     try:
-        due = respdue.due_from_service(dt.date.fromisoformat(str(on)), method)[0]
+        due = respdue.due_from_service(dt.date.fromisoformat(str(on)), method, ours=ours)[0]
     except ValueError:
         return ""
     return due.isoformat() if due else ""
@@ -112,7 +113,7 @@ def disc_rows(m: dict[str, Any], sourced: bool = False) -> tuple[list[list[str]]
         return _d12_disc_rows(m, sourced), []
     rows, rules = [], []
     for r in got.get("rows") or []:
-        due, rule = _due(r.get("due"), sourced)
+        due, rule = _due(r.get("due"), sourced, r.get("direction") != PROPOUNDED)
         if rule and rule not in rules:
             rules.append(rule)
         direction = DIRECTION.get(str(r.get("direction") or ""), "")
