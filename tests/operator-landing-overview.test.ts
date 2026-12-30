@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
-  resolveOperatorOverview,
+  resolveOperatorOverview as resolveOverview,
   formatPublishedDate,
   jobLines,
 } from '../src/lib/portal/operator/facets/overview/overview'
+import { resolveOperatorWork } from '../src/lib/portal/operator/facets/work/work'
 import type { CustomerConfigRow, PersonaConfig } from '../src/lib/portal/customer-config'
 
 /**
@@ -12,6 +13,9 @@ import type { CustomerConfigRow, PersonaConfig } from '../src/lib/portal/custome
  * render; counts are pure arithmetic over authored tiers, never invented.
  * Fixtures carry NO vertical vocabulary.
  */
+
+const resolveOperatorOverview = (config: CustomerConfigRow | null) =>
+  resolveOverview(config, resolveOperatorWork(config))
 
 function persona(p: Partial<PersonaConfig>): PersonaConfig {
   return {
@@ -34,8 +38,8 @@ function gridRow(p: Record<string, unknown>): Record<string, unknown> {
     routine: 'A routine',
     letter_section: 'Section one',
     skills: [],
-    start_tier: 'flag-only',
-    ceiling_tier: 'flag-only',
+    start_tier: 'surfaces_it',
+    ceiling_tier: 'surfaces_it',
     start_verbatim: 'x',
     ceiling_verbatim: 'x',
     enforcement: {
@@ -78,15 +82,24 @@ describe('jobLines', () => {
       duties: 19,
       stages: 8,
       handles: 2,
-      prepares: 14,
+      asks: 1,
+      prepares: 13,
       surfaces: 3,
     })
     expect(lines).toEqual({
       headline: '19 duties across 8 stages of your work.',
-      detail: '2 handled · 14 prepared · 3 surfaced',
+      detail: '2 handled · 1 asked first · 13 prepared · 3 surfaced',
     })
     expect(
-      jobLines({ kind: 'grid', duties: 1, stages: 1, handles: 0, prepares: 1, surfaces: 0 })
+      jobLines({
+        kind: 'grid',
+        duties: 1,
+        stages: 1,
+        handles: 0,
+        asks: 0,
+        prepares: 1,
+        surfaces: 0,
+      })
     ).toEqual({
       headline: '1 duty across 1 stage of your work.',
       detail: '1 prepared',
@@ -95,7 +108,15 @@ describe('jobLines', () => {
   it('is null when there is nothing to summarize (block absent, empty-chapter rule)', () => {
     expect(jobLines({ kind: 'skills', count: 0 })).toBeNull()
     expect(
-      jobLines({ kind: 'grid', duties: 0, stages: 0, handles: 0, prepares: 0, surfaces: 0 })
+      jobLines({
+        kind: 'grid',
+        duties: 0,
+        stages: 0,
+        handles: 0,
+        asks: 0,
+        prepares: 0,
+        surfaces: 0,
+      })
     ).toBeNull()
   })
   it('summarizes gridless seats by configured-duty count', () => {
@@ -107,7 +128,7 @@ describe('jobLines', () => {
 })
 
 describe('resolveOperatorOverview', () => {
-  it('derives grid job numbers, authority, systems, and rosters from the shared resolvers', () => {
+  it('derives grid job numbers, systems, and rosters from the shared resolvers', () => {
     const model = resolveOperatorOverview(
       config({
         routine_grid: {
@@ -116,13 +137,13 @@ describe('resolveOperatorOverview', () => {
           persona: 'p',
           source_letter: 'x',
           rows: [
-            gridRow({ routine: 'One', start_tier: 'prepare-and-route' }),
-            gridRow({ routine: 'Two', letter_section: 'Section two', start_tier: 'auto-handle' }),
-            gridRow({ routine: 'Three', start_tier: 'flag-only' }),
+            gridRow({ routine: 'One', start_tier: 'prepares_it' }),
+            gridRow({ routine: 'Two', letter_section: 'Section two', start_tier: 'handles_it' }),
+            gridRow({ routine: 'Three', start_tier: 'surfaces_it' }),
           ],
         },
         // `autonomous` writing, so the dial-less rows in this fixture resolve to
-        // their authored tiers; a held write caps them at prepare-and-route.
+        // their authored tiers; a held write caps them at Prepares it.
         personas: [
           persona({ slug: 'p', entitlements: { exposure: { internal_write: 'autonomous' } } }),
         ],
@@ -138,12 +159,10 @@ describe('resolveOperatorOverview', () => {
       duties: 3,
       stages: 2,
       handles: 1,
+      asks: 0,
       prepares: 1,
       surfaces: 1,
     })
-    expect(model.authority).toEqual([
-      { label: 'Writing inside your systems', sentence: 'Handles it' },
-    ])
     expect(model.systems).toEqual(['Email', 'Practice management'])
     expect(model.respondsTo).toEqual(['@firm.example'])
     expect(model.writesToCount).toBe(1)
@@ -153,7 +172,6 @@ describe('resolveOperatorOverview', () => {
   it('is fully empty-safe for a null config (nothing fabricated)', () => {
     const model = resolveOperatorOverview(null)
     expect(model.job).toEqual({ kind: 'skills', count: 0 })
-    expect(model.authority).toEqual([])
     expect(model.systems).toEqual([])
     expect(model.respondsTo).toEqual([])
     expect(model.writesToCount).toBe(0)

@@ -185,6 +185,8 @@ def test_a_file_smokeball_refuses_is_a_finding_not_a_retry_that_fails_the_list()
     assert retry == [] and missing == [{"file_id": "x", "name": "RE: claim", "problem": fetch.REFUSED}]
     other = {"id": "y", "name": "z", "ok": False, "error": "timed out"}
     assert fetch.classify([other])[1] == [other]  # a transient failure is still retried
+    signed_out = {**row, "error": "token mint (authorization_code) rejected with HTTP 403 at auth.example.test"}
+    assert fetch.classify([signed_out]) == ([], [signed_out])  # the sign-in was refused, not the file
 
 
 def test_identity_fields_are_not_an_updates_to_change():

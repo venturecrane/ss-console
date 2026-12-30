@@ -42,7 +42,7 @@ def tools(monkeypatch):
     sent: list[dict] = []
     answer = {"ok": True, "accepted": True, "job_id": JOB, "state": "queued"}
 
-    def request(_self, payload):
+    def request(_self, payload, wait=0):
         sent.append(payload)
         return dict(answer)
 

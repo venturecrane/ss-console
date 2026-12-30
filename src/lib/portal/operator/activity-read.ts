@@ -26,6 +26,7 @@ import { readMachineRuntime, type RuntimeReadActor } from '../../operator/runtim
 import { isClientVisibleAction } from './activity-language'
 import { listPauseEvents } from './pause-control'
 import { listPermissionChanges } from './permission-change'
+import { kindLabel, levelPhrase } from './tier-language'
 import { listPortalActionEvents, type PortalActionEventRow } from './action-events'
 import {
   createMachineRuntimeTransport,
@@ -214,8 +215,8 @@ async function loadPauseEventEntries(db: D1Database, customerSlug: string): Prom
 /**
  * Map operator_permission_changes into AuditEntry shape (#2003 Q7 — "every
  * change is logged with who made it and when"). PERMISSION_CHANGED carries
- * authored client copy in activity-language.ts; the routine and tier movement
- * ride the target field.
+ * authored client copy in activity-language.ts; what changed rides the
+ * target field in the client's words, for rows of either age.
  */
 async function loadPermissionChangeEntries(
   db: D1Database,
@@ -229,7 +230,7 @@ async function loadPermissionChangeEntries(
       actor: e.actor_email,
       actorRole: asActorRole(e.actor_role),
       action: 'PERMISSION_CHANGED',
-      target: `${e.routine}: ${e.from_tier} → ${e.to_tier}`,
+      target: `${kindLabel(e.routine)}: ${levelPhrase(e.from_tier)} → ${levelPhrase(e.to_tier)}`,
       decision: null,
       reason: e.reason,
       skill: null,

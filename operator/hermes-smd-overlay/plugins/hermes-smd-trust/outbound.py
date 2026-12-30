@@ -729,10 +729,10 @@ def _identifier_refusal_message(
         )
     if seat_sourced:
         message += (
-            " At least one of these appears in your own instructions, skills, or "
-            "configuration rather than in a record from the firm's systems. Text "
-            "the seat carries is not a source; only a read of the firm's own "
-            "records is."
+            " You did read at least one of these, but not in the firm's records: it was in "
+            "your own instructions, skills, or configuration, or in an emailed attachment, "
+            "and neither is a source. If it is printed on a paper filed to the matter, read "
+            "the filed copy (read_document) and use it as printed there."
         )
     return message
 
