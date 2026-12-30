@@ -279,13 +279,13 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
         return None
     owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
     tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
-    return {"owed": owed, "owed_jobs": tasks}
+    return {"owed": owed, "owed_jobs": tasks, "finished": page.get("finished") or []}
 
 
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
-    """The request emails of the seat's open owed items: a could-not reply to
-    one is listed as that owed item, not a second time as a could-not line. SMD's
-    own rule tasks owe the person nothing, so they never hide a could-not line."""
+    """The request emails whose could-not reply is not a line of its own: those of the seat's open owed items, listed
+    as that item (SMD's own rule tasks owe the person nothing, so they never hide one), and those the firm's workspace
+    has finished since (``finished``: what it left out is an open item)."""
     rows = (open_owed or {}).get("owed") or []
     return frozenset(
         str(r.get("request_ref"))
@@ -293,7 +293,7 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
         if isinstance(r, dict)
         and r.get("request_ref")
         and str(r.get("kind") or "") not in INTERNAL_KINDS | {"ops_request"}
-    )
+    ) | frozenset((open_owed or {}).get("finished") or [])
 
 
 def owed_tasks_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:

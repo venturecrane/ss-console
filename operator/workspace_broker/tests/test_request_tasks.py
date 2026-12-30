@@ -261,8 +261,8 @@ def test_an_ask_that_gives_only_a_number_the_row_knows_is_on_that_matter(on, fir
 @pytest.mark.parametrize("option", [True, False])
 @pytest.mark.parametrize("beside", ["another list", "a paper"])
 def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option, beside) -> None:
-    """Its workspace is a release behind, or the option is off: made with any document, not made with none, SMD told by
-    nobody here, no line. The same seat with ``left`` sent to it by mistake says no more."""
+    """Its workspace is a release behind, or the option is off: made with any document, not made with none, no line in
+    the reply. What the workspace says it left out is SMD's all the same."""
     broker, db, options = on
     options.clear()
     ASK["list"](broker)
@@ -276,7 +276,8 @@ def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option,
     options += [handover.TASKS] * option
     files, papers = ([_file(None)], None) if rest else ([], [_paper(one)])
     _deliver(db, row, files, attach=papers, left="the first list")
-    assert _told(db) == []
+    (item,) = _told(db)
+    assert "the first list" in item["detail"]
     assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"delivered" if rest else "failed"}
     if rest:
         assert _reply(db, row["id"]).split("\n\n")[0] == "Here it is." and "Not made" not in _reply(db, row["id"])
@@ -602,3 +603,20 @@ def test_the_agents_read_the_first_ask_they_make_in_every_order(on, order) -> No
         assert handover_tasks.read(tasks) is tasks[0] and _row(db)["matter_id"] == tasks[0]["matter_id"]
     row = _row(db)
     assert (row["matter_id"], row["matter_number"], row["envelope"]["lane"]) == (HARLAN, NUMBER[HARLAN], "drafting")
+
+
+@pytest.mark.parametrize("left", [None, "the exhibit list"])
+def test_a_request_with_no_tasks_is_finished_unless_something_was_left(on, monkeypatch, left) -> None:
+    """The hourly check lists a "Let me look into that" reply until the seat names its request finished. FALSIFIER:
+    what was left out of a request with no tasks was told to nobody (until 2026-12-30)."""
+    _broker, db, _o = on
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY}))
+    assert smd_owed.owe_not_fulfilled(db, lambda _r: "row", "m-look", "looking_into") is True
+    (row,) = [r for r in smd_owed.open_items(db)["owed"] if r["request_ref"] == "m-look"]
+    assert smd_owed.open_items(db)["finished"] == []
+    _deliver(db, row, [], left=left)
+    page = smd_owed.open_items(db)
+    if left is None:
+        assert (page["owed"], page["finished"]) == ([], ["m-look"])
+    else:
+        assert page["finished"] == [] and left in page["owed"][0]["detail"]

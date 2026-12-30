@@ -58,7 +58,7 @@ import logging
 import re
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -212,6 +212,9 @@ _OPEN_SQL = (
     "FROM smd_owed WHERE closed_at IS NULL "
     "AND id NOT IN (SELECT id FROM drafting_tasks WHERE state='delivered') ORDER BY created_at"
 )
+
+#: How long a finished hand-over is told to the hourly check: longer than it lists any request (``request_horizon_hours``).
+FINISHED_DAYS = 30
 
 VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")
 
@@ -489,7 +492,9 @@ def open_items(db_path: str) -> dict[str, Any]:
     """Every open owed item, and every delivered drafting job with a served set
     still unfiled or untold, with NO lookback: the triage lists each until it
     is closed. An owed item whose id is a delivered job (opened by
-    :func:`open_job` and delivered by hand) is closed."""
+    :func:`open_job` and delivered by hand) is closed. ``finished``: the emails of the
+    last :data:`FINISHED_DAYS` days whose hand-over the firm's workspace ended, with nothing owed in ``owed``."""
+    since = (datetime.now(timezone.utc) - timedelta(days=FINISHED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     conn = _connect(db_path)
     try:
         tasks = {
@@ -499,6 +504,10 @@ def open_items(db_path: str) -> dict[str, Any]:
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
+        ended = conn.execute(
+            "SELECT DISTINCT request_ref FROM smd_owed WHERE closed_at >= ? AND closed_why LIKE 'handover@_%' ESCAPE '@'",
+            (since,),
+        ).fetchall()
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_tasks "
@@ -509,7 +518,12 @@ def open_items(db_path: str) -> dict[str, Any]:
         )
     finally:
         conn.close()
-    return {"owed": [dict(r) for r in owed] + waiting, "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)]}
+    open_now = [dict(r) for r in owed] + waiting
+    return {
+        "owed": open_now,
+        "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)],
+        "finished": sorted({r[0] for r in ended if r[0]} - {r["request_ref"] for r in open_now}),
+    }
 
 
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:

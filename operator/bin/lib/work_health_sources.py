@@ -562,8 +562,9 @@ def could_not_items(
     ``work_health_owed.smd_owed_items`` lists it (owner's ruling, 2026-11-19).
     Since 2026-11-25 the reply plugin records such a reply as an owed item
     (``reply_not_fulfilled``); a request in ``owed`` (the request emails of
-    the seat's open owed items) is listed there, once, and not here. This line
-    stays the fallback for a reply whose owed record did not land."""
+    the seat's open owed items) is listed there, once, and not here, and one
+    the firm's workspace has finished is not listed at all. This line stays the
+    fallback for a reply whose owed record did not land."""
     first_seen: dict[str, datetime] = {}
     declined: dict[str, tuple[datetime, str]] = {}
     for ts, row in stamped(rows):

@@ -283,3 +283,11 @@ def test_a_row_from_a_seat_that_serves_no_claim_column_is_never_flagged() -> Non
     del row["claimed_at"]
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     assert it.kind == owed_wh.KIND
+
+
+def test_a_request_the_workspace_finished_is_no_could_not_line() -> None:
+    """The seat names it under ``finished``; an older seat names none, and its open items still count."""
+    page = {"entries": [{"id": OWED, "request_ref": "m-open", "kind": "reply_not_fulfilled"}], "finished": ["m-done"]}
+    assert owed_wh.owed_refs(owed_wh.read_open_owed(SEAT, _Seam(page))) == {"m-open", "m-done"}
+    page.pop("finished")
+    assert owed_wh.owed_refs(owed_wh.read_open_owed(SEAT, _Seam(page))) == {"m-open"}
