@@ -88,7 +88,7 @@ def test_the_catch_all_after_allow_writes_a_fail_closed_refused_row(seat, monkey
 def test_the_catch_all_before_the_wall_writes_a_fail_closed_refused_row(seat, monkeypatch) -> None:
     """A fault before the wall decided anything: no decision existed for the
     call, and the row now carries the catch-all's refusal instead of none."""
-    monkeypatch.setattr(trust.spec_read, "observe_read", _boom)
+    monkeypatch.setattr(trust, "_smd_dir_fence", _boom)
     verdict = _dispatch(_BODY, "tc-raise-early")
     assert verdict is not None and verdict["action"] == "block"
     md = _row(seat)

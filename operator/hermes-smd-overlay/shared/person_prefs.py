@@ -18,7 +18,7 @@ telling the Operator. This module is the shared vocabulary of that feature:
   DELIVERY and is never believed by anything that checks.
 
 Personal preferences REFINE the firm layer; they never satisfy or replace a
-firm spec's read requirement. Nothing in ``shared.spec_gate`` reads this module
+firm spec. Nothing in ``shared.spec_gate`` reads this module
 — that absence is deliberate and load-bearing (ADR 0085 §6: the firm layer is
 the floor).
 """
@@ -39,7 +39,7 @@ PREFS_SUBDIR = "preferences"
 
 #: The root-computed manifest for installed preferences. A SIBLING of the spec
 #: ``manifest.json``, deliberately not a key inside it: the firm-spec manifest
-#: is an enforcement surface read by the spec gate and the read-mark, and its
+#: is an enforcement surface read by the spec and voice gates, and its
 #: parser, fingerprint, and fail-static rules must not grow a second concern.
 PREFS_MANIFEST_NAME = "preferences-manifest.json"
 

@@ -30,7 +30,6 @@ from pathlib import Path
 import pytest
 
 from shared import spec_gate, spec_manifest
-from shared.spec_status import SPEC_STATUS
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "plugins" / "hermes-smd-trust"))
 
@@ -39,12 +38,10 @@ SESSION = "sess-broken-control"
 
 @pytest.fixture(autouse=True)
 def _clean():
-    SPEC_STATUS._reset_for_tests()
     spec_gate._AUDIT_WIRED = True  # skip audit wiring; the disposition is the subject
     spec_gate._AUDIT_CLIENT = None
     spec_gate._AUDIT_CUSTOMER_SLUG = None
     yield
-    SPEC_STATUS._reset_for_tests()
 
 
 def _declare(monkeypatch, declaration):
@@ -253,19 +250,6 @@ def test_staff_send_blocks_when_the_installed_spec_no_longer_matches(monkeypatch
     _staff_expected(monkeypatch)
     block = _staff_send()
     assert block is not None and block["action"] == "block"
-
-
-def test_staff_send_still_blocks_when_an_installed_spec_was_not_read(monkeypatch, tmp_path):
-    """Unchanged, and the distinction the whole change rests on: a spec that
-    EXISTS and was not read is the model's failure, with a remedy it can
-    perform. Only a spec that does not exist gets the waiver."""
-    monkeypatch.setenv(
-        spec_manifest.SPEC_DIR_ENV,
-        str(_tree(tmp_path, {"classes/staff/voice.md": ("staff", "voice")})),
-    )
-    _staff_expected(monkeypatch)
-    block = _staff_send()
-    assert block is not None and "did not read it" in block["message"]
 
 
 # ---------------------------------------------------------------------------

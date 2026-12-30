@@ -42,11 +42,10 @@ from shared.pending_send import PENDING_SEND, PendingSend
 from shared.secrets import get_secret
 from shared.send_dispatch import CALENDAR_ARG, CodeFixedRecipients, DispatchResult, set_sender
 from shared.spec_gate import TEMPLATED_BODY_ARG
-from shared.spec_status import SPEC_STATUS
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import GRANT_ARG, authorize
 
-from . import agreed_act, approval, enforce, held_record, outbound, outbound_send, spec_read
+from . import agreed_act, approval, enforce, held_record, outbound, outbound_send
 from .html_attach import _attach_html_body, _attach_html_body_if_dispatchable
 from .html_attach import _registered_schema_takes_html as _registered_schema_takes_html
 
@@ -290,8 +289,8 @@ def on_pre_tool_call(**kwargs: Any) -> dict | None:
         # The same forgery class for the templated-body key. Only the out-of-turn
         # dispatcher sets it, on a body this repo rendered, and that dispatcher
         # never crosses this hook, so a value present here came from the model.
-        # Left in place it would let a model skip the output checklist (and the
-        # spec gate's templated posture) by naming its own prose a template.
+        # Left in place it would let a model skip the output checklist by naming
+        # its own prose a template.
         args.pop(TEMPLATED_BODY_ARG, None)
 
         # And the calendar-invitation key (ss-console#3264): only the out-of-turn
@@ -333,14 +332,6 @@ def on_pre_tool_call(**kwargs: Any) -> dict | None:
         fence_block = _smd_dir_fence(tool_name, args)
         if fence_block is not None:
             return fence_block
-
-        # Authored-spec read observation (ss ADR 0083 #2084). Runs BEFORE the
-        # ceiling check because it is pure observation on a READ-class tool that
-        # enforcement always allows, and because the ordering makes it obvious
-        # it can never influence a trust decision. It marks ONLY after verifying
-        # the file against the ROOT-OWNED manifest, so the agent cannot satisfy
-        # its own spec gate by reading something it wrote.
-        spec_read.observe_read(tool_name, args, session_id)
 
         # tool_call_id is the key the audit plugin's post_tool_call looks the
         # decision up under (#2122). It may be absent — core drops session_id on
@@ -1087,11 +1078,9 @@ def _dispatch_internal_message(
     send exactly as it refuses a composed one, and the caller is required to
     say so rather than claim the notification went.
 
-    ``templated`` says the body is a FIXED template from this repo. It is passed
-    down to the spec gate and skips exactly one branch there, the one that asks
-    whether the MODEL consulted the firm's voice spec, which is a meaningless
-    question about bytes the model did not write. Every format assertion still
-    runs. See ``shared.spec_gate.check_spec_gate``.
+    ``templated`` says the body is a FIXED template from this repo. It is carried
+    on the payload, and the output checklist does not scan such a body; every
+    other gate, the authored format included, still runs.
 
     ``audit_extra`` (WS-RENDER) is the caller's contribution to the broker's
     CONFIRM row (``routing_leg``, ``body_variant``); this function ALWAYS adds
@@ -1187,8 +1176,8 @@ def _dispatch_internal_message(
     if calendar is not None:
         payload[CALENDAR_ARG] = dict(calendar)
     if templated:
-        # Read by enforce -> spec_gate. A key rather than a global because two
-        # of these can be in flight in one process (the sweeper thread and a
+        # Read by the output checklist (outbound). A key rather than a global
+        # because two of these can be in flight in one process (the sweeper thread and a
         # turn), and a global would let one turn's posture leak into another's.
         payload[TEMPLATED_BODY_ARG] = True
     customer_slug = _AUDIT_CUSTOMER_SLUG or ""
@@ -1510,15 +1499,6 @@ def on_pre_llm_call(**kwargs: Any) -> dict | None:
             context_notes.append(dispatch_note)
     except Exception:  # noqa: BLE001 — hook callbacks must be exception-safe
         logger.debug("hermes-smd-trust: prerendered dispatch failed", exc_info=True)
-    try:
-        # Clear the authored-spec read marks at the start of every turn (ss ADR
-        # 0083 #2084). A spec read three turns ago must not certify THIS turn's
-        # composition — the spec governs the text being written now, and a
-        # sticky mark would certify a draft the spec never touched. Cleared
-        # under the resolved id so producer and consumer agree on the key.
-        SPEC_STATUS.clear_turn(provenance.resolve_session(session_id))
-    except Exception:  # noqa: BLE001 — hook callbacks must be exception-safe
-        logger.debug("hermes-smd-trust: spec-read turn clear failed", exc_info=True)
     try:
         # Read-volume gate (agreement §2.8): claim any fresh dispatch-unkeyed
         # review routes onto this session. Marks ALL fresh claimants while a

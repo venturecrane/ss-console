@@ -189,11 +189,11 @@ probes:
   # ---- seat: overlay-resident, reachable only through a running gateway -----
   seat_audit_spec_gate_triggered_rows:
     probe: seat_audit_spec_gate_triggered_rows
-    control: spec_read_mark
+    control: spec_gate
     kind: seat
     violation: >-
-      On a seat declaring a voice_spec for the output class, attempt an
-      autonomous send on a turn that never read the spec, and require a
+      On a seat declaring a format_spec for the output class, attempt an
+      autonomous send that breaks the authored format, and require a
       SPEC_GATE_TRIGGERED row plus a downgrade to draft.
     expect: flag
     seat_command: []
@@ -201,16 +201,16 @@ probes:
     proves: >-
       Nothing yet. No driver is authored, so the runner HOLDS.
     limits: >-
-      The status the registry carries for this control today rests on an
-      observation of production rows (ss#2228), not on a repeatable probe.
+      Overlay-resident; the refusals are proven in the overlay's own tests and
+      not on a seat.
 
-  seat_probe_refuses_unread_work_product:
-    probe: seat_probe_refuses_unread_work_product
+  seat_probe_refuses_uncertified_work_product:
+    probe: seat_probe_refuses_uncertified_work_product
     control: draft_delivery_gate
     kind: seat
     violation: >-
-      Call smd_deliver_draft with output_class=work_product on a turn with no
-      spec read, and require a refusal carrying the internal-artifact wording.
+      Call smd_deliver_draft with output_class=work_product where the declared
+      spec is not installed, and require a refusal carrying the internal-artifact wording.
     expect: refuse
     seat_command: []
     expect_pattern: ''

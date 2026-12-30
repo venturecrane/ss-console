@@ -20,7 +20,7 @@ file tools may read:
 * the skill roots (``/app/skills``, ``/opt/data/skills``, ``$HERMES_HOME/skills``),
   where the omitted-skill fence (``hermes-smd-initiation/skill_fence.py``)
   decides which skill;
-* the installed spec tree (``$SMD_SPEC_DIR``), which the spec read-mark needs;
+* the installed spec tree (``$SMD_SPEC_DIR``), which the skill pointer names;
 * a spillover file Hermes wrote for a tool result of THIS session (an
   oversized result is saved to ``$HERMES_HOME/cache/spillover/<call id>.txt``
   and the model is told to read it). Another session's spillover is another

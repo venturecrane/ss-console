@@ -381,7 +381,6 @@ WALL = Decision(
         "outbound.py",
         "outbound_send.py",
         "send_as.py",
-        "spec_read.py",
         "voice_gate.py",
     ),
 )

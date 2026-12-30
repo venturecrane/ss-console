@@ -577,15 +577,13 @@ def authored_spec(
 ) -> dict | None:
     """The authored-spec gate (ss ADR 0083, #2084) on an allowed autonomous
     call; it fires only where the seat declares a voice spec. The body passes
-    UNCOERCED (None is indeterminate, ss-console #2234); ``templated`` is true
-    only for a body the overlay templated (ss-console#2546)."""
+    UNCOERCED (None is indeterminate, ss-console #2234)."""
     if decision.allowed and decision.effective_ceiling == _wall.Ceiling.AUTONOMOUS:
         return spec_gate.check_spec_gate(
             tool_name=tool_name,
             action_class_value=getattr(call["effective_action"], "value", ""),
             session_id=session_id,
             body=_wall._extract_send_body(args),
-            templated=bool(args.get(spec_gate.TEMPLATED_BODY_ARG)),
         )
     return None
 

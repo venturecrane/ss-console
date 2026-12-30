@@ -276,9 +276,8 @@ def test_authored_spec(monkeypatch) -> None:
     monkeypatch.setattr(spec_gate, "check_spec_gate", lambda **kw: seen.update(kw))
     assert steps.authored_spec(SEND, {}, SID, _call(), _decision(ceiling=Ceiling.CONFIRM)) is None
     assert not seen
-    args = {spec_gate.TEMPLATED_BODY_ARG: True}
-    assert steps.authored_spec(SEND, args, SID, _call(), _decision()) is None
-    assert seen["templated"] is True and seen["body"] is None, "the body passes uncoerced"
+    assert steps.authored_spec(SEND, {}, SID, _call(), _decision()) is None
+    assert seen["body"] is None, "the body passes uncoerced"
 
 
 def test_release(monkeypatch) -> None:

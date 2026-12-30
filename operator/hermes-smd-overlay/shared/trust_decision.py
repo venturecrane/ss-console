@@ -19,7 +19,7 @@ the agent did; none said what authorized it.
 Two plugins cannot import each other (the plugin directories are hyphenated and
 therefore not dotted module paths), so ``shared/`` is the only seam. Same
 producer/consumer split and the same process-singleton shape as
-``shared.pending_send``, ``shared.spec_status`` and ``shared.inbound.SESSION_TAINT``,
+``shared.pending_send`` and ``shared.inbound.SESSION_TAINT``,
 for the same reason. One tenant per Machine (AGENTS.md #5).
 
 This module holds PLAIN DATA — strings and bools, never ``ActionClass`` or
