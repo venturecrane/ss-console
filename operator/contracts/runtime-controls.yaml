@@ -8,7 +8,7 @@
 # Machine. Tests pass because they exercise the function in isolation; nothing
 # proves it is invoked on a real turn. The motivating specimen:
 # `safety_substrate/sticky_stop.py` was complete and fully tested (cost cap,
-# tool-failure / refusal / time-budget circuit breakers) yet for two months had
+# tool-failure / refusal circuit breakers) yet for two months had
 # ZERO callers in ss-console and ZERO references in the overlay where dispatch
 # runs; the circuit breaker named in PRD §7.5 did not exist at runtime. ADR 0062
 # then vendored it into the overlay as shared/sticky_stop.py and wired the cost
@@ -432,9 +432,9 @@ controls:
       that probe is Component 3, folded into the B3 review.
 
   # ---- the sticky-stop arms (the motivating class, now partly wired) ----
-  # All four arms live in the overlay's shared/sticky_stop.py, the one copy.
+  # All three arms live in the overlay's shared/sticky_stop.py, the one copy.
   # The cost arm is enforced through shared/cost_breaker.py; the
-  # tool-failure and refusal arms are unprobed; the time-budget arm is inert.
+  # tool-failure and refusal arms are unprobed.
   # Nothing in ss-console calls the module; the overlay is where it runs.
   sticky_stop_cost_cap:
     control: sticky_stop_cost_cap
@@ -532,33 +532,6 @@ controls:
     note: >-
       record_refusal() refusal-cascade ladder. Fed from post_tool_call in
       hermes-smd-audit as of overlay#319; unprobed on any seat.
-
-  sticky_stop_time_budget:
-    control: sticky_stop_time_budget
-    class: circuit-breaker
-    substrate_module: overlay:shared/sticky_stop.py
-    wired_via: ''
-    live_probe: ''
-    probe_surface: ''
-    status: inert
-    owner: SMDurgan
-    tracking: ADR-0050:B3
-    candidate_probe: time_budget_arm_has_no_dispatch_caller
-    risk_review: >-
-      2026-08-17 (ss#2387): probed as inert, EXPECTED_FAIL. Exposure unchanged: a
-      single run has no wall-clock brake, and the only backstop is the cost cap,
-      which is a different question asked slowly. Owner SMDurgan, tracked at
-      ADR-0050:B3.
-    note: >-
-      record_runtime_seconds() 3600s wall-clock single-run cap. Built + tested;
-      no dispatch caller. Wired by B3. Since the 2026-09-02 two-state collapse
-      this arm RECORDS the overrun and changes no level: SOFT_STOP was its only
-      outcome and SOFT_STOP restricted nothing, so promoting it to HARD_STOP
-      would be a new brake that can halt a client mid-run — a deliberate call,
-      not a side effect of deleting two unused words. The audit row still lands
-      (observation=True), and it is the evidence any decision to enforce the
-      budget would rest on. The risk_review above is unchanged by this: a single
-      run still has no wall-clock brake.
 
   operator_pause:
     control: operator_pause

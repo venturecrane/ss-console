@@ -113,7 +113,7 @@ def _is_callback_timeout(result: object) -> bool:
 def _meter_loop_arms(kwargs: dict, breaker: Any = None) -> None:
     """Feed the sticky-stop ladder's runaway-loop arms from one tool outcome.
 
-    WHY THIS EXISTS. ADR 0062's ladder has four arms. Only the cost arm was
+    WHY THIS EXISTS. ADR 0062's ladder has three arms. Only the cost arm was
     ever fed — ``record_cost_cents`` from the interactive meter and the
     background task loop since removed. ``record_tool_failure`` and ``record_refusal`` were fully
     implemented, thresholded, audited and tested, and appeared in no caller in

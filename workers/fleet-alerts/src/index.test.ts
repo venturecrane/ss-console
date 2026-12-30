@@ -136,7 +136,7 @@ describe('evaluateConditions', () => {
   })
 
   it('the hard_stop label names no meter', () => {
-    // Four meters drive this ladder; naming one in the subject asserts a cause
+    // Three meters drive this ladder; naming one in the subject asserts a cause
     // the condition never measured. Regression guard for the 2026-09-01
     // "Cost breaker HARD_STOP" page on a credential failure.
     const label = conditionLabel('hard_stop')

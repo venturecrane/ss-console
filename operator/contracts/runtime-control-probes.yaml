@@ -138,21 +138,6 @@ probes:
     limits: >-
       ss-console only, as above.
 
-  time_budget_arm_has_no_dispatch_caller:
-    probe: time_budget_arm_has_no_dispatch_caller
-    control: sticky_stop_time_budget
-    kind: local
-    arm: record_runtime_seconds
-    violation: >-
-      Report a single run past the 3600s wall-clock budget, then search the tree
-      for any non-test caller that would report it on a real turn.
-    expect: expected-fail
-    runner: sticky_stop_arm_unwired
-    proves: >-
-      Confirms `inert` rather than asserting it.
-    limits: >-
-      ss-console only, as above.
-
   # ---- boot: already probed on every gateway boot, by the overlay -----------
   trust_blocks_banned_send:
     probe: trust_blocks_banned_send

@@ -441,8 +441,7 @@ def read_stop_state(path: str | None = None) -> StopStateView:
 
     Used by the webhook gate (root) and the heartbeat payload. The level alone
     tells an operator that a seat stopped; it cannot tell them why, and the
-    four meters that drive the ladder (tool failures, refusals, runtime,
-    cost) produce very different investigations. The store already records
+    three meters that drive the ladder (tool failures, refusals, cost) produce very different investigations. The store already records
     ``reason`` and ``condition`` on the transition — this carries them out.
 
     Failure modes, in the fail-toward-unknown direction:
