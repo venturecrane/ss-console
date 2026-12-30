@@ -177,7 +177,7 @@ def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, o
             if t["lane"] != lane or t["matter_id"] != matter or klass not in (None, of):
                 continue
             if isinstance(f, dict) and f.get("file_id") and f.get("name"):
-                at = handover_correct.corrected_at(f) or r["delivered_at"]
+                at = handover_correct.recorded_at(f, r["delivered_at"])
                 out.append((at, {"role": "draft", "file_id": str(f["file_id"]), "name": str(f["name"]),
                                  "size": f.get("bytes"), "sha256": f.get("sha256")}))  # fmt: skip
     return [f for _at, f in sorted(out, key=lambda x: x[0], reverse=True)]

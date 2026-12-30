@@ -9,7 +9,8 @@ documents the matter's next request starts from (``handover_return._handed_on_ma
 It takes only a row already delivered and only files that delivery holds; anything else refuses the whole call and
 nothing changes. A correction already recorded is answered ``recorded: 0``. With ``look`` it writes nothing and answers
 the row's matters and each file's entry, for root to read the files back by. Sends nothing, files nothing. One
-``DELIVERY_CORRECTED`` row per correction: ids and hashes only (Law 15), written before the record it describes.
+``DELIVERY_CORRECTED`` row per correction: ids and hashes only (Law 15), written before the record it describes: that row alone means the correction was attempted, and
+the delivery's own record says whether it was made.
 """
 
 from __future__ import annotations
@@ -109,10 +110,11 @@ def correct(db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_i
     return {"ok": True, "recorded": len(changed)}
 
 
-def corrected_at(entry: dict[str, Any]) -> str:
-    """When a delivery's file was last corrected, "" when it never was."""
+def recorded_at(entry: dict[str, Any], delivered_at: str) -> str:
+    """When a delivery's file took the bytes it records: its last correction, else the delivery. THE ONE ORDER of a
+    file's versions across deliveries, for the next request's documents and for what a note may cite."""
     was = entry.get("corrected") or []
-    return str(was[-1]["at"]) if was else ""
+    return str(was[-1]["at"]) if was else delivered_at
 
 
 def verb(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
@@ -124,4 +126,4 @@ def verb(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int
     return _answer(lambda: correct(db, _append(broker), owed, files))
 
 
-__all__ = ["AUDIT_TYPE", "VERBS", "correct", "corrected_at", "look", "verb"]
+__all__ = ["AUDIT_TYPE", "VERBS", "correct", "look", "recorded_at", "verb"]

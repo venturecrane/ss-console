@@ -79,18 +79,19 @@ waits for that record. A cited document not recorded as filed in this thread
 prints `THE LIVE RUN WOULD BE REFUSED NOW` with the reason.
 
 **A corrected document.** When you save a corrected file over one a request
-delivered, record it on that request's delivery before the note cites it:
+delivered, record it on that request's delivery before the note cites it. Where
+several requests delivered the same file, name the latest one:
 
 ```bash
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected <the request's row id> \
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected <row id of the latest request that delivered the file> \
   --file <Smokeball file id>=<local copy of the corrected file> [--file ... ]
 ```
 
 One call per request. The seat reads each file back from the matter and refuses,
 recording nothing, unless it is there exactly as the local copy is, and unless
 that request delivered it. It sends nothing. From then the note may cite the
-corrected file (the version it replaced no longer counts), and the next request
-on the matter starts from it. Running it again changes nothing. Do this for
+corrected file (a version replaced since, by a correction or a later request's
+delivery, no longer counts), and the next request on the matter starts from it. Running it again changes nothing. Do this for
 every correction, whether or not a note follows.
 
 The live run must repeat the dry run's digest, which covers the email, the words,

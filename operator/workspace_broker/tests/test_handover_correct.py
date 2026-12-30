@@ -153,6 +153,45 @@ def test_a_delivery_in_another_thread_vouches_for_nothing_corrected_or_not(seat)
     assert _note(broker, B)["outcome"] == "sent"
 
 
+def test_a_version_a_later_request_replaced_is_no_longer_cited(seat) -> None:
+    """One thread, one file, two deliveries. The replaced version states what the firm no longer has. FALSIFIER: take
+    a sha from any delivery in the thread and A is sent."""
+    broker, _ = seat
+    _deliver(broker, _open(broker, 1), _file(B), at="2026-12-02T00:00:00Z")  # the newest is not the last row read
+    _deliver(broker, _open(broker, 2), _file(A), _file(C, "F-2"), at="2026-12-01T00:00:00Z")
+    assert _note(broker, A)["code"] == "filed_unrecorded" and nv._notes(broker) == []
+    assert _note(broker, B, C)["outcome"] == "sent"  # F-2 has no later version, so its earlier delivery stands
+
+
+@pytest.mark.parametrize("through", [0, 1])
+def test_a_correction_through_either_delivery_replaces_the_version_both_recorded(seat, through: int) -> None:
+    broker, _ = seat
+    rows = [_open(broker, 1), _open(broker, 2)]
+    for owed in rows:
+        _deliver(broker, owed, _file(A), at="2026-12-01T00:00:00Z")
+    assert _correct(broker, rows[through], _file(B))["recorded"] == 1
+    assert _note(broker, A)["code"] == "filed_unrecorded" and nv._notes(broker) == []
+    assert _note(broker, B)["outcome"] == "sent"
+
+
+@pytest.mark.parametrize("here_first", [True, False])
+def test_the_same_bytes_delivered_in_two_threads_vouch_in_each(seat, here_first: bool) -> None:
+    """The later delivery replaced nothing: it is the bytes that are compared, never the rows."""
+    broker, _ = seat
+    here, there = ("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")[:: 1 if here_first else -1]
+    _deliver(broker, _open(broker, 1), _file(A), at=here)
+    _deliver(broker, _open(broker, 2, thread="CONV-OTHER"), _file(A), at=there)
+    assert _note(broker, A)["outcome"] == "sent"
+
+
+@pytest.mark.parametrize("order", [(A, B), (B, A)])
+def test_two_versions_recorded_at_one_time_both_vouch_whichever_is_read_first(seat, order) -> None:
+    broker, _ = seat
+    for n, sha in enumerate(order, 1):
+        _deliver(broker, _open(broker, n), _file(sha), at="2026-12-01T00:00:00Z")
+    assert _note(broker, A, B)["outcome"] == "sent"
+
+
 def test_a_mailbox_that_cannot_place_the_request_is_its_own_refusal(seat) -> None:
     broker, box = seat
     _deliver(broker, _open(broker), _file())

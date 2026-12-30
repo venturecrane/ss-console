@@ -101,7 +101,8 @@ NOT_CORRECTED = {
     "no_such_row": "no handed-over request has that row id",
     "not_delivered": "that request has delivered nothing yet; a correction is recorded on a delivery",
     "not_in_delivery": "a file named is not one that request delivered (check each file id)",
-    "unproven_on_matter": "a file is not on the matter as this copy is; save the copy there first, then record it",
+    "unproven_on_matter": "a file is not on the matter as this copy is, or could not be read there just now; "
+    "save the copy there if it is not, then run it again",
     "no_matter_read": "the matter could not be read; run it again",
 }
 

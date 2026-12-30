@@ -5,9 +5,9 @@ A sha vouches only when it is on a delivery made for a request in the answered
 email's thread (2026-12-02, review r39): a document filed on another matter, or
 for another request, is no evidence for this note's numbers. A delivery is a
 seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
-(``handover_deliveries``), which holds the bytes on the matter now: a file SMD
-corrected is there at its corrected sha (``handover_correct``), no longer at the
-one it replaced.
+(``handover_deliveries``). There a sha vouches only while it is the newest
+recorded for its file over every hand-over's delivery: a version a later
+delivery, or SMD's correction (``handover_correct``), replaced vouches no more.
 The job's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
@@ -22,11 +22,12 @@ be read raises ``ThreadUnreadable``, a refusal of its own, never "not filed".
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from typing import Any, Callable
 
-from . import work_kinds
+from . import handover_correct, work_kinds
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
@@ -48,11 +49,10 @@ _PROVEN_SQL = (
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"
 )
-#: Each file a handed-over request delivered, at its sha now, with the request's email.
+#: Every hand-over's delivery, with its request's email.
 _HANDED_SQL = (
-    "SELECT CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END, o.request_ref "
-    "FROM handover_deliveries d JOIN smd_owed o ON o.id = d.owed_id, "
-    "json_each(CASE WHEN json_valid(d.files_json) THEN d.files_json ELSE '[]' END) f"
+    "SELECT d.files_json, d.delivered_at, o.request_ref "
+    "FROM handover_deliveries d LEFT JOIN smd_owed o ON o.id = d.owed_id"
 )
 
 
@@ -158,19 +158,43 @@ def _in_thread(
 
 
 def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
-    """Each wanted sha's request emails from the hand-overs' deliveries; {} on a
-    seat that has made none (no such table)."""
-    out: dict[str, set[str]] = {}
+    """Each wanted sha's request emails from the hand-overs' deliveries, where it
+    is the newest recorded for its file; {} on a seat that has made none (no such
+    table). Two versions recorded at one time are both the newest."""
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
         if conn.execute("SELECT 1 FROM sqlite_master WHERE name='handover_deliveries'").fetchone() is None:
-            return out
-        for sha, ref in conn.execute(_HANDED_SQL):
-            if sha in shas and ref:
-                out.setdefault(sha, set()).add(str(ref))
+            return {}
+        rows = conn.execute(_HANDED_SQL).fetchall()
     finally:
         conn.close()
+    held: list[tuple[str, str, str]] = []
+    newest: dict[str, tuple[str, set[str]]] = {}
+    for files, delivered_at, ref in rows:
+        for f in _entries(files):
+            file_id, sha, at = (
+                str(f.get("file_id")),
+                str(f.get("sha256")),
+                handover_correct.recorded_at(f, delivered_at),
+            )
+            held.append((file_id, sha, str(ref or "")))
+            last, versions = newest.get(file_id, ("", set()))
+            if at >= last:
+                newest[file_id] = (at, versions | {sha} if at == last else {sha})
+    out: dict[str, set[str]] = {}
+    for file_id, sha, ref in held:
+        if sha in shas and ref and sha in newest[file_id][1]:
+            out.setdefault(sha, set()).add(ref)
     return out
+
+
+def _entries(files_json: str) -> list[dict[str, Any]]:
+    """A delivery's files; an unreadable record, or an entry that is not an object, is none."""
+    try:
+        files = json.loads(files_json)
+    except ValueError:
+        return []
+    return [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
 
 
 def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:

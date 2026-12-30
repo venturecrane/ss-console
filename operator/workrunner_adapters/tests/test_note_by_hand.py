@@ -386,7 +386,8 @@ def test_a_correction_refused_or_misnamed_says_why(tmp_path: Path, capsys) -> No
     copy = tmp_path / "a.docx"
     copy.write_bytes(b"a")
     assert _correct(FakeSeat(handover_correct=[{"ok": False, "error": "unproven_on_matter"}]), f"F-1={copy}") == 2
-    assert "save the copy there first" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "not on the matter as this copy is, or could not be read there just now" in said and "run it again" in said
     for bad in ([], [str(copy)], [f"F-1={tmp_path}/none.docx"]):
         seat = FakeSeat()
         assert _correct(seat, *bad) == 2 and seat.calls == []
