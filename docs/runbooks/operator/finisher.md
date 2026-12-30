@@ -289,6 +289,10 @@ revoked for the work runner in `lane-proofs.yaml`.
   needs both readers to give the identical entry (`tasks/negotiation/votes.py`,
   where the number of readers and votes is set) and at least one new document
   among its papers, enters it and emails the firm.
+  The firm's own figure also needs its sending shown: by its email, one quoted
+  inside another email included, by a delivery line, or by the other side's
+  message that answers it. One only mentioned is never entered: SMD hears once
+  per matter and amount.
   The seat's plan names the instructions the readers must answer (`asks`) and how
   many it wants (`readers`). A workspace on another release than the seat reads
   nothing and ends the slot failed; a seat given lists that answered other

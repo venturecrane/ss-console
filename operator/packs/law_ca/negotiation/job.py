@@ -42,7 +42,7 @@ from packs.law_ca.negotiation import batches, reads
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: The instructions the readers are given, which the seat names in its plan (tasks/negotiation/votes.py ``ASKS``).
-BRIEFS = "v4"
+BRIEFS = "v5"
 #: What the seat knows of the firm and of each matter, its tabs among it, for the readers to read by.
 ABOUT = "about.json"
 #: What a reader sees of a document's index entry, as when the instructions were tried.

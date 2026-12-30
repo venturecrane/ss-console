@@ -9,12 +9,14 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
   before the watch show, are entered with none.
 * AGREED AND ALREADY ROW N, which holds that amount: it is on the tab, whatever its date. Nothing is written and
   the firm is told nothing; SMD is told once when the dates differ, with both.
-* AGREED, NOT ENTERABLE (row N lacks the amount; another row already holds that amount and date; no tab, a tab
-  the firm keeps, ten rows full): nothing is written. SMD is told, and the firm gets "not entered, please check
-  the letter" when it is the other side's and no row holds that amount and date.
+* AGREED, NOT ENTERABLE (row N lacks the amount; another row already holds that amount and date, or for a figure
+  only an answer shows was sent, that amount; no tab, a tab the firm keeps, ten rows full): nothing is written.
+  SMD is told, and the firm gets "not entered, please check the letter" when it is the other side's and no row holds
+  that amount and date.
 * NOT AGREED, OR SET ASIDE WITH A QUESTION (``votes.Question``): nothing is written and SMD is told. The firm
   is told as well when enough readers give the same figure of the other side's for the same tab, and do not
   name a row that holds it.
+* ONLY MENTIONED, NOT MADE, IN THESE PAPERS: SMD is told once per matter and amount, however many papers mention it.
 * NOT ENTERED, WITH AN EARLIER PAPER AMONG ITS SOURCES (``_earlier``): the firm is sent nothing, it heard when that
   paper was new. SMD is told, an agreed event once (``_Matter.heard``); what is not agreed may be a new thing about
   the same papers, so it is told each time.
@@ -58,6 +60,7 @@ FIRM_KEEPS = "the firm keeps this tab itself"
 FULL = f"all {ROWS} rows of the tab are filled"
 TWICE = "the same file is saved to two matters and would be entered on both"
 NO_TEXT = "a page or attachment has no readable text"
+ANSWERED_TWICE = "only an answer shows it was sent, and its amount is already on the tab or in another paper"
 #: What the firm is told of a figure the readers agree on but not on its day or its row.
 UNSETTLED = "its date, or the row it belongs on, could not be settled"
 #: The keys a kept document carries once SMD was told that it was read under other instructions, or not read
@@ -101,6 +104,8 @@ class _Matter:
     sent: dict[str, list[str]] = field(default_factory=dict)
     counts: Counter[str] = field(default_factory=Counter)
     outcomes: list[dict[str, Any]] = field(default_factory=list)
+    #: How many agreed events give each figure (``votes.Entry.figure``).
+    figures: Counter[Any] = field(default_factory=Counter)
 
     @property
     def matter(self) -> dict[str, Any]:
@@ -138,6 +143,10 @@ class _Matter:
             and all(h.get(k) == about[k] for k in same)
             for h in self.ctx.holds
         )  # fmt: skip
+
+    def asked(self, cents: int | None) -> bool:
+        """SMD was already told of this figure on this matter, whatever paper it was on (``held.json``)."""
+        return any(h.get("matter_id") == self.m.id and h.get("cents") == cents for h in self.ctx.holds)
 
     def outcome(self, status: str, about: dict[str, Any], sources: list[votes.Source], reason: str = "") -> None:
         fid, message = sources[0] if sources else ("", -1)
@@ -197,6 +206,9 @@ def _blocked(pm: _Matter, a: Agreed, t: _Tab | None, p: Papers) -> str:
     at = t.holder(e.said["side"], e.cents, e.said["date"])
     if at is not None:
         return f"row {at + 1} of the tab already holds that amount and date"
+    held = any(rows_mod.same_amount(r, e.said["side"], e.cents) for r in t.rows.values())
+    if votes.by_answer(a) and (held or pm.figures[e.figure] > 1):
+        return ANSWERED_TWICE
     return FULL if max(t.rows, default=-1) + 1 >= ROWS else ""
 
 
@@ -298,6 +310,8 @@ def _asked(pm: _Matter, q: Question, p: Papers) -> None:
     about = {"tab": q.tab, "side": said.get("side", ""), "kind": said.get("kind", ""), "cents": q.cents,
              "date": q.date, "row": None}  # fmt: skip
     pm.outcome("surfaced", about, q.sources, why)
+    if q.mention and pm.asked(q.cents):
+        return
     event = _event(_payer([said], p), said["kind"], q.cents, q.date, bool(q.date)) if q.firm else None
     _say(pm, p, q.sources, about, why, event, UNSETTLED)
 
@@ -355,6 +369,7 @@ def matter_plan(
             pm.counts["docs_read"] += 1
             pm.attempts[d["file_id"]] = None
     agreed, questions = votes.settle(reads, p)
+    pm.figures.update(a.entries[0].figure for a in agreed)
     tabs = {id(t): _Tab.of(t) for t in p.tabs}
     for a in agreed:
         _settled(pm, a, tabs, p)
