@@ -128,6 +128,38 @@ def test_a_row_without_the_form_of_the_operators_entry_is_refused(sb, capsys, ch
     assert go(sb, "row", "--row", "3") == 2 and "does not have the form" in capsys.readouterr().err
 
 
+EARLIER = " (amount not stated in the file)"
+
+
+@pytest.mark.parametrize(
+    "label, ours",
+    [
+        (f"Our demand{EARLIER}", {}),
+        ("Our 998 offer", {"demand_amount": "50000"}),
+        ("Our counter", {"demand_date": None, "demand_amount": "50000"}),
+    ],
+)
+def test_a_pair_the_earlier_watch_put_on_one_row_is_taken_back_and_asked_about(sb, capsys, label, ours):
+    """Until 2026-12-29 an offer entered in the same run as our figure went on its row, under our figure's note."""
+    note = f"{label}, per 'Letter 1' letter"
+    sb.tabs[0].update({row_key(2, k): v for k, v in {"demand_date": "2031-03-01", **ours, "note": note}.items()})
+    assert go(sb, "row", "--row", "3") == 0
+    out = capsys.readouterr().out
+    assert T.BOTH in out and T.ASK in out
+
+
+def test_an_earlier_watchs_words_after_the_label_are_its_own_and_a_single_side_is_not_asked_about(sb, capsys):
+    sb.tabs[0][row_key(2, "note")] = (
+        f"Sample Mutual offer{EARLIER} (date not stated in the file), per 'Letter 1' letter"
+    )
+    assert go(sb, "row", "--row", "3") == 0 and T.BOTH not in capsys.readouterr().out
+
+
+def test_both_sides_under_the_other_sides_note_are_a_persons(sb, capsys):
+    sb.tabs[0].update({row_key(2, "demand_amount"): "15000", row_key(2, "demand_date"): "2031-03-01"})
+    assert go(sb, "row", "--row", "3") == 2 and "does not have the form" in capsys.readouterr().err
+
+
 def test_an_empty_row_and_an_unsaid_plaintiff_are_refused(sb, capsys):
     assert go(sb, "row", "--row", "9") == 2 and "is empty" in capsys.readouterr().err
     sb.tab(1, [offer(0, 500_000, "2031-02-05")])
