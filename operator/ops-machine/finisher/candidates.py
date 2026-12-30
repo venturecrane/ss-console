@@ -110,7 +110,7 @@ OPERATOR = Path(__file__).resolve().parents[2]
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
 
-from bin.lib.seat_names import heard_reason  # noqa: E402 - the path is set just above
+from bin.lib.seat_names import heard_reason, known_row  # noqa: E402 - the path is set just above
 from bin.lib.work_kinds import current_action  # noqa: E402 - the path is set just above
 
 #: A job still waiting this long after its last state row is the work runner's to take.
@@ -227,14 +227,13 @@ DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 
 
 def _meta(row: dict[str, Any]) -> dict[str, Any]:
+    """The entry's metadata in the names this file knows, whichever its seat wrote (``seat_names``)."""
     raw = row.get("metadata")
-    if isinstance(raw, dict):
-        return raw
     try:
-        out = json.loads(raw) if isinstance(raw, str) else {}
+        out = json.loads(raw) if isinstance(raw, str) else raw
     except ValueError:
         return {}
-    return out if isinstance(out, dict) else {}
+    return known_row(out) if isinstance(out, dict) else {}
 
 
 def _ts(value: Any) -> Optional[datetime]:
@@ -434,7 +433,7 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
     if not reasons:
         return []
     rows = sorted(
-        (r for r in owed if isinstance(r, dict) and r.get("taker") == "workspace"),
+        (known_row(r) for r in owed if isinstance(r, dict) and r.get("taker") == "workspace"),
         key=lambda r: (str(r.get("created_at") or ""), str(r.get("id"))),
     )
     first: dict[str, str] = {}
