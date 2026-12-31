@@ -17,7 +17,7 @@ from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 from tasks import arrivals, task_lock, quiesce, workspace_take, workspace_write
 from tasks.broker_client import BrokerError
 from tasks.hand_delivery import Refused
-from tasks.negotiation import enter_apply, workspace_task as wj
+from tasks.negotiation import enter_apply, plan_budget, workspace_task as wj
 from tasks.workspace_write import DONE, PARTWAY, REFUSED
 from workspace_broker import negotiation_ledger, smd_owed
 
@@ -492,3 +492,31 @@ def test_the_emails_of_a_run_that_ended_long_ago_are_never_sent(seat, capsys, mo
     assert (seat.lane._daemon_state(old)["reason"] == workspace_take.LATE) is (not sent)
     seat.enter(old, rec, capsys, dry=dry)  # its confirm run again
     assert len(emails(seat, old)) == sent and len(seat.sb.writes) == 1
+
+
+@pytest.mark.parametrize("ago", [{"minutes": 5}, {"days": 60}])
+def test_a_run_the_workspace_could_not_finish_ends_quietly_when_cut(seat, monkeypatch, ago):
+    """Its row ended and its state not written: closed as the uncut end closes it, nobody paged and no turn woken."""
+
+    def ended(cut: bool) -> dict:
+        job = seat.taken(7 if cut else 8)
+        kept = seat.lane.task_dir(job) / plan_budget.CHECKPOINT
+        kept.mkdir()
+        with monkeypatch.context() as m:
+            if cut:
+                m.setattr(seat.lane, "_write_state", lambda *_a, **_k: (_ for _ in ()).throw(Killed()))
+            try:
+                wj.end(seat.lane, job, by="workrunner", code="plan_unread", cents=12)
+            except Killed:
+                assert cut
+        at = (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with sqlite3.connect(seat.tmp / "audit.db") as conn:
+            conn.execute("UPDATE negotiation_tasks SET updated_at=? WHERE id=?", (at, job))
+        for _ in range(2):
+            seat.lane._later_slot_came()
+        st = seat.lane._daemon_state(job)
+        assert st["finished_at"] and not kept.exists() and not (seat.queue / f"{job}.json").exists()
+        return {k: st.get(k) for k in ("state", "reason", "wake")}
+
+    assert ended(True) == ended(False) == {"state": "failed", "reason": "plan_unread", "wake": None}
+    assert seat.client.alerts == []

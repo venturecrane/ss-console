@@ -187,8 +187,10 @@ class NegotiationWorkKind(DraftingWorkKind):
                 row = self.broker.status(task_id) or {}
                 gave_way = str(row.get("reason") or "").startswith(GAVE_WAY)
                 if not gave_way and not quiesce.active(self) and smd_stop.read(self.task_dir(task_id)) is None:
-                    if workspace_take.closed_late(self, task_id, row):
-                        continue  # its emails are too old to send: SMD is told instead
+                    if workspace_take.settled(self, task_id, row):
+                        if row.get("state") == "failed":
+                            plan_budget.forget(self, task_id)
+                        continue  # nobody to tell, or its emails are too old to send and SMD is told instead
                 cut = row.get("reason") == FINISH or row.get("state") == "delivered"
                 if cut and workspace_write.busy(st) and not quiesce.active(self) and not workspace_write.held(self):
                     self._finish(task_id, slot_waits=row.get("reason") == FINISH)

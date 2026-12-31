@@ -1,5 +1,5 @@
 {
-  "_why": "This change (2026-12-30, the seat's code under the Product Definition's names): each entry is a name the seat gives a thing itself, changed with it: the settings TASKS_* and SMD_TASKS_*, the account and group, the broker verbs *_task_* and handed_*, the waiting note task_for_workspace, classes and files. What was sent, filed, charged and stored is as before. Dotted paths (list indexes as numbers) that may differ from a broker ledger golden, keyed <lane>/<golden> (e.g. demand/transitions); aged.json is an input, held to the merge-base's copy. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a ledger's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on), and its unique index uq_litigation_jobs_answers_ask, so one question is answered once; each path is one of those columns, always null for a status list, or that index.",
+  "_why": "This change (2026-12-31, a saved task is always answered): a note on a delivered litigation or negotiation row no longer moves updated_at, which stays the time it was delivered. This change (2026-12-30, the seat's code under the Product Definition's names): each entry is a name the seat gives a thing itself, changed with it: the settings TASKS_* and SMD_TASKS_*, the account and group, the broker verbs *_task_* and handed_*, the waiting note task_for_workspace, classes and files. What was sent, filed, charged and stored is as before. Dotted paths (list indexes as numbers) that may differ from a broker ledger golden, keyed <lane>/<golden> (e.g. demand/transitions); aged.json is an input, held to the merge-base's copy. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a ledger's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on), and its unique index uq_litigation_jobs_answers_ask, so one question is answered once; each path is one of those columns, always null for a status list, or that index.",
   "litigation/reply_once": [
     "row.answers_ask",
     "row.ask_id",
@@ -114,21 +114,26 @@
     "fresh.litigation_jobs.table_info.31.1"
   ],
   "litigation/transitions": [
+    "matrix.delivered.delivered.project.updated_at",
     "matrix.delivered.delivered.recent.0.answers_ask",
     "matrix.delivered.delivered.recent.0.ask_id",
     "matrix.delivered.delivered.recent.0.ask_until",
     "matrix.delivered.delivered.recent.0.asked_json",
     "matrix.delivered.delivered.recent.0.plan_json",
+    "matrix.delivered.delivered.recent.0.updated_at",
+    "matrix.delivered.delivered.reply.job.updated_at",
     "matrix.delivered.delivered.row.answers_ask",
     "matrix.delivered.delivered.row.ask_id",
     "matrix.delivered.delivered.row.ask_until",
     "matrix.delivered.delivered.row.asked_json",
     "matrix.delivered.delivered.row.plan_json",
+    "matrix.delivered.delivered.row.updated_at",
     "matrix.delivered.delivered.tables.litigation_jobs.0.answers_ask",
     "matrix.delivered.delivered.tables.litigation_jobs.0.ask_id",
     "matrix.delivered.delivered.tables.litigation_jobs.0.ask_until",
     "matrix.delivered.delivered.tables.litigation_jobs.0.asked_json",
     "matrix.delivered.delivered.tables.litigation_jobs.0.plan_json",
+    "matrix.delivered.delivered.tables.litigation_jobs.0.updated_at",
     "matrix.delivered.failed.recent.0.answers_ask",
     "matrix.delivered.failed.recent.0.ask_id",
     "matrix.delivered.failed.recent.0.ask_until",
@@ -600,5 +605,12 @@
     "negotiation_job_submit | gateway | known job",
     "negotiation_job_submit | root | empty",
     "negotiation_job_submit | root | known job"
+  ],
+  "negotiation/transitions": [
+    "matrix.delivered.delivered.project.updated_at",
+    "matrix.delivered.delivered.recent.0.updated_at",
+    "matrix.delivered.delivered.reply.job.updated_at",
+    "matrix.delivered.delivered.row.updated_at",
+    "matrix.delivered.delivered.tables.negotiation_jobs.0.updated_at"
   ]
 }

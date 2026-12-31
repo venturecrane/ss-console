@@ -25,6 +25,7 @@ from tasks import quiesce, smd_stop, task_lock, task_notes, task_state, workspac
 from tasks.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.litigation import workspace_task as wj
+from workspace_broker import litigation_asks, litigation_ledger
 
 BY = "workrunner"
 BOOK = {"role": "workbook", "name": "Litigation status (Operator 0000AA).xlsx", "size": 2048, "sha256": "a" * 64}
@@ -400,3 +401,86 @@ def test_a_state_file_is_written_whole_or_not_at_all(cut, monkeypatch) -> None:
     assert cut.state() == before
     cut.lane._write_state(cut.id, probe=1)
     assert cut.state() == {**before, "probe": 1}
+
+
+# ---- a task ended with nobody to tell: its state, and nothing else ----------------
+
+
+def _held_and_cut(seat, tmp_path, monkeypatch, name: str) -> Task:
+    """A held task cut between its row and its state; from there, every telling of anyone is counted."""
+    task = Task(seat, tmp_path, monkeypatch, name)
+    real = task.lane.broker.record
+
+    def record(job, state, fields):
+        real(job, state, fields)
+        if state == "held":
+            raise Cut
+
+    with monkeypatch.context() as m, pytest.raises(Cut):
+        m.setattr(task.lane.broker, "record", record)
+        task.end()
+    assert task.row()["state"] == "held" and task.state()["state"] == workspace_take.STATE
+    monkeypatch.setattr(task_notes, "tell", lambda *_a, **_k: task.told.append("told"))
+    return task
+
+
+@pytest.mark.parametrize("days", [0, 21])
+@pytest.mark.parametrize(
+    ("name", "by"), [("held", "SMD"), ("allowance", "SMD"), ("reassignment's question", "the answer")]
+)
+def test_a_held_task_closed_since_is_never_told_again(seat, tmp_path, monkeypatch, pages, name, by, days) -> None:
+    task = _held_and_cut(seat, tmp_path, monkeypatch, name)
+    if by == "SMD":
+        task.broker.litigation._db.close(task.id, "done by hand", "vfy_01M1CWACT2NSB1WFSZXD3KQK5F")
+    else:
+        litigation_asks.end(task.broker, task.row(), "declined")
+    assert (task.row()["state"], task.row()["reason"]) == ("failed", workspace_take.CLOSED)
+    if days:
+        _aged(seat[2], task.id, days=days)
+    for _ in range(3):
+        task.lane.claim_next()
+    st = task.state()
+    assert (st["state"], st["reason"], st.get("wake")) == ("failed", workspace_take.CLOSED, None)
+    assert st["finished_at"] and task.result()["queued"] is False
+    assert task.told == [] and pages == []
+
+
+def test_the_seat_and_the_broker_name_a_closed_task_alike() -> None:
+    assert workspace_take.CLOSED == litigation_ledger.CLOSED_REASON
+
+
+@pytest.mark.parametrize(("code", "cents"), [("agent_no_result", None), ("inputs_changed_2", 745)])
+@pytest.mark.parametrize("days", [0, 21])
+def test_a_task_the_workspace_could_not_finish_ends_the_same_cut_or_not(
+    seat, tmp_path, monkeypatch, pages, code, cents, days
+) -> None:
+    def end(task: Task) -> None:
+        wj.end(task.lane, task.id, by=BY, code=code, cents=cents)
+
+    task = Task(seat, tmp_path, monkeypatch, "status list")
+    with task.steps() as points:
+        end(task)
+    want = json.loads(json.dumps(task.result()).replace(task.id, "ID"))
+    assert (want["state"]["reason"], want["state"]["wake"], want["queued"]) == (code, None, False)
+    by_the_seat = 0
+    for n in range(len(points)):
+        with sqlite3.connect(seat[2]) as conn:
+            conn.executescript("DELETE FROM litigation_tasks; DROP TRIGGER IF EXISTS audit_log_no_delete;")
+            conn.execute("DELETE FROM audit_log")
+        shutil.rmtree(seat[1].jobs)
+        task = Task(seat, tmp_path, monkeypatch, "status list")
+        with task.steps(n), pytest.raises(Cut):
+            end(task)
+        if task.row()["state"] == "running":
+            end(task)
+        elif task.state()["state"] == workspace_take.STATE:
+            by_the_seat += 1
+            with pytest.raises(wj.Already):
+                end(task)
+        if days:
+            _aged(seat[2], task.id, days=days)
+        for _ in range(2):
+            task.lane.claim_next()
+        assert json.loads(json.dumps(task.result()).replace(task.id, "ID")) == want, points[n]
+        assert task.told == [] and pages == []
+    assert by_the_seat
