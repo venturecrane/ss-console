@@ -173,9 +173,9 @@ def test_court_papers_are_interleaved_by_kind_so_an_old_proof_survives_the_cap(t
 def test_parity_matches_a_defendant_across_spellings():
     from tasks.litigation.parity import party_key
 
-    assert party_key("Andrea DeFelice (Deflice), NP") == party_key("Andrea DeFelice, N.P.")
-    assert party_key("Syed Haider (Raider/Hrider), MD") == party_key("Syed Haider, M.D.")
-    assert party_key("MarketOne Builders") != party_key("Auberge Resorts LLC")
+    assert party_key("Dana Merriwell (Meriwell), NP") == party_key("Dana Merriwell, N.P.")
+    assert party_key("Omar Sample (Semple/Smaple), MD") == party_key("Omar Sample, M.D.")
+    assert party_key("Alpha Builders") != party_key("Beta Resorts LLC")
 
 
 def test_an_uncited_prior_value_may_be_replaced_by_a_cited_one():

@@ -1,5 +1,5 @@
-"""Synthetic fixtures for the firm's CRABTREE demand layout (``layout:
-crabtree``, house_crabtree.py): a content-free reference built here with
+"""Synthetic fixtures for the firm's BOXED demand layout (``layout:
+boxed``, house_boxed.py): a content-free reference built here with
 python-docx (never a firm's file), the variant, and a draft in that layout.
 
 Every name, number and sentence is invented, and the draft's facts are the
@@ -60,7 +60,7 @@ HEADINGS = [
 ]
 
 
-def make_crabtree_reference(path: Path, banded: bool = False) -> None:
+def make_boxed_reference(path: Path, banded: bool = False) -> None:
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
 
@@ -99,9 +99,9 @@ def make_crabtree_reference(path: Path, banded: bool = False) -> None:
 
 def variant(**over: Any) -> dict[str, Any]:
     return {
-        "skeleton": "skeleton_crabtree",
-        "house_reference": "house_reference_crabtree",
-        "layout": "crabtree",
+        "skeleton": "skeleton_boxed",
+        "house_reference": "house_reference_boxed",
+        "layout": "boxed",
         "headings": HEADINGS,
         "re_required": ["Our Client", "Claim Number", "Date of Loss", "Your Insured"],
         "re_one_of": [],
@@ -126,29 +126,29 @@ def variant(**over: Any) -> dict[str, Any]:
 SKELETON = "---\ndate: [INSERT]\n---\n## Liability\n## Demand\n[DEMAND FIGURE]\n## Index of Exhibits\n"
 
 
-def make_crabtree_inputs(root: Path, attorney: str = "Gamma Counsel", default: bool = True, **row: Any) -> Path:
-    """The standard firm inputs plus the crabtree layout. ``default``: it is the
+def make_boxed_inputs(root: Path, attorney: str = "Gamma Counsel", default: bool = True, **row: Any) -> Path:
+    """The standard firm inputs plus the boxed layout. ``default``: it is the
     firm's pre-suit default (the house layout kept as an unselected format);
     else a format the attorney row names."""
     make_inputs(root)
-    ref = root / "house-reference-crabtree.docx"
-    make_crabtree_reference(ref)
-    sk = root / "skeleton-crabtree.md"
+    ref = root / "house-reference-boxed.docx"
+    make_boxed_reference(ref)
+    sk = root / "skeleton-boxed.md"
     sk.write_text(SKELETON, encoding="utf-8")
     cfg = root / "demand-firm.yaml"
     data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
-    data["inputs"]["house_reference_crabtree"] = {
+    data["inputs"]["house_reference_boxed"] = {
         "path": ref.name,
         "sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
     }
-    data["inputs"]["skeleton_crabtree"] = {"path": sk.name, "sha256": hashlib.sha256(sk.read_bytes()).hexdigest()}
+    data["inputs"]["skeleton_boxed"] = {"path": sk.name, "sha256": hashlib.sha256(sk.read_bytes()).hexdigest()}
     entry = {"signer": SIGNER, "title": TITLE, "initials": INITIALS, "bar_number": BAR, **row}
     if default:
         data["formats"] = {"house": {"pre_suit": data["variants"]["pre_suit"]}}
         data["variants"]["pre_suit"] = variant()
     else:
-        data["formats"] = {"crabtree": {"pre_suit": variant()}}
-        entry["format"] = "crabtree"
+        data["formats"] = {"boxed": {"pre_suit": variant()}}
+        entry["format"] = "boxed"
     data["attorneys"][attorney] = entry
     cfg.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return root
@@ -161,7 +161,7 @@ def edit_config(root: Path, fn: Any) -> None:
     cfg.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
-CRABTREE_DRAFT = """---
+BOXED_DRAFT = """---
 date: October 6, 2026
 attn: Pat Adjuster | Example Mutual | 1 Example Way | Exampletown, CA 90000
 client: Alpha Example

@@ -343,7 +343,7 @@ OURS = (
 )
 NEW = (
     "Entered 10/9/26 from the offer letters and emails saved in this file. "
-    "Latest: Defendants / carrier $956,000 (9/23/26), accepted 9/23/26."
+    "Latest: Defendants / carrier $820,000 (9/23/26), accepted 9/23/26."
 )
 
 
@@ -435,7 +435,7 @@ def _empty_tab_tenant() -> _Tenant:
 #: The offer letters the day's post filed, as their pages read.
 LETTER = (
     "[p.1]\nAcme Casualty\nOctober 27, 2026\nWe offer $18,500.00 to settle this claim.\n"
-    "Dated 09/01/2026, our offer of $15,000 stands.\nSeptember 23, 2026: settlement amount 956,000.00"
+    "Dated 09/01/2026, our offer of $15,000 stands.\nSeptember 23, 2026: settlement amount 820,000.00"
 )
 
 
@@ -491,7 +491,7 @@ def test_a_tab_the_firm_keeps_refuses_an_operator_offer(monkeypatch: pytest.Monk
 def test_an_operator_tab_keeps_its_summary_and_takes_the_row(monkeypatch: pytest.MonkeyPatch) -> None:
     t = _use(monkeypatch, _summary_tenant(OURS))
     out = lt.add_negotiation_rows(
-        MATTER, [{"offer_amount": "956000", "offer_date": "2026-09-23"}], operator_tab=True, source_file_id=_letter()
+        MATTER, [{"offer_amount": "820000", "offer_date": "2026-09-23"}], operator_tab=True, source_file_id=_letter()
     )
     assert out["status"] == "written", out
     assert t.values["neg"][f"{B}/Details"] == OURS, "an existing Operator summary is never rewritten here"
