@@ -24,6 +24,7 @@ def rules(rec: Record, said: str) -> tuple[list[str], list[str]]:
     """Of the rules laid out for the work: those with fewer lines in ``said`` than papers of a kind they were laid for, or
     with none where no paper's kind was laid, and those a person stated that any line marks NOT FOLLOWED."""
     chose = [(c, c.get("kind") == library.slot(f.get("kind"))) for f in _handed(rec) for c in rec.chosen([f])]
+    chose = chose or [(c, False) for c in rec.chosen([])]  # an answer with no document is held to what was laid
     laid = {r: how for c, _own in chose for r, how in (c.get("rules") or {}).items()}
     owed = [r for c, own in chose if own for r in c.get("rules") or {}] if any(own for _c, own in chose) else [*laid]
     marks = [(rid.casefold(), mark) for rid, mark in MARKED.findall(said)]
