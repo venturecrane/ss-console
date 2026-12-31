@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as smd
-from workspace_broker import preference_marker, smd_owed
+from workspace_broker import preference_marker, rule_record_verbs, smd_owed
 from workspace_broker.msgraph_ops import MsGraphRefused
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
@@ -60,6 +60,14 @@ def test_a_stated_rule_is_recorded_as_stated_through_the_install_path(tmp_path: 
     smd._installed(broker, out)
     again = _stated(broker)
     assert (again["accepted"], again["technical"]) == (False, True), "this store holds no rule: never a false yes"
+
+
+def test_one_save_reads_the_email_once(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER: read it again for each check, and one save waits on the mailbox twice over."""
+    broker, _ = _seat(tmp_path)
+    read, seen = rule_record_verbs._evidence, []
+    monkeypatch.setattr(rule_record_verbs, "_evidence", lambda *a: seen.append(a[2]) or read(*a))
+    assert _stated(broker)["accepted"] is True and seen == [rb.GRAPH_ID]
 
 
 def test_a_seat_with_no_microsoft_mailbox_leaves_the_rule_and_its_undo_to_smd_without_a_page(tmp_path: Path) -> None:
