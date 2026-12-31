@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
-FILES = sorted(REPO.glob("operator/customers/*/lane-proofs.yaml"))
+FILES = sorted(REPO.glob("operator/customers/*/kind-proofs.yaml"))
 SWITCHED = "schema: 1\nlanes: {}\nrevoked: []\n"
 
 

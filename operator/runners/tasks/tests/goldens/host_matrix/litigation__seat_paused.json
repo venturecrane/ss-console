@@ -36,7 +36,7 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/litigation-queue/<ULID1>.json",
       "run/negotiation-queue/",
@@ -50,7 +50,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -101,14 +101,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/envelope.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/envelope.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
@@ -192,7 +192,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -243,14 +243,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/envelope.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/envelope.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
@@ -270,12 +270,12 @@
           "cents": 0,
           "flags_new": null,
           "folder_id": null,
-          "job_id": "<ULID1>",
           "matters_reread": null,
           "matters_total": null,
           "reason": null,
           "stage": null,
           "state": "running",
+          "task_id": "<ULID1>",
           "trigger": "request"
         },
         "skill": "litigation-status"
@@ -293,12 +293,12 @@
               "size": 10
             }
           ],
-          "job_id": "<ULID1>",
-          "lane": "litigation",
           "review": "passed",
           "review_cents": 0,
           "review_model": "",
-          "rows": 0
+          "rows": 0,
+          "task_id": "<ULID1>",
+          "work_kind": "litigation"
         },
         "skill": null
       },
@@ -310,12 +310,12 @@
           "cents": 500,
           "flags_new": 0,
           "folder_id": "folder-7",
-          "job_id": "<ULID1>",
           "matters_reread": 0,
           "matters_total": 9,
           "reason": null,
           "stage": "report",
           "state": "delivered",
+          "task_id": "<ULID1>",
           "trigger": "request"
         },
         "skill": "litigation-status"
@@ -339,14 +339,14 @@
           "10",
           "/opt/tasks/.venv/bin/tasks",
           "litigate",
-          "<TMP>/seat/run/litigation-jobs/<ULID1>"
+          "<TMP>/seat/run/litigation-tasks/<ULID1>"
         ],
         "cgroup_preexec": true,
-        "cwd": "<TMP>/seat/run/litigation-jobs/<ULID1>",
+        "cwd": "<TMP>/seat/run/litigation-tasks/<ULID1>",
         "env": {
           "ANTHROPIC_API_KEY": "value-of-ANTHROPIC_API_KEY",
           "CUSTOMER_SLUG": "example",
-          "HOME": "<TMP>/seat/run/litigation-jobs/<ULID1>",
+          "HOME": "<TMP>/seat/run/litigation-tasks/<ULID1>",
           "MEDCHRON_FIRM_CONFIG": "value-of-MEDCHRON_FIRM_CONFIG",
           "PATH": "/usr/bin:/bin",
           "SMOKEBALL_ACCOUNT_ID": "value-of-SMOKEBALL_ACCOUNT_ID",
@@ -359,7 +359,7 @@
           "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION",
           "TASKS_DAEMON_TASK_ID": "<ULID1>",
           "TASKS_DATA_DIR": "value-of-TASKS_DATA_DIR",
-          "TASKS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
+          "TASKS_LIMITS_FILE": "<TMP>/seat/run/litigation-tasks/<ULID1>/limits-stood.json",
           "TASKS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
           "TASKS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
@@ -371,7 +371,7 @@
       }
     ],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 1,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -391,7 +391,7 @@
       }
     },
     "job_files": {
-      "litigation-jobs/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"job_id\": \"<ULID1>\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {
@@ -439,18 +439,18 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/daemon.log",
-      "run/litigation-jobs/<ULID1>/data/",
-      "run/litigation-jobs/<ULID1>/envelope.json",
-      "run/litigation-jobs/<ULID1>/job.json",
-      "run/litigation-jobs/<ULID1>/verdict.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/daemon.log",
+      "run/litigation-tasks/<ULID1>/data/",
+      "run/litigation-tasks/<ULID1>/envelope.json",
+      "run/litigation-tasks/<ULID1>/job.json",
+      "run/litigation-tasks/<ULID1>/verdict.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
@@ -647,7 +647,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 1,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -677,7 +677,7 @@
       }
     },
     "job_files": {
-      "litigation-jobs/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"job_id\": \"<ULID1>\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {
@@ -701,13 +701,13 @@
           ],
           "turns": [
             {
-              "file": "litigation-jobs/<ULID1>",
+              "file": "litigation-tasks/<ULID1>",
               "reply_open": true,
               "sent_ago_s": 0.0
             }
           ]
         },
-        "reasons": ["litigation-jobs/<ULID1>: DELIVER turn started 0s ago, its reply not yet seen"]
+        "reasons": ["litigation-tasks/<ULID1>: DELIVER turn started 0s ago, its reply not yet seen"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -731,18 +731,18 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/daemon.log",
-      "run/litigation-jobs/<ULID1>/data/",
-      "run/litigation-jobs/<ULID1>/envelope.json",
-      "run/litigation-jobs/<ULID1>/job.json",
-      "run/litigation-jobs/<ULID1>/verdict.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/daemon.log",
+      "run/litigation-tasks/<ULID1>/data/",
+      "run/litigation-tasks/<ULID1>/envelope.json",
+      "run/litigation-tasks/<ULID1>/job.json",
+      "run/litigation-tasks/<ULID1>/verdict.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",

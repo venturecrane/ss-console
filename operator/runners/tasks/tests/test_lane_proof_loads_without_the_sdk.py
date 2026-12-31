@@ -27,9 +27,9 @@ def test_work_kind_proof_loads_where_the_sdk_is_not_installed() -> None:
     assert done.returncode == 0, done.stderr
 
 
-@pytest.mark.parametrize("seat", sorted(p.parent.name for p in CUSTOMERS.glob("*/lane-proofs.yaml")))
+@pytest.mark.parametrize("seat", sorted(p.parent.name for p in CUSTOMERS.glob("*/kind-proofs.yaml")))
 def test_every_seats_work_kind_proofs_validate_where_the_sdk_is_not_installed(seat: str) -> None:
-    path = CUSTOMERS / seat / "lane-proofs.yaml"
+    path = CUSTOMERS / seat / "kind-proofs.yaml"
     done = run(
         f"import runpy, sys; sys.argv = ['work_kind_proof', {str(path)!r}]; runpy.run_module('tasks.work_kind_proof', run_name='__main__')"
     )

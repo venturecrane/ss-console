@@ -24,6 +24,8 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from .. import limits as limits_mod, proof_mode, request_size
 from . import (
     extract as extract_mod,
@@ -450,7 +452,7 @@ class LitigationRun(BookStages, RunBase):
             mid = m["matter_id"]
             keep = {k: v for k, v in m.items() if k not in ("overturns", "responsible", "integrity", "not_in_file")}
             keep["provenance"] = {
-                "job_id": self.job.job_id,
+                **both_names.stored({"job_id": self.job.job_id}),
                 "read_at": self.today.isoformat(),
                 "two_pass": False,
                 "read": (self._plan().get(mid) or {}).get("mode") or "full",

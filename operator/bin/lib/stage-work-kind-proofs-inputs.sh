@@ -7,10 +7,11 @@
 # shellcheck shell=bash
 
 # ---------- Step 2g: the kinds of job proven on this seat (2026-10-13) ----------
-# operator/customers/<slug>/lane-proofs.yaml in THIS repo (lane keys, dates and
+# operator/customers/<slug>/kind-proofs.yaml in THIS repo (lane keys, dates and
 # evidence ids only; reviewed in a PR like any config) is validated against
 # this checkout's runner (python -m tasks.work_kind_proof) and copied to
-# vaults/<slug>/lane-proofs.yaml by scripts/lib/kind-proofs-publish.sh, the
+# the vault (kind-proofs.yaml, and lane-proofs.yaml until
+# no seat reads that name) by scripts/lib/kind-proofs-publish.sh, the
 # same helper every merge to main runs (scripts/ci-publish-customer-configs.sh).
 # A merged change therefore reaches a running seat without this script: the
 # seat's root config applier adopts the object live (config_applier.work_kind_proofs,
@@ -22,10 +23,10 @@
 # shellcheck source=../../../scripts/lib/kind-proofs-publish.sh
 source "${REPO_ROOT}/scripts/lib/kind-proofs-publish.sh"
 _LP_WORK="$(mktemp -d)"
-if kind_proofs_publish "${SLUG}" "${REPO_ROOT}/operator/customers/${SLUG}/lane-proofs.yaml" "${_LP_WORK}"; then
+if kind_proofs_publish "${SLUG}" "${REPO_ROOT}/operator/customers/${SLUG}/kind-proofs.yaml" "${_LP_WORK}"; then
   rm -rf "${_LP_WORK}"
-  log "lane-proofs.yaml staged for ${SLUG}"
+  log "kind-proofs.yaml staged for ${SLUG}"
 else
   rm -rf "${_LP_WORK}"
-  die "lane-proofs.yaml for ${SLUG} was not staged (see the line above)"
+  die "kind-proofs.yaml for ${SLUG} was not staged (see the line above)"
 fi

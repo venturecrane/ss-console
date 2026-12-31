@@ -50,6 +50,8 @@ from typing import Any, Callable
 
 from records_contract import dashes
 
+from records_contract import both_names
+
 from . import answered_since, attachment_intake, handover, handover_reply, msgraph_reply_files, nothing_asked
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
@@ -61,7 +63,17 @@ QUIET = "already_answered"
 #: Every form that files and sends nothing.
 QUIETS = (QUIET, nothing_asked.FORM)
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handed_row``'s answer).
-SUPPORTS = ("message", "handed_matter", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM, "attach")
+SUPPORTS = (
+    "message",
+    "handed_matter",
+    "handover_matter",
+    QUIET,
+    "sent",
+    "direct_upload",
+    nothing_asked.FORM,
+    "attach",
+    "left",
+)
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
@@ -401,7 +413,7 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
             "UPDATE smd_owed SET envelope_json = ?, matter_number = ? WHERE id = ? AND closed_at IS NULL "
             "AND taker = ? AND staged_at = '' AND ?",
             (
-                json.dumps(env, sort_keys=True),
+                json.dumps(both_names.stored(env), sort_keys=True),
                 row["matter_number"] if settled else number,
                 row["id"],
                 handover.TAKER_WORKSPACE,

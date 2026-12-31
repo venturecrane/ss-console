@@ -182,7 +182,7 @@ def world(tmp_path, monkeypatch):
 
     def switch(on: bool) -> None:
         reasons = f"\n  - {handover.REQUEST}\n  - {handover.NO_REPLY}\n" if on else " []\n"
-        (proofs / "lane-proofs.yaml").write_text(
+        (proofs / "kind-proofs.yaml").write_text(
             f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:{reasons}"
         )
 

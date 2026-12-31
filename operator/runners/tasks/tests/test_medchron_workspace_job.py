@@ -42,7 +42,7 @@ def _rows(life: Life, jid: str) -> list[tuple[str, dict[str, Any]]]:
     finally:
         conn.close()
     out = [(a, json.loads(m or "{}")) for a, m in got]
-    return [(a, m) for a, m in out if m.get("job_id") == jid]
+    return [(a, m) for a, m in out if m.get("task_id") == jid]
 
 
 def _newest(life: Life, jid: str) -> tuple[str, dict[str, Any]]:

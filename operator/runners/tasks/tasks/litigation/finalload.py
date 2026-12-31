@@ -269,7 +269,7 @@ def _one(
         if marked and not dry:
             manifest._atomic(state / "matters" / f"{mid}.json", new)
         return
-    new["provenance"] = {"job_id": job, "read_at": src_at, "loaded_from": "final"}
+    new["provenance"] = both_names.stored({"job_id": job, "read_at": src_at, "loaded_from": "final"})
     _gaps(out, new, files, today)
     unchanged = new == stored and manifest.load_manifest(state, mid) == manifest.current_manifest(files)
     out["unchanged" if unchanged else "loaded"] += 1

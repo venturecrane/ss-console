@@ -11,7 +11,7 @@ WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the tur
 ``turn_prompt_id``: turns of different emails interleave on a seat, so never by order):
 
 * **With the workspace.** Set when a lane's submit answers handed with ``whole_email`` (the seat's switch,
-  ``handover_options: [whole_email]`` in its lane-proofs.yaml, read by the broker), or when the bound below
+  ``handed_options: [whole_email]`` in its kind-proofs.yaml, read by the broker), or when the bound below
   hands the email over. From then on a send to the email's own sender (a reply into its thread, or a message
   naming the sender) and every code-running tool is refused, and the turn's closing text is not sent to the
   person: it goes on the email's hand-over row as the seat's note (``seat_note``), which the workspace lead reads

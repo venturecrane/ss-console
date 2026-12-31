@@ -63,7 +63,7 @@ def _revision(seat) -> str:
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")
-    assert json.loads((jd / "envelope.json").read_text())["revise"]["prior_job_id"] == first
+    assert json.loads((jd / "envelope.json").read_text())["revise"]["prior_task_id"] == first
     for state, fields in (("running", {}), ("failed", {"cents": 80, "reason": "stopped_by_smd: by workrunner"})):
         broker.handle(
             {"action": "drafting_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
@@ -92,7 +92,7 @@ def test_an_exhibit_only_revision_is_delivered_once_with_one_reply(seat, tmp_pat
     assert [w for w in _wakes(work_kind) if w not in before] == [jid]
     # The thread's next change still finds the drafts: an exhibit-only delivery adds none and hides none.
     # A thread with exhibits is the workspace's (it revises exhibits; the old route held them for SMD).
-    base = tmp_path / "lane-proofs"
+    base = tmp_path / "kind-proofs"
     base.mkdir()
     (base / work_kind_takers.AUTHORED_NAME).write_text(
         "schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.revise_discovery_response\n"

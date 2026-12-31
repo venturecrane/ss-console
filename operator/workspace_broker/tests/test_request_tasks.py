@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import sqlite3
 
 import pytest
 
@@ -113,7 +114,7 @@ def test_three_asks_in_any_order_are_one_row_and_one_reply_each_on_its_matter(on
     _record(broker, by["litigation"]["id"], stage="built", matters_total=12)
     files = [_file(by["drafting"]["id"], 1), _file(by["litigation"]["id"], 2)]
     out = _deliver(db, first, files, attach=[_paper(by["records"]["id"])])
-    (kept,) = _rows(db, "handover_deliveries")
+    (kept,) = _rows(db, "handed_deliveries")
     assert out["delivered"] is True and _told(db) == []
     assert json.loads(kept["attach_json"])["words"] == f"Here it is.\n\n{WORKBOOK}"
     assert _rows(db, "litigation_tasks")[0]["state"] == "delivered"
@@ -131,7 +132,7 @@ def test_what_was_not_made_is_told_to_smd_once_and_said_in_the_reply(on, mailed,
     line, left = "Not made: the litigation list.", "the memo or the papers, whose pages\n could not be read"
     if made == "papers":
         _deliver(db, row, [], attach=[_paper(by["records"])], left=left)
-        said = json.loads(_rows(db, "handover_deliveries")[0]["attach_json"])["words"]
+        said = json.loads(_rows(db, "handed_deliveries")[0]["attach_json"])["words"]
     else:
         _deliver(db, row, [_file(by[WORK_KIND[made]])], left=left)
         said = _reply(db, row["id"])
@@ -261,8 +262,8 @@ def test_an_ask_that_gives_only_a_number_the_row_knows_is_on_that_matter(on, fir
 @pytest.mark.parametrize("option", [True, False])
 @pytest.mark.parametrize("beside", ["another list", "a paper"])
 def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option, beside) -> None:
-    """Its workspace is a release behind, or the option is off: made with any document, not made with none, SMD told by
-    nobody here, no line. The same seat with ``left`` sent to it by mistake says no more."""
+    """Its workspace is a release behind, or the option is off: made with any document, not made with none, no line in
+    the reply. What the workspace says it left out is SMD's all the same."""
     broker, db, options = on
     options.clear()
     ASK["list"](broker)
@@ -276,12 +277,13 @@ def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option,
     options += [handover.TASKS] * option
     files, papers = ([_file(None)], None) if rest else ([], [_paper(one)])
     _deliver(db, row, files, attach=papers, left="the first list")
-    assert _told(db) == []
+    (item,) = _told(db)
+    assert "the first list" in item["detail"]
     assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"delivered" if rest else "failed"}
     if rest:
         assert _reply(db, row["id"]).split("\n\n")[0] == "Here it is." and "Not made" not in _reply(db, row["id"])
     else:
-        assert json.loads(_rows(db, "handover_deliveries")[0]["attach_json"])["words"] == "Here it is."
+        assert json.loads(_rows(db, "handed_deliveries")[0]["attach_json"])["words"] == "Here it is."
 
 
 def test_two_drafts_on_two_matters_are_two_tasks_and_a_file_for_neither_is_refused(on) -> None:
@@ -602,3 +604,26 @@ def test_the_agents_read_the_first_ask_they_make_in_every_order(on, order) -> No
         assert handover_tasks.read(tasks) is tasks[0] and _row(db)["matter_id"] == tasks[0]["matter_id"]
     row = _row(db)
     assert (row["matter_id"], row["matter_number"], row["envelope"]["lane"]) == (HARLAN, NUMBER[HARLAN], "drafting")
+
+
+@pytest.mark.parametrize("left", [None, "the exhibit list"])
+def test_a_request_with_no_tasks_is_finished_unless_something_was_left(on, monkeypatch, left) -> None:
+    """The hourly check lists a "Let me look into that" reply until the seat names its request finished. FALSIFIER:
+    what was left out of a request with no tasks was told to nobody (until 2026-12-30)."""
+    _broker, db, _o = on
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY}))
+    assert smd_owed.owe_not_fulfilled(db, lambda _r: "row", "m-look", "looking_into") is True
+    (row,) = [r for r in smd_owed.open_items(db)["owed"] if r["request_ref"] == "m-look"]
+    assert smd_owed.open_items(db)["finished"] == {}
+    _deliver(db, row, [], left=left)
+    assert smd_owed.open_items(db)["finished"] == {}, "its reply has not gone"
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE handed_deliveries DROP COLUMN attach_json")  # a seat from before replies carried papers
+    conn.close()
+    assert smd_owed.open_items(db)["finished"] == {}
+    assert handover_return.HandedLedger(db).mark_replied(row["id"]) is True
+    page = smd_owed.open_items(db)
+    if left is None:
+        assert page["owed"] == [] and page["finished"] == {"m-look": _held(db)[0]["closed_at"]}
+    else:
+        assert page["finished"] == {} and left in page["owed"][0]["detail"]

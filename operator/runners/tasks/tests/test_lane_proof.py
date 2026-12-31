@@ -172,13 +172,13 @@ def test_every_seat_ships_a_valid_work_kind_proofs_file():
     seats = [d for d in customers.iterdir() if (d / "customer.yaml").is_file()]
     assert seats
     for d in seats:
-        f = d / "lane-proofs.yaml"
-        assert f.is_file(), f"{d.name} has no lane-proofs.yaml: every job there would wait with no seed"
+        f = d / "kind-proofs.yaml"
+        assert f.is_file(), f"{d.name} has no kind-proofs.yaml: every job there would wait with no seed"
         assert work_kind_proof.validate(f) == [], d.name
 
 
 def test_the_validator_catches_a_typo_and_a_work_kind_without_evidence(tmp_path: Path):
-    f = tmp_path / "lane-proofs.yaml"
+    f = tmp_path / "kind-proofs.yaml"
     f.write_text(yaml.safe_dump({"schema": 1, "lanes": {"Demand Letter": {"evidence": "x"}}, "revoked": []}))
     assert any("not a lane key" in p for p in work_kind_proof.validate(f))
     f.write_text(yaml.safe_dump({"schema": 1, "lanes": {"demand-letter-drafter": {}}, "revoked": []}))
@@ -494,7 +494,7 @@ def test_keep_refuses_without_a_task_dir_and_kept_envelopes_age_out(lane):
 def test_the_hand_over_switch_is_a_list_of_known_reasons(tmp_path: Path):
     """``handover_reasons`` (workspace_broker/handover.py) is the one more key a seat's file may carry:
     a typo in a reason would otherwise switch nothing on, silently."""
-    f = tmp_path / "lane-proofs.yaml"
+    f = tmp_path / "kind-proofs.yaml"
     base = {"schema": 1, "lanes": {}, "revoked": []}
     f.write_text(yaml.safe_dump({**base, "handover_reasons": ["change_to_filed"]}))
     assert work_kind_proof.validate(f) == []

@@ -37,7 +37,7 @@
       "run/demand-queue/",
       "run/drafting-queue/",
       "run/drafting-queue/<ULID1>.json",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/"
@@ -98,7 +98,7 @@
       "run/drafting-queue/quarantine/",
       "run/drafting-queue/quarantine/<ULID1>.json",
       "run/drafting-tick",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",

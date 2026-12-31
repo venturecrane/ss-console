@@ -37,11 +37,11 @@ class _Job(SimpleNamespace):
     @property
     def prior_delivered(self) -> list[str]:
         """What the daemon (root) writes into job.yaml at staging."""
-        return vision_seed.prior_delivered(Path(self.install_root) / "jobs", MATTER, "UPD")
+        return vision_seed.prior_delivered(Path(self.install_root) / "tasks", MATTER, "UPD")
 
 
 def _update(tmp_path: Path, *, update: object = True) -> SimpleNamespace:
-    tasks = tmp_path / "run" / "jobs"
+    tasks = tmp_path / "run" / "tasks"
     jd = _task_dir(tasks, "UPD", state="claimed")
     log: list[str] = []
     task = _Job(update=object() if update else None, install_root=str(tmp_path / "run"), matter_id=MATTER)

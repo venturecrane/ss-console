@@ -541,7 +541,7 @@ def plan_text(got: list[ServedSet]) -> str:
     where it is not 1 (so a plan of sets numbered from 1 is byte for byte what
     it was before the field existed; ``ServedSet`` reads it absent as 1)."""
     rows = [{k: v for k, v in asdict(s).items() if not (k == FIRST and v == 1)} for s in got]
-    return json.dumps({"sets": rows}, indent=1)
+    return json.dumps(both_names.stored({"sets": rows}), indent=1)
 
 
 def _write_plan(data: Path, got: list[ServedSet]) -> None:
@@ -699,7 +699,7 @@ def to_file(found: list[ServedSet]) -> str:
         raw.update({"request_text": s.request_text} if s.request_text else {})
         raw.update({"label": s.other_label} if s.set_type == OTHER else {})
         rows.append({**raw, **({"source": s.source} if s.source else {})})
-    return json.dumps({"sets": rows}, indent=1)
+    return json.dumps(both_names.stored({"sets": rows}), indent=1)
 
 
 def added_line(set_label: str, names: list[str]) -> str:
@@ -711,7 +711,7 @@ def added_line(set_label: str, names: list[str]) -> str:
 def write_outcomes(data: Path, rows: list[dict[str, Any]]) -> None:
     p = Path(data) / OUTCOMES
     tmp = p.with_name(f".{OUTCOMES}.tmp")
-    tmp.write_text(json.dumps({"sets": rows, "lines": reply_lines(rows)}, indent=1), encoding="utf-8")
+    tmp.write_text(both_names.stored_json({"sets": rows, "lines": reply_lines(rows)}, indent=1), encoding="utf-8")
     tmp.replace(p)
 
 

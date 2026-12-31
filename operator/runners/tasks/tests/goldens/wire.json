@@ -140,7 +140,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -152,6 +151,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -183,7 +183,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -201,6 +200,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -251,7 +251,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -263,6 +262,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -274,7 +274,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -291,6 +290,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -336,7 +336,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -354,6 +353,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -404,7 +404,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -416,6 +415,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -427,7 +427,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -444,6 +443,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -489,7 +489,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -507,6 +506,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -548,7 +548,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -560,6 +559,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -571,7 +571,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -583,6 +582,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -623,7 +623,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -641,6 +640,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -660,7 +660,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -678,6 +677,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -719,7 +719,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -731,6 +730,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -742,7 +742,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -756,6 +755,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -799,7 +799,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -817,6 +816,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -836,7 +836,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -854,6 +853,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -922,7 +922,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -934,6 +933,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -945,7 +945,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -962,6 +961,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -973,7 +973,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -985,6 +984,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1038,7 +1038,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1056,6 +1055,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1075,7 +1075,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1093,6 +1092,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1134,7 +1134,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1146,6 +1145,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1157,7 +1157,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1169,6 +1168,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1209,7 +1209,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1227,6 +1226,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1246,7 +1246,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1264,6 +1263,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1305,7 +1305,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1317,6 +1316,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1328,7 +1328,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1340,6 +1339,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1380,7 +1380,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1398,6 +1397,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1417,7 +1417,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1435,6 +1434,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1485,7 +1485,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1497,6 +1496,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1508,7 +1508,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1525,6 +1524,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1570,7 +1570,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1588,6 +1587,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1611,7 +1611,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1623,6 +1622,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1669,7 +1669,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1681,6 +1680,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1692,7 +1692,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1704,6 +1703,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1744,7 +1744,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1762,6 +1761,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1781,7 +1781,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1799,6 +1798,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1860,7 +1860,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1872,6 +1871,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1883,7 +1883,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -1900,6 +1899,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1956,7 +1956,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -1974,6 +1973,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -1993,7 +1993,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -2011,6 +2010,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -2081,7 +2081,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -2093,6 +2092,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -2104,7 +2104,6 @@
               "created_at": "str",
               "document_class": "str",
               "id": "str",
-              "job_kind": "str",
               "live": "bool",
               "matter_number": "str",
               "mode": "str",
@@ -2121,6 +2120,7 @@
               "requester": "str",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -2166,7 +2166,6 @@
               "file_to_matter_id": "str",
               "folder_id": "null",
               "id": "str",
-              "job_kind": "str",
               "limits_json": "null",
               "live": "int",
               "matter_id": "str",
@@ -2184,6 +2183,7 @@
               "revise_of": "null",
               "run_id": "null",
               "state": "str",
+              "task_kind": "str",
               "updated_at": "str"
             },
             "ok": "bool"
@@ -7750,7 +7750,6 @@
             "created_at": "str",
             "document_class": "str",
             "id": "str",
-            "job_kind": "str",
             "live": "bool",
             "matter_number": "str",
             "mode": "str",
@@ -7762,6 +7761,7 @@
             "requester": "str",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -7773,7 +7773,6 @@
             "created_at": "str",
             "document_class": "str",
             "id": "str",
-            "job_kind": "str",
             "live": "bool",
             "matter_number": "str",
             "mode": "str",
@@ -7790,6 +7789,7 @@
             "requester": "str",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -7801,7 +7801,6 @@
             "created_at": "str",
             "document_class": "str",
             "id": "str",
-            "job_kind": "str",
             "live": "bool",
             "matter_number": "str",
             "mode": "str",
@@ -7813,6 +7812,7 @@
             "requester": "str",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -7824,7 +7824,6 @@
             "created_at": "str",
             "document_class": "str",
             "id": "str",
-            "job_kind": "str",
             "live": "bool",
             "matter_number": "str",
             "mode": "str",
@@ -7838,6 +7837,7 @@
             "requester": "str",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -7964,7 +7964,6 @@
             "file_to_matter_id": "str",
             "folder_id": "null",
             "id": "str",
-            "job_kind": "str",
             "limits_json": "null",
             "live": "int",
             "matter_id": "str",
@@ -7982,6 +7981,7 @@
             "revise_of": "null",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -8001,7 +8001,6 @@
             "file_to_matter_id": "str",
             "folder_id": "null",
             "id": "str",
-            "job_kind": "str",
             "limits_json": "null",
             "live": "int",
             "matter_id": "str",
@@ -8019,6 +8018,7 @@
             "revise_of": "null",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -8038,7 +8038,6 @@
             "file_to_matter_id": "str",
             "folder_id": "null",
             "id": "str",
-            "job_kind": "str",
             "limits_json": "null",
             "live": "int",
             "matter_id": "str",
@@ -8056,6 +8055,7 @@
             "revise_of": "null",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"
@@ -8075,7 +8075,6 @@
             "file_to_matter_id": "str",
             "folder_id": "null",
             "id": "str",
-            "job_kind": "str",
             "limits_json": "null",
             "live": "int",
             "matter_id": "str",
@@ -8093,6 +8092,7 @@
             "revise_of": "null",
             "run_id": "null",
             "state": "str",
+            "task_kind": "str",
             "updated_at": "str"
           },
           "ok": "bool"

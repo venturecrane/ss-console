@@ -27,6 +27,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .. import work_kinds
 from .base import StageRun, read_jsonl
 
 #: The page texts that were never a reading (``vision.FAILED`` / ``REFUSED``).
@@ -76,7 +77,7 @@ def delivered_same_matter(job: Any, slug: str) -> list[Path]:
     root = getattr(job, "install_root", None)
     if not root:
         return []
-    tasks = Path(root) / "jobs"
+    tasks = Path(root) / work_kinds.KIND_TASKS_DIR["medchron"]
     return [sd for jid in getattr(job, "prior_delivered", None) or [] if (sd := tasks / jid / "data" / slug).is_dir()]
 
 

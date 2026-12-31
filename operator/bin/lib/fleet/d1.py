@@ -11,13 +11,18 @@ empty result: "could not look" must not read as "nothing there".
 from __future__ import annotations
 
 import json
-from typing import Any
+import time
+from typing import Any, Callable, Iterable
 
 from . import ids, signals
-from .runner import Runner, ToolingError, require_ok
+from .runner import Result, Runner, ToolingError, require_ok
 
 DB = "ss-console-db"
 LEASE_NAME = "rollout"
+# What wrangler prints when its request never got an answer: nothing is known about the statement, so one
+# that ends the same however often it runs is asked again after each of these waits (seconds).
+NO_ANSWER = "fetch failed"
+ASK_AGAIN_AFTER = (3.0, 10.0, 30.0)
 LEASE_TTL = "+2 hours"
 NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 
@@ -54,22 +59,36 @@ def latest_rollouts_sql(select: str, where: str) -> str:
     )
 
 
+def repeatable(sql: str) -> bool:
+    """Whether running ``sql`` twice leaves what running it once does: every statement here but a plain insert."""
+    return not sql.lstrip().upper().startswith("INSERT") or "ON CONFLICT" in sql.upper()
+
+
 class D1:
     """Run SQL against the console database and return result rows."""
 
-    def __init__(self, runner: Runner, repo_root: str) -> None:
+    def __init__(self, runner: Runner, repo_root: str, sleep: Callable[[float], None] = time.sleep) -> None:
         self.runner = runner
         self.repo_root = repo_root
+        self.sleep = sleep
+
+    def _ask(self, sql: str) -> Result:
+        return self.runner.run(
+            ["npx", "--quiet", "wrangler", "d1", "execute", DB, "--remote", "--json", "--command", sql],
+            timeout=120,
+            cwd=self.repo_root,
+        )
 
     def query(self, sql: str) -> list[dict[str, Any]]:
         # Bookkeeping, never cancellable: a cancelled worker must still delete or
         # shorten its lease row (signals.unwinding), and no D1 call changes a seat.
         with signals.unwinding():
-            res = self.runner.run(
-                ["npx", "--quiet", "wrangler", "d1", "execute", DB, "--remote", "--json", "--command", sql],
-                timeout=120,
-                cwd=self.repo_root,
-            )
+            res = self._ask(sql)
+            for wait in ASK_AGAIN_AFTER if repeatable(sql) else ():
+                if res.ok or NO_ANSWER not in res.stdout + res.stderr:
+                    break
+                self.sleep(wait)
+                res = self._ask(sql)
         require_ok(res, "wrangler d1 execute")
         try:
             payload = json.loads(res.stdout)
@@ -81,6 +100,16 @@ class D1:
                 raise ToolingError(f"D1 statement failed: {block.get('error') or block}")
             rows.extend(r for r in (block.get("results") or []) if isinstance(r, dict))
         return rows
+
+
+def first_seen(rows: Iterable[dict[str, Any]]) -> dict[str, str]:
+    """Each image these rollouts (oldest first) name, with the start of the first that names it."""
+    seen: dict[str, str] = {}
+    for row in rows:
+        for image in (row.get("from_image"), row.get("to_image")):
+            if image:
+                seen.setdefault(str(image), str(row.get("started_at") or ""))
+    return seen
 
 
 class FleetStore:
@@ -192,6 +221,15 @@ class FleetStore:
         return {r["customer_slug"]: r for r in rows}
 
     # -- rollouts -------------------------------------------------------------
+    def images_put_on(self, seat: str) -> dict[str, str]:
+        """Every image a rollout found on the seat or put on it, whether or not it stayed, with when it first did. A
+        rollout that names no from-image ended before its deploy."""
+        rows = self.d1.query(
+            "SELECT from_image, to_image, started_at FROM fleet_rollouts "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
+            f"WHERE from_image IS NOT NULL AND customer_slug = {ids.sql_str(ids.slug(seat))} ORDER BY started_at"
+        )
+        return first_seen(rows)
+
     def start_rollout(self, rec: dict[str, Any]) -> None:
         self.d1.query(
             "INSERT INTO fleet_rollouts (rollout_id, release_id, customer_slug, ring, state, to_image, "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants

@@ -219,7 +219,7 @@ def test_a_backfilled_delivery_lends_its_date_to_the_next_update(verbs):
     assert json.loads((queue / f"{second['job_id']}.json").read_text())["units"][0]["dob"] == DOB
     # The audit row names the job and counts the units; never a name or a date.
     (meta,) = _audit_rows(db, "MEDCHRON_UNITS_BACKFILLED")
-    assert json.loads(meta) == {"job_id": first["job_id"], "units": 1}
+    assert json.loads(meta) == {"task_id": first["job_id"], "units": 1}
     assert DOB not in meta and "Sample" not in meta
 
 

@@ -173,6 +173,7 @@ def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
         "sent",
         "direct_upload",
         "nothing_asked",
+        "left",
     ]
 
 
@@ -246,7 +247,7 @@ def test_a_plain_answer_on_a_guessed_row_stages_and_delivers(tmp_path) -> None:
     assert handover_settle.stage(path, owed)["staged"] is True
     got = _deliver(broker, owed, form="answer", files=[], message="The hearing is on the calendar.")
     assert got == {"ok": True, "delivered": True}
-    assert _row(path, owed)["closed_why"] == "handover_delivered"
+    assert _row(path, owed)["closed_why"] == "handed_delivered"
 
 
 def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path) -> None:
@@ -426,7 +427,7 @@ def test_a_hand_reply_with_no_audit_row_ends_the_row_quietly_and_sends_nothing(t
     owed = _open(broker.audit_db_path)
     reply = _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # sent by hand: no audit row anywhere
     assert _quiet(broker, owed, reply["id"]) == {"ok": True, "delivered": True}
-    assert _row(broker.audit_db_path, owed)["closed_why"] == "handover_already_answered"
+    assert _row(broker.audit_db_path, owed)["closed_why"] == "handed_already_answered"
     sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == []
 

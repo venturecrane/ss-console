@@ -17,7 +17,7 @@ SMD_QUEUED_KINDS='medchron demand drafting litigation negotiation'
 smd_kind_queue_dir() { case "$1" in medchron) echo 'queue' ;; demand) echo 'demand-queue' ;; drafting) echo 'drafting-queue' ;; litigation) echo 'litigation-queue' ;; negotiation) echo 'negotiation-queue' ;; *) return 1 ;; esac; }
 SMD_KIND_QUEUE_DIR_KEYS='medchron demand drafting litigation negotiation'
 # Queued lane -> its job dirs under the run dir.
-smd_kind_tasks_dir() { case "$1" in medchron) echo 'jobs' ;; demand) echo 'demand-jobs' ;; drafting) echo 'drafting-jobs' ;; litigation) echo 'litigation-jobs' ;; negotiation) echo 'negotiation-jobs' ;; *) return 1 ;; esac; }
+smd_kind_tasks_dir() { case "$1" in medchron) echo 'tasks' ;; demand) echo 'demand-tasks' ;; drafting) echo 'drafting-tasks' ;; litigation) echo 'litigation-tasks' ;; negotiation) echo 'negotiation-tasks' ;; *) return 1 ;; esac; }
 SMD_KIND_TASKS_DIR_KEYS='medchron demand drafting litigation negotiation'
 # Queued lane -> its child pid file under the run dir.
 smd_kind_child_pid() { case "$1" in medchron) echo 'child.pid' ;; demand) echo 'demand-child.pid' ;; drafting) echo 'drafting-child.pid' ;; litigation) echo 'litigation-child.pid' ;; negotiation) echo 'negotiation-child.pid' ;; *) return 1 ;; esac; }

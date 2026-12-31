@@ -15,7 +15,7 @@
 # written by the broker (drafting_task_submit, drafting_task_resume) and read by
 # the root daemon; drafting-jobs/ is root, group jobs execute-only.
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/drafting-queue"
-install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/drafting-jobs"
+install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/drafting-tasks"
 # A firm's "more space" rule resolved once, kept across jobs and boots so it does
 # not grow (tasks/drafting/firm_rules.py). Rule ids, keys and numbers, no text.
 install -d -o tasks -g tasks -m 0700 "${TASKS_DATA_DIR}/drafting-rule-pins"

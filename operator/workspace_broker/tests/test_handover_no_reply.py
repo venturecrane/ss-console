@@ -93,7 +93,7 @@ def test_any_reply_since_the_request_arrived_refuses_the_workspaces_answer(ledge
         conn.execute(handover_return.CREATE_SQL)
         for ref in (REQUEST, OTHER):
             conn.execute(
-                "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
+                "INSERT INTO handed_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
                 (rows[ref]["id"], "2999-01-01T00:00:00.000Z", "answer", "[]", "An invented answer."),
             )
     conn.close()

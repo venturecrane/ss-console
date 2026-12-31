@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from records_contract import both_names
 
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_store as store
@@ -43,7 +44,7 @@ def owe(
     """The seat's own row of a request."""
     tasks = [{"id": str(n), "lane": kind, "matter_id": None, "envelope": {}} for n, kind in enumerate(work_kinds)]
     row = {"id": rid, "created_at": claimed, "kind": "job_request", "request_ref": f"<{rid}@firm.example>",
-           "envelope_json": json.dumps({"tasks": tasks}), "claimed_at": claimed, "conversation_id": thread,
+           "envelope_json": both_names.stored_json({"tasks": tasks}), "claimed_at": claimed, "conversation_id": thread,
            "document_class": klass, "taker": "workspace", "reason": "request", **more}  # fmt: skip
     conn = store.connect(seat / "audit.db")
     with conn:
@@ -59,10 +60,13 @@ def deliver(seat: Path, rid: str, at: str, form: str = "new_document", files: st
     conn = store.connect(seat / "audit.db")
     with conn:
         conn.execute(
-            "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,'')",
+            "INSERT INTO handed_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,'')",
             (rid, at, form, files),
         )
-        conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (at, store.DELIVERED_WHY, rid))
+        conn.execute(
+            "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?",
+            (at, both_names.stored_word(store.DELIVERED_WHY), rid),
+        )
     conn.close()
 
 
@@ -508,3 +512,24 @@ def test_a_firm_with_no_limit_has_no_report(seat: Path, capsys: pytest.CaptureFi
     with pytest.raises(SystemExit):
         command(seat, "--cycle", "2027-01-20")
     assert "no drafting_cost_limit" in capsys.readouterr().err
+
+
+def test_a_request_the_seat_stored_under_the_names_before_is_billed_the_same(seat: Path) -> None:
+    """FALSIFIER: read the row's text as it is written. A row begun before the seat's names moved, or one begun since,
+    then holds no kind of work, so nothing it cost is billed and the limit never stops anything."""
+    for rid in (ONE, TWO):
+        owe(seat, rid, "drafting")
+        deliver(seat, rid, AT)
+    conn = store.connect(seat / "audit.db")
+    with conn:
+        old = json.dumps({"tasks": [{"id": "0", "lane": "drafting", "matter_id": None, "envelope": {}}]})
+        conn.execute(
+            "UPDATE smd_owed SET envelope_json = ?, closed_why = 'handover_delivered' WHERE id = ?", (old, ONE)
+        )
+        said = {r["id"]: (r["envelope_json"], r["closed_why"]) for r in conn.execute("SELECT * FROM smd_owed")}
+        still_open = [r.open for r in store._requests(conn, window(seat), SETTINGS)]
+    conn.close()
+    assert "work_kind" in said[TWO][0] and said[TWO][1] == "handed_delivered" and said[ONE][1] == "handover_delivered"
+    assert still_open == [True, True]  # each delivered, its last costs not in yet
+    keep(seat, *(payload(rid, run("worker-1", "worker", 40.0)) for rid in (ONE, TWO)))
+    assert figures(seat).billed == 80.0

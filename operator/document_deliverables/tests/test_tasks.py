@@ -254,12 +254,20 @@ def test_a_full_social_security_number_never_leaves_in_what_was_left(two: Stand)
     assert two.go() == "filed" and "holds a full Social Security number" in two.given("fix refused")
 
 
+def test_what_a_request_with_no_tasks_left_out_reaches_a_seat_that_takes_it(stand: Stand) -> None:
+    """FALSIFIER (2026-12-30): only a request with tasks passed it on, so what another left out was told to nobody."""
+    stand.seat.shows_tasks = False
+    stand.does["worker"] = lambda: stand.back("new_document", "Here.", made(stand, "", "Work.docx"), left="a brief")
+    assert stand.go() == "filed" and stand.seat.deliveries[ROW]["left"] == "a brief"
+
+
 @pytest.mark.parametrize("named", [{}, {"task": "first"}])
 def test_a_seat_not_updated_yet_is_asked_as_before_and_its_one_task_need_not_be_named(
     stand: Stand, named: dict[str, str]
 ) -> None:
     """FALSIFIER: send it ids its stage does not take."""
     stand.seat.shows_tasks = False
+    stand.seat.supports.remove("left")
     file = {"path": "", "folder_name": "Work", **named}
     stand.does["worker"] = lambda: stand.back("new_document", "Here.", {**file, "path": stand.work()}, left="a brief")
     assert stand.go() == "filed" and on_first(stand) == ["Work.docx"]

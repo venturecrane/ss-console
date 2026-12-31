@@ -197,7 +197,7 @@ class Daemon(BackOff):
 
     @property
     def jobs(self) -> Path:
-        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-jobs")
+        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-tasks")
 
     @property
     def _log(self) -> logging.Logger:
@@ -252,7 +252,7 @@ class Daemon(BackOff):
         # read-modify-write never interleaves with one (review item 7, 2026-12-09).
         with task_lock.held(self.task_dir(job_id)):
             st = {**self._daemon_state(job_id), **fields}
-            (self.task_dir(job_id) / "daemon.json").write_text(json.dumps(st, indent=1), encoding="utf-8")
+            (self.task_dir(job_id) / "daemon.json").write_text(both_names.stored_json(st, indent=1), encoding="utf-8")
             return st
 
     def _beat(self, job_id: str, stop: Any) -> None:

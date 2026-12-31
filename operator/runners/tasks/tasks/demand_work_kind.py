@@ -9,7 +9,7 @@ two caps summing under the Machine's memory (2.5 GB + 1 GB defaults).
 It is the chronology daemon with four things swapped, and nothing else:
 
 * its own queue (``SMD_DEMAND_QUEUE_DIR``, written by the broker's
-  ``demand_task_submit``) and its own job dirs (``<run_dir>/demand-jobs``);
+  ``demand_task_submit``) and its own job dirs (``<run_dir>/demand-tasks``);
 * the broker's DEMAND verbs (``demand_task_status`` / ``demand_task_record``,
   root only, the shape ``workspace_broker/demand_ledger.py`` defines);
 * its child: ``jobs demand <task_dir>``, with the demand firm inputs on the

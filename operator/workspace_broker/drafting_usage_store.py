@@ -18,6 +18,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import drafting_usage as rules
 from . import handover, handover_return, smd_owed
 from .cycle_window import Window
@@ -59,7 +61,7 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
 
 def work_kinds(owed: sqlite3.Row) -> frozenset[str]:
     """The kinds of work a request holds, as the seat's own row has them."""
-    tasks = handover.tasks_of(json.loads(owed["envelope_json"] or "{}"))
+    tasks = handover.tasks_of(both_names.read_text(owed["envelope_json"]))
     return frozenset(str(t["lane"]) for t in tasks) - {""}
 
 
@@ -137,7 +139,8 @@ def _requests(conn: sqlite3.Connection, window: Window, settings: rules.Settings
                 id=r["id"],
                 work_kinds=work_kinds(r),
                 delivered=bool(r["delivered"]),
-                open=not r["delivered"] and (r["closed_at"] is None or r["closed_why"] == DELIVERED_WHY),
+                open=not r["delivered"]
+                and (r["closed_at"] is None or both_names.heard(r["closed_why"] or "") == DELIVERED_WHY),
                 form=r["form"] or "",
                 document_type=r["document_type"] or rules.OTHER_DOCUMENT,
                 follows_delivery=bool(earlier),
@@ -155,7 +158,7 @@ def delivered_before(
     """The documents the Operator had delivered in the request's thread before it began, for work of these ``kinds``.
     An answer or a records reply is none: what is asked after one is no change to a document."""
     earlier = conn.execute(
-        "SELECT o.envelope_json, d.files_json, d.delivered_at FROM smd_owed o JOIN handover_deliveries d "
+        "SELECT o.envelope_json, d.files_json, d.delivered_at FROM smd_owed o JOIN handed_deliveries d "
         "ON d.owed_id = o.id WHERE o.conversation_id = ? AND o.conversation_id != '' AND o.id != ? "
         "AND d.delivered_at < ? ORDER BY d.delivered_at",
         (conversation_id, request_id, before),

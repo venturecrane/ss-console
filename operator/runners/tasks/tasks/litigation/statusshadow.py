@@ -36,6 +36,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import defstatus, gates, inventory, manifest, parity, passes, update, vocab
 from .tools import dump
 
@@ -251,7 +253,7 @@ def record(
         r.log(f"[{_DIR}] no record for this run: {type(exc).__name__}")
     path = _run_file(r.state, r.job.job_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    manifest._atomic(path, doc)
+    manifest._atomic(path, both_names.stored(doc))
 
 
 def commit_events(r: Any) -> None:
@@ -265,7 +267,7 @@ def rates(state: Path) -> dict[str, Any]:
     """Every run's rate and the running totals."""
     runs = []
     for p in sorted((Path(state) / _DIR / "runs").glob("*.json")):
-        doc = manifest._read(p)
+        doc = both_names.fields(manifest._read(p))
         if isinstance(doc, dict):
             runs.append({k: doc.get(k) for k in ("job_id", "today", "error")} | (doc.get("counts") or {}))
     total = {k: sum(int(x.get(k) or 0) for x in runs) for k in ("defendants_read", "differ", "would_hold")}

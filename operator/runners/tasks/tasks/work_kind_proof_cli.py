@@ -18,7 +18,7 @@ on the seat (``operator/bin/work-kind-proof.sh`` wraps it from a laptop).
 
 A lane is opened in one of two ways. This command opens it from a passed proof
 run (``accept``); there is deliberately no command that opens one without.
-The other way is an authored entry in the seat's ``lane-proofs.yaml``, reviewed
+The other way is an authored entry in the seat's ``kind-proofs.yaml``, reviewed
 in git and staged by the provisioner, which opens the lane on its own say-so,
 with no job run on the seat, while the seat holds no runtime ``accept`` or
 ``revoke`` for that key (``work_kind_proof.load``): SMD's decision recorded in review, for example
@@ -127,7 +127,7 @@ def _accept(run_dir: Path, job_id: str, evidence: str, by: str) -> int:
     if not mine:
         print(
             f"no proof run of {job_id} on the volume; run `lane-proof dry-run {job_id}` first "
-            "(or open the lane by an authored entry in the seat's lane-proofs.yaml)"
+            "(or open the lane by an authored entry in the seat's kind-proofs.yaml)"
         )
         return 2
     last = mine[-1]

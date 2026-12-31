@@ -1,6 +1,6 @@
 """The seat's authored lane proofs, adopted live from the vault (2026-12-09).
 
-WHAT IT IS FOR. ``lane-proofs.yaml`` says which kinds of job this seat's own
+WHAT IT IS FOR. ``kind-proofs.yaml`` says which kinds of job this seat's own
 route runs and which it hands to the firm's workspace (a ``revoked`` entry with
 ``taken_by: workrunner``). The lane-proof gate (``tasks/work_kind_proof.py``) reads
 it from the seat's jobs tree on every claim. Until this module the file reached a
@@ -9,15 +9,15 @@ revocation could sit in git while the seat kept running that kind on its old
 route (PR #4475, six revocations, 2026-12-09). Now it travels the way
 ``customer.yaml`` does: the merge-time publisher
 (``scripts/ci-publish-customer-configs.sh``) validates it with ``python -m
-tasks.work_kind_proof`` and writes ``vaults/<slug>/lane-proofs.yaml``, the signed
+tasks.work_kind_proof`` and writes ``vaults/<slug>/kind-proofs.yaml``, the signed
 seat spec names its sha256, and this step, run on every tick of the root
 config applier's poll loop (``config_applier.__main__.PollLoop``), adopts a
 changed object within a poll interval.
 
-WHAT IT WRITES. ``lane-proofs.yaml`` in the jobs tree only, root-owned 0644 by
+WHAT IT WRITES. ``kind-proofs.yaml`` in the jobs tree only, root-owned 0644 by
 an atomic rename in the same directory, so the gate never reads a half-written
 file and no other uid can write it (an agent that could would prove its own
-lanes). It never touches ``lane-proofs.runtime.json``: those events are the
+lanes). It never touches ``kind-proofs.runtime.json``: those events are the
 seat's own record (``jobs lane-proof accept|revoke``) and survive by design.
 
 FAIL-STATIC. A missing object, an R2 fault, or bytes the gate could not read
@@ -64,7 +64,7 @@ class Outcome(enum.Enum):
 
 
 def object_key(slug: str) -> str:
-    """``vaults/<slug>/lane-proofs.yaml``, the key the publisher writes."""
+    """``vaults/<slug>/kind-proofs.yaml``, the key the publisher writes."""
     if not isinstance(slug, str) or not slug.strip():
         raise ValueError("lane_proofs.object_key: customer slug is required")
     return f"vaults/{slug.strip()}/{work_kind_proofs.AUTHORED_NAME}"

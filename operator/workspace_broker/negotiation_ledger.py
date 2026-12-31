@@ -95,17 +95,22 @@ CREATE_TASKS_SQL = (
 )
 CREATE_NOTICES_SQL = (
     "CREATE TABLE IF NOT EXISTS negotiation_notices ("
-    "id TEXT PRIMARY KEY, job_id TEXT NOT NULL, created_at TEXT NOT NULL, requester TEXT NOT NULL, "
+    "id TEXT PRIMARY KEY, task_id TEXT NOT NULL, created_at TEXT NOT NULL, requester TEXT NOT NULL, "
     "matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, status TEXT NOT NULL, text TEXT NOT NULL, "
     "reply_sent_at TEXT, reply_key TEXT, wake_failed INTEGER NOT NULL DEFAULT 0)"
+)
+#: A notice as its readers know it (and as ``project`` sends it on).
+_NOTICE = (
+    "id, task_id AS job_id, created_at, requester, matter_id, matter_number, status, text, reply_sent_at, reply_key, "
+    "wake_failed"
 )
 CREATE_SQLS = (
     CREATE_TASKS_SQL,
     "CREATE INDEX IF NOT EXISTS idx_negotiation_tasks_created ON negotiation_tasks(created_at)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_negotiation_tasks_request_ref ON negotiation_tasks(request_ref)",
     CREATE_NOTICES_SQL,
-    "CREATE INDEX IF NOT EXISTS idx_negotiation_notices_job ON negotiation_notices(job_id)",
-    "CREATE TABLE IF NOT EXISTS negotiation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS idx_negotiation_notices_job ON negotiation_notices(task_id)",
+    "CREATE TABLE IF NOT EXISTS negotiation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS idx_negotiation_spend_at ON negotiation_spend(at)",
 )
 PROJECTION = (
@@ -267,7 +272,7 @@ def _insert_notices(
     for n in notices:
         nid = _ulid()
         conn.execute(
-            "INSERT INTO negotiation_notices (id, job_id, created_at, requester, matter_id, matter_number, "
+            "INSERT INTO negotiation_notices (id, task_id, created_at, requester, matter_id, matter_number, "
             "status, text) VALUES (?,?,?,?,?,?,?,?)",
             (nid, job_id, now, requester, n["matter_id"], n["matter_number"], n["status"], n["text"]),
         )
@@ -381,7 +386,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     def read_notice(self, notice_id: str) -> dict[str, Any] | None:
         conn = self._connect()
         try:
-            row = conn.execute("SELECT * FROM negotiation_notices WHERE id=?", (notice_id,)).fetchone()
+            row = conn.execute(f"SELECT {_NOTICE} FROM negotiation_notices WHERE id=?", (notice_id,)).fetchone()  # noqa: S608 - this file's own columns
             return dict(row) if row else None
         finally:
             conn.close()
@@ -407,10 +412,8 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     def notices_of(self, job_id: str) -> list[dict[str, Any]]:
         conn = self._connect()
         try:
-            return [
-                dict(r)
-                for r in conn.execute("SELECT * FROM negotiation_notices WHERE job_id=? ORDER BY rowid", (job_id,))
-            ]
+            sql = f"SELECT {_NOTICE} FROM negotiation_notices WHERE task_id=? ORDER BY rowid"  # noqa: S608 - this file's own columns
+            return [dict(r) for r in conn.execute(sql, (job_id,))]
         finally:
             conn.close()
 

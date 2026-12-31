@@ -1,7 +1,7 @@
 """A seat put back to this release from the next one reads what that one wrote (docs/plans/product-definition/code-names.md).
 
 Each reader is given one row in this release's names, in the next one's, half in each, and with both on it, and answers
-the same, counting it once. What this release writes is held by ``test_seat_stored_names_wait.py``.
+the same, counting it once. What this release writes is held by ``test_seat_stores_new_names.py``.
 """
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ from workspace_broker import (  # noqa: E402 - the path is set just above
     note_filed,
     note_hand_filing,
     rule_reach_said,
+    owed_rows,
     smd_owed,
     task_intake,
 )
@@ -306,8 +307,20 @@ def test_a_handed_rows_envelope_is_read(how) -> None:
     raw = json.dumps(how(ENVELOPE))
     for read in (handover_return._envelope, task_intake._json, handed_cards._envelope):
         assert read(raw) == ENVELOPE, read
-    assert smd_owed._ended_task(raw) == TASK
+    assert owed_rows.ended_task(raw) == TASK
     assert delivered_wording.obj({"delivery_json": raw}, "delivery_json") == ENVELOPE
+
+
+@pytest.mark.parametrize("why", ["handover_delivered", "handed_delivered"])
+def test_a_delivery_whose_reply_has_not_gone_is_not_finished(why) -> None:
+    with sqlite3.connect(":memory:") as conn:
+        conn.execute("CREATE TABLE smd_owed (id, request_ref, closed_at, closed_why)")
+        conn.execute("CREATE TABLE handed_deliveries (owed_id, text, reply_sent_at)")
+        conn.execute("INSERT INTO smd_owed VALUES ('a', '<a>', '2999-01-01T00:00:00Z', ?)", (why,))
+        conn.execute("INSERT INTO handed_deliveries VALUES ('a', '', NULL)")
+        assert owed_rows.finished(conn) == {}
+        conn.execute("UPDATE handed_deliveries SET reply_sent_at = 't'")
+        assert owed_rows.finished(conn) == {"<a>": "2999-01-01T00:00:00Z"}
 
 
 @pytest.mark.parametrize("word", ["drafting_job_stopped", "drafting_task_stopped"])
@@ -346,7 +359,7 @@ def test_a_change_that_waited_is_submitted_in_this_releases_names(db, how) -> No
     with sqlite3.connect(db) as conn:
         drafting_waiting.ensure(conn)
         _insert(
-            conn, "drafting_waiting", id=OTHER, created_at="t", after_job_id=TASK, request_ref="<r>",
+            conn, "drafting_waiting", id=OTHER, created_at="t", after_task_id=TASK, request_ref="<r>",
             document_class="demand", envelope_json=json.dumps(how(ENVELOPE)),
         )  # fmt: skip
     sent: list[Any] = []

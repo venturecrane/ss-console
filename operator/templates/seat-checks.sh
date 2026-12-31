@@ -739,10 +739,10 @@ fi
 check_file "seat-layout-live" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" "seat-layout-probe.py"
 if kind_runs medchron; then
 check "tasks-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_QUEUE})\" = root:workspace-broker:770 ]"
-check "medchron-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/jobs)\" = root:tasks:710 ]"
+check "medchron-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/tasks)\" = root:tasks:710 ]"
 # ADR 0103: the jobs group is gid 995 on every seat and in the image, so a
 # job dir written before the rename is still traversable by the child.
-check "tasks-gid-owns-tasks-dir" "[ \"\$(stat -c %g ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/jobs)\" = \"\$(id -g tasks)\" ]"
+check "tasks-gid-owns-tasks-dir" "[ \"\$(stat -c %g ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/tasks)\" = \"\$(id -g tasks)\" ]"
 fi
 # The demand lane (2026-10-06): its own thread in the same daemon, its own tick,
 # queue and job dirs. A lane thread that died leaves the chronology ticking and
@@ -751,7 +751,7 @@ if kind_runs demand; then
 check "demand-kind-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/demand-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
 check_idle "demand-kind-idle" "$(kind_idle_cmd demand-child.pid)"
 check "demand-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_DEMAND_QUEUE})\" = root:workspace-broker:770 ]"
-check "demand-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/demand-jobs)\" = root:tasks:710 ]"
+check "demand-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/demand-tasks)\" = root:tasks:710 ]"
 fi
 # The drafting lane (2026-10-07): the daemon's third thread, the same four checks.
 # A seat that authors document-drafter runs it (ADR 0100); one with
@@ -760,7 +760,7 @@ if kind_runs drafting; then
 check "drafting-kind-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/drafting-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
 check_idle "drafting-kind-idle" "$(kind_idle_cmd drafting-child.pid)"
 check "drafting-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_DRAFTING_QUEUE})\" = root:workspace-broker:770 ]"
-check "drafting-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/drafting-jobs)\" = root:tasks:710 ]"
+check "drafting-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/drafting-tasks)\" = root:tasks:710 ]"
 fi
 # The litigation status lane (2026-10-07): the daemon's fourth thread, the same
 # four checks plus its state dir (client facts: the child's alone, 0700) and the
@@ -770,7 +770,7 @@ if kind_runs litigation; then
 check "litigation-kind-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
 check_idle "litigation-kind-idle" "$(kind_idle_cmd litigation-child.pid)"
 check "litigation-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_LITIGATION_QUEUE})\" = root:workspace-broker:770 ]"
-check "litigation-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation-jobs)\" = root:tasks:710 ]"
+check "litigation-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation-tasks)\" = root:tasks:710 ]"
 check "litigation-state-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/litigation/state)\" = tasks:tasks:700 ]"
 # The text cache (2026-10-24): transcribed matter text, the child's alone, and
 # the child must be able to write it (its parent is root-owned).
@@ -837,7 +837,7 @@ fi
 if kind_runs negotiation; then
 check "negotiation-kind-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/negotiation-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
 check "negotiation-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_NEGOTIATION_QUEUE})\" = root:workspace-broker:770 ]"
-check "negotiation-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/negotiation-jobs)\" = root:tasks:710 ]"
+check "negotiation-tasks-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/negotiation-tasks)\" = root:tasks:710 ]"
 check "negotiation-state-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_TASKS_RUN}/negotiation/state)\" = tasks:tasks:700 ]"
 fi
 # The SMD note lane is removed (2026-12-12): a note is recorded and sent by the

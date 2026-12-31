@@ -317,7 +317,7 @@ def test_an_older_seats_delivery_table_gains_the_papers_column(tmp_path, spool) 
     broker, owed = _seat(tmp_path, box)
     conn = sqlite3.connect(str(broker.audit_db_path))
     conn.execute(
-        "CREATE TABLE handover_deliveries (owed_id TEXT PRIMARY KEY, delivered_at TEXT NOT NULL, form TEXT NOT NULL,"
+        "CREATE TABLE handed_deliveries (owed_id TEXT PRIMARY KEY, delivered_at TEXT NOT NULL, form TEXT NOT NULL,"
         " files_json TEXT NOT NULL, text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT)"
     )
     conn.commit()
@@ -328,7 +328,7 @@ def test_an_older_seats_delivery_table_gains_the_papers_column(tmp_path, spool) 
 
 #: The delivery's reply as the code before papers read it (its ``HandedLedger.read``): these columns and no others.
 OLD_READ = (
-    "SELECT form, text, files_json, delivered_at, reply_sent_at, reply_key FROM handover_deliveries WHERE owed_id = ?"
+    "SELECT form, text, files_json, delivered_at, reply_sent_at, reply_key FROM handed_deliveries WHERE owed_id = ?"
 )
 
 
@@ -358,5 +358,5 @@ def test_a_reply_of_words_alone_is_kept_where_the_older_code_reads_it(tmp_path, 
     broker, owed = _seat(tmp_path, DraftBox())
     assert _deliver(broker, owed, None)["delivered"] is True
     conn = sqlite3.connect(str(broker.audit_db_path))
-    assert conn.execute("SELECT text, attach_json FROM handover_deliveries").fetchall() == [(WORDS, "[]")]
+    assert conn.execute("SELECT text, attach_json FROM handed_deliveries").fetchall() == [(WORDS, "[]")]
     conn.close()

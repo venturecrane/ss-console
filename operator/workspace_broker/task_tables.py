@@ -8,8 +8,12 @@ One transaction: drop the list's views, rename the tables and the indexes named 
 outside the image can read either. Views are never written through: an update on one reports no rows changed, which
 is how the broker checks a claim. A view has no ``rowid`` of its own, so each selects it by name.
 
-A second list, ``LATER_TABLES`` and ``LATER_COLUMNS``, holds the names the release after this one renames. This one
-still uses the old of each (``LATER_IN_USE``), so its boot puts them back; it makes no view under their other names.
+A second list, ``LATER_TABLES`` and ``LATER_COLUMNS``, holds the names renamed one release later (``LATER_IN_USE``
+says which this one uses): a table of another name, and columns of tables that keep theirs, so no view could cover
+them. No view is made for any of these: each program that reads one asks for it by either name.
+
+The rows of every table on either list are counted before and after, inside the transaction. A difference undoes it
+all and stops the boot; the counts go in the boot's own report.
 
 ``entrypoint.sh`` runs it as the broker's own user and stops the boot when it fails. Never run it on a respawn.
 """
@@ -37,7 +41,7 @@ COLUMN = ("job_id", "task_id")
 #: Which of the two names this release's code uses: 0 the old, 1 the new.
 IN_USE = 1
 
-#: old name -> new name, renamed by the next release and put back by this one.
+#: old name -> new name, the second list.
 LATER_TABLES = {"handover_deliveries": "handed_deliveries"}
 #: The same for columns of tables that keep their names, so no view can cover them.
 LATER_COLUMNS = {
@@ -51,7 +55,7 @@ LATER_COLUMNS = {
     "drafting_waiting": {"after_job_id": "after_task_id"},
 }
 #: Which name of the second list this release's code uses.
-LATER_IN_USE = 0
+LATER_IN_USE = 1
 
 
 def _kind(conn: sqlite3.Connection, name: str) -> str | None:
@@ -63,6 +67,18 @@ def _kind(conn: sqlite3.Connection, name: str) -> str | None:
 
 def _columns(conn: sqlite3.Connection, table: str) -> list[str]:
     return [row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')]
+
+
+def rows(conn: sqlite3.Connection) -> dict[str, int]:
+    """How many rows each table of either list holds, under the name this release uses, for the tables that are there."""
+    named = [*((pair, IN_USE) for pair in TABLES.items()), *((pair, LATER_IN_USE) for pair in LATER_TABLES.items())]
+    named += [((table, table), 0) for table in LATER_COLUMNS]
+    out = {}
+    for pair, in_use in named:
+        there = [name for name in set(pair) if _kind(conn, name) == "table"]
+        if there:
+            out[pair[in_use]] = sum(conn.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0] for name in there)  # noqa: S608 - table names come only from the lists above
+    return out
 
 
 def _rename_table(conn: sqlite3.Connection, want: str, other: str) -> bool:
@@ -81,8 +97,11 @@ def _rename_table(conn: sqlite3.Connection, want: str, other: str) -> bool:
 
 
 def _rename_column(conn: sqlite3.Connection, table: str, want: str, other: str) -> bool:
-    if _kind(conn, table) != "table" or other not in _columns(conn, table):
+    columns = _columns(conn, table) if _kind(conn, table) == "table" else []
+    if other not in columns:
         return False
+    if want in columns:
+        raise RuntimeError(f"{table} has both {want} and {other}; neither is dropped")
     conn.execute(f'ALTER TABLE "{table}" RENAME COLUMN {other} TO {want}')
     return True
 
@@ -117,6 +136,7 @@ def settle(conn: sqlite3.Connection, in_use: int = IN_USE, later: int = LATER_IN
     conn.isolation_level = None
     conn.execute("BEGIN IMMEDIATE")
     try:
+        before = rows(conn)
         for pair in (TABLES | LATER_TABLES).items():
             for name in pair:
                 if _kind(conn, name) == "view":
@@ -132,6 +152,8 @@ def settle(conn: sqlite3.Connection, in_use: int = IN_USE, later: int = LATER_IN
         for pair in TABLES.items():
             if _kind(conn, pair[in_use]) == "table":
                 _view(conn, pair[in_use], pair[1 - in_use], in_use)
+        if (after := rows(conn)) != before:
+            raise RuntimeError(f"the rows changed: {before} before, {after} after")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -142,10 +164,11 @@ def settle(conn: sqlite3.Connection, in_use: int = IN_USE, later: int = LATER_IN
 def main(argv: list[str]) -> int:
     conn = sqlite3.connect(argv[0], timeout=30)
     try:
-        renamed = settle(conn)
+        renamed, held = settle(conn), rows(conn)
     finally:
         conn.close()
-    print(f"task tables: {', '.join(renamed) or 'none'} renamed")
+    counts = ", ".join(f"{name} {n}" for name, n in held.items())
+    print(f"task tables: {', '.join(renamed) or 'none'} renamed; rows before and after, the same: {counts or 'none'}")
     return 0
 
 

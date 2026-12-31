@@ -383,7 +383,7 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
     compiled_from: inputs.compiledFrom,
     customer_yaml: { key: `${vault}/customer.yaml`, sha256: sha256Hex(inputs.customerYaml) },
     lane_proofs: inputs.kindProofs
-      ? { key: `${vault}/lane-proofs.yaml`, sha256: sha256Hex(inputs.kindProofs) }
+      ? { key: `${vault}/kind-proofs.yaml`, sha256: sha256Hex(inputs.kindProofs) }
       : null,
     // Where each staged kind's inputs live, by key only: no digest of them.
     lanes: Object.fromEntries(

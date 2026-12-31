@@ -157,7 +157,7 @@ def test_record_writes_one_note_and_an_audit_row_without_the_text(tmp_path: Path
         (out["job_id"], TEXT, COLLEAGUE, rb.GRAPH_ID)
     ]
     rows = rb._rows(broker, "NOTE_TASK_RECORDED")
-    assert len(rows) == 1 and rows[0]["job_id"] == out["job_id"]
+    assert len(rows) == 1 and rows[0]["task_id"] == out["job_id"]
     assert rows[0]["approved_by"] == "scott@smd.services" and rows[0]["requester_key"]
     assert "900417" not in json.dumps(rows) and "rep letter" not in json.dumps(rows)
 

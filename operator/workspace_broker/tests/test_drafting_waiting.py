@@ -121,14 +121,14 @@ def test_changes_sent_while_a_revision_runs_wait_and_run_in_order_with_nobody_in
     record(broker, first, "delivered")  # 17:54:39Z
     (started,) = set(queued(queue)) - before
     task = queued(queue)[started]
-    assert task["message_ref"] == SECOND and task["revise"]["prior_job_id"] == first
+    assert task["message_ref"] == SECOND and task["revise"]["prior_task_id"] == first
     assert task["request_text"] == "Also change response 4."
     assert [w["request_ref"] for w in drafting_waiting.waiting_on(broker.drafting.ledger, started)] == [THIRD]
 
     before = set(queued(queue))
     record(broker, started, "running", "delivered")
     (last,) = set(queued(queue)) - before
-    assert queued(queue)[last]["revise"]["prior_job_id"] == started
+    assert queued(queue)[last]["revise"]["prior_task_id"] == started
     assert drafting_waiting.waiting_on(broker.drafting.ledger, last) == []
     assert smd_owed.open_items(db)["owed"] == []
 
@@ -203,7 +203,7 @@ def test_a_change_kept_after_its_task_ended_is_released_at_once(seat, monkeypatc
     before = set(queued(queue))
     drafting_waiting.keep(broker.drafting, env, first)
     (started,) = set(queued(queue)) - before
-    assert queued(queue)[started]["revise"]["prior_job_id"] == first
+    assert queued(queue)[started]["revise"]["prior_task_id"] == first
     assert drafting_waiting.waiting_on(broker.drafting.ledger, first) == []
 
 

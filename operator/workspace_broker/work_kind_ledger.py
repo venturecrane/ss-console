@@ -43,6 +43,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import ModuleType
 
+from records_contract import both_names
+
 from . import task_measures
 from typing import Any, ClassVar
 
@@ -63,8 +65,8 @@ def _statements(jobs: str, key: str, spend: str | None) -> dict[str, str]:
         "unmark": f"UPDATE {jobs} SET reply_sent_at=NULL, reply_key=NULL WHERE {key}=? AND reply_key=?",  # noqa: S608 - identifiers checked at class creation
     }
     if spend:
-        out["spend_insert"] = f"INSERT INTO {spend} (job_id, at, cents) VALUES (?,?,?)"  # noqa: S608 - identifiers checked at class creation
-        out["spend_sum"] = f"SELECT COALESCE(SUM(cents), 0) AS c FROM {spend} WHERE at >= ? AND at < ? AND job_id != ?"  # noqa: S608 - identifiers checked at class creation
+        out["spend_insert"] = f"INSERT INTO {spend} (task_id, at, cents) VALUES (?,?,?)"  # noqa: S608 - identifiers checked at class creation
+        out["spend_sum"] = f"SELECT COALESCE(SUM(cents), 0) AS c FROM {spend} WHERE at >= ? AND at < ? AND task_id != ?"  # noqa: S608 - identifiers checked at class creation
     return out
 
 
@@ -162,7 +164,7 @@ class WorkKindLedger:
             record = {**record, **task_measures.STAMP}
         self.queue_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.queue_dir / f".{job_id}.json.tmp"
-        tmp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        tmp.write_text(json.dumps(both_names.stored(record), indent=1, sort_keys=True), encoding="utf-8")
         tmp.chmod(0o640)
         tmp.replace(self.queue_dir / f"{job_id}.json")
 

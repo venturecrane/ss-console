@@ -90,14 +90,14 @@ def test_each_reply_on_the_filed_sets_reaches_the_propounded_runner_with_every_s
     task = _queued(queue, out["job_id"])
     assert task["document_class"] == "discovery_set"
     revise = task["revise"]
-    assert revise["prior_job_id"] == prior and revise["folder_id"] == "folder-sets-0001"
+    assert revise["prior_task_id"] == prior and revise["folder_id"] == "folder-sets-0001"
     assert [u["file_id"] for u in revise["units"]] == ["file-set-0000", "file-set-0001", "file-set-0002"]
     assert [u["set_type"] for u in revise["units"]] == [
         "special_interrogatories",
         "requests_for_admission",
         "requests_for_production",
     ]
-    assert all(u["prior_job_id"] == prior and u["sha256"] == "e" * 64 for u in revise["units"])
+    assert all(u["prior_task_id"] == prior and u["sha256"] == "e" * 64 for u in revise["units"])
 
 
 def test_the_second_email_while_the_cut_is_being_made_waits_for_it(tmp_path) -> None:
@@ -129,8 +129,8 @@ def test_the_next_reply_revises_the_newest_filing_of_each_set(tmp_path) -> None:
     _record(broker, writer, first)
     out = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[1]))
     revise = _queued(queue, out["job_id"])["revise"]
-    assert out["mode"] == "revise" and revise["prior_job_id"] == first
-    assert {u["prior_job_id"] for u in revise["units"]} == {first} and len(revise["units"]) == 3
+    assert out["mode"] == "revise" and revise["prior_task_id"] == first
+    assert {u["prior_task_id"] for u in revise["units"]} == {first} and len(revise["units"]) == 3
 
 
 def test_sets_smd_recorded_as_delivered_by_hand_are_revised_in_place(tmp_path) -> None:

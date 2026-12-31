@@ -113,7 +113,7 @@ def _month(broker) -> int:
 
 
 def _reply(db: str, owed: str) -> str:
-    return next(r["text"] for r in _rows(db, "handover_deliveries") if r["owed_id"] == owed)
+    return next(r["text"] for r in _rows(db, "handed_deliveries") if r["owed_id"] == owed)
 
 
 @pytest.mark.parametrize("report", [r for r in REPORTS if r not in ACTS])
@@ -128,7 +128,7 @@ def test_a_document_report_is_handed_with_its_checked_envelope(handing, report) 
     block = one["envelope"]
     assert validate_envelope(block) == block and block.get("report", "status") == report
     assert block["requester"] == lv.ADMIN and block["message_ref"] == _ref(1) == row["request_ref"]
-    assert kept["lane"] == "litigation"
+    assert kept["work_kind"] == "litigation"
     assert kept["matter"] == {"id": lv.LIBRARY, "number": block["file_to_matter_number"]}
     assert row["matter_number"] == block["file_to_matter_number"] != ""
 

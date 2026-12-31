@@ -6,8 +6,8 @@ job whose kind is not proven, and notes ``task_for_workspace: <key>`` on its led
 row. This module is the READ side the gate's heartbeat leg needs to page SMD
 (``request_cards``): the same two root-owned files, read the same way.
 
-* ``lane-proofs.yaml``          the authored seed and revocations, from the vault;
-* ``lane-proofs.runtime.json``  events ``jobs lane-proof accept|revoke`` appends.
+* ``kind-proofs.yaml``          the authored seed and revocations, from the vault;
+* ``kind-proofs.runtime.json``  events ``jobs lane-proof accept|revoke`` appends.
 
 A key is proven when the authored file does not revoke it and either its last
 runtime event is ``proven`` or it has none and the authored file proves it.
@@ -35,8 +35,8 @@ from shared import seat_layout
 
 DEFAULT_DIR = seat_layout.TASKS_RUN
 DIR_ENV = "SMD_KIND_PROOFS_DIR"
-AUTHORED_NAME = "lane-proofs.yaml"
-RUNTIME_NAME = "lane-proofs.runtime.json"
+AUTHORED_NAME = "kind-proofs.yaml"
+RUNTIME_NAME = "kind-proofs.runtime.json"
 HOLD_PREFIX = "task_for_workspace:"
 #: The same note on a row written before 2026-12-30.
 OLDER_HOLD_PREFIX = "lane_unproven:"
@@ -115,7 +115,7 @@ def _parse(text: str) -> tuple[dict, dict, list]:
 
 
 def authored_problems(data: bytes) -> list[str]:
-    """Why these bytes cannot be ADOPTED as the seat's ``lane-proofs.yaml``, or []
+    """Why these bytes cannot be ADOPTED as the seat's ``kind-proofs.yaml``, or []
     when they can (the root adopter, ``config_applier.work_kind_proofs``, keeps the
     copy it has on any). The full check, ``python -m tasks.work_kind_proof``, runs
     before anything is published; this is the seat's guard against a torn or
@@ -194,7 +194,7 @@ def held_key(reason: object) -> str | None:
 
 def hands_over_requests(directory: str | Path | None = None) -> bool:
     """Whether this seat hands a firm person's job requests to the firm's workspace: ``request`` in the authored
-    file's ``handover_reasons``, read as ss-console's broker reads it (``workspace_broker/handover.py``
+    file's ``handed_reasons``, read as ss-console's broker reads it (``workspace_broker/handover.py``
     ``switched_on``). False when absent or unreadable: the seat then answers as it did before the switch."""
     try:
         doc, _work_kinds, _revoked = _parse(

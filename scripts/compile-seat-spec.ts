@@ -115,7 +115,7 @@ function inputsFrom(v: Record<string, string | string[] | boolean | undefined>):
     slug,
     compiledFrom,
     customerYaml: readFileSync(cfg),
-    kindProofs: readOptional(join(repo, 'operator', 'customers', slug, 'lane-proofs.yaml')) ?? null,
+    kindProofs: readOptional(join(repo, 'operator', 'customers', slug, 'kind-proofs.yaml')) ?? null,
     kinds: stagedKinds((v.kind as string[] | undefined) ?? []),
     kindSchemaDigests: readKindSchemaDigests(repo),
     imageManifest: readJson(str('image-manifest')),

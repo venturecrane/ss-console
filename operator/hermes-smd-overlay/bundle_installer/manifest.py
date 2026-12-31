@@ -26,9 +26,11 @@ layout. A bundle's venvs carry absolute paths, so a bundle runs only at the
 mount paths it was built for, and the layout number names those paths: layout 1
 is the ``medchron/`` root at ``/opt/medchron`` (every manifest published before
 the key existed), layout 2 the ``jobs/`` root at ``/opt/jobs``, layout 3 the
-``tasks/`` root at ``/opt/tasks``, and layout 4 the same root with the names the
+``tasks/`` root at ``/opt/tasks``, layout 4 the same root with the names the
 image and the runner say to each other changed (``TASKS_*``, ``SMD_TASKS_*``, the
-Linux account ``tasks``), so neither runs beside one that says the old. The image's
+Linux account ``tasks``), and layout 5 with the folders and files of the run
+directory renamed (the image's boot moves them, the runner opens them), so
+neither runs beside one that says the old. The image's
 :class:`BundleSpec` says which layout it mounts; when the seat pointer names a
 bundle of another layout, the installer adopts ``layout-<n>/latest.json`` for
 the image's own layout instead (installer.decide). Without this an image and a
@@ -89,7 +91,7 @@ class BundleSpec:
     mounts: tuple[tuple[str, str], ...]
     required: tuple[str, ...]
     import_check: str
-    layout: int = 4
+    layout: int = 5
 
     @property
     def members(self) -> tuple[str, ...]:

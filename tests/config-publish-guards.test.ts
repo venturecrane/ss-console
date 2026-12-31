@@ -110,16 +110,17 @@ echo "unexpected aws invocation: $*" >&2
 exit 99
 `
 
-// Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the lane-proofs
+// Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the kind-proofs
 // validator, scripts/lib/kind-proofs-publish.sh). The real validator has its
 // own suite (operator/runners/tasks/tests/test_lane_proof.py); here what matters
 // is that the publisher gates the upload on its exit code. A file holding the
 // word INVALID is refused, as the real one refuses a bad lane key.
 const FAKE_UV = `#!/usr/bin/env bash
 echo "$*" >> "\${FAKE_UV_LOG}"
-file=""
-for a in "$@"; do file="$a"; done
+while [ "$1" != tasks.work_kind_proof ]; do shift; done
+file="$2"
 if grep -q INVALID "\${file}"; then echo "\${file}: lane key 'INVALID' is not a lane key" >&2; exit 1; fi
+if [ -n "\${3:-}" ]; then { cat "\${file}"; echo "# the older switch keys too"; } > "$3"; fi
 exit 0
 `
 
@@ -227,7 +228,7 @@ function makeFixture(
     rmSync(join(root, 'operator', 'customers', slug, 'customer.yaml'))
   }
   for (const [slug, body] of Object.entries(opts.laneProofs ?? {})) {
-    writeFileSync(join(root, 'operator', 'customers', slug, 'lane-proofs.yaml'), body)
+    writeFileSync(join(root, 'operator', 'customers', slug, 'kind-proofs.yaml'), body)
   }
   git(root, ['add', '-A'])
   // --allow-empty: the no-op case below deliberately commits nothing.
@@ -507,15 +508,16 @@ describe('ci-publish-customer-configs: validation and template dirs', () => {
   })
 })
 
-// A seat's lane-proofs.yaml rides the same publish as its customer.yaml
+// A seat's kind-proofs.yaml rides the same publish as its customer.yaml
 // (2026-12-09: PR #4475's six merged revocations reached no seat, because only
-// the provisioner wrote vaults/<slug>/lane-proofs.yaml).
+// the provisioner wrote vaults/<slug>/kind-proofs.yaml).
 describe('ci-publish-customer-configs: lane proofs reach the vault on merge', () => {
-  const PROOFS_KEY = 'vaults/ashton-price/lane-proofs.yaml'
+  const PROOFS_KEY = 'vaults/ashton-price/kind-proofs.yaml'
+  const OLDER_KEY = 'vaults/ashton-price/lane-proofs.yaml'
   const REVOKED =
     'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
 
-  it('publishes a merged lane-proofs.yaml when it is the only file the merge changed', () => {
+  it('publishes a merged kind-proofs.yaml when it is the only file the merge changed', () => {
     const fx = makeFixture([], {
       unchanged: ['ashton-price'],
       laneProofs: { 'ashton-price': REVOKED },
@@ -527,15 +529,19 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
 
     expect(res.code).toBe(0)
     expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
+    // And the copy a seat on the release before reads, with each switch under its older key too.
+    expect(readFileSync(join(fx.bucketDir, OLDER_KEY), 'utf8')).toBe(
+      `${REVOKED}# the older switch keys too\n`
+    )
     // Validated by the jobs runner's own validator, on the authored file, first.
     expect(res.uvCalls).toHaveLength(1)
     expect(res.uvCalls[0]).toMatch(
-      /python3 -m tasks\.work_kind_proof operator\/customers\/ashton-price\/lane-proofs\.yaml$/
+      /python3 -m tasks\.work_kind_proof operator\/customers\/ashton-price\/kind-proofs\.yaml \S+$/
     )
     expect(uploads(res.awsCalls).filter((c) => c.includes('customer.yaml'))).toHaveLength(0)
   })
 
-  it('refuses a lane-proofs.yaml the validator rejects, before anything is written', () => {
+  it('refuses a kind-proofs.yaml the validator rejects, before anything is written', () => {
     const fx = makeFixture(['ashton-price'], {
       laneProofs: { 'ashton-price': 'schema: 1\nlanes:\n  INVALID: {}\nrevoked: []\n' },
     })
@@ -555,15 +561,17 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
   it('removes the vault copy of a seat that authors none (the seat keeps its own)', () => {
     const fx = makeFixture(['ashton-price'])
     seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
-    seedObject(fx, PROOFS_KEY, REVOKED)
+    for (const key of [PROOFS_KEY, OLDER_KEY]) seedObject(fx, key, REVOKED)
 
     const res = runPublisher(fx)
 
     expect(res.code).toBe(0)
-    expect(
-      res.awsCalls.some((c) => c.startsWith(`s3 rm s3://smd-customer-config/${PROOFS_KEY}`))
-    ).toBe(true)
-    expect(existsSync(join(fx.bucketDir, PROOFS_KEY))).toBe(false)
+    for (const key of [PROOFS_KEY, OLDER_KEY]) {
+      expect(res.awsCalls.some((c) => c.startsWith(`s3 rm s3://smd-customer-config/${key}`))).toBe(
+        true
+      )
+      expect(existsSync(join(fx.bucketDir, key))).toBe(false)
+    }
     expect(res.uvCalls).toHaveLength(0)
   })
 })
@@ -571,7 +579,7 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
 // Three faults the review of PR #4490 found, each a lane opened or closed on a
 // seat by the wrong bytes, or an operator misled about what the vault holds.
 describe('ci-publish-customer-configs: lane proofs, stale runs, cap and read-back', () => {
-  const PROOFS_KEY = 'vaults/ashton-price/lane-proofs.yaml'
+  const PROOFS_KEY = 'vaults/ashton-price/kind-proofs.yaml'
   const OLD = 'schema: 1\nlanes: {}\nrevoked: []\n'
   const REVOKED =
     'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
@@ -624,7 +632,7 @@ describe('ci-publish-customer-configs: lane proofs, stale runs, cap and read-bac
     expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(OLD)
   })
 
-  it('refuses a lane-proofs.yaml over the seat adopter cap, before validating or writing', () => {
+  it('refuses a kind-proofs.yaml over the seat adopter cap, before validating or writing', () => {
     const big = `${REVOKED}${'#'.repeat(256 * 1024)}\n`
     const fx = makeFixture(['ashton-price'], { laneProofs: { 'ashton-price': big } })
     seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
@@ -651,7 +659,7 @@ describe('ci-publish-customer-configs: lane proofs, stale runs, cap and read-bac
     // The upload landed: the seat may adopt it, and the log must say so.
     expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
     expect(out).toMatch(/upload state is unknown/)
-    expect(out).not.toMatch(/lane-proofs\.yaml was not published/)
+    expect(out).not.toMatch(/kind-proofs\.yaml was not published/)
   })
 })
 

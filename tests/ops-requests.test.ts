@@ -123,7 +123,7 @@ for n, who in enumerate(${JSON.stringify(asks)}):
 def owed(id, ref, graph='', closed=None, why=None, taker='workspace', reason='request', env=None):
     a.execute("insert into smd_owed (id, created_at, kind, request_ref, request_graph_id, closed_at, closed_why, taker, reason, envelope_json) values (?,'2026-12-28T19:33:00Z','job_request',?,?,?,?,?,?,?)", (id, ref, graph, closed, why, taker, reason, env))
 def delivered(id, at, sent, text):
-    a.execute("insert into handover_deliveries (owed_id, delivered_at, form, files_json, text, reply_sent_at) values (?,?,'message','[]',?,?)", (id, at, text, sent))
+    a.execute("insert into handed_deliveries (owed_id, delivered_at, form, files_json, text, reply_sent_at) values (?,?,'message','[]',?,?)", (id, at, text, sent))
 owed('O0', '<0@firm.example>', 'graph-0', '2026-12-28T20:14:00Z', 'delivered', env=json.dumps({'also': [{'request_ref': '<5@firm.example>'}]}))
 delivered('O0', '2026-12-28T20:13:00Z', '2026-12-28T20:14:00Z', 'The four papers are saved.')
 owed('O1', '<1@firm.example>', closed='2026-12-28T20:15:00Z', why='delivered')

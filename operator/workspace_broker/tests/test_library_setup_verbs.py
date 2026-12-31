@@ -185,7 +185,7 @@ def test_the_work_kind_reads_and_records_a_setup_task_through_the_drafting_verbs
     broker, *_ = seat
     jid = _ran(broker, state="observed")
     task = call(broker, "drafting_task_status", job_id=jid)["job"]
-    assert task["job_kind"] == "library_setup" and task["state"] == "observed"
+    assert task["task_kind"] == "library_setup" and task["state"] == "observed"
     assert task["report"]["candidates"][0]["file_id"] == "f-old"
     with pytest.raises(Exception):
         call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields={})

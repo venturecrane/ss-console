@@ -9,6 +9,8 @@ import sqlite3
 from collections.abc import Collection
 from typing import Any
 
+from records_contract import both_names
+
 
 class Bad(ValueError):
     """A chronology record that cannot be debited; ``code`` is the delivery's refusal."""
@@ -21,7 +23,7 @@ class Bad(ValueError):
 #: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``WORK_KINDS``).
 WORK_KIND = "medchron"
 #: Who wrote the debit row in ``medchron_tasks``: a chronology delivered through a hand-over.
-HANDED_REQUESTER = "workspace-handover"
+HANDED_REQUESTER = "workspace-handed"
 
 
 def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
@@ -81,7 +83,7 @@ def debit(
         payload = validate_covered({**sets, "pulled": len(sets["covered"]) + len(sets["uncovered"])})
     except ValueError as exc:
         raise Bad("chronology_bad_record", str(exc)) from exc
-    descriptor = digest({"handover": owed_id})
+    descriptor = digest({"handover": owed_id})  # what says a row was debited once: never respelled
     delivery = {"by": "workrunner", "handover": owed_id, "pages_read": {k: len(v) for k, v in read.items()}}
     if unread:
         delivery["covered_unread"] = sorted(unread)
@@ -104,7 +106,7 @@ def debit(
             len(read),
             sum(len(v) for v in read.values()),
             0,
-            f"handover_delivered:{owed_id}",
+            both_names.stored_word(f"handover_delivered:{owed_id}"),
             json.dumps(delivery, sort_keys=True),
             payload,
             descriptor,
