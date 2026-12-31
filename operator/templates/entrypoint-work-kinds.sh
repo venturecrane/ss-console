@@ -159,15 +159,19 @@ for _jv_old in "${_jv_new}"/{tasks,demand-tasks,drafting-tasks,litigation-tasks,
   _jv_n="${_jv_old##*/}"
   _jv_n="${_jv_n/%tasks/jobs}"
   _jv_n="${_jv_new}/${_jv_n/#kind-/lane-}"
+  # The link is made first, beside, and takes the name last: a boot cut off between finishes at the next one.
+  if [ -L "${_jv_old}.link" ] && [ ! -e "${_jv_old}" ] && [ -e "${_jv_n}" ]; then mv "${_jv_old}.link" "${_jv_old}"; fi
   if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ] || [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then continue; fi
+  if [ "${_jv_old%tasks}" != "${_jv_old}" ]; then ln -sfn "${_jv_n##*/}" "${_jv_old}.link"; fi
   # The authored file is the vault's, fetched again below: the one under this release's name stands.
   if [ "${_jv_old##*/}" = kind-proofs.yaml ] && [ -e "${_jv_n}" ]; then
     rm -f "${_jv_old}"
   elif [ -e "${_jv_n}" ] && ! rmdir "${_jv_n}" 2>/dev/null; then
+    rm -f "${_jv_old}.link"
     rmdir "${_jv_old}" 2>/dev/null || _jv_refused="both ${_jv_old} and ${_jv_n} hold something"
   elif mv "${_jv_old}" "${_jv_n}"; then
     log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} again"
-    if [ "${_jv_old%tasks}" != "${_jv_old}" ]; then ln -s "${_jv_n##*/}" "${_jv_old}"; fi
+    if [ -L "${_jv_old}.link" ]; then mv "${_jv_old}.link" "${_jv_old}"; fi
   else
     _jv_refused="mv ${_jv_old} ${_jv_n} failed"
   fi
