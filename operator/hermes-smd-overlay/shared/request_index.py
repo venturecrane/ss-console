@@ -123,6 +123,12 @@ _ADDED_COLUMNS = (
     ("turn_acted_at", "REAL"),
     # 2026-12-28: what shared.reply_reader read in it. Item ids, answers and line numbers, never words.
     ("readings", "TEXT"),
+    # 2026-12-30: the closing text of its last turn, for whoever the NO REPLY check hands the email to.
+    ("turn_note", "TEXT"),
+    # 2026-12-30: when its turn last ended without finishing; none when it finished.
+    ("turn_failed_at", "REAL"),
+    # 2026-12-30: when its turn handed it to someone else (``hand_over_email``), whether or not the broker took it.
+    ("handed_at", "REAL"),
 )
 #: The same for the ``replies`` table (2026-10-27: the whole text of each reply).
 _ADDED_REPLY_COLUMNS = (("text", "TEXT"),)
@@ -144,6 +150,9 @@ _READ_COLUMNS = (
     "turn_lost_at",
     "turn_ended_at",
     "turn_acted_at",
+    "turn_note",
+    "turn_failed_at",
+    "handed_at",
 )
 #: The text columns custody nulls after TEXT_RETENTION_DAYS.
 _TEXT_COLUMNS = (
@@ -154,6 +163,7 @@ _TEXT_COLUMNS = (
     "request_text",
     "reply_text",
     "delivery_sender",
+    "turn_note",
 )
 
 
@@ -410,21 +420,6 @@ def reading(vendor_message_id: str, key: str, found: Any = None, *, path: str | 
         conn.close()
 
 
-def marked(due: str, done: str, since: float, *, path: str | None = None) -> list[dict]:
-    """The requests received since ``since`` whose ``readings`` hold ``due`` and not ``done``, oldest first, each with
-    its ``readings``. READ-ONLY; the same "could not look" contract as :func:`read_requests`."""
-    target = path or db_path()
-    if not os.path.exists(target):
-        return []
-    rows = _read_rows(
-        target,
-        (*_READ_COLUMNS, "readings"),
-        "received_at >= ? AND readings LIKE ? AND readings NOT LIKE ?",
-        (since, f'%"{due}"%', f'%"{done}"%'),
-    )
-    return [{**r, "readings": json.loads(r["readings"])} for r in rows]
-
-
 def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -> int:
     """Record that these requests' turns were killed (``shared.lost_turns``).
     First write wins; an id that is not listed is not one anybody waits on.
@@ -436,12 +431,40 @@ def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -
     )
 
 
-def mark_turn_ended(vendor_message_id: str, *, path: str | None = None) -> int:
-    """Record that this request's turn is over (hermes-smd-reply ``turn_over``).
-    The last write wins, so a second turn on the email starts the wait again."""
+def mark_turn_ended(
+    vendor_message_id: str, note: str = "", completed: bool = True, *, path: str | None = None
+) -> int:
+    """Record that this request's turn is over (hermes-smd-reply ``turn_over``), whether it finished
+    (:func:`ended_itself`), and its closing text; a handed-over email keeps its own note
+    (:func:`mark_turn_handed`). The last write wins, so a second turn on the email starts the wait again."""
     return _mark(
-        "UPDATE requests SET turn_ended_at=? WHERE vendor_message_id=?", [vendor_message_id], path
+        "UPDATE requests SET turn_ended_at=?1, turn_failed_at=CASE WHEN ?3 THEN NULL ELSE ?1 END,"
+        " turn_note=CASE WHEN handed_at IS NULL THEN ?2 ELSE turn_note END WHERE vendor_message_id=?4",
+        [vendor_message_id],
+        path,
+        note[:TEXT_CHARS] or None,
+        bool(completed),
     )
+
+
+def mark_turn_handed(vendor_message_id: str, note: str, *, path: str | None = None) -> int:
+    """Record that this request's turn handed it to someone else, with its note (a later one after the first). Kept
+    here before the broker is asked, so a hand-over it never took is made by the NO REPLY check."""
+    return _mark(
+        "UPDATE requests SET turn_note=substr(CASE WHEN handed_at IS NULL OR turn_note IS NULL THEN ?2"
+        " ELSE turn_note || char(10, 10) || ?2 END, 1, ?3), handed_at=?1 WHERE vendor_message_id=?4",
+        [vendor_message_id],
+        path,
+        note,
+        TEXT_CHARS,
+    )
+
+
+def ended_itself(req: dict) -> bool:
+    """Whether the request's last turn finished on its own: it ended, it did not fail, and no gateway died under it
+    since. A turn that did not finish judged nothing about what is left."""
+    ended = float(req.get("turn_ended_at") or 0)
+    return ended > float(req.get("turn_lost_at") or 0) and not req.get("turn_failed_at")
 
 
 def mark_turn_acted(vendor_message_id: str, *, path: str | None = None) -> int:
@@ -451,13 +474,14 @@ def mark_turn_acted(vendor_message_id: str, *, path: str | None = None) -> int:
     )
 
 
-def _mark(sql: str, vendor_message_ids: list[str], path: str | None) -> int:
+def _mark(sql: str, vendor_message_ids: list[str], path: str | None, *values: object) -> int:
     try:
         conn = _connect(path or db_path())
         try:
             with conn:
                 return sum(
-                    conn.execute(sql, (time.time(), vid)).rowcount for vid in vendor_message_ids
+                    conn.execute(sql, (time.time(), *values, vid)).rowcount
+                    for vid in vendor_message_ids
                 )
         finally:
             conn.close()
@@ -741,9 +765,10 @@ __all__ = [
     "ROW_RETENTION_DAYS",
     "TEXT_RETENTION_DAYS",
     "db_path",
+    "ended_itself",
     "mark_turn_ended",
+    "mark_turn_handed",
     "mark_turns_lost",
-    "marked",
     "read_delivery",
     "message_text",
     "read_replies",

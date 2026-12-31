@@ -87,16 +87,16 @@ describe('matter records procedure (router)', () => {
   })
 
   // 2026-12-30: this branch promised the papers with no tool called, and nothing held
-  // the promise. The look-into sentence opens a row in the broker for the workspace
-  // (operator/workspace_broker/tests/test_promise_owed.py).
-  it('without the submit tool, says only the sentence the broker holds a row for', () => {
+  // the promise. Nothing is sent, and the turn's silence hands the email over
+  // (operator/hermes-smd-overlay/tests/test_turn_over.py).
+  it('without the submit tool, sends nothing and hands the email over', () => {
     const rubric = readFileSync(
       'operator/skills/matter-inbox-router/references/routing-rubric.md',
       'utf8'
     )
     for (const text of [body, rubric]) {
       expect(text).toMatch(
-        /If it is not(?:\*\*)?, search no file, attach nothing, and reply in one line, and only this line: "Let me look into that\. I'll reply in this thread\."/
+        /If it is not(?:\*\*)?, search no file, attach nothing, and hand the email over \((?:SKILL\.md )?note 8\)\./
       )
       expect(text).not.toMatch(/they will be sent to you/)
     }
@@ -141,13 +141,13 @@ describe('records is delivery of documents, never a question about them (tie-bre
 
   it("a question about the substance of a document we made is the workspace's, a plain fact about it the turn's", () => {
     expect(rubric).toMatch(
-      /^18\. [^\n]*write the look-into line in place of that question, and do or submit anything else the email asks\. A plain fact about it \(when it was sent, where it is saved\) you answer/m
+      /^18\. [^\n]*hand the email over \(SKILL\.md note 8\), after doing or submitting anything else it asks\. A plain fact about it \(when it was sent, where it is saved\) you answer/m
     )
   })
 
   it("a legal question from the firm's own people goes to the workspace, an outsider's to the attorney", () => {
     expect(router).toMatch(
-      /- \*\*Legal-substance question\*\* [^\n]*From a colleague, an attorney included: the look-into sentence in place of that question[^\n]*no word on whose judgment it is[^\n]*From anyone else: acknowledge, defer to the attorney/
+      /- \*\*Legal-substance question\*\* [^\n]*From a colleague, an attorney included: hand the email over \(note 8\)[^\n]*no word on whose judgment it is[^\n]*From anyone else: acknowledge, defer to the attorney/
     )
   })
 
@@ -163,9 +163,30 @@ describe('records is delivery of documents, never a question about them (tie-bre
 describe('the Operator never tells a colleague a limit of its own (2026-11-24)', () => {
   const router = readFileSync(ROUTER, 'utf8')
 
-  it("says the owner's sentence instead, as its own paragraph", () => {
-    expect(router).toMatch(/\*\*When you cannot do what was asked, never say so\.\*\*/)
-    expect(router).toContain('Write exactly "Let me look into that. I\'ll reply in this thread."')
+  it('sends nothing and hands the email over with one call', () => {
+    expect(router).toMatch(
+      /^8\. \*\*What you cannot finish, you hand over with one call\.\*\* [^\n]*send no reply to that email, not even about the parts you did[^\n]*call `hand_over_email` with a short note[^\n]*\(a yes, a thank you\) is not handed over/m
+    )
+  })
+
+  // "Let me look into that" went to people because skills and tools ordered it (2026-12-30). Only the
+  // detector, for a reply that says it unasked, may hold it; letters only, so a wrapped line still reads.
+  it('no instruction tells the Operator to send a holding line', () => {
+    const letters = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '')
+    const files = readdirSync('operator', { recursive: true, encoding: 'utf8' }).filter(
+      (f) =>
+        !/(^|\/)tests\//.test(f) &&
+        /^((skills|templates)\/.*\.md|(connectors\/.*_connector|hermes-smd-overlay\/(plugins|shared))\/.*\.py)$/.test(
+          f
+        )
+    )
+    const holding = files.filter((f) =>
+      letters(readFileSync(`operator/${f}`, 'utf8').replaceAll("\\'", "'")).includes(
+        letters("Let me look into that. I'll reply in this thread")
+      )
+    )
+    expect(files.length).toBeGreaterThan(200)
+    expect(holding).toEqual(['hermes-smd-overlay/shared/reply_could_not.py'])
   })
 })
 

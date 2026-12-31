@@ -21,6 +21,8 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 
+from shared.silence import HAND_OVER
+
 #: A ``say`` that means: no fixed sentence for THIS point (review, 2026-11-19).
 #: It adds no required block and holds nothing by itself: the reply goes out
 #: with whatever else it answers, and a turn that drafts nothing sends nothing.
@@ -171,14 +173,12 @@ def mechanics_hold(
 
 
 #: A limit hold's redraft instruction (2026-11-24, A&P): the words that stated
-#: the limit, and the owner's sentence to say instead.
+#: the limit, and to hand the email over instead.
 LIMIT_REDRAFT = (
     'limit_named: nothing was sent and the one reply is still yours. It says "{words}": never '
-    "tell the person what you cannot do or why. Where you cannot do what they asked, write "
-    'exactly "{sentence}" as its own paragraph instead, and answer the rest of the email as '
-    "usual. Do not list files, say what you tried, or name a tool, a format or a limit. A plain "
-    "fact the person asked about (there is no hearing set) is an answer, not a limit: state it "
-    "as a fact."
+    "tell the person what you cannot do or why. If those words are a plain fact the person asked "
+    "about (there is no hearing set), draft it again and state it as a fact. If you cannot do part "
+    "of what they asked, do not draft again: " + HAND_OVER
 )
 
 
@@ -199,7 +199,7 @@ def limit_hold(
         return None
     if count() > TIER1_MAX_REDRAFTS:
         return "limit_cap", stop_detail
-    return "limit", LIMIT_REDRAFT.format(words=words, sentence=reply_could_not.LOOK_INTO)
+    return "limit", LIMIT_REDRAFT.format(words=words)
 
 
 #: Phrases that describe how the work is done, refused on a turn with a say in

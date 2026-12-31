@@ -632,7 +632,7 @@ def quiet(desk, monkeypatch):
 
 
 def _turn_open(desk) -> None:
-    seat_note._change(desk.db, rb.IMID, lambda env, _r: env.update({seat_note.OPEN_KEY: {rb.IMID: _now()}}) or True, switch=False)  # fmt: skip
+    seat_note._change(desk.db, rb.IMID, lambda env, _r, _c: env.update({seat_note.OPEN_KEY: {rb.IMID: _now()}}) or True, switch=False)  # fmt: skip
 
 
 def test_a_quiet_ending_still_says_the_one_sentence(desk, quiet) -> None:

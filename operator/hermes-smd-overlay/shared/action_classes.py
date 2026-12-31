@@ -1140,6 +1140,9 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # follows still goes through create_draft and every reply floor.
     # INTERNAL_WRITE: it changes what this turn's reply lane may answer.
     "reply_bind": ActionClass.INTERNAL_WRITE,
+    # Leaves this turn's email to someone else (hermes-smd-reply/turn_over.py): one owed
+    # row in the broker and a note on it. It reaches no person and no tenant surface.
+    "hand_over_email": ActionClass.INTERNAL_WRITE,
     # The demand job (hermes-smd-tasks/demand.py, ss-console demand_verbs.py):
     # the same shape as the chronology. Submit queues a job on the Machine's own
     # runner, which files the gap audit and draft demand on the firm's matter:

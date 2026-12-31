@@ -211,6 +211,7 @@ from shared import (
     rules_by_hand,
     send_anchor,
     send_dispatch,
+    silence,
     smd_owed,
     work_claims,
 )
@@ -784,7 +785,7 @@ _OPERATIONS_NUDGE = (
     "arrives on, what you remember, how much you may do on your own, or "
     "turning a routine on or off, that is not a rule about how work reads and "
     f"you cannot change it. Call {TOOL_OPERATIONS} with a one-sentence summary "
-    "of what they asked for, and say what it tells you to say. Never promise "
+    "of what they asked for, and follow what it answers. Never promise "
     "that a routine will start, stop, or change, and never describe what the "
     "routine would do once it exists. SMD answers the request in their own "
     "time, and this seat tells the person the answer when it comes -- so you do "
@@ -794,9 +795,7 @@ _OPERATIONS_NUDGE = (
 _OPERATIONS_FUTURE_MESSAGE = (
     "Withheld: this reply DESCRIBES a routine that does not exist yet. Nothing "
     "has been decided or built, so a sentence about what the person will get is a "
-    "promise the firm has no reason to believe. About the request, say only "
-    f'"{ops_request.LOOK_INTO}" as its own paragraph. Do not describe the '
-    "routine, when it starts, or what it will contain, or name who decides it."
+    "promise the firm has no reason to believe. " + silence.SAY_NOTHING
 )
 
 #: What SMD is asked when their reply named a request and this seat could not tell
@@ -858,9 +857,10 @@ _OPS_ASK_NOT_SENT_NOTE = (
 
 _OPS_UNLISTED_ANSWERER_NOTE = (
     "This message carries the tag [ops {proposal_id}] and is not from SMD (the "
-    "addresses the firm's configuration names), so NOTHING was recorded. Reply "
-    f'with exactly "{ops_request.LOOK_INTO}" as its own paragraph and answer the '
-    "rest of their email as usual. Do NOT name SMD or anyone else as who answers "
+    "addresses the firm's configuration names), so NOTHING was recorded. If their "
+    "email needs an answer about it, "
+    + silence.HAND_OVER
+    + " Do NOT name SMD or anyone else as who answers "
     "it, do not give an address, do NOT say the request is closed, done or in "
     "effect, and say nothing about any document's or job's status: none was read."
 )
@@ -872,8 +872,8 @@ _OPS_CLOSURE_UNPROVEN_MESSAGE = (
     "not happen.\n\n"
     "An operations request ends only when SMD -- one of the addresses the firm's "
     "configuration names on scope.ops_reply_from -- answers it. Send the reply "
-    f'again with "{ops_request.LOOK_INTO}" as its own paragraph about the '
-    "request, and do not name who answers it."
+    "again without that sentence, and do not name who answers it; if the email asked about the "
+    "request, " + silence.HAND_OVER
 )
 
 _OPS_ALREADY_ASKED_NOTE = (
@@ -975,8 +975,8 @@ _OPERATIONS_PROMISE_MESSAGE = (
     "Withheld: this reply promises that a routine will start, stop, or change, "
     "and nothing has been passed to SMD on this turn. Routines, schedules, "
     "channels, memory, autonomy and on/off are SMD changes (ADR 0085). Call "
-    f"{TOOL_OPERATIONS} with what they asked for, then say what it tells you to "
-    "say. If you did not mean to promise a routine change, take the promise out "
+    f"{TOOL_OPERATIONS} with what they asked for, then follow what it answers. "
+    "If you did not mean to promise a routine change, take the promise out "
     "and send the reply again."
 )
 

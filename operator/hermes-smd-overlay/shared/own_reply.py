@@ -340,13 +340,28 @@ def _step(
         _mark(row, DONE)
 
 
+def _waiting(since: float) -> list[dict[str, Any]]:
+    """The requests received since ``since`` whose reply has gone and is not yet read, oldest first, each with its
+    ``readings``. Raises on an index that exists and cannot be read, as :func:`request_index.read_requests` does."""
+    target = request_index.db_path()
+    if not Path(target).exists():
+        return []
+    rows = request_index._read_rows(  # noqa: SLF001 - the index's own read contract
+        target,
+        (*request_index._READ_COLUMNS, "readings"),  # noqa: SLF001 - as above
+        "received_at >= ? AND readings LIKE ? AND readings NOT LIKE ?",
+        (since, f'%"{DUE}"%', f'%"{DONE}"%'),
+    )
+    return [{**r, "readings": json.loads(r["readings"])} for r in rows]
+
+
 def sweep(broker: Callable[..., Any], fields: dict[str, Any], may_read: bool = True) -> int:
     """Read one waiting email, the oldest that is ready; how many were looked at. ``may_read``: whether learning has
     anything left to spend; without it nothing is read, and SMD's items are still written. Never raises."""
     try:
         now = time.time()
         since = now - request_index.TEXT_RETENTION_DAYS * 86400.0
-        rows = request_index.marked(DUE, DONE, since)
+        rows = _waiting(since)
         row = next((r for r in rows if r["sender"] and _ready(r, now, may_read)), None)
         if row is None:
             return 0

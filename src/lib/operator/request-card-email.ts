@@ -554,7 +554,10 @@ export function cardText(slug: string, card: RequestCard): string {
   else if (card.kind === 'held_reply') lines.push('  (no words in the message)')
   else lines.push('  (the seat did not record the words of this message)')
   if (answer) {
-    lines.push('', 'WHAT THE OPERATOR SAID', ...indented(answer))
+    // A no_reply card's words are the turn's own note of what is left: nobody was sent them.
+    const heading =
+      card.kind === 'no_reply' ? "THE OPERATOR'S NOTE (not sent)" : 'WHAT THE OPERATOR SAID'
+    lines.push('', heading, ...indented(answer))
   } else if (card.kind === 'replied' || card.kind === 'followup') {
     lines.push('', 'WHAT THE OPERATOR SAID', '  (the seat did not record the words of this reply)')
   }

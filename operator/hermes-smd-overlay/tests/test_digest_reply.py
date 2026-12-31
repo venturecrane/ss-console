@@ -534,8 +534,8 @@ def test_the_confirmation_seeds_provenance_for_the_labels_it_names(env, monkeypa
 
 
 def test_no_answer_to_a_list_asks_the_firm_anything(env):
-    """FALSIFIER: word one as a question and the turn may not send it: the page that routes the email puts the
-    look-into sentence in its place, and SMD is paged for a reply the person could have answered."""
+    """FALSIFIER: word one as a question and the turn may not send it: the page that routes the email hands
+    it over instead, for a reply the person could have answered."""
     from shared.firm_question import question_in
 
     for says in ({1: "in_hand"}, {1: "hold"}, {1: "unclear"}, {1: "unclear", 2: "unclear"}, None):

@@ -37,7 +37,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from shared import smd_owed
+from shared import silence, smd_owed
 
 #: The skill whose references carry the guide. Read only when the seat enables it.
 SKILL = "operator-help"
@@ -55,14 +55,6 @@ _NOTES_MARKER = "## Notes for the Operator"
 #: guide nobody reviewed for this purpose. The real guide is about 3.4 KB.
 GUIDE_CEILING_CHARS = 8000
 TIPS_CEILING = 20
-
-#: How a tool's ``say`` goes in the reply (review 2026-11-19): a required
-#: block, never the whole reply (the relay's step 5a, ``shared.turn_says``).
-SAY_BLOCK_RULE = (
-    "your reply must contain this sentence exactly, as its own paragraph; answer "
-    "anything else the email asked in other paragraphs; never describe how the work "
-    "is done."
-)
 
 #: The guide's "Notes for the Operator", compacted. Instructions to the model,
 #: never words for the reader. Authored here so they are versioned by PR and
@@ -87,34 +79,21 @@ ANSWER_RULES: tuple[str, ...] = (
     "name a tool, skill or other internal mechanic. Write in the reader's terms.",
     "No em dashes. Prose, no headings, no tables.",
     "If the guide does not answer what they asked about working with you, do not "
-    "guess: note not_in_guide; your reply must contain its say exactly, as its own "
-    "paragraph, and never describe how the work is done.",
-)
-
-#: The reply to a question about working with the Operator that the guide does
-#: not answer (owner's ruling, 2026-11-19): a required block of the reply, in the
-#: Operator's own voice, naming no one it was passed to. It is said only when the
-#: broker recorded the question as work SMD owes (``shared.smd_owed``), which the
-#: hourly triage lists until SMD closes it; otherwise nothing is said, and the
-#: request is listed as unanswered. Pinned by test.
-NOT_IN_GUIDE_SAY = "Let me research that and get back to you in this thread."
-
-
-#: What the model is told when the question could not be recorded.
-NONE_INSTRUCTION = (
-    "Say nothing about this question in your reply: do not guess, and do not say you will look "
-    "into it. Answer anything else the email asked."
+    "guess: note not_in_guide and follow its instruction.",
 )
 
 
 def not_in_guide_answer(origin: Any) -> dict[str, str]:
-    """The hand-off ``say``, only once the broker recorded the question as owed;
-    else ``none`` with the instruction to say nothing about it (the rest of the
-    email is still answered), so nothing promises an answer nobody knows is owed."""
+    """A question about working with the Operator that the guide does not answer: nothing is said about it. Recorded
+    by the broker as owed (``shared.smd_owed``; the hourly triage lists it until SMD closes it), the rest of the
+    email is answered; not recorded, the whole email is handed over, so nobody has to notice it was left out."""
     ref = getattr(origin, "internet_message_id", "") or getattr(origin, "message_id", "")
-    if smd_owed.record(smd_owed.KIND_HELP, ref, "a question the help guide does not answer"):
-        return {"say": NOT_IN_GUIDE_SAY}
-    return {"say": "none", "instruction": NONE_INSTRUCTION}
+    told = smd_owed.record(smd_owed.KIND_HELP, ref, "a question the help guide does not answer")
+    return {
+        "say": "none",
+        "instruction": "Do not guess at an answer. "
+        + (silence.SAY_NOTHING if told else silence.HAND_OVER),
+    }
 
 
 #: The guide section that is true only on a seat that drafts, and the skill
@@ -301,7 +280,6 @@ __all__ = [
     "ANSWER_SHAPE",
     "GUIDE_CEILING_CHARS",
     "GUIDE_MARKER",
-    "NOT_IN_GUIDE_SAY",
     "SKILL",
     "guide_body",
     "guide_fields",

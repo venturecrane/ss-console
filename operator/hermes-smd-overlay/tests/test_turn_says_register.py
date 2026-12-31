@@ -70,7 +70,7 @@ def test_a_none_alone_holds_nothing_and_tier_two_waits_for_a_real_sentence(mod: 
 
 def test_tier_two_never_applies_to_a_reply_to_smds_own_address() -> None:
     """An internal guide seat's help turn may name SMD to SMD."""
-    say = "Let me research that and get back to you in this thread."
+    say = "The draft for matter 4417 is with us."
     body = f"{say}\n\nSMD's onboarding notes cover this."
     assert turn_says.send_problem((say,), body, "", "paralegal@firm.example")
     assert turn_says.send_problem((say,), body, "", "team@smd.services") == ""
