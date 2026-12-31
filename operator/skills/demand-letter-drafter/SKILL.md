@@ -88,8 +88,9 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
 
 1. **Resolve the one matter** the email names, by matter number through `list_matters`,
    or by client name to exactly one matter. When it resolves to none or to more than
-   one, submit nothing for it and write "Let me look into that. I'll reply in this
-   thread." as its own paragraph in its place; answer the rest of the email as usual.
+   one, submit nothing for it and hand the email over: send no reply to it, do the other acts
+   it asks for, and end the turn with a short note of what you did and what is left,
+   with `[SILENT]` alone as the last line.
    Never ask which matter, and never guess it.
 2. **Submit** with `demand_task_submit` (`matter_id`, `matter_number`, and
    `deliverables`: both `gap_audit` and `demand` when the email asks for demand prep,

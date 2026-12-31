@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from shared import firm_question, inbound, reply_could_not, thread_recent
+from shared import firm_question, inbound, reply_could_not, silence, thread_recent
 from shared.reply_hold_reasons import REPLY_HOLD_REASONS
 from tests.email_turn import email_arrived, turn_for
 from tests.test_relay_steps import SENDER, _Cfg, _held, mod  # noqa: F401 - the fixture
@@ -164,7 +164,7 @@ STATES = [
     "Let me know if you need anything else.",
     "Let me know if you'd like any changes.",
     "The set is cut to 120; I can trim further if you would like me to trim further.",
-    firm_question.LOOK_INTO,
+    reply_could_not.LOOK_INTO,
     "You asked whether the set was filed: it is, in the Discovery folder.",
     'Your email said "which set do you mean?" and the answer is Set One.',
     "Your email said 'which set?' and the answer is Set One.",
@@ -286,7 +286,7 @@ def test_the_first_real_reply_is_held_with_the_redraft(relay: Any) -> None:
     assert held is True and _held(relay) == ["firm_question"]
     detail = [c[2] for c in relay.calls if c[0] == "_held"][0]["_detail"]
     assert "Reply with the number, for example 35" in detail
-    assert firm_question.LOOK_INTO in detail and "never contradict" in detail
+    assert silence.HAND_OVER in detail and "never contradict" in detail
 
 
 def test_quoted_html_is_not_read(relay: Any) -> None:
@@ -314,8 +314,8 @@ def test_a_statement_goes_on(relay: Any) -> None:
     assert _held(relay) == []
 
 
-def test_past_the_cap_the_model_is_told_to_send_the_look_into_line(relay: Any) -> None:
-    """Second review H: A&P authors no held notice, so a stop would be silence."""
+def test_past_the_cap_the_model_is_told_to_hand_the_email_over(relay: Any) -> None:
+    """2026-12-30: silence is the hand-over, so the person is sent no holding line."""
     origin = _Origin()
     origin.message_id = "AAMkCAPPED="
     for _ in range(firm_question.MAX_REDRAFTS + 1):
@@ -325,14 +325,10 @@ def test_past_the_cap_the_model_is_told_to_send_the_look_into_line(relay: Any) -
         )
     details = [c[2]["_detail"] for c in relay.calls if c[0] == "_held"]
     assert details[-1] == firm_question.AT_CAP
-    assert details[-1].endswith(firm_question.LOOK_INTO) and "nothing else" in details[-1]
+    assert details[-1].endswith(silence.HAND_OVER)
+    assert reply_could_not.LOOK_INTO not in " ".join(details)
     assert all(d != firm_question.AT_CAP for d in details[:-1])
     assert [c[2]["rule"] for c in relay.calls if c[0] == "_held"][-1] == "firm_question_cap"
-    # The line it is told to send passes the check.
-    assert (
-        relay.relay_checks.question_held(_firm(), origin, None, SENDER, firm_question.LOOK_INTO, "")
-        is False
-    )
 
 
 def test_the_cap_fires_for_an_email_with_no_id(relay: Any) -> None:
@@ -398,16 +394,15 @@ def test_the_hold_reaches_the_wire_and_the_notice() -> None:
                 reason="firm_question", recipient=SENDER, message_id="x", attempt=3, detail=detail
             )
         )
-        assert "statements" in text and "Do NOT redraft" not in text and "Do not draft" not in text
+        assert "statements" in text and "Do NOT redraft" not in text and detail in text
 
 
 def test_the_look_into_reply_pages_smd() -> None:
-    """The one reply a firm reply may be when no reading is plain is the
-    owner's sentence, which ``shared.reply_could_not`` stamps
-    ``looking_into``: the request reads NOT FULFILLED and SMD is paged."""
-    assert reply_could_not.metadata(firm_question.LOOK_INTO) == {"could_not": "looking_into"}
+    """The safety net for a reply that says it unasked: ``shared.reply_could_not``
+    stamps it ``looking_into``, so the request reads NOT FULFILLED."""
+    assert reply_could_not.metadata(reply_could_not.LOOK_INTO) == {"could_not": "looking_into"}
     assert reply_could_not.metadata(
-        f"Hi Dana,\n\n{firm_question.LOOK_INTO}\n\nThanks\nOperator"
+        f"Hi Dana,\n\n{reply_could_not.LOOK_INTO}\n\nThanks\nOperator"
     ) == {"could_not": "looking_into"}
 
 
@@ -529,7 +524,7 @@ def test_a_follow_up_to_a_delivered_list_reads_as_about_that_list() -> None:
 
 def test_asking_whose_cases_after_a_delivery_is_held_with_the_follow_up_rule() -> None:
     """The reply that asked is held, and the redraft reads the follow-up as
-    about the delivered deliverable rather than sending the look-into line."""
+    about the delivered deliverable rather than leaving it to someone else."""
     held = firm_question.hold(
         "law-firm", False, SENDER, WHOSE, "", (), lambda: 1, "stop", "s-whose"
     )
@@ -561,7 +556,7 @@ def test_the_follow_up_rule_reads_the_same_in_the_block_and_the_redraft() -> Non
 def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     """FALSIFIER: with a brief and a list both filed in one thread, the block
     told the turn the email was about "that delivery" and to never ask which,
-    so it picked one. Two targets: the whole reply is the look-into line
+    so it picked one. Two targets: the email is handed over
     unless the email names which."""
     brief = {
         "at": "2026-12-03T20:30:00Z",
@@ -573,9 +568,9 @@ def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     block = thread_recent.render(two)
     assert block.endswith(thread_recent.MANY_FILED)
     assert thread_recent.FOLLOW_UP not in block
-    assert firm_question.LOOK_INTO in thread_recent.MANY_FILED
-    # FALSIFIER (review repro): the two-deliverable line sent every reply to
-    # the look-into line, a new request for another document or matter too.
+    assert silence.HAND_OVER in thread_recent.MANY_FILED
+    # FALSIFIER (review repro): the two-deliverable line kept every reply
+    # from being written, a new request for another document or matter too.
     # It keeps the carve-out and holds only an unnamed change.
     assert (
         "A request for a different document or another matter is a new request, routed on its own."

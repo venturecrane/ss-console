@@ -2080,7 +2080,7 @@ def _deliver_owed_act(session_id: str, *, pending: Any = _UNSET, origin: Any = _
                 # Why this row exists: the model withheld nothing and sent
                 # nothing, so the seat delivered the act line itself.
                 "seat_delivered_act": proposal_id,
-                **reply_could_not.metadata(act_delivery.body_for(line)),
+                **turn_over.owing(origin, reply_could_not.metadata(act_delivery.body_for(line))),
             },
             session_id=session_id,
         )
@@ -2197,8 +2197,8 @@ def _end_of_turn_text(
     line, else the text reply."""
     if _deliver_job_reply(session_id) != "none":
         return
-    if origin is not None and getattr(origin, "message_id", ""):
-        _TEXT_SEEN.claim(origin.message_id)
+    if email := turn_over.closing(origin, response):
+        _TEXT_SEEN.claim(email)
     try:
         act = _deliver_owed_act(session_id, pending=pending, origin=origin)
     except Exception as exc:  # noqa: BLE001

@@ -3,9 +3,8 @@
 
 A failure on SMD's side is not the attorney's problem, so the seat does not
 tell him about it: the drafting lane answers an our-side refusal with its
-normal acknowledgment, and the help guide answers a question it does not cover
-with "Let me research that and get back to you in this thread." Those sentences
-are true only if SMD is certain to learn of the request, so the record never
+normal acknowledgment, and a question the help guide does not cover is left out
+of the reply. Both are right only if SMD is certain to learn of the request, so the record never
 depends on the reply's wording or on a row the overlay writes after the tool
 returns. In the same call, the broker writes:
 
@@ -642,8 +641,7 @@ def owe_not_fulfilled(
 
 def _open_for(db_path: str, request_ref: str) -> bool:
     """An item already owes this email's ask (an open operations request
-    does: the Operator's one reply to it is "Let me look into that", and SMD's
-    decision is that answer). An item about a rule (:data:`RULE_KINDS`) does not: it closes when the
+    does: SMD's decision is its answer). An item about a rule (:data:`RULE_KINDS`) does not: it closes when the
     rule is recorded or installs, and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)

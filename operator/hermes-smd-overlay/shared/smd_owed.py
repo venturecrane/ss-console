@@ -1,12 +1,11 @@
-"""Record work SMD owes a firm person, through the broker, before saying anything
-that promises it (owner's ruling, 2026-11-19).
+"""Record work SMD owes a firm person, through the broker (owner's ruling, 2026-11-19).
 
-The help guide's hand-off ("Let me research that and get back to you in this
-thread.") is true only if SMD is certain to learn of the request. The broker writes the record in its own database in the
+A question left out of a reply (the help guide's ``not_in_guide``) is answered only
+if SMD is certain to learn of it. The broker writes the record in its own database in the
 same call (``workspace_broker/smd_owed.py``, verb ``smd_owed_record``), and the
 hourly triage lists it until SMD closes it. :func:`record` is True only when the
-broker said it was written; on False the caller says nothing about that point,
-and the unanswered request is listed as no reply.
+broker said it was written; on False the caller has the whole email left
+unanswered, which hands it over (``shared.silence.HAND_OVER``).
 
 Never raises.
 """
@@ -96,7 +95,7 @@ def _matter(matter: Any) -> dict[str, Any]:
 
 def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = None) -> bool:
     """A sent reply (``action_type`` ``REPLY_SENT``; any other row owes nothing) that told a firm person the Operator could not do what they
-    asked, or "Let me look into that. I'll reply in this thread."
+    asked, or that it would look into it
     (``reply_could_not``'s ``could_not`` stamp on the REPLY_SENT row): SMD owes
     the answer, so the broker records it as owed work in the same step, once per
     email (2026-11-25: such a reply wrote no owed item, reached team@ only as a

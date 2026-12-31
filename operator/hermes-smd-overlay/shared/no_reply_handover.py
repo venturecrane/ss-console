@@ -100,7 +100,8 @@ def offer(
     the next tick offers the request again. Offers stop at half the tick's
     budget (a slow broker): the cards left go to SMD as alarms, held ones aside.
     Each hand-over carries the one matter the thread's earlier replies named
-    (``audit_db_path``'s ledger, :func:`_thread_matters`), else no matter."""
+    (``audit_db_path``'s ledger, :func:`_thread_matters`), else no matter, and the
+    turn's closing text (``turn_note``) goes on its row as the seat's note."""
     from shared import request_cards as rc  # imports this module: read at call time
     from shared import smd_owed
 
@@ -126,6 +127,8 @@ def offer(
             handed = False
         if handed:
             store.mark_done(card["card_key"], now_s)
+            if note := vid_of[card["card_key"]].get("turn_note"):
+                smd_owed.seat_note(ref, note)  # what the turn did and left, for the one reply
         elif not card.get("held"):
             out.append(card)
         # A held card not handed over is dropped and left unmarked: SMD already

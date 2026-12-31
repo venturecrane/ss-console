@@ -123,6 +123,8 @@ _ADDED_COLUMNS = (
     ("turn_acted_at", "REAL"),
     # 2026-12-28: what shared.reply_reader read in it. Item ids, answers and line numbers, never words.
     ("readings", "TEXT"),
+    # 2026-12-30: the closing text of its last turn, for whoever the NO REPLY check hands the email to.
+    ("turn_note", "TEXT"),
 )
 #: The same for the ``replies`` table (2026-10-27: the whole text of each reply).
 _ADDED_REPLY_COLUMNS = (("text", "TEXT"),)
@@ -144,6 +146,7 @@ _READ_COLUMNS = (
     "turn_lost_at",
     "turn_ended_at",
     "turn_acted_at",
+    "turn_note",
 )
 #: The text columns custody nulls after TEXT_RETENTION_DAYS.
 _TEXT_COLUMNS = (
@@ -154,6 +157,7 @@ _TEXT_COLUMNS = (
     "request_text",
     "reply_text",
     "delivery_sender",
+    "turn_note",
 )
 
 
@@ -421,11 +425,14 @@ def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -
     )
 
 
-def mark_turn_ended(vendor_message_id: str, *, path: str | None = None) -> int:
-    """Record that this request's turn is over (hermes-smd-reply ``turn_over``).
-    The last write wins, so a second turn on the email starts the wait again."""
+def mark_turn_ended(vendor_message_id: str, note: str = "", *, path: str | None = None) -> int:
+    """Record that this request's turn is over (hermes-smd-reply ``turn_over``), and
+    its closing text. The last write wins, so a second turn on the email starts the wait again."""
     return _mark(
-        "UPDATE requests SET turn_ended_at=? WHERE vendor_message_id=?", [vendor_message_id], path
+        "UPDATE requests SET turn_ended_at=?, turn_note=? WHERE vendor_message_id=?",
+        [vendor_message_id],
+        path,
+        note[:TEXT_CHARS] or None,
     )
 
 
@@ -436,13 +443,14 @@ def mark_turn_acted(vendor_message_id: str, *, path: str | None = None) -> int:
     )
 
 
-def _mark(sql: str, vendor_message_ids: list[str], path: str | None) -> int:
+def _mark(sql: str, vendor_message_ids: list[str], path: str | None, *values: object) -> int:
     try:
         conn = _connect(path or db_path())
         try:
             with conn:
                 return sum(
-                    conn.execute(sql, (time.time(), vid)).rowcount for vid in vendor_message_ids
+                    conn.execute(sql, (time.time(), *values, vid)).rowcount
+                    for vid in vendor_message_ids
                 )
         finally:
             conn.close()

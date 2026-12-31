@@ -112,8 +112,7 @@ def test_no_code_authored_text_trips_tier_one(path: Path) -> None:
 
 def _fixed_sentences() -> list[str]:
     drafting = load_plugin("hermes-smd-tasks").drafting
-    help_guide = load_plugin("hermes-smd-initiation").help_guide
-    says: list[str] = [help_guide.NOT_IN_GUIDE_SAY]
+    says: list[str] = []
     for klass in drafting.DOCUMENT_CLASSES:
         says.append(drafting.acknowledgment(klass, "4417"))
         says.append(drafting.acknowledgment(klass, "4417", revising=True))

@@ -163,26 +163,21 @@ def test_the_plugin_registers_the_fence() -> None:
 
 
 @pytest.mark.parametrize("slug", ["", OMITTED, "invented-skill-never-shipped"])
-def test_a_skill_that_does_not_load_is_answered_with_the_sentence_the_reply_channel_hands_over(
-    slug,
-) -> None:
-    """The fence's refusal tells the model to write the reply channel's own look-into sentence, the one it stamps
-    as looking into (and so hands over or pages SMD), never to tell the person the skill did not load: a stated
-    limit is what the reply channel holds."""
-    from shared import reply_could_not
+def test_a_skill_that_does_not_load_hands_the_email_over(slug) -> None:
+    """The fence's refusal never tells the person the skill did not load: the email is left unanswered for
+    whoever finishes it."""
+    from shared import silence
 
     fence = load_plugin("hermes-smd-initiation").skill_fence
     text = fence.refusal(slug)
-    assert reply_could_not.LOOK_INTO in text
-    assert reply_could_not.classify(reply_could_not.LOOK_INTO) == "looking_into"
-    assert reply_could_not.stated_limit(reply_could_not.LOOK_INTO) == ""
+    assert silence.HAND_OVER in text
     assert "say so plainly" not in text.lower() and "say plainly" not in text.lower()
 
 
-def test_the_seat_facts_tool_answers_an_unread_section_with_the_same_sentence() -> None:
+def test_the_seat_facts_tool_answers_an_unread_section_the_same_way() -> None:
     """An unread section of the seat's own facts is the same case as a skill that does not load."""
-    from shared import reply_could_not
+    from shared import silence
 
     init = load_plugin("hermes-smd-initiation")
-    assert reply_could_not.LOOK_INTO in init._SEAT_FACTS_DESCRIPTION
+    assert silence.HAND_OVER in init._SEAT_FACTS_DESCRIPTION
     assert "say plainly that you could not read" not in init._SEAT_FACTS_DESCRIPTION

@@ -16,6 +16,9 @@ The half-hour check stays behind it, for a turn whose end is never seen. It coun
 from the turn's last tool call (:func:`acted`), so a long turn still at work is
 left to finish, and one that hangs is taken half an hour after it went quiet.
 
+The turn's closing text is kept with its end (2026-12-30): a turn that leaves an email for someone else says
+nothing to the sender and ends on a note (``shared.silence.HAND_OVER``), which goes to whoever answers.
+
 A turn that says "Let me look into that" hands its email to the workspace and may go on
 filing (2026-12-29). So the email's row is marked while the turn runs (:func:`owe_reply`),
 as ``shared.whole_email`` marks the ones it holds: the workspace's reply waits for the end.
@@ -27,7 +30,15 @@ import logging
 import time
 from typing import Any
 
-from shared import answered_messages, inbound, request_index, smd_owed, whole_email
+from shared import (
+    answered_messages,
+    inbound,
+    reply_could_not,
+    request_index,
+    silence,
+    smd_owed,
+    whole_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +46,10 @@ logger = logging.getLogger(__name__)
 #: The length of each final text its seat sends to nobody, by email, from the
 #: turn's end until everything else the turn set going has been tried.
 _UNSENT: dict[str, int] = {}
+
+#: Each email's closing text, and whether its turn left the email for someone else (``silence.closing_note``), from
+#: the turn's last words until its end is recorded.
+_CLOSING: dict[str, tuple[str, bool]] = {}
 
 #: A turn at work is written down once in this many seconds, not at every call.
 ACTED_EVERY = 60.0
@@ -85,6 +100,21 @@ def text_unsent(cfg: Any, origin: Any, text: str) -> None:
         _UNSENT[origin.message_id] = len(text)
 
 
+def closing(origin: Any, text: Any) -> str:
+    """Keep the turn's last words, before anything is done with them. The id of the email it answers, or ""."""
+    if email := str(getattr(origin, "message_id", "") or ""):
+        _CLOSING[email] = silence.closing_note(text)
+    return email
+
+
+def owing(origin: Any, stamp: dict[str, str]) -> dict[str, str]:
+    """The could-not stamp for a held act's question, which code sends at the end of a turn that left its email for someone
+    else: that line is a sent reply, so the NO REPLY check would read the rest of the email as answered. The stamp
+    owes it. On any other turn, the line's own ``stamp``."""
+    left = _CLOSING.get(str(getattr(origin, "message_id", "") or ""), ("", False))[1]
+    return {reply_could_not.METADATA_KEY: "looking_into"} if left else stamp
+
+
 def note(message_id: str, session_id: str, said: bool) -> None:
     """The turn that ``message_id`` opened is over, its own deliveries included;
     ``said``: the turn sent them something, or tried to. "" (a wake, a cron) and
@@ -93,10 +123,11 @@ def note(message_id: str, session_id: str, said: bool) -> None:
     Text that was dropped with nothing sent beside it is logged, so it can be
     counted: ids and a length, never the words."""
     chars = _UNSENT.pop(message_id, 0)
+    words, left = _CLOSING.pop(message_id, ("", False))
     _ACTED.pop(message_id, None)
     if message_id in _OWED:
         _OWED.discard(message_id)
-        smd_owed.seat_note(message_id, "")
+        smd_owed.seat_note(message_id, words if left else "")
     if chars and not said and not answered_messages.answered(message_id):
         logger.warning(
             "hermes-smd-reply: turn text dropped: email=%s session=%s chars=%d",
@@ -105,7 +136,7 @@ def note(message_id: str, session_id: str, said: bool) -> None:
             chars,
         )
     if message_id:
-        request_index.mark_turn_ended(message_id)
+        request_index.mark_turn_ended(message_id, words)
 
 
 def log_lost(message_id: str, session_id: str, status: dict) -> None:
@@ -123,4 +154,13 @@ def log_lost(message_id: str, session_id: str, status: dict) -> None:
     )
 
 
-__all__ = ["acted", "begun", "log_lost", "note", "owe_reply", "text_unsent"]
+__all__ = [
+    "acted",
+    "begun",
+    "closing",
+    "log_lost",
+    "note",
+    "owe_reply",
+    "owing",
+    "text_unsent",
+]
