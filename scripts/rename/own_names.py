@@ -345,7 +345,7 @@ def spoken(text: str, meaning: tuple[set[str], set[str]], fields: dict[str, str]
     for said in (d for call in kept for d in ast.walk(call) if isinstance(d, ast.Dict)):
         spans.append((said.lineno, said.end_lineno or 0))  # a file it wrote before is read by the key it was written with
     spans += [(n, n) for n, line in enumerate(lines, 1) if files and KEPT_LINE.search(line)]
-    spans += [span for span in recipes_say(tree) if files]
+    spans += recipes_say(tree)
     docs = {(n.value.lineno, n.value.end_lineno) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
     whole = re.compile(_NOT_IN.format("(" + "|".join(sorted(names, key=len, reverse=True)) + ")"))
     for token in reversed(list(tokenize.generate_tokens(io.StringIO(text).readline))):
