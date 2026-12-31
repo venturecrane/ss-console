@@ -243,13 +243,25 @@ def taken(d: Any) -> list[str]:
     return [p.name for p in dirs if p.is_dir() and d._daemon_state(p.name).get("state") == STATE]
 
 
-def _ended_s_ago(row: dict[str, Any]) -> float:
-    """How long ago the row ended, by the row's own time; one that does not read counts as long ago."""
+def _at(said: Any) -> float:
+    """A row's time; one that does not read counts as long ago."""
     try:
-        at = datetime.fromisoformat(str(row.get("updated_at") or "").replace("Z", "+00:00"))
+        at = datetime.fromisoformat(str(said or "").replace("Z", "+00:00"))
     except ValueError:
-        return float("inf")
-    return time.time() - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
+        return float("-inf")
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def _ended_s_ago(row: dict[str, Any]) -> float:
+    return time.time() - _at(row.get("updated_at"))
+
+
+def _reply_went(row: dict[str, Any]) -> bool:
+    """This ending's reply went. One sent before the row ended answered an earlier state of the task (a hold);
+    where each offer has its own email, one going says nothing of the others."""
+    if not row.get("reply_sent_at") or row.get("notices_count"):
+        return False
+    return _at(row["reply_sent_at"]) >= _at(row.get("updated_at"))
 
 
 def _what_it_saved(row: dict[str, Any]) -> str:
@@ -282,8 +294,9 @@ def settled(d: Any, job_id: str, row: dict[str, Any]) -> bool:
 def _closed_late(d: Any, job_id: str, row: dict[str, Any]) -> bool:
     """THE BOUND: an ending cut short is answered within :data:`ANSWER_WITHIN_S` of the row's own
     end, or never by the seat. Past it the task is closed with no wake, and SMD is told once what was saved and that
-    no reply went: whoever asked has moved on, or been written to by a person. True when it was closed here (or is
-    waiting on SMD's page, tried again at the next look). Under the task's lock, held by the caller or taken here."""
+    no reply went: whoever asked has moved on, or been written to by a person. One whose reply did go is closed with
+    no page. True when it was closed here (or is waiting on SMD's page, tried again at the next look).
+    Under the task's lock, held by the caller or taken here."""
     from .proof import watch
     from .workspace_write import WRITING, WRITTEN
 
@@ -291,11 +304,13 @@ def _closed_late(d: Any, job_id: str, row: dict[str, Any]) -> bool:
     if state not in smd_stop.LEDGER_ENDED | {"held"} or _ended_s_ago(row) <= ANSWER_WITHIN_S:
         return False
     with not_writing(d, job_id):
-        went = "not every email of it went" if row.get("notices_count") else "the seat sent no reply"
-        why = f"ended {state} {row.get('updated_at')} and was cut short; {went}, and the seat will send none now. Saved"
-        watch.alert(d, job_id, "wake_lost", f"{why}: {_what_it_saved(row)}", unit=LATE)
+        replied, many = _reply_went(row), row.get("notices_count")
+        if not replied:
+            went = "some of its emails may not have gone" if many else "the seat sent no reply"
+            why = f"ended {state} {row.get('updated_at')} and was cut short; {went}, and the seat will send none now"
+            watch.alert(d, job_id, "wake_lost", f"{why}. Saved: {_what_it_saved(row)}", unit=LATE)
         st = d._daemon_state(job_id)
-        if f"wake_lost:{LATE}" not in (st.get("proof_alerts") or {}):
+        if not replied and f"wake_lost:{LATE}" not in (st.get("proof_alerts") or {}):
             return True  # SMD could not be told: closed once it is
         begun = st.get(WRITING) if isinstance(st.get(WRITING), dict) else {}
         done = {WRITTEN: begun["digest"]} if begun.get("digest") else {}  # its own confirm run again writes nothing

@@ -248,9 +248,7 @@ class Daemon(BackOff):
         # Under the job's lock (``task_lock``): a seat-writer confirm holds it for its whole run, so this
         # read-modify-write never interleaves with one (review item 7, 2026-12-09).
         with task_lock.held(self.task_dir(job_id)):
-            st = {**self._daemon_state(job_id), **fields}
-            task_state.write(self.task_dir(job_id), st)
-            return st
+            return task_state.merge(self, job_id, fields)
 
     def _beat(self, job_id: str, stop: Any) -> None:
         while not stop.wait(self.heartbeat_seconds):

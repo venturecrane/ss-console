@@ -2,8 +2,8 @@
 
 One that does not read (cut short mid-write, or never a JSON object) used to stop the whole lane: every look reads
 every folder, and the first bad one raised. It is now a task in no state any lane acts on (:data:`UNREADABLE`): never
-claimed, run, answered or wiped, and SMD is told once. It is written whole or not at all, so a Machine stopped
-mid-write leaves the state before."""
+claimed, run, answered, wiped or written over (:class:`Unreadable`), and SMD is told once. It is
+written whole or not at all, so a Machine stopped mid-write leaves the state before."""
 
 from __future__ import annotations
 
@@ -22,6 +22,10 @@ UNREADABLE = "unreadable"
 _told: set[str] = set()
 
 
+class Unreadable(OSError):
+    """Nothing is written over a state that does not read: the take and the reply still owed may be in it."""
+
+
 def read(d: Any, job_id: str) -> dict[str, Any]:
     path = Path(d.task_dir(job_id)) / NAME
     try:
@@ -32,6 +36,16 @@ def read(d: Any, job_id: str) -> dict[str, Any]:
         return said
     _tell(d, job_id, path)
     return {"state": UNREADABLE}
+
+
+def merge(d: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """The state with ``fields`` changed, written; :class:`Unreadable`, and the file as it was, when it does not read."""
+    st = read(d, job_id)
+    if st.get("state") == UNREADABLE:
+        raise Unreadable(f"{d.WORK_KIND} task {job_id}: its state file does not read, so nothing was written to it")
+    st = {**st, **fields}
+    write(d.task_dir(job_id), st)
+    return st
 
 
 def write(task_dir: Path, st: dict[str, Any]) -> None:
@@ -67,4 +81,4 @@ def _tell(d: Any, job_id: str, path: Path) -> None:
     logger.error("%s task %s: %s", d.WORK_KIND, job_id, detail)
 
 
-__all__ = ["NAME", "UNREADABLE", "read", "write"]
+__all__ = ["NAME", "UNREADABLE", "Unreadable", "merge", "read", "write"]

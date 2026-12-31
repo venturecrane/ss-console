@@ -403,6 +403,62 @@ def test_a_state_file_is_written_whole_or_not_at_all(cut, monkeypatch) -> None:
     assert cut.state() == {**before, "probe": 1}
 
 
+@pytest.mark.parametrize("fails", ["the read", "the file"])
+def test_a_state_that_does_not_read_is_never_written_over(cut, monkeypatch, pages, fails) -> None:
+    """One failed read of a good file used to put a new one in its place: the take and the reply still owed were gone."""
+    from tasks.proof import watch
+
+    cut.lane._write_state(cut.id, wake={"pending": True, "attempts": 0})
+    path = cut.lane.task_dir(cut.id) / task_state.NAME
+    if fails == "the file":
+        path.write_bytes(path.read_bytes()[:-9])
+    before = path.read_bytes()
+    with monkeypatch.context() as m:
+        if fails == "the read":
+
+            def away(_path):
+                raise OSError("the disk did not answer")
+
+            m.setattr(task_state.both_names, "read_json", away)
+        for fields in ({"beat": 1}, {"state": "delivered", "wake": None}):
+            with pytest.raises(task_state.Unreadable):
+                cut.lane._write_state(cut.id, **fields)
+        for _ in range(2):  # the one page is the unread file's own, however often anything else would tell SMD
+            assert watch.alert(cut.lane, cut.id, "wake_lost", "anything") is False
+        assert path.read_bytes() == before and len(pages) == 1
+    if fails == "the read":
+        cut.lane._write_state(cut.id, beat=1)
+        assert cut.state() == {**json.loads(before), "beat": 1}
+
+
+@pytest.mark.parametrize("name", ["status list", "held", "failed"])
+@pytest.mark.parametrize(("reply", "paged"), [("after it ended", False), ("before it ended", True)])
+def test_a_late_one_whose_reply_went_is_closed_with_no_page(
+    seat, tmp_path, monkeypatch, pages, name, reply, paged
+) -> None:
+    """The reply went and the folder stayed open. A reply to an earlier state of the task is not this ending's."""
+    task = Task(seat, tmp_path, monkeypatch, name)
+    real = task.lane.broker.record
+
+    def record(job, state, fields):
+        real(job, state, fields)
+        if state != "running":
+            raise Cut
+
+    with monkeypatch.context() as m, pytest.raises(Cut):
+        m.setattr(task.lane.broker, "record", record)
+        task.end()
+    _aged(seat[2], task.id, days=3)
+    sent = datetime.now(timezone.utc) - timedelta(days=2 if reply == "after it ended" else 5)
+    with sqlite3.connect(seat[2]) as conn:
+        conn.execute("UPDATE litigation_tasks SET reply_sent_at=? WHERE id=?", (sent.isoformat(), task.id))
+    for _ in range(2):
+        task.lane.claim_next()
+    st = task.state()
+    assert (st["state"], st.get("wake"), task.result()["queued"]) == (task.row()["state"], None, False)
+    assert st["finished_at"] and len(pages) == int(paged)
+
+
 # ---- a task ended with nobody to tell: its state, and nothing else ----------------
 
 

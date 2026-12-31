@@ -17,6 +17,7 @@ from tasks import smd_stop, task_lock, workspace_take
 from tasks.broker_client import BrokerError
 from tasks.medchron import deliver_by_smd as dbs
 from tasks.medchron import allowance, workspace_task
+from tasks.proof import watch
 
 BY = dbs.DOCUMENT_DELIVERABLES
 ONE = wr._rec(covered={"covered": ["d1", "d2"], "uncovered": [], "pulled": 2})
@@ -143,6 +144,23 @@ def test_one_that_ended_long_ago_is_smds_to_answer(life, monkeypatch, ago):
         task.lane.claim_next()
     st = task.state()
     assert (st["state"], st["reason"], st.get("wake")) == ("delivered", workspace_take.LATE, None)
+
+
+@pytest.mark.parametrize("replied", [False, True])
+def test_smd_is_told_of_a_late_one_only_when_its_reply_did_not_go(life, monkeypatch, ago, replied):
+    points = Task(life, monkeypatch, 310, ONE, False).cut()
+    task = Task(life, monkeypatch, 311, ONE, False)
+    task.cut(points.index("after record"))
+    if replied:
+        assert life.run.broker.medchron._db.mark_replied(task.id)
+    told: list[str] = []
+    real = watch.alert
+    monkeypatch.setattr(watch, "alert", lambda *a, **k: told.append(a[2]) or real(*a, **k))
+    ago["s"] = 60 * 86400.0
+    task.lane.claim_next()
+    task.lane.claim_next()
+    assert told == ([] if replied else ["wake_lost"])
+    assert (task.state()["state"], task.state().get("wake")) == ("delivered", None)
 
 
 def test_a_confirm_beside_the_seats_look_asks_for_one_reply(life, monkeypatch, ago):
