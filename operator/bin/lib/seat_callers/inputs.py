@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -249,6 +250,15 @@ def neighbour_text(text: str) -> str:
     return text.replace("adapter: msgraph\n", "adapter: agentmail\n")
 
 
+def good_with(added: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+    """The good document, with what one site alone reads authored in it: a block only one feature reads then moves
+    that feature's rows and no other site's."""
+    doc = copy.deepcopy(GOOD)
+    if added:
+        added(doc)
+    return doc
+
+
 def good_text() -> str:
     return dump(GOOD)
 
@@ -299,17 +309,17 @@ def _deepest(paths: dict[tuple, str]) -> list[tuple]:
     return sorted(p for p in usable if not any(len(q) > len(p) and q[: len(p)] == p for q in usable))
 
 
-def block_inputs(accessed: dict[tuple, str]) -> dict[str, str | None]:
-    """The three block mutations of GOOD, or None where nothing was observed read."""
+def block_inputs(accessed: dict[tuple, str], good: dict[str, Any]) -> dict[str, str | None]:
+    """The three block mutations of the good document, or None where nothing was observed read."""
     tops = {p[0]: accessed.get((p[0],), "NoneType") for p in accessed if p and p[0] not in ("*", "[]")}
     if not tops:
         return dict.fromkeys(BLOCK_INPUTS)
-    missing = copy.deepcopy(GOOD)
-    malformed = copy.deepcopy(GOOD)
+    missing = copy.deepcopy(good)
+    malformed = copy.deepcopy(good)
     for key, type_name in sorted(tops.items()):
         missing.pop(key, None)
-        malformed[key] = _wrong(type(GOOD[key]).__name__ if key in GOOD else type_name)
-    deep = copy.deepcopy(GOOD)
+        malformed[key] = _wrong(type(good[key]).__name__ if key in good else type_name)
+    deep = copy.deepcopy(good)
     for path in _deepest(accessed):
         _set_leaf(deep, path, _wrong(accessed[path]))
     return {"block-missing": dump(missing), "block-malformed": dump(malformed), "block-malformed-deep": dump(deep)}

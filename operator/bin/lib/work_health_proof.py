@@ -39,6 +39,8 @@ _PROOF_WORDS = {
     "library_edit_refused": "the firm's own save of its library file was not used or not accepted; the firm was told nothing",
     "layout_rule_unplaced": "a layout rule could not be placed against the firm's own edit of its library file, so it stood; the firm was told nothing",
     "spend_unrecorded": "its usage shows spend while its record shows $0, so the firm's allowance and SMD's cost read low; the firm was told nothing",
+    "drafting_limit_unread": "the firm's drafting cost limit or its costs cannot be read, so no drafting waits until it is fixed",
+    "drafting_email_failed": "an email to the firm about its drafting cost did not go, or may have gone and is never repeated",
 }
 
 

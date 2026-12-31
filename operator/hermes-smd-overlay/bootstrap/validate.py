@@ -36,7 +36,12 @@ except ImportError as exc:  # pragma: no cover - import-time guard
         "PyYAML is required by bootstrap.validate; install with `pip install pyyaml`"
     ) from exc
 
-from bootstrap import scope_people, skill_settings_rules
+from bootstrap import (
+    drafting_cost_limit,
+    scope_people,
+    sender_enrollment_rules,
+    skill_settings_rules,
+)
 from bootstrap.secret_scan import finding_to_error, parsed_value_errors, scan_raw_yaml
 from shared import logic_in_code, seat_config
 
@@ -277,7 +282,8 @@ def validate_customer_yaml(customer_yaml: Path) -> list[str]:
     _validate_retired_fields(cfg, errors)
     _validate_custody_guard(cfg, errors)
     _validate_logic_in_code(cfg, errors)
-    _validate_sender_enrollment(cfg, errors)
+    errors.extend(sender_enrollment_rules.errors_for(cfg))
+    errors.extend(drafting_cost_limit.errors_for(cfg))
 
     return errors
 
@@ -1418,42 +1424,6 @@ def _validate_logic_in_code(cfg: dict[str, Any], errors: list[str]) -> None:
             _err(f"logic_in_code.{key}: unknown switch; expected one of {expected}", errors)
         elif raw is not None and raw not in LOGIC_IN_CODE_MODES:
             _err(f"logic_in_code.{key}: must be one of {list(LOGIC_IN_CODE_MODES)}", errors)
-
-
-def _validate_sender_enrollment(cfg: dict[str, Any], errors: list[str]) -> None:
-    """``sender_enrollment`` (ADR 0106): optional, ``{enabled: <bool>}`` only,
-    and only on a seat with ``seat.role: guide`` or ``seat.kind: demo`` (SMD's
-    demo seat, amendment 2026-11-10). On any other seat who is listed is the
-    client's own decision, made in ``scope.inbound_allow_from``. Mirrors
-    ss-console ``checkSenderEnrollment``."""
-    block = cfg.get("sender_enrollment")
-    if block is None:
-        return
-    if not isinstance(block, dict):
-        _err(f"sender_enrollment: must be a mapping; got {type(block).__name__}", errors)
-        return
-    for key in block:
-        if key not in ("enabled", "daily_limit"):
-            _err(
-                f"sender_enrollment.{key}: unknown key; sender_enrollment takes only enabled "
-                "and daily_limit",
-                errors,
-            )
-    if not isinstance(block.get("enabled"), bool):
-        _err("sender_enrollment.enabled: must be true or false", errors)
-    # The per-sender daily limit (plugins/hermes-smd-webhook-router/daily_limit.py).
-    limit = block.get("daily_limit")
-    if "daily_limit" in block and (
-        isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
-    ):
-        _err("sender_enrollment.daily_limit: must be a whole number from 1 to 1000", errors)
-    seat = cfg.get("seat")
-    if not isinstance(seat, dict) or (seat.get("role") != "guide" and seat.get("kind") != "demo"):
-        _err(
-            "sender_enrollment: accepted only on a seat with seat.role: guide or seat.kind: demo; on any other "
-            "seat who is listed is the client's own decision, made in scope.inbound_allow_from",
-            errors,
-        )
 
 
 def _validate_sealed_reader(key: str, conn: dict[str, Any], errors: list[str]) -> None:

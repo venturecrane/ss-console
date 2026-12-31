@@ -596,7 +596,7 @@ def _bound_body(v: Verified, payload: dict[str, Any], bound_ops: MsGraphOps) -> 
     html = {"html": payload["html"]} if isinstance(payload.get("html"), str) and payload["html"].strip() else {}
     comment = str(payload.get("comment") or "")
     if v.mode != MODE_NEW_MESSAGE:
-        html |= handover_settle.reply_files(v.kind, v.row)
+        html |= handover_settle.reply_files(v.kind, v.row) | ({"asker_only": True} if payload.get("asker_only") else {})
         return {"message_id": v.graph_message_id, "comment": comment, **html}, bound_ops.reply
     if not (comment.strip() or html):
         raise BindingRefused("refusing to send an empty message")
