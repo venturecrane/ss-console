@@ -1,8 +1,6 @@
 """One agent run: the claude shim under ops-job on the client's key, as bin/ops-monitor starts its lead.
-
-A request's runs are reserved and counted with its other paid runs, by its route (finish.py ``reserve``).
-Each may spend half of what is left, so it and the paid runs it starts never pass the limit together.
-"""
+A request's runs are reserved and counted with its other paid runs, from one limit (plumbing/cost.py). Each may spend
+half of what is left, so it and the paid runs it starts never pass the limit together."""
 
 from __future__ import annotations
 
@@ -13,14 +11,11 @@ import signal
 import subprocess
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from document_deliverables.plumbing import SEAT_APP, cost
 from tasks.seat_env import SEAT_TOKEN
 from document_deliverables.record import Place, Record
-
-if TYPE_CHECKING:
-    from document_deliverables.finish import Route
 
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
@@ -74,17 +69,18 @@ def words(got: dict[str, Any] | None) -> str:
     return str(got["result"])
 
 
-def run(rec: Record, route: Route, step: str, message: str) -> str:
-    """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again."""
+def run(rec: Record, step: str, message: str, once: bool = False) -> str:
+    """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again.
+    ``once``: it is never run a second time, whatever became of the first."""
     last = rec.state.get("run") or {}
-    if last.get("step") == step and not last.get("taken"):
+    if last.get("step") == step and (once or not last.get("taken")):
         out = Path(last["out"])
         if (got := answer(out)) is None:
             cost.settle_agent(out, last["sid"])
         rec.save(run={**last, "taken": True})
-        with contextlib.suppress(Stopped):
+        with contextlib.suppress(*[] if once else [Stopped]):
             return words(got)
-    if (money := route.reserve(LEAST_USD)) is None:
+    if (money := cost.reserve(rec.home, "eight", 0.5, least=LEAST_USD)) is None:
         raise CostLimit
     (out, limit), sid = money, str(uuid.uuid4())
     rec.save(run={"step": step, "sid": sid, "out": str(out)})

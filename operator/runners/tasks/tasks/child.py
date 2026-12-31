@@ -42,11 +42,14 @@ RUNNER_BIN = seat_layout.TASKS_BIN
 CHILD_UID_NAME = "tasks"
 
 
+def as_account(uid: str) -> list[str]:
+    """What a root process puts before a command to run it as ``uid``, for good."""
+    return ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--init-groups", "--no-new-privs"]
+
+
 def as_the_child(verb: str) -> list[str]:
     """The runner's ``verb``, run as the task account and never as root."""
-    uid = CHILD_UID_NAME
-    privs = ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--init-groups", "--no-new-privs"]
-    return [*privs, "nice", "-n", "10", RUNNER_BIN, verb]
+    return [*as_account(CHILD_UID_NAME), "nice", "-n", "10", RUNNER_BIN, verb]
 
 
 def live(pidfile: Path) -> bool:
@@ -238,6 +241,7 @@ __all__ = [
     "DEFAULT_DRAIN_SECONDS",
     "DRAIN_ENV",
     "TERM_GRACE_SECONDS",
+    "as_account",
     "drain_seconds",
     "join_work_kinds",
     "request_stop",

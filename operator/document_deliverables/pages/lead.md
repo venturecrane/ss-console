@@ -38,8 +38,15 @@ Do this:
    this kind if they have one; otherwise the client-wide paper; otherwise the
    closest paper of another person, and say that you did. A paper the Library
    labels "firm standard" is the client-wide paper: name it so in the plan.
-6. List the Standards that apply: client-wide first, then this person's. Then
+6. List the Standards that apply: client-wide first, then this person's, then the
+   lines of rules.txt under "Learned from", which nobody stated: the request and
+   every stated rule win over them. Then
    the lines of `person.txt` (Relationships) that apply, if there is one.
+   When a paper is for somebody else at the client to read, ask `library` with
+   --for and their name: it lays the same about them in its folder. A line
+   marked "their own instruction" governs what is written to that person: put it
+   in the plan as that, with their words. It is no Standard, and changes nothing
+   in a paper that goes out in somebody's name.
    If the person says our work breaks a rule, look for the same fault in every
    paper on the matter that we made and the rule covers, copies in other folders
    included; a person's own rule covers only what they sign. Each one with it is

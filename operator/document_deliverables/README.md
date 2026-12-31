@@ -31,6 +31,19 @@ sees one Operator. When the work is done it saves each document once in the
 client's system, a later draft as a new version of the file it came from, sends
 one reply in the same conversation, and never sends a second.
 
+Between the last save and the reply it lists the matter once more. When a paper
+of anyone else's has come in or changed since the Worker last listed it, another
+request's saved work included, the Worker reads those papers and puts right what
+they make untrue in the reply, once (`reply.py` `true_now`). A document already
+saved stays as it is: when a paper shows it is wrong, the reply says so. An email
+that comes during that look is the next request's. A reply somebody sends during
+it is the only one: nothing of ours goes, and SMD is told. A look never costs the
+client the reply. When the list cannot be had, more than ten papers came, the
+Worker's run stops or reaches the cost limit, or its correction is empty, too
+long or has a Social Security number in it, the reply goes as it was written, and
+`last_look` in the request's record says why. A person who finishes a request
+(`document_deliverables/support/hand_finish.py`) has no look: theirs goes as they wrote it.
+
 The reply can carry papers that are already in the matter's file. The Worker
 names each one, with its pages, and before the reply is kept the seat says
 whether each can go (`attach.py`). One that cannot goes back to the Worker once,
@@ -52,7 +65,14 @@ for something a person asked for that is done whole by a program the client's
 settings name. It has no Lead, Worker or Checker, and no reply from here: the
 seat replies if anyone is owed one. It is over when the seat says the run was
 delivered or failed. A failed one is not told to SMD from here: the seat has its
-ending.
+ending. Before its program starts, what the Knowledge Base holds for its kind of
+work (`work_kind`) is laid in its folder as for a request: the client's rules, and
+those and the notes of the one person the seat's own settings have it write to
+(`library/<kind>/rules.txt` and `person.txt`). A run to several people or to
+nobody named, and a seat too old to say, gives the client's rules alone. What cannot be read is written down
+as such and stops nothing. No Checker reads a routine. The litigation list's email
+follows them, asked for again on the seat where it is written; its files and the
+negotiation watch, made by code alone, do not.
 
 When it ends, and at each look of the Supervisor, the seat is told what each
 request's paid runs cost and which step each belonged to; nothing waits for that.
@@ -72,7 +92,9 @@ says so (`LEAD: AFTER`); code waits, and only for one that came before.
 Does the work in the plan: reads the file, starts from the Library paper, and
 writes the document. Where the system has a ready-made run for the document, it
 starts from that. Some of those runs make the document whole: it is handed back
-as the run left it. Fixes what the Checker sends back, and what the save refuses;
+as the run left it. Before the Checker reads the work, code looks at it as the save
+will (`Route.unfit`: a paper with no folder, a file that does not open, a paper the
+reply cannot carry), and it goes back once with the reason. Fixes what the Checker sends back, and what the save refuses;
 a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
 
 ## 4. Checker (pages/checker.md)
@@ -80,6 +102,12 @@ a fix the Checker still finds something wrong in is fixed once more, then it is 
 Asks the same four questions of every piece of work, with proof for every
 finding. Sorts findings into wrong and could-be-better. Leaving out something
 the reader needs to know or do is wrong. One round.
+
+It writes one line for each rule laid out for the work: its id, FOLLOWED, NOT
+FOLLOWED or DOES NOT APPLY, and where it looked. Code compares the ids laid out
+with the ids marked. Ids with no line go back to the Checker once, for those lines
+alone; with or without them the reply goes. A stated rule not followed is wrong, a
+learned one could be better.
 
 ## 5. Supervisor (pages/supervisor.md)
 
@@ -112,6 +140,13 @@ entry. The Library keeps itself stocked from the client's system.
 
 ## What the system's agents read about how the client wants things
 
+Which kept rules and notes apply is the Knowledge Base's to say, never this
+system's: `document_deliverables.tool` asks it one question, the kind of work, the person and the
+matter, and lays out the answer (`knowledge_for`,
+`operator/workspace_broker/knowledge_for.py`). Any other system asks the same
+question and is given the same answer. On a seat from before that verb the same
+choice is made here from the seat's files; any other failure is said as unread.
+
 The system's agents read the client's Standards, laid out for the person who signs by `document_deliverables.tool library`:
 
 - **Format:** the client's recorded rules for the document, client-wide first,
@@ -121,8 +156,16 @@ The system's agents read the client's Standards, laid out for the person who sig
 - **Library:** the papers themselves.
 
 SMD's own notes for a kind sit beside them (`smd-notes.txt`). The rules file is
-not sorted into Format and Style: a rule about wording is in it too. A lasting
-preference is added when the signer states one in a request.
+not sorted into Format and Style: a rule about wording is in it too. Every rule
+has its id. Rules somebody stated come first. What the Operator learned from
+corrections of this person's earlier work comes last, under its own heading, and
+the request and every stated rule win over it.
+
+A request adds to them. The Worker hands back each lasting instruction in the
+conversation and the rule behind each correction of our work, with the person's
+own words. The seat checks the words, reads them a second time, and keeps what
+holds up: a stated rule for whom it was stated, a learned one for the person whose
+document was corrected. The next work of that kind is laid out with it.
 
 The system's agents also read Relationships for the person who asked: what that
 person has told or shown the Operator about how they like to be worked with
@@ -131,8 +174,18 @@ holds the client's rules for how the Operator's emails to everyone there are
 written, marked as such: the person's own line wins over one, and no document
 follows it, so `rules.txt` never lists it. `person.txt` shapes the reply and the
 form of the help. It never gives a fact, and the request, `rules.txt` and the
-Library paper win over it. The notes themselves stay on the
-seat.
+Library paper win over it. `document_deliverables.tool library` lays the same
+about the person a paper is for, when that is somebody else on the client's
+roster, in the kind's folder and under their name. A line marked "their own
+instruction" (the person stated it, and the seat kept their words for it)
+governs what is written to that person: the reply, an update, a paper for them
+to read. There it wins over "Tell the reader" and SMD's notes, and the Checker
+marks a breach WRONG. What the request asks for, and a fact they have not been
+told that changes what they do next, still go in. It says nothing of a paper
+written in somebody's name: that is Standards, `rules.txt`, where a rule that
+names a matter is laid for requests on that matter alone. The agents judge this
+by reading. A seat that keeps no words marks no line. The
+notes themselves stay on the seat.
 
 ## What is code and what is instructions
 
@@ -145,10 +198,10 @@ Security number in the work or the reply, and what a ready-made run asks of the
 work made with it: its measured accuracy, or that its files are handed back
 unchanged. What they refuse goes back to the Worker once, then to SMD, and to
 SMD at once where the run itself stopped. Work the Worker could not make goes to
-SMD at once. A lasting preference the signer stated is handed back with the work and, once the reply
-has gone, given to the seat, which keeps it only if the words are their own. Only
-those the last check names as right are given. It is no part of the verdict, and one not kept holds
-nothing back: SMD hears of it from the hourly triage.
+SMD at once. What the conversation taught (`rules` in the hand-back) is given to
+the seat once the reply has gone, so the reply never waits for it and the verdict
+never depends on it. One the seat gave no answer for is asked again once; still none,
+and SMD hears of it from the hourly triage.
 
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,
@@ -186,14 +239,49 @@ run it is for (`plumbing/ready_made.py`). Another scheduled kind is another entr
 A request given to SMD is never ended on the seat: it stays open there, so that
 SMD can still save and answer it through the Operator.
 
-Two things are accepted as they are:
+One thing is accepted as it is:
 
 - A Worker or a Checker that reads the conversation again moves the mark of what
   has been read. An email that came just before counts as read, though the Lead
   has not seen it. The Worker's page tells it what to do then. This is so of an
   email alone: a task the Lead was not shown always sends the request back.
-- A lasting preference stated by someone who is not the signer is recorded under
-  the name of the person who made the request.
+
+## What a ready-made run declares
+
+Each is an entry of `eight.ready_made` in `ops-machine/workspaces.json`, read by
+`plumbing/ready_made.py`:
+
+- `name`, `describe`: what the Lead reads to choose it. A Word file it makes lies
+  in `<name>/<run>/filed/` (`changes.py`).
+- `start`: the program, a list of words, run in `operator/` on its own until it
+  ends. Exit 0: it did its work.
+- `status`, optional: a command that says where it stands. It is asked only when
+  nothing is running.
+- `accept`, optional: a command that judges what is about to be saved, asked on
+  every save and reply, whatever the request is. On its stdin, as JSON: `row` (the
+  request as the seat gives it), `result` (the Worker's) and `files` (`path`,
+  `name`, `file_id`, `base`; `base` is the client's copy, "" for a new file). Exit
+  0: passed, and its last line, if any, is a JSON object the reply's record takes
+  as it is. 1: the Worker is to fix what it printed. 3: it is SMD's, for what it
+  printed. Anything else, and an exit 1 or 3 with nothing printed, is no judgment:
+  it is asked again later, and never passes.
+- `share_of_limit`: the part of what is left of the request's cost limit that one
+  run is given.
+- `work_waits`: true when the work needs what it makes. The next agent is not
+  started while it goes on.
+- `limit_usd`, `limit_for`, `limit_not_for`, optional: `plumbing/cost.py` `limit`.
+- `work_kind`: the kind of work (`contracts/work-kinds.yaml`) it does, for the
+  report of what a request cost and, for a routine, for the rules it is given.
+- `routine`: the kind of scheduled run it is for. The Coordinator alone starts it,
+  never an agent, and no request pays for it. Its `status` prints one word, the
+  seat's: queued, running, delivered or failed.
+
+Beside them `eight.report` is one command, started when a request ends. In a
+command `{python}`, `{repo}`, `{seat_app}`, `{home_root}` and `{row}` are filled
+in, and the word `{words}` becomes what the agent gave after `start`. A started
+program finds "<row> <run>" in `OPS_SIDE_RUN` and its money in
+`worker-runs/<run>.given`, and writes what it spent to `worker-runs/<run>.json` as
+`{"total_cost_usd": n}`. One that does not is counted at all it had.
 
 ## What makes it this client's
 

@@ -221,16 +221,22 @@ def test_the_internal_kinds_have_one_home():
     assert frozenset(ast.literal_eval(node.value.args[0])) == smd_owed.INTERNAL_KINDS
 
 
-def _rule_line(hours: float, kind: str = "rule_stated", detail: str = NEW_DETAIL):
+def _rule_line(hours: float, kind: str = "rule_stated", detail: str = NEW_DETAIL, ref: str = VID):
     row = {
         "id": "01RULETASK",
         "kind": kind,
-        "request_ref": VID,
+        "request_ref": ref,
         "created_at": (NOW - timedelta(hours=hours)).isoformat(),
         "detail": detail,
     }
     (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     return line
+
+
+def test_a_rule_said_in_a_chat_sends_nobody_to_look_for_an_email():
+    line = _rule_line(3, ref="session:agent:main:dm:7001")
+    assert "they said it in a chat, session:agent:main:dm:7001" in line.what and "email" not in line.todo
+    assert "in a chat" not in _rule_line(3).what
 
 
 def test_a_rule_still_unrecorded_after_four_hours_is_one_email_line_worded_as_ours(monkeypatch, tmp_path):

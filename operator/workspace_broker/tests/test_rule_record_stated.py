@@ -36,9 +36,15 @@ def _seat(tmp_path: Path, yaml_text: str = FIRM, unique: str = smd.UNIQUE_HTML):
 
 
 def _stated(broker, **over) -> dict:
-    req = {"action": "rule_record_stated", "sender": smd.ATTORNEY, "message_id": rb.GRAPH_ID, "text": RULE}
+    req = {
+        "action": "rule_record_stated",
+        "sender": smd.ATTORNEY,
+        "message_id": rb.GRAPH_ID,
+        "rule": RULE,
+        "proof": [RULE],
+    }
     kinds = SUBJECT["doc_kinds"]
-    declared = {"about": "wording", "doc_kinds": kinds, "whose": "everyone"}
+    declared = {"about": "wording", "kinds": kinds, "whose": "everyone", "read": "right"}
     return smd._agent(broker, **{**req, **declared, **over})
 
 
@@ -56,7 +62,8 @@ def test_a_stated_rule_is_recorded_as_stated_through_the_install_path(tmp_path: 
     [audit] = rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE)
     assert audit["automatic"] is True and audit["instructed_by"] == smd.ATTORNEY
     assert RULE not in json.dumps(audit) and box.replies() == []
-    assert _stated(broker)["accepted"] is False, "committed, not yet installed: never twice"
+    again = _stated(broker)
+    assert (again["already_recorded"], again["run_id"]) == (True, out["run_id"]) and len(smd._runs(broker)) == 1
     smd._installed(broker, out)
     again = _stated(broker)
     assert (again["accepted"], again["technical"]) == (False, True), "this store holds no rule: never a false yes"
@@ -99,9 +106,9 @@ def test_a_failure_to_write_is_technical_and_not_their_words_is_not(tmp_path: Pa
 @pytest.mark.parametrize(
     ("over", "why"),
     [
-        ({"text": "Always cite the deposition page and line."}, "does not appear"),
+        ({"proof": ["Always cite the deposition page and line."]}, "does not appear"),
         ({"sender": "someone@firm.example"}, "sent by"),
-        ({"text": [RULE, "Always cite the deposition page and line."]}, "does not appear"),
+        ({"proof": [RULE, "Always cite the deposition page and line."]}, "does not appear"),
     ],
 )
 def test_the_mailbox_checks_hold(tmp_path: Path, over: dict, why: str) -> None:
@@ -111,10 +118,19 @@ def test_the_mailbox_checks_hold(tmp_path: Path, over: dict, why: str) -> None:
     smd._nothing_written(broker)
 
 
-def test_root_and_the_gateway_may_not_call_it(tmp_path: Path) -> None:
+def test_the_workspace_may_call_it_nobody_else_and_only_the_agent_lists_what_is_held(tmp_path: Path) -> None:
+    """The workspace says which email; the mailbox says who wrote it, whatever sender is named beside it."""
     broker, _ = _seat(tmp_path)
+    ask = {"action": "rule_record_stated", "message_id": rb.GRAPH_ID, "rule": RULE, "proof": [RULE], "how": "stated"}
+    ask |= {"about": "wording", "kinds": SUBJECT["doc_kinds"], "whose": "everyone", "sender": "someone@firm.example"}
+    out = smd._root(broker, **ask)
+    assert out["accepted"] is True and out["held"], out
+    assert broker.establishment.pending.get(out["held"])["instructed_by"] == smd.ATTORNEY
+    assert smd._runs(broker) == [], "held for the second reading, not installed"
     with pytest.raises(PermissionError):
-        smd._root(broker, action="rule_record_stated", sender=smd.ATTORNEY, message_id=rb.GRAPH_ID, text=RULE)
+        smd._root(broker, action="rule_held")
+    with pytest.raises(PermissionError):
+        broker.handle(ask, peer_pid=9999, peer_uid=65_000)
 
 
 def test_a_rule_the_seat_could_not_record_is_paged_and_closes_when_smd_records_it(tmp_path: Path) -> None:

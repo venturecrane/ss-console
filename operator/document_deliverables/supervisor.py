@@ -17,10 +17,9 @@ import traceback
 import uuid
 
 from document_deliverables import agents
-from document_deliverables.coordinator import place_from
 from document_deliverables.finish import Route, not_yet
 from document_deliverables.plumbing import AWAITING, PAUSED, ready_made, take, thread
-from document_deliverables.record import Place, Record
+from document_deliverables.record import Place, Record, place_from
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
 LOOK_S = 600.0  # it runs inside bin/ops-monitor's tick, which nothing else may wait on
@@ -67,9 +66,8 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def begin(rec: Record, rows: list[str]) -> None:
-    """A new request started, once no other of its conversation is open before it: the second reads the first's reply.
-    One that waits is read on the seat at each look: the seat ends a request nobody reads (its deadline). One that waits
-    for the firm's yes holds up no other."""
+    """A new request started, once no other of its conversation is open before it, but one that waits for the firm's yes.
+    One that waits is read on the seat at each look: the seat ends a request nobody reads."""
     same = [Record(rec.place, r) for r in rows if take.conversation(rec.home.parent / r) == take.conversation(rec.home)]
     same = [r for r in same if r.row == rec.row or r.state["stopped"] != AWAITING]
     if same[0].row == rec.row and not any("at" in r.state for r in same[1:]):
@@ -105,9 +103,8 @@ def again(rec: Record, name: str) -> None:
 
 
 def resume(rec: Record, why: str, rows: list[str]) -> None:
-    """A request a pause holds, begun again at every look, and it goes on when the pause is over. Its row is read first, as
-    ``begin`` does: a Coordinator with only the reply left does not. No agent is asked and no restart is counted. One that
-    waits for the firm's yes has not begun: it takes its turn once the seat no longer holds it."""
+    """A request a pause holds, begun again at every look, no restart counted, until the pause is over. Its row is read
+    first, as ``begin`` does. One that waits for the firm's yes takes its turn once the seat no longer holds it."""
     if why not in ("seat_paused", AWAITING) and not (told := rec.dir / why).exists():
         rec.tell_smd(why, f"Its seat lets nothing be saved or sent ({why}). Mend that on the seat, then end this task.")
         told.touch()

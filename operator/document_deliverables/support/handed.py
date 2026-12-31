@@ -81,7 +81,6 @@ def lay(
     *,
     rules: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     others_dir: Path | None = None,
-    forms_dir: Path | None = None,
     arrived: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """The kind's library (``kind`` may be a library slot's name) in ``base_dir`` and ``examples_dir``, the caller's
@@ -95,7 +94,6 @@ def lay(
     whose = signer.library if isinstance(signer, Signer) else None
     args |= {"whose": whose} if whose is not None else {}
     args |= {"others_dir": str(others_dir)} if others_dir is not None else {}
-    args |= {"forms_dir": str(forms_dir)} if forms_dir is not None else {}
     library = seat("library", args)
     if arrived is not None and not (library.get("ok") and arrived(library)):
         return {"ok": False, "arrived": False, "library": library, "rules": {"ok": True}, "voice": {"ok": True}}

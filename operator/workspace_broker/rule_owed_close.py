@@ -47,7 +47,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
-from . import rule_record_replace, rule_store_read, smd_owed
+from . import email_ref, rule_record_replace, rule_store_read, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .preference_marker import mark_of, result_row
@@ -432,18 +432,17 @@ def _open_same(db_path: str | None, request: dict[str, Any]) -> bool:
     """Whether SMD is already told exactly this about the email. Unread is False: told again rather than lost."""
     if not db_path:
         return False
-    same = (request.get("kind"), str(request.get("request_ref") or ""), _detail(request))
+    ref, graph_id = str(request.get("request_ref") or ""), str(request.get("request_graph_id") or "")
+    same = (request.get("kind"), _detail(request), None)
     try:
         conn = smd_owed._connect(db_path)
         try:
-            found = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE kind=? AND request_ref=? AND detail=? AND closed_at IS NULL LIMIT 1", same
-            ).fetchone()
+            rows = email_ref.of_email(conn, ref, graph_id)
+            return any((r["kind"], r["detail"], r["closed_at"]) == same for r in rows)
         finally:
             conn.close()
     except sqlite3.Error:
         return False
-    return found is not None
 
 
 def _detail(request: dict[str, Any]) -> str:

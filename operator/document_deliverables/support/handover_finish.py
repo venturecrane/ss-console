@@ -45,7 +45,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support import finish_from, hand_closed, result_preferences
+from document_deliverables.support import finish_from, hand_closed
 from document_deliverables.support.handover_staged import FINISH_HOME, inbox_dir, named_filings
 from document_deliverables.support.lead_seat import MESSAGE, SEAT_OLDER, supports
 from document_deliverables.support.seat_calls import SeatCall
@@ -275,8 +275,6 @@ def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[s
     keep_as_delivered(home)
     write_whole(home / "delivered.json", json.dumps({"owed_id": owed_id, "at": time.time(), "from": str(out)}))
     hand_closed.set_aside_tasks(inbox_dir(), owed_id)
-    # Last, once the delivery is kept: the signer's stated preferences, bounded, never raising (result_preferences).
-    result_preferences.after_delivery(seat, home, owed_id)
     return "delivered" if got.get("reply") == "sent" else "already_delivered"
 
 

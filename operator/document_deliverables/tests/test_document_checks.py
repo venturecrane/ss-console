@@ -12,7 +12,7 @@ import pytest
 
 from document_deliverables.plumbing import CASE_FILES, Row, files
 from document_deliverables.reply import with_acts
-from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, Killed
+from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, SIGNER, Killed
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.tests.test_strip import word
 
@@ -69,7 +69,7 @@ NO_ANSWER = [
     "VERDICT: RIGHT (both fixed)",
     "VERDICT:RIGHT",
     "VERDICT: RIGHT\n\nNOTE DISAGREES: note 3.",
-    "VERDICT: RIGHT\nPREFERENCES RIGHT: none",
+    "VERDICT: RIGHT\nRULE ab12: FOLLOWED, page 1",
     "VERDICT: RIGHT except the total",
     "VERDICT: RIGHT once the date on page 2 is fixed",
     "VERDICT: RIGHT or WRONG",
@@ -518,7 +518,7 @@ def test_a_document_whose_name_says_reply_is_not_the_reply(stand: Stand) -> None
 
 def noted(*lines: str) -> Row:
     raw = {"envelope": {"seat_notes": [{"request_ref": "r", "text": "\n".join(["Moved one file.", *lines])}]}}
-    return Row(owed_id=ROW, request_ref="r", conversation_id="c", claimed_at="", raw=raw)
+    return Row(owed_id=ROW, request_ref="r", claimed_at="", raw=raw)
 
 
 FIRST = f"Not done: this act waits. The act's line: {ACT} make the folder Drafts"
@@ -573,16 +573,15 @@ def test_an_act_in_a_list_is_an_act(mark: str) -> None:
     assert with_acts("It waits.", noted(f"{mark}{FIRST}")) == f"It waits.\n\n{ACT} make the folder Drafts"
 
 
-# -- a lasting preference ----------------------------------------------------------------------------------------------
+# -- what the conversation taught --------------------------------------------------------------------------------------
 
 
-def prefers(stand: Stand, *quotes: Any) -> Callable[[], None]:
-    said = [{"quote": q, "kind": "a_kind"} for q in quotes]
-    return lambda: stand.back("answer", "It is noted.", preferences=said)
+STATED = {"how": "stated", "rule": "Date first.", "proof": ["Date first."], "about": "wording", "message_id": "M-1"}
+LESSON = {**STATED, "how": "learned", "rule": "Short words."}
 
 
-def recorded(stand: Stand) -> list[Any]:
-    return [p["quote"] for p in stand.seat.preferences]
+def taught(stand: Stand, *rules: Any) -> Callable[[], None]:
+    return lambda: stand.back("answer", "It is noted.", rules=[*rules])
 
 
 def dropped(stand: Stand) -> list[int]:
@@ -593,91 +592,148 @@ def dropped(stand: Stand) -> list[int]:
     return [p["answer"] for p in said]
 
 
-GOOD, BAD = "Date first.", ["Use em dashes."]
-
-
-def test_a_preference_goes_to_the_seat_in_its_pieces_and_a_plain_one_as_it_was(stand: Stand) -> None:
-    stand.does["worker"] = prefers(stand, ["Never:", " Use  em dashes. "], GOOD, ["Short words."], [])
-    stand.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2, 3, 4\nVERDICT: RIGHT"
-    assert stand.go() == "filed" and recorded(stand) == [["Never:", "Use em dashes."], GOOD, "Short words."]
-    assert dropped(stand) == [4]
+@pytest.mark.parametrize("odd", [None, 7, "Always.", [], {}, {"rule": "No proof."}])
+def test_one_that_is_not_as_asked_for_is_told_to_smd_and_stops_no_other(stand: Stand, odd: Any) -> None:
+    stand.does["worker"] = taught(stand, odd, STATED, LESSON)
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == [1]
+    assert [r["rule"] for r in stand.seat.taught] == ["Date first.", "Short words."]
+    assert all(r["after_reply"] is True for r in stand.seat.taught), (
+        "the seat would hold its sentence for a later reply"
+    )
 
 
 @pytest.mark.parametrize(
-    ("said", "kept"),
+    ("answer", "told"),
     [
-        ("PREFERENCES RIGHT: 1", [1]),
-        ("**PREFERENCES RIGHT:** 1", [1]),
-        ("- PREFERENCES RIGHT: 1.", [1]),
-        ("PREFERENCES RIGHT: 1, 7", [1]),
-        ("PREFERENCES RIGHT: none", []),
-        ("PREFERENCES RIGHT: all but 2", []),
-        ("PREFERENCES RIGHT: 1 (2 says the opposite)", []),
-        ("PREFERENCES RIGHT:", []),
-        ("PREFERENCE 2 NOT KEPT", []),
-        ("Preference 2 not kept", []),
-        ("PREFERENCE 2: NOT KEPT", []),
-        ("**PREFERENCE 2** NOT KEPT", []),
-        ("PREFERENCE #2 NOT KEPT", []),
-        ("PREFERENCES 1 AND 2 NOT KEPT", []),
-        ("PREFERENCE 2 IS NOT KEPT", []),
-        ("PREFERENCE  2 NOT KEPT", []),
-        ("WRONG: preference 2 still says the opposite.", []),
-        ("It is fine.", []),
+        ({"ok": True, "accepted": False, "reason": "not their words"}, {"stated": [1], "learned": []}),
+        ({"ok": True, "accepted": False, "to_smd": True}, {"stated": [], "learned": []}),
+        ({"ok": True, "accepted": False, "technical": True}, {"stated": [], "learned": []}),
+        ({"ok": False, "error": "usage"}, {"stated": [1], "learned": []}),
     ],
 )
-def test_only_a_preference_the_checker_names_right_is_recorded(stand: Stand, said: str, kept: list[int]) -> None:
-    """FALSIFIER: record each one that is not marked wrong. Whatever it says of them, the reply goes."""
-    stand.does["worker"] = stand.does["fix"] = prefers(stand, GOOD, BAD)
-    stand.does["checker"] = lambda: "WRONG: the words.\nVERDICT: WRONG"
-    stand.does["confirm"] = lambda: f"{said}\nVERDICT: RIGHT"
-    assert stand.go() == "filed" and stand.replies() == ["It is noted."]
-    assert recorded(stand) == [GOOD][: len(kept)] and dropped(stand) == [n for n in (1, 2) if n not in kept]
+@pytest.mark.parametrize("given", [STATED, LESSON], ids=["stated", "learned"])
+def test_one_the_seat_does_not_take_is_told_to_smd_once(
+    stand: Stand, answer: dict[str, Any], told: dict[str, list[int]], given: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch
+) -> None:  # fmt: skip
+    """A stated one refused would be lost unseen; one the seat gave SMD itself is not told twice, and a lesson that is
+    not one is nobody's."""
+    monkeypatch.setattr(stand.seat, "_op_handover_rule", lambda **_: answer)
+    stand.does["worker"] = taught(stand, given)
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == told[given["how"]]
 
 
-def test_the_line_of_preferences_below_the_verdict_holds_nothing(stand: Stand) -> None:
-    stand.does["worker"] = prefers(stand, GOOD, BAD)
-    stand.does["checker"] = lambda: "VERDICT: RIGHT\nPREFERENCES RIGHT: 1"
-    stand.does["verdict of checker"] = lambda: "VERDICT: RIGHT"
-    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and recorded(stand) == [GOOD]
+def behind(stand: Stand, monkeypatch: pytest.MonkeyPatch, takes: bool = True) -> list[int]:
+    """The seat as it is until it is restarted: no ``rule``. How many replies had gone at each ``prefer``."""
+    gone, real = list[int](), stand.seat._op_handover_prefer
+
+    def prefer(**given: Any) -> dict[str, Any]:
+        gone.append(len(stand.replies()))
+        return real(**given) if takes else {"ok": True, "accepted": False, "reason": "not theirs", "technical": False}
+
+    monkeypatch.setattr(stand.seat, "_op_handover_rule", lambda **_: {"ok": False, "error": "usage"})
+    monkeypatch.setattr(stand.seat, "_op_handover_prefer", prefer)
+    return gone
 
 
-def test_a_preference_put_right_by_the_fix_is_kept_as_the_confirm_names_it(stand: Stand) -> None:
-    stand.does["worker"] = prefers(stand, GOOD, BAD)
-    stand.does["checker"] = lambda: "WRONG: the words.\nPREFERENCES RIGHT: 1\nVERDICT: WRONG"
-    stand.does["fix"] = prefers(stand, GOOD, ["Never:", *BAD])
-    stand.does["confirm"] = lambda: "PREFERENCES RIGHT: 1, 2\nVERDICT: RIGHT"
-    assert stand.go() == "filed" and recorded(stand) == [GOOD, ["Never:", *BAD]] and dropped(stand) == []
+@pytest.mark.parametrize(
+    ("more", "asks"),
+    [
+        ({"kinds": ["memo"], "whose": "sender"}, [("memo", "wording")]),
+        (
+            {"kinds": ["memo", "mediation_brief"], "about": "layout"},
+            [("memo", "layout"), ("mediation_brief", "layout")],
+        ),
+        ({"kinds": ["every_document"], "about": "files", "whose": SIGNER}, [("every_document", "files")]),
+        ({"kinds": [], "about": "your_emails", "whose": "everyone"}, [("emails", "emails")]),
+    ],
+    ids=["one kind", "two kinds", "every document", "our emails"],
+)
+def test_a_seat_not_restarted_yet_is_given_the_rule_as_it_takes_one(
+    stand: Stand, more: dict[str, Any], asks: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: ``usage`` is a refusal, and what was stated before a seat's restart is lost."""
+    gone = behind(stand, monkeypatch)
+    stand.does["worker"] = taught(stand, {**STATED, **more})
+    assert stand.go() == "filed" and dropped(stand) == [] and gone == [1] * len(asks), "after the reply, once a kind"
+    said = {"owed_id": ROW, "quote": STATED["proof"], "signer": SIGNER}
+    assert stand.seat.preferred == [{**said, "kind": k, "about": a} for k, a in asks]
 
 
-def test_only_the_last_checks_line_counts_since_the_list_can_change_between_them(stand: Stand) -> None:
-    """The save refuses, the second fix takes the first one out, and the bad one is now number 1. FALSIFIER: read any
-    earlier check's line."""
-
-    def works(folder: dict[str, str], *quotes: Any) -> Callable[[], None]:
-        said = [{"quote": q, "kind": "a_kind"} for q in quotes]
-        return lambda: stand.back("new_document", "It is there.", {"path": stand.work()} | folder, preferences=said)
-
-    stand.does["worker"] = stand.does["fix"] = works({}, GOOD, BAD)
-    stand.does["checker"] = lambda: "WRONG: the words.\nPREFERENCES RIGHT: 1\nVERDICT: WRONG"
-    stand.does["confirm"] = lambda: "PREFERENCES RIGHT: 1\nVERDICT: RIGHT"
-    stand.does["fix refused"] = works({"folder_name": "Work"}, BAD)
-    assert stand.go() == "filed" and stand.steps()[-1] == "confirm refused"
-    assert recorded(stand) == [] and dropped(stand) == [1]
+@pytest.mark.parametrize(
+    "more",
+    [{"reader": "client"}, {"matter": "1001"}, {"whose": "Somebody Else"}],
+    ids=["one reader", "one matter", "another person"],
+)
+def test_what_that_seat_has_no_words_for_is_told_to_smd(
+    stand: Stand, more: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: give it all the same, and a rule for one reader is kept for every one."""
+    gone = behind(stand, monkeypatch)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"], **more})
+    assert stand.go() == "filed" and gone == [] and dropped(stand) == [1]
 
 
-@pytest.mark.parametrize("odd", [[None], None, 7, "Always. " * 40, ["Always. " * 20] * 2, " "])
-def test_one_that_cannot_be_kept_is_told_to_smd_and_stops_no_other(stand: Stand, odd: Any) -> None:
-    stand.does["worker"] = prefers(stand, odd, GOOD)
-    stand.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2\nVERDICT: RIGHT"
-    assert stand.go() == "filed" and recorded(stand) == [GOOD] and dropped(stand) == [1]
+@pytest.mark.parametrize("more", [{}, {"reader": "client"}], ids=["one it could say", "one it could not"])
+def test_what_a_correction_taught_is_dropped_there_as_that_seat_does_today(
+    stand: Stand, more: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: list it, and each correction before a seat's restart is a MISS SMD can do nothing about."""
+    gone = behind(stand, monkeypatch)
+    monkeypatch.setattr(stand.seat, "_op_firm_files", lambda **_: {"ok": False, "error": "seat_unreachable"})
+    stand.does["worker"] = taught(stand, {**LESSON, "kinds": ["memo"], **more}, {**STATED, "matter": "1001"})
+    assert stand.go() == "filed" and gone == [] and dropped(stand) == [2], "the stated one it cannot say is SMD's"
 
 
-@pytest.mark.parametrize("answer", [{"ok": True, "accepted": False}, {"ok": False, "error": "usage"}])
-def test_one_the_seat_does_not_take_is_told_to_smd(
+def test_one_for_everyone_is_kept_there_as_its_writers_and_the_rest_is_smds(
+    stand: Stand, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    behind(stand, monkeypatch)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"], "whose": "everyone"})
+    assert stand.go() == "filed" and dropped(stand) == [1]
+    assert {(p["kind"], p["signer"]) for p in stand.seat.preferred} == {("memo", SIGNER)}
+
+
+def test_a_seat_that_takes_neither_leaves_it_to_smd(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    behind(stand, monkeypatch, takes=False)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"]})
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == [1]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"ok": True, "accepted": True, "held": "a"},
+        {"ok": True, "accepted": False, "reason": "not their words"},
+        {"ok": False, "error": "seat_unreachable"},
+    ],
+    ids=["kept", "refused", "unreachable"],
+)
+def test_a_seat_that_knows_the_command_is_never_given_the_older_one(
     stand: Stand, answer: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(stand.seat, "_op_handover_prefer", lambda **_: answer)
-    stand.does["worker"] = prefers(stand, GOOD)
-    stand.does["checker"] = lambda: "PREFERENCES RIGHT: 1\nVERDICT: RIGHT"
-    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == [1]
+    monkeypatch.setattr(stand.seat, "_op_handover_rule", lambda **_: answer)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"]})
+    assert stand.go() == "filed" and stand.seat.preferred == [] and dropped(stand) == [1] * (not answer.get("accepted"))
+
+
+def test_one_with_no_answer_is_asked_again_once(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    said: list[int] = []
+
+    def op(**_: Any) -> dict[str, Any]:
+        said.append(len(stand.replies()))
+        if len(said) == 1:
+            raise OSError("connection reset")
+        return {"ok": True, "accepted": True, "held": "a"}
+
+    monkeypatch.setattr(stand.seat, "_op_handover_rule", op)
+    stand.does["worker"] = taught(stand, STATED)
+    assert stand.go() == "filed" and said == [1, 1] and dropped(stand) == [], "both after the reply"
+
+
+def test_only_what_the_last_hand_back_holds_is_given(stand: Stand) -> None:
+    """The fix takes out what they did not mean to last. FALSIFIER: give the first hand-back's."""
+    stand.does["worker"], stand.does["fix"] = taught(stand, STATED, LESSON), taught(stand, LESSON)
+    stand.does["checker"] = lambda: "WRONG: the words.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: "VERDICT: RIGHT"
+    assert stand.go() == "filed" and [r["rule"] for r in stand.seat.taught] == ["Short words."]

@@ -81,8 +81,8 @@ def test_a_new_file_and_a_version_are_saved_once_however_often_it_is_asked(at: H
 
 def test_every_send_has_its_receipt_on_the_disk_first(at: Home, monkeypatch: pytest.MonkeyPatch) -> None:
     at.new(folder="Fresh").version()
-    order, sync, call = list[str](), save.os.fsync, at.seat.call
-    monkeypatch.setattr(save.os, "fsync", lambda fd: (order.append("disk"), sync(fd))[1])
+    order, sync, call = list[str](), os.fsync, at.seat.call
+    monkeypatch.setattr(os, "fsync", lambda fd: (order.append("disk"), sync(fd))[1])
     monkeypatch.setattr(at.seat, "call", lambda op, **a: (order.append(op), call(op, **a))[1])
     at.go()
     for op in SENDS:
@@ -287,7 +287,8 @@ def test_our_version_the_client_undid_is_never_put_back(at: Home) -> None:
     at.go()
     at.seat.matters[MATTER]["files"][fid] |= {"data": b"their words", "version": 3}  # their own bytes, a newer version
     _after(at, save.LANDS_BY + 1)
-    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+    assert at.go()[0]["file_id"] == fid and sent(at.seat) == ["send_version"]  # proven once, so no longer asked of
+    assert at.seat.matters[MATTER]["files"][fid]["data"] == b"their words"
 
 
 def test_a_send_cut_off_with_this_program_or_before_this_rule_names_no_version_and_is_not_made_again(at: Home) -> None:
@@ -322,7 +323,8 @@ def test_a_version_seen_once_is_never_sent_again_even_over_the_very_version_it_r
     at.go()
     at.seat.matters[MATTER]["files"][fid] |= {"data": b"their words", "version": 1}  # the client put it back
     _after(at, save.LANDS_BY + 1)
-    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+    assert at.go()[0]["file_id"] == fid and sent(at.seat) == ["send_version"]
+    assert at.seat.matters[MATTER]["files"][fid]["data"] == b"their words"
 
 
 def test_a_new_file_with_no_answer_is_never_sent_again_however_long_ago(at: Home) -> None:

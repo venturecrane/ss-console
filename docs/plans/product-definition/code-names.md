@@ -139,6 +139,15 @@ The image before runs the same list the other way at its own boot. What E wrote 
 - Page names a seat serves (`medchron_jobs`, `owed_jobs`), reason codes and alert kinds (`job_failed`, `job_held`, `job_ended`, `bad_job`, `no_such_job`, `unknown_job`, `addition_job_ended`, `job_reply_*`, `job_stuck`, `job_hand_*`, `<kind>_job_failed`, `lane_not_enabled`, `handover_not_started`, `handover_staged_waiting`), and the stand-in packages: F. Open issues and the keys that stop a second alert hold the codes.
 - What the two sides say to each other in a call (`for_job`, `exclude_job_id`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`, `no_job`, `no_lane`, and the `handover_*` verbs and module): these are answers, not stored. D changes what the workspace says; the seat stops hearing the old ones in F.
 
+### Kept in the spelling before, until slice F2
+
+Two stored places still say the old words after E, because the release before E looks for them by those words and E can be put back. A miss there tells SMD of the same stop twice.
+
+- `daemon.json`'s `proof_alerts` keys (`job_stopped:drafting_job:<id>:1:failed`): `runners/tasks/tasks/proof/watch.py`, `alert`. Written old; read either way from slice F1 on.
+- The Record's alert about no one task (the month's drafting cost limit): what it is about is no ULID, so it stays under `job_id`. `connectors/_contract/records_contract/both_names.py`, `stored`.
+
+F2 writes the new words in both, and is the first release that may: what it can be put back to already reads both.
+
 ## Before the finish
 
 **Changed since the design was written:**

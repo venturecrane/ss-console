@@ -18,7 +18,8 @@ still waiting on its install refuses the record (it would install after its
 replacement); one whose install failed is not in the store and is left alone.
 Anything else is replaced only when SMD names it (``replaces``), and then only a
 rule the store carries under this property, stated by the same person in the
-same words when the broker still holds its row.
+same words when the broker still holds its row. What was learned about an
+attorney's own documents is also that attorney's to replace, whoever taught it.
 
 A replaced row is stamped (``replaced_by``, ``replaced_at``) so the duplicate
 check never finds it again, but only once the new rule is seen installed
@@ -35,6 +36,8 @@ from typing import Any
 
 from . import rule_store_read
 from .establishment_validation import EstablishmentValidationError, _require_proposal_id
+from .rule_reach import LEARNED, canon_subject
+from .rule_reach_said import owner
 from .rule_record_words import RecordRefused, fold
 
 #: The most rules one record names as replaced.
@@ -61,8 +64,7 @@ def _same_words(old_text: str, p: dict[str, Any]) -> bool:
 
 
 def _reach_but_sets(subject: dict[str, Any]) -> dict[str, Any]:
-    out = {k: v for k, v in subject.items() if k != "set_types"}
-    return {**out, **({"doc_kinds": sorted(out["doc_kinds"])} if out.get("doc_kinds") else {})}
+    return {k: v for k, v in canon_subject(subject).items() if k != "set_types"}
 
 
 def restates(row: dict[str, Any], p: dict[str, Any]) -> bool:
@@ -109,6 +111,14 @@ def _automatic(pending: Any, p: dict[str, Any], scope: str, state_of: Callable[[
     return out
 
 
+def _theirs(row: dict[str, Any], p: dict[str, Any]) -> bool:
+    """Whether the old rule is the recorder's own, or a lesson about their own documents."""
+    lesson = (row["payload"] or {}).get("how") == LEARNED and p.get("own_name")
+    return row["instructed_by"] == p["sender"] or bool(
+        lesson and owner(row["subject"]) == owner({"attorney": p["own_name"]})
+    )
+
+
 def _named(pending: Any, p: dict[str, Any], rule_id: str, store: rule_store_read.Store) -> dict[str, Any]:
     key = _key(p["subject"])
     if rule_id not in (store.props.get(key) or frozenset()):
@@ -116,7 +126,9 @@ def _named(pending: Any, p: dict[str, Any], rule_id: str, store: rule_store_read
             f"rule {rule_id} is not an installed rule of {key}, so it cannot be replaced; nothing was recorded"
         )
     row = pending.get(rule_id)
-    if row is not None and (row["instructed_by"] != p["sender"] or not _same_words(row["text"], p)):
+    # One read a second time (``held``) says in its own words what the old one is to be from now on.
+    same = bool(p.get("held")) or row is None or _same_words(row["text"], p)
+    if row is not None and (not _theirs(row, p) or not same):
         raise RecordRefused(
             f"rule {rule_id} was stated by someone else or in other words; a rule replaces only the same "
             "person's same sentence. Nothing was recorded"

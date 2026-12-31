@@ -22,58 +22,19 @@ import re
 import sys
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
 
 PRICING = Path(__file__).resolve().parents[2] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 
 
-def _row(message: dict[str, Any]) -> dict[str, Any]:
-    u = message.get("usage") or {}
-    hour = (u.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") if isinstance(u, dict) else 0
-    row = {
-        "model": str(message.get("model") or ""),
-        "in": int(u.get("input_tokens") or 0),
-        "out": int(u.get("output_tokens") or 0),
-        "cache_read": int(u.get("cache_read_input_tokens") or 0),
-        "cache_write": int(u.get("cache_creation_input_tokens") or 0),
-    }
-    if hour:
-        row["cache_write_1h"] = int(hour)
-    return row
-
-
-def transcripts(projects: Path, sid: str) -> list[Path]:
-    """The session's own transcript and its workers' (``<sid>/subagents/*.jsonl``), in any project folder."""
-    own = sorted(projects.glob(f"*/{sid}.jsonl"))
-    return own + sorted(projects.glob(f"*/{sid}/subagents/*.jsonl"))
-
-
-def usage_rows(files: list[Path], since: str) -> list[dict[str, Any]]:
-    """One row per API message at or after ``since``: a message streamed over several lines counts once."""
-    seen: dict[str, dict[str, Any]] = {}
-    for f in files:
-        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            msg = rec.get("message") if isinstance(rec, dict) else None
-            # To the second: a transcript's "...:05.120Z" is a message of the run that began at "...:05Z".
-            if not isinstance(msg, dict) or not msg.get("usage") or str(rec.get("timestamp") or "")[:19] < since[:19]:
-                continue
-            seen[str(msg.get("id") or f"{f.name}:{len(seen)}")] = _row(msg)
-    return list(seen.values())
-
-
 def spent(projects: Path, sid: str, since: str, pricing_path: Path = PRICING) -> float | None:
-    files = transcripts(projects, sid)
-    if not files:
-        return None
     from tasks.budget import BudgetError, Pricing
+    from tasks.ledger import session_rows
 
+    if (rows := session_rows(projects, sid, since)) is None:
+        return None
     pricing = Pricing.load(pricing_path)
     try:
-        return sum(pricing.price_row(r) for r in usage_rows(files, since) if r["model"] != "<synthetic>")
+        return sum(pricing.price_row(r) for r in rows)
     except BudgetError:
         return None
 

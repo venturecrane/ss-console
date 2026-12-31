@@ -31,6 +31,9 @@ KIND_RULE = "rule_stated"  # rules_by_hand, the stopgap of 2026-11-20
 KIND_NOT_RECORDED = "rule_not_recorded"
 #: A stated rule the seat could not record as stated (rules_by_hand, 2026-12-08). It pages SMD.
 KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
+#: What leads the ``request_ref`` of a stated rule said in a chat, which has no email: the chat's session follows
+#: (``workspace_broker/email_ref.py`` ``CHAT_REF``).
+CHAT_REF = "session:"
 #: A reply that did not give the person what they asked (stamped ``could_not``).
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: Codes of a ``KIND_NOT_FULFILLED`` item: an act agreed to and not done, and one that may or may not have been.
@@ -295,6 +298,7 @@ def open_page(send: Any = None) -> dict[str, Any]:
 __all__ = [
     "ACT_NOT_DONE",
     "ACT_OUTCOME_UNKNOWN",
+    "CHAT_REF",
     "KIND_HANDED",
     "KIND_HELP",
     "KIND_NOT_FULFILLED",

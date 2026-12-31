@@ -93,6 +93,12 @@ class InboundMessage:
     #: or a claim. Not in :meth:`to_dict`: the model never reads it.
     authentication_results: dict | None = field(default=None, repr=False)
 
+    @property
+    def provider_new_text(self) -> str:
+        """What the provider itself says is new. Only AgentMail does: the seat's Graph poller cuts ``reply_text`` from
+        this same body, so there it is no second opinion and this is empty."""
+        return self.reply_text if self.provider == PROVIDER_AGENTMAIL else ""
+
     def to_dict(self) -> dict:
         """Plain-dict projection for embedding in the dispatch directive."""
         return {

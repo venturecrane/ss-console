@@ -261,6 +261,28 @@ def test_one_failed_change_is_put_right_by_the_next_boot(seat: Seat, fails: str)
     assert seat.reads(1) == before
 
 
+def test_a_path_this_release_saved_opens_after_a_cut_boot_and_a_put_back(tmp_path: Path, seat: Seat) -> None:
+    """A task begun here saves its folder's new name in full. The seat is put back, boots this release again, is cut
+    off, and starts the one before. MUTATION: take the link that release left away before the folder has moved."""
+    seat.boot(THIS)
+    saved = seat.folder(1) / "data/raw/letter.txt"
+    seat.boot(BEFORE)
+    assert saved.read_text() == "the letter"
+    start = tmp_path / "start.tar"
+    subprocess.run(["tar", "-C", str(seat.root), "-cf", str(start), "opt", "audit.db"], check=True)  # noqa: S603 - a temp dir of this test's
+    for cut in range(60):
+        subprocess.run(["rm", "-rf", str(seat.root / "opt"), str(seat.db)], check=True)  # noqa: S603 - a temp dir of this test's
+        subprocess.run(["tar", "-C", str(seat.root), "-xf", str(start)], check=True)  # noqa: S603 - a temp dir of this test's
+        ended = seat.boot(THIS, cut=cut)
+        seat.boot(BEFORE)
+        assert saved.read_text() == "the letter", cut
+        assert not list(seat.tree.glob("*.link")), cut
+        if ended not in ("", "cut"):
+            assert cut > 5
+            return
+    raise AssertionError("no boot ran to its end")
+
+
 def test_the_tables_cut_off_half_way_are_as_they_were(seat: Seat) -> None:
     """The move is one transaction: a machine that dies inside it leaves the names it had."""
     before = seat.reads(0)
