@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
+from document_deliverables.plumbing import ops
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_mail as mail
 from workspace_broker import drafting_usage_seat as usage_seat
@@ -44,6 +46,27 @@ def test_the_warning_goes_once_to_the_firms_administrators_and_smd_is_copied(fir
 def test_the_warning_says_the_total_reached_to_the_cent(firm):
     firm.spend(2816.4)
     assert "has reached $2,816.40 of the $3,500 cap" in firm.mails()[0]["text"]
+
+
+def test_the_warning_still_goes_after_an_opening_amount(firm):
+    window = du.cycle_of(firm.at, firm.broker.customer_path)
+    store.record(firm.folder / "audit.db", window, store.OPENING, 1000.0, through="2027-01-19", at=firm.at)
+    firm.spend(1799)
+    assert firm.mails() == []
+    firm.spend(1800)
+    firm.spend(1900)
+    assert [m["subject"] for m in firm.mails()] == ["Drafting has reached $2,800 of this cycle's $3,500 cap"]
+
+
+def test_the_warning_still_goes_after_an_answered_question_and_an_early_yes(firm):
+    firm.spend(100)
+    ref = firm.writes("Where are we on drafting this month?")
+    assert firm.call("drafting_usage_read", message_ref=ref)["sent"] is True
+    assert firm.approve("Go up to $5,000 for this cycle", amount=5000, n=2)["outcome"] == "approved"
+    before = len(firm.mails())
+    firm.spend(2800)
+    firm.spend(2900)
+    assert [m["subject"] for m in firm.mails()[before:]] == ["Drafting has reached $2,800 of this cycle's $5,000 cap"]
 
 
 def test_a_jump_past_both_amounts_sends_the_cap_email_alone(firm):
@@ -107,6 +130,20 @@ def test_an_email_that_did_not_go_is_tried_on_the_seats_clock_once_an_hour(firm,
     mail.tick(firm.broker)
     mail.tick(firm.broker)
     assert len(firm.mails()) == 3
+
+
+def test_the_workspace_takes_the_seats_own_answer_and_a_report_sent_again_changes_nothing(firm):
+    """2026-12-31: the workspace asked for a list the seat never sends, so every report was sent whole again."""
+    owe(firm.folder, ONE, "medchron")
+    door = SimpleNamespace(call=lambda op, **args: firm.call(op, root=True, **args))
+    report = [payload(ONE, run("worker-1", "worker", 2800)), payload(TWO, run("worker-1", "worker", 5))]
+    window = du.cycle_of(firm.at, firm.broker.customer_path)
+    billed = []
+    for _ in range(2):
+        assert ops.usage_report(door, requests=report) == {"ok": True, "kept": [ONE], "unknown": [TWO]}
+        settings = du.settings_from_customer_yaml(firm.broker.customer_path)
+        billed.append(store.cycle_totals(firm.folder / "audit.db", window, settings)[0].billed)
+    assert billed == [2800, 2800] and len(firm.mails()) == 1
 
 
 # ---- a firm without the block ------------------------------------------------------------------------------

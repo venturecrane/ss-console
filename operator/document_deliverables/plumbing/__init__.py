@@ -67,7 +67,7 @@ OPS: dict[str, Op] = {
     # What an email taught, for the seat to judge and keep; safe again. after_reply: nobody is written to about it
     "handover_rule": Op(TAUGHT, ONCE, {"accepted": bool}, "record", "rule"),
     "handover_prefer": Op("owed_id quote kind signer about", ONCE, {"accepted": bool}, "record", "prefer"),  # _older
-    "usage_report": Op("requests", ONCE, {"kept": list, "unknown": list, "refused": list}, "record", "usage-report"),
+    "usage_report": Op("requests", ONCE, {"kept": list, "unknown": list}, "record", "usage-report"),
     # THE CLIENT'S SYSTEM, READ. words: 1-120 characters. matters: number id title caption status
     "cases": Op("words", READ, {"more": bool, "matters": list}, "connector", "cases"),
     # files: id name ext size folderId updated modified created folder. No hash. name is WITHOUT the extension; a few
