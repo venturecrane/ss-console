@@ -90,10 +90,10 @@ Do this:
     asked about; the reply says what you changed unasked, never that anything was
     learned. A change the person made themselves in the paper stays as they made
     it, even where a rule says otherwise, unless the request undoes it. Where a
-    rule has another paper go with this one, even where it says so in passing
-    on the way to another point, `list` the matter first and make
+    rule has another paper go with this one, `list` the matter first and make
     that paper only where there is none; ask `library` for its kind before you
-    make it, and follow the rules laid there. A rule that would change what a
+    make it, and follow the rules laid there. A rule has one go with this
+    one even where it says so in passing, on the way to another point. A rule that would change what a
     signed, sworn, filed, served or sent paper states is left alone there unless
     the request asks for that change. If somebody stated the rule, the reply
     names it and why it was left; one under "Learned from" is not mentioned. Look

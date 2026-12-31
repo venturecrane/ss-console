@@ -221,6 +221,16 @@ def test_a_stated_rule_not_followed_in_one_of_three_papers_is_wrong(own: Stand, 
     assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY, "fix", "confirm"]
 
 
+@pytest.mark.parametrize("bad", [1, 3])
+def test_a_rule_kept_where_it_applies_and_short_of_the_paper_it_calls_for_is_wrong(own: Stand, bad: int) -> None:
+    """A stated rule can be kept in the one paper it limits and still be broken: the paper it says goes with the set
+    was not made. The Checker marks that on one line; the lines saying it does not apply elsewhere do not outweigh it."""
+    hands_back(own, FIRMS)
+    own.does["checker"] = marks(*(line(STATED, "NOT FOLLOWED" if n == bad else "DOES NOT APPLY", n) for n in (1, 2, 3)))
+    own.does["confirm"] = marks(line(STATED, "FOLLOWED", bad))
+    assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY, "fix", "confirm"]
+
+
 def test_what_the_look_asked_for_again_finds_in_another_paper_is_wrong(own: Stand) -> None:
     hands_back(own, FIRMS)
     own.does = Again(own.does)

@@ -43,7 +43,9 @@ Do this:
    every stated rule win over them. Then
    the lines of `person.txt` (Relationships) that apply, if there is one.
    Read each stated rule for a paper it says always goes with this kind, even
-   where it says so in passing on the way to another point. That paper is part
+   where it says so in passing on the way to another point, and even where it
+   is listed under "For other kinds of document": a rule kept for the paper
+   that goes along says there what it goes with. That paper is part
    of this request: `list` the matter and plan it, unless it is there already.
    Ask `library` for every paper the request has us work on, a new version
    included, by its kind and the person at the client whose paper it is. One
