@@ -20,7 +20,7 @@ WORD, OLD_WORD, LOCKED = "word", "old_word", "locked"
 OLE, ZIP = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"PK\x03\x04"
 #: How much of a Word file's inside is read, in bytes and in what those bytes hold (each ``<`` and each ``=``, a tag or
 #: an attribute, weighs far more once read than it does on disk): a file of 89 KB took 4 GB before there was a limit.
-#: At the limit it takes some 600 MB and three seconds; a paper of several hundred pages is well under it.
+#: At the limit it takes about 1 GB and three seconds (measured 2026-12-31); a paper of several hundred pages is well under it.
 MOST_BYTES, MOST_MARKS, MOST_DEEP = 32 * 1024 * 1024, 1_500_000, 200
 #: Said at the top of the words.
 NOT_HERE = ("Not here: what a picture shows, the numbers Word itself puts before paragraphs and headings, and words "
