@@ -30,6 +30,13 @@ Do this:
    labels "firm standard" is the client-wide paper: name it so in the plan.
 6. List the Standards that apply: client-wide first, then this person's. Then
    the lines of `person.txt` (Relationships) that apply, if there is one.
+   If the person says our work breaks a rule, look for the same fault in every
+   paper of that kind we made on the matter, copies in other folders included.
+   Each one with it that is not filed, served or sent is part of the request,
+   named by them or not: put it in the plan, to be put right from the file as it
+   stands now, with every change a person made kept and nothing else changed. If
+   they state a new rule and complain of nothing, change no earlier paper: the
+   reply names the unfiled ones we made that do not follow it.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
 8. If the tool offers a ready-made run (`recipe`) for a new document of this

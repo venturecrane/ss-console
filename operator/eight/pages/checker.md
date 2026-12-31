@@ -33,6 +33,9 @@ Rules:
   Open the place behind each sentence that tells what the file, a paper or an
   email says: it says the same there, no wider, with every condition on it. A
   step somebody must take first, a deadline or a condition left out is WRONG.
+- Where the request says our work breaks a rule, putting right the same fault in
+  our other papers the plan names is part of what was asked. One of them left
+  with it, or changed in any other way, is WRONG.
 - Each file and paper names as its `task` the one it was made for, by the ids
   `thread` shows.
 - Where `thread` shows tasks, go through the emails for everything asked.
@@ -73,7 +76,20 @@ Rules:
   started from, one paragraph at a time: what it says that the work does not is
   in the Worker's note under "Left out", with a reason this matter's file or the
   request bears out. One that is not is WRONG.
-- For question 4: go through rules.txt one rule at a time.
+- For question 4: go through rules.txt one rule at a time, and write one line for
+  each that bears on this kind of paper: where you looked in each finished paper
+  and what is there. A rule with no such line was not checked.
+  A rule that says to follow other rules, a court's or a statute's, brings in
+  every requirement they set for this kind of paper, not only the part the
+  client spelled out. Open their official text yourself and go through it one
+  requirement at a time, against the pages as they will print. Where one says
+  which line or how far down the page, look where the words land against the
+  printed line numbers: a line between two numbers is on neither. One they
+  plainly set for that part of the paper and the work does not meet is WRONG,
+  also when the paper it started from has the same fault. A general one set
+  against how the client's own papers do that part, or one that is arguable, is
+  COULD BE BETTER. Where only the client can supply what is missing, it is met
+  when the reply says so.
 - A reply that asks the client a question, or mentions our tools or a check,
   is WRONG.
 - If there is a `person.txt`, how the person who asked likes to be worked with:
@@ -99,4 +115,4 @@ Rules:
   above the VERDICT line.
 - When the work comes back, check only that each WRONG was fixed, and what code
   lists. Do not look for new things.
-- If nothing is wrong, say so in one line.
+- If nothing is wrong, say so in one line, under your lines on the rules.
