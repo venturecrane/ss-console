@@ -32,13 +32,24 @@ import io
 import re
 import shutil
 import time
-import unicodedata
 import zipfile
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 from document_deliverables.support import stock_keeper_state as S
+from document_deliverables.support.library_signed import (
+    MARGIN,
+    MATTER_ATTORNEY,
+    SIGNED_AS_MAX,
+    SIGNED_AS_NEEDED,
+    SIGNED_NONE,
+    SIGNERS,
+    firm_check,
+    fold,
+    signed_check,
+    surname,
+)
 
 #: Paragraphs shown from each end of a candidate.
 HEAD = TAIL = 30
@@ -400,41 +411,6 @@ def extract(path: Path) -> str:
     return text.encode()[:EXTRACT_MAX_BYTES].decode("utf-8", "ignore")
 
 
-#: The longest line a reader may quote as a paper's signature.
-SIGNED_AS_MAX = 200
-#: What a reader says when an unsigned paper shows no line of the firm's: whose it is is the matter's.
-SIGNED_NONE = "none"
-MATTER_ATTORNEY = "matter_attorney"
-#: A keep that quotes no line at all: refused before anything is read, as one with no reason is.
-SIGNED_AS_NEEDED = "signed_as_needed"
-_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "esq"}
-_FOLDS = str.maketrans({**dict.fromkeys("\u2018\u2019\u201a\u201b\u2032`", "'"),
-                        **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033", '"'),
-                        **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-")})  # fmt: skip
-
-
-def fold(text: str) -> str:
-    """Text as the signature check compares it: quotes, hyphens and white space folded, case ignored."""
-    return " ".join(unicodedata.normalize("NFKC", text).translate(_FOLDS).split()).casefold()
-
-
-#: The tag :func:`extract` puts before a header or footer line; a quote of one is taken without it.
-MARGIN = "[margin]"
-
-
-def surname(name: str) -> str:
-    """A roster name's surname, folded: its last word that is not a suffix (a hyphenated one whole)."""
-    words = [w for w in re.findall(r"[^\W\d_][\w'-]*", fold(name)) if w.strip(".") not in _SUFFIXES]
-    return words[-1] if words else ""
-
-
-def _names(quoted: str, last: str) -> bool:
-    """``quoted`` names the surname ``last`` as a whole word, a hyphen counting as part of a word (a surname of
-    "doe" is not in "doe-smith"), and a hyphenated surname spelled with a space instead ("smith jones") is it."""
-    parts = [re.escape(p) for p in last.split("-") if p]
-    return bool(parts) and re.search(rf"(?<![\w-])(?:{'[- ]'.join(parts)})(?![\w-])", quoted) is not None
-
-
 def text_of(blob: bytes) -> str:
     """Every line of a Word paper: its body, tables, headers and footers, '' when it is not a Word package."""
     import docx
@@ -447,34 +423,6 @@ def text_of(blob: bytes) -> str:
         return "\n".join([*_lines(doc), *margins])
     except Exception:  # noqa: BLE001 - a file python-docx cannot open has no line to quote
         return ""
-
-
-def signed_check(text: str, name: str, signed_as: str, because: str, responsible: Any) -> str:
-    """'' when the reader's account of whose the paper is holds exactly, else ``signed_as_not_in_paper``.
-
-    ``signed_as`` is the line the reader relied on (a signature, or for an unsigned paper the letterhead, from line
-    or footer showing the firm wrote it): at most :data:`SIGNED_AS_MAX` characters, in the paper's text and naming
-    the attorney's surname, folded (:func:`fold`). ``none`` holds only with ``because`` :data:`MATTER_ATTORNEY` and
-    the attorney the matter's responsible one (``responsible``: called for the name only then). Nothing else
-    decides whose a paper is: the judgment is the reader's, the check is that it rests on the paper's own words."""
-    from operator_connector_sdk.library.caller import attorney_key
-
-    quoted = fold(signed_as)
-    if quoted.startswith(MARGIN):  # copied from the extract with its tag: the paper's line is what follows it
-        quoted = quoted[len(MARGIN) :].strip()
-    if not quoted:
-        return SIGNED_AS_NEEDED
-    if quoted == SIGNED_NONE:
-        ok = (
-            because == MATTER_ATTORNEY
-            and bool(attorney_key(name))
-            and attorney_key(responsible() or "") == attorney_key(name)
-        )
-        return "" if ok else "signed_as_not_in_paper"
-    last = surname(name)
-    if len(quoted) > SIGNED_AS_MAX or not last or quoted not in fold(text):
-        return "signed_as_not_in_paper"
-    return "" if _names(quoted, last) else "signed_as_not_in_paper"
 
 
 def show(c: Mapping[str, Any]) -> str:
@@ -571,6 +519,35 @@ def checks(
     return _room(seat_stock, keeper, cand, key, set_type, name), name
 
 
+#: The library holds an attorney's own of the kind: it has its example, and one somebody else signed, laid for
+#: everybody, would stand before the person whose papers stand for the firm's (plumbing/library.py ``_standard``).
+HELD_BY_ATTORNEY = "kind_held_by_attorney"
+
+
+def firm_checks(
+    seat_stock: Any, keeper: Path, cand: Mapping[str, Any], key: str, set_type: str | None, signed_by: str,
+    signed_as: str, firm_line: str,
+) -> str:  # fmt: skip
+    """'' or the refusal, for a paper of the firm's that no attorney signs (:data:`SIGNERS`): kept for no attorney,
+    so it is laid for whoever asks, after that person's own (``pick``'s ``firm`` tier). A kind whose own rule says
+    an attorney signs it, or that the library holds an attorney's of, takes none."""
+    from tasks.library_setup.stock import set_type_refusal
+
+    if code := set_type_refusal(key, set_type):
+        return code
+    if signed_by not in SIGNERS or _signed_kind(key):
+        return "signed_by_not_for_kind"
+    code, blob = _the_file(keeper, cand)
+    if code := code or firm_check(text_of(blob), signed_as, firm_line):
+        return code
+    _ids, counts, _sizes, why = _held(seat_stock, keeper)
+    if why:
+        return why
+    if any(n and slot[0] == key and slot[2] for slot, n in counts.items()):
+        return HELD_BY_ATTORNEY
+    return _room(seat_stock, keeper, cand, key, set_type, "")
+
+
 def _the_file(keeper: Path, cand: Mapping[str, Any]) -> tuple[str, bytes]:
     """('' or the refusal, the bytes): the file is the one the find pulled, and not the Operator's (:class:`Judge`)."""
     record = _written(keeper)
@@ -615,11 +592,13 @@ def _room(seat_stock: Any, keeper: Path, cand: Mapping[str, Any], key: str, set_
 def keep(
     seat_stock: Any, keeper: Path, cand: Mapping[str, Any], attorney: str, kind: str, why: str, by: str,
     describe: str = "", set_type: str | None = None, new_kind: bool = False, signed_as: str = "", because: str = "",
+    signed_by: str = "", firm_line: str = "",
 ) -> str:  # fmt: skip
     """One reader's keep, checked and submitted: ``kept <kind>``, ``seat_behind <kind>``, ``not_kept ...`` or
     ``refused <reason>``. ``by``: who chose (``lead`` or ``reader``), recorded with ``why``. The checks and a
     pending mark are taken under one lock, so two keeps of one file never both reach the seat. ``signed_as`` and
-    ``because``: the reader's account of whose the paper is (:func:`signed_check`)."""
+    ``because``: the reader's account of whose the paper is (:func:`signed_check`). ``signed_by`` and ``firm_line``,
+    with no ``attorney``: a paper of the firm's that somebody else signs (:func:`firm_checks`)."""
     from operator_connector_sdk.library.caller import attorney_key
 
     key, refusal = resolve(keeper, kind, new_kind)
@@ -632,7 +611,11 @@ def keep(
         return f"refused {SIGNED_AS_NEEDED}"
     mark = f"{cand['id']}|{cand['sha256']}"
     with _kept_lock(keeper):
-        refusal, name = checks(seat_stock, keeper, cand, attorney, key, set_type, signed_as, because)
+        if signed_by:
+            name = ""
+            refusal = firm_checks(seat_stock, keeper, cand, key, set_type, signed_by, signed_as, firm_line)
+        else:
+            refusal, name = checks(seat_stock, keeper, cand, attorney, key, set_type, signed_as, because)
         if refusal or (refusal := kind_problem(keeper, key, describe)):
             return f"refused {refusal}"
         pending = _pending(keeper)
@@ -652,6 +635,8 @@ def keep(
             kept = S.read_json(keeper / KEPT, {})
             kept[str(cand["id"])] = {"kind": key, "set_type": set_type, "attorney": name, "sha256": cand["sha256"],
                                      "signed_as": " ".join(signed_as.split()), "because": because,
+                                     **({"signed_by": signed_by, "firm_line": " ".join(firm_line.split())}
+                                        if signed_by else {}),
                                      "made_sha": answer.get("made_sha"), "matter_id": cand["matter_id"],
                                      "size": int(cand.get("sizeBytes") or 0), "by": by, "why": why,
                                      "at": int(time.time())}  # fmt: skip
@@ -679,10 +664,12 @@ __all__ = [
     "CANDIDATES",
     "EXTRACT_MAX_BYTES",
     "FIND_MAX",
+    "HELD_BY_ATTORNEY",
     "MARGIN",
     "MATTER_ATTORNEY",
     "SIGNED_AS_NEEDED",
     "SIGNED_AS_MAX",
+    "SIGNERS",
     "SIGNED_NONE",
     "HEAD",
     "MAX_KINDS",
@@ -690,6 +677,7 @@ __all__ = [
     "candidates",
     "drop",
     "extract",
+    "firm_check",
     "fold",
     "found",
     "held_kinds",

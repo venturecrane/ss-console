@@ -425,12 +425,12 @@ def gather(seat: Any, seat_stock: Any, keeper: Path, st: dict[str, Any], now: fl
     return got, ""
 
 
-def brief(keeper: Path, roster: list[str], got: dict[str, Any]) -> Path | None:
+def brief(keeper: Path, roster: list[str], got: dict[str, Any], firm: list[str]) -> Path | None:
     """The reader's whole message, written by code to a file that is the call's standard input
     (stock_reader_answer.prompt: each paper under an opaque id); None when it is over
     stock_reader_answer.PROMPT_MAX_BYTES (never sent)."""
     stage = next((str(c.get("stage") or "") for c in got.values()), "")
-    text = A.prompt(BRIEF.read_text(encoding="utf-8"), STAGE_SAID.get(stage, ""), keeper, roster, got)
+    text = A.prompt(BRIEF.read_text(encoding="utf-8"), STAGE_SAID.get(stage, ""), keeper, roster, got, firm)
     if len(text.encode("utf-8")) > A.PROMPT_MAX_BYTES:
         return None
     path = keeper / F.CANDIDATES / "prompt.md"
@@ -441,8 +441,8 @@ def brief(keeper: Path, roster: list[str], got: dict[str, Any]) -> Path | None:
 #: What the reader is told each stage is for (stock_sample.py).
 STAGE_SAID = {
     "count": "COUNT. A few papers of each kind of name the firm uses. Name the kind of EVERY paper (keep a good "
-    "one, else `not`); set `no_example_kind` when papers of that kind are never worth an example.",
-    "fill": "FILL. Papers of kinds already counted, a few per attorney. Keep each finished one of a firm attorney.",
+    "one, else `not`); set `no_example_kind` only when the firm does not make papers of that kind.",
+    "fill": "FILL. Papers of kinds already counted, a few per attorney. Keep each finished one of the firm's.",
 }
 
 
@@ -491,6 +491,8 @@ def _pass(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
         return "STOCKREADER state_unreadable"
     if spend_missing(keeper):
         return "STOCKREADER spend_record_missing"
+    _update(keeper, at, A.reopen)  # what other rules left out, asked again once; after the check above, which reads it
+    st = state(keeper, at) or st
     if isinstance(st.get("first_fill_done"), dict):
         done = st["first_fill_done"]
         return f"STOCKREADER first_fill_done {done.get('why', '')} {float(st['lifetime_usd']):.2f}"
@@ -525,8 +527,8 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
     del workrunner
     months = recent_months(repo, seat_app)
     before = state(keeper, at) or {}
-    names = A.roster(seat_stock)
-    if names is None:
+    firm = A.the_firm(seat_stock)
+    if firm is None:
         return "STOCKREADER none roster_unreadable"
     secs: dict[str, float] = {}
     began = time.monotonic()
@@ -539,7 +541,7 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
         return f"STOCKREADER none {why}".strip()
     if running():  # something began while the papers were pulled: nothing is launched, nothing charged
         return "STOCKREADER skipped others_running"
-    path = brief(keeper, names, got)
+    path = brief(keeper, firm[0], got, firm[1])
     if path is None:
         return "STOCKREADER none prompt_too_large"
     floor = float(before.get("lifetime_usd") or 0.0)
