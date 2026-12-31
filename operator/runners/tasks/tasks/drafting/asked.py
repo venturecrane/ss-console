@@ -2,10 +2,8 @@
 
 WHY (2026-12-02). Form interrogatory responses went out with one checked
 interrogatory unanswered: 63 numbers checked on the served form, 62
-responses. The review's numbering check (``review.response_findings``) holds
-an Operator draft with a gap, but a document SMD files by hand never passes
-through it. This is that check as one function any caller can make, on the
-lane's own draft or on a hand-filed file:
+responses. This is the check as one function any caller can make; the
+hand-filing tool makes it before it files (``filed_answers``):
 
 * the numbers the served set asks: a form set's checked numbers (the form
   reader's, ``served.review_map``); any other set's served numbers (an
@@ -36,7 +34,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import review
+from . import response_headings
 
 FORM = "form_interrogatories"
 #: A finding row's claim names its request the way ``compose.row_item`` reads it.
@@ -170,7 +168,7 @@ def gaps(text: str, unit: Mapping[str, Any]) -> Gaps | None:
     against what ``unit`` asks; None when what it asks cannot be known."""
     want = asked(unit)
     kind = unit.get("set_type")
-    if want is None or kind not in review._RESPONSE_LABELS:
+    if want is None or kind not in response_headings.RESPONSE_LABELS:
         return None
     body = text.split("=== ATTORNEY NOTES ===", 1)[0]
     if kind == FORM:

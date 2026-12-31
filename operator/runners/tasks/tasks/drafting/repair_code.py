@@ -1,8 +1,7 @@
 """What code repairs in a response, and which audit rows code settles, before
 any model repair is paid for.
 
-A response restates each served request word for word and answers it once
-(``review.response_findings`` checks both in code before filing). Two of the
+A response restates each served request word for word and answers it once. Two of the
 audit's verdicts are about exactly that: NOT_VERBATIM (a restatement that is
 not the served text) and MISSING_ITEM (a served request with no response).
 Until 2026-12-02 both went to the model as repairs and, when a repair did not
@@ -24,8 +23,8 @@ served requests code read (``served.review_map``):
 
 A response heading numbered differently from the request above it is never
 renumbered by code: the answer under it may be the other request's. The
-asked numbers check (``asked``) reports the gap and the review holds a
-duplicate.
+asked numbers check (``asked``) reports the gap and a duplicate reads as
+one answer.
 
 A form interrogatory set (dotted numbers, answered in code by ``forms/``) and
 a unit with no served text are left as they were.
@@ -37,13 +36,13 @@ import difflib
 import re
 from typing import Any, Mapping
 
-from . import review
+from . import response_headings
 
 #: The verdict an audit row settled by code carries: never a finding verdict
 #: (``compose.FINDING``), so no count, repair or ending reads it.
 SETTLED = "SETTLED_BY_CODE"
 CODE_KINDS = ("NOT_VERBATIM", "MISSING_ITEM")
-_KINDS = {k: v for k, v in review._RESPONSE_LABELS.items() if k != "form_interrogatories"}
+_KINDS = {k: v for k, v in response_headings.RESPONSE_LABELS.items() if k != "form_interrogatories"}
 
 
 def _fold(s: str) -> str:
@@ -66,7 +65,9 @@ def _requests(served: Mapping[str, Any]) -> dict[int, str]:
 
 
 def _label_re(set_type: str) -> re.Pattern[str]:
-    return re.compile(rf"(?i)^[\W_]*(?:{_KINDS[set_type]}){review._NO}\s*(?:\(\s*[a-z0-9]{{1,3}}\s*\))?\s*[:.]?[\s*_]*")
+    return re.compile(
+        rf"(?i)^[\W_]*(?:{_KINDS[set_type]}){response_headings.NO}\s*(?:\(\s*[a-z0-9]{{1,3}}\s*\))?\s*[:.]?[\s*_]*"
+    )
 
 
 def scan(doc: str, set_type: str) -> list[dict[str, Any]]:
@@ -80,7 +81,7 @@ def scan(doc: str, set_type: str) -> list[dict[str, Any]]:
     for ln in doc.splitlines(keepends=True):
         body = ln.rstrip("\r\n")
         m = label.match(body)
-        head = review._heading(body) if m is None else None
+        head = response_headings.heading(body) if m is None else None
         if m or head is not None or body.lstrip().startswith("#"):
             cur = resp = None
         if m:
@@ -89,10 +90,10 @@ def scan(doc: str, set_type: str) -> list[dict[str, Any]]:
             cur["end"] = pos + len(body)
             out.append(cur)
         elif head is not None:
-            hm = review._RESPONSE_HEAD.match(body)
+            hm = response_headings.RESPONSE_HEAD.match(body)
             n = hm.group("n") if hm else ""
             span = (pos + hm.start("n"), pos + hm.end("n")) if hm else (pos, pos)
-            # A heading line carries no answer (``review._RESPONSE_HEAD`` ends at
+            # A heading line carries no answer (``response_headings.RESPONSE_HEAD`` ends at
             # the line's end): the response is the text under it, if any.
             resp = {"kind": "response", "n": int(n) if n.isdigit() else None, "start": span[0], "end": span[1]}
             resp["text"] = False

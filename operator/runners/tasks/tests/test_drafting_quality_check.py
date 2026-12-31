@@ -209,28 +209,3 @@ def test_a_no_that_goes_on_to_answer_the_run_skips_nothing():
     ):
         assert asked.gaps(_form_body(["6.1"], cat, answer=lambda n, s=said: s), form) == asked.Gaps(("6.2", "6.3"), ())
     assert asked.gaps(_form_body(["6.1"], cat, answer=lambda n: "NO"), form) == asked.Gaps((), ())
-
-
-def _review(text: str, checked: list[str]):
-    from tasks.drafting import review
-
-    paper = review.Paper(key="set-1", label="Form Interrogatories, Set One", text=text, paper="pleading")
-    unit = {"set_type": "form_interrogatories", "count": len(checked), "checked": checked}
-    return [f for f in review.response_findings([paper], {"set-1": unit}) if "response numbering" in str(f)]
-
-
-def test_the_review_delivers_a_correct_no_draft_and_holds_a_no_that_goes_on_to_say_yes():
-    """The Operator's own form review reads a form response as the hand-filing
-    check does (``asked.form_structure``): a plain "No" to 6.1 with 6.2 and
-    6.3 skipped, under bold headings with no colon, is not held; "No
-    objection ... Yes" without 6.2 and 6.3 still is. FALSIFIER: QC_OFF=review
-    (the review on ``forms.checks.structure`` alone)."""
-    from tasks.drafting.forms import catalog
-
-    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
-    checked = ["6.1", "6.2", "6.3"]
-    no = _form_body(["6.1"], cat, answer=lambda n: "No.", colon="", bold=True)
-    assert _review(no, checked) == []
-    yes = _form_body(["6.1"], cat, answer=lambda n: "No objection to this interrogatory. Yes, neck and back.")
-    held = _review(yes, checked)
-    assert any("6.2" in str(f) for f in held) and any("6.3" in str(f) for f in held)

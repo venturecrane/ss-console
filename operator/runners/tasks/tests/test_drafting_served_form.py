@@ -1,12 +1,12 @@
 """A served form interrogatory set names its form, revision and checked numbers,
-and the review checks a form body against the official form (every value
+and the answer check (``asked``) checks a form body against the official form (every value
 invented).
 
 The falsifiers:
 
 1. Before this change a form set had no place to say which boxes were
    checked: ``served.json`` refused every key past the numbered-set shape, and
-   the review only counted dotted numbers (``request_count`` 4 passed any four
+   the check only counted dotted numbers (``request_count`` 4 passed any four
    numbers, a number never checked included).
 2. The checked numbers are checked against the catalogue: a count that is not
    theirs, a number the form does not carry, the wrong order, a box that is
@@ -23,7 +23,7 @@ from dataclasses import asdict
 
 import pytest
 
-from tasks.drafting import outcome, review as review_mod, served, served_cli
+from tasks.drafting import asked, outcome, served, served_cli
 from tasks.drafting.forms import answers, catalog, render_body
 
 CHECKED = ["1.1", "2.1", "2.2", "6.4", "17.1"]
@@ -167,7 +167,7 @@ def test_the_cli_template_and_summary_name_a_form_sets_keys(tmp_path):
     )
 
 
-# ---- 1. the review's form check ---------------------------------------------------------------
+# ---- 1. the answer check's form half ---------------------------------------------------------------
 
 POLICY = render_body.policy_from_mapping(
     {"sentences": {"none": "Test: no.", "no_information": "Test: not known.", "not_applicable": "Test: n/a."}}
@@ -188,17 +188,14 @@ def _body(numbers: list[str]) -> str:
     return render_body.to_plain(render_body.render(numbers, ans, POLICY))
 
 
-def _form_map(checked=CHECKED):
-    return {"set-1": {"set_type": "form_interrogatories", "count": len(checked), "checked": list(checked),
-                      "form": "DISC-001", "form_revision": catalog.CURRENT}}  # fmt: skip
-
-
-def _paper(text: str) -> review_mod.Paper:
-    return review_mod.Paper("set-1", "Responses to Form Interrogatories, Set One", text, "plain")
+def _found(text: str) -> list[str]:
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    return [f"{f.number}: {f.detail}" for f in asked.form_structure(text, list(CHECKED), cat)]
 
 
 def test_a_clean_code_rendered_form_body_has_no_finding():
-    assert review_mod.response_findings([_paper(_body(CHECKED))], _form_map()) == []
+    unit = {"set_type": "form_interrogatories", "count": len(CHECKED), "checked": list(CHECKED)}
+    assert _found(_body(CHECKED)) == [] and asked.gaps(_body(CHECKED), unit) == asked.Gaps((), ())
 
 
 @pytest.mark.parametrize(
@@ -211,19 +208,13 @@ def test_a_clean_code_rendered_form_body_has_no_finding():
         (lambda t: t.replace("(b) v1b\n(c) v1c", "(b) v1b (c) v1c"), "6.4: a subpart label inside a line"),
     ],
 )  # fmt: skip
-def test_an_unchecked_number_reworded_text_or_a_missing_subpart_holds_the_task(mutate, said):
+def test_an_unchecked_number_reworded_text_or_a_missing_subpart_is_found(mutate, said):
     numbers = [*CHECKED[:4], "6.5", "17.1"] if "6.5" in said else CHECKED
-    found = review_mod.response_findings([_paper(mutate(_body(numbers)))], _form_map())
-    assert any(said in f.finding for f in found), [f.finding for f in found]
-    assert all(f.grade == review_mod.MUST for f in found)
+    found = _found(mutate(_body(numbers)))
+    assert any(said in f for f in found), found
 
 
-def test_the_same_count_of_the_wrong_numbers_now_holds_though_the_count_alone_passed():
-    """FALSIFIER: five dotted numbers, one not checked, passed the count-only check."""
-    wrong = ["1.1", "2.1", "2.2", "6.4", "8.1"]
-    body = _body(wrong)
-    count_only = {"set-1": {"set_type": "form_interrogatories", "count": 5}}
-    assert review_mod.response_findings([_paper(body)], count_only) == []  # the old branch, kept for no checked
-    found = [f.finding for f in review_mod.response_findings([_paper(body)], _form_map())]
-    assert any("8.1: appears but was not checked" in f for f in found)
-    assert any("17.1: checked but not answered" in f for f in found)
+def test_the_same_count_of_the_wrong_numbers_is_found():
+    """FALSIFIER: five dotted numbers, one not checked, passed a count-only check."""
+    unit = {"set_type": "form_interrogatories", "count": 5, "checked": list(CHECKED)}
+    assert asked.gaps(_body(["1.1", "2.1", "2.2", "6.4", "8.1"]), unit) == asked.Gaps(("17.1",), ("8.1",))

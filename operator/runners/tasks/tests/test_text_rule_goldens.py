@@ -96,7 +96,6 @@ def _pdf(pages: list[str]) -> bytes:
 
 def synthetic(tmp: Path) -> dict[str, Any]:
     """Every checker over the sample deliverable, in each form it reads."""
-    from tasks.demand import review as demand_review
     from tasks.drafting.citations import Policy
     from tasks.litigation import extract as lit
     from tasks.negotiation import text as neg
@@ -122,8 +121,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
         ("tasks.proof.checks", "dates"),
         ("tasks.proof.review", "complete"),
         ("tasks.demand.gapaudit", "firm_words"),
-        ("tasks.demand.review", "firm_banned"),
-        ("tasks.demand.review", "malformed_markers"),
         ("tasks.litigation.extract", "garbled"),
     ]
     for mod, fn in one_text:
@@ -144,7 +141,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     ]
     calls["tasks.drafting.citations.apply(letter)"] = lambda: cit.apply(LETTER, policy, texts)
     calls["tasks.drafting.citations.check(letter)"] = lambda: cit.check(LETTER, policy, texts)
-    calls["tasks.demand.review.wording(letter)"] = lambda: demand_review.wording({"Demand.docx": LETTER})
     calls["tasks.litigation.extract.strip_rtf"] = lambda: lit.strip_rtf(RTF)
     calls["tasks.litigation.extract.rtf_text"] = lambda: lit.rtf_text(RTF.encode())
     calls["tasks.litigation.extract.html_text"] = lambda: lit.html_text(HTML)
@@ -152,7 +148,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls["tasks.litigation.extract.ocr_pages"] = lambda: lit.ocr_pages(PAGES)
     calls["tasks.negotiation.text.ocr_pages"] = lambda: neg.ocr_pages(PAGES)
     # Word, PDF: the readers each lane has of its own.
-    calls["tasks.demand.review.docx_text(docx)"] = lambda: demand_review.docx_text(docx_path)
     calls["tasks.litigation.extract.docx_text(docx)"] = lambda: lit.docx_text(docx_bytes)
     calls["tasks.negotiation.text.docx_text(docx)"] = lambda: neg.docx_text(docx_bytes)
     calls["tasks.litigation.extract.pdf_text(pdf)"] = lambda: lit.pdf_text(pdf, None)

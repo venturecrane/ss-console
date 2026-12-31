@@ -92,8 +92,7 @@ _ALLOWED_NEXT = {
     "failed": {"running"},
 }
 #: The release edge (``work_kind_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
-#: back to the lane gate's wait, ``submitted`` with its ``task_for_workspace: <key>`` note
-#: (``tasks.demand.workspace_task``). Off the table above, and illegal, word for word, for any row the
+#: back to the lane gate's wait, ``submitted`` with its ``task_for_workspace: <key>`` note. Off the table above, and illegal, word for word, for any row the
 #: workspace did not take: the old route's running row carries no ``workrunner`` reason.
 RELEASE_EDGE = ("running", "submitted")
 DELIVERABLES = ("gap_audit", "demand")

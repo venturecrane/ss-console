@@ -283,7 +283,6 @@ operator/hermes-smd-overlay/tests_e2e/test_guide_training_rehearsal.py	job	all		
 operator/ops-machine/tests/test_workrunner_agent_client_key.py	job	mixed	JOBS, "JOBS"	the walled run's folder, as the program in the workspace's image names it
 operator/ops-machine/tests/test_workrunner_agent_subscription.py	job	mixed	JOBS, "JOBS"	the walled run's folder, as the program in the workspace's image names it
 operator/ops-machine/tests/test_workrunner_chronology.py	job	mixed	"job"	the key of a claim's record, written by a program in the workspace's image
-operator/ops-machine/tests/test_workrunner_demand.py	job	mixed	"job_id"	rows of the Record from before the move, which the workspace still finds
 operator/ops-machine/tests/test_workrunner_wall_and_mail.py	job	mixed	"job"	the key of a claim's record, written by a program in the workspace's image
 operator/packs/law_ca/chronology/provider_groups.py	lane	all		a medical provider's row group in the chronology
 operator/packs/law_ca/chronology/provider_merge.py	lane	all		a street-address word

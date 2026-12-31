@@ -40,9 +40,6 @@ TARGETS: tuple[tuple[str, str], ...] = (
     ("tasks.drafting.citations", "apply"),
     ("tasks.drafting.citations", "check"),
     ("tasks.demand.gapaudit", "firm_words"),
-    ("tasks.demand.review", "firm_banned"),
-    ("tasks.demand.review", "malformed_markers"),
-    ("tasks.demand.review", "wording"),
     ("tasks.litigation.extract", "garbled"),
     ("tasks.litigation.extract", "strip_rtf"),
     ("tasks.litigation.extract", "rtf_text"),
@@ -59,7 +56,7 @@ MAX_CALLS = 200
 
 def modules() -> dict[str, Any]:
     """The target modules, each imported by name here (never a computed import)."""
-    from tasks.demand import gapaudit, review as demand_review
+    from tasks.demand import gapaudit
     from tasks.drafting import citations
     from tasks.litigation import extract as litigation_extract
     from tasks.negotiation import text as negotiation_text
@@ -70,7 +67,6 @@ def modules() -> dict[str, Any]:
         "tasks.proof.review": proof_review,
         "tasks.drafting.citations": citations,
         "tasks.demand.gapaudit": gapaudit,
-        "tasks.demand.review": demand_review,
         "tasks.litigation.extract": litigation_extract,
         "tasks.negotiation.text": negotiation_text,
     }
