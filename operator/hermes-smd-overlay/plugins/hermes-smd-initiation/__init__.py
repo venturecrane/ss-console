@@ -92,7 +92,7 @@ import logging
 from collections import OrderedDict
 from typing import Any
 
-from shared import inbound, reply_could_not, request_index
+from shared import inbound, request_index, silence
 from shared.customer_config import CustomerConfig
 from shared.inbound import SESSION_INBOUND_ORIGIN, UNTRUSTED_EMAIL_DELIMITER
 from shared.tool_registration import register_wrapped_tool
@@ -224,8 +224,8 @@ _SEAT_FACTS_DESCRIPTION = (
     "name only the requests it marks sender_may_ask; there is no other file to "
     "read. Describe yourself by what you do, never by what you are not. Never answer these from "
     "memory: a fluent roster of a seat you are not is the failure this tool "
-    "exists to prevent. Every section carries a 'read' flag; where read is "
-    f'false, leave that section out, end with "{reply_could_not.LOOK_INTO}" and carry on with the rest. '
+    "exists to prevent. Every section carries a 'read' flag; leave out one whose read is false; "
+    f"if it is what they asked for, {silence.HAND_OVER} "
     "The matters and inbox counts are deliberately not read here — observe "
     "those yourself with your own connector tools this turn and report only "
     "what you observed. On depths 'introduction' and 'walkthrough', print the "
@@ -554,7 +554,7 @@ _HELP_NOTE_SCHEMA: dict[str, Any] = {
                 "not_trained_yet (work you have not been trained on). Note one only "
                 "when you saw it this turn. not_in_guide = they asked how to work "
                 "with you and the guide does not answer it: do not guess; this "
-                "records it for follow-up and answers with say: " + help_guide.SAY_BLOCK_RULE
+                "records it for follow-up and answers with an instruction: follow it."
             ),
         },
     },
@@ -607,12 +607,10 @@ def _help_signals_handler(
 #
 # Until this the model answered every "how do I work with you" question, and a
 # question the guide did not cover was answered by guessing. Now the model notes
-# ``not_in_guide`` and relays the fixed hand-off (``help_guide.NOT_IN_GUIDE_SAY``)
-# as a required block of the reply, in the Operator's own voice. SMD learns of it
-# from the broker's record, written before the sentence is handed over
-# (``help_guide.not_in_guide_answer``, ``shared.smd_owed``): the hourly triage lists
-# it until SMD closes it, and no later note or reply clears it. Without that
-# record the say is ``none``: the reply says nothing about the question.
+# ``not_in_guide`` and the person hears nothing about it until it is answered. SMD
+# learns of it from the broker's record (``help_guide.not_in_guide_answer``,
+# ``shared.smd_owed``): the hourly triage lists it until SMD closes it. Without
+# that record the whole email is handed over unanswered.
 
 
 def _help_note_handler(args: dict[str, Any] | None = None, session_id: Any = "", **_: Any) -> str:

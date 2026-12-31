@@ -161,7 +161,7 @@ def asked(envelope: dict[str, Any]) -> Asked:
         raw = " ".join(str(envelope.get("matter_id") or "").split())
         mid, number = (raw.lower(), "") if _UUID.match(raw) else ("", raw)
     return Asked(
-        ref=_first(envelope, REF_KEYS),
+        ref=smd_owed.email_ref(_first(envelope, REF_KEYS)),
         sender=_first(envelope, SENDER_KEYS),
         words=str(envelope.get("request_text") or ""),
         matter_id=mid,

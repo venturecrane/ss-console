@@ -22,13 +22,13 @@ for this is the complaint" but "The source for this is the complaint".
   plain sentence the tool wrote, for example "Received. Drafting a deposition
   outline isn't switched on for your firm, so we have not started the
   deposition outline for matter 900201." A second matter for the same kind
-  of draft in one email, or too many or too large Word documents: "Let me look
-  into that. I'll reply in this thread." (the firm is never asked to send a
-  request again or a matter in its own email; SMD follows up). Stopped on our
+  of draft in one email, or too many or too large Word documents: the tool's
+  `say` is `none` (the firm is never asked to send a request again or a matter
+  in its own email). Stopped on our
   side: the same acknowledgment as accepted, because the request is recorded as
   work we owe and is followed up; the firm is never told of our failure. When
-  the tool's `say` is `none` (nothing could be recorded), say nothing about that
-  request; answer the rest of the email.
+  the tool's `say` is `none`, say nothing about that request and follow its
+  `instruction`.
 - **Not a Named Administrator, not submitted.** A sentence naming the
   reservation and who at the firm can ask. No class is named as on or off.
 - **A follow-up on a draft underway.** The tool's `say`, as given, and nothing else

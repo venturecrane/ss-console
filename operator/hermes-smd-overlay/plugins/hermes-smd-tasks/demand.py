@@ -56,6 +56,8 @@ def _refuse(reason: str) -> str:
 
 #: The broker's code for a request it recorded for SMD (workspace_broker.records_owed.WITH_SMD).
 WITH_SMD = "with_smd"
+#: ... and for one the firm's workspace has (workspace_broker.task_intake.CODE).
+HANDED = "handed_to_workspace"
 
 
 def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
@@ -71,7 +73,7 @@ def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
     return json.dumps(
         {
             "accepted": False,
-            "reason": "handed_to_workspace",
+            "reason": HANDED,
             "say": "none",
             "instruction": whole_email.INSTRUCTION,
         },
@@ -93,7 +95,7 @@ def handed(resp: dict[str, Any], origin: Any = None) -> str | None:
     return json.dumps(
         {
             "accepted": False,
-            "reason": WITH_SMD if owed else "handed_to_workspace",
+            "reason": WITH_SMD if owed else HANDED,
             "say": "none",
             "instruction": (
                 "Say nothing about this request in your reply: do not acknowledge it, refuse it or explain it. "

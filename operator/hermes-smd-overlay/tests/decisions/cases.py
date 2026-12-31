@@ -287,6 +287,9 @@ RELAY: tuple[Case, ...] = (
         _send_file_continuations=None,
         **_f(**_MSGRAPH),
     ),
+    # Step 0d (2026-12-30): the turn, or a lane, handed the email over; whoever has it sends its one reply.
+    # Last of the guards: two redraft counters are not reset between cases, so a case put earlier moves later ones.
+    case("handed_over", "guard", knobs={"handed": True}),
     # Conditions: each operand of a compound test, short-circuit included.
     case("device_same_address", "condition", cfg__device_reply_target="GREG@whitfield.example "),
     case(

@@ -11,8 +11,8 @@ WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the tur
 ``turn_prompt_id``: turns of different emails interleave on a seat, so never by order):
 
 * **With the workspace.** Set when a lane's submit answers handed with ``whole_email`` (the seat's switch,
-  ``handed_options: [whole_email]`` in its kind-proofs.yaml, read by the broker), or when the bound below
-  hands the email over. From then on a send to the email's own sender (a reply into its thread, or a message
+  ``handed_options: [whole_email]`` in its kind-proofs.yaml, read by the broker), when the bound below
+  hands the email over, or when the turn itself does (:func:`hand_over`, on any seat). From then on a send to the email's own sender (a reply into its thread, or a message
   naming the sender) and every code-running tool is refused, and the turn's closing text is not sent to the
   person: it goes on the email's hand-over row as the seat's note (``seat_note``), which the workspace lead reads
   before it writes the one reply. A send to anyone else (forward a letter to an adjuster, tell a colleague) runs
@@ -81,6 +81,7 @@ from shared import (
     inbound,
     outbound_recipient,
     own_state_writes,
+    silence,
 )
 from shared.action_classes import ActionClass, BannedToolError, classify_tool
 
@@ -128,7 +129,7 @@ ALL_REFUSAL = (
 
 @dataclass
 class _Email:
-    with_workspace: bool = False
+    handed: bool = False  # someone else finishes the email and sends its reply
     reads: int = 0
     reads_closed: bool = False
     offered: bool = False
@@ -139,7 +140,8 @@ class _Email:
     no_row: bool = False  # the offer opened nothing (refused, or never sent): nothing to settle
     owed: str = ""  # the note's line for a withheld act
     noted: bool = False  # the turn's note went to the row
-    ref: str = ""  # the email's RFC id, the broker's key for its row
+    ref: str = ""  # the one id the broker's row is under (``smd_owed.email_ref``)
+    untaken: str = ""  # the turn's own hand-over note, while the broker has not taken it
 
 
 _LOCK = threading.Lock()
@@ -172,10 +174,46 @@ def note_handed(origin: Any) -> bool:
     with _LOCK:
         rec = _get(mid, create=True)
         if rec is not None:
-            rec.with_workspace, rec.ref = True, ref
+            rec.handed, rec.ref = True, ref
     answered_messages.note(mid)  # the seat's own end-of-turn text and alarms read it as answered
     _WORKER.submit(_tell, "seat_turn_open", ref)
     return True
+
+
+def hand_over(origin: Any, note: str, matter: str | None) -> None:
+    """The turn hands its own email to someone else (``hand_over_email``): held from here as a lane's is, and its row
+    asked for now, whatever other items the email has. An answer the broker did not give is asked for again at the
+    turn's end (:func:`_note`), and after it by the NO REPLY check, from the request index."""
+    from shared import request_index, smd_owed
+
+    mid = str(getattr(origin, "message_id", "") or "").strip()
+    ref = smd_owed.email_ref(getattr(origin, "internet_message_id", ""), mid)
+    request_index.mark_turn_handed(mid, note)
+    with _LOCK:
+        rec = _get(mid, create=True)
+        if rec is None:
+            return
+        rec.handed, rec.ref = True, ref
+        rec.untaken = f"{rec.untaken}\n\n{note}".strip()
+    answered_messages.note(mid)
+    _ask(mid, matter)
+    _WORKER.submit(_tell, "seat_turn_open", ref)
+
+
+def _ask(email: str, matter: str | None = None) -> None:
+    """Ask the broker for the row of an email its turn handed over, with the note it has not taken yet."""
+    from shared import smd_owed
+
+    with _LOCK:
+        rec = _get(email)
+        ref, note = (rec.ref, rec.untaken) if rec is not None else ("", "")
+        if rec is None or not note:
+            return
+        rec.untaken = ""
+    if not smd_owed.hand_over_email(ref, note, matter=matter, graph_id=email):
+        logger.error("whole_email: the broker did not take the hand-over of %s", ref[-16:])
+        with _LOCK:
+            rec.untaken = f"{note}\n\n{rec.untaken}".strip()
 
 
 def still_at_work(email_id: str) -> None:
@@ -183,7 +221,7 @@ def still_at_work(email_id: str) -> None:
     its note (the broker's ``seat_note.TURN_LIMIT``) counts from here and not from the hand-over."""
     with _LOCK:
         rec = _get(email_id)
-        ref = rec.ref if rec is not None and rec.with_workspace and not rec.noted else ""
+        ref = rec.ref if rec is not None and rec.handed and not rec.noted else ""
     if ref:
         _WORKER.submit(_tell, "seat_turn_open", ref)
 
@@ -199,7 +237,7 @@ def _tell(verb: str, ref: str, *args: Any) -> None:
 def with_workspace(email_id: str) -> bool:
     with _LOCK:
         rec = _get(str(email_id or ""))
-        return rec is not None and rec.with_workspace
+        return rec is not None and rec.handed
 
 
 def _class(tool_name: str) -> ActionClass | None:
@@ -301,7 +339,7 @@ def refusal(
             handing = rec.offering is not None and not rec.offering.is_set()
             if rec.refusals >= REFUSALS_BEFORE_ALL:
                 message = ALL_REFUSAL
-            elif (rec.with_workspace or handing) and kind in (REPLY, CODE):
+            elif (rec.handed or handing) and kind in (REPLY, CODE):
                 message = SEND_REFUSAL
             elif rec.reads_closed and kind == READ:
                 message = READ_REFUSAL
@@ -337,7 +375,7 @@ def observe(call: Any, *, is_send: bool) -> None:
             rec.reads = 0 if kind == ACT else rec.reads + (1 if kind == READ else 0)
             if rec.reads < READS_BEFORE_HANDED or rec.reads_closed:
                 return
-            if rec.with_workspace:
+            if rec.handed:
                 rec.reads_closed = True
                 return
             if rec.offered or rec.sent or answered_messages.answered(email):
@@ -400,7 +438,7 @@ def _hand_over(email: str, ref: str, matter: str | None) -> None:
             rec = _get(email, create=True)
             late = rec is None or rec.unheld or rec.sent
             if rec is not None and not late:
-                rec.with_workspace = rec.reads_closed = True
+                rec.handed = rec.reads_closed = True
         if late:  # the turn's end did not wait for this answer: its own word settles the row (end_of_turn)
             logger.info("whole_email: %s was handed after its turn stopped holding it", ref[-16:])
             return
@@ -420,12 +458,12 @@ def _held(email: str) -> bool:
         rec = _get(email)
         if rec is None:
             return False
-        if not rec.with_workspace and rec.offering is not None and not rec.offering.is_set():
+        if not rec.handed and rec.offering is not None and not rec.offering.is_set():
             rec.unheld = True
             logger.info(
                 "whole_email: the bound's offer of %s had no answer at the turn's end", email[-16:]
             )
-        return rec.with_workspace
+        return rec.handed
 
 
 def hold_owed_act(origin: Any, readback: str) -> bool:
@@ -452,8 +490,14 @@ def hold_owed_act(origin: Any, readback: str) -> bool:
 
 
 def _note(origin: Any, text: str) -> None:
-    """The note (or, with no text, the turn's end alone) to the email's row, on the worker."""
-    _WORKER.submit(_tell, "seat_note", str(getattr(origin, "internet_message_id", "") or ""), text)
+    """The note (or, with no text, the turn's end alone) to the email's row, on the worker, after a hand-over the
+    broker has not taken yet."""
+    email = str(getattr(origin, "message_id", "") or "")
+    with _LOCK:
+        rec = _get(email)
+        ref = rec.ref if rec is not None else ""
+    _WORKER.submit(_ask, email)
+    _WORKER.submit(_tell, "seat_note", ref, text)
 
 
 def keep_as_note(origin: Any, text: str) -> bool:
@@ -471,7 +515,7 @@ def keep_as_note(origin: Any, text: str) -> bool:
             owed = rec.owed if rec is not None else ""
             if rec is not None:
                 rec.noted = True
-        _note(origin, "\n\n".join(part for part in (str(text or "").strip(), owed) if part))
+        _note(origin, "\n\n".join(part for part in (silence.without_mark(text), owed) if part))
     except Exception:  # noqa: BLE001 - the email is the workspace's whatever the note did
         logger.warning("whole_email: keeping the closing text as a note failed", exc_info=True)
     return True
@@ -487,8 +531,8 @@ def end_of_turn(origin: Any, replied: Any = None) -> None:
     email = str(getattr(origin, "message_id", "") or "")
     with _LOCK:
         rec = _get(email) if email else None
-        held = rec is not None and rec.with_workspace and not rec.noted
-        offered = rec is not None and not rec.with_workspace and rec.offered and bool(rec.ref)
+        held = rec is not None and rec.handed and not rec.noted
+        offered = rec is not None and not rec.handed and rec.offered and bool(rec.ref)
         ref = rec.ref if rec is not None else ""
     if held:
         keep_as_note(origin, "")
@@ -527,6 +571,7 @@ __all__ = [
     "REPLY",
     "SEND_REFUSAL",
     "end_of_turn",
+    "hand_over",
     "hold_owed_act",
     "is_send",
     "keep_as_note",

@@ -24,7 +24,7 @@ import time
 
 import pytest
 
-from shared import capabilities, output_classes, reply_could_not, rule_dispatch, send_dispatch
+from shared import capabilities, output_classes, rule_dispatch, send_dispatch, silence
 from shared import operations_request as ops_request
 from shared import rule_confirm as rc
 from shared.customer_config import CustomerConfig
@@ -129,18 +129,18 @@ def test_a_missing_message_id_says_so_rather_than_going_quiet():
 
 
 def test_the_fixed_reply_promises_nothing_about_the_future():
-    # 2026-12-12: the person hears the owner's one sentence, never who decides.
-    assert reply_could_not.LOOK_INTO in ops_request.FIXED_REPLY
+    # 2026-12-12: the person hears nothing now, and never who decides.
+    assert silence.SAY_NOTHING in ops_request.FIXED_REPLY
     assert "passed your request" not in ops_request.FIXED_REPLY
-    assert "do not say when or whether it will happen" in ops_request.FIXED_REPLY
+    assert "Do not say when or whether it will happen" in ops_request.FIXED_REPLY
 
 
 def test_the_refused_reply_says_it_was_not_passed_on():
     text = ops_request.REFUSED_REPLY.format(reason="the turn was tainted")
     assert "COULD NOT pass the request on" in text
     assert "the turn was tainted" in text
-    assert "Do not say it was passed on" in text
-    assert reply_could_not.LOOK_INTO in text and "themselves" not in text
+    assert "that it was passed on" in text
+    assert silence.HAND_OVER in text and "themselves" not in text
 
 
 def test_a_summary_is_bounded_and_folded():
@@ -378,14 +378,13 @@ def test_whatever_the_ask_the_operator_is_told_only_the_owners_sentence(plugin, 
     The first two came from what this tool told the model; the address from the
     lapse letter the attorney was answering (removed by #4587). For any ask only
     SMD decides (a different ask, a different kind of decision) the tool now
-    tells the model the owner's sentence and forbids naming who decides,
-    saying it was passed on, and giving an address."""
+    tells the model to say nothing about it, who decides it and that it was
+    passed on included."""
     mod, _state = plugin
     mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
     reply = mod._operations_request({"summary": summary}, session_id="sess-1")
     assert reply == ops_request.FIXED_REPLY
-    assert f'"{reply_could_not.LOOK_INTO}"' in reply
-    for forbidden in ("Do not name SMD", "do not say it was passed on", "do not give an address"):
+    for forbidden in (silence.SAY_NOTHING, "who decides it", "that it was passed on"):
         assert forbidden in reply
     # No status: the old "do not say that you have started doing it" became "it
     # has not been started" about a document delivered five days before.
@@ -410,7 +409,7 @@ def test_an_operations_request_that_could_not_go_says_it_did_not(plugin):
     assert "COULD NOT pass the request on" in reply
     assert "tainted" in reply
     # A failure on our side is never the firm's to fix (2026-12-12).
-    assert reply_could_not.LOOK_INTO in reply and "themselves" not in reply
+    assert silence.HAND_OVER in reply and "themselves" not in reply
 
 
 def test_an_operations_request_whose_answer_was_lost_is_neither_withdrawn_nor_resent(plugin):
@@ -1331,7 +1330,7 @@ def test_the_pass_on_turn_may_not_describe_a_routine_nobody_has_built(plugin, bo
     mod._note_operations_sent("sess-1")
     block = mod._operations_gate("sess-1", "smd_send_message", {"text": body})
     assert block is not None
-    assert reply_could_not.LOOK_INTO in block["message"]
+    assert silence.SAY_NOTHING in block["message"]
 
 
 @pytest.mark.parametrize(
@@ -1380,7 +1379,7 @@ def test_the_pass_on_turn_may_not_promise_a_routine_by_pronoun(plugin, body):
     mod._note_operations_sent("sess-1")
     block = mod._operations_gate("sess-1", "smd_send_message", {"text": body})
     assert block is not None
-    assert reply_could_not.LOOK_INTO in block["message"]
+    assert silence.SAY_NOTHING in block["message"]
 
 
 @pytest.mark.parametrize(

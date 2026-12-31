@@ -205,6 +205,11 @@ RELAY = Decision(
             "is a recorded edge; its answer reaches the recorded _WORKING_DRAFTS.track "
             "and _deliver_job_reply",
         ),
+        (
+            "whole_email.with_workspace",
+            "step 0d (2026-12-30): whether the email was handed over; no in every case but the "
+            "handed knob, whose yes is the recorded _held and _discard_drafts",
+        ),
         ("relay.RateDecision", "builds a value; what it decides reaches the recorded calls"),
         (
             "_TURN_SAYS.get",
@@ -414,6 +419,7 @@ SELECTION: tuple[str, ...] = (
     "tests/test_device_senders.py",
     "tests/test_event_deletion_act.py",
     "tests/test_firm_captions.py",
+    "tests/test_hand_over_email.py",
     "tests/test_handover_row_matter.py",
     "tests/test_job_reply_sent_by_seat.py",
     "tests/test_matter_file_facts.py",

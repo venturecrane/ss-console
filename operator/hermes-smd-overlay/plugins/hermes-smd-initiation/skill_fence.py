@@ -40,7 +40,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from shared.customer_config import CustomerConfig
-from shared.reply_could_not import LOOK_INTO
+from shared.silence import HAND_OVER
 
 logger = logging.getLogger(__name__)
 
@@ -72,14 +72,14 @@ def refusal(slug: str) -> str:
     if not slug:
         return (
             "could not read there: that path includes the skills directory, and only the skills "
-            "this seat enables can be loaded. Read or search a narrower path; if a skill was "
-            f'wanted, run nothing from it: write only "{LOOK_INTO}" in its place, and never approximate '
-            "its output."
+            "this seat enables can be loaded. Read or search a narrower path. If a skill was "
+            "wanted for an email, run nothing from it and never approximate its output; "
+            + HAND_OVER
         )
     return (
         f"could not load the {slug} skill: it is not enabled on this seat, so its procedure "
-        f'cannot be run here. Run nothing from it: write only "{LOOK_INTO}" in its place, and never '
-        "approximate its output."
+        "cannot be run here. Run nothing from it and never approximate its output. If an email asked "
+        "for it, " + HAND_OVER
     )
 
 

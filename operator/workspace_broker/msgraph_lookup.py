@@ -240,6 +240,7 @@ def participants_of(ops: MsGraphOps, graph_message_id: str) -> dict[str, object]
         "to": _address_list(m.get("toRecipients")),
         "cc": _address_list(m.get("ccRecipients")),
         "conversation_id": str(m.get("conversationId") or ""),
+        "internet_message_id": str(m.get("internetMessageId") or "").strip(),
         "subject": str(m.get("subject") or ""),
     }
 

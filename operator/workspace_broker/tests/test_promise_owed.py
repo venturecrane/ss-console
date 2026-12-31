@@ -82,7 +82,7 @@ def test_only_the_look_into_sentence_opens_a_row_for_a_request_no_tool_took(tmp_
     said = "Let me look into that. I'll reply in this thread."
     assert promise_owed.code_of({"comment": said}) == "looking_into"
     _reply(broker, said)
-    assert [(k, r) for k, r, _why in _owed(broker)] == [(smd_owed.KIND_NOT_FULFILLED, GRAPH_ID)]
+    assert [(k, r) for k, r, _why in _owed(broker)] == [(smd_owed.KIND_NOT_FULFILLED, IMID)]
 
 
 @pytest.mark.parametrize("words", [PROMISE, DECLINE])
@@ -91,7 +91,7 @@ def test_a_promising_reply_is_sent_with_its_owed_row_written_first(tmp_path, wor
     broker = _broker(tmp_path, box)
     _reply(broker, words)
     assert len(box.replies()) == 1
-    assert [(k, r) for k, r, _why in _owed(broker)] == [(smd_owed.KIND_NOT_FULFILLED, GRAPH_ID)]
+    assert [(k, r) for k, r, _why in _owed(broker)] == [(smd_owed.KIND_NOT_FULFILLED, IMID)]
     assert GRAPH_ID in _answered(broker)
 
 
@@ -141,7 +141,7 @@ def _no_reply_offers(broker, tmp_path, monkeypatch) -> list[str]:
         received_at=time.time() - 45 * 60,
     )
     asked: list[str] = []
-    monkeypatch.setattr(seat_owed, "hand_over_no_reply", lambda ref: asked.append(ref) or True)
+    monkeypatch.setattr(seat_owed, "hand_over_no_reply", lambda ref, **_ids: asked.append(ref) or True)
     request_cards.send_due_cards(
         slug="firm",
         key="k3y",
@@ -192,7 +192,7 @@ def test_on_a_switched_seat_the_promise_is_the_emails_hand_over_row(tmp_path, mo
     broker = _broker(tmp_path, box)
     _reply(broker, PROMISE)
     ((kind, ref, why),) = _owed(broker)
-    assert (kind, ref, why) == (smd_owed.KIND_NOT_FULFILLED, GRAPH_ID, handover.COULD_NOT_REPLY)
+    assert (kind, ref, why) == (smd_owed.KIND_NOT_FULFILLED, IMID, handover.COULD_NOT_REPLY)
 
 
 def test_on_an_unswitched_seat_the_promise_is_smds_owed_item(tmp_path, monkeypatch) -> None:
@@ -200,7 +200,7 @@ def test_on_an_unswitched_seat_the_promise_is_smds_owed_item(tmp_path, monkeypat
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     _reply(broker, PROMISE)
-    assert _owed(broker) == [(smd_owed.KIND_NOT_FULFILLED, GRAPH_ID, "")]
+    assert _owed(broker) == [(smd_owed.KIND_NOT_FULFILLED, IMID, "")]
 
 
 def _seat_owe(broker) -> bool:

@@ -452,7 +452,7 @@ def test_a_seat_pointer_of_another_layout_installs_the_latest_of_the_images_layo
     publish(s3, V1, layout=None)  # the seat pointer: a pre-rename bundle
     d = run(s3, tmp_path)
     assert (d.source, d.version, d.path) == ("installed", V2, store(tmp_path) / V2)
-    assert (d.layout, d.via) == (4, "layout-latest")
+    assert (d.layout, d.via) == (TASKS.layout, "layout-latest")
     assert d.describe() == "layout 5, via layout-latest"
     assert f"names jobs {V1}, layout 1; this image mounts layout 5" in d.reasons[0]
     assert current(tmp_path) == V2
@@ -473,7 +473,12 @@ def test_the_new_names_image_over_a_layout_three_pointer_and_back_again(tmp_path
     publish(s3, V2, seat=False, latest=True)
 
     new = run(s3, tmp_path)  # the image goes first; the pointer still names layout 4
-    assert (new.version, new.layout, new.via, current(tmp_path)) == (V2, 4, "layout-latest", V2)
+    assert (new.version, new.layout, new.via, current(tmp_path)) == (
+        V2,
+        TASKS.layout,
+        "layout-latest",
+        V2,
+    )
     publish(s3, V2)  # the tick moves the pointer
     assert run(s3, tmp_path).via == "seat pointer"
 

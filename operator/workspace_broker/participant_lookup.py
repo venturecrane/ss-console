@@ -77,6 +77,7 @@ def _as_participants(found: dict[str, Any], message_id: str) -> Participants:
         cc=tuple(str(a) for a in found.get("cc") or []),
         conversation_id=str(found.get("conversation_id") or ""),
         message_id=message_id,
+        internet_message_id=str(found.get("internet_message_id") or ""),
         subject=str(found.get("subject") or ""),
     )
 

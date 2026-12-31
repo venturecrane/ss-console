@@ -99,9 +99,8 @@ def test_too_many_word_documents_queue_nothing(drafting, monkeypatch) -> None:  
     out = json.loads(mod.drafting_task_submit({**MATTER, "document_class": "discovery_set"}))
     assert out["accepted"] is False and out["code"] == "too_many_attachments"
     # Nothing was queued, and the firm is never asked to send it again
-    # (2026-12-03): the Operator owns the follow-up, and the reply's
-    # looking_into stamp records it as work SMD owes.
-    assert out["say"] == "Let me look into that. I'll reply in this thread."
+    # (2026-12-03): the email is handed over unanswered.
+    assert out["say"] == "none" and out["instruction"] == mod.HAND_OVER_INSTRUCTION
     assert client.envelopes == []
 
 
