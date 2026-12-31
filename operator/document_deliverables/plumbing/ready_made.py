@@ -110,8 +110,7 @@ def _launch(home: Path, entry: dict[str, Any], name: str, words: list[str], lock
     whole(run.with_suffix(".run"), json.dumps({"name": str(entry["name"]), "words": words, "at": time.time()}))
     cmd = ["/bin/sh", "-c", RUN, str(run.with_suffix(".end")), *_filled(entry["start"], home, settings, words)]
     with run.with_suffix(".out").open("w", encoding="utf-8") as out:
-        at = _there(settings, OPS_SIDE_RUN=f"{home.name} {name}")
-        subprocess.Popen(cmd, **at, stdin=subprocess.DEVNULL, stdout=out, stderr=errors,  # noqa: S603 - the settings' own command; the agent's words go to it as arguments, never into the shell's text
+        subprocess.Popen(cmd, **_there(settings, OPS_SIDE_RUN=f"{home.name} {name}"), stdin=subprocess.DEVNULL, stdout=out, stderr=errors,  # noqa: S603 - the settings' own command; the agent's words go to it as arguments, never into the shell's text
                          pass_fds=(lock,), start_new_session=True)  # fmt: skip
 
 
@@ -180,18 +179,15 @@ def accept(home: Path, raw: dict[str, Any], result: dict[str, Any], files: list[
            settings: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
     """What every ``accept`` declared adds to the reply's record, once all have passed the work; else :class:`Refused`."""
     out: dict[str, Any] = {}
-    for name, entry in declared(settings).items():
-        if "accept" not in entry:
-            continue
-        got = _ask(entry["accept"], home, settings, json.dumps({"row": raw, "result": result, "files": files}))
+    for name, asks in ((name, entry["accept"]) for name, entry in declared(settings).items() if "accept" in entry):
+        got = _ask(asks, home, settings, json.dumps({"row": raw, "result": result, "files": files}))
         lines = [line.strip() for line in got.stdout.splitlines() if line.strip()]
         try:
             added = json.loads(lines[-1]) if lines and got.returncode == 0 else {}
         except ValueError:
             added = None
         if got.returncode != 0 or not isinstance(added, dict):
-            judged = lines if got.returncode in (1, 3) else []
-            raise Refused(name, judged, fix=got.returncode == 1)
+            raise Refused(name, lines if got.returncode in (1, 3) else [], fix=got.returncode == 1)
         out |= added
     return out
 
