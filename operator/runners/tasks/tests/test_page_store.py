@@ -67,7 +67,7 @@ def test_a_store_this_process_cannot_read_is_a_miss_not_a_crash(store_dir: Path)
 
 
 def test_any_reading_serves_a_finished_page_whichever_work_kind_read_it_and_claims_nothing(store_dir: Path) -> None:
-    """The request planner's read (workrunner_adapters/doc_pages ``transcribed``): it pays for nothing, so any
+    """The request planner's read (document_deliverables/support/doc_pages ``transcribed``): it pays for nothing, so any
     lane's finished reading of the page is its text; a failure, another page or another file is none."""
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)

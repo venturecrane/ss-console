@@ -150,7 +150,7 @@ MOVED = {
     "scripts/lib/lane-proofs-publish.sh": "scripts/lib/kind-proofs-publish.sh",
 }
 #: The workspace's own programs (slice D) follow only what the seat's code they run reads.
-LATER = ("operator/eight/", "operator/workrunner/", "operator/workrunner_adapters/", "operator/ops-machine/")
+LATER = ("operator/document_deliverables/", "operator/eight/", "operator/workrunner/", "operator/workrunner_adapters/", "operator/ops-machine/")
 #: What a seat once said, kept as it was said, and the files that speak to two releases.
 RECORDED = (
     "docs/", "migrations/", "scripts/rename/", "scripts/sprawl/", ".claude/", ".stitch/", ".design/",

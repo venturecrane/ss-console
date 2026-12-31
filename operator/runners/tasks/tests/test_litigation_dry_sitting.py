@@ -1,4 +1,4 @@
-"""A litigation status list as a $0 DRY SITTING (workrunner_adapters/dry_sitting.py), end to end: the work
+"""A litigation status list as a $0 DRY SITTING (document_deliverables/support/dry_sitting.py), end to end: the work
 runner's own sitting (litigation_sitting.py) and the jobs runner's own job (``jobs litigate``), against the
 REAL broker and the REAL lane on the seat side, with no seat write of any kind and no model call.
 
@@ -45,8 +45,8 @@ from tasks.litigation import workspace_task as wj
 from tasks.litigation.run import LitigationRun
 from tasks.matter import store as page_store
 from tasks.paid import session as paid_session
-from workrunner_adapters import dry_sitting
-from workrunner_adapters import litigation_sitting as ls
+from document_deliverables.support import dry_sitting
+from document_deliverables.support import litigation_sitting as ls
 
 #: The seat's read-only ops a dry sitting may ask of it.
 READS = {"envelope", "litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"}
@@ -244,7 +244,7 @@ def test_a_dry_read_of_a_task_never_taken_is_refused_to_anyone_but_the_workspace
 
 
 def test_a_dry_litigation_task_never_runs_outside_its_out_folder(tmp_path) -> None:
-    from workrunner_adapters import litigation_dry
+    from document_deliverables.support import litigation_dry
 
     with pytest.raises(litigation_dry.OutsideScratch):
         litigation_dry.lay_scratch(tmp_path / "elsewhere" / "job", tmp_path / "out", None, None)

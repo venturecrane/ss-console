@@ -273,19 +273,19 @@ def graph():
 OUTSIDE = {
     "chronology_job": (
         "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
-        "accepted ledger for its kind, base and examples, through workrunner_adapters/seat_scripts.py "
-        "LIBRARY_SCRIPT (tested in workrunner_adapters/tests), and its write step makes the document in "
+        "accepted ledger for its kind, base and examples, through document_deliverables/support/seat_scripts.py "
+        "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),
     "demand_job": (
         "a demand request is handed to the firm's workspace at intake, whose roles read its variant's library "
-        "slot through the seat's library call (operator/eight/plumbing/library.py, tested in eight/tests); the "
+        "slot through the seat's library call (operator/document_deliverables/plumbing/library.py, tested in document_deliverables/tests); the "
         "demand job that made it on the workspace was removed on 2026-12-27"
     ),
     "workspace_lead": (
         "a request handed to the firm's ops workspace is drafted there by its lead, which reads the kind's "
-        "library slot through the seat's library call (workrunner_adapters/row_library.py, row_tools library, "
-        "tested in workrunner_adapters/tests)"
+        "library slot through the seat's library call (document_deliverables/support/row_library.py, row_tools library, "
+        "tested in document_deliverables/support/tests)"
     ),
 }
 

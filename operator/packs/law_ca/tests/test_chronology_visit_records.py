@@ -11,8 +11,8 @@ import pytest
 
 from packs.law_ca.chronology import common
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
-from workrunner.core import declaration
-from workrunner.api import Done
+from document_deliverables.runs.core import declaration
+from document_deliverables.runs.api import Done
 
 
 def test_the_records_brief_asks_only_who_each_page_is_of_and_the_billed_lines() -> None:

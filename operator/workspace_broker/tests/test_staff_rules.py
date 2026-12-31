@@ -1006,7 +1006,7 @@ COMPEL = "Every motion to compel should attach the meet and confer letter."
 
 def _laid(tmp_path, kind: str, name: str = "") -> tuple[str, str]:
     """rules.txt as laid before the Worker for a ``kind`` ``name`` signs: (in scope, for other documents)."""
-    from eight.plumbing import library
+    from document_deliverables.plumbing import library
 
     files = {
         rel: path.read_text()

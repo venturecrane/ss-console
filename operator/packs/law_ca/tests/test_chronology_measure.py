@@ -17,7 +17,7 @@ import pytest
 from packs.law_ca.chronology import common, entry_parts as EP, measure, measure_match as MM, measure_read as MR
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
-from workrunner.api import Done, NeedHelp
+from document_deliverables.runs.api import Done, NeedHelp
 
 NOTES = "Medical Chronology - Review Notes.docx"
 #: A fact the ED's first page prints that no entry states: a correct reader of that page finds it missing.
@@ -367,7 +367,7 @@ def test_a_cleared_void_files_saying_the_check_could_not_be_completed(tmp_path: 
 
 
 def test_the_kind_declares_the_step_before_cite_and_its_two_stops() -> None:
-    from workrunner.core import declaration
+    from document_deliverables.runs.core import declaration
 
     decl = declaration.load(cs.KIND / "kind.toml")
     order = list(decl.order)

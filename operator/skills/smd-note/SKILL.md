@@ -103,6 +103,6 @@ that cannot go as approved does not go, and SMD sees that it did not.
 ## How to Run
 
 SMD records and sends a note from the firm's ops workspace with
-`python -m workrunner_adapters.note_by_hand`, which reaches the seat's broker
+`python -m document_deliverables.support.note_by_hand`, which reaches the seat's broker
 (runbook: `docs/runbooks/operator/smd-note.md`). Nothing wakes this skill. The
 firm does not switch this skill on or off and never triggers it.

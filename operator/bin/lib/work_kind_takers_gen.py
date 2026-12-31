@@ -1,7 +1,7 @@
 """What still takes a job queued on a seat, by its lane key, computed from the two places that decide it.
 
 * The firm's workspace takes a waiting job of a kind in a workspace's ``workrunner.enabled_kinds``
-  (``ops-machine/workspaces.json``), read off the seat by ``ops-machine/finisher/candidates.py``: its
+  (``ops-machine/workspaces.json``), read off the seat by ``document_deliverables/pickup/candidates.py``: its
   ``LANE_KINDS`` maps a lane's keys to its kind, and a drafting key's kind is its class.
 * The seat runs a job itself when the ``jobs`` command its lane's child starts is one the build still has
   (``tasks/seat_verbs.VERBS``; on a seat, ``tasks/work_kind_proof.runs_on_seat``).
@@ -81,7 +81,9 @@ def constants() -> list[tuple[str, str, tuple[str, ...]]]:
     machine = OPERATOR / "ops-machine"
     spaces = json.loads((machine / "workspaces.json").read_text(encoding="utf-8"))["workspaces"].values()
     enabled = {k for ws in spaces for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])}
-    kinds = _module("_candidates_for_work_kind_takers", machine / "finisher" / "candidates.py").LANE_KINDS
+    kinds = _module(
+        "_candidates_for_work_kind_takers", OPERATOR / "document_deliverables" / "pickup" / "candidates.py"
+    ).LANE_KINDS
     return [(*_WORKSPACE, workspace_keys(enabled, dict(kinds))), (*_SEAT, seat_run_keys())]
 
 

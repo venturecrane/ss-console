@@ -57,16 +57,16 @@ line breaks survive. The command reaches the seat itself (`--seat-app`).
 
 ```bash
 # 1. Find her request email's Graph id.
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --recent --match "<surname or matter number>"
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> --recent --match "<surname or matter number>"
 
 # 2. Dry run, BEFORE anything is filed: who it reaches, who is copied, the exact
 #    words, the digest. Writes nothing. Every check on the words runs here.
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> <graph_id> --text-file note.txt \
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> <graph_id> --text-file note.txt \
   --approved-by <who> [--filed <local copy of each document filed> ...] --dry-run
 
 # 3. File (and, for a hand filing, record) the documents. Then, with the
 #    Captain's approval of the dry run's output:
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> <graph_id> --text-file note.txt \
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> <graph_id> --text-file note.txt \
   --approved-by <who> [--filed <local copy of each document filed> ...] --confirm <digest>
 ```
 
@@ -85,7 +85,7 @@ the thread the note answers when that is another. Make the correction from the f
 `~/workrunner/<row id>/staged/filed/`, never from the Worker's own copy: saving strips hidden data, so the two differ:
 
 ```bash
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --corrected <row id of the latest request that delivered the file> \
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> --corrected <row id of the latest request that delivered the file> \
   --file <Smokeball file id>=<local copy of the corrected file> [--file ... ]
 ```
 
@@ -129,11 +129,11 @@ the exact printed text), plus a **subject** the Captain approves too. Then:
 ```bash
 # Dry run: To, Subject, each matter with the name Smokeball gives it, the plain
 # numbers, any dates or case numbers the words state, the words, the digest.
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin address> --subject "<subject>" \
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> --to <admin address> --subject "<subject>" \
   --text-file note.txt --approved-by <who> [--plain-number 140 ...] --dry-run
 
 # Live, with the Captain's approval of that output:
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin address> --subject "<subject>" \
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> --to <admin address> --subject "<subject>" \
   --text-file note.txt --approved-by <who> [--plain-number 140 ...] --confirm <digest>
 ```
 
@@ -173,10 +173,10 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
 - A note is one message. A conversation is not a note: if she answers, her
   reply is an ordinary inbound turn.
 
-Code: `operator/workrunner_adapters/note_by_hand.py` and `seat_notes.py` (the
+Code: `operator/document_deliverables/support/note_by_hand.py` and `seat_notes.py` (the
 seat calls); corrections `operator/runners/tasks/tasks/handover_seat.py`
 (`correct`) and `operator/workspace_broker/handover_correct.py`; broker
 `operator/workspace_broker/note_send.py`, `note_verbs.py`, `note_ledger.py`, `note_identifiers.py`. A workspace task's one fixed question
 to the firm goes the same way (`seat_calls.py` `op_ask`). Tests:
 `operator/workspace_broker/tests/test_note_send.py`,
-`operator/workrunner_adapters/tests/test_note_by_hand.py`.
+`operator/document_deliverables/support/tests/test_note_by_hand.py`.

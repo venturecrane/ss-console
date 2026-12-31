@@ -136,7 +136,7 @@ def test_a_refused_scheduled_entry_reaches_the_workspace_as_not_finished(
 ) -> None:
     """The workspace waits on ``seat_paused`` alone, so a scheduled run's entry ends its try, never as delivered or
     already delivered, and never as a job the seat turned down (exit 2)."""
-    from workrunner_adapters import seat_negotiation
+    from document_deliverables.support import seat_negotiation
 
     task, rec, dry = run_of(tab, capsys, "15,000")
     limit(how)

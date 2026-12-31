@@ -6,7 +6,7 @@ pypdf read a PDF with bytes before the header too (NULs, a text line, a byte-ord
 (a picture, a Word file, an email) keeps its own route, whatever its bytes hold: an email can quote a PDF's header.
 
 The one home of the rule. Standard library only: the workspace adapters load it by its path
-(``workrunner_adapters/chron_records.py`` ``is_pdf``), never putting the jobs runner on their path.
+(``document_deliverables/support/chron_records.py`` ``is_pdf``), never putting the jobs runner on their path.
 """
 
 from __future__ import annotations

@@ -72,6 +72,20 @@ describe('ops-workspace-automode', () => {
     ])
   })
 
+  // A rule that names a program by its folder stops saying anything the day the folder moves, and this file is in the
+  // image, which is not rebuilt for that. So it says the system's name and never its code's, old or new.
+  it("names no folder or package of the system's code, by any name it has had", () => {
+    const code =
+      /\b(eight|workrunner|workrunner_adapters|document_deliverables|jobs|tasks)(\.\w|\/[a-z_]+\.py)|operator\/\w+\//
+    const said = Object.values(JSON.parse(readFileSync(TEMPLATE, 'utf8')) as AutoMode).flat()
+    expect(said.filter((r) => code.test(r))).toEqual([])
+    for (const old of [
+      'python -m eight.tool save',
+      'operator/document_deliverables/pages/worker.md',
+    ])
+      expect(old).toMatch(code)
+  })
+
   it('keeps every other key and replaces a stale autoMode block', () => {
     const settings = join(home(), 'settings.json')
     writeFileSync(

@@ -223,7 +223,7 @@ describe("seat-probe.sh bounds a waiting caller's command on the seat (2026-12-1
   // A client workspace's call also names its release guard (runners/tasks/tasks/seat_bound.py): the guard's
   // argument stays in the process table while the call runs (the release waits for it), and the guard
   // refuses the call before it runs while a release is restarting the seat. The guards here are stand-ins;
-  // the real one is run in operator/workrunner_adapters/tests/test_seat_release_guard.py.
+  // the real one is run in operator/document_deliverables/support/tests/test_seat_release_guard.py.
   const b64 = (s: string) => Buffer.from(s).toString('base64')
   const CALL = 'smd-workspace-call:workspace:880'
 

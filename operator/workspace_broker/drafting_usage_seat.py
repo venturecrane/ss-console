@@ -27,7 +27,7 @@ from .recipient_policy import normalize_address
 logger = logging.getLogger(__name__)
 
 UNREAD, EMAIL_FAILED = "drafting_limit_unread", "drafting_email_failed"
-#: The word a held row is answered with (``eight/plumbing``: ``AWAITING``).
+#: The word a held row is answered with (``document_deliverables/plumbing``: ``AWAITING``).
 AWAITING = "awaiting_approval"
 
 

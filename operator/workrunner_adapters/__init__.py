@@ -1,1 +1,5 @@
-"""Adapters that run the job runner outside a seat: a case-folder Doorway, model adapters, the rehearsal."""
+"""The old name of ``document_deliverables.support`` (document_deliverables/support/old_names.py)."""
+
+from document_deliverables.support.old_names import stand_in
+
+stand_in(__name__, "document_deliverables.support")

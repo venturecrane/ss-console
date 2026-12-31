@@ -73,7 +73,7 @@ def _enabled() -> set[str]:
 
 def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
     """The committed copy against the workspace's switched-on kinds, for every lane with a queue."""
-    path = work_kind_takers_gen.OPERATOR / "ops-machine/finisher/candidates.py"
+    path = work_kind_takers_gen.OPERATOR / "document_deliverables/pickup/candidates.py"
     kinds = work_kind_takers_gen._module("_candidates_under_test", path).LANE_KINDS
     enabled, seat = _enabled(), work_kind_takers_gen.seat_run_keys()
     assert enabled and seat

@@ -55,10 +55,10 @@ which, repo, op, args = sys.argv[1:]
 args = json.loads(args)
 say = lambda line: print(line, file=sys.stderr)
 if which == "adapter":
-    from workrunner_adapters import seat_calls
+    from document_deliverables.support import seat_calls
     print(json.dumps(seat_calls.RealSeat("hermes-example", Path(repo), log=say)(op, args)))
 else:
-    from eight.plumbing.seat import RealSeat
+    from document_deliverables.plumbing.seat import RealSeat
     print(json.dumps(RealSeat("hermes-example", Path(repo), log=say).call(op, **args)))
 """
 

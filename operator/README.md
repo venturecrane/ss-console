@@ -46,7 +46,7 @@ operator/
 ├── hermes-smd-overlay/             # the seat runtime overlay: plugins, gates, bootstrap (ADR 0095)
 ├── workspace_broker/               # the seat's broker: mail, ledgers, the hand-over to the firm's workspace
 ├── workrunner/                     # the rebuilt Document Deliverables System (ADR 0108): records, the negotiation watch and any job queued on a seat run on it
-├── workrunner_adapters/            # the older jobs' doors to a seat, the measured chronology run, and the tools for finishing a request by hand (row_tools)
+├── document_deliverables/support/            # the older jobs' doors to a seat, the measured chronology run, and the tools for finishing a request by hand (row_tools)
 ├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
 ├── runners/                        # the seat's older jobs code (runners/tasks), still imported by the new route
 ├── eight/                          # the workspace's roles (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply

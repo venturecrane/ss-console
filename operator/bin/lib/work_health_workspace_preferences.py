@@ -2,7 +2,7 @@
 its hand-work tasks (work_health_workspace_tasks.py, work-health.py --machines; 2026-12-23).
 
 A signer's standing rule for a kind, named by the lead from their own message, is checked on the workspace and kept
-by the seat (operator/workrunner_adapters/result_preferences.py). One that could not be kept must not vanish: the
+by the seat (operator/document_deliverables/support/result_preferences.py). One that could not be kept must not vanish: the
 workspace's own checkout prints, with no seat call,
 
 * ``PREFERENCE <epoch> <row> <code>``: one line for each preference of a row dropped by the check for a kind the
@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from bin.lib import work_health as wh
+from bin.lib.workspace_python import run_in_checkout
 
 KIND = "signer_preference_not_kept"
 RANK = 23
@@ -33,11 +34,7 @@ WITHIN = timedelta(days=2)
 GAP = "signers' preferences not checked: the listing did not run."
 #: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``listed`` prints its own
 #: ``PREFERENCESLISTED`` last: a run that stops early prints none.
-COMMAND = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.result_preferences listed '
-    '"$HOME/workrunner" 2>/dev/null); '
-)
+COMMAND = run_in_checkout("support.result_preferences", 'listed "$HOME/workrunner"')
 _LINE = re.compile(r"^PREFERENCE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([a-z_]{1,40})$")
 _SAYS = {
     "not_store_kind": "names a kind the firm's rules cannot be kept for yet",

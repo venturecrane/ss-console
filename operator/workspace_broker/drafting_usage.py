@@ -2,7 +2,7 @@
 
 The firm pays for drafting at its actual AI cost, up to an agreed amount a cycle (``drafting_cost_limit`` in its
 ``customer.yaml``; a seat without the block has no limit). The workspace reports what each request's runs cost
-(``workrunner_adapters/usage_report.py``), ``drafting_usage_store`` keeps it, and this module alone says what is billed
+(``document_deliverables/support/usage_report.py``), ``drafting_usage_store`` keeps it, and this module alone says what is billed
 and what is free, the total, the amount in force, when new drafting waits, which email is due and what a yes approves.
 
 * BILLED: the runs that made a delivered document, and its first check. FREE: every fix and its re-check, a step run

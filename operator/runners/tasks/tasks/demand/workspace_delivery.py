@@ -25,7 +25,7 @@ from ..hand_delivery import Refused
 from ..work_kind_proof import WORKSPACE_STATE
 from ..proof import watch
 
-#: ``--by`` for the work runner's own delivery (``workrunner_adapters/seat_calls.py`` ``BY``).
+#: ``--by`` for the work runner's own delivery (``document_deliverables/support/seat_calls.py`` ``BY``).
 DOCUMENT_DELIVERABLES = "workrunner"
 DOCUMENT_DELIVERABLES_EVENT = "workrunner_delivery"
 

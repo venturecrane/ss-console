@@ -70,7 +70,7 @@ def test_a_bad_example_is_an_item_and_stands_while_unread(tmp_path: Path) -> Non
 
 
 def test_an_old_checkout_is_a_gap_never_clean(tmp_path: Path) -> None:
-    for out in ("", "STOCKRUN 0 ok\n", "No module named workrunner_adapters.stock_keeper\n"):
+    for out in ("", "STOCKRUN 0 ok\n", "No module named document_deliverables.support.stock_keeper\n"):
         items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(out))
         assert items == [] and "library keeper not checked" in gaps["example-firm"][0]
 

@@ -365,7 +365,7 @@ def test_a_row_the_workspace_still_works_on_is_not_ended_by_the_clock(tmp_path, 
 
 
 def test_a_thirteen_hour_build_read_now_and_then_is_never_ended(tmp_path, monkeypatch) -> None:
-    """The Coordinator reads the row while it waits for a run (eight/coordinator.py ``step``)."""
+    """The Coordinator reads the row while it waits for a run (document_deliverables/coordinator.py ``step``)."""
     path, start = ledger_at(tmp_path), datetime.now(timezone.utc)
     owed = _open(path)
 

@@ -1,7 +1,7 @@
 """Rows held by the check on the firm's own sections and tables, in the hourly triage
 (bin/lib/work_health_workspace_structure.py, read in work_health_workspace_tasks.py's listing). `fly` is replaced by
 a fake runner; every row id, name and time is invented. The judging itself is result_structure.held, tested in
-workrunner_adapters/tests/test_result_structure.py."""
+document_deliverables/support/tests/test_result_structure.py."""
 
 from __future__ import annotations
 

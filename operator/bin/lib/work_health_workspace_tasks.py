@@ -15,7 +15,7 @@ for days unseen. Now every task is an item here once it has waited too long:
   of the same name) past :data:`TAKEN_AFTER` from when it was taken.
 
 A waiting task is over once its row is settled after the task was left: delivered (``.DELIVERED`` in the row's
-home, written when its reply went) or closed another way (``closed.json``; workrunner_adapters/recipe_state.py
+home, written when its reply went) or closed another way (``closed.json``; document_deliverables/support/recipe_state.py
 ``settled``), or closed by SMD in ``work-health-closed.yaml``. The row's claim says nothing here: it reads done when
 the RUN ended, and a run that ended could-not is what leaves the task.
 
@@ -64,6 +64,7 @@ from bin.lib import work_health_workspace_eight as eight
 from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_stock as stock
 from bin.lib import work_health_workspace_structure as structure
+from bin.lib.workspace_python import run_in_checkout
 
 KIND = "hand_work_waiting"
 RANK = 23
@@ -74,14 +75,10 @@ VOICE_WITHIN = timedelta(hours=24)
 VOICE_KIND = "delivered_without_voice"
 #: One line per delivered row whose record filed a new Word document (never a note or an exhibit copy) while a
 #: drafting kind's voice was not laid out or not read: ``NOVOICE <delivered epoch> <row> <codes>``, judged by the
-#: workspace's own checkout (workrunner_adapters/handed.py ``unvoiced``), as its job runner runs it. Ids and codes
+#: workspace's own checkout (document_deliverables/support/handed.py ``unvoiced``), as its job runner runs it. Ids and codes
 #: only; nothing of the record is printed. ``VOICELISTED`` follows only when it ran: without it the reading says the
 #: voice was not checked, never that no row lacked one.
-NO_VOICE = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.handed unvoiced "$HOME/workrunner" '
-    "2>/dev/null && echo VOICELISTED); "
-)
+NO_VOICE = run_in_checkout("support.handed", 'unvoiced "$HOME/workrunner"', " && echo VOICELISTED")
 _VOICE = re.compile(r"^NOVOICE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([0-9a-z_,]{1,200})$")
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only. ``$1`` is the seat's app.
 #: ``out``: answered, or its row (the id in ``pending-<stamp>-<row>[-person].md``) settled after it was left.

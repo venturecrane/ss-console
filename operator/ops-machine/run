@@ -34,12 +34,12 @@
 set -uo pipefail
 REPO="${OPS_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 op="$REPO/operator"
-home="$op/runners/jobs"
+home="$op/runners/tasks"
 venv="${OPS_TASKS_VENV:-$home/.venv}"
 PY="${OPS_PY:-$venv/bin/python}"
 pins="$op/requirements/jobs.txt"
 stamp="$venv/.jobs-pins.sha256"
-lane="$op/workrunner_adapters/lane_python.py"
+lane="$op/document_deliverables/support/lane_python.py"
 
 # module <module> [args]: from the operator tree, with the task runner's own folder on the path.
 module() { cd "$op" || exit 1; PYTHONPATH="$op:$home" exec "$PY" -m "$@"; }
@@ -55,7 +55,7 @@ case_python() { [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=python3; }
 # copies, for a run that never pulls. Ours are EDITABLE here, so a pull of the checkout keeps the venv current with no
 # reinstall; only a changed pin set needs this again, and the sha256 of the pin file installed is written beside the
 # venv so a change is seen. A step runs in a child that sees only this python's own site-packages
-# (workrunner/core/executor.py CHILD_ENV), so whatever a kind imports must be installed here, never on a PYTHONPATH.
+# (document_deliverables/runs/core/executor.py CHILD_ENV), so whatever a kind imports must be installed here, never on a PYTHONPATH.
 #
 # A HEALTHY VENV IS NEVER TOUCHED: when the pins written there are the checkout's and our packages already resolve
 # inside the checkout, this changes nothing and says so. uv reinstalls editables on every run, which would replace
@@ -84,8 +84,8 @@ import importlib.util
 spec = importlib.util.spec_from_file_location("lane_python", sys.argv[2])
 lane_python = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lane_python)
-import jobs, smokeball_connector, records_contract, operator_connector_sdk
-for m in (jobs, smokeball_connector, records_contract, operator_connector_sdk):
+import tasks, smokeball_connector, records_contract, operator_connector_sdk
+for m in (tasks, smokeball_connector, records_contract, operator_connector_sdk):
     if not lane_python.in_checkout(Path(m.__file__)):
         sys.exit(1)
 sys.exit(lane_python.main(["--check-all"]))
@@ -133,7 +133,7 @@ tasks_venv() {
   rm -f "$stamp"
   uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$pins"
   uv pip install -q --python "$venv/bin/python" --no-deps \
-    -e "$op/connectors/_sdk" -e "$op/connectors/_contract" -e "$op/connectors/smokeball" -e "$op/runners/jobs"
+    -e "$op/connectors/_sdk" -e "$op/connectors/_contract" -e "$op/connectors/smokeball" -e "$op/runners/tasks"
   sha_of "$pins" > "$stamp"
   echo "jobs venv ready: $venv"
 }
@@ -142,29 +142,29 @@ ready() {
   [ -f "$lane" ] || { echo "checkout has no lane check (older than it)"; return 1; }
   # A worker older than 2026-12-07 cannot read which credential the image's wrapper runs on (the client's key, or an
   # account where it would pass a budget): a checkout whose worker predates it is never run on.
-  grep -q no_subscription "$op/workrunner_adapters/worker_cli.py" 2>/dev/null \
+  grep -q no_subscription "$op/document_deliverables/support/worker_cli.py" 2>/dev/null \
     || { echo "checkout's worker is older than this image's subscription wrapper"; return 1; }
 }
 
 name="${1:-}"
 [ $# -eq 0 ] || shift
 case "$name" in
-  supervisor) module eight.supervisor "$@" ;;
-  take) module eight.plumbing.take "$@" ;;
-  task) module workrunner_adapters.seat_job "$@" ;;
-  hand-over) module workrunner_adapters.handover_stops "$@" ;;
-  library-keeper) module workrunner_adapters.stock_keeper "$@" ;;
-  candidates) exec python3 "$op/ops-machine/finisher/candidates.py" "$@" ;;
-  case-class) case_python; module workrunner_adapters.case_class "$@" ;;
+  supervisor) module document_deliverables.supervisor "$@" ;;
+  take) module document_deliverables.plumbing.take "$@" ;;
+  task) module document_deliverables.support.seat_job "$@" ;;
+  hand-over) module document_deliverables.support.handover_stops "$@" ;;
+  library-keeper) module document_deliverables.support.stock_keeper "$@" ;;
+  candidates) exec python3 "$op/document_deliverables/pickup/candidates.py" "$@" ;;
+  case-class) case_python; module document_deliverables.support.case_class "$@" ;;
   case-argv) case_python; cd "$op" && exec "$PY" bin/miss-collect.py --replay-argv "$@" ;;
   case-replay) case_python; cd "$home" && exec "$PY" "$@" ;;
   tasks-venv) tasks_venv ;;
   ready) ready ;;
-  lane-check) plain -m workrunner_adapters.lane_python --check-kind "${1:-unknown}" ;;
+  lane-check) plain -m document_deliverables.support.lane_python --check-kind "${1:-unknown}" ;;
   take-wall)
     plain -c 'import sys
 from pathlib import Path
-from workrunner.core.declaration import load
+from document_deliverables.runs.core.declaration import load
 print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' ;;
   path)
     case "${1:-}" in
@@ -177,10 +177,10 @@ print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' ;;
     esac ;;
   says)
     case "${1:-}" in
-      guide) echo "operator/eight/README.md" ;;
-      tool) echo "python -m eight.tool" ;;
+      guide) echo "operator/document_deliverables/README.md" ;;
+      tool) echo "python -m document_deliverables.tool" ;;
       *) echo "run says guide|tool" >&2; exit 2 ;;
     esac ;;
-  in-use) echo "runners/jobs/.venv/" ;;
+  in-use) echo "s/.venv/" ;; # runners/tasks and, until slice F, the venv a run begun before the move is still on: runners/jobs
   *) echo "ops-machine/run: no program is named '$name' (see the top of this file)" >&2; exit 2 ;;
 esac

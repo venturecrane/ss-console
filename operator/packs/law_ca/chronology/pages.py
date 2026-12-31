@@ -34,7 +34,7 @@ class Page:
     has_text: bool
     text: str | None  # path relative to the records folder
     image: str | None
-    #: A text-layer page whose ink its layer does not account for (workrunner_adapters/page_reading.py, a header line
+    #: A text-layer page whose ink its layer does not account for (document_deliverables/support/page_reading.py, a header line
     #: over a scanned body): it is read from its image too, its layer kept, and a value stands on either.
     also_image: bool = False
 
@@ -86,7 +86,7 @@ def words(folder: Path) -> list[dict[str, Any]]:
     """The Word files of the records: their names and the path of their text. Never paged, never counted; the
     sorter sees their opening text and code lists them in the review notes.
 
-    The seat's driver lists them under ``documents`` (workrunner_adapters/chron_records.py); a file of ``files``
+    The seat's driver lists them under ``documents`` (document_deliverables/support/chron_records.py); a file of ``files``
     with page_count 0 and a text is one too. Until 2026-12-12 only the second was read, so every Word file the
     driver laid out was never sorted or listed (accounting() below now holds a job on any file left out)."""
     manifest = _manifest(folder)
@@ -149,7 +149,7 @@ def own_delivery(folder: Path) -> list[str]:
     return names
 
 
-#: The words of the seat's refusal of a page it cannot make a picture of (workrunner_adapters chron_pages).
+#: The words of the seat's refusal of a page it cannot make a picture of (document_deliverables.support chron_pages).
 UNRENDERABLE = "page_unrenderable"
 
 
@@ -214,7 +214,7 @@ def inventory(folder: Path) -> list[dict[str, Any]]:
     return out
 
 
-#: Why a file of the matter was not read, as the seat's driver names it (workrunner_adapters chron_records
+#: Why a file of the matter was not read, as the seat's driver names it (document_deliverables.support chron_records
 #: and seat_errors ``why_not_read``). Any other word reads as ``unreadable``. Each has its sentence in the
 #: kind's notes.toml (``not_read_<code>``).
 NOT_READ = (

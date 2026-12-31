@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 OLD, NEW = "operator/runners/jobs", "operator/runners/tasks"
 #: Released apart from the seat: they say the old names until their own piece, and the stand-in answers.
 APART = (
+    "operator/document_deliverables/",
     "operator/eight/",
     "operator/workrunner/",
     "operator/workrunner_adapters/",
