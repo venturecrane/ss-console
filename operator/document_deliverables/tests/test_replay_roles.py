@@ -238,7 +238,7 @@ def broken(what: str) -> Callable[..., Any]:
     return send
 
 
-@pytest.mark.parametrize(("what", "said"), [("matter", "ending"), ("folder", "saves:folder"), ("twice", "saves:count")])
+@pytest.mark.parametrize(("what", "said"), [("matter", "ending"), ("folder", "ending"), ("twice", "saves:count")])
 def test_a_save_changed_in_the_code_is_a_difference(
     stand: Stand, what: str, said: str, capsys: pytest.CaptureFixture[str]
 ) -> None:

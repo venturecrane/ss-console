@@ -27,12 +27,11 @@ from tasks.seat_env import SOCKET_ENV, seat_token
 from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
 from bin.lib.seat_names import known_fields, said_to
-from document_deliverables.plumbing import OPS, reads
+from document_deliverables.plumbing import OPS, Answer, reads
 from document_deliverables.plumbing.reads import SeatUnreachable
 from document_deliverables.plumbing.scripts import PROGRAMS
 from document_deliverables.plumbing.thread import ROW_ID
 
-Answer = dict[str, Any]
 MARK, WAIT_S = "@@SEAT@@", 900
 TRIES, PAUSE_S = 3, 10.0
 PUT_S = 120.0  # each read or write of a file's put may wait this long
