@@ -14,6 +14,7 @@ unset, both are this tree and one case checks the instrument."""
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -70,8 +71,27 @@ else:
 """
 
 
+#: Whether a version's workspace calls the task it asks its seat about a job, asked of that version's own code.
+SAYS_JOB = """
+import inspect
+try:
+    from document_deliverables.support import seat_calls
+except ModuleNotFoundError:
+    from workrunner_adapters import seat_calls
+print("job" in inspect.signature(seat_calls.RealSeat.op_negotiation_take).parameters)
+"""
+
+
 def _path(tree: Path) -> str:
     return os.pathsep.join(str(tree / r) for r in ROOTS)
+
+
+@functools.cache
+def _says_job(tree: Path) -> bool:
+    """From the version itself, since the one before says a job until the release that renamed it is that one."""
+    env = {"PATH": os.environ["PATH"], "PYTHONPATH": _path(tree)}  # and -P: never the tree this is run from
+    done = subprocess.run([sys.executable, "-P", "-c", SAYS_JOB], env=env, capture_output=True, text=True, check=True)  # noqa: S603 - this test's own command
+    return done.stdout.strip() == "True"
 
 
 class Pair:
@@ -122,7 +142,7 @@ class Pair:
         return json.loads(out) if out.strip() else None
 
     def _call(self, which: str, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        before = self.workspace == OLD != NEW and which == "adapter"  # what its own code calls the task it asks about
+        before = which == "adapter" and _says_job(self.workspace)
         if before and "task" in args:
             args = {("job" if key == "task" else key): value for key, value in args.items()}
         argv = [sys.executable, "-c", CALL, which, str(self.workspace.parent), op, json.dumps(args)]
@@ -264,7 +284,7 @@ def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: 
         assert pair.on_seat("usage") == [[run["run"], run["work_kind"]] for run in runs]
 
         stop = {"task_id": task, "kind": kind, "stop_code": "draft_check_failed"}
-        its_own = seat_names.said_before(stop) if pair.workspace == OLD != NEW else stop
+        its_own = seat_names.said_before(stop) if _says_job(pair.workspace) else stop
         assert pair.ask("handover_stop_open", record=its_own) == {"ok": True, "opened": True}
 
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import time
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -14,12 +16,27 @@ from tasks import case_turn, seat_bound
 from tasks.matter.store import PageStore
 from records_contract import first_copy
 
+from records_contract import case_words
+
 from document_deliverables.plumbing import CASE_FILES, LISTING, PAGES, Row, files, ops
 from document_deliverables.tests.plumbing.fake_seat import AFTER, MATTER, ROW, FakeSeat, Killed, killed_everywhere, sha
 
 ELSEWHERE = "matter-2"
 NOT_HERE = "That file is not here: `fetch` it first, by its id from `list`."
 ENOUGH = "word " * files.FEW_WORDS
+
+
+def word_file(body: str, footnote: str = "") -> bytes:
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        p = "<w:p><w:r><w:t>{}</w:t></w:r></w:p>".format
+        z.writestr(
+            "word/document.xml", f"<w:document {ns}><w:body>{body if '<' in body else p(body)}</w:body></w:document>"
+        )
+        if footnote:
+            z.writestr("word/footnotes.xml", f'<w:n {ns}><w:footnote w:id="1">{p(footnote)}</w:footnote></w:n>')
+    return out.getvalue()
 
 
 @pytest.fixture
@@ -54,9 +71,11 @@ def read(seat: FakeSeat, home: Path, fid: str, pages: str) -> tuple[bool, str]:
 
 @pytest.fixture
 def layers(monkeypatch: pytest.MonkeyPatch) -> dict[bytes, list[str] | None]:
-    """A file's own page texts by its bytes, in place of the PDF library, which CI does not have."""
+    """A file's own page texts by its bytes, in place of the PDF library, which CI does not have: each is a PDF."""
     held: dict[bytes, list[str] | None] = {}
     monkeypatch.setattr(files, "_layers", lambda path: held.get(path.read_bytes()))
+    laid = files.laid
+    monkeypatch.setattr(files, "laid", lambda p, *more: (None, "") if p.read_bytes() in held else laid(p, *more))
     return held
 
 
@@ -336,7 +355,7 @@ def test_a_fetched_paper_is_listed_until_each_page_without_words_was_looked_at(
     scan, typed, shut = b"%PDF-scan", b"%PDF-typed", b"%PDF-shut"
     layers |= {scan: ["", "RECEIVED OCT 5", ENOUGH, "", ""], typed: [ENOUGH], shut: None}
     ids = [seat.add_file(f"{n}.pdf", b) for n, b in (("Scan", scan), ("Typed", typed), ("Shut", shut))]
-    fetch(seat, home, *ids, seat.add_file("Word.docx", b"PK"))
+    fetch(seat, home, *ids, seat.add_file("Word.docx", word_file("Invented.")))
     (home / CASE_FILES / "opened up").mkdir()  # an agent may leave a folder there, and a page file of any bytes
     (home / PAGES / ids[0] / "3.txt").write_bytes(b"\xff\xfe")
     first = files.not_read(home)
@@ -365,11 +384,104 @@ def test_readings_out_of_reach_are_said_and_the_pages_own_text_still_given(
     assert ok and "could not be looked up (seat_unreachable)" in words
 
 
-def test_a_file_that_is_no_pdf_is_the_agents_to_open(seat: FakeSeat, home: Path) -> None:
-    fid = seat.add_file("Typed.docx", b"PK")
-    fetch(seat, home, fid)
+CELL = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Zebra</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+
+
+@pytest.mark.parametrize("name", ["Typed.docx", "Typed.doc", "Typed", "Typed.pdf"])
+@pytest.mark.parametrize(
+    "data",
+    [word_file("Zebra"), word_file(CELL), word_file("Body", footnote="Zebra")],
+    ids=["body", "table", "footnote"],
+)
+def test_a_word_file_is_read_for_the_agents_whatever_it_is_named(
+    seat: FakeSeat, home: Path, name: str, data: bytes
+) -> None:
+    fid = seat.add_file(name, data)
+    ok, words = fetch(seat, home, fid)
+    laid = Path(words.partition("all its words: ")[2])
+    assert ok and "Zebra" not in words and "Zebra" in laid.read_text() and laid.is_relative_to(home / "pages")
+    ok, words = read(seat, home, fid, "1-3")
+    assert ok and str(laid) in words and "yourself" not in words
+    assert files.not_read(home) == []
+
+
+OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600
+OLD = OLE + "WordDocument".encode("utf-16-le")
+LOCKED = OLE + "EncryptedPackage".encode("utf-16-le")
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "why"),
+    [
+        ("Letter.doc", OLD, "old Word file"),
+        ("Letter.docx", OLD, "old Word file"),
+        ("Locked.docx", LOCKED, "password"),
+        ("Cut short.docx", word_file("Zebra")[:90], "damaged"),
+        ("Broken.docx", word_file("<w:p>"), "damaged"),
+        ("Scan.docx", word_file("<w:p><w:r><w:drawing/></w:r></w:p>"), "no words in it"),
+        ("Deep.docx", word_file("<w:sdt>" * 900 + "x" + "</w:sdt>" * 900), "far more"),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",  # a zip holds the time it was made: no name for a test
+)
+def test_a_word_file_nobody_can_read_is_said_and_listed_for_the_checker(
+    seat: FakeSeat, home: Path, name: str, data: bytes, why: str
+) -> None:
+    fid = seat.add_file(name, data)
+    assert "NOT READ: " in (fetched := fetch(seat, home, fid)[1]) and why in fetched
     ok, words = read(seat, home, fid, "1")
-    assert not ok and "this could not be opened as a PDF" in words and "Take nothing from them" in words
+    assert not ok and words.startswith("NOT READ: ") and why in words and "yourself" not in words
+    (listed,) = files.not_read(home)
+    assert files.paper_of(listed) == fid and why in listed
+    note = home / "mine.txt"
+    note.write_text("What it shows.")
+    assert said(lambda out: files.save(home, row_of(seat), fid, "1", note, out.append))[0]
+    assert files.not_read(home) == []  # somebody looked at it, and kept what it says
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("Photo.jpg", b"\xff\xd8\xff\xe0 picture"),
+        ("Bills.xlsx", b"PK\x03\x04 cut short"),
+        ("Saved.msg", OLE + "__properties_version1.0 WordDocument".encode("utf-16-le")),
+        ("Notes.rtf", b"{\\rtf1 Hi}"),
+        ("Notes.txt", b"Hi"),
+        ("Empty", b""),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",
+)
+def test_a_file_of_any_other_kind_is_handled_as_it_was(seat: FakeSeat, home: Path, name: str, data: bytes) -> None:
+    fid = seat.add_file(name, data)
+    ok, words = fetch(seat, home, fid)
+    assert ok and words == str(next((home / CASE_FILES).glob(f"{fid} *")))  # the path and no more
+    ok, words = read(seat, home, fid, "1")
+    assert not ok and words.startswith(
+        "UNREAD: pages 1: this could not be opened as a PDF. Take nothing from them yet."
+    )
+    assert files.not_read(home) == []
+
+
+def test_a_locked_file_is_no_word_file_when_its_name_says_so(tmp_path: Path) -> None:
+    for name, why in (("Bills.xls", ""), ("Bills.XLSX", ""), ("Letter.docx", "password"), ("Letter", "password")):
+        (tmp_path / name).write_bytes(LOCKED)
+        assert why in (said := files.laid(tmp_path / name, tmp_path / "out" / "text.txt"))[1] and bool(said[1]) == bool(
+            why
+        )
+
+
+@pytest.mark.parametrize("breaks", [RuntimeError, MemoryError, RecursionError, UnicodeError, OSError])
+def test_a_reader_that_breaks_in_any_way_costs_only_its_own_file(
+    seat: FakeSeat, home: Path, monkeypatch: pytest.MonkeyPatch, breaks: type[Exception]
+) -> None:
+    def broken(_data: bytes) -> str:
+        raise breaks("Zebra")
+
+    monkeypatch.setattr(case_words, "text", broken)
+    one, two = seat.add_file("One.docx", word_file("Zebra")), seat.add_file("Two.pdf", b"%PDF-two")
+    ok, words = fetch(seat, home, one, two)
+    assert ok and len(words.splitlines()) == 2 and f"NOT READ: it could not be read ({breaks.__name__})" in words
+    assert "Zebra" not in words and not read(seat, home, one, "1")[0]
+    assert [files.paper_of(x) for x in files.not_read(home)] == sorted([one, two])
 
 
 def test_pages_are_named_as_a_person_would(home: Path) -> None:
