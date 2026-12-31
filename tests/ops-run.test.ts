@@ -7,6 +7,7 @@
  * with the packages, says where they are (2026-12-30).
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -209,6 +210,59 @@ describe('the launcher', () => {
     expect(existsSync(run(['path', 'pins']).out)).toBe(true)
     expect(existsSync(join(OP, '..', run(['says', 'guide']).out))).toBe(true)
   })
+
+  /** A checkout with these venvs, each python saying which it is; a stamp of "" is a venv whose making never ended. */
+  function checkout(venvs: Record<string, string>): string {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-venvs-'))
+    dirs.push(d)
+    mkdirSync(join(d, 'operator', 'requirements'), { recursive: true })
+    writeFileSync(join(d, 'operator', 'requirements', 'jobs.txt'), 'invented==2\n')
+    for (const [name, stamp] of Object.entries(venvs)) {
+      const venv = join(d, 'operator', 'runners', name, '.venv')
+      mkdirSync(join(venv, 'bin'), { recursive: true })
+      writeFileSync(join(venv, 'bin', 'python'), `#!/bin/sh\necho "${name} $*"\n`)
+      chmodSync(join(venv, 'bin', 'python'), 0o755)
+      if (stamp)
+        writeFileSync(
+          join(venv, '.jobs-pins.sha256'),
+          createHash('sha256').update(stamp).digest('hex') + '\n'
+        )
+    }
+    return d
+  }
+  const NOW = 'invented==2\n'
+  const BEFORE = 'invented==1\n'
+
+  // MUTATION: choose by whether a python is there, and the first case where a making failed part way is lost.
+  it.each([
+    [{ tasks: NOW, jobs: NOW }, 'tasks', false],
+    [{ tasks: NOW }, 'tasks', false],
+    [{ jobs: NOW }, 'jobs', true],
+    [{ tasks: '', jobs: NOW }, 'jobs', true],
+    [{ tasks: BEFORE, jobs: NOW }, 'jobs', true],
+    [{ tasks: BEFORE, jobs: BEFORE }, 'tasks', true],
+    [{ tasks: BEFORE }, 'tasks', true],
+  ])(
+    '%j: the programs run on %s, and it is said when it is not the one made for them: %s',
+    (venvs, on, said) => {
+      const env = { OPS_REPO: checkout(venvs), OPS_PY: '' }
+      for (const name of ['supervisor', 'task', 'library-keeper', 'hand-over', 'take']) {
+        const r = run([name, 'x'], env)
+        expect(r.out).toMatch(new RegExp(`^${on} -m \\S+ x$`))
+        expect(r.err.split('\n').filter(Boolean)).toHaveLength(said ? 1 : 0)
+      }
+      expect(run(['path', 'python'], env)).toMatchObject({
+        out: expect.stringContaining(`/runners/${on}/.venv/bin/python`),
+        err: '',
+      })
+      // the check is of the python the task will run with; where a venv is made is the new place always
+      expect(run(['lane-check', 'memo'], env).out).toMatch(
+        new RegExp(`^${on} -m \\S+ --check-kind memo$`)
+      )
+      for (const what of ['venv', 'stamp', 'lock'])
+        expect(run(['path', what], env).out).toContain('/runners/tasks/')
+    }
+  )
 
   it('a checkout that cannot run a task says why, in one line', () => {
     const d = mkdtempSync(join(tmpdir(), 'ops-run-old-'))

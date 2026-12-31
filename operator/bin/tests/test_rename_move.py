@@ -82,6 +82,85 @@ def test_the_check_says_a_climb_that_leads_nowhere_by_way_of_a_name_too(tool: Mo
     assert [p.split(" ")[0] for p in tool.problems()] == ["operator/document_deliverables/support/late.py:4:"]
 
 
+def _later(tool: ModuleType, tmp_path: Path) -> None:
+    """The move is made and committed, and work goes on after it."""
+    tool.run(True, False)
+    (tmp_path / "operator/document_deliverables/__init__.py").write_text("")
+    _commit(tmp_path)
+
+
+def _commit(at: Path) -> None:
+    _git(at, "add", "-A")
+    _git(at, "-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "x")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "REPO = Path(__file__).resolve().parents[3]",
+        "def repo(at: Path = Path(__file__).resolve().parents[2]) -> Path: return at",
+        "CHECKED_IN = str(Path(__file__).resolve().parents[2])",
+        "OPS = Path(__file__).resolve().parent.parent.parent",
+        "HERE = Path(__file__).resolve().parent; TOP = str(HERE.parent.parent)",
+        "PACKS = Path(handed.__file__).resolve().parents[2]",
+    ],
+)
+def test_the_check_lists_a_climb_written_since_the_move_that_nothing_proves(
+    tool: ModuleType, tmp_path: Path, line: str
+) -> None:
+    """No folder is said after it, so a wrong depth would pass unseen. FALSIFIER: list only a path that is not there."""
+    support = tmp_path / "operator/document_deliverables/support"
+    support.mkdir(parents=True)
+    (support / "stood.py").write_text(f"from pathlib import Path\n{line}\n")
+    _later(tool, tmp_path)
+    assert tool.problems() == []  # the move's own were read when it was made
+    (support / "stood.py").write_text(f"from pathlib import Path\n\n{line}\nSINCE = 1\n")
+    (support / "late.py").write_text(f"from pathlib import Path\n{line}\n")
+    _commit(tmp_path)
+    (said,) = tool.problems()
+    assert said.startswith("operator/document_deliverables/support/late.py:2: ") and "count it again" in said
+
+
+def test_a_new_climb_that_a_folder_proves_or_that_stays_inside_is_not_listed(tool: ModuleType, tmp_path: Path) -> None:
+    _later(tool, tmp_path)
+    (tmp_path / "operator/document_deliverables/support/tests").mkdir()
+    (tmp_path / "operator/document_deliverables/support/tests/late.py").write_text(
+        "from pathlib import Path\n\nOPERATOR = Path(__file__).resolve().parents[3]\nPACKS = OPERATOR / 'packs'\n"
+        "BESIDE = str(Path(__file__).resolve().parents[1])\n"
+    )
+    _commit(tmp_path)
+    assert tool.problems() == []
+
+
+def test_a_new_file_beside_the_images_own_is_listed_and_the_images_own_is_not(tool: ModuleType, tmp_path: Path) -> None:
+    _later(tool, tmp_path)
+    for name in (*tool.KEPT_PATHS, tool.FINISHER + "helper.md"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x\n")
+    _commit(tmp_path)
+    assert [p.split(":")[0] for p in tool.problems()] == [tool.FINISHER + "helper.md"]
+
+
+@pytest.mark.parametrize(
+    "name", ["operator/document_deliverables/support/new_part.py", "operator/bin/reads.py", "docs/a.md"]
+)
+def test_a_file_with_conflict_marks_is_named_by_the_check(tool: ModuleType, tmp_path: Path, name: str) -> None:
+    """FALSIFIER: parse it as it is. The check then ends in a traceback that names no file."""
+    _later(tool, tmp_path)
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text("A = 1\n<<<<<<< HEAD\nB = 1\n=======\nB = 2\n>>>>>>> main\n")
+    _git(tmp_path, "add", "-A")
+    assert tool.problems() == [f"{name}:2: conflict marks remain"]
+
+
+def test_a_file_that_python_cannot_read_is_named_by_the_check(tool: ModuleType, tmp_path: Path) -> None:
+    _later(tool, tmp_path)
+    (tmp_path / "operator/document_deliverables/support/late.py").write_text("def (:\n")
+    _git(tmp_path, "add", "-A")
+    (said,) = tool.problems()
+    assert said.startswith("operator/document_deliverables/support/late.py:1: not read as Python")
+
+
 def test_a_file_that_says_both_names_is_left_and_the_check_says_so(
     tool: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

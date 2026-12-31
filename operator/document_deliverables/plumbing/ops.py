@@ -1,8 +1,6 @@
-"""Each call in the contract as a plain function: ``ops.<call>(seat, **args)``, the arguments exactly as ``OPS``
-names them, the answer the seat's own dict.
-
-The one thing added is a look at the answer's shape. An ``ok`` with a key missing, or of another type, is no answer:
-it comes back as ``no_payload`` (``malformed`` names the keys), which the contract reads as "cut off".
+"""Each call in the contract as a plain function: ``ops.<call>(seat, **args)``, the arguments exactly as ``OPS`` names them,
+the answer the seat's own dict. The one thing added is a look at the answer's shape. An ``ok`` with a key missing, or of
+another type, is no answer: it is ``no_payload`` (``malformed`` names the keys), which the contract reads as "cut off".
 """
 
 from __future__ import annotations

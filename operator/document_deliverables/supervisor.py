@@ -4,8 +4,7 @@
 
 Starts the Coordinator on a new request. Shows the Supervisor (pages/supervisor.md) every open one, when one has stopped
 or else hourly, and carries out its order: start the stopped step again, once, or tell SMD. No order means the same.
-A scheduled run is never shown to it: :func:`again` starts a stopped one, and after :data:`STARTS` starts tells SMD.
-"""
+A scheduled run is never shown to it: :func:`again` starts a stopped one, and after :data:`STARTS` starts tells SMD."""
 
 from __future__ import annotations
 

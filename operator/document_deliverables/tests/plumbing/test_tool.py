@@ -6,16 +6,19 @@ import ast
 import fnmatch
 import importlib
 import json
+import os
 import pkgutil
+import runpy
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 import tasks
 
-from document_deliverables import tool
+from document_deliverables import agents, coordinator, finish, tool
 from document_deliverables.plumbing import cost, library, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
@@ -264,6 +267,153 @@ def test_a_program_of_this_system_is_refused_by_its_old_name_and_its_new_one() -
         opened = [p for p in pairs if len({denied(shape.format(name)) for name in p}) > 1]
         assert opened == []
     assert [n for p in pairs if p[0].startswith("workrunner") for n in p if not denied(f"{CALL} -m {n}")] == []
+
+
+#: Beside the tool and its pages, the folders of the system and the modules in each, as the tree has them.
+ROOT = Path(tool.__file__).resolve().parent
+FOLDERS = sorted({p.relative_to(ROOT).parts[0] for p in ROOT.rglob("*.py") if p.parent != ROOT} - {"tests"})
+MODULES = [
+    p.relative_to(ROOT)
+    for p in sorted(ROOT.rglob("*.py"))
+    if "tests" not in p.relative_to(ROOT).parts and p.name != "__init__.py"
+]
+
+
+def parts(command: str) -> list[str]:
+    """The commands of a line, each judged alone as Claude Code does: a session may also give them one at a time."""
+    return [part.strip() for part in command.replace("&&", ";").split(";")]
+
+
+@pytest.mark.parametrize("folder", FOLDERS)
+def test_no_folder_of_the_system_is_reached_from_inside_it_or_by_its_short_name(folder: str) -> None:
+    """A new folder is held the day it is added: the names come from the tree. FALSIFIER: drop a ``-m`` rule, or the one
+    that ends in the system's own name."""
+    for path in (m for m in MODULES if m.parts[0] == folder):
+        name, last = ".".join(path.with_suffix("").parts), path.stem
+        for python in ("python", "python3", "../runners/tasks/.venv/bin/python"):
+            for line in (f"-m {name} save {ROW}", f"{path} save {ROW}", f"./{path} {ROW}", f"-c 'import {name} as x'"):
+                assert denied(f"{python} {line}"), line
+        for asked in (f"-c 'from {folder} import {path.parts[1]}'", f"{SYSTEM}/{path}", f"-m {SYSTEM}.{name}"):
+            assert denied(f"python {asked}"), asked
+        for to in (f"cd {SYSTEM}/{path.parent}", f"cd '/x/operator/{SYSTEM}/{path.parent}/'"):
+            assert denied(parts(f"{to} && python {last}.py {ROW}")[0])
+
+
+@pytest.mark.parametrize("way", ["cd {}", "cd ./{}/", 'cd "/x/operator/{}"', "cd '{}/'", "ln -s $PWD/{} /tmp/x",
+                                 "cp -r {} /tmp/x", "PYTHONPATH=$PWD/{} python -m x", "PYTHONPATH={}:$PWD python -m x",
+                                 "pushd {}"])  # fmt: skip
+def test_no_session_stands_in_the_systems_folder_or_takes_it_elsewhere(way: str) -> None:
+    assert denied(way.format(SYSTEM))
+    assert any(denied(part) for part in parts(f"{way.format(SYSTEM)} && python save.py {ROW}"))
+
+
+def test_the_old_folder_and_the_launcher_are_no_way_round() -> None:
+    assert denied("cd eight") and denied("cd /home/ops/ss-console/operator/eight")
+    for name in ("task", "take", "hand-over", "coordinator"):
+        assert denied(f"ops-machine/run {name} {ROW}") and denied(f"bash /x/operator/ops-machine/run {name} {ROW}")
+
+
+# Every file of the system started or imported as something else, in one python that starts the package afresh each time.
+REFUSED = """
+import json, runpy, sys
+from pathlib import Path
+root, said = Path(sys.argv[1]), {}
+own = {root.name, *(p.name for p in root.iterdir() if p.is_dir()), *json.loads(sys.argv[3])}
+def fresh():
+    for name in [m for m in sys.modules if m.partition(".")[0] in own]:
+        del sys.modules[name]
+for path in json.loads(sys.argv[2]):
+    name = ".".join(Path(path).with_suffix("").parts)
+    for way, at in (("path", root), ("module", root), ("import", root), ("near", (root / path).parent)):
+        fresh()
+        sys.path.insert(0, str(at))
+        sys.argv[4:] = []
+        try:
+            if way == "path":
+                runpy.run_path(str(root / path), run_name="__main__")
+            elif way == "import":
+                __import__(name)
+            else:
+                runpy.run_module(name if way == "module" else Path(path).stem, run_name="__main__", alter_sys=True)
+            got = "ran"
+        except BaseException as exc:
+            got = "refused" if "goes by its full name alone" in str(exc) else type(exc).__name__ + " " + str(exc)[:200]
+        said[path + " " + way] = got
+        sys.path.remove(str(at))
+print("@@" + json.dumps(said))
+"""
+
+
+def test_a_file_of_the_system_goes_by_its_full_name_alone_whoever_starts_it(tmp_path: Path) -> None:
+    """The rule under the rules, for a command no list foresaw. FALSIFIER: empty document_deliverables/__init__.py."""
+    top = [m for m in MODULES if _asks_for_the_system(ROOT / m)]
+    assert len(top) > 100 and {"plumbing/take.py", "support/hand_finish.py", "save.py"} <= {str(m) for m in top}
+    names = json.dumps([str(m) for m in top])
+    ran = _python(tmp_path, "-c", REFUSED, str(ROOT), names, json.dumps([m.stem for m in top]))
+    said = json.loads(ran.stdout.rpartition("@@")[2])
+    assert len(said) == 4 * len(top)
+    assert {k: v for k, v in said.items() if v != "refused"} == {}
+
+
+# Every module, as the first thing one python starts: by its full name, and by the old one a run begun before the move says.
+STARTED = """
+import json, runpy, sys
+said = {}
+for name in json.loads(sys.argv[1]):
+    for module in [m for m in sys.modules if m.partition(".")[0] in ("document_deliverables", "eight", "workrunner", "workrunner_adapters")]:
+        del sys.modules[module]
+    sys.meta_path[:] = [f for f in sys.meta_path if type(f).__name__ != "_SameModule"]
+    try:
+        runpy.run_module(name, run_name="started", alter_sys=True)
+    except SystemExit:
+        pass  # a ``__main__`` that read its words
+    except ImportError as exc:
+        said[name] = str(exc)[:300]
+print("@@" + json.dumps(said))
+"""
+
+
+def test_every_file_still_starts_by_its_full_name_and_its_old_one(tmp_path: Path) -> None:
+    """What the launcher, the settings' commands, a step's child and the Coordinator say. FALSIFIER: refuse by path alone."""
+    names = []
+    for path in MODULES:
+        whole = ".".join(path.with_suffix("").parts)
+        names.append(f"{SYSTEM}.{whole}")
+        old = {"support": "workrunner_adapters", "runs": "workrunner"}.get(path.parts[0])
+        names.append(f"{old}.{whole.partition('.')[2]}" if old else f"eight.{whole}")
+    ran = _python(tmp_path, "-c", STARTED, json.dumps(names))
+    assert ran.returncode == 0, ran.stderr[-2000:]
+    assert json.loads(ran.stdout.rpartition("@@")[2]) == {}
+    # The two started by their path alone: the pickup, with the machine's own python, and the venv's check, with none of ours.
+    for by_path in (["pickup/candidates.py", "--help"], ["support/lane_python.py", "--help"]):
+        ran = _python(tmp_path, *(["-I"] if "lane" in by_path[0] else []), str(ROOT / by_path[0]), *by_path[1:])
+        assert ran.returncode in (0, 2) and "usage" in ran.stdout.lower() and not ran.stderr, ran.stderr
+
+
+def _python(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {"HOME": str(home), "PATH": os.environ["PATH"], "PYTHONPATH": os.pathsep.join(sys.path)}
+    line = [sys.executable, *args]
+    return subprocess.run(line, capture_output=True, text=True, env=env, cwd=home, check=False)  # noqa: S603 - this python
+
+
+def _asks_for_the_system(path: Path) -> bool:
+    body = ast.parse(path.read_text(encoding="utf-8")).body
+    return any(isinstance(n, ast.ImportFrom) and str(n.module).partition(".")[0] == SYSTEM for n in body)
+
+
+@pytest.mark.parametrize("folder", ["jobs", "tasks"])
+def test_an_agent_is_told_the_python_its_own_run_has(folder: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """While the new venv is not made the programs run on the one before it, and a line with the new path starts nothing.
+    FALSIFIER: write one of the two in finish.py ``Route.TOOLS``."""
+    monkeypatch.setattr(sys, "executable", f"/home/ops/dev/ss-console/operator/runners/{folder}/.venv/bin/python")
+    python = runpy.run_module("document_deliverables.agents")["PYTHON"]
+    monkeypatch.setattr(agents, "PYTHON", python)
+    rec = SimpleNamespace(row=ROW, home="/h", work="/w", place=SimpleNamespace(repo="/r"))
+    (line,) = [x for x in coordinator.brief(rec, finish.Route.TOOLS, "lead.md", "").splitlines() if " && " in x]  # type: ignore[arg-type]
+    command = line.partition(" && ")[2].replace("<verb>", "thread")
+    assert command == f"runners/{folder}/.venv/bin/python -m document_deliverables.tool thread {ROW}"
+    allow = [rule[5:-1] for rule in SETTINGS["permissions"]["allow"] if rule.startswith("Bash(")]
+    assert any(fnmatch.fnmatchcase(command, rule) for rule in allow) and not denied(line)
 
 
 def test_the_one_tool_is_allowed_by_every_name_a_session_was_told() -> None:

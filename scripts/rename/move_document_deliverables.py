@@ -12,8 +12,12 @@ moved, and what main wrote with an old name is rewritten. Deleted in slice F.
 
     python3 scripts/rename/move_document_deliverables.py            # what would change
     python3 scripts/rename/move_document_deliverables.py --apply    # then `git add -A` and `ruff format`
-    python3 scripts/rename/move_document_deliverables.py --check    # exit 1 when an old name is left, or a path leads nowhere
+    python3 scripts/rename/move_document_deliverables.py --check    # exit 1 when something is left for a person, a line each
     ... --apply --instructions   # CLAUDE.md, operator/CLAUDE.md and .claude/rules too (a person's to run)
+
+--check says: an old name left; a path that leads nowhere; a climb out of its folder that is new since the move and that
+no folder after it proves right (main wrote it for the old depth: count it again); a new file beside the image's own in
+ops-machine/finisher, which no rule here has a place for; a file with conflict marks in it.
 
 What stays, and why: ``KEPT_PATHS`` and ``SPARED`` below.
 """
@@ -163,7 +167,7 @@ def git(*args: str) -> str:
 
 
 def tracked() -> list[str]:
-    return [p for p in git("ls-files", "-z").split("\0") if p]
+    return list(dict.fromkeys(p for p in git("ls-files", "-z").split("\0") if p))  # one in conflict is listed three times
 
 
 def place(path: str) -> str:
@@ -275,9 +279,29 @@ def run(apply: bool, instructions: bool) -> tuple[list[tuple[str, str]], list[st
     return moved, changed
 
 
-def leads_nowhere(path: str, text: str) -> list[str]:
-    """Each path a file builds from where it is itself (`parents[2] / "bin"`, or by way of a name it gave one: `HERE =
-    ...`, then `HERE.parent / "bin"`) whose next folder is not there: a climb that is one short or one long."""
+def move_commit() -> str | None:
+    """The commit that moved the folders: what a climb is new since. None while the move is not committed."""
+    if not git("rev-list", "-n1", "--all"):
+        return None
+    made = git("log", "--diff-filter=A", "--format=%H", "HEAD", "--", f"{NEW}/__init__.py").split()
+    return made[-1] if made else None
+
+
+def lines_at(commit: str | None, path: str) -> set[str]:
+    """The file's lines as that commit left it; none when it had no such file."""
+    shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:{path}"], capture_output=True, text=True, check=False)
+    return {x.strip() for x in shown.stdout.splitlines()} if commit and shown.returncode == 0 else set()
+
+
+def moved_with(path: str) -> Path:
+    """The folder that moved as one and holds this file: a climb inside it is as long as it was."""
+    return ROOT / max((new for _old, new in MOVES if new.endswith("/") and path.startswith(new)), key=len, default=path)
+
+
+def climbs(path: str, text: str, since: str | None) -> list[str]:
+    """What is wrong with the paths a file builds from where it is itself (`parents[2] / "bin"`, or by way of a name it
+    gave one: `HERE = ...`, then `HERE.parent / "bin"`): the next folder is not there, so the climb is one short or one
+    long; or none is said, so that nothing here can tell, and the line is not in the file as the move left it."""
     named: dict[str, Path] = {}
 
     def at(node: ast.expr) -> Path | None:
@@ -306,24 +330,50 @@ def leads_nowhere(path: str, text: str) -> list[str]:
         elif isinstance(line, ast.Assign) and isinstance(line.targets[0], ast.Tuple) and isinstance(line.value, ast.Tuple):
             pairs = zip(line.targets[0].elts, line.value.elts, strict=False)
             named |= {n.id: got for n, v in pairs if isinstance(n, ast.Name) and (got := at(v))}
-    out = []
+    out, told = [], set[str]()  # told: each climb a next folder was said for, and each name of one
     for node in ast.walk(tree):
         if isinstance(node, ast.BinOp) and (to := at(node)):
+            told.add(ast.unparse(node.left))
             top = to
             while not top.parent.exists():
                 top = top.parent
             if at(node.left) == top.parent and top.name != ".venv" and not top.exists() and "/" not in str(top.relative_to(top.parent)):
                 out.append(f"{path}:{node.lineno}: {ast.unparse(node)} is not there")
-    return out
+    told |= {ast.unparse(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) in told}
+    unsaid: dict[int, str] = {}  # by line, the whole climb: `x.parent` is part of `x.parent.parent`
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Attribute, ast.Subscript)):
+            continue
+        said, to = ast.unparse(node), at(node)
+        beside = UP.fullmatch(said)  # another file's own place, `other.__file__`, which cannot be followed from here
+        out_of = beside and beside["file"] != "__file__" and int(beside["n"] or beside["up"].count(".parent") - 1) > 0
+        leaves = out_of or (to and not to.is_relative_to(moved_with(path)))
+        if leaves and not any(t.startswith(said) for t in told) and len(said) > len(unsaid.get(node.lineno, "")):
+            unsaid[node.lineno] = said
+    lines, old = text.splitlines(), lines_at(since, path) if unsaid else set()
+    return out + [
+        f"{path}:{n}: {said} climbs out of its folder and is new since the move: count it again"
+        for n, said in unsaid.items()
+        if lines[n - 1].strip() not in old
+    ]
 
 
 def problems() -> list[str]:
     found = [f"{p}: still at its old place" for p in tracked() if place(p) != p]
+    beside = [p for p in tracked() if p.startswith(FINISHER) and place(p) == p and p not in KEPT_PATHS]
+    found += [f"{p}: new beside the image's own files, and nothing here says where it goes" for p in beside]
+    since = move_commit()
     for path in tracked():
         if (text := read(path)) is None:
             continue
+        if marks := [n for n, line in enumerate(text.splitlines(), 1) if line.startswith(("<<<<<<< ", ">>>>>>> "))]:
+            found.append(f"{path}:{marks[0]}: conflict marks remain")
+            continue
         if path.endswith(".py") and path.startswith((NEW + "/", "operator/ops-machine/tests/")):
-            found += leads_nowhere(path, text)
+            try:
+                found += climbs(path, text, since)
+            except SyntaxError as exc:
+                found.append(f"{path}:{exc.lineno}: not read as Python: {exc.msg}")
         if not spared(path, False):
             found += [f"{path}:{i}: {m[0]}" for i, line in enumerate(text.splitlines(), 1) if (m := LEFT.search(line))]
     return found

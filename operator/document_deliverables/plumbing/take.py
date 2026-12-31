@@ -5,8 +5,7 @@
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
 With ``--routine`` the seat is asked nothing: the route alone is written, with the entry of ready_made.py it starts.
 
-Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
-bin/ops-monitor finds the request by.
+Prints ``WORKRUNNER_END <row> <code>``, waited for by bin/ops-coordinator-run; at ``to_monitor`` it leaves the Supervisor's task.
 """
 
 from __future__ import annotations

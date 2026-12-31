@@ -2,9 +2,8 @@
 
     python -m document_deliverables.record --seat-app A       every request, one line each (:func:`listed`)
 
-``state.json`` holds each finished step's words, written before the next step starts, so a killed run goes on from there.
-``lock`` is held while a run of the request, or the agent it started, lives: it is not started again, and bin/ops-monitor
-does not change the checkout. SMD is told and a task closed here.
+``state.json`` holds each finished step's words, written before the next starts, so a killed run goes on from there. ``lock``
+is held while a run of the request, or its agent, lives: neither it is started again nor the checkout changed meanwhile.
 """
 
 from __future__ import annotations

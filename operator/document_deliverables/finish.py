@@ -49,7 +49,7 @@ class Route:
     TOOLS = """
 You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
 Your reach into the client's file, the conversation, the Document Library and the client's Standards is one command, document_deliverables.tool:
-  cd {repo}/operator && runners/tasks/.venv/bin/python -m document_deliverables.tool <verb> {row}
+  cd {repo}/operator && {python} -m document_deliverables.tool <verb> {row}
 Its verbs are thread, new, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
 of {repo}/operator/document_deliverables/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`

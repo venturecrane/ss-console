@@ -11,8 +11,7 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
                     passed, its last line, if any, a JSON object the reply's record takes as it is. 1: the Worker is to
                     fix what it printed. 3: it is SMD's, for what it printed. Anything else, and an exit 1 or 3 with
                     nothing printed, is no judgment: it is asked again later, and never passes
-  share_of_limit    the part of what is left of the request's cost limit that one run is given,
-                    and never more than cost.py ``beside``
+  share_of_limit    the part of what is left of the request's limit one run is given, never over cost.py ``beside``
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
   work_kind         the kind of work (contracts/work-kinds.yaml) it does, for the report of what a request cost
