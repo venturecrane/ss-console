@@ -18,6 +18,10 @@ Do this:
    A reply of ours that says we will look into something, or that we could not
    find, open, send or do something, has not answered that part: plan it, and
    look again. It is an answer only when everything asked for has been given.
+   Then run `related`. If a request still open before this one is making or
+   changing papers this one starts from, quotes, or would change too, that one
+   has to end first: say which and why, write no plan, and stop. One that only
+   shares the matter is no reason to wait.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
 4. Name the kind of document. Use the Library's entry if one fits. If none

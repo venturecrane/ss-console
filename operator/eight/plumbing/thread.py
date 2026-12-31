@@ -125,12 +125,6 @@ def _notes(row: Row) -> str:
     return "\n\n---\n\n".join(f"Email: {n.get('request_ref')}\n\n{str(n.get('text') or '').strip()}" for n in notes)
 
 
-def note_unread(home: Path, row: Row) -> bool:
-    """Whether the Operator left a note that no ``thread`` has laid out yet: it can arrive while the agents work."""
-    note, laid = _notes(row), home / REQUEST_DIR / NOTE
-    return bool(note) and not (laid.is_file() and laid.read_text(encoding="utf-8") == note + "\n")
-
-
 def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
     """The conversation as it is now; False when part of it could not be read. Each email is said before any file is
     fetched, so a slow file never hides the thread."""
@@ -280,18 +274,21 @@ def _fetch(seat: Seat, home: Path, emails: list[dict[str, Any]], say: Say) -> No
 
 
 def related(home: Path, say: Say) -> bool:
-    """This sender's other requests on this workspace, newest first, and how each ended."""
+    """This sender's other requests on this workspace and anyone's still open, newest first, and how each ended."""
     who = parseaddr(str(_after(home).get("requester") or ""))[1].lower()
     if not who:
         say("Run `thread` first: it finds who is asking.")
         return False
-    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name)]
-    same = [h for h in same if parseaddr(str(_after(h).get("requester") or ""))[1].lower() == who]
-    same.sort(key=lambda h: (h / AFTER_CLAIM).stat().st_mtime, reverse=True)
+    root = home.parent.parent
+    going = {h.name for h in home.parent.iterdir() if any((root / "inbox").glob(f"task-monitor-*-{h.name}.md"))}
+    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
+    same = [h for h in same if h.name in going or parseaddr(str(_after(h).get("requester") or ""))[1].lower() == who]
+    same.sort(key=lambda h: (h.name in going, (h / AFTER_CLAIM).stat().st_mtime), reverse=True)
     for h in same[:20]:
-        outs = (home.parent.parent / "outbox").glob(f"task-monitor-*-{h.name}.md")
+        outs = (root / "outbox").glob(f"task-monitor-*-{h.name}.md")
         ended = [e for out in outs for e in re.findall(r"^MONITOR \S+ (\S+)", out.read_text(errors="replace"), re.M)]
-        say(f"{h.name} {ended[-1] if ended else 'open'}: {h / REQUEST_DIR}, {h / AFTER_CLAIM}")
-    say(f"{len(same)} other request(s) from this sender. They tell you what was asked and how they like things; every "
-        "fact in the work still comes from this matter's own file." if same else "No other request from this sender.")  # fmt: skip
+        still = f"open, {'before' if h.name < home.name else 'after'} this one"
+        say(f"{h.name} {still if h.name in going else (ended or ['ended'])[-1]}: {h / REQUEST_DIR}, {h / AFTER_CLAIM}")
+    say(f"{len(same)} other request(s). They tell you what was asked and how they like things; every "
+        "fact in the work still comes from this matter's own file." if same else "No other request.")  # fmt: skip
     return True

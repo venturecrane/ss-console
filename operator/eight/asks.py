@@ -19,6 +19,7 @@ LEAD = """
 Find the matter with `cases` and, when the request names none, set it with `matter`.
 End with one last line, exactly one of:
 LEAD: PLAN
+LEAD: AFTER <the request that has to end first, from `related`> (write no plan: you are asked again when it has)
 LEAD: NOTHING ASKED
 LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>
 LEAD: CANNOT TELL THE MATTER"""

@@ -26,6 +26,7 @@ from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
 TRIES, WAIT_S = 30, 60.0
+UNREAD = "The conversation could not be read."
 ROUTINE_DONE, RIGHT = "closed:routine_done", "verdict: right"
 
 
@@ -72,14 +73,18 @@ class Coordinator:
                 self.sleep(WAIT_S)
         raise agents.Stopped(code)
 
+    def wait(self, going: Callable[[], bool]) -> None:
+        waits = 0
+        while going():
+            self.sleep(WAIT_S)
+            if (waits := waits + 1) % 10 == 0:
+                self.rec.save()  # it moves: the hourly check reads when it last did
+                self.route.ours()  # read now and then, or the seat ends the request as one nobody works on
+
     def step(self, name: str, page: str, own: str, *given: tuple[str, str]) -> str:
         said = self.rec.state["said"]
         if name not in said:
-            waits = 0
-            while self.route.busy():  # left going, and the work needs it
-                self.sleep(WAIT_S)
-                if (waits := waits + 1) % 10 == 0:
-                    self.route.ours()  # read now and then, or the seat ends the request as one nobody works on
+            self.wait(self.route.busy)  # left going, and the work needs it
             self.rec.save(step=name, stopped="")
             code = self.settled(self.route.ours)
             if code != "ok":
@@ -93,7 +98,7 @@ class Coordinator:
 
     def work(self) -> str:
         """The request taken to its end; how it ended, for its task."""
-        plan = self.lead("lead", LEAD, "The conversation could not be read.")
+        plan = self.planned()
         if (end := ending(plan, "LEAD:")) and not end.startswith("PLAN"):
             return self.nothing_to_do(end)
         if not self.rec.state.get("again"):
@@ -108,6 +113,18 @@ class Coordinator:
         if not end.startswith("NO CHANGE"):
             self.make(plan := new, " again")
         return self.filed(self.finish(plan))
+
+    def planned(self) -> str:
+        """The Lead's plan. An open request it says has to end first is waited for, and it plans from the file as that
+        one left it. Only one that came before this is, so no two wait for each other."""
+        name, waited = "lead", set[str]()
+        while first := re.match(r"AFTER\W+(\w+)", ending(plan := self.lead(name, LEAD, UNREAD), "LEAD:")):
+            if (row := first[1]) in waited:
+                raise agents.Stopped("waits_for_an_ended_request")
+            waited.add(row)
+            self.wait(lambda row=row: row < self.rec.row and row in self.rec.place.open_rows())
+            name += " after"  # a to z alone, as every step's name is: the hourly check reads it
+        return plan
 
     def lead(self, name: str, own: str, unread: str, *given: tuple[str, str]) -> str:
         """The Lead's words on the conversation, laid out by code just before; ``unread``: SMD's line when it cannot."""
