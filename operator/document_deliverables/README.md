@@ -96,7 +96,7 @@ writes the document. Where the system has a ready-made run for the document, it
 starts from that. Some of those runs make the document whole: it is handed back
 as the run left it. Before the Checker reads the work, code looks at it as the save
 will (`Route.unfit`: a paper with no folder, a file that does not open, a paper the
-reply cannot carry, a paragraph of the Library paper it was started from that is
+reply cannot carry, a paragraph plainly dropped from the Library paper it was started from that is
 neither in it nor in the note under "Left out"), and it goes back once with the reason. The last of
 these never stops the save. The Worker sees the same list first, with `left` (`records_contract/left_out.py`). Fixes what the Checker sends back, and what the save refuses;
 a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
