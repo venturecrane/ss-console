@@ -206,7 +206,7 @@ def test_a_paper_nobody_read_is_put_to_the_checker_once(stand: Stand, monkeypatc
         (here / f"f-{n} Letter {n}.pdf").write_bytes(b"%%PDF-%d" % n)
 
     def reads() -> None:  # one of the two pages the Checker was already given: the paper is not put to it again
-        (page := stand.row_home / "pages" / "f-1" / "1.txt").parent.mkdir(parents=True)
+        (page := stand.row_home / "pages" / "f-1" / "1.txt").parent.mkdir(parents=True, exist_ok=True)
         page.write_text(f"=== Letter 1.pdf | page 1 | {files.BY_AGENT} ===\nSeen.\n")
 
     stand.does |= {"worker": lambda: brings(1), "fix": lambda: (brings(2), reads())}
@@ -216,6 +216,27 @@ def test_a_paper_nobody_read_is_put_to_the_checker_once(stand: Stand, monkeypatc
     assert "NOT READ: pages 1-2 of " in seen[0] and "Letter 1.pdf" in seen[0]
     assert "What code lists for you" in stand.given("checker")
     assert "NOT READ: pages 1-2 of " in seen[1] and "Letter 2.pdf" in seen[1] and "Letter 1.pdf" not in seen[1]
+
+
+def test_two_unread_word_files_with_the_same_end_to_their_names_are_both_put_to_the_checker(stand: Stand) -> None:
+    """The first with the work, the second with the fix: each is known by its own id, whatever words its name holds."""
+    here, seen, makes = stand.row_home / CASE_FILES, list[str](), hands_back(stand, CAPTION, BODY)
+    old_word = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "WordDocument".encode("utf-16-le")
+
+    def brings(name: str) -> None:
+        makes()
+        here.mkdir(parents=True, exist_ok=True)
+        (here / name).write_bytes(old_word)
+
+    stand.does |= {
+        "worker": lambda: brings("f-1 Proof of service.doc"),
+        "fix": lambda: brings("f-2 Copy of service.doc"),
+    }
+    stand.does["checker"] = lambda: seen.append(listed(stand)) or "WRONG: it says nothing of it.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: seen.append(listed(stand)) or "VERDICT: RIGHT"
+    assert stand.go() == "filed"
+    assert "Proof of service.doc: it is an old Word file" in seen[0] and "Copy" not in seen[0]
+    assert "Copy of service.doc: it is an old Word file" in seen[1] and "Proof" not in seen[1]
 
 
 def test_the_copy_the_checker_read_outlives_a_kill_in_the_fix(stand: Stand) -> None:

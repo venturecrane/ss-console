@@ -40,6 +40,8 @@ MISSING = "missing_in_smokeball"
 #: Smokeball will not serve the file (``matter_pull.refused``): deleted or restricted since it was listed. A retry does
 #: not change that, and one such file must not fail the whole list: it is a finding on its own matter (2026-10-09).
 REFUSED = "refused_by_smokeball"
+#: Over what one program may write here (``matter_pull.too_large``, 2026-12-31): a finding on its own matter too.
+TOO_LARGE = "too_large_to_fetch"
 
 
 #: Room kept free on the volume beyond the files still to fetch: extracted
@@ -97,6 +99,8 @@ def classify(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dic
             missing.append({"file_id": r["id"], "name": r.get("name"), "problem": MISSING})
         elif matter_pull.refused(r):
             missing.append({"file_id": r["id"], "name": r.get("name"), "problem": REFUSED})
+        elif matter_pull.too_large(r):
+            missing.append({"file_id": r["id"], "name": r.get("name"), "problem": TOO_LARGE})
         else:
             retry.append(r)
     return missing, retry

@@ -71,6 +71,7 @@ def parse(data: bytes) -> Element:
     """The part's root element; :class:`Refused` for a declaration, an external entity, or bad XML."""
     parser = pyexpat.ParserCreate(namespace_separator="}")
     parser.SetParamEntityParsing(pyexpat.XML_PARAM_ENTITY_PARSING_NEVER)
+    parser.buffer_size = 1 << 20  # a long text comes in few pieces: each is added to the ones before it
     parser.buffer_text = True
     for handler in _DECLARATIONS:
         setattr(parser, handler, _declares)
