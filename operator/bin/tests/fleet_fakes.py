@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from bin.lib.fleet import ids
+from bin.lib.fleet.d1 import first_seen
 from bin.lib.fleet.runner import Result, ToolingError
 from bin.lib.fleet.smoke import Check
 
@@ -38,6 +39,7 @@ def release(**over: Any) -> dict[str, Any]:
         "overlay_ref": OVERLAY,
         "volume_forward_compatible": 1,
         "declared_secrets": "[]",
+        "created_at": "2026-10-19T00:00:00Z",
     }
     base.update(over)
     return base
@@ -57,6 +59,7 @@ class FakeStore:
         self.now_iso = "2026-10-23T00:00:00Z"
         self.alerts: list[dict[str, Any]] = []
         self.holds_reads = 0
+        self.histories_read = 0
 
     # releases
     def insert_release(self, rec: dict[str, Any]) -> None:
@@ -128,9 +131,9 @@ class FakeStore:
         return {r["customer_slug"]: r for r in self.rollouts.values()}
 
     # rollouts
-    def images_put_on(self, seat: str) -> list[str]:
-        mine = [r for r in self.rollouts.values() if r["customer_slug"] == seat and r.get("from_image")]
-        return [r["to_image"] for r in reversed(mine) if r.get("to_image")][:10]
+    def images_put_on(self, seat: str) -> dict[str, str]:
+        self.histories_read += 1
+        return first_seen(r for r in self.rollouts.values() if r["customer_slug"] == seat and r.get("from_image"))
 
     def start_rollout(self, rec: dict[str, Any]) -> None:
         self.rollouts[rec["rollout_id"]] = {**rec, "state": "pending", "history": ["pending"]}

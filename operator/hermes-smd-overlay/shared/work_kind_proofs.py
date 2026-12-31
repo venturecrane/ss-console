@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -207,21 +206,6 @@ def hands_over_requests(directory: str | Path | None = None) -> bool:
     return isinstance(found, list) and "request" in found
 
 
-def switch_said(path: Path) -> str:
-    """What one authored file says of the hand-over switch, by either name of its keys: the boot moves the file to its
-    new name and compares the two (``entrypoint-work-kinds.sh``)."""
-    if not path.is_file():
-        return "absent"
-    try:
-        doc, _work_kinds, _revoked = _parse(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 - said, and compared, like any other answer
-        return "unreadable"
-    said = {new: both_names.switch(doc, known) for new, known in both_names.SWITCHES.items()}
-    return " ".join(
-        f"{k}={','.join(map(str, v)) if isinstance(v, list) else v}" for k, v in said.items()
-    )
-
-
 __all__ = [
     "DIR_ENV",
     "HOLD_PREFIX",
@@ -232,9 +216,4 @@ __all__ = [
     "held_key",
     "load",
     "proofs_dir",
-    "switch_said",
 ]
-
-
-if __name__ == "__main__":
-    print(switch_said(Path(sys.argv[1])))

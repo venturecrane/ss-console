@@ -796,8 +796,6 @@ describe('entrypoint-kinds: the task volume epoch (ADR 0103)', () => {
     )
   })
 
-  /** The seat's python, asked for the switch: the file's reasons line, under either name. */
-  const SWITCH = `switch_said() { sed -n -E 's/^(handed|handover)_reasons: *//p' "$4"; }`
   const boot = (root: string, kinds = 'medchron,records') => {
     const run = mkdtempSync(join(tmpdir(), 'jobs-volume-run-'))
     const calls = join(run, 'calls')
@@ -809,11 +807,10 @@ log() { echo "log $*" >> "${calls}"; }
 install() { mkdir -p "\${@: -1}"; }
 mountpoint() { [ -f "${run}/m\${2//\\//_}" ]; }
 mount() { echo "mount $*" >> "${calls}"; touch "${run}/m\${3//\\//_}"; }
-${SWITCH}
 SMD_AUTHORED_KINDS="${kinds}"
 TASKS_DATA_DIR="${root}/opt/data/tasks"
 SMD_TASKS_VOLUME_ROOT="${root}"
-${BLOCK.replaceAll('/opt/hermes/.venv/bin/python', 'switch_said')}
+${BLOCK}
 echo "DATA=\${TASKS_DATA_DIR}" >> "${calls}"
 echo "RUN=\${TASKS_RUN_DIR}" >> "${calls}"
 echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
@@ -1072,24 +1069,17 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     expect(holds(root, 'drafting-jobs/t1/envelope.json')).toBe('x')
   })
 
-  it('moves the authored proofs file with its switch reading the same, and says what it reads', () => {
-    const root = volume([`${TREE}/volume-epoch.state`])
-    writeFileSync(join(root, TREE, 'lane-proofs.yaml'), 'handover_reasons: [a, b]\n')
-    expect(boot(root)).toContain(
-      'kind-proofs.yaml now; the hand-over switch reads the same ([a, b])'
-    )
-    expect(there(root, 'lane-proofs.yaml')).toBe(false)
-    expect(holds(root, 'kind-proofs.yaml')).toBe('handover_reasons: [a, b]\n')
-  })
-
-  it('keeps the proofs file it had, and boots no kind of work, when the switch would read otherwise', () => {
+  it('takes the older proofs file away when the one it reads is there, whatever each says', () => {
     const root = volume([`${TREE}/volume-epoch.state`])
     writeFileSync(join(root, TREE, 'lane-proofs.yaml'), 'handover_reasons: [a, b]\n')
     writeFileSync(join(root, TREE, 'kind-proofs.yaml'), 'handed_reasons: [a]\n')
-    const log = boot(root)
-    expect(log).toMatch(/JOBS VOLUME REFUSED: the hand-over switch reads one way/)
-    expect(log).toContain('LANES=\n')
-    expect(holds(root, 'lane-proofs.yaml')).toContain('[a, b]')
+    for (let n = 0; n < 3; n++) {
+      const log = boot(root)
+      expect(log).not.toMatch(/REFUSED/)
+      expect(log).toContain('LANES=medchron,records\n')
+      expect(there(root, 'lane-proofs.yaml')).toBe(false)
+      expect(holds(root, 'kind-proofs.yaml')).toBe('handed_reasons: [a]\n')
+    }
   })
 
   it('leaves the words the agent uses itself alone where no kind of work is authored', () => {

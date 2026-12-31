@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from . import ids, signals
 from .runner import Result, Runner, ToolingError, require_ok
@@ -100,6 +100,16 @@ class D1:
                 raise ToolingError(f"D1 statement failed: {block.get('error') or block}")
             rows.extend(r for r in (block.get("results") or []) if isinstance(r, dict))
         return rows
+
+
+def first_seen(rows: Iterable[dict[str, Any]]) -> dict[str, str]:
+    """Each image these rollouts (oldest first) name, with the start of the first that names it."""
+    seen: dict[str, str] = {}
+    for row in rows:
+        for image in (row.get("from_image"), row.get("to_image")):
+            if image:
+                seen.setdefault(str(image), str(row.get("started_at") or ""))
+    return seen
 
 
 class FleetStore:
@@ -211,14 +221,14 @@ class FleetStore:
         return {r["customer_slug"]: r for r in rows}
 
     # -- rollouts -------------------------------------------------------------
-    def images_put_on(self, seat: str) -> list[str]:
-        """The images the seat's last ten rollouts put on it, newest first, whether or not they stayed."""
+    def images_put_on(self, seat: str) -> dict[str, str]:
+        """Every image a rollout found on the seat or put on it, whether or not it stayed, with when it first did. A
+        rollout that names no from-image ended before its deploy."""
         rows = self.d1.query(
-            "SELECT to_image FROM fleet_rollouts WHERE to_image IS NOT NULL AND to_image != '' "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
-            f"AND from_image IS NOT NULL AND customer_slug = {ids.sql_str(ids.slug(seat))} "
-            "ORDER BY started_at DESC LIMIT 10"
+            "SELECT from_image, to_image, started_at FROM fleet_rollouts "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
+            f"WHERE from_image IS NOT NULL AND customer_slug = {ids.sql_str(ids.slug(seat))} ORDER BY started_at"
         )
-        return [str(r["to_image"]) for r in rows]
+        return first_seen(rows)
 
     def start_rollout(self, rec: dict[str, Any]) -> None:
         self.d1.query(

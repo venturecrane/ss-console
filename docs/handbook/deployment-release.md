@@ -929,15 +929,15 @@ tables became `*_tasks` and the task folder `/opt/data/tasks`. Each image, once
 at boot, renames what it finds to the names it uses, so a rollback renames them
 back. The release before it already could, which is why the volume epoch stayed
 at 3. The release tool reads that from the image itself
-(`operator/bin/lib/fleet/stored_names.py`): a seat on an image that can do this
-is never put on one that cannot, forward or back. The recovery from there is
+(`operator/bin/lib/fleet/stored_names.py`): a seat that was ever on an image
+that can do this is never put on one that cannot, forward or back. The recovery from there is
 the volume snapshot.
 
 The rest of what a seat stores (columns, `/run/smd-tasks/tasks` and the other
 kinds' folders, `kind-proofs.yaml`) takes its new names the same way, one
 release later (built 2026-12-30, not released). Which names an image writes and
 which it can undo is in its capabilities file as `stored_names`, and the tool
-compares that with every image the seat was lately put on. The old folder names
+compares that with every image the seat was ever on. The old folder names
 stay as links, because a task's saved files name their own folder in full.
 
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the

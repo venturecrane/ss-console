@@ -16,13 +16,13 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 OPERATOR = Path(__file__).resolve().parents[2]
 ROOTS = [OPERATOR, OPERATOR / "hermes-smd-overlay", OPERATOR / "connectors/_contract"]
 sys.path[:0] = [str(p) for p in ROOTS if str(p) not in sys.path]
 
 from records_contract import both_names  # noqa: E402 - the path is set just above
-from shared import work_kind_proofs  # noqa: E402 - the path is set just above
 from workspace_broker import bound_replies, task_tables  # noqa: E402 - the path is set just above
 from workspace_broker.audit_ledger import LedgerWriter  # noqa: E402 - the path is set just above
 from workspace_broker.drafting_ledger import DraftingLedger  # noqa: E402 - the path is set just above
@@ -33,24 +33,24 @@ REF = "<ask@firm.example>"
 THIS = (OPERATOR / "templates/entrypoint-work-kinds.sh", 1)
 BEFORE = (OPERATOR / "bin/tests/fixtures/stored_names/release-before.txt", 0)
 #: What the block may change the volume with; each is counted, and a cut boot ends before the next one.
-CHANGES = ("mv", "rm", "ln", "rmdir", "cp")
+CHANGES = ("mv", "rm", "ln", "rmdir")
 REASONS = ["document_too_long", "gate_refused"]
+
+
+def _switch(at: Path) -> dict[str, object]:
+    """The hand-over switch as its readers take it, from either name of each key."""
+    said = yaml.safe_load(at.read_text(encoding="utf-8"))
+    return {new: both_names.switch(said, known) for new, known in both_names.SWITCHES.items()}
 
 
 class Seat:
     def __init__(self, root: Path) -> None:
         self.root, self.tree, self.db = root, root / "opt/data/tasks", root / "audit.db"
-        (root / "bin").mkdir(parents=True)
-        (root / "run").mkdir()
-        python = root / "bin/python"
-        # The seat's own python finds the overlay installed; here it is told where it is.
-        paths = ":".join(map(str, ROOTS))
-        python.write_text(f'#!/bin/sh\nshift\nPYTHONPATH="{paths}" exec {sys.executable} "$@"\n')
-        python.chmod(0o755)
+        self.tree.mkdir(parents=True)
 
-    def boot(self, release: tuple[Path, int], cut: int | None = None) -> str:
+    def boot(self, release: tuple[Path, int], cut: int | None = None, kinds: str = "drafting", broken: str = "") -> str:
         """One boot of ``release``: the tables, then the volume. ``cut`` ends it before change number ``cut``, where 0
-        is before the tables and 1 between them and the first change to the volume."""
+        is before the tables and 1 between them and the first change to the volume. ``broken``: the command that fails every time."""
         text, side = release[0].read_text(encoding="utf-8"), release[1]
         if cut != 0:
             with sqlite3.connect(self.db) as conn:
@@ -59,22 +59,21 @@ class Seat:
         else:
             return ""
         block = text[text.index("# >>> jobs-volume") : text.index("# <<< jobs-volume")]
-        counted = "".join(f'{c}() {{ step; command {c} "$@"; }}\n' for c in CHANGES)
+        counted = "".join(f'{c}() {{ step; {"false" if c == broken else "command " + c} "$@"; }}\n' for c in CHANGES)
         script = f"""set -e
 n=0
 step() {{ n=$((n + 1)); if [ "$n" = "{cut if cut is not None else ""}" ]; then exit 99; fi; }}
 {counted}log() {{ echo "$*"; }}
 install() {{ mkdir -p "${{@: -1}}"; }}
 mountpoint() {{ return 0; }}
-SMD_AUTHORED_KINDS=drafting
+SMD_AUTHORED_KINDS={kinds}
 SMD_TASKS_VOLUME_ROOT="{self.root}"
 SMD_LAYOUT_TASKS_RUN=/run/smd-tasks SMD_LAYOUT_TASKS_DATA=/opt/data/tasks
-SMD_LAYOUT_HERMES_PYTHON="{self.root}/bin/python"
 {block}
 echo "KINDS=$SMD_AUTHORED_KINDS"
 """
         ran = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)  # noqa: S603 - this repo's own boot block over a temp dir
-        assert ran.returncode in ({0} if cut is None else {0, 99}), ran.stderr
+        assert ran.returncode in ({0} if cut is None and not broken else {0, 1, 99}), ran.stderr
         return ran.stdout if ran.returncode == 0 else "cut"
 
     # What the release running now would find, asked of the readers both releases have.
@@ -94,7 +93,7 @@ echo "KINDS=$SMD_AUTHORED_KINDS"
         return {
             "envelope": both_names.read_json(at / "envelope.json"),
             "opened": [Path(p).read_text(encoding="utf-8") for p in saved["files"]],
-            "switch": work_kind_proofs.switch_said(proofs.with_suffix(".yaml")),
+            "switch": _switch(proofs.with_suffix(".yaml")),
             "runtime": proofs.with_name(proofs.name + ".runtime.json").read_text(encoding="utf-8"),
             "holds": both_names.read_json(holds / f"{TASK}.json"),
             "record": record,
@@ -159,7 +158,7 @@ def test_there_and_back_and_there_again(seat: Seat) -> None:
     spelling, and a step reads something else."""
     before, shapes = seat.reads(0), []
     assert before["opened"] == ["the letter"]
-    assert before["switch"] == f"handed_reasons={','.join(REASONS)} handed_options=exhibits"
+    assert before["switch"] == {"handed_reasons": REASONS, "handed_options": ["exhibits"]}
     assert before["record"] == [{"reply_binding": REPLY, "job_id": TASK}]
     assert (before["replied"], before["again"]) == (True, False)
     for release in (THIS, BEFORE, THIS, BEFORE):
@@ -204,7 +203,7 @@ def test_what_this_release_wrote_is_read_by_the_one_before(seat: Seat) -> None:
 def test_a_boot_cut_off_before_any_change_is_finished_by_the_next(
     tmp_path: Path, seat: Seat, cut_release: tuple[Path, int], then: tuple[Path, int]
 ) -> None:
-    """MUTATION: rename the folder after its link, or take the older proofs file away before the newer is whole."""
+    """MUTATION: rename the folder after its link, or make the way back's link after its rename."""
     if cut_release is BEFORE:
         seat.boot(THIS)
     start, before = tmp_path / "start.tar", seat.reads(1 - cut_release[1])
@@ -218,16 +217,48 @@ def test_a_boot_cut_off_before_any_change_is_finished_by_the_next(
         log = seat.boot(then)
         assert "KINDS=drafting\n" in log and "REFUSED" not in log, (cut, log)
         assert seat.reads(then[1]) == before, cut
-        # A folder never moved has no link to it. The release before knows nothing of a copy cut off half way: it
-        # reads no such name, and the next move writes over it.
-        half = ".yaml.tmp" if then is BEFORE else "\0"
-        real = [name for name in seat.shape() if " -> " not in name and not name.endswith(half)]
+        # A folder never moved has no link to it.
+        real = [name for name in seat.shape() if " -> " not in name]
         whole = whole or real
         assert real == whole, cut
         if ended not in ("", "cut"):
             assert cut > 5
             return
     pytest.fail("the boot never reached its end")
+
+
+@pytest.mark.parametrize("kinds", ["drafting", "drafting,medchron,demand,litigation,negotiation,records"])
+@pytest.mark.parametrize("release", [THIS, BEFORE], ids=["this", "before"])
+def test_two_proofs_files_that_differ_never_stop_a_kind_of_work(
+    seat: Seat, release: tuple[Path, int], kinds: str
+) -> None:
+    """The old file outlived a boot, and the vault's newer one was installed beside it under the name this release
+    reads: that one stands. MUTATION: refuse on the difference, as a check of the switch did, and no boot recovers."""
+    if release is BEFORE:
+        seat.boot(THIS)
+    name = ("lane-proofs.yaml", "kind-proofs.yaml")
+    was, now = seat.tree / name[1 - release[1]], seat.tree / name[release[1]]
+    newer = was.read_text().replace("gate_refused", "no_reply")
+    assert newer != was.read_text()
+    now.write_text(newer)
+    for _ in range(3):
+        log = seat.boot(release, kinds=kinds)
+        assert f"KINDS={kinds}\n" in log and "REFUSED" not in log, log
+        assert now.read_text() == newer and not was.exists()
+
+
+@pytest.mark.parametrize("fails", CHANGES)
+def test_one_failed_change_is_put_right_by_the_next_boot(seat: Seat, fails: str) -> None:
+    """A full disk at one boot: whatever that boot did, the vault's file lands under the new name before the next."""
+    before = seat.reads(0)
+    seat.boot(THIS, broken=fails)
+    old, new = seat.tree / "lane-proofs.yaml", seat.tree / "kind-proofs.yaml"
+    if old.exists():
+        new.write_text(old.read_text())
+    for _ in range(2):
+        log = seat.boot(THIS)
+        assert "KINDS=drafting\n" in log and "REFUSED" not in log, log
+    assert seat.reads(1) == before
 
 
 def test_the_tables_cut_off_half_way_are_as_they_were(seat: Seat) -> None:
