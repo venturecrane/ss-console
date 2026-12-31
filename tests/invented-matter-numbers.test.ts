@@ -19,12 +19,10 @@ const SHAPES = [
   /["'`]20(?:\d{2,3}\$?\{\w+\}|\$?\{\w+:04d\})["'`]/g,
 ]
 
-/** Six digits that are not a case number, or a record that is not rewritten. */
+/** Six digits that are not a case number. */
 const EXEMPT: { path: RegExp; why: string }[] = [
   { path: /(^|\/)[^/]*(\.lock|-lock\.json|\.svg)$/, why: 'package hashes and sizes, drawings' },
   { path: /(^|\/)locks?\/|requirements[^/]*\.txt$|_reference\.txt$/, why: 'package hashes' },
-  { path: /^\.stitch\/audits\/backlog-snapshot-/, why: 'dated copies of the backlog' },
-  { path: /^docs\/runbooks\/operator\/incidents\//, why: 'dated incident records' },
   { path: /drafting-answer-key-2026-11-05\.md$/, why: 'clock times of runs (HHMMSS)' },
   { path: /\/goldens\/text_rules\//, why: 'dollar amounts the rules read' },
   // Changed by open PRs #5071 and #5067: delete each line once its number is replaced.
