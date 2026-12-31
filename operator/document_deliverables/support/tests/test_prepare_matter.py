@@ -296,7 +296,9 @@ def test_with_no_privilege_settings_every_saved_email_is_walled(tmp_path: Path) 
     assert json.loads((home / "prepared" / "record.json").read_text())["claim_number"] is None
 
 
-@pytest.mark.parametrize(("error", "said_as"), [("DemandConfigError", ["unread"]), ("missing", ["missing"]), (None, [])])
+@pytest.mark.parametrize(
+    ("error", "said_as"), [("DemandConfigError", ["unread"]), ("missing", ["missing"]), (None, [])]
+)
 def test_smd_is_told_when_the_privilege_settings_are_missing_or_do_not_load(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str | None, said_as: list[str]
 ) -> None:
