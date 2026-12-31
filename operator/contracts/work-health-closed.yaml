@@ -499,3 +499,51 @@ closed:
     closed_by: SMD maintenance session
     reason: >-
       The drafting ask in this email was answered by the workspace the same evening.
+  - seat: ashton-price
+    job: 01MB4QX2ZSMQ6B8A2JTQMZBEA4
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      The corrections this line lists were made and saved the same evening, and the attorney was told.
+  - seat: ashton-price
+    job: 01MB1PPCTRVDSR2SG2X4034EM7
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      The attorney restated this rule four minutes later in full, and the Operator saved it for everyone at the firm (a2472b69).
+  - seat: ashton-price
+    job: 01MB28S12TCS2743NSZW4V0N8C
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      A corrected version was filed the same evening with the open line taken out, and the attorney was told.
+  - seat: ashton-price
+    job: 01MB296M2YTE8M3JB41VKECKPT
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      What was left out rests on records that are not in the file, and the reply said so. Nothing more can be made until the firm has them.
+  - seat: ashton-price
+    job: 01M9XVF527TTJG29PE3CP5T5CM
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      Done by hand and filed within the hour; the attorney was told in an SMD note.
+  - seat: ashton-price
+    job: 01M9XVG2YKE2M61FAPCT1155RD
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      The same request as 01M9XVF527TTJG29PE3CP5T5CM, done by hand within the hour.
+  - seat: ashton-price
+    job: 01M9XYAECWG6V2V3H1SJ12R6JR
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      The same email as 01M9XYDDPXGYGKF0G8R1PB04K2, closed 2026-12-23; answered in an SMD note seventeen minutes later.
+  - seat: ashton-price
+    job: 01M9Y04GQ6QHK81HGCDYX21D78
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      An SMD note corrected this reply twelve minutes later, and the document it led to was filed the same evening.
