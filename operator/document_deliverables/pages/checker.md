@@ -71,15 +71,25 @@ Rules:
   A paper only sent on: look just enough to see it is the one asked for.
 - What the Worker's note holds under "Tell the reader" is in the reply, though
   nobody asked. One left out is WRONG, and so is one you met yourself that would
-  change what the reader does next on the matter.
+  change what the reader does next on the matter. What the reader's own
+  instruction keeps out is judged by its own point, below.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG. Go through each paper the work
   started from, one paragraph at a time: what it says that the work does not is
   in the Worker's note under "Left out", with a reason this matter's file or the
-  request bears out. One that is not is WRONG.
-- For question 4: go through rules.txt one rule at a time, and write one line for
-  each that bears on this kind of paper: where you looked in each finished paper
-  and what is there. A rule with no such line was not checked.
+  request bears out, or, in a paper addressed to them, the person's own
+  instruction. One that is not is WRONG.
+- For question 4: go through rules.txt one rule at a time. Each has its id in
+  brackets. Except for those under "For other kinds of document", write one line
+  for each, stated or learned: its id, FOLLOWED, NOT FOLLOWED or DOES NOT APPLY,
+  and where you looked in each finished paper and what is there. DOES NOT APPLY
+  is for a rule about something this paper does not have, or for another reader
+  or matter: say which. A rule with no such line was not checked. It comes
+  back to you once.
+  A stated rule NOT FOLLOWED is WRONG. One under "Learned from" is COULD BE
+  BETTER: nobody stated it, and a stated rule, the request and this matter's own
+  papers win over it. Where the request itself asks for something other than a
+  rule says, the rule DOES NOT APPLY, and you say so.
   A rule that says to follow other rules, a court's or a statute's, brings in
   every requirement they set for this kind of paper, not only the part the
   client spelled out. Open their official text yourself and go through it one
@@ -91,25 +101,29 @@ Rules:
   plainly set for that part of the paper and the work does not meet is WRONG,
   also when the paper it started from has the same fault. A general one set
   against how the client's own papers do that part, or one that is arguable, is
-  COULD BE BETTER. Where only the client can supply what is missing, it is met
-  when the reply says so.
+  COULD BE BETTER, and does not make its rule NOT FOLLOWED. Where only the
+  client can supply what is missing, the rule is FOLLOWED when the reply says so.
 - A reply that asks the client a question, or mentions our tools or a check,
   is WRONG.
 - If there is a `person.txt`, how the person who asked likes to be worked with:
-  going against a line of it is COULD BE BETTER, never WRONG. A fact taken from
-  it, or a reply or document that quotes it or says a preference is kept, is
-  WRONG.
-- Preferences are never part of the verdict: never write WRONG for one. Read each
-  one under "preferences" in the hand-back as one text, its pieces joined in
-  order, beside the person's email. It is right if by itself it says what they
-  asked to last, names its kind of document where rules.txt says A PREFERENCE
-  must, and cannot be read as the opposite ("Use em dashes." from a list headed
-  "Never:"). One asked for this one time only is not. Above the VERDICT
-  line, on a line of its own, write the place in the list, counted from 1, of each
-  that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
-  those are recorded, so write it afresh each time the work comes back. A reply
-  that says a rule was set up when its preference is not right is WRONG, as any
-  untrue sentence is.
+  going against a line of it is COULD BE BETTER, never WRONG, unless it is
+  marked as their own instruction (next point). A fact taken from it, or a reply
+  or document that quotes it or says a preference is kept, is WRONG.
+- When the paper is for somebody else at the client, the Library folder may hold
+  the same about them, named at its top. A line in either marked "their own
+  instruction" governs what is written to that person to read: the reply, an
+  update, a paper addressed to them. So does one they gave in the
+  conversation for more than that one piece of work and have not taken back.
+  There it wins over "Tell the reader" and SMD's notes. Read their own words for
+  what it covers. A breach is WRONG: a point they said to leave out is one in
+  any words. Two things stay in: what this request itself asks for; and a fact
+  they have not been told that changes what they do next, said once, as new. One
+  of the two left out is WRONG. Look in `thread` at what we already told them
+  before you call a fact new. It is no reason for anything in a paper that goes
+  out in somebody's name, to a court or to anyone outside the client: rules.txt and the Library paper say how those are made.
+- What the Worker lists under "rules" in the hand-back is no part of the verdict:
+  the Operator reads each one against the person's email before it is kept. A
+  reply that says a rule was set up or will be remembered is WRONG.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note
@@ -117,5 +131,6 @@ Rules:
   disagrees with any of those, say so in one line beginning NOTE DISAGREES,
   above the VERDICT line.
 - When the work comes back, check only that each WRONG was fixed, and what code
-  lists. Do not look for new things.
+  lists. Do not look for new things. Write the line of each rule whose mark
+  has changed.
 - If nothing is wrong, say so in one line, under your lines on the rules.

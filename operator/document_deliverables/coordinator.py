@@ -2,33 +2,28 @@
 
     python -m document_deliverables.coordinator <row> --seat-app A --repo R --model M
 
-Lead, Worker, Checker; Worker and Checker again when something was WRONG or the save refused, twice at most; the finish.
-Each step's words are on the record before the next starts. When the client writes again, or a reply goes out, before
-anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's.
-A scheduled run (take.py ``--routine``) has none of these: its program is started, and waited for.
-"""
+Each step's words are on the record before the next starts. What cannot go on is SMD's; a step that stopped is the
+Supervisor's. A scheduled run (take.py ``--routine``) has no steps: its program is started, and waited for."""
 
 from __future__ import annotations
 
-import argparse
 import re
 import time
 import traceback
 from collections.abc import Callable
 from functools import partial
-from pathlib import Path
 
 from records_contract import first_copy
 
-from document_deliverables import PYTHON, agents, changes, finish
-from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, WORKER, ending
+from document_deliverables import PYTHON, agents, changes, finish, reply, save
+from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, RULES, SINCE, WORKER, ending, verdict
 from document_deliverables.finish import Route
-from document_deliverables.plumbing import PAUSED, Seat, files, ready_made, take
+from document_deliverables.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, library, ready_made, take
 from document_deliverables.plumbing.seat import error_code
-from document_deliverables.record import Place, Record
+from document_deliverables.record import Record, place_from
 
 TRIES, WAIT_S = 30, 60.0
-ROUTINE_DONE, RIGHT = "closed:routine_done", "verdict: right"
+ROUTINE_DONE, RIGHT, BACK = "closed:routine_done", "verdict: right", "This was sent back: fix each WRONG"
 
 
 class ForSmd(Exception):
@@ -44,11 +39,6 @@ def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str])
     parts = [f"Read {agents.PAGES / page} and do what it says, for request {rec.row}.", tools.format(**where),
              own.format(**where), *(f"\n--- {title} ---\n{text}" for title, text in given)]  # fmt: skip
     return "\n".join(parts)
-
-
-def verdict(said: str) -> str:
-    """The last line that is not blank, without marks and capitals."""
-    return re.sub(r"[*_#>`.-]", "", said.lower()).strip().rpartition("\n")[2].strip()
 
 
 class Coordinator:
@@ -74,8 +64,8 @@ class Coordinator:
                 self.sleep(WAIT_S)
         raise agents.Stopped(code)
 
-    def wait(self, going: Callable[[], bool]) -> None:
-        waits = 0
+    def wait(self, going: Callable[[], bool] | None = None) -> None:
+        waits, going = 0, going or (lambda: ready_made.awaited(self.rec.home, self.route.settings))
         while going():
             self.sleep(WAIT_S)
             if (waits := waits + 1) % 10 == 0:
@@ -85,15 +75,17 @@ class Coordinator:
     def step(self, name: str, page: str, own: str, *given: tuple[str, str]) -> str:
         said = self.rec.state["said"]
         if name not in said:
-            self.wait(self.route.busy)  # left going, and the work needs it
+            self.wait()  # the work needs what is going
             self.rec.save(step=name, stopped="")
-            code = self.settled(self.route.ours)
-            if code != "ok":
+            if (code := self.settled(self.route.ours)) != "ok":
                 raise ForSmd(code, "The Operator would not give the request to the workspace.")
             told = brief(self.rec, self.route.TOOLS, page, own, *given)
-            words = agents.run(self.rec, self.route, name, told)
+            words, at, kept = agents.run(self.rec, name, told), self.rec.home / LISTING, self.rec.home / WORKED_FROM
+            if name.startswith("worker") and at.exists() and not kept.exists():  # a later one may be the Checker's
+                save.keep(kept, at.read_bytes())
             self.rec.save(said={**said, name: words})
-        if page == "worker.md" and self.route.nothing_made():
+        made = self.rec.result() if page == "worker.md" else {}
+        if made and made.get("form") != "answer" and not made.get("files"):  # the Worker's own word that it could not
             raise ForSmd("not_made", "The Worker could not make the document. Its words are in the record.")
         return self.rec.state["said"][name]
 
@@ -143,14 +135,33 @@ class Coordinator:
         return said
 
     def make(self, plan: str, again: str = "") -> None:
-        """The plan's work, checked, and fixed."""
         self.rec.work.mkdir(parents=True, exist_ok=True)
-        self.step("worker" + again, "worker.md", WORKER, ("The Lead's plan", plan))
+        self.step("worker" + again, "worker.md", WORKER, lead := ("The Lead's plan", plan))
+        self.wait()  # a ready-made run may still be writing the paper handed back
+        if "checker" + again not in self.rec.state["said"] and (back := self.route.unfit()):  # sent back once
+            self.step("worker back" + again, "worker.md", WORKER, lead, (BACK, back))
         new = changes.listed(self.rec, self.route.settings, "worker" + again)
-        found = self.step("checker" + again, "checker.md", CHECKER, ("The Lead's plan", plan), *new)
-        listed = re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", found, re.M)  # whatever its last line says
-        if listed or not self.right("checker" + again, found):
+        found, right = self.checked("checker" + again, lead, *new)
+        if not right:
             self.fix(plan, found, again)
+
+    def checked(self, step: str, *given: tuple[str, str]) -> tuple[str, bool]:
+        """The Checker's words, and whether the work is right: no finding listed WRONG at the first check, no stated rule
+        marked NOT FOLLOWED. A first check that has no line of a rule goes back to it once for those lines alone."""
+        said, more, first = self.step(step, "checker.md", CHECKER, *given), "", step.startswith("checker")
+        if first and (left := changes.rules(self.rec, said)[0]):
+            asked = (("What you wrote", said), ("The rules with no line", "\n".join(left)))
+            try:
+                more = self.step("rules of " + step, "checker.md", RULES, *asked)
+            except (agents.CostLimit, agents.Stopped) as why:
+                if isinstance(why, agents.Stopped) and not str(why).startswith("agent_"):
+                    raise  # the seat, not the Checker: without its lines the work stands as it was judged
+                self.rec.save(said={**self.rec.state["said"], "rules of " + step: ""})
+        found = f"{said}\n{more}"
+        broken = [f"WRONG: rule {r} was stated and is not followed" for r in changes.rules(self.rec, found)[1]]
+        listed = first and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", found, re.M)  # whatever its last line says
+        wrong = listed or broken or verdict(more) == "verdict: wrong" or not self.right(step, said)
+        return "\n".join([found, *broken]), not wrong
 
     def right(self, step: str, said: str) -> bool:
         """The verdict, the whole of the last line; when that is neither, the Checker is asked once for the line alone."""
@@ -163,12 +174,11 @@ class Coordinator:
         lead = ("The Lead's plan", plan)
         for n in (again, " 2" + again):
             changes.keep_read(self.rec, "fix" + n)
-            fixed = self.step("fix" + n, "worker.md", WORKER, lead, ("This was sent back: fix each WRONG", found))
+            fixed = self.step("fix" + n, "worker.md", WORKER, lead, (BACK, found))
             back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
             new = changes.listed(self.rec, self.route.settings, "fix" + n)
-            given = (lead, back, ("What the Worker changed", fixed), *new)
-            said = self.step("confirm" + n, "checker.md", CHECKER, *given)
-            if self.right("confirm" + n, said):
+            said, right = self.checked("confirm" + n, lead, back, ("What the Worker changed", fixed), *new)
+            if right:
                 return
             found += f"\n\nThe Checker said this after that fix. Put right what it still finds wrong:\n{said}"
         raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's second fix.")
@@ -179,10 +189,27 @@ class Coordinator:
             if told := self.rec.state.get("refused"):
                 self.fix(plan, told, " refused")
             self.rec.save(step="finish", stopped="")
-            code = self.settled(self.route.finish)
+            if (code := self.settled(self.route.finish)) == reply.PAPERS_SINCE:
+                self.look()
+                code = self.settled(self.route.finish)
             if told or not (back := self.route.sent_back()):
                 return code
             self.rec.save(refused=back)
+
+    def look(self) -> None:
+        """The Worker over the reply once more (reply.py ``true_now``), run once. However it breaks, the reply goes: only
+        its code is kept. Started, it has the one new start of the Supervisor's a step has, so a kill costs no reply."""
+        rec, name, words, why = self.rec, reply.LAST_LOOK, "", ""
+        if (rec.state.get("run") or {}).get("step") != name:
+            (rec.work / reply.CORRECTED).unlink(missing_ok=True)
+            rec.save(restarts=0)
+        rec.save(step=name, stopped="")
+        written = ("The reply, as it is to go", save.load(rec.home / save.PLAN)["message"])
+        try:
+            words = agents.run(rec, name, brief(rec, self.route.TOOLS, "worker.md", SINCE, written), once=True)
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, a cost limit too, the reply is written and checked already
+            why = f"not_taken:{exc if isinstance(exc, agents.Stopped) else error_code(exc)}"
+        rec.save(said={**rec.state["said"], name: words}, last_look=why)
 
     def filed(self, code: str) -> str:
         if code == "delivered":
@@ -216,6 +243,7 @@ class Coordinator:
                 return ROUTINE_DONE
             if started:
                 raise agents.Stopped(f"routine_still_{at}")
+            library.scheduled(self.route.seat, self.rec.home, name, settings)
             started = ready_made.start_routine(self.rec.home, name, settings)
 
     def run(self) -> str:
@@ -249,17 +277,6 @@ class Coordinator:
         self.rec.tell_smd(code, f"{line}\nThe save refused:\n{refused}" if refused else line)
         self.rec.save(told=code)
         return f"person:{code}"  # still ours on the seat, so SMD can finish it through the Operator
-
-
-def place_from(argv: list[str] | None, prog: str, *more: str) -> tuple[Place, argparse.Namespace]:
-    ap = argparse.ArgumentParser(prog=f"python -m {prog}")
-    for name in more:
-        ap.add_argument(name)
-    for flag in ("--seat-app", "--repo", "--model"):
-        ap.add_argument(flag, required=True)
-    ap.add_argument("--home", default="", help="as bin/ops-monitor names it: ~/workrunner")
-    a = ap.parse_args(argv)
-    return Place(Path(a.repo), a.seat_app, a.model), a
 
 
 def main(argv: list[str] | None = None) -> int:

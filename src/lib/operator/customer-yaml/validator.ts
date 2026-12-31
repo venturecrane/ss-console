@@ -83,6 +83,7 @@ import { checkAuthority } from './sections-authority'
 import { checkRelationship } from './sections-relationship'
 import { checkLogicInCode } from './sections-logic-in-code'
 import { checkDraftingCostLimit } from './sections-drafting-cost-limit'
+import { checkDocumentReaders } from './sections-document-readers'
 import type { AuthorityPosture } from '../authority'
 import type { CredentialCustody } from '../credential-custody'
 
@@ -284,6 +285,7 @@ interface ParsedSections {
   relationship: ReturnType<typeof checkRelationship>
   logicInCode: ReturnType<typeof checkLogicInCode>
   draftingCostLimit: ReturnType<typeof checkDraftingCostLimit>
+  documentReaders: ReturnType<typeof checkDocumentReaders>
   people: ReturnType<typeof checkPeople>
   spaces: ReturnType<typeof checkSpaces>
 }
@@ -316,7 +318,6 @@ function validateSections(
   checkSenderEnrollment(root, errors) // optional, guide seats only (ADR 0106)
   checkFirmIdentity(root, errors) // optional firm_identity (letterhead); validate-only
   checkCapabilityOwnedBlocks(root, errors) // ADR 0100: a capability's block needs the capability
-  const escalation = checkEscalation(root, errors)
   const sendPolicy = checkSendPolicy(root, errors)
   const memory = checkMemory(root, customerId, verticalResult.vertical, errors)
   const webhookTriggers = checkWebhookTriggers(root, personas, connectors, errors)
@@ -343,7 +344,7 @@ function validateSections(
     connectors,
     googleAuth,
     scope,
-    escalation,
+    escalation: checkEscalation(root, errors),
     sendPolicy,
     memory,
     retired: checkRetiredFields(root, errors),
@@ -363,6 +364,7 @@ function validateSections(
     relationship: checkRelationship(root, errors),
     logicInCode: checkLogicInCode(root, errors),
     draftingCostLimit: checkDraftingCostLimit(root, errors),
+    documentReaders: checkDocumentReaders(root, errors),
   }
 }
 
@@ -405,6 +407,7 @@ function assembleCustomerYaml(root: Record<string, unknown>, p: ParsedSections):
     relationship: p.relationship,
     ...(p.logicInCode !== null ? { logic_in_code: p.logicInCode } : {}),
     ...(p.draftingCostLimit !== null ? { drafting_cost_limit: p.draftingCostLimit } : {}),
+    ...(p.documentReaders !== null ? { document_readers: p.documentReaders } : {}),
     ...(p.people !== null ? { people: p.people } : {}),
     ...(p.spaces !== null ? { spaces: p.spaces } : {}),
   }

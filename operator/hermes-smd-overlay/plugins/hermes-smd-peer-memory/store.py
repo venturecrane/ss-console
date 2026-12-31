@@ -4,13 +4,22 @@ Everything here takes an explicit :class:`shared.d1_client.D1Client` (or any
 object with the same ``execute`` / ``query`` contract) so it is unit-testable
 against a tmp sqlite file with no Machine env. The hook glue lives in
 ``__init__``; the policy (validation, supersession, rendering) lives here.
+
+What a person states in an email has one way in, :func:`keep_stated`: their own
+words checked, the one-line reading of them read a second time
+(``shared.rule_reading``), then the write.
 """
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
+
+from shared import rule_reading, stated_rules
+from shared.wording_rules_store import LEARNED, STATED
 
 from . import schemas
 
@@ -30,13 +39,17 @@ class NotListed(ValueError):
 
 # Soft caps so a single capture can't bloat the injected context or the row.
 _FIELD_CAP = 600
+#: A person's own words are refused past this, never cut: words cut short may say something else.
+_QUOTE_CAP = 2000
 
 # Active preferences injected per turn are capped so a chatty history can't
 # crowd the system prompt. Newest-first; the cap keeps the most recent.
 _RENDER_CAP = 12
 
 # Columns read for the active set / export shape.
-_SELECT_COLS = "id, peer_id, persona_slug, preference, why, how_to_apply, source, recorded_at"
+_SELECT_COLS = (
+    "id, peer_id, persona_slug, preference, why, how_to_apply, source, recorded_at, quote"
+)
 
 
 def ensure_schema(client: Any) -> None:
@@ -63,6 +76,11 @@ def clip(value: Any) -> str | None:
 def tag_of(row: dict[str, Any]) -> str:
     """How a listed preference is named by the agent: the start of its row id."""
     return str(row.get("id") or "")[:TAG_CHARS]
+
+
+def is_instruction(row: dict[str, Any]) -> bool:
+    """Whether a row is the person's own instruction: they stated it, and their words for it are kept."""
+    return row.get("source") == "stated" and bool(row.get("quote"))
 
 
 def parse_capture_args(args: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -130,6 +148,7 @@ def record_preference(
     kind: str = "preference",
     from_web: bool = False,
     replaces: Sequence[str] = (),
+    quote: str | None = None,
 ) -> str | None:
     """Keep one preference and end the ones it ``replaces``; return the new id.
 
@@ -146,11 +165,15 @@ def record_preference(
     before them carries, so a seat with no spaces writes and supersedes exactly
     as before. What is said in one space never ends a row kept in another: the
     two rows have different readers.
+
+    ``quote`` is the person's own words, already checked (:func:`keep_stated`). A row
+    without them never ends one that has them for being worded alike, and what was only
+    observed of a person never ends their instruction at all.
     """
     if kind not in schemas.KINDS:
         raise ValueError(f"kind must be one of {sorted(schemas.KINDS)}")
     scope = (customer_slug, peer_id, persona_slug, space, kind)
-    ending = [_listed_id(client, tag, scope, session_id) for tag in replaces]
+    ending = [_listed_id(client, tag, scope, session_id, source) for tag in replaces]
     pref_id = new_id or uuid.uuid4().hex
     by = (schemas.TAKEN_BACK if preference is None else pref_id, session_id)
 
@@ -159,24 +182,28 @@ def record_preference(
     ]
     if preference is not None:
         same_words = "AND lower(trim(preference)) = lower(trim(?))"
+        same_words += "" if quote else " AND quote IS NULL"
         writes.append((f"{_END}{_OWN_ACTIVE} {same_words}", (*by, *scope, preference)))
         writes.append(
             (
                 "INSERT INTO peer_preferences "
                 "(id, customer_slug, peer_id, persona_slug, space, kind, preference, why, "
-                "how_to_apply, source, session_id, from_web) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (pref_id, *scope, preference, why, how_to_apply, source, session_id, int(from_web)),
+                "how_to_apply, source, session_id, from_web, quote) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    *(pref_id, *scope, preference, why, how_to_apply, source, session_id),
+                    *(int(from_web), quote),
+                ),
             )
         )
     client.execute_all(writes)
     return None if preference is None else pref_id
 
 
-def _listed_id(client: Any, tag: str, scope: tuple[str, ...], session_id: str) -> str:
+def _listed_id(client: Any, tag: str, scope: tuple[str, ...], session_id: str, source: str) -> str:
     """The one active row in ``scope`` that ``tag`` names."""
     found = client.query(
-        f"SELECT id FROM peer_preferences WHERE {_OWN_ACTIVE} AND substr(id, 1, ?) = ?",
+        f"SELECT id, source, quote FROM peer_preferences WHERE {_OWN_ACTIVE} AND substr(id, 1, ?) = ?",
         *scope,
         TAG_CHARS,
         tag,
@@ -195,7 +222,142 @@ def _listed_id(client: Any, tag: str, scope: tuple[str, ...], session_id: str) -
                 f"[{tag}] was already ended in this conversation: call again without it."
             )
         raise NotListed(f"[{tag}] is not the tag of one of this person's listed preferences.")
+    if source == "demonstrated" and is_instruction(found[0]):
+        raise NotListed(f"[{tag}] is this person's own instruction: only their own words end it.")
     return str(found[0]["id"])
+
+
+@dataclass(frozen=True)
+class Speaker:
+    """One person on one turn, and where what they say is kept. ``wrote`` is what they provably wrote
+    themselves, and is "" for anybody who is not one of the client's own people (``__init__._wrote``).
+    ``others`` are the names of the other people there."""
+
+    customer_slug: str
+    peer_id: str
+    persona_slug: str
+    session_id: str
+    wrote: str
+    space: str = ""
+    others: tuple[str, ...] = ()
+    named: tuple[str, ...] = ()
+
+
+#: :attr:`Kept.answer` beside the second reading's own: a check in code said no, and what they said was ended.
+REFUSED, ENDED = "refused", "ended"
+NOT_QUOTED = (
+    "`quote` is not in what the person wrote in this email. If they did say it "
+    "there, call again with `quote` copied exactly from their own words."
+)
+_TOO_LONG = "`quote` is too long: copy only the words that say it."
+_ANOTHERS = (
+    "it names somebody else, and what is kept here is only how to work with the person who wrote."
+)
+_WORD = re.compile(r"\w+(?:['\u2019]\w+)*")
+_ADDRESS = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+@dataclass(frozen=True)
+class Kept:
+    """What :func:`keep_stated` did. ``preference`` is the line now in force, "" when none is; ``ended`` holds
+    the tags of the rows that ended; ``why`` says what was wrong."""
+
+    answer: str
+    preference: str = ""
+    ended: tuple[str, ...] = ()
+    why: str = ""
+
+
+def rows_of(client: Any, person: Speaker) -> list[dict[str, Any]]:
+    """The active preferences what ``person`` says now may repeat, change or end, newest first."""
+    return client.query(
+        f"SELECT {_SELECT_COLS} FROM peer_preferences WHERE {_OWN_ACTIVE} "
+        "ORDER BY recorded_at DESC, rowid DESC",
+        *(person.customer_slug, person.peer_id, person.persona_slug, person.space, "preference"),
+    )
+
+
+def _names_another(words: str, person: Speaker) -> bool:
+    """Whether ``words`` name somebody else the seat's settings do, by their address, their whole name in any case, or
+    any one part of it written as a name (``will`` is a word, and ``Will`` may be a colleague). An initial names
+    nobody, and a part that is also this person's own is taken as theirs."""
+    if any(a.lower() != person.peer_id.lower() for a in _ADDRESS.findall(words)):
+        return True
+    said = " ".join(words.split())
+    whole = {name.casefold() for name in person.others}
+    parts = _parts(person.others) - _parts(person.named)
+    return any(_stands_in(name, said.casefold()) for name in whole) or any(
+        _stands_in(p, said) or _stands_in(p.upper(), said) for p in parts
+    )
+
+
+def _parts(names: Sequence[str]) -> set[str]:
+    words = (p for name in names for p in _WORD.findall(name))
+    return {p for p in words if len(p) > 1 and p[0].isupper()}
+
+
+def _stands_in(name: str, words: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", words))
+
+
+def keep_stated(
+    client: Any,
+    person: Speaker,
+    line: str | None,
+    proof: Any,
+    theirs: Sequence[dict[str, Any]],
+    *,
+    ends: Sequence[str] = (),
+) -> Kept:
+    """The one way in for what a person states in an email about how to work with them.
+
+    ``line`` is the one-line reading of it, ``proof`` their exact words (one run of them, or several in order) and
+    ``theirs`` their active rows (:func:`rows_of`). ``ends`` are the tags of rows their words change or
+    end; with no ``line`` those rows only end. Code checks that the words are theirs and that the line names nobody
+    else; the second reading says whether the line is what they meant, and whether it repeats or replaces a row.
+    Repeating their instruction writes nothing; repeating a row that has no words of theirs gives it these.
+    Raises :class:`NotListed` for a tag that is not one of their active rows, and what a failed write raises.
+    """
+    pieces = stated_rules.own_words(proof, person.wrote)
+    if not pieces:
+        return Kept(REFUSED, why=NOT_QUOTED)
+    quote = " ... ".join(pieces)
+    if len(quote) > _QUOTE_CAP:
+        return Kept(REFUSED, why=_TOO_LONG)
+    where = {
+        "customer_slug": person.customer_slug,
+        "peer_id": person.peer_id,
+        "persona_slug": person.persona_slug,
+        "session_id": person.session_id,
+        "space": person.space,
+        "why": None,
+        "how_to_apply": None,
+        "source": "stated",
+    }
+    if line is None:
+        record_preference(client, **where, preference=None, replaces=ends)
+        return Kept(ENDED, ended=tuple(ends))
+    if _names_another(f"{line}\n{quote}", person):
+        return Kept(REFUSED, why=_ANOTHERS)
+    item = {"rule": line, "proof": pieces, "how": STATED}
+    item |= {"about": stated_rules.ABOUT_PERSON, "whose": "sender"}
+    shown = [
+        {
+            "id": str(row["id"]),
+            "text": row["preference"],
+            "how": STATED if row["source"] == "stated" else LEARNED,
+        }
+        for row in theirs
+    ]
+    reading = rule_reading.read(person.wrote, item, shown)
+    row = next((r for r in theirs if reading.rule_id and str(r["id"]) == reading.rule_id), None)
+    if row is None and reading.answer != rule_reading.RIGHT:
+        return Kept(reading.answer, why=reading.why)
+    if row is not None and reading.answer == rule_reading.SAME_AS and is_instruction(row):
+        return Kept(reading.answer, preference=row["preference"])
+    ending = tuple(dict.fromkeys([*ends, *([tag_of(row)] if row is not None else [])]))
+    record_preference(client, **where, preference=line, quote=quote, replaces=ending)
+    return Kept(reading.answer, preference=line, ended=ending)
 
 
 def active_preferences(
@@ -203,7 +365,7 @@ def active_preferences(
     *,
     peer_id: str,
     persona_slug: str | None = None,
-    limit: int = 50,
+    limit: int = 200,
     customer_slug: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return a peer's active (non-superseded) preferences, newest first.
@@ -253,7 +415,8 @@ def active_preferences(
 # the outbound provenance gate.
 _CAPTURE_NUDGE = (
     "If this person states a preference about how they want you to work with "
-    "them, or demonstrates one, record it with the "
+    "them, what to put in or leave out of what you write or make for them included, "
+    "or demonstrates one, record it with the "
     "record_peer_preference tool: one working preference per call, "
     "marked stated or demonstrated. How your emails to everyone here should read is a rule "
     "for establish_propose, not theirs. Never record a trait label or a guess. "
@@ -269,24 +432,39 @@ _CAPTURE_NUDGE = (
 )
 
 
+#: What the agent is told of a line marked :data:`_MARK`.
+_MARK = "their own instruction"
+_INSTRUCTIONS = (
+    f"A line marked '{_MARK}' holds until they say otherwise: follow it in every reply to them and in "
+    "everything made for them, except where this message itself asks for something else."
+)
+
+
 def _preference_lines(rows: list[dict[str, Any]], space: str = "") -> list[str]:
     """The person's active preferences as context lines, or nothing when there are
     none. A line starts with its tag when this turn can change it: a row kept in
     another space has none (:func:`record_preference`)."""
     if not rows:
         return []
+    # What they told you comes first, and none of it is left out: it holds until they say otherwise.
+    told = [row for row in rows if is_instruction(row)]
+    shown = told + [row for row in rows if not is_instruction(row)][:_RENDER_CAP]
     lines = [
         "How the person you are replying to likes you to work with them "
         "(captured from what they have stated or demonstrated, never assumed). "
         "Apply these in how you respond:"
     ]
-    for row in rows[:_RENDER_CAP]:
+    if told:
+        lines.append(_INSTRUCTIONS)
+    for row in shown:
         tag = tag_of(row) if (row.get("space") or "") == space else ""
         line = f"- [{tag}] {row['preference']}" if tag else f"- {row['preference']}"
         if row.get("why"):
             line += f" (why: {row['why']})"
         if row.get("how_to_apply"):
             line += f" [apply: {row['how_to_apply']}]"
+        if is_instruction(row):
+            line += f' ({_MARK}: "{" ".join(row["quote"].split())}")'
         lines.append(line)
     return [*lines, ""]
 
@@ -424,11 +602,18 @@ def render_space_block(
 
 
 __all__ = [
+    "ENDED",
+    "Kept",
+    "NOT_QUOTED",
     "NotListed",
+    "REFUSED",
+    "Speaker",
     "TAG_CHARS",
     "VALID_SOURCES",
     "active_preferences",
     "clip",
+    "is_instruction",
+    "keep_stated",
     "parse_remember_args",
     "render_space_block",
     "space_rows",
@@ -436,5 +621,6 @@ __all__ = [
     "parse_capture_args",
     "record_preference",
     "render_preference_block",
+    "rows_of",
     "tag_of",
 ]

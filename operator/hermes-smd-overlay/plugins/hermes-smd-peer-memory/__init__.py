@@ -20,8 +20,10 @@ Two hooks and one tool:
 
 The latest thing a person said is what is followed: the agent reads that a message
 changes or ends a listed preference and names it by its tag (``replaces``); code
-only checks that the tag is one of that person's own active rows and, on a turn
-that read outside content, keeps their own words and nothing else (:func:`_theirs`).
+checks that the tag is one of that person's own active rows. What a person states in
+an email is kept only beside their own words for it, and only after a second reading
+(:func:`store.keep_stated`); on a turn that read outside content those words are all
+that is kept (:func:`_theirs`).
 
 Capture is explicit, not black-box: the agent (which can read the request) calls
 the tool to record a concrete stated/demonstrated preference. Inference
@@ -48,9 +50,17 @@ import os
 from collections import OrderedDict
 from typing import Any
 
-from shared import inbound, provenance, rule_confirm, seat_config, stated_rules
+from shared import (
+    inbound,
+    person_notes,
+    provenance,
+    rule_confirm,
+    rule_reading,
+    rules_by_hand,
+    seat_config,
+)
 from shared import space as space_mod
-from shared.customer_config import peer_memory_enabled
+from shared.customer_config import CustomerConfig, peer_memory_enabled
 from shared.d1_client import D1Client
 from shared.inbound import (
     SESSION_INBOUND_ORIGIN,
@@ -70,10 +80,12 @@ TOOL_NAME = "record_peer_preference"
 TOOL_DESCRIPTION = (
     "Record how the person you are currently working with likes you to work with "
     "them, so you apply it next time. Use this when they STATE a preference "
-    "('reply in bullet points', 'always loop in my partner', 'don't send anything "
-    "without my OK') or when you DEMONSTRABLY observe one in how they work. Record "
-    "a concrete, actionable preference, never a personality judgement or trait "
-    "label. When what they say changes or ends a preference listed for them, name "
+    "('reply in bullet points', 'keep it to three lines', 'leave the billing "
+    "history out of my updates') or when you DEMONSTRABLY observe one in how they "
+    "work. Record a concrete, actionable preference, never a personality judgement "
+    "or trait label. A preference is about how what you write for them reads and "
+    "what it leaves out: a limit on what you may do or send, who else gets something, "
+    "or when to do it is not one, and recording it here would not make it happen. When what they say changes or ends a preference listed for them, name "
     "that one in `replaces`. The answer says whether it was kept. The person is "
     "attributed automatically from the current conversation; you do not name them."
 )
@@ -101,17 +113,17 @@ TOOL_SCHEMA: dict[str, Any] = {
         "quote": {
             "type": "string",
             "description": (
-                "The whole of what they said about it, copied exactly from this message. On "
-                "a turn that also read outside mail or a document, this is what is kept."
+                "The whole of what they said about it, copied exactly from this message. "
+                "Always give it for what they stated: it is kept as their own words."
             ),
         },
         "why": {
             "type": "string",
-            "description": "Optional. Their stated reason, if they gave one.",
+            "description": "Optional, for 'demonstrated' only. Why, if they gave a reason.",
         },
         "how_to_apply": {
             "type": "string",
-            "description": "Optional. Concretely how to apply this next time.",
+            "description": "Optional, for 'demonstrated' only. How to apply this next time.",
         },
         "source": {
             "type": "string",
@@ -294,21 +306,27 @@ def _space_pre_llm_call(kwargs: dict[str, Any]) -> dict | None:
 _NOT_KEPT = "Nothing was kept, changed or ended: {} Do not say that anything was."
 _NO_TURN = "whose conversation this is could not be told."
 _NO_STORE = "it could not be saved just now."
+_NOT_STAFF = "that is not one of the client's own people."
 _NOT_THEIR_TURN = "this turn is not a message from the person."
-_NOT_QUOTED = (
-    "`quote` is not in what the person wrote in this email. If they did say it "
-    "there, call again with `quote` copied exactly from their own words."
-)
+#: And of what the second reading did not let through (``store.keep_stated``).
+_NOT_READ = {
+    rule_reading.WRONG: "{} Call again with that put right.",
+    rule_reading.NOT_A_RULE: "nothing lasting was said. Handle what they asked as the request it is.",
+    rule_reading.UNREAD: "it could not be checked just now, and SMD has it.",
+}
 
 
-def _not_kept(why: str) -> str:
-    return json.dumps({"ok": False, "error": _NOT_KEPT.format(why)})
+def _not_kept(why: str, read: str = "") -> str:
+    """``read``: the second reading's answer, when that is what kept nothing."""
+    return json.dumps(
+        {"ok": False, "error": _NOT_KEPT.format(why), **({"read": read} if read else {})}
+    )
 
 
 def _theirs(clean: dict[str, Any], session_id: str) -> tuple[dict[str, Any], str | None]:
     """What of ``clean`` this turn may keep, and why it may keep nothing.
 
-    A turn that read only what the people here said keeps it as given. One that read
+    A turn that read only what the people here said goes on with it as given. One that read
     outside content may carry an instruction planted in it (ADR 0048 §2f): it keeps
     only what one of the firm's own people said by email, in those words. The
     model's wording, reason and how-to are dropped."""
@@ -320,10 +338,71 @@ def _theirs(clean: dict[str, Any], session_id: str) -> tuple[dict[str, Any], str
     if not wrote or clean["source"] != "stated":
         return clean, space_memory.TAINTED
     quote = clean["quote"]
-    if not isinstance(quote, str) or not stated_rules.own_words(quote, wrote):
-        return clean, _NOT_QUOTED
-    said = store.clip(quote) if clean["preference"] else None
+    # One run of their words: several, joined, could be made to say what they did not.
+    said = quote[0] if isinstance(quote, list) and len(quote) == 1 else quote
+    if not isinstance(said, str):
+        return clean, store.NOT_QUOTED
+    said = store.clip(said) if clean["preference"] else None
     return {**clean, "preference": said, "why": None, "how_to_apply": None}, None
+
+
+def _people(peer: str) -> dict[str, tuple[str, ...]]:
+    """The names the seat's config has for this person and for the client's other people (``Speaker.named``,
+    ``Speaker.others``); none when it cannot be read."""
+    try:
+        listed = CustomerConfig.from_volume().people_names
+    except Exception:  # noqa: BLE001 — the other checks still stand
+        logger.warning("hermes-smd-peer-memory: the client's people were not read", exc_info=True)
+        return {}
+    return {
+        "named": tuple(name for address, name in listed if address == peer),
+        "others": tuple(name for address, name in listed if address != peer),
+    }
+
+
+def _keep_theirs(clean: dict[str, Any], person: store.Speaker) -> str:
+    """What one of the client's own people stated in an email: checked, read again and kept, and what is said of it."""
+    assert _D1 is not None
+    theirs = store.rows_of(_D1, person)
+    kept = store.keep_stated(
+        _D1, person, clean["preference"], clean["quote"], theirs, ends=clean["replaces"]
+    )
+    logger.info(
+        "hermes-smd-peer-memory: stated preference %s, ended=%d (session=%s)",
+        kept.answer,
+        len(kept.ended),
+        person.session_id,
+    )
+    if kept.answer == rule_reading.UNREAD:
+        what = "a person's own instruction on how to work with them; not kept: it could not be read"
+        rules_by_hand.record(person.session_id, what)
+    if kept.answer == store.REFUSED:
+        return _not_kept(kept.why)
+    if kept.answer in _NOT_READ:
+        return _not_kept(_NOT_READ[kept.answer].format(kept.why), kept.answer)
+    done = {"preference": kept.preference} if kept.preference else {}
+    return json.dumps({"ok": True, **done, "ended": list(kept.ended)})
+
+
+def _after_the_turn(clean: dict[str, Any], session_id: str, peer: str, wrote: str) -> str:
+    """:func:`_keep_theirs` for a person and words code gives, from a verified email whose turn is over."""
+    assert _CUSTOMER_SLUG is not None
+    peer = peer.strip().lower()
+    if not person_notes.is_staff(peer, CustomerConfig.from_volume()):
+        return _not_kept(_NOT_STAFF)
+    if _SPACE_MODE:  # whose space it was said in went with the turn
+        return _not_kept(space_memory.UNRESOLVED)
+    return _keep_theirs(
+        clean,
+        store.Speaker(
+            customer_slug=_CUSTOMER_SLUG,
+            peer_id=peer,
+            persona_slug=_persona_slug(),
+            session_id=session_id,
+            wrote=wrote,
+            **_people(peer),
+        ),
+    )
 
 
 def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
@@ -334,12 +413,19 @@ def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
     reads before composing its reply, and handing it the word "recorded" is part
     of how a confirm email came to read "That preference is recorded to your
     profile".
+
+    ``peer`` and ``wrote`` come from code alone (``person_notes.KEEP``): the person and what they wrote, once
+    the turn that knew both is over.
     """
     clean, error = store.parse_capture_args(args)
     if error or clean is None:
         return _not_kept(f"{error}.")
     try:
         session_id = provenance.resolve_session(kwargs.get("session_id"))
+        if kwargs.get("peer") and _D1 is not None and _CUSTOMER_SLUG:
+            return _after_the_turn(
+                clean, session_id, kwargs["peer"], str(kwargs.get("wrote") or "")
+            )
         peer = _sender_by_session.get(session_id) if session_id else None
         # A webhook route is a channel: a preference kept under it would be every
         # unattributed sender's.
@@ -357,6 +443,22 @@ def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
             if current is None:
                 return _not_kept(space_memory.UNRESOLVED)
             space = current.key
+        # In a chat nothing proves which words are theirs (:func:`_wrote`): what is said there is
+        # kept without them, and so never as their own instruction.
+        if clean["source"] == "stated" and SESSION_INBOUND_ORIGIN.get(session_id) is not None:
+            wrote = _wrote_by_session.get(session_id) or ""
+            return _keep_theirs(
+                clean,
+                store.Speaker(
+                    customer_slug=_CUSTOMER_SLUG,
+                    peer_id=peer,
+                    persona_slug=_persona_slug(),
+                    session_id=session_id,
+                    wrote=wrote,
+                    space=space,
+                    **_people(peer),
+                ),
+            )
         store.record_preference(
             _D1,
             customer_slug=_CUSTOMER_SLUG,
@@ -453,6 +555,7 @@ def register(ctx) -> None:
         description=TOOL_DESCRIPTION,
         emoji="",
     )
+    person_notes.KEEP = record_peer_preference_tool
     global _SPACE_MODE
     space_mode = _SPACE_MODE = _decide_space_mode()
     if space_mode:

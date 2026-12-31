@@ -12,13 +12,8 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
   by the broker (``job_note_send``);
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
 - ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
-- ``handover_prefer``: a sentence the signer wrote in a message of theirs in the request's thread kept as their rule
-  for a kind, once the request is filed and replied (``tasks.handover_seat prefer``, the broker's ``preference_record``);
 - ``handover_correct``: files SMD corrected on the matter after the request delivered them, read back there by the seat
   and recorded on the delivery (note_by_hand ``--corrected``); asked again, it changes nothing more;
-- ``attorney_of``: the roster attorney whose email is given, by name ("" only when a roster was read and names
-  nobody; a missing or unusable roster is an error, asked again later), read from the seat's installed roster (the
-  roster the broker reads) under :data:`PREFER_TIMEOUT_S`, for a preference kept on a row with no signer laid;
 - ``cases``: the matters matching a name or number, the connector's own matter search (a read, no row).
 
 Ids and codes in the log; the row's envelope reaches only this job's home.
@@ -28,7 +23,6 @@ from __future__ import annotations
 
 import json
 import re
-import secrets
 from typing import Any
 
 from bin.lib.seat_names import known_answer
@@ -38,8 +32,6 @@ from document_deliverables.support.seat_errors import BROKER_NOT_UP, SENTINEL, S
 HANDOVER_READS = frozenset({"handover_row", "handover_mail", "cases"})
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
-#: One preference's call (``op_handover_prefer``): the delivery went before it, so it never waits the seat's 900 s.
-PREFER_TIMEOUT_S = 120
 
 
 class HandoverOps:
@@ -47,10 +39,9 @@ class HandoverOps:
 
     layout: dict[str, str]
 
-    def _handover(self, *args: str, timeout_s: int | None = None) -> dict[str, Any]:
+    def _handover(self, *args: str) -> dict[str, Any]:
         argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "tasks.handover_seat", *args]  # type: ignore[attr-defined]
-        bound = {"timeout_s": timeout_s} if timeout_s else {}
-        done = self._root(argv, **bound)  # type: ignore[attr-defined]
+        done = self._root(argv)  # type: ignore[attr-defined]
         if unanswered_call(done, SENTINEL.encode()):  # tasks.handover_seat prints it on every answer, a refusal too
             raise SeatUnreachable(f"no {args[0]} answer from the seat")
         try:
@@ -89,15 +80,12 @@ class HandoverOps:
             return {"ok": False, "error": "bad_id"}
         return self._handover("end", owed_id, code)
 
-    def _placed_call(
-        self, verb: str, name: str, record: dict[str, Any], timeout_s: int | None = None
-    ) -> dict[str, Any]:
+    def _placed_call(self, verb: str, name: str, record: dict[str, Any]) -> dict[str, Any]:
         path = f"/tmp/workrunner-handover-{name}.json"
-        bound = {"timeout_s": timeout_s} if timeout_s else {}
-        with self._placed(path, json.dumps(record).encode(), **bound) as placed:  # type: ignore[attr-defined]
+        with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
-            return self._handover(verb, path, timeout_s=timeout_s)
+            return self._handover(verb, path)
 
     def op_handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
         owed = str(record.get("owed_id") or "")
@@ -126,38 +114,6 @@ class HandoverOps:
         if not words or len(words) > 120:
             return {"ok": False, "error": "bad_words"}
         return self._connector(CASES_SCRIPT, words)  # type: ignore[attr-defined]
-
-    def op_attorney_of(self, email: str) -> dict[str, Any]:
-        """``{"ok", "attorney"}``: the roster's attorney for the email, "" for nobody (result_preferences). A roster
-        not installed or not usable cannot say who is an attorney: ``roster_missing`` / ``roster_unusable``, never
-        "" (a real attorney's rule would read as a paralegal's). Asked once, under :data:`PREFER_TIMEOUT_S`: the
-        delivery went before it, and an unanswered one is asked again at a later delivery."""
-        from tasks.attorneys import roster  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
-
-        from document_deliverables.support import firm_rules
-
-        data = self._read_file(firm_rules.roster_path(), timeout_s=PREFER_TIMEOUT_S)  # type: ignore[attr-defined]
-        if not data or not data.strip():
-            return {"ok": False, "error": "roster_missing"}
-        try:
-            found = roster.parse(data.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
-            found = None
-        if found is None or found.status != roster.OK:
-            return {"ok": False, "error": "roster_unusable"}
-        person = found.by_email(str(email or "").strip().lower())
-        return {"ok": True, "attorney": person.name if person is not None else ""}
-
-    def op_handover_prefer(
-        self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
-    ) -> dict[str, Any]:
-        """One preference of the lead's, for the seat to check is the signer's own and keep (handover_finish),
-        under :data:`PREFER_TIMEOUT_S`: nothing waits on it, and one not answered is asked again later."""
-        if not _ID.match(owed_id):
-            return {"ok": False, "error": "bad_id"}
-        record = {"owed_id": owed_id, "quote": quote, "kind": kind, "signer": signer, "about": about}
-        name = f"prefer-{owed_id}-{secrets.token_hex(4)}"
-        return self._placed_call("prefer", name, record, timeout_s=PREFER_TIMEOUT_S)
 
     def op_handover_stop_open(self, record: dict[str, Any]) -> dict[str, Any]:
         job = str(record.get("job_id") or "")

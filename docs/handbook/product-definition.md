@@ -52,7 +52,7 @@ Every Operator has it, and every request goes through it. It lives in the seat w
 1. **Operator Agent:** the agent that reads requests, thinks, talks with people and does the smaller tasks. It hands the bigger ones to the Coordinator and delivers what comes back.
 2. **Gatekeeper:** checks that each incoming message is genuine and who sent it.
 3. **Scheduler:** starts the routines on time.
-4. **Knowledge Base:** holds the handbook, the standards and the memory.
+4. **Knowledge Base:** holds and keeps up to date the handbook, the standards and the memory.
 5. **Connectors:** the links to the client’s systems, one for each system.
 6. **Broker:** holds credentials and acts on the Operator Agent’s behalf.
 7. **Enforcer:** checks permissions before the Operator acts.

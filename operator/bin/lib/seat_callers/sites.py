@@ -188,6 +188,10 @@ def _drafting_limit(doc: dict[str, Any]) -> None:
                 skill["settings"]["chronology_package_cycle_anchor_day"] = 9
 
 
+def _document_readers(doc: dict[str, Any]) -> None:
+    doc["document_readers"] = ["tenants", "vendor"]
+
+
 OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/adapter/d1_env.py::namespaced_executor_from_env": {
         "env": lambda c: {"CF_ACCOUNT_ID": "synthetic", "AIE_D1_DATABASE_ID": "synthetic", "CF_API_TOKEN": "synthetic"},
@@ -232,6 +236,10 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     },
     "operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml": {"adds": _drafting_limit},
     "operator/workspace_broker/drafting_usage_seat.py::names": {"adds": _drafting_limit},
+    "operator/hermes-smd-overlay/shared/wording_rules.py::seat_readers": {"adds": _document_readers},
+    "operator/workspace_broker/rule_reach_said.py::_settings": {
+        "kwargs": lambda c, m: {"broker": SimpleNamespace(customer_path=c.path)},
+    },
     "operator/workspace_broker/server.py::Broker.__init__": {
         "env": lambda c: {"SMD_GATEWAY_PID": "1"},
         "answer": lambda c, m, broker: broker.customer_slug,  # the broker also holds stores with random ids
@@ -251,6 +259,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/skills/deadline-miss-escalator/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/skills/medical-records-chaser/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/templates/pre_run_gate.py::routine_label": {"kwargs": lambda c, m: {"skill": "statute-watch"}},
+    "operator/workspace_broker/knowledge_for.py::_broker": {"kwargs": lambda c, m: {"question": {"work": "memo"}}},
     "operator/workspace_broker/medchron_ledger.py::skill_settings": {"kwargs": lambda c, m: {"name": m.SKILL_NAME}},
     "operator/workspace_broker/sender_enrollment_cli.py::partition_roots": {"kwargs": lambda c, m: {"config": c.path}},
     "operator/workspace_broker/sender_enrollment_cli.py::listed_addresses": {

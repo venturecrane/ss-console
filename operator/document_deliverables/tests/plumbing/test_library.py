@@ -10,8 +10,10 @@ from typing import Any
 
 import pytest
 
+from tasks.wording_rules_store import KINDS, NAMED_IN_RULE, OPERATOR_EMAILS
+
 from document_deliverables.plumbing import Row, library
-from document_deliverables.tests.plumbing.fake_seat import MATTER, REQUESTER, ROW, SIGNER, FakeSeat
+from document_deliverables.tests.plumbing.fake_seat import LAYOUT, MATTER, REQUESTER, ROW, SIGNER, WORDING, FakeSeat
 
 KIND = "widget_note"
 OTHER, THIRD = "Blair Example", "Casey Sample"
@@ -33,8 +35,8 @@ def paper(seat: FakeSeat, data: str, who: str | None = None, role: str = "exampl
 
 
 def rules(seat: FakeSeat, *wording: dict[str, Any], layout: tuple[dict[str, Any], ...] = ()) -> None:
-    seat.firm_files[library.WORDING] = json.dumps({"rules": [{"doc_kinds": [KIND], **r} for r in wording]})
-    seat.firm_files[library.LAYOUT] = json.dumps({"rules": [{"doc_classes": [KIND], **r} for r in layout]})
+    seat.firm_files[WORDING] = json.dumps({"rules": [{"doc_kinds": [KIND], **r} for r in wording]})
+    seat.firm_files[LAYOUT] = json.dumps({"rules": [{"doc_classes": [KIND], **r} for r in layout]})
 
 
 def lay(seat: FakeSeat, tmp: Path, kind: str = KIND, who: str = "", sender: str = "", **more: Any) -> tuple[bool, str]:
@@ -42,7 +44,7 @@ def lay(seat: FakeSeat, tmp: Path, kind: str = KIND, who: str = "", sender: str 
     (home / "inputs/request").mkdir(parents=True, exist_ok=True)
     text = f"From: {sender or 'clerk@firm.example'}\nReceived: today\n\n{more.pop('body', 'Please do it.')}"
     (home / "inputs/request/request.txt").write_text(text)
-    row = Row(ROW, "m-1", "conv-1", "2026-01-01T00:00:00Z", more.pop("matter", MATTER), "1001", more.pop("raw", {}))
+    row = Row(ROW, "m-1", "2026-01-01T00:00:00Z", more.pop("matter", MATTER), more.pop("raw", {}))
     ok, lines = library.lay(seat, home, row, kind, who, settings=more.pop("settings", {}))  # type: ignore[arg-type]
     return ok, "\n".join(lines)
 
@@ -216,7 +218,7 @@ def test_nothing_of_an_earlier_call_is_left(seat: FakeSeat, tmp_path: Path) -> N
 # -- the rules --------------------------------------------------------------------------------------------------------
 
 
-def test_the_rules_are_one_numbered_list_the_firms_then_the_persons(seat: FakeSeat, tmp_path: Path) -> None:
+def test_the_rules_are_one_list_by_id_the_firms_then_the_persons(seat: FakeSeat, tmp_path: Path) -> None:
     rules(
         seat,
         {"rule_id": "a", "text": "Own rule.", "attorney": SIGNER.upper(), "stated_on": "2026-02-03"},
@@ -232,12 +234,12 @@ def test_the_rules_are_one_numbered_list_the_firms_then_the_persons(seat: FakeSe
     lay(seat, tmp_path)
     text = held(tmp_path, ".")["rules.txt"]
     want = [
-        "1. [wording] (stated 2026-03-04) Firm rule.",
-        "2. [layout] (stated 2026-03-04)\n   2.1 First part.\n   2.2 Second part.",
-        "3. [layout] (stated on no date) Every paper.",
+        "- [rule b] (wording, stated 2026-03-04): Firm rule.",
+        "- [rule b] (layout, stated 2026-03-04):\n  1. First part.\n  2. Second part.",
+        "- [rule e] (layout, stated on no date): Every paper.",
     ]
-    want += [f"4. [wording] ({SIGNER}'s own, stated 2026-02-03) Own rule.", library.OTHER_KINDS]
-    want += ["5. [wording] (stated on no date) (recorded for gadget_list) Elsewhere rule."]
+    want += [f"- [rule a] (wording, {SIGNER}'s own, stated 2026-02-03): Own rule.", library.OTHER_KINDS]
+    want += ["- [rule d] (wording, stated on no date; recorded for gadget_list): Elsewhere rule."]
     assert (
         text.partition("If two disagree, a person's own wins, else the later listed.\n")[2] == "\n".join(want) + "\n"
         and "Hidden" not in text
@@ -260,7 +262,7 @@ def test_a_rule_kept_as_wording_and_as_layout_in_the_same_words_is_listed_once(
     )
     lay(seat, tmp_path)
     text = held(tmp_path, ".")["rules.txt"]
-    assert text.count("Invented words, once.") == 1 and "3. [layout]" in text and "4. " not in text
+    assert text.count("Invented words, once.") == 1 and text.count("\n- [") == 3 and text.count("(layout, ") == 1
 
 
 @pytest.mark.parametrize("classes", [["memo"], ["memo", "depo_outline"], []])
@@ -270,15 +272,15 @@ def test_a_layout_rule_is_for_the_kinds_it_was_recorded_for(seat: FakeSeat, tmp_
     rules(seat, of, layout=({"rule_id": "a", "doc_classes": classes, "prose": [{"text": "Number the pages."}]},))
     lay(seat, tmp_path)
     here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
-    assert here.count("[layout] ") == 1 and not elsewhere
+    assert here.count("(layout, ") == 1 and not elsewhere
     lay(seat, tmp_path, kind="gadget list")
     here, _, elsewhere = held(tmp_path, ".", "gadget_list")["rules.txt"].partition(library.OTHER_KINDS)
-    assert "NO RULES recorded for gadget list" in here and elsewhere.count("[layout] ") == 1
+    assert "NO RULES recorded for gadget list" in here and elsewhere.count("(layout, ") == 1
 
 
 def test_a_rule_for_every_document_is_for_a_kind_no_list_names(seat: FakeSeat, tmp_path: Path) -> None:
     """FALSIFIER: "all our documents" is stored as the store's kinds, so a kind beyond them was not told to follow it."""
-    every, most = list(library.KINDS), list(library.KINDS[1:])
+    every, most = list(KINDS), list(KINDS[1:])
     rules(seat, {"text": "Every rule.", "doc_kinds": every}, {"text": "Most rule.", "doc_kinds": most})
     lay(seat, tmp_path)
     here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
@@ -287,7 +289,7 @@ def test_a_rule_for_every_document_is_for_a_kind_no_list_names(seat: FakeSeat, t
 
 def test_a_rule_for_our_emails_is_never_a_documents(seat: FakeSeat, tmp_path: Path) -> None:
     """FALSIFIER: listed for "other kinds of document", with "say when you use one"."""
-    rules(seat, {"text": "Email rule.", "doc_kinds": [library.OPERATOR_EMAILS]}, {"text": "Paper rule."})
+    rules(seat, {"text": "Email rule.", "doc_kinds": [OPERATOR_EMAILS]}, {"text": "Paper rule."})
     lay(seat, tmp_path)
     text = held(tmp_path, ".")["rules.txt"]
     assert "Paper rule." in text and "Email rule." not in text and library.OTHER_KINDS not in text
@@ -312,7 +314,7 @@ def test_the_rules_are_listed_in_the_order_they_were_stated(seat: FakeSeat, tmp_
 def test_a_kind_with_variants_takes_its_kinds_rules(seat: FakeSeat, tmp_path: Path) -> None:
     rules(seat, {"rule_id": "a", "text": "Firm rule."})
     lay(seat, tmp_path, kind=f"{KIND}.early")
-    assert "1. [wording] (stated on no date) Firm rule." in held(tmp_path, ".", f"{KIND}.early")["rules.txt"]
+    assert "- [rule a] (wording, stated on no date): Firm rule." in held(tmp_path, ".", f"{KIND}.early")["rules.txt"]
 
 
 @pytest.mark.parametrize(
@@ -327,7 +329,7 @@ def test_a_kind_with_variants_takes_its_kinds_rules(seat: FakeSeat, tmp_path: Pa
 )
 def test_rules_that_cannot_be_read_are_never_called_none(seat: FakeSeat, tmp_path: Path, broken: str) -> None:
     rules(seat, layout=({"rule_id": "x", "prose": [{"text": "Whose is this?"}]},))
-    seat.firm_files[library.WORDING] = broken
+    seat.firm_files[WORDING] = broken
     said = lay(seat, tmp_path)[1]
     text = held(tmp_path, ".")["rules.txt"]
     for shown in (said, text):
@@ -335,17 +337,22 @@ def test_rules_that_cannot_be_read_are_never_called_none(seat: FakeSeat, tmp_pat
         assert "NO RULES" not in shown and "Whose is this?" not in shown
 
 
-def test_a_rule_that_names_its_documents_itself_is_in_scope_and_a_kept_one_must_name_them(
-    seat: FakeSeat, tmp_path: Path
-) -> None:
-    must = "A PREFERENCE for this kind must name it in its own words"
-    rules(seat, {"rule_id": "a1", "text": "Every widget note is dated.", "doc_kinds": [library.NAMED_IN_RULE]})
+def test_a_rule_that_names_its_documents_itself_is_in_scope(seat: FakeSeat, tmp_path: Path) -> None:
+    rules(seat, {"rule_id": "a1", "text": "Every widget note is dated.", "doc_kinds": [NAMED_IN_RULE]})
     lay(seat, tmp_path)
-    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
-    assert "Every widget note is dated." in here and must in here + elsewhere
-    usual = library.KINDS[0]
-    lay(seat, tmp_path, usual)
-    assert must not in held(tmp_path, ".", usual)["rules.txt"]
+    here = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)[0]
+    assert "Every widget note is dated." in here
+
+
+def test_what_was_learned_on_one_kind_is_not_shown_for_another(seat: FakeSeat, tmp_path: Path) -> None:
+    """FALSIFIER: listed for "other kinds of document", as a stated rule is."""
+    rules(seat, {"rule_id": "a1", "text": "A lesson.", "attorney": SIGNER, "how": "learned"})
+    lay(seat, tmp_path)
+    assert (
+        f"- [learned a1] (wording, {SIGNER}'s own, learned on no date): A lesson." in held(tmp_path, ".")["rules.txt"]
+    )
+    lay(seat, tmp_path, kind="gadget list")
+    assert "A lesson." not in held(tmp_path, ".", "gadget_list")["rules.txt"]
 
 
 def test_no_rules_is_said_as_none(seat: FakeSeat, tmp_path: Path) -> None:
@@ -395,7 +402,48 @@ def test_the_askers_notes_change_nothing_of_the_standards(seat: FakeSeat, tmp_pa
     before = laid()
     assert {"rules.txt", "examples/voice.txt"} <= {n.removeprefix(f"{KIND}/") for n in before[1]}
     seat.ways = {REQUESTER: [["stated", "2026-01-02", "Short replies.", None]]}
-    assert laid() == before and "person_ways" not in {c.op for c in seat.calls}
+    assert laid() == before
+
+
+def test_the_notes_of_the_person_a_paper_is_written_to_are_laid_when_somebody_else_asks(
+    seat: FakeSeat, tmp_path: Path
+) -> None:
+    """A paralegal asks for an attorney's memo: FALSIFIER, read the sender's alone and the attorney's own instruction
+    reaches nobody. Each is under its own name, and only the roster gives an address."""
+    file = tmp_path / ROW / "library" / KIND / "person.txt"
+    seat.ways = {
+        REQUESTER: [["stated", "2026-01-02", "No tables.", None, "no tables please"]],
+        "clerk@firm.example": [["stated", "2026-01-02", "The clerk's.", None]],
+    }
+    _ok, said = lay(seat, tmp_path, who=SIGNER)
+    about, line = file.read_text().splitlines()
+    assert about.startswith(f"About {SIGNER}: ") and str(file) in said
+    assert line == '- [stated, 2026-01-02, their own instruction] No tables. Their words: "no tables please"'
+    seat.notes_unread = "ways_unread"
+    assert lay(seat, tmp_path, who=SIGNER)[0] and "COULD NOT BE READ (ways_unread)" in file.read_text()
+
+
+def test_a_rule_for_one_matter_is_laid_on_that_matter_alone(seat: FakeSeat, tmp_path: Path) -> None:
+    """FALSIFIER: go by the person alone. A request whose matter is not known gets no rule of one matter either."""
+    rules(
+        seat,
+        {"rule_id": "all", "text": "Number the pages."},
+        {"rule_id": "one", "text": "Say plaintiff.", "matter": "26-0101"},
+        {"rule_id": "two", "text": "Say claimant.", "matter": "26-0202", "attorney": SIGNER},
+        layout=({"rule_id": "one", "compiled": [{"text": "Wide margins."}]},),
+    )
+
+    def laid(number: str | None) -> tuple[str, set[str]]:
+        lay(seat, tmp_path, raw={"matter_number": number})
+        at = tmp_path / ROW / "library" / KIND
+        return (at / "rules.txt").read_text(), set(json.loads((at / "choice.json").read_text())["rules"])
+
+    text, marked = laid("26-0101")
+    assert "Say plaintiff." in text and "Wide margins." in text and "claimant" not in text and marked == {"all", "one"}
+    text, marked = laid("26-0202")
+    assert "Say claimant." in text and "plaintiff" not in text and "margins" not in text and marked == {"all", "two"}
+    for unknown in ("", None):
+        assert laid(unknown)[1] == {"all"}
 
 
 def test_the_notes_are_labelled_as_smds(seat: FakeSeat, tmp_path: Path) -> None:
@@ -426,7 +474,7 @@ class Down:
         return {"ok": False, "error": self.code} if op == self.op else self.seat.call(op, **args)
 
 
-@pytest.mark.parametrize("op", ["library", "firm_files", "responsible_attorney"])
+@pytest.mark.parametrize("op", ["library", "firm_files", "responsible_attorney", "knowledge_for"])
 def test_a_seat_not_reached_is_ask_again_and_leaves_nothing(seat: FakeSeat, tmp_path: Path, op: str) -> None:
     paper(seat, "firm words")
     lay(seat, tmp_path)
@@ -474,10 +522,33 @@ def test_the_record_holds_no_words_and_no_path_leaves_the_folder(seat: FakeSeat,
     rules(seat, {"rule_id": "a", "text": "Firm rule."})
     lay(seat, tmp_path)
     record = held(tmp_path, ".")["choice.json"]
-    assert not [w for w in ("own words", "Short", "Firm rule", "@") if w in record]
+    assert not [w for w in ("own words", "Short", "Firm rule") if w in record]
+    assert json.loads(record)["person"] == REQUESTER and record.count("@") == 1  # whose work it is, for the delivery
     assert json.loads(record)["examples"][0]["tier"] == library.pick.ATTORNEY_ANY_SET
     for kind in ("../../outside", "..", ".", "/"):
         (tmp_path / ROW / "kept.txt").write_text("kept")
         lay(seat, tmp_path, kind=kind)
         assert (tmp_path / ROW / "kept.txt").is_file()
     assert not [p for p in tmp_path.rglob("*outside*") if p.parent != tmp_path / ROW / "library"]
+
+
+# -- what the Knowledge Base says applies ------------------------------------------------------------------------------
+
+
+def test_a_paralegal_asks_for_a_memo_to_an_attorney_and_the_attorneys_notes_are_laid(
+    seat: FakeSeat, tmp_path: Path
+) -> None:
+    seat.ways[PEOPLE[SIGNER]] = [["stated", "2026-01-02", "Lead with the answer.", None, "lead with the answer"]]
+    lay(seat, tmp_path, kind="memo", who=SIGNER, sender="clerk@firm.example")
+    assert (
+        '] Lead with the answer. Their words: "lead with the answer"' in held(tmp_path, ".", kind="memo")["person.txt"]
+    )
+
+
+def test_a_rule_of_one_piece_of_work_is_laid_on_it_and_absent_on_another(seat: FakeSeat, tmp_path: Path) -> None:
+    """FALSIFIER: lay it with its number beside it, for the Worker to weigh."""
+    rules(seat, {"rule_id": "p1", "text": "Call it the premises.", "subject": "W-77"}, {"text": "Firm rule."})
+    for number, there in (("W-77", True), ("W-78", False), (None, False)):
+        lay(seat, tmp_path, raw={"matter_number": number})
+        text = held(tmp_path, ".")["rules.txt"]
+        assert ("Call it the premises." in text) is there and "Firm rule." in text

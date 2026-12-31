@@ -70,6 +70,7 @@ from . import (
     handover_return,
     handover_settle,
     help_signals,
+    knowledge_for,
     task_intake,
     task_notes,
     task_measures,
@@ -78,7 +79,6 @@ from . import (
     note_send,
     note_verbs,
     preference_purge,
-    preference_record,
     records_order_acts,
     records_verbs,
     rule_owed_close,
@@ -222,7 +222,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
     # A rule one of the client's staff stated in an email, recorded as stated by the seat itself, on the
     # same checks and path; the rules that person may take back; and one of them taken back. Agent only.
-    Verb("rule_record_stated", _only(AGENT), rule_record_stated.record_verb),
+    Verb("knowledge_for", ROOT_OR_AGENT, knowledge_for.verb),  # what applies to a piece of work, for any system
+    Verb("rule_record_stated", ROOT_OR_AGENT, rule_record_stated.record_verb),
+    Verb("rule_held", _only(AGENT), rule_record_stated.held_verb),
     Verb("rule_undo_list", _only(AGENT), rule_undo.list_verb),
     Verb("rule_stated_undo", _only(AGENT), rule_undo.undo_verb),
     # SMD retires a rule that duplicates another, through the same install path; and reads whether it converged.
@@ -231,7 +233,6 @@ VERBS: tuple[Verb, ...] = (
     # A signer's sentence from their own revision request kept as their rule for the kind, on the
     # recorder's checks and path (the workspace, after the revision is filed); and SMD's removal of
     # those rules, with its probe. Root only.
-    Verb("preference_record", _only(ROOT), preference_record.record_verb),
     Verb("preference_purge", _only(ROOT), preference_purge.purge_verb),
     Verb("preference_purge_probe", _only(ROOT), preference_purge.probe_verb),
     # A recorded rule's install run, watched until it says installed.

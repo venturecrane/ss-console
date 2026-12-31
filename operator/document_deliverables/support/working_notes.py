@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing.scripts import PROGRAMS
+from document_deliverables.plumbing.scripts import NOTES_HEAD
 
 from document_deliverables.support import firm_rules
 from document_deliverables.support.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, error_code
@@ -33,9 +33,42 @@ SMD_NOTES = (
 NOT_OWN = "not root's own"
 #: ``read <name>...``, or ``put|remove <name> <its state> <the new state>`` (the text on stdin): each note's [state,
 #: bytes] as it then stands, the state its sha256, ``none``, or why it is not taken. /opt/data is the agent's, so every
-#: verb takes one walk (``folder``): each part opened from the one above it, no link followed, nothing taken that
-#: another than root can write (as runners/supervisor/root_ledger.py); a note changed since is left as it is.
-SEAT = PROGRAMS["working_notes"]
+#: verb takes one walk (scripts.py ``NOTES_HEAD``), as runners/supervisor/root_ledger.py; a note changed since is left as
+#: it is.
+SEAT = (
+    NOTES_HEAD
+    + """
+def make():
+    at = None
+    for part in os.path.split(root):
+        try:
+            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
+        except FileNotFoundError:
+            os.mkdir(part, 0o700, dir_fd=at)
+            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
+def gone(name, at):
+    try:
+        os.unlink(name, dir_fd=at)
+    except FileNotFoundError:
+        pass
+if verb != "read":
+    (name, was, new), data = names, sys.stdin.buffer.read() if verb == "put" else b""
+    names = [name]
+    whole = verb == "remove" or hashlib.sha256(data).hexdigest() == new
+    if whole and was != "not root's own" and note(name)[0] == was:
+        if verb == "remove":
+            gone(name + ".txt", folder())
+        else:
+            make()
+            at = folder()
+            gone(".new", at)
+            fd = os.open(".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
+print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
+"""
+)
 
 
 def names(kind: str) -> list[str]:

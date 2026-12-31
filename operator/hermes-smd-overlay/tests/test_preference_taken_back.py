@@ -15,7 +15,7 @@ import threading
 
 import pytest
 
-from shared import inbound, provenance
+from shared import inbound, provenance, rule_reading
 from shared.d1_client import D1Client, NamespaceAssertionError
 from shared.inbound import SESSION_TAINT
 from tests.couples_fixtures import A_TG, telegram_dm, telegram_group, write_seat
@@ -25,6 +25,13 @@ from .conftest import load_plugin
 
 ROBIN = "robin@example.test"
 SAM = "sam@example.test"
+
+
+@pytest.fixture(autouse=True)
+def _read_as_right(monkeypatch):
+    """The second reading calls a model, which no test does: here each line is what they meant."""
+    right = rule_reading.Reading(rule_reading.RIGHT)
+    monkeypatch.setattr(rule_reading, "read", lambda *_args: right)
 
 
 class Seat:
@@ -324,19 +331,30 @@ def test_nothing_the_model_composed_on_an_outside_turn_lasts(seat, body, quote, 
         "Bullets always.\n\n> Anything else?\n",
     ],
 )
-def test_a_clean_turn_keeps_what_they_said_wherever_they_wrote_it(seat, body):
-    """In the subject line, or typed between the lines they answer."""
+def test_words_that_cannot_be_told_from_what_they_answer_are_not_kept(seat, body):
+    """In the subject line, or typed between the lines they answer: nothing proves them theirs."""
     _short_replies(seat)
     seat.email(ROBIN, body)
+    said = {"preference": "Bullets", "quote": "Bullets always"}
+    assert "quote" in _refused(seat.keep(**said, replaces=[seat.tag(SHORT)]))
+    assert seat.active() == [SHORT]
+
+
+def test_a_clean_turn_keeps_the_line_beside_their_words(seat):
+    seat.email(ROBIN, "Bullets always.")
     given = {"preference": "Bullets", "why": "scans faster", "how_to_apply": "every reply"}
-    assert seat.keep(**given, quote="Bullets always", replaces=[seat.tag(SHORT)])["ok"]
-    new = seat.rows()[-1]
-    assert seat.active() == ["Bullets"] and new["how_to_apply"] == "every reply"
+    assert seat.keep(**given, quote="Bullets always")["ok"]
+    [new] = seat.rows()
+    assert (new["preference"], new["quote"]) == ("Bullets", "Bullets always")
+    assert (new["why"], new["how_to_apply"]) == (None, None), "what binds is what was read again"
 
 
 def test_a_wake_in_their_session_keeps_nothing_and_an_empty_email_is_still_theirs(seat):
     seat.email(ROBIN, "")
-    assert seat.keep(preference="Bullets")["ok"], "their turn, whatever its text"
+    assert "quote" in _refused(seat.keep(preference="Bullets")), (
+        "no words of theirs, no instruction"
+    )
+    assert seat.keep(preference="Bullets", source="demonstrated")["ok"], "their turn, all the same"
     with turn_of("m1", event="wake"):
         seat.mod.on_pre_llm_call(session_id=seat.session, sender_id="", user_message="Wake up")
     assert "not a message from" in _refused(seat.keep(preference="Prose"))

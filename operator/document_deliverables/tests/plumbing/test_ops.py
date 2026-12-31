@@ -11,21 +11,22 @@ import json
 import shlex
 import sqlite3
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import pytest
-from tasks import case_turn
+from tasks import case_turn, seat_layout
 
-from document_deliverables.plumbing import OPS, library, ops
+from document_deliverables.plumbing import OPS, ops
 from document_deliverables.plumbing import reads
 from document_deliverables.plumbing import seat as real
 from shared.d1_client import D1Client
 from tasks.seat_env import SEAT_TOKEN
 from tasks.wording_rules_store import OPERATOR_EMAILS
-from document_deliverables.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
+from document_deliverables.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, WORDING, FakeSeat
 from document_deliverables.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from document_deliverables.tests.plumbing.test_seat import seat as seat, wire as wire
 
@@ -97,13 +98,14 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "pull_files": {"matter_id": MATTER, "files": {fid: "b.docx"}, "dest": str(tmp_path)},
         "handover_matter": {"owed_id": ROW, "number": "1001", "id": MATTER},
         "handover_stage": {"owed_id": ROW},
-        "handover_prefer": {"owed_id": ROW, "quote": "q", "kind": "k", "signer": "s"},
+        "handover_rule": {"owed_id": ROW, "rule": "r", "proof": ["p"], "about": "wording", "how": "stated"},
+        "handover_prefer": {"owed_id": ROW, "quote": ["p"], "kind": "memo", "signer": "s", "about": "wording"},
         "handover_attach": {"owed_id": ROW, "attach": [{"file_id": fid, "pages": "", "sha256": sha(b"other")}]},
         "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},
         "usage_report": {"requests": []},
-        "person_ways": {"address": "robin@example.test"},
+        "knowledge_for": {"work": "memo", "person": "robin@example.test"},
     }
     assert {op: getattr(ops, op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)
     assert len(seat.calls) == len(asked)
@@ -204,22 +206,44 @@ def test_smds_notes_are_taken_only_when_they_are_roots_own(
 
 
 ASKER = "robin@example.test"
-Ways = Callable[[str], dict[str, Any]]
+Ways = Callable[..., dict[str, Any]]
+
+
+def says(tmp_path: Path, body: str) -> str:
+    """A stand-in for the broker's own Python on the seat, which is asked for the Knowledge Base's command."""
+    file = tmp_path / "broker-python"
+    asked = "assert sys.argv[1:3] == ['-m', 'workspace_broker.knowledge_for']"
+    file.write_text(f"#!{sys.executable}\nimport json, sys\n{asked}\n{body}\n")
+    file.chmod(0o755)
+    return str(file)
+
+
+#: A seat one version behind: it has no such module, and Python says so with no traceback.
+BEHIND = "sys.exit('No module named workspace_broker.knowledge_for')"
+RUN = subprocess.run  # before any fixture stands in for it
 
 
 @pytest.fixture
-def ways(wire: Wire, seat: real.RealSeat, tmp_path: Path) -> Ways:
-    """Asked at the real door: the very line it sends is run here, on a database in ``tmp_path``."""
+def ways(wire: Wire, seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ways:
+    """A seat one version behind asked at the real door: each line it sends is run here, on files in ``tmp_path``."""
+    monkeypatch.setattr(reads, "CONFIG", str(tmp_path))
+    monkeypatch.setattr(seat_layout, "BROKER_ROOT", str(tmp_path))
+    monkeypatch.setattr(seat_layout, "BROKER_PYTHON", says(tmp_path, BEHIND))
 
-    def run(address: str) -> dict[str, Any]:
-        def sent(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
+    def run(address: str, work: str = OPERATOR_EMAILS, **more: Any) -> dict[str, Any]:
+        def sent(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[Any]:
+            if argv[0] == seat_layout.BROKER_PYTHON:  # the program's own ask, on the seat
+                return RUN(argv, **kw)
+            if argv[0] == "fly":  # root's look at a file of the firm's settings, and never at the notes
+                words = shlex.split(argv[-1])
+                assert "agent-state" not in argv[-1]
+                return RUN(words[words.index("sh") :], capture_output=True, check=False)
             assert argv[0].endswith("seat-probe.sh")  # as the agent user, never as root
-            assert "/opt/data/agent-state.db" in argv[-1]
             got = play(argv[-1].replace("/opt/data", str(tmp_path)))
             return done(got) if got is not None else done(code=1, err=real.CRASHED)
 
         with mock.patch.object(subprocess, "run", sent):
-            return ops.person_ways(seat, address=address)
+            return ops.knowledge_for(seat, work=work, **({"person": address} if address else {}), **more)
 
     return run
 
@@ -246,33 +270,67 @@ def kept(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Callable[..., str
 
 
 def told(got: dict[str, Any]) -> list[str]:
-    assert got["ok"], got
-    return [w[2] for w in got["ways"]]
+    assert got["ok"] and not got["notes_unread"], got
+    return [w for i in got["standards"] + got["relationships"] for w in i["words"]]
 
 
 def test_no_database_and_no_table_are_no_notes(ways: Ways, tmp_path: Path) -> None:
-    assert ways(ASKER) == {"ok": True, "ways": []}
+    assert told(ways(ASKER)) == []
     assert not (tmp_path / "agent-state.db").exists()  # reading makes none
     sqlite3.connect(tmp_path / "agent-state.db").execute("CREATE TABLE other (a)")
-    assert ways(ASKER) == {"ok": True, "ways": []}
+    assert told(ways(ASKER)) == []
 
 
-def test_the_clients_rules_for_every_email_come_before_the_persons_own(
-    ways: Ways, kept: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Asked for at the real door, with the file where ``library`` reads it. FALSIFIER: a request with no document
-    never lays the client's rules, so nobody who writes its reply sees one about our emails."""
-    monkeypatch.setattr(reads, "CONFIG", str(tmp_path))
-    file = tmp_path / library.WORDING
+def test_a_seat_one_version_behind_gives_the_same_answer_from_its_files(ways: Ways, kept: Any, tmp_path: Path) -> None:
+    """FALSIFIER: an unknown verb is an unread Knowledge Base, and every client not updated yet loses its rules."""
+    file = tmp_path / WORDING
     file.parent.mkdir(parents=True)
     of_emails = {"text": "New topic, new paragraph.", "doc_kinds": [OPERATOR_EMAILS], "stated_on": "January 2, 2026"}
-    file.write_text(json.dumps({"rules": [of_emails, {"text": "Number the pages.", "doc_kinds": ["memo"]}]}))
+    memo = {"text": "Number the pages.", "doc_kinds": ["memo"], "attorney": "Avery Quill"}
+    file.write_text(json.dumps({"rules": [of_emails, memo]}))
+    (tmp_path / "attorneys").mkdir()
+    (tmp_path / "attorneys/attorneys.json").write_text(
+        json.dumps({"attorneys": [{"name": "Avery Quill", "emails": [ASKER]}]})
+    )
     assert told(ways(ASKER)) == ["New topic, new paragraph."]
     _db, note = kept
     note("Short replies.")
     assert told(ways(ASKER)) == ["New topic, new paragraph.", "Short replies."]
+    assert told(ways("avery quill", work="memo")) == ["Number the pages.", "Short replies."]
+    assert told(ways("", work="memo")) == []
+    assert told(ways("", work="memo", scheduled=True)) == [], "a Routine starts there too"
     file.write_text("{")
-    assert told(ways(ASKER)) == ["Such rules could not be read, not known to be none.", "Short replies."]
+    assert ways(ASKER)["unread"] == ["wording"] and told(ways(ASKER)) == ["Short replies."]
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ("print('@@SEAT@@' + json.dumps({'ok': False, 'error': 'bad_question'}))", "bad_question"),
+        ("print('@@SEAT@@' + json.dumps({'ok': False, 'error': 'broker_unreachable'}))", "seat_unreachable"),
+        ("raise ModuleNotFoundError('No module named workspace_broker.knowledge_for')", "no_payload"),
+        ("", "no_payload"),
+    ],
+    ids=["refused", "broker_down", "broken", "silent"],
+)
+def test_only_a_seat_without_the_verb_is_read_as_before(
+    ways: Ways, kept: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str, error: str
+) -> None:
+    """FALSIFIER: fall back on any failure, and what the seat would not say is said for it."""
+    _db, note = kept
+    note("Short replies.")
+    monkeypatch.setattr(seat_layout, "BROKER_PYTHON", says(tmp_path, body))
+    got = ways(ASKER)
+    assert (got["ok"], got["error"].partition(":")[0]) == (False, error)
+
+
+def test_the_seats_own_answer_is_passed_on_as_it_is(ways: Ways, tmp_path: Path, monkeypatch: Any) -> None:
+    answer = {"ok": True, "name": "N", "notes_unread": ""}
+    answer |= dict.fromkeys(("addresses", "standards", "unread", "relationships"), [])
+    body = f"print('@@SEAT@@' + json.dumps({{**{answer!r}, 'asked': json.loads(sys.argv[3])}}))"
+    monkeypatch.setattr(seat_layout, "BROKER_PYTHON", says(tmp_path, body))
+    asked = {"work": "memo", "person": ASKER, "subject": "26-0101"}
+    assert ways(ASKER, work="memo", subject="26-0101") == {**answer, "asked": asked}
 
 
 def test_a_database_that_cannot_be_read_is_never_called_empty(ways: Ways, kept: Any, tmp_path: Path) -> None:
@@ -281,11 +339,11 @@ def test_a_database_that_cannot_be_read_is_never_called_empty(ways: Ways, kept: 
     real_connect = sqlite3.connect
     db.execute("BEGIN EXCLUSIVE")
     with mock.patch.object(sqlite3, "connect", lambda *a, **k: real_connect(*a, **k, timeout=0)):
-        assert ways(ASKER) == {"ok": False, "error": "ways_unread"}  # locked
+        assert ways(ASKER)["notes_unread"] == "ways_unread"  # locked
     db.execute("ROLLBACK")
     assert told(ways(ASKER)) == ["Short replies."]
     (tmp_path / "agent-state.db").write_bytes(b"not a database at all, whatever its name says" * 40)
-    assert ways(ASKER) == {"ok": False, "error": "ways_unread"}
+    assert ways(ASKER)["notes_unread"] == "ways_unread"
 
 
 def test_only_a_persons_own_standing_preferences_are_sent(ways: Ways, kept: Any) -> None:
@@ -296,7 +354,9 @@ def test_only_a_persons_own_standing_preferences_are_sent(ways: Ways, kept: Any)
     note("From a page.", from_web=True)
     note("A fact to keep.", kind="memory")
     got = ways(ASKER)
-    assert [[w[0], *w[2:]] for w in got["ways"]] == [["demonstrated", "lead with the answer.", "First line."]]
+    [only] = got["relationships"]
+    assert [only[k] for k in ("source", "how", "words", "apply", "binds")] == [
+        "demonstrated", "learned", ["lead with the answer."], "First line.", False]  # fmt: skip
 
 
 def test_a_changed_or_ended_preference_is_never_sent(ways: Ways, kept: Any) -> None:
@@ -314,7 +374,7 @@ def test_a_seat_several_people_share_sends_nothing_from_its_spaces(ways: Ways, k
     _db, note = kept
     note("Private.", space="person:p1")
     note("Shared.", space="shared")
-    assert ways(ASKER)["ways"] == []
+    assert told(ways(ASKER)) == []
 
 
 def test_an_address_inside_another_never_crosses(ways: Ways, kept: Any) -> None:
@@ -326,7 +386,7 @@ def test_an_address_inside_another_never_crosses(ways: Ways, kept: Any) -> None:
     assert told(ways("robin")) == told(ways("")) == []
 
 
-@pytest.mark.parametrize("odd", ["o'brien@example.test", '"a b"@example.test', "%@example.test", "' OR '1'='1"])
+@pytest.mark.parametrize("odd", ["o'brien@example.test", '"a b"@example.test', "%@example.test", "' or '@'='@"])
 def test_an_odd_address_is_only_ever_a_value(ways: Ways, kept: Any, odd: str) -> None:
     """FALSIFIER: put the address into the statement, or match it with LIKE."""
     _db, note = kept

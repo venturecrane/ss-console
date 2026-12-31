@@ -1781,7 +1781,7 @@ def start_lapse_sweeper(
 ) -> Any:
     """Start the lapse reporter. Never raises out of ``register``."""
     try:
-        return lapse_sweeper.start_sweeper_thread(sweep=_sweep_lapses_once, interval_s=interval_s)
+        return stated_tools.start_sweeper(_sweep_lapses_once, interval_s)
     except Exception:  # noqa: BLE001 -- a seat without a sweeper still works
         logger.warning(
             "hermes-smd-establishment: lapse sweeper did not start; a lapse is then "
@@ -3651,7 +3651,7 @@ def register(ctx: Any) -> None:
         toolset="establishment",
         handler=_propose,
         requires_env=[_SOCKET_ENV],
-        schema=stated_tools.PROPOSE_SCHEMA,
+        schema=stated_tools.propose_schema(),
         description=stated_tools.PROPOSE_DESCRIPTION,
         emoji="",
     )

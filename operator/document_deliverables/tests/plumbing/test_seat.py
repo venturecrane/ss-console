@@ -123,10 +123,11 @@ def test_the_tasks_planned_for_go_to_the_stage_each_as_a_word(wire: Wire, seat: 
 def test_the_claim_is_moved_and_a_record_given_as_today(wire: Wire, seat: real.RealSeat) -> None:
     """But for the name a record has in the seat's /tmp, which only this side reads."""
     record = {"owed_id": ROW, "form": "answer", "message": "Four."}
-    said = {"owed_id": ROW, "quote": "Say it so.", "kind": "a_kind", "signer": "Avery Quill"}
     old = today().RealSeat(APP, REPO, log=lambda _line: None)
-    for op, args in (("handover_answered", {"owed_id": ROW, "reclaim": True}), ("handover_deliver", {"record": record}),
-                     ("handover_prefer", {**said, "about": "wording"})):  # fmt: skip
+    for op, args in (
+        ("handover_answered", {"owed_id": ROW, "reclaim": True}),
+        ("handover_deliver", {"record": record}),
+    ):
         both = []
         for ask in (old, lambda op, args: seat.call(op, **args)):
             wire.calls = []
@@ -134,8 +135,6 @@ def test_the_claim_is_moved_and_a_record_given_as_today(wire: Wire, seat: real.R
             both.append(
                 [(re.sub(r"workrunner-handover-[\w-]+|timeout.*? sh ", "it", a[-1]), i) for a, i, _e in wire.calls]
             )
-        if op == "handover_prefer":  # today's gives it less time
-            both = [[i for _a, i in one] for one in both]
         assert both[0] == both[1], op
 
 
@@ -195,6 +194,24 @@ def test_a_read_waits_a_restart_out(op: str, wire: Wire, seat: real.RealSeat) ->
     wire.says = [done(code=255)] * 5 + [subprocess.TimeoutExpired("x", 1), done({"ok": True})]
     assert seat.call(op, **given(op)) == {"ok": True}
     assert len(wire.lines()) == 7 and wire.slept == [10, 20, 30, 60, 60, 60]
+
+
+def test_a_listing_with_a_limit_is_asked_once_and_no_call_of_it_waits_past_the_limit(
+    wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: ask it as every other read, and a seat that is slow holds a finished reply for an hour."""
+    waits, run = list[float](), subprocess.run
+
+    def timed(argv: list[str], **kw: Any) -> Any:
+        waits.append(kw["timeout"])
+        return run(argv, **kw)
+
+    monkeypatch.setattr(subprocess, "run", timed)
+    wire.says = [done(code=255)]
+    got = seat.call("matter_listing", matter_id=M, within=40.0)
+    assert not got["ok"] and len(wire.calls) == 1 and not wire.slept and 0 < waits[0] <= 40
+    waits.clear()
+    assert not seat.call("matter_listing", matter_id=M)["ok"] and len(waits) > 1 and waits[0] > 40
 
 
 def test_a_read_gives_up_in_the_end_with_its_code(wire: Wire, seat: real.RealSeat) -> None:
