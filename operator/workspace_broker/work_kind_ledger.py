@@ -224,6 +224,12 @@ class WorkKindLedger:
             raise ValueError(f"job {job_id} was closed by SMD ({cur['close_ref']}); it never moves again")
 
 
+def end_time(cur: sqlite3.Row, state: str, now: str) -> str:
+    """The row's time after a record. A note on a delivered row leaves the time it was delivered: that time is what
+    says whether a person has answered since (``thread_answered.after_finish``) and how old the work is."""
+    return str(cur["updated_at"]) if state == cur["state"] == "delivered" else now
+
+
 class StateRecord(WorkKindLedger):
     """The runner's record as ``(job_id, state, fields)``: every lane but
     records, whose report names no state (it resolves one from the report
