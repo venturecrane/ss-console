@@ -35,7 +35,8 @@ HANDOFF_SENDER = "webhook:handoff"
 #: The wake word -> the broker's job kind (ss-console reply_binding.KINDS, and
 #: the participant fence's job anchor kinds), from operator/contracts/work-kinds.yaml.
 TASK_KIND = dict(work_kinds.WAKE_WORD_TASK_KIND)
-WAKE_TASK = re.compile(rf"\b({'|'.join(TASK_KIND)}) job ([0-9A-HJKMNP-TV-Z]{{26}})\b")
+#: A wake kept by a release that says "task" may be sent again by this one.
+WAKE_TASK = re.compile(rf"\b({'|'.join(TASK_KIND)}) (?:job|task) ([0-9A-HJKMNP-TV-Z]{{26}})\b")
 TASK_KINDS = frozenset(TASK_KIND.values())
 #: The kinds whose wake may be a SCHEDULED run's (no request email): a
 #: litigation list the calendar ran, a negotiation notice, a NEW-MESSAGE

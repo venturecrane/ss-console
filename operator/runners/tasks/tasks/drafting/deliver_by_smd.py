@@ -80,6 +80,8 @@ from typing import Any
 
 from records_contract import order
 
+from records_contract import both_names
+
 from .. import (
     budget,
     daemon as daemon_mod,
@@ -276,7 +278,7 @@ def _is_revision(d: Any, job_id: str) -> bool:
     """Whether the job's envelope is a revision's (its ``revise`` block); unreadable is not one, and
     ``_recordable_row`` refuses that job anyway."""
     try:
-        env = json.loads((Path(d.task_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(Path(d.task_dir(job_id)) / "envelope.json")
     except (OSError, ValueError):
         return False
     return isinstance(env, dict) and bool(env.get("revise"))

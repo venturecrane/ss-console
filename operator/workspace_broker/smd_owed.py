@@ -63,6 +63,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import handover, owed_rows
 from .email_ref import MESSAGE_ID as _MESSAGE_ID
 from .email_ref import email_ref, of_email
@@ -233,6 +235,7 @@ VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")
 def alert_row(kind: str, owed_id: str, request_ref: str, detail: str) -> dict[str, Any]:
     """The audit row that pages SMD (an internal task's, :data:`INTERNAL_KINDS`,
     is not sent up by the heartbeat, so it pages nobody)."""
+    kind = both_names.heard(kind)
     meta = {
         "lane": _LANE[kind],
         "job_id": owed_id,
@@ -548,9 +551,9 @@ def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Ro
     delivered (by hand, ``deliver_by_smd``, or resumed) is answered: dropped from the open read."""
     tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_TASK_STOPPED], **handover.DELIVERED_SQL}
     ended = {
-        r[0]: (r[1], owed_rows.ended_task(r[2]))
+        r[0]: (both_names.heard(r[1]), owed_rows.ended_task(r[2]))
         for r in conn.execute("SELECT id, kind, envelope_json FROM smd_owed WHERE closed_at IS NULL")
-        if r[1] in tables
+        if both_names.heard(r[1]) in tables
     }
     delivered: dict[str, set[str]] = {}
     for kind in {k for k, _job in ended.values()}:
@@ -716,7 +719,8 @@ def open_task(db_path: str, tasks_dir: str, owed_id: str) -> str:
         have = conn.execute("SELECT state FROM drafting_tasks WHERE id = ?", (owed_id,)).fetchone()
         if have is not None and have[0] != "failed":
             raise ValueError(f"job {owed_id} is already {have[0]}; nothing was written")
-        env = validate_envelope({k: v for k, v in json.loads(row["envelope_json"]).items() if k != "revise_of"})
+        kept = both_names.fields(json.loads(row["envelope_json"]))
+        env = validate_envelope({k: v for k, v in kept.items() if k != "revise_of"})
         now = _iso_utc()
         conn.execute(
             "INSERT OR IGNORE INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "

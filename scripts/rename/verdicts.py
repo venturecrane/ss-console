@@ -38,13 +38,11 @@ PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+|[^A-Za-z0-9]+")
 TOGETHER = "the image and the bundle say it to each other: together, at layout 4"
 ONE_RELEASE = "only programs of one release say it"
 WORKSPACE_SAYS = "the workspace says the old one until D; F"
-#: Read by name outside the seat, by programs that know only the old spelling
+#: Read by name outside the seat, by programs that hear both spellings
 #: (operator/bin/tests/test_seat_stored_names_wait.py holds the seat to the old one until slice E).
 E_FIRST = (
-    "slice E teaches its readers first: ops-machine/finisher/candidates.py and workspaces.json; bin/lib work_health.py, "
-    "_proof, _owed, _runs, _page_store and miss_derive.py; bin/participant-fence-replay.py; "
-    "src/lib/admin/medchron-tasks-read.ts; workrunner_adapters seat_calls.py, seat_demand.py, seat_litigation.py, "
-    "seat_negotiation.py and seat_chron.py"
+    "the readers outside the seat hear both (operator/bin/lib/seat_names.py, src/lib/operator/request-card-wire-names.ts); "
+    "E writes the new one once the seat's own readers do too (code-names.md, slice E)"
 )
 STORED = "written in rows and files on the seat's volume; E moves them, F"
 CARDS = "the console hears both first; past cards keep it; F"
@@ -186,6 +184,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "the table's old name in the list that moves tables; F takes the list out",
     ),
+    (r"_jobs", "value", "c", "", "the ending of an older table's or argument's name, where both are heard; F takes it out"),
     # The Linux account and the shell's and processes' own names.
     (
         r"jobs",

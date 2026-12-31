@@ -211,7 +211,7 @@ class ChronOps(TakeOps):
         """The pages SMD approved for the job, from the approval file itself (``allowance-approval.json`` in
         its job dir, tasks/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
         A dry sitting's fallback when the seat has no ``workspace_task approved`` yet."""
-        data = self._read_file(f"{self.layout['TASKS_RUN']}/jobs/{job}/allowance-approval.json")  # type: ignore[attr-defined]
+        data = self._read_task_file(f"{self.layout['TASKS_RUN']}/jobs/{job}/allowance-approval.json")
         try:
             rows = (json.loads(data) or {}).get("approvals") if data else []
         except ValueError:

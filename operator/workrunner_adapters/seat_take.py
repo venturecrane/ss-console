@@ -33,6 +33,7 @@ from typing import Any
 
 from records_contract import plan_refusals
 
+from bin.lib.seat_names import known_fields, task_file_paths
 from workrunner_adapters.seat_errors import (
     CAUGHT,
     CRASHED,
@@ -278,15 +279,21 @@ class TakeOps:
         data = self._read_file(f"{self.layout[lane.queue]}/{job}.json")  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": json.loads(data)}
+        return {"ok": True, "job": known_fields(json.loads(data))}
+
+    def _read_task_file(self, path: str) -> bytes | None:
+        """A file in a task's own folder on the seat, by the folder's known name; None when the seat says it is under
+        neither name (``seat_names``)."""
+        found = (self._read_file(p) for p in task_file_paths(path))  # type: ignore[attr-defined]
+        return next((data for data in found if data is not None), None)
 
     def lane_kept_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
         """The copy a lane job's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
         with the seat's own claim check (the lane's take answers the workspace holds the job)."""
-        data = self._read_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
+        data = self._read_task_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": json.loads(data)}
+        return {"ok": True, "job": known_fields(json.loads(data))}
 
     def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
         seat = self._ssh_seat()  # type: ignore[attr-defined]

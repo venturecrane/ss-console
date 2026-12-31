@@ -9,6 +9,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import seat_note, smd_owed
 from .email_ref import email_ref, of_email
 from .smd_owed import KIND_HANDED, RULE_KINDS
@@ -24,7 +26,7 @@ def smds_parts(conn: sqlite3.Connection, request_ref: str, graph_id: str = "") -
     answers, which they leave alone. An item about a rule (:data:`RULE_KINDS`) is no part of the reply."""
     aside = RULE_KINDS | {KIND_HANDED}
     kinds = [
-        str(r["kind"])
+        both_names.heard(str(r["kind"]))
         for r in of_email(conn, request_ref, graph_id)
         if not r["reason"] and r["closed_at"] is None and r["kind"] not in aside
     ]

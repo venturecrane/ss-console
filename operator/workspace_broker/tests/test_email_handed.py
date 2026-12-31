@@ -119,6 +119,16 @@ def test_the_lines_naming_smds_parts_outlive_the_cut_and_are_said_once(desk) -> 
     assert "word" not in row["detail"], "the hand-over row's line, which its deadline pages with, quotes no note"
 
 
+def test_a_part_a_later_release_named_is_said_in_this_ones_word_once(desk) -> None:
+    broker, _box = desk
+    smd_owed.record(broker.audit_db_path, broker.ledger.append, "drafting_job_stopped", IMID, "one")
+    _end(broker, "kind", "drafting_task_stopped")
+    smd_owed.record(broker.audit_db_path, broker.ledger.append, "drafting_job_stopped", IMID, "two")
+    assert _hand(broker) is True
+    (note,) = json.loads(_rows(broker)[-1]["envelope_json"])[seat_note.KEY]
+    assert note["text"].splitlines()[2:] == ["SMD answers: drafting_job_stopped"]
+
+
 @pytest.mark.parametrize("kind", sorted(smd_owed.RULE_KINDS))
 def test_an_item_about_a_rule_is_no_part_of_the_reply(desk, kind) -> None:
     broker, _box = desk

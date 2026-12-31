@@ -134,9 +134,10 @@ class SettingsNames:
         found = [why for why in lacks if why]
         return f"{file} uses the new settings names, and {'; '.join(found)}. {WAY_BACK}" if found else ""
 
-    def stored_refusal(self, running: str, image: str) -> str:
-        """Why a seat that has booted ``running`` must not be put on ``image``: its stored names (stored_names.py)."""
-        return stored_names.refusal(self.store, self.r2, running, image)
+    def stored_refusal(self, seat: str, running: str, image: str) -> str:
+        """Why ``seat``, which has booted ``running``, must not be put on ``image``: its stored names
+        (stored_names.py)."""
+        return stored_names.refusal(self.store, self.r2, seat, running, image)
 
     def _image_lacks(self, image: str) -> str:
         caps, where = capabilities_of(self.store, self.r2, image)

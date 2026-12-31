@@ -313,6 +313,7 @@ def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, rea
     shutil.copytree(
         NEW / "runners/tasks/tasks", mutant / "runners/tasks/tasks", ignore=shutil.ignore_patterns("__pycache__")
     )
+    (mutant / "connectors").symlink_to(NEW / "connectors")
     host = mutant / "runners/tasks/tasks/daemon.py"
     text = host.read_text(encoding="utf-8")
     assert text.count('"task": wake["task"]}') == 1

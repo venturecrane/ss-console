@@ -46,6 +46,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import handover, handover_tasks, work_kinds, records_owed, smd_owed
 from .broker_context import BrokerContext
 
@@ -450,11 +452,7 @@ def _holds(row: sqlite3.Row, ref: str) -> bool:
 
 
 def _json(raw: Any) -> dict[str, Any]:
-    try:
-        found = json.loads(raw or "{}")
-    except ValueError:
-        return {}
-    return found if isinstance(found, dict) else {}
+    return both_names.read_text(raw)
 
 
 def _add(db_path: str, owed_id: str, got: Asked, kept: dict[str, Any]) -> bool:
