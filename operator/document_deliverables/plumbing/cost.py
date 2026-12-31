@@ -74,19 +74,14 @@ def spent(home: Path) -> float:
     """Everything the request's paid runs cost, one not settled at all it was given."""
     runs = home / RUNS
     stems = {p.stem for p in runs.iterdir() if p.suffix in (".json", ".given")} if runs.is_dir() else set[str]()
-    return sum(_took(runs / stem) for stem in sorted(stems))
-
-
-def _took(run: Path) -> float:
-    usd = _settled(run.with_suffix(".json"))
-    return _given(run.with_suffix(".given")) if usd is None else usd
+    took = ((_settled(runs / f"{stem}.json"), runs / f"{stem}.given") for stem in stems)
+    return math.fsum(_given(given) if usd is None else usd for usd, given in took)
 
 
 def _settled(path: Path) -> float | None:
     """What a run cost, None when its file does not say. NaN and a minus are no amounts: either would lift the limit."""
     try:
-        lines = [x for x in path.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("{")]
-        usd = [float(json.loads(x)["total_cost_usd"]) for x in lines]
+        usd = [float(json.loads(x)["total_cost_usd"]) for x in text_of(path).splitlines() if x.startswith("{")]
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return sum(usd) if usd and all(0 <= x < math.inf for x in usd) else None

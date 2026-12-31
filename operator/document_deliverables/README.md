@@ -96,7 +96,9 @@ writes the document. Where the system has a ready-made run for the document, it
 starts from that. Some of those runs make the document whole: it is handed back
 as the run left it. Before the Checker reads the work, code looks at it as the save
 will (`Route.unfit`: a paper with no folder, a file that does not open, a paper the
-reply cannot carry), and it goes back once with the reason. Fixes what the Checker sends back, and what the save refuses;
+reply cannot carry, a paragraph of the Library paper it was started from that is
+neither in it nor in the note under "Left out"), and it goes back once with the reason. The last of
+these never stops the save. The Worker sees the same list first, with `left` (`records_contract/left_out.py`). Fixes what the Checker sends back, and what the save refuses;
 a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
 
 It brings each paper it works on up to every rule laid for it, not only the one asked
@@ -214,7 +216,8 @@ and SMD hears of it from the hourly triage.
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,
 after a fix, the copy the Checker read (and the client's own too, where that copy was the fetched file itself), with
-how many were changed first; each act the Worker marked done; each paper fetched that has pages with
+how many were changed first; what a new document leaves out of its Library paper that the Worker's note still does not
+account for; each act the Worker marked done; each paper fetched that has pages with
 few words or none and no reading kept; and each total of money the Worker
 listed that does not come to its parts or is not found where it is said to be. A check whose last line is not a plain
 verdict is asked once more for that line; still none is WRONG. Whether a document is a new paper or a

@@ -147,8 +147,7 @@ def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> st
         if not got["ok"]:  # over, with no answer: only then does the receipt name the version it was for
             keep(at, {"file_id": fid, "version": where["version"]})
     for n in range(READBACK_TRIES):  # a new version can show the old bytes for minutes: waited for
-        if n:
-            time.sleep(READBACK_PAUSE_SECONDS)
+        time.sleep(READBACK_PAUSE_SECONDS if n else 0)
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
         if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
             keep(at, {"file_id": fid, "seen": True})
@@ -231,8 +230,7 @@ def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
     """The id of the matter's folder of this name or path, made when there is none. One whose making was not answered is
     waited for in the matter's own list, and never made again: that would be a second folder."""
     for n in range(READBACK_TRIES):
-        if n:
-            time.sleep(READBACK_PAUSE_SECONDS)
+        time.sleep(READBACK_PAUSE_SECONDS if n else 0)
         folder, missing = _find(asked(ops.matter_folders(seat, matter_id=matter)), _parts(name))
         for part in missing:
             folder = _made(home, seat, matter, folder, part)

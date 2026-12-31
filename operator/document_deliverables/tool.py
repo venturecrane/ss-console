@@ -15,6 +15,7 @@ THE MATTER
 HOW THIS CLIENT WANTS IT
   library <request>                         the kinds of paper the Library holds.
   library <request> <kind> [--for "<name>"] that kind's papers, rules and wording, for the person who signs.
+  left <request> <document>                 what your document leaves out of its Library paper with no line in your note.
   ready <request>                           ready-made runs that can do part of the work, if there are any.
   ready <request> <name> start [words]      starts one; it goes on by itself.
   ready <request> <name> status             where that one stands.
@@ -34,12 +35,14 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from records_contract import left_out
+
 from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
 from document_deliverables.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {
-    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
+    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None), "left": (1, 1)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
 _say = partial(print, flush=True)  # at once: a command cut short by its shell has still said what it had done
@@ -89,6 +92,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         "fetch": lambda: files.fetch(seat, home, row, rest, say),
         "read": lambda: files.read(seat, home, row, rest[0], files.pages_named(rest[1]), say),
         "save": lambda: files.save(home, row, rest[0], rest[1], Path(rest[2]), say),
+        "left": lambda: left_out.tell(home, rest[0], say),
         "ready": lambda: ready_made.ready(home, rest, settings or {}, say),
     }[verb]()
 

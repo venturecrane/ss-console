@@ -73,6 +73,7 @@ class Compared:
     was: int  # how many paragraphs each has
     now: int
     left_out: list[Paragraph] = field(default_factory=list)
+    fewer: list[Paragraph] = field(default_factory=list)  # those of ``left_out`` with fewer new ones in their place
     changed: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # as it was, as it is: moved, or corrected
     replaced: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # another in its place, little alike
     added: list[Paragraph] = field(default_factory=list)
@@ -132,6 +133,7 @@ def compared(base: bytes, now: bytes) -> Compared:
             out.replaced += zip(old, its, strict=True)
         else:
             out.left_out += old
+            out.fewer += old if len(old) > len(its) else []
             out.added += its
     return out
 
