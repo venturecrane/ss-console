@@ -511,59 +511,6 @@ def cases(text: str) -> str:
     return "\n".join(lines)
 
 
-#: Programs whose text is searched for a stored name said the old way, and the ones that look for it there on purpose.
-SEAT = re.compile(r"^operator/(workspace_broker|runners/tasks/tasks|hermes-smd-overlay/(shared|plugins))/(?!(.*/)?tests/).*\.py$")
-LOOKED_FOR = {
-    "operator/runners/tasks/tasks/workspace_take.py": "a hold kept before the move is still found in its task's folder",
-}
-#: A folder or a file of the seat's run directory under the name before.
-_KINDS = re.findall(r"^  ([a-z]+):$", (Path(__file__).resolve().parents[2] / "operator/contracts/work-kinds.yaml").read_text(), re.M)
-FOLDER = re.compile(rf"(?<![\w-])(({'|'.join(_KINDS)}|\{{\w+\}}|X)-jobs|lane-(proofs|holds?))\b")
-SQL = re.compile(r"\b(INSERT INTO|UPDATE|SELECT|DELETE FROM|JOIN|CREATE (TABLE|INDEX|UNIQUE))\b")
-
-
-def stored_before(root: Path) -> re.Pattern[str]:
-    """A table, a column or a JSON field under the name before, as ``workspace_broker/task_tables.py`` and
-    ``both_names.py`` pair them. A column answered ``AS`` a name is the program's own."""
-    space: dict = {"__name__": "task_tables"}
-    exec((root / "operator/workspace_broker/task_tables.py").read_text(), space)  # noqa: S102 - our own file
-    names = {*space["TABLES"], *space["LATER_TABLES"], space["COLUMN"][0]}
-    names |= {old for moved in space["LATER_COLUMNS"].values() for old in moved}
-    fields = "|".join(said_pairs(root)[0])
-    return re.compile(rf"(?<!AS )(?<!\$\.)(?<![\w:])({'|'.join(sorted(names))})\b|(?<=\$\.)({fields})\b")
-
-
-def _text(node: ast.AST) -> str | None:
-    if isinstance(node, ast.JoinedStr):  # an f-string's holes read as one word
-        return "".join(str(v.value) if isinstance(v, ast.Constant) else "X" for v in node.values)
-    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
-
-
-def said_before(source: str, stored: re.Pattern[str]) -> set[str]:
-    """The names before that a program's text says as a place, or in its SQL; its docstrings say nothing to a store."""
-    tree = ast.parse(source)
-    prose = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
-    texts = [t for n in ast.walk(tree) if id(n) not in prose and (t := _text(n)) is not None]
-    asked = [m for t in texts if SQL.search(t) or "$." in t for m in stored.finditer(t)]
-    return {m[1] for t in texts for m in FOLDER.finditer(t)} | {m[0] for m in asked}
-
-
-def seat_programs(root: Path) -> dict[str, str]:
-    """Every program of the seat's, by its path."""
-    found = {str(p.relative_to(root)): p for p in (root / "operator").rglob("*.py")}
-    return {path: p.read_text(encoding="utf-8") for path, p in found.items() if SEAT.match(path)}
-
-
-def asks_before(root: Path, files: dict[str, str]) -> list[str]:
-    """Each seat program that asks a store for something by the name it had before: it would find nothing, and say so
-    to nobody (the month's cost limit did, 2026-12-30)."""
-    stored, out = stored_before(root), []
-    for path, text in files.items():
-        if SEAT.match(path) and path not in LOOKED_FOR and not PAIRS.search(path) and path != "operator/workspace_broker/task_tables.py":
-            out += [f"{path}: asks a store for {name}, its name before" for name in sorted(said_before(text, stored))]
-    return out
-
-
 #: The files that pair the names of today with the ones before. A tree of the release before that is given the new names
 #: (``bin/goldens/golden-integrity.py``) is given these with them, or it would hear neither.
 HERE = Path(__file__).resolve().parents[2]
@@ -636,4 +583,4 @@ def run(root: Path, apply: bool) -> list[str]:
         for old, new in went.items():
             (root / new).parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(["git", "mv", old, new], cwd=root, check=True)
-    return out + both + asks_before(root, tree.files)
+    return out + both

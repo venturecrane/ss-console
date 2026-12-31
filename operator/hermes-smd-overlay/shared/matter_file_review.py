@@ -52,6 +52,7 @@ from typing import Any
 # records contract's (operator/connectors/_contract): this gateway holds and
 # sends the rows and the broker checks a release against them, so both read the
 # same bytes from one copy.
+from records_contract import both_names
 from records_contract.review_row import (
     AUTHOR_SMD,
     DECISIONS,
@@ -404,7 +405,7 @@ def _with_task(
                 "a reply sent in several parts cannot be recorded as one job's reply; "
                 "hold it again with its files in one part"
             )
-        new = {**row, "job": dict(task)}
+        new = {**row, "job": both_names.stored_row(task)}
         new["digest"] = digest(new)
         return _rewrite(new, base)
     if no_task:

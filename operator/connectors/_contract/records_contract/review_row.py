@@ -135,7 +135,7 @@ def hold_row(
         "reason": str(reason or "")[:REASON_CHARS],
         **({"redirect": True} if redirect else {}),
         **({"author": AUTHOR_SMD} if author else {}),
-        **({"job": dict(task)} if task is not None else {}),
+        **({"job": both_names.stored_row(task)} if task is not None else {}),
     }
     row["digest"] = digest(row)
     return row

@@ -6,7 +6,6 @@ longer had, and the check left it out as "not defined here"."""
 from __future__ import annotations
 
 import importlib.util
-import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -93,26 +92,3 @@ def test_a_call_a_module_answers_from_its_contract_is_defined_and_no_other_name_
 def test_this_tree_has_none(tool: ModuleType) -> None:
     root = TOOL.parents[2]
     assert tool.gone(*tool.python_files(root), tool.other_meanings()) == []
-
-
-@pytest.fixture(scope="module")
-def own(tool: ModuleType) -> ModuleType:
-    sys.path.insert(0, str(TOOL.parent))
-    return importlib.import_module("own_names")
-
-
-@pytest.mark.parametrize(
-    ("query", "said"),
-    [
-        # The month's cost limit, 2026-12-30: merged after the tables moved, with no conflict, and it counted nothing.
-        ("SELECT json_extract(metadata, '$.job_id') FROM audit_log WHERE action_type = ?", "job_id"),
-        ("SELECT SUM(cents) FROM drafting_spend WHERE json_extract(envelope, '$.lane') = ?", "lane"),
-        ("SELECT owed_id FROM handover_deliveries", "handover_deliveries"),
-        ("SELECT json_extract(metadata, '$.task_id') FROM audit_log", None),
-        ("SELECT state FROM tasks WHERE name = ?", None),
-    ],
-)
-def test_a_store_asked_by_the_name_before_is_said(own: ModuleType, query: str, said: str | None) -> None:
-    asks = {"operator/workspace_broker/new_limit.py": f"def spent(conn):\n    return conn.execute({query!r})\n"}
-    found = own.asks_before(TOOL.parents[2], asks)
-    assert [line.split(" for ")[1].split(",")[0] for line in found] == ([said] if said else [])

@@ -104,7 +104,7 @@ The participant fence and its replay name the binding's kind in a key that ties 
 | A queued request and a task's `envelope.json`: `job_id`, `lane`, `prior_job(_id)` | `task_id`, `work_kind`, `prior_task(_id)`            | the broker at intake (`drafting_route.py`, `drafting_revise_units.py`, the ledgers)       | the runner; outside, `seat_take.py`, `seat_calls.py`, `seat_revise.py`                    |
 | A task's saved files: `job`, `prior_job`, `by_lane`, `job_cap_usd`                | `task`, `prior_task`, `by_work_kind`, `task_cap_usd` | the runner (`drafting/served.py`, `forms/saved.py`, `exhibit_plan.py`, `matter/store.py`) | the runner. A finished task's files are never rewritten                                   |
 
-`note-jobs/` is not renamed: no program writes it, and one seat check waits for it to be purged. `job.json` keeps its name and its keys (B2's litigation child reads `job_id` in it raw), and so do the queue folders, which never had an old word. Folders are renamed at boot, one rename each, after the tables. A task is moved whole with its folder. Its saved files name that folder in full, so the old name stays as a link to the new one, and a program that walks both counts each file once.
+`note-jobs/` is not renamed: no program writes it, and one seat check waits for it to be purged. `job.json` keeps its name (its keys are the new ones since F1: the runner writes it fresh before every run and every resume, so a release put back never reads one of these), and so do the queue folders, which never had an old word. Folders are renamed at boot, one rename each, after the tables. A task is moved whole with its folder. Its saved files name that folder in full, so the old name stays as a link to the new one, and a program that walks both counts each file once.
 
 The bundle and the image must agree on these folders, so the bundle's layout number goes from 4 to 5: an image takes no bundle of another layout.
 
@@ -144,7 +144,7 @@ The image before runs the same list the other way at its own boot. What E wrote 
 
 Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. `scripts/rename/own_names.py` does it, and `code_words.py --check` runs it. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
 
-`code_words.py --check` also fails when a seat program asks a store for something by the name it had before (a table, a column, a JSON field in SQL, a folder). The month's cost limit merged that way on 2026-12-30: no conflict, and it counted nothing.
+`operator/bin/tests/test_seat_stores_new_names.py` fails when a seat program asks a store for something by the name it had before, or stores it so (a table, a column, a field, a folder); it follows what a program read, so it needs no list of excuses now. The month's cost limit merged that way on 2026-12-30: no conflict, and it counted nothing.
 
 **What the two sides say to each other.** The hearer learns both names in F1; the sayer keeps the old one wherever the hearer live at that moment may not know the new one.
 
