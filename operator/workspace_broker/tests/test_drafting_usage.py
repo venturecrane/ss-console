@@ -516,3 +516,21 @@ def test_a_firm_with_no_limit_has_no_report(seat: Path, capsys: pytest.CaptureFi
     with pytest.raises(SystemExit):
         command(seat, "--cycle", "2027-01-20")
     assert "no drafting_cost_limit" in capsys.readouterr().err
+
+
+def test_a_request_a_later_release_stored_under_its_new_names_is_billed_the_same(seat: Path) -> None:
+    """FALSIFIER: read the row's text, or how it closed, as it is written. A row the next release began, met by this
+    one after it is put back, then holds no kind of work: nothing it cost is billed and the limit never stops
+    anything."""
+    for rid in (ONE, TWO):
+        owe(seat, rid, "drafting")
+        deliver(seat, rid, AT)
+    conn = store.connect(seat / "audit.db")
+    with conn:
+        new = json.dumps({"tasks": [{"id": "0", "work_kind": "drafting", "matter_id": None, "envelope": {}}]})
+        conn.execute("UPDATE smd_owed SET envelope_json = ?, closed_why = 'handed_delivered' WHERE id = ?", (new, TWO))
+        still_open = [r.open for r in store._requests(conn, window(seat), SETTINGS)]
+    conn.close()
+    assert still_open == [True, True]  # each delivered, its last costs not in yet
+    keep(seat, *(payload(rid, run("worker-1", "worker", 40.0)) for rid in (ONE, TWO)))
+    assert figures(seat).billed == 80.0
