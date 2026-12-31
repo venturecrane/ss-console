@@ -42,6 +42,9 @@ Do this:
    lines of rules.txt under "Learned from", which nobody stated: the request and
    every stated rule win over them. Then
    the lines of `person.txt` (Relationships) that apply, if there is one.
+   Read each stated rule for a paper it says always goes with this kind, even
+   where it says so in passing on the way to another point. That paper is part
+   of this request: `list` the matter and plan it, unless it is there already.
    Ask `library` for every paper the request has us work on, a new version
    included, by its kind and the person at the client whose paper it is. One
    that a party, a witness or anyone else outside the client signs is laid for
