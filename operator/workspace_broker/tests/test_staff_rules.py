@@ -1114,3 +1114,28 @@ def test_the_workspace_and_the_turn_never_keep_one_sentence_under_two_kinds(desk
     kept = desk.recorded(ATTORNEY, COMPEL, seats)
     got = prefer(COMPEL, workspaces)
     assert (got["already_recorded"], got["proposal_id"]) == (True, kept) and len(desk.store()) == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        ("demand_letter", {}),
+        (wording_rules_store.OPERATOR_EMAILS, {"about": wording_rules_store.ABOUT_EMAILS}),
+    ],
+)
+def test_smd_takes_back_one_rule_kept_for_everyone_and_leaves_the_rest(desk, kind: str, said: dict) -> None:
+    """FALSIFIER: the removal asked for an attorney's name, so a rule kept for everybody could never be removed."""
+    other = desk.recorded(ATTORNEY, "Always state the date of loss first.", imid=ID2)
+    text = "When you email us, start a new paragraph for each topic." if said else RULE
+    wrong = desk.recorded(PARALEGAL, text, kind, **said)
+    ask = {"kind": kind, "everyone": True}
+    purge = {"action": preference_purge.VERB, **ask}
+    assert smd._root(desk.broker, **purge, confirm=True)["accepted"] is False, "never every rule at once"
+    assert smd._root(desk.broker, **purge, id=wrong, attorney="Avery Quill")["accepted"] is False
+    assert smd._root(desk.broker, **purge, id=wrong)["ids"] == {"voice": [wrong]}
+    assert set(desk.store()) == {other, wrong}, "a dry run removes nothing"
+    assert smd._root(desk.broker, **purge, id=wrong, confirm=True)["accepted"] is True
+    probe = {"action": preference_purge.PROBE, **ask, "id": wrong}
+    assert smd._root(desk.broker, **probe)["remaining"] == [wrong]
+    desk.install()
+    assert smd._root(desk.broker, **probe)["remaining"] == [] and set(desk.store()) == {other}
