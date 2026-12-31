@@ -41,8 +41,8 @@ def test_an_empty_or_swapped_secret_in_the_child_env_fails_the_golden(tmp_path, 
 
     real = LitigationWorkKind._child_env
 
-    def swapped(self: Any, job_id: str, jd: Any) -> dict[str, str]:
-        env = real(self, job_id, jd)
+    def swapped(self: Any, task_id: str, jd: Any) -> dict[str, str]:
+        env = real(self, task_id, jd)
         env["SMOKEBALL_API_KEY"] = ""
         env["SMOKEBALL_CLIENT_SECRET"] = env["ANTHROPIC_API_KEY"]
         return env

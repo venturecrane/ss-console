@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from workspace_broker import handover
+from workspace_broker import handed
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.litigation_ledger import LitigationLedger
 from workspace_broker.litigation_verbs import LitigationVerbs
@@ -94,7 +94,7 @@ def seat(tmp_path):
 
 def _record(broker, jid: str, state: str, fields: dict) -> None:
     broker.handle(
-        {"action": "litigation_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+        {"action": "litigation_task_record", "task_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
     )
 
 
@@ -103,8 +103,8 @@ def _waiting(seat, n: int = 1) -> str:
     each request its own email."""
     broker, _work_kind, _db = seat
     out = lv.submit(broker, message_ref=f"<req-{n}@mail.firm.example>")
-    assert out.get("ok") is not False and out.get("job_id"), out
-    jid = out["job_id"]
+    assert out.get("ok") is not False and out.get("task_id"), out
+    jid = out["task_id"]
     _record(broker, jid, "queued", {"reason": f"{HOLD_PREFIX}{KEY}"})
     return jid
 
@@ -212,14 +212,16 @@ def test_a_verdict_with_no_ending_is_refused(seat, tmp_path) -> None:
         wj.deliver(work_kind, jid, _verdict(tmp_path, verdict="maybe"), by="workrunner")
 
 
-def _held_by(how: str, lane, jid: str, tmp_path: Path, monkeypatch) -> None:
+def _held_by(how: str, work_kind, jid: str, tmp_path: Path, monkeypatch) -> None:
     """The two ways a list the workspace took ends held: its allowance, or a held verdict (its gates)."""
     if how == "allowance":
-        monkeypatch.setattr(type(lane), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists")
-        assert wj.allowance(lane, jid, by="workrunner")["held"] == "held"
+        monkeypatch.setattr(
+            type(work_kind), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists"
+        )
+        assert wj.allowance(work_kind, jid, by="workrunner")["held"] == "held"
     else:
         v = _verdict(tmp_path, verdict="held", stage="gates", cents=90, reason="gates_held: an invented rule")
-        assert wj.deliver(lane, jid, v, by="workrunner")["state"] == "held"
+        assert wj.deliver(work_kind, jid, v, by="workrunner")["state"] == "held"
 
 
 @pytest.mark.parametrize("how", ["allowance", "gates"])
@@ -262,7 +264,7 @@ def _handed(seat, monkeypatch, n: int = 1) -> tuple[str, dict]:
     broker, _work_kind, db = seat
     broker.audit_db_path = db
     with monkeypatch.context() as m:
-        m.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+        m.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST}))
         out = lv.submit(broker, message_ref=f"<handed-{n}@mail.firm.example>")
     assert out.get("handed_to_workspace") is True, out
     conn = sqlite3.connect(db)
@@ -284,7 +286,7 @@ def test_a_handed_requests_build_notes_its_cost_with_no_take_and_reads_its_input
         wj.progress(work_kind, owed, by="someone", marker="build")
     wj.progress(work_kind, owed, by="workrunner", marker="build")
     got = wj.inputs(work_kind, owed, by="workrunner", dry=True, envelope=block)
-    assert got["allowance"] is None and got["job"]["scope"] == block["scope"] and got["job"]["job_id"] == owed
+    assert got["allowance"] is None and got["job"]["scope"] == block["scope"] and got["job"]["task_id"] == owed
     counts = {"matters_total": 12, "matters_reread": 3, "flags_new": 1}
     wj.progress(work_kind, owed, by="workrunner", marker="built", cents=700, counts=counts)
     wj.progress(work_kind, owed, by="workrunner", marker="built", cents=400)  # a stale total never lowers it
@@ -311,7 +313,7 @@ def test_a_handed_list_past_the_allowance_stops_unless_its_envelope_lifts_limits
     owed, block = _handed(seat, monkeypatch)
     wj.progress(work_kind, owed, by="workrunner", marker="build")
     spent = {"authored": True, "readable": True, "used": 40, "allowance": 40, "cycle": "this cycle"}
-    monkeypatch.setattr(work_kind.broker, "list_allowance", lambda _job: spent)
+    monkeypatch.setattr(work_kind.broker, "list_allowance", lambda _task: spent)
     env = {**block, **({"limits": "proceed"} if lifted else {})}
     why = wj.inputs(work_kind, owed, by="workrunner", dry=True, envelope=env)["allowance"]
     assert why is None if lifted else str(why).startswith("list_allowance: 40 of the 40")

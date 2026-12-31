@@ -249,7 +249,7 @@ describe('product library: the counts it states equal the tree', () => {
     for (const [k, v] of Object.entries(toolClasses(d))) allTools[k] = (allTools[k] ?? 0) + v
 
   // ---- job lanes: operator/contracts/work-kinds.yaml, the one declaration
-  const lanesBody = read('operator/contracts/work-kinds.yaml').split(/^lanes:\n/m)[1] ?? ''
+  const lanesBody = read('operator/contracts/work-kinds.yaml').split(/^work_kinds:\n/m)[1] ?? ''
   const laneBlocks = [
     ...(lanesBody.split(/^\S/m)[0] ?? '').matchAll(/^ {2}([a-z]+):\n((?: {4}.*\n)*)/gm),
   ]

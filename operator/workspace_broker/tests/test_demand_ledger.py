@@ -99,10 +99,10 @@ def test_submit_rechecks_inside_its_transaction(ledger) -> None:
     task = ledger.submit(_env())
     with pytest.raises(SubmitRefused) as dup:
         ledger.submit(_env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
-    assert dup.value.job_id == task and "request email" in str(dup.value)
+    assert dup.value.task_id == task and "request email" in str(dup.value)
     with pytest.raises(SubmitRefused) as twin:
         ledger.submit(_env(request_ref="<other@x.example>"))
-    assert twin.value.job_id == task
+    assert twin.value.task_id == task
     with pytest.raises(SubmitRefused):
         ledger.submit(
             _env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}, request_ref="<third@x.example>"),

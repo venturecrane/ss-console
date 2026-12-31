@@ -10,7 +10,7 @@ module is the chronology's door to it, nothing else:
   through the read-only path the request planner uses (``any_reading``, #4551), in the form the kind's own
   transcription takes (``[handwritten]`` first on a handwritten page, the seat's ``handwriting_field``). The
   kind transcribes only the rest.
-- ``keep`` (at every sitting's end, seat_chron_job.py): every page the kind transcribed this job (its
+- ``keep`` (at every sitting's end, seat_chron_task.py): every page the kind transcribed this job (its
   ``labels`` result) written into the store under the job's matter, in the seat's raw form (the
   ``HANDWRITING:`` field line, then the text), so a later job, or another lane, reads it instead of paying.
 
@@ -42,7 +42,7 @@ def open_store(root: Path | None = STORE_DIR, *, read_only: bool = False) -> Any
         from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
     except ImportError:
         return None
-    return page_store.PageStore(root, lane="chronology", read_only=read_only, log=lambda _m: None)
+    return page_store.PageStore(root, work_kind="chronology", read_only=read_only, log=lambda _m: None)
 
 
 def _shas(records: Path) -> dict[str, str]:

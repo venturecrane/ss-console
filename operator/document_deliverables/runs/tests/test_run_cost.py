@@ -39,8 +39,8 @@ class Fake:
 
 
 def _step(rt: Runtime) -> StepRun:
-    job = submit(rt, "advised", {"fails": 0, "code": "bad_exit", "answers": [], "second_codes": []})
-    return steps.begin_attempt(rt, claim(rt, job), "draft")
+    task = submit(rt, "advised", {"fails": 0, "code": "bad_exit", "answers": [], "second_codes": []})
+    return steps.begin_attempt(rt, claim(rt, task), "draft")
 
 
 def _books(rt: Runtime) -> dict[str, int]:

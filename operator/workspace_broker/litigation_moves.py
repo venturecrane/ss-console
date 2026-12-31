@@ -61,7 +61,7 @@ def _queue(
     )
     task_id = verbs._db.submit(valid, **row)
     verbs._audit_submitted(task_id, valid, cents)
-    return {"ok": True, "accepted": True, "job_id": task_id, "state": "queued", "report": "reassign"}
+    return {"ok": True, "accepted": True, "task_id": task_id, "state": "queued", "report": "reassign"}
 
 
 def _submit(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], uid: int | None) -> dict[str, Any]:
@@ -95,7 +95,7 @@ def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], 
                 "that list was already approved, and its move stopped before it finished; SMD has it, and nothing new "
                 "was queued"
             )
-        return {"ok": True, "accepted": True, "job_id": task["id"], "state": task["state"], "report": "reassign"}
+        return {"ok": True, "accepted": True, "task_id": task["id"], "state": task["state"], "report": "reassign"}
     if row is None or act is None or row["state"] != "held" or not litigation_asks.under_way(act):
         raise _Refused("that list is no longer open, so nothing was moved; ask again and a new list is made")
     out = _queue(verbs, mail, settings, act["payload"]["reassign"], answers_ask=row["ask_id"])
@@ -121,7 +121,7 @@ def dispatch(broker: BrokerContext, action: str, request: dict[str, Any], _pid: 
         try:
             return handler(broker, verbs, request, uid)
         except SubmitRefused as exc:
-            return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
+            return _refusal(f"{exc}; nothing new was queued", **({"task_id": exc.task_id} if exc.task_id else {}))
         except (EnvelopeError, _Refused, Unasked, NotTheirWords, EstablishmentValidationError) as exc:
             return _refusal(str(exc))
 

@@ -21,7 +21,7 @@ from typing import Any
 from records_contract import both_names
 
 from . import drafting_usage as rules
-from . import handover, handover_return, smd_owed
+from . import handed, handed_return, smd_owed
 from .cycle_window import Window
 
 CREATE_SQL = (
@@ -45,15 +45,15 @@ CREATE_SQL = (
 )
 #: ``reply``: the one answer about cost an email gets (``drafting_usage_verbs``).
 OPENING, APPROVAL, REPLY = "opening", "approval", "reply"
-DELIVERED_WHY = "handover_delivered"  # handover_settle.closed_why
+DELIVERED_WHY = "handed_delivered"  # handover_settle.closed_why
 
 
 def connect(db_path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path), timeout=5.0)
     conn.row_factory = sqlite3.Row
     conn.execute(smd_owed.CREATE_SQL)
-    handover.ensure(conn)
-    conn.execute(handover_return.CREATE_SQL)
+    handed.ensure(conn)
+    conn.execute(handed_return.CREATE_SQL)
     for statement in CREATE_SQL:
         conn.execute(statement)
     return conn
@@ -61,8 +61,8 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
 
 def work_kinds(owed: sqlite3.Row) -> frozenset[str]:
     """The kinds of work a request holds, as the seat's own row has them."""
-    tasks = handover.tasks_of(both_names.read_text(owed["envelope_json"]))
-    return frozenset(str(t["lane"]) for t in tasks) - {""}
+    tasks = handed.tasks_of(both_names.read_text(owed["envelope_json"]))
+    return frozenset(str(t["work_kind"]) for t in tasks) - {""}
 
 
 # ---- what the workspace reports ----------------------------------------------------------------------------

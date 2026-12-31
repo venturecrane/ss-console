@@ -47,7 +47,7 @@ from .runner import ToolingError
 REPO = Path(__file__).resolve().parents[4]
 DRAIN_WORK_KINDS = REPO / "operator" / "fleet" / "drain-work-kinds.yaml"
 FINGERPRINT_RE = re.compile(r"^[0-9a-f]{8,128}$")
-PIDFILE_WORK_KIND = {pidfile: lane for lane, pidfile in KIND_CHILD_PID.items()}
+PIDFILE_WORK_KIND = {pidfile: work_kind for work_kind, pidfile in KIND_CHILD_PID.items()}
 # The chronology's heartbeat predates the lane prefix, as its child pid file does.
 HEARTBEAT_WORK_KIND = {"heartbeat.json": "medchron"}
 HEARTBEAT_SUFFIX = "-heartbeat.json"
@@ -79,7 +79,7 @@ def work_kind_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]
     if not isinstance(raw, dict):
         return {}
     return {
-        str(lane): fp for lane, fp in raw.items() if isinstance(fp, str) and FINGERPRINT_RE.match(fp)
+        str(work_kind): fp for work_kind, fp in raw.items() if isinstance(fp, str) and FINGERPRINT_RE.match(fp)
     }  # fmt: skip
 
 
@@ -112,14 +112,14 @@ def work_kind_of_heartbeat(name: str) -> str | None:
 
 
 def _paused_entry(entry: Any) -> dict[str, str] | None:
-    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None.
+    """One ``{"task_id", "work_kind", "fingerprint"}`` entry with every field a non-empty string, else None.
 
-    A seat with the newer names says ``task_id`` and ``work_kind`` for the first two."""
+    A seat with the names before says ``job_id`` and ``lane`` for the first two."""
     if not isinstance(entry, dict):
         return None
     out: dict[str, str] = {}
-    for key, now in (("job_id", "task_id"), ("lane", "work_kind"), ("fingerprint", "fingerprint")):
-        value = entry.get(now, entry.get(key))
+    for key, before in (("task_id", "job_id"), ("work_kind", "lane"), ("fingerprint", "fingerprint")):
+        value = entry.get(key, entry.get(before))
         if not isinstance(value, str) or not value:
             return None
         out[key] = value
@@ -135,7 +135,7 @@ def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[s
     """
     raw: list[Any] = []
     bad: list[str] = []
-    for found in [lane.get("paused_for_release") for lane in facts.get("lanes") or []]:
+    for found in [work_kind.get("paused_for_release") for work_kind in facts.get("lanes") or []]:
         if isinstance(found, list):
             raw.extend(found)
         elif found:
@@ -146,7 +146,7 @@ def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[s
         if task is None:
             bad.append(f"cannot evaluate a paused job entry: {entry!r}"[:200])
             continue
-        seen.setdefault(task["job_id"], task)
+        seen.setdefault(task["task_id"], task)
     return list(seen.values()), bad
 
 
@@ -154,22 +154,24 @@ def paused_reasons(facts: Mapping[str, Any], target: Mapping[str, str] | None) -
     """Busy reasons for paused jobs: one whose lane code the target would change, or one unreadable."""
     tasks, out = paused_tasks(facts)
     for task in tasks:
-        want = (target or {}).get(task["lane"])
+        want = (target or {}).get(task["work_kind"])
         if want != task["fingerprint"]:
             why = "the release names no fingerprint for it" if not want else "its lane code changes"
-            out.append(f"{task['lane']}: paused job {task['job_id']} would resume on changed lane code ({why})")
+            out.append(f"{task['work_kind']}: paused job {task['task_id']} would resume on changed lane code ({why})")
     return out
 
 
-def _without_tasks(facts: Mapping[str, Any], lanes: set[str]) -> dict[str, Any]:
+def _without_tasks(facts: Mapping[str, Any], work_kinds: set[str]) -> dict[str, Any]:
     """``facts`` with the running jobs of ``lanes`` taken out (children and heartbeat ``running``)."""
     rest = copy.deepcopy(dict(facts))
     rest["children"] = [
-        c for c in rest.get("children") or [] if not (c.get("alive") and work_kind_of_child(c.get("file", "")) in lanes)
+        c
+        for c in rest.get("children") or []
+        if not (c.get("alive") and work_kind_of_child(c.get("file", "")) in work_kinds)
     ]
-    for lane in rest.get("lanes") or []:
-        if work_kind_of_heartbeat(lane.get("file", "")) in lanes:
-            lane["running"] = None
+    for work_kind in rest.get("lanes") or []:
+        if work_kind_of_heartbeat(work_kind.get("file", "")) in work_kinds:
+            work_kind["running"] = None
     return rest
 
 
@@ -195,9 +197,9 @@ def drain_for(
     (the gate's own judgement) finds the seat idle once those jobs are taken out.
     """
     work_kinds = running_kinds(facts)
-    if not work_kinds or not all(lane in allowed and (target or {}).get(lane) for lane in work_kinds):
+    if not work_kinds or not all(work_kind in allowed and (target or {}).get(work_kind) for work_kind in work_kinds):
         return {}
-    named = {lane for lane in work_kinds if lane is not None}
+    named = {work_kind for work_kind in work_kinds if work_kind is not None}
     if judge(_without_tasks(facts, named)).busy:
         return {}
-    return {lane: str((target or {})[lane]) for lane in sorted(named)}
+    return {work_kind: str((target or {})[work_kind]) for work_kind in sorted(named)}

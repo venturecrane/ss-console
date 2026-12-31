@@ -92,7 +92,7 @@ def collect(
                 # A court form code filled: named to the runner, never a unit it revises (a change to
                 # a filed form is SMD's by hand).
                 keep = {k: f[k] for k in ("file_id", "name", "size", "sha256")}
-                forms[f["file_id"]] = keep | {"role": FORM_ROLE, "prior_job_id": str(row["id"])}
+                forms[f["file_id"]] = keep | {"role": FORM_ROLE, "prior_task_id": str(row["id"])}
             if f.get("role") != "draft" or f["file_id"] in units:
                 continue  # an older job's copy of a file a newer job re-filed
             units[f["file_id"]] = {
@@ -101,13 +101,13 @@ def collect(
                 "size": f["size"],
                 "sha256": f["sha256"],
                 "set_type": set_type_of(f["name"], served),
-                "prior_job_id": str(row["id"]),
+                "prior_task_id": str(row["id"]),
                 "folder_id": str(row["folder_id"]),
             }
     if not units:
         return None, str(tasks[0]["id"]) if tasks else ""
     block: dict[str, Any] = {
-        "prior_job_id": str(tasks[0]["id"]),
+        "prior_task_id": str(tasks[0]["id"]),
         "folder_id": str(tasks[0]["folder_id"]),
         "units": list(units.values()),
     }
@@ -124,18 +124,18 @@ EXHIBIT_ROLES = ("exhibit", "exhibit_index")
 FORM_ROLE = "form"
 
 
-def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -> list[dict[str, Any]]:
+def exhibit_files(db: Any, delivered: list[dict[str, Any]], task_ids: set[str]) -> list[dict[str, Any]]:
     """Every exhibit file the named deliveries filed, by file id, the newest proof of each
     kept (``delivered`` is newest first), for a revision the firm's workspace makes: it lays
     them out with the sets and changes them and their index itself (``seat_revise``)."""
     out: dict[str, dict[str, Any]] = {}
     for row in delivered:
-        if str(row["id"]) not in job_ids:
+        if str(row["id"]) not in task_ids:
             continue
         for f in db.proven_files(row["id"]) or []:
             if f.get("role") in EXHIBIT_ROLES and f["file_id"] not in out:
                 keep = {k: f[k] for k in ("file_id", "name", "size", "sha256", "role")}
-                out[f["file_id"]] = keep | {"prior_job_id": str(row["id"]), "folder_id": str(row["folder_id"])}
+                out[f["file_id"]] = keep | {"prior_task_id": str(row["id"]), "folder_id": str(row["folder_id"])}
     return list(out.values())
 
 

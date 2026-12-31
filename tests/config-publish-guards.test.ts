@@ -112,7 +112,7 @@ exit 99
 
 // Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the kind-proofs
 // validator, scripts/lib/kind-proofs-publish.sh). The real validator has its
-// own suite (operator/runners/tasks/tests/test_lane_proof.py); here what matters
+// own suite (operator/runners/tasks/tests/test_work_kind_proof.py); here what matters
 // is that the publisher gates the upload on its exit code. A file holding the
 // word INVALID is refused, as the real one refuses a bad lane key.
 const FAKE_UV = `#!/usr/bin/env bash

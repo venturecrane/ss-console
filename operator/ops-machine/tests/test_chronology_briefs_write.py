@@ -29,8 +29,8 @@ from document_deliverables.support import worker_cli
 
 OPERATOR = Path(__file__).resolve().parents[2]
 AGENT = OPERATOR / "ops-machine" / "bin" / "walled-agent"
-JOB = "/home/walled/jobs/wr-x"
-OUT = f"{JOB}/out"
+TASK = "/home/walled/jobs/wr-x"
+OUT = f"{TASK}/out"
 NAMES = sorted({p.stem.rsplit("_", 1)[0] for p in common.BRIEF_DIR.glob("*_v*.txt")})
 
 
@@ -56,12 +56,12 @@ def _agent():
 
 def _walls() -> dict[str, tuple[list[str], list[str]]]:
     """Each wall's (allowed, refused) rules for a run whose out folder is OUT."""
-    argv = _agent()._argv(JOB)
+    argv = _agent()._argv(TASK)
     i, j = argv.index("--allowedTools"), argv.index("--disallowedTools")
     walled = (argv[i + 1 : j], [a for a in argv[j + 1 :] if "(" in a])
     task = {
         "brief": "",
-        "inputs_dir": f"{JOB}/inputs",
+        "inputs_dir": f"{TASK}/inputs",
         "out_dir": OUT,
         "limits": {"max_cost_micros": 1, "timeout_s": 1},
     }
@@ -102,7 +102,7 @@ def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str, m
     assert asked, f"{name}: the brief names no file in its out folder"
     task = {
         "brief": text,
-        "inputs_dir": f"{JOB}/inputs",
+        "inputs_dir": f"{TASK}/inputs",
         "out_dir": OUT,
         "limits": {"max_cost_micros": 1, "timeout_s": 1},
     }

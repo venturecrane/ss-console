@@ -87,7 +87,7 @@ class Reader:
     read: Callable[[Any, str, dict[str, Any]], dict[str, Any]]
 
 
-def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[str, Any]:
+def gate(work_kind: Any, task_id: str, r: Reader, by: str, dry: bool = False) -> dict[str, Any]:
     """The job's envelope, when the job is waiting or the work runner holds it; ``dry`` (the workspace's $0 dry
     sitting, which never takes a job and writes nothing): any job of this lane's ledger. Refused otherwise."""
     if by != workspace_write.DOCUMENT_DELIVERABLES:
@@ -96,27 +96,27 @@ def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[
             f"only the Document Deliverables System reads this way (--by {workspace_write.DOCUMENT_DELIVERABLES})",
         )
     try:
-        workspace_take.row_of(lane, job_id, r.binding)
+        workspace_take.row_of(work_kind, task_id, r.binding)
     except Refused as exc:
         raise PlanRefused("no_job", str(exc)) from None
     try:
         if not dry:  # a dry read is of a past request too: any state, read only
-            workspace_write.waiting_or_taken(lane, job_id, r.binding)
+            workspace_write.waiting_or_taken(work_kind, task_id, r.binding)
     except Refused as exc:
         raise PlanRefused("not_waiting", str(exc)) from None
-    env = workspace_take.envelope(lane, job_id)
+    env = workspace_take.envelope(work_kind, task_id)
     if not env:
-        raise PlanRefused("no_envelope", f"job {job_id} has no envelope on this seat")
+        raise PlanRefused("no_envelope", f"job {task_id} has no envelope on this seat")
     return env
 
 
-def run(lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False) -> int:
+def run(work_kind: Any, task_id: str, r: Reader, *, by: str, dry: bool = False) -> int:
     """One read, one line. See the module's EXIT."""
     try:
-        if lane is None:
+        if work_kind is None:
             raise PlanRefused("no_lane", f"this seat runs no {r.binding.noun} lane")
-        env = gate(lane, job_id, r, by, dry)
-        out = r.read(lane, job_id, env)
+        env = gate(work_kind, task_id, r, by, dry)
+        out = r.read(work_kind, task_id, env)
     except workspace_write.Transient as exc:
         # A read that stopped on its own budget says so (``resume`` and what it kept: negotiation plan_budget).
         extra = getattr(exc, "answer", None)
@@ -127,7 +127,7 @@ def run(lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False) -> int
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(refusal_line(exc))
         return REFUSED
-    print(json.dumps({"ok": True, "job_id": job_id, **out}, sort_keys=True, default=str))
+    print(json.dumps({"ok": True, "task_id": task_id, **out}, sort_keys=True, default=str))
     return DONE
 
 

@@ -5,7 +5,7 @@ The doorway needs three things from a firm config: the authored model tiers
 and the stages the firm batches (``levers.batch_stages``). It used to import
 the chronology's ``FirmConfig`` for them, which put a lane inside the runner
 core. This protocol is the shape instead; the chronology's ``FirmConfig`` is
-one, and the core imports no lane (``tests/test_runner_core_imports_no_lane.py``).
+one, and the core imports no lane (``tests/test_runner_core_imports_no_work_kind.py``).
 """
 
 from __future__ import annotations

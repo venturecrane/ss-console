@@ -18,7 +18,7 @@ import test_proof_daemon as pd
 import test_upload_daemon as ud
 from tasks.medchron import allowance
 
-JOB = "01A"
+TASK = "01A"
 HOLD = (
     "chronology_package_page_allowance_per_month: the matter's file is 4,210 pages and 3,000 pages "
     "remain in the cycle ending Nov 14's allowance; the package was not started"
@@ -44,7 +44,7 @@ class _Broker(ud.FakeBroker):
             self.resumes.append(req)
             if self.queue_dir is not None:
                 payload = {k: v for k, v in req.items() if k != "action"}
-                (self.queue_dir / f".resume-{req['job_id']}.json").write_text(json.dumps(payload, sort_keys=True))
+                (self.queue_dir / f".resume-{req['task_id']}.json").write_text(json.dumps(payload, sort_keys=True))
             return {"ok": True, "queued": True}
         return super()._request(req)
 
@@ -56,13 +56,13 @@ def _held(tmp_path: Path, *outcomes: dict):
     real = _Broker()
     real.rows, real.records, real.proof_requests = broker.rows, broker.records, broker.proof_requests
     d.broker = real
-    real.rows[JOB] = {"state": "submitted"}
-    (d.queue / f"{JOB}.json").write_text(json.dumps(ud._envelope(JOB)))
+    real.rows[TASK] = {"state": "submitted"}
+    (d.queue / f"{TASK}.json").write_text(json.dumps(ud._envelope(TASK)))
     state = d.tick()
-    real.rows[JOB].update(reason=real.records[-1][2].get("reason"))
+    real.rows[TASK].update(reason=real.records[-1][2].get("reason"))
     # The real runner also writes its verdict as a file (verdict.py); the
     # fake one only prints it.
-    (d.task_dir(JOB) / "verdict.json").write_text(json.dumps(list(outs)))
+    (d.task_dir(TASK) / "verdict.json").write_text(json.dumps(list(outs)))
     return d, real, state
 
 
@@ -87,7 +87,7 @@ def test_the_allowance_hold_pages_smd_with_the_figures_and_both_commands(tmp_pat
     assert "Example" not in detail and "1980" not in detail and "$" not in detail and "USD" not in detail
     assert len(allowance.alert_detail("0" * 26, "2026-PI-102", {**FIG, "pages": 99_999})) <= 300
     # No wake: a held chronology sends the firm nothing.
-    st = d._daemon_state(JOB)
+    st = d._daemon_state(TASK)
     assert "wake" not in st
     assert st["allowance_hold"] == {**FIG, "attempt": 1}
     # The ledger's reason stays the dollar-free hold sentence.
@@ -99,67 +99,67 @@ def test_a_non_allowance_hold_pages_exactly_as_it_did(tmp_path):
     d, broker, _state = _held(tmp_path, pd._unit(outcome="held", reason=reason, stage="vision"))
     (a,) = _alerts(broker)
     assert a["code"] == "limit_held" and a["detail"] == reason
-    assert "allowance_hold" not in d._daemon_state(JOB)
+    assert "allowance_hold" not in d._daemon_state(TASK)
     with pytest.raises(allowance.Refused, match="not held on the page allowance"):
-        allowance.plan_approve(d, JOB, by="Scott", pages=10)
+        allowance.plan_approve(d, TASK, by="Scott", pages=10)
     with pytest.raises(allowance.Refused, match="not held on the page allowance"):
-        allowance.plan_decline(d, JOB, by="Scott")
+        allowance.plan_decline(d, TASK, by="Scott")
 
 
 # ---- approve -----------------------------------------------------------------
 def test_approve_resumes_through_the_broker_with_the_overrun_by_default(tmp_path):
     d, broker, _ = _held(tmp_path)
-    p = allowance.plan_approve(d, JOB, by="Scott", pages=None)
+    p = allowance.plan_approve(d, TASK, by="Scott", pages=None)
     allowance.apply_approve(d, p)
     (req,) = broker.resumes
     assert req["allowance_approved_pages"] == 1210 and req["allowance_approved_by"] == "Scott"
     assert req["redo"] == [] and req["reason"].startswith("allowance overage approved by SMD: 1,210 pages")
-    assert allowance.approved_pages(d.task_dir(JOB)) == 1210
-    assert d._daemon_state(JOB)["allowance_decision"]["decision"] == "approved"
+    assert allowance.approved_pages(d.task_dir(TASK)) == 1210
+    assert d._daemon_state(TASK)["allowance_decision"]["decision"] == "approved"
 
 
 def test_approve_takes_an_explicit_page_count(tmp_path):
     d, broker, _ = _held(tmp_path)
-    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=2000))
+    allowance.apply_approve(d, allowance.plan_approve(d, TASK, by="Scott", pages=2000))
     assert broker.resumes[0]["allowance_approved_pages"] == 2000
-    assert allowance.approved_pages(d.task_dir(JOB)) == 2000
+    assert allowance.approved_pages(d.task_dir(TASK)) == 2000
 
 
 def test_approve_refuses_twice_on_the_same_hold(tmp_path):
     d, _broker, _ = _held(tmp_path)
-    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    allowance.apply_approve(d, allowance.plan_approve(d, TASK, by="Scott", pages=None))
     # The marker the real broker writes is in the queue now, and the decision
     # is recorded: either alone refuses a second approval.
-    (d.queue / f".resume-{JOB}.json").write_text("{}")
+    (d.queue / f".resume-{TASK}.json").write_text("{}")
     with pytest.raises(allowance.Refused, match="already queued"):
-        allowance.plan_approve(d, JOB, by="Scott", pages=None)
-    (d.queue / f".resume-{JOB}.json").unlink()
+        allowance.plan_approve(d, TASK, by="Scott", pages=None)
+    (d.queue / f".resume-{TASK}.json").unlink()
     with pytest.raises(allowance.Refused, match="already has a decision"):
-        allowance.plan_approve(d, JOB, by="Scott", pages=None)
+        allowance.plan_approve(d, TASK, by="Scott", pages=None)
 
 
 def test_approve_refuses_a_running_task(tmp_path):
     d, _broker, _ = _held(tmp_path)
-    d._write_state(JOB, state="running")
+    d._write_state(TASK, state="running")
     with pytest.raises(allowance.Refused, match="does not hold"):
-        allowance.plan_approve(d, JOB, by="Scott", pages=None)
+        allowance.plan_approve(d, TASK, by="Scott", pages=None)
 
 
 def test_approve_refuses_without_a_name_or_a_positive_count(tmp_path):
     d, _broker, _ = _held(tmp_path)
     with pytest.raises(allowance.Refused, match="--by"):
-        allowance.plan_approve(d, JOB, by="  ", pages=None)
+        allowance.plan_approve(d, TASK, by="  ", pages=None)
     with pytest.raises(allowance.Refused, match="--pages"):
-        allowance.plan_approve(d, JOB, by="Scott", pages=0)
+        allowance.plan_approve(d, TASK, by="Scott", pages=0)
 
 
 def test_a_refused_resume_takes_the_approval_back_out(tmp_path):
     d, broker, _ = _held(tmp_path)
     broker.refuse_resume = True
     with pytest.raises(allowance.Refused, match="taken back out"):
-        allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
-    assert allowance.approved_pages(d.task_dir(JOB)) == 0
-    assert "allowance_decision" not in d._daemon_state(JOB)
+        allowance.apply_approve(d, allowance.plan_approve(d, TASK, by="Scott", pages=None))
+    assert allowance.approved_pages(d.task_dir(TASK)) == 0
+    assert "allowance_decision" not in d._daemon_state(TASK)
 
 
 # ---- a request queued on a spent allowance (2026-12-05) -------------------------
@@ -177,10 +177,10 @@ def _spent(tmp_path: Path):
 def test_approve_on_a_spent_allowance_releases_the_whole_read(tmp_path):
     d, broker, state = _spent(tmp_path)
     assert state == "held"
-    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    allowance.apply_approve(d, allowance.plan_approve(d, TASK, by="Scott", pages=None))
     (req,) = broker.resumes
     assert req["allowance_approved_pages"] == 900
-    assert allowance.approved_pages(d.task_dir(JOB)) == 900
+    assert allowance.approved_pages(d.task_dir(TASK)) == 900
 
 
 def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budget_is_raised(tmp_path):
@@ -192,14 +192,14 @@ def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budg
     d, broker, _ = _spent(tmp_path)
     broker.month["cents_used"] = 49_000  # 490 of the synthetic firm's 500 USD; reading costs 19
     with pytest.raises(allowance.Refused, match="Raise monthly_budget_usd"):
-        allowance.plan_approve(d, JOB, by="Scott", pages=None)
-    assert broker.resumes == [] and allowance.approved_pages(d.task_dir(JOB)) == 0
-    assert broker.rows[JOB]["reason"] == SPENT_HOLD and d._daemon_state(JOB)["state"] == "held"
+        allowance.plan_approve(d, TASK, by="Scott", pages=None)
+    assert broker.resumes == [] and allowance.approved_pages(d.task_dir(TASK)) == 0
+    assert broker.rows[TASK]["reason"] == SPENT_HOLD and d._daemon_state(TASK)["state"] == "held"
     firm = Path(d.firm_config)
     cfg = yaml.safe_load(firm.read_text(encoding="utf-8"))
     cfg["budget"]["monthly_budget_usd"] = 600.0
     firm.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    allowance.apply_approve(d, allowance.plan_approve(d, TASK, by="Scott", pages=None))
     assert broker.resumes[0]["allowance_approved_pages"] == 900
 
 
@@ -221,7 +221,7 @@ def _budget_held(tmp_path: Path, month_cents_of_others: int):
 def test_resume_limit_resumes_a_dollar_hold_once_the_raised_limit_fits(tmp_path):
     d, broker, state = _budget_held(tmp_path, 40_000)  # 400 + 5 spent + 10 next = 415 of 500
     assert state == "held"
-    allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, JOB, by="Scott"))
+    allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, TASK, by="Scott"))
     (req,) = broker.resumes
     assert req["limit_raised_by"] == "Scott" and req["redo"] == []
 
@@ -229,10 +229,10 @@ def test_resume_limit_resumes_a_dollar_hold_once_the_raised_limit_fits(tmp_path)
 def test_resume_limit_refuses_while_the_held_step_still_does_not_fit(tmp_path):
     d, broker, _ = _budget_held(tmp_path, 49_000)  # 490 + 5 + 10 = 505 of 500
     with pytest.raises(allowance.Refused, match="Raise monthly_budget_usd"):
-        allowance.plan_resume_limit(d, JOB, by="Scott")
+        allowance.plan_resume_limit(d, TASK, by="Scott")
     assert broker.resumes == []
     with pytest.raises(allowance.Refused, match="not held on a dollar limit"):
-        allowance.plan_resume_limit(_spent(tmp_path / "other")[0], JOB, by="Scott")
+        allowance.plan_resume_limit(_spent(tmp_path / "other")[0], TASK, by="Scott")
 
 
 @pytest.mark.parametrize("decide", ["approve", "resume-limit"])
@@ -248,17 +248,17 @@ def test_a_held_chronology_runs_again_once_smd_decides(tmp_path, decide):
     else:
         d, broker, state = _budget_held(tmp_path, 40_000)
     assert state == "held"
-    st = d._daemon_state(JOB)
+    st = d._daemon_state(TASK)
     assert st["state"] == "held" and st.get("finished_at") is not None, "the hold ended the attempt"
     broker.queue_dir = d.queue
     if decide == "approve":
-        allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+        allowance.apply_approve(d, allowance.plan_approve(d, TASK, by="Scott", pages=None))
     else:
-        allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, JOB, by="Scott"))
-    assert resume_mod.take_requests(d) == [JOB]
-    assert d.claim_next() == JOB
-    assert not (d.queue / smd_stop.ENDED_DIR / f"{JOB}.json").exists()
-    assert d._daemon_state(JOB)["claimed"] is True
+        allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, TASK, by="Scott"))
+    assert resume_mod.take_requests(d) == [TASK]
+    assert d.claim_next() == TASK
+    assert not (d.queue / smd_stop.ENDED_DIR / f"{TASK}.json").exists()
+    assert d._daemon_state(TASK)["claimed"] is True
 
 
 def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
@@ -269,44 +269,44 @@ def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
     for a budget hold, and for this job raising per_job_cap_usd does nothing."""
     d, _broker, _ = _budget_held(tmp_path, 49_000)
     with pytest.raises(allowance.Refused) as budget:
-        allowance.plan_resume_limit(d, JOB, by="Scott")
+        allowance.plan_resume_limit(d, TASK, by="Scott")
     assert "monthly_budget_usd in the firm's medchron-firm.yaml" in str(budget.value)
     assert "cap_usd" not in str(budget.value)
     cap_hold = "per_job_cap_usd: the run's spend reached the job's cost cap during compose; the run stopped"
     spent_all = {"projected_cents": 0, "spent_cents": 2500, "budget_cents": 50000, "cap_cents": 2500}
     d2, _b, _ = _held(tmp_path / "cap", pd._unit(outcome="held", reason=cap_hold, stage="compose", cost=spent_all))
     with pytest.raises(allowance.Refused) as cap:
-        allowance.plan_resume_limit(d2, JOB, by="Scott")
+        allowance.plan_resume_limit(d2, TASK, by="Scott")
     assert "per_job_cap_usd" in str(cap.value) and "the job's own cap_usd (in its envelope.json" in str(cap.value)
     assert "Raise per_job_cap_usd in" not in str(cap.value)
 
 
 def test_decline_on_a_spent_allowance_ends_the_task_with_nothing_charged(tmp_path):
     d, broker, _ = _spent(tmp_path)
-    allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
+    allowance.apply_decline(d, allowance.plan_decline(d, TASK, by="Scott"))
     task, state, fields = broker.records[-1]
-    assert (task, state, fields["pages"]) == (JOB, "failed", 0)
+    assert (task, state, fields["pages"]) == (TASK, "failed", 0)
 
 
 # ---- decline -----------------------------------------------------------------
 def test_decline_ends_the_task_tells_smd_and_writes_no_wake(tmp_path):
     d, broker, _ = _held(tmp_path)
-    allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
+    allowance.apply_decline(d, allowance.plan_decline(d, TASK, by="Scott"))
     task, state, fields = broker.records[-1]
-    assert (task, state) == (JOB, "failed")
+    assert (task, state) == (TASK, "failed")
     assert fields["reason"].startswith("chronology_package_page_allowance_per_month: declined by SMD")
     assert "has not been told" in fields["reason"]
     # The held unit read nothing it is charged for.
     assert fields["pages"] == 0
-    st = d._daemon_state(JOB)
+    st = d._daemon_state(TASK)
     assert st["state"] == "failed" and "wake" not in st
     last = _alerts(broker)[-1]
     assert last["code"] == "limit_held" and "DECLINED by Scott" in last["detail"]
     assert "NOT been told" in last["detail"]
     # Nothing can approve it afterwards.
-    broker.rows[JOB].update(reason=fields["reason"])
+    broker.rows[TASK].update(reason=fields["reason"])
     with pytest.raises(allowance.Refused):
-        allowance.plan_approve(d, JOB, by="Scott", pages=None)
+        allowance.plan_approve(d, TASK, by="Scott", pages=None)
 
 
 def test_decline_keeps_the_pages_of_a_unit_that_finished(tmp_path):
@@ -314,7 +314,7 @@ def test_decline_keeps_the_pages_of_a_unit_that_finished(tmp_path):
     held = pd._unit(unit="beta", outcome="held", reason=HOLD, stage="map", allowance=FIG)
     d, broker, state = _held(tmp_path, done, held)
     assert state == "held"
-    allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
+    allowance.apply_decline(d, allowance.plan_decline(d, TASK, by="Scott"))
     assert broker.records[-1][2]["pages"] == done["pages"]
 
 
@@ -334,8 +334,8 @@ def test_a_joint_task_records_its_shared_file_once(tmp_path):
     alpha = pd._unit(unit="alpha", outcome="delivered", pages=2048, dollars=40.0, proof=pd.PROOF)
     beta = pd._unit(unit="beta", outcome="delivered", pages=2048, dollars=75.5, proof=pd.PROOF)
     d, broker = ud._daemon(tmp_path, pd._runner(alpha, beta))
-    broker.rows[JOB] = {"state": "submitted"}
-    (d.queue / f"{JOB}.json").write_text(json.dumps(ud._envelope(JOB)))
+    broker.rows[TASK] = {"state": "submitted"}
+    (d.queue / f"{TASK}.json").write_text(json.dumps(ud._envelope(TASK)))
     assert d.tick() == "delivered"
     fields = broker.records[-1][2]
     assert (fields["pages"], fields["cents"]) == (2048, 7550)
@@ -372,7 +372,7 @@ class _CreditBroker(ud.FakeBroker):
 def _credit_daemon(tmp_path: Path):
     d, _ = ud._daemon(tmp_path)
     b = _CreditBroker()
-    b.rows[JOB] = {"state": "running"}
+    b.rows[TASK] = {"state": "running"}
     d.broker = b
     return d, b
 
@@ -380,12 +380,12 @@ def _credit_daemon(tmp_path: Path):
 @pytest.mark.parametrize(
     ("kw", "says"),
     [
-        ({"pages": 0, "by": "S", "why": "w", "job_id": None}, "--pages"),
-        ({"pages": -1, "by": "S", "why": "w", "job_id": None}, "--pages"),
-        ({"pages": True, "by": "S", "why": "w", "job_id": None}, "--pages"),
-        ({"pages": 856, "by": " ", "why": "w", "job_id": None}, "--by"),
-        ({"pages": 856, "by": "S", "why": " ", "job_id": None}, "--why"),
-        ({"pages": 856, "by": "S", "why": "w", "job_id": "NOPE"}, "no chronology job NOPE"),
+        ({"pages": 0, "by": "S", "why": "w", "task_id": None}, "--pages"),
+        ({"pages": -1, "by": "S", "why": "w", "task_id": None}, "--pages"),
+        ({"pages": True, "by": "S", "why": "w", "task_id": None}, "--pages"),
+        ({"pages": 856, "by": " ", "why": "w", "task_id": None}, "--by"),
+        ({"pages": 856, "by": "S", "why": " ", "task_id": None}, "--why"),
+        ({"pages": 856, "by": "S", "why": "w", "task_id": "NOPE"}, "no chronology job NOPE"),
     ],
 )
 def test_credit_refusals_send_nothing(tmp_path, kw, says):
@@ -397,13 +397,13 @@ def test_credit_refusals_send_nothing(tmp_path, kw, says):
 
 def test_credit_plan_then_apply_sends_the_root_verb(tmp_path):
     d, b = _credit_daemon(tmp_path)
-    p = allowance.plan_credit(d, pages=856, by=" Scott ", why=" SMD's miss ", job_id=JOB)
+    p = allowance.plan_credit(d, pages=856, by=" Scott ", why=" SMD's miss ", task_id=TASK)
     assert p["request"] == {
         "action": "medchron_allowance_credit",
         "pages": 856,
         "by": "Scott",
         "why": "SMD's miss",
-        "job_id": JOB,
+        "task_id": TASK,
     }
     assert b.credits == []  # planning (the dry run) writes nothing
     assert allowance.apply_credit(d, p)["credit"]["id"] == "C1"
@@ -412,23 +412,23 @@ def test_credit_plan_then_apply_sends_the_root_verb(tmp_path):
 
 def test_credit_without_a_task_carries_no_task_id(tmp_path):
     d, _b = _credit_daemon(tmp_path)
-    assert "job_id" not in allowance.plan_credit(d, pages=5, by="S", why="w", job_id=None)["request"]
+    assert "task_id" not in allowance.plan_credit(d, pages=5, by="S", why="w", task_id=None)["request"]
 
 
 def test_a_refused_credit_is_reported_as_refused(tmp_path):
     d, b = _credit_daemon(tmp_path)
     b.refuse_credit = True
-    p = allowance.plan_credit(d, pages=5, by="S", why="w", job_id=None)
+    p = allowance.plan_credit(d, pages=5, by="S", why="w", task_id=None)
     with pytest.raises(allowance.Refused, match="nothing was credited"):
         allowance.apply_credit(d, p)
 
 
 def test_the_cli_dry_run_sends_nothing_and_refuses_with_exit_2(tmp_path, monkeypatch, capsys):
-    from tasks.medchron import lane as kind_mod
+    from tasks.medchron import work_kind as kind_mod
 
     d, b = _credit_daemon(tmp_path)
     monkeypatch.setattr(kind_mod, "build", lambda: d)
-    argv = ["credit", "--pages", "856", "--by", "Scott", "--why", "SMD's miss", "--job", JOB]
+    argv = ["credit", "--pages", "856", "--by", "Scott", "--why", "SMD's miss", "--job", TASK]
     assert allowance.main([*argv, "--dry-run"]) == 0 and b.credits == []
     assert json.loads(capsys.readouterr().out)["dry_run"] is True
     assert allowance.main(["credit", "--pages", "0", "--by", "Scott", "--why", "w"]) == 2
@@ -439,19 +439,19 @@ def test_the_cli_dry_run_sends_nothing_and_refuses_with_exit_2(tmp_path, monkeyp
 def test_the_delivery_wake_nets_the_tasks_credit_out_of_consumed(tmp_path):
     d, broker = ud._daemon(tmp_path, pd._runner(pd._unit(folder_id="fold-a", proof=pd.PROOF)))
     broker.month["job_pages_credited"] = 2
-    broker.rows[JOB] = {"state": "submitted"}
-    (d.queue / f"{JOB}.json").write_text(json.dumps(ud._envelope(JOB)))
+    broker.rows[TASK] = {"state": "submitted"}
+    (d.queue / f"{TASK}.json").write_text(json.dumps(ud._envelope(TASK)))
     assert d.tick() == "delivered"
     pages = int(broker.records[-1][2]["pages"])
-    task = d._daemon_state(JOB)["wake"]["task"]
+    task = d._daemon_state(TASK)["wake"]["task"]
     want = f"Pages not charged against the allowance (SMD's correction): 2. Consumed: {max(0, pages - 2)} pages."
     assert want in task
 
 
 def test_no_credit_no_line_and_the_runner_writes_no_credit(tmp_path):
     d, broker = ud._daemon(tmp_path, pd._runner(pd._unit(folder_id="fold-a", proof=pd.PROOF)))
-    broker.rows[JOB] = {"state": "submitted"}
-    (d.queue / f"{JOB}.json").write_text(json.dumps(ud._envelope(JOB)))
+    broker.rows[TASK] = {"state": "submitted"}
+    (d.queue / f"{TASK}.json").write_text(json.dumps(ud._envelope(TASK)))
     assert d.tick() == "delivered"
-    assert "not charged against the allowance" not in d._daemon_state(JOB)["wake"]["task"]
+    assert "not charged against the allowance" not in d._daemon_state(TASK)["wake"]["task"]
     assert all(r["action"] != "medchron_allowance_credit" for r in broker.proof_requests)

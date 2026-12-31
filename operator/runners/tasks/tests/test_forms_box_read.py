@@ -105,7 +105,7 @@ class Door:
         return json.dumps(out)
 
 
-def _job(tmp: Path, *, held: bool = False, count: int | None = 5) -> Path:
+def _task(tmp: Path, *, held: bool = False, count: int | None = 5) -> Path:
     s: dict[str, Any] = {"set_type": "form_interrogatories", "set_number": 1, "propounding_party": "Def Example",
                          "responding_party": "Pat Example", "drafted_by": "smd" if held else "operator",
                          "source": SEED_SOURCE}  # fmt: skip
@@ -181,7 +181,7 @@ def test_a_skewed_form_is_read_box_by_box_and_used_when_every_read_agrees(tmp_pa
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
     assert checkbox.pixel_read(images).unreadable_pages == tuple(range(8))  # the shape: the pixel read is blind
     door = Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"})
-    assert _read(_job(tmp_path), door, images) == WANT
+    assert _read(_task(tmp_path), door, images) == WANT
     assert door.calls == [*read_stage.STAGES, *[box_read.STAGE] * 8]  # one call per page, controls in each
     rec = read_stage.records(tmp_path)["0"]
     assert rec["outcome"] == "agreed" and rec["boxes"]["refused_pages"] == []
@@ -201,21 +201,21 @@ def test_a_box_read_that_disagrees_with_the_readers_holds_the_set(tmp_path: Path
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
     door = Door([_reply(WANT), _reply(WANT)], {*WANT[:-1], "4(a)(1)"})  # the box read sees 8.1 empty
     with pytest.raises(DraftingFailed, match=r"^form_unconfirmed: .*8\.1: checked by reader A, reader B; not by box"):
-        _read(_job(tmp_path), door, images)
+        _read(_task(tmp_path), door, images)
 
 
 def test_cannot_tell_on_any_box_keeps_the_hold(tmp_path: Path, blank: Any) -> None:
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
     door = Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"}, unsure={"6.4"})
     with pytest.raises(DraftingFailed, match=r"could not tell whether 6\.4 is checked"):
-        _read(_job(tmp_path), door, images)
+        _read(_task(tmp_path), door, images)
     assert "checked" not in json.loads((tmp_path / "served.json").read_text())["sets"][0]
 
 
 def test_a_call_that_misses_a_control_is_refused_and_asked_once_more(tmp_path: Path, blank: Any) -> None:
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
     door = Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"}, lie={3})
-    assert _read(_job(tmp_path), door, images) == WANT
+    assert _read(_task(tmp_path), door, images) == WANT
     assert door.calls.count(box_read.STAGE) == 9 and door.tries[3] == 2
     attempts = read_stage.records(tmp_path)["0"]["boxes"]["attempts"]
     assert any("control" in a.get("refused", "") and a["page"] == 3 for a in attempts)
@@ -225,12 +225,12 @@ def test_a_page_whose_every_call_misses_its_controls_holds_the_set(tmp_path: Pat
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
     door = Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"}, always_lie={3})
     with pytest.raises(DraftingFailed, match=r"box read of form page\(s\) 3 missed its controls"):
-        _read(_job(tmp_path), door, images)
+        _read(_task(tmp_path), door, images)
 
 
 def test_a_pixel_read_that_registers_and_agrees_spends_nothing_on_the_box_read(tmp_path: Path, blank: Any) -> None:
     door = Door([_reply(WANT), _reply(WANT)], set())
-    assert _read(_job(tmp_path), door, _mark(blank, [*WANT, "4(a)(1)"])) == WANT
+    assert _read(_task(tmp_path), door, _mark(blank, [*WANT, "4(a)(1)"])) == WANT
     assert box_read.STAGE not in door.calls
 
 
@@ -238,7 +238,7 @@ def test_a_pixel_read_that_sees_nothing_checked_is_set_aside_for_the_box_read(tm
     """Marks too light for the pixel read: it registers every page and finds
     nothing, which no served form is; every page is read box by box."""
     door = Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"})
-    assert _read(_job(tmp_path), door, dict(blank)) == WANT
+    assert _read(_task(tmp_path), door, dict(blank)) == WANT
     assert door.calls.count(box_read.STAGE) == 8
 
 
@@ -247,7 +247,7 @@ def test_a_pixel_read_that_sees_nothing_checked_is_set_aside_for_the_box_read(tm
 
 def test_a_held_form_set_agreed_by_every_read_becomes_the_operators_with_its_count(tmp_path: Path, blank: Any) -> None:
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
-    _read(_job(tmp_path, held=True, count=None), Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"}), images)
+    _read(_task(tmp_path, held=True, count=None), Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"}), images)
     raw = json.loads((tmp_path / "served.json").read_text())["sets"][0]
     assert (raw["drafted_by"], raw["request_count"], raw["checked"]) == ("operator", len(WANT), WANT)
     (s,) = served_mod.read(tmp_path, ["Pat Example"], form_by_operator=True)  # the plan's validator takes it
@@ -260,7 +260,7 @@ def test_a_held_form_set_agreed_by_every_read_becomes_the_operators_with_its_cou
 
 
 def test_read_found_reads_a_set_the_finder_held_and_leaves_smds_own_alone(tmp_path: Path) -> None:
-    jd = _job(tmp_path, held=True, count=None)
+    jd = _task(tmp_path, held=True, count=None)
     raw = json.loads((jd / "served.json").read_text())
     assert read_stage._held_for_count(jd, raw["sets"][0])
     (jd / read_stage.FOUND).unlink()  # no finder report: a set SMD wrote as its own
@@ -271,7 +271,7 @@ def test_a_held_set_the_box_read_cannot_settle_stays_smds(tmp_path: Path, blank:
     images = _skew(_mark(blank, [*WANT, "4(a)(1)"]))
     door = Door([_reply(WANT), _reply(WANT)], {*WANT, "4(a)(1)"}, unsure={"2.1"})
     with pytest.raises(DraftingFailed):
-        _read(_job(tmp_path, held=True, count=None), door, images)
+        _read(_task(tmp_path, held=True, count=None), door, images)
     raw = json.loads((tmp_path / "served.json").read_text())["sets"][0]
     assert raw["drafted_by"] == "smd" and "request_count" not in raw
 
@@ -281,7 +281,7 @@ def test_a_set_this_task_already_held_is_not_read_again_on_a_resume(tmp_path: Pa
     finder row, so every resume read it again, and paid again. Its own
     ``form-read.json`` record says it was held: the read stage skips it.
     FALSIFIER: drop the record check and the doorway is called."""
-    jd = _job(tmp_path, held=True, count=None)
+    jd = _task(tmp_path, held=True, count=None)
     other = {"set": 0, "held_for_smd": "form_unconfirmed: invented", "source": "another-paper"}
     assert not read_stage._held_before(other, json.loads((jd / "served.json").read_text())["sets"][0])
     read_stage.save_record(jd, {**other, "source": SEED_SOURCE})
@@ -307,7 +307,7 @@ def test_the_read_is_priced_before_any_call_and_a_read_past_the_cap_is_held(tmp_
 
     door = Door([], set())
     with pytest.raises(DraftingFailed, match=r"^form_unconfirmed: reading its boxes would pass the cap"):
-        _read(_job(tmp_path), door, images, price=price)
+        _read(_task(tmp_path), door, images, price=price)
     assert door.calls == [] and asked == [(box_read.STAGE, *read_stage.plan_tokens(8))]
 
 

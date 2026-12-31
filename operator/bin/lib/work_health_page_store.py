@@ -40,7 +40,7 @@ def _runs(rows: list[dict]) -> dict[str, list[tuple[datetime, str, dict]]]:
         if entry is None or entry[1] not in ENDED:
             continue
         md = meta(row)
-        store, task_id = md.get("page_store"), md.get("job_id")
+        store, task_id = md.get("page_store"), md.get("task_id")
         if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(task_id, str):
             continue
         by_task[(entry[0], task_id)] = (ts, task_id, store)
@@ -58,7 +58,7 @@ def _count(store: dict, key: str) -> int:
 def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) -> list[Item]:
     out: list[Item] = []
     for work_kind, runs in _runs(rows).items():
-        label = cfg.lanes[work_kind].label if work_kind in cfg.lanes else work_kind
+        label = cfg.work_kinds[work_kind].label if work_kind in cfg.work_kinds else work_kind
         ts, task_id, store = runs[-1]
         if store["store"] == "off":
             out.append(

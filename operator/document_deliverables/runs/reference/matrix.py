@@ -52,8 +52,8 @@ def kill_matrix(row: Scenario, base: Path) -> list[str]:
     if not points:
         return [f"{row.id}: the record run reached no crash point"]
     problems: list[str] = []
-    for point, job, ordinal in points:
-        name = f"{point}:{job}:{ordinal}"
+    for point, task, ordinal in points:
+        name = f"{point}:{task}:{ordinal}"
         state_dir = base / name.replace(":", "-")
         result = run_scenario(row, state_dir, fault_env={crashpoint.ENV: name})
         if result.kills != 1:

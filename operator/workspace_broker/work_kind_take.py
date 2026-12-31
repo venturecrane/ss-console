@@ -60,7 +60,7 @@ def debit_now(fields: dict[str, Any], state: str, row: dict[str, Any] | None) ->
 
 #: The two same-state notes on a lane the workspace takes that get audit rows of their own
 #: (:func:`note_kind`).
-LANE_HELD, PROGRESS = "lane_held", "progress"
+WORK_KIND_HELD, PROGRESS = "lane_held", "progress"
 
 
 def seat_paused(queue_dir: Path, heartbeat: str) -> bool:
@@ -84,7 +84,7 @@ def note_kind(waiting: str, state: str, fields: dict[str, Any], row: dict[str, A
     the negotiation watch)."""
     reason = str(row.get("reason") or "")
     if state == waiting and "reason" in fields and reason.startswith(WAITING_PREFIXES):
-        return LANE_HELD
+        return WORK_KIND_HELD
     if state == "running" and reason.startswith(DOCUMENT_DELIVERABLES_PREFIX) and ({"stage", "cents"} & set(fields)):
         return PROGRESS
     return None
@@ -99,7 +99,7 @@ def release_table(table: Mapping[str, Any], edge: tuple[str, str]) -> dict[str, 
     return out
 
 
-def guard_release(job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], edge: tuple[str, str]) -> None:
+def guard_release(task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], edge: tuple[str, str]) -> None:
     """The release edge, refused for any row the workspace did not take (in the very
     words the table gave before the edge existed), and refused unless it returns the
     row to its waiting note."""
@@ -108,12 +108,12 @@ def guard_release(job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, A
     if not str(cur["reason"] or "").startswith(DOCUMENT_DELIVERABLES_PREFIX):
         raise ValueError(f"illegal transition {edge[0]} -> {edge[1]}")
     if not str(fields.get("reason") or "").startswith(WAITING_PREFIXES):
-        raise ValueError(f"job {job_id} released goes back to waiting with its task_for_workspace note as its reason")
+        raise ValueError(f"job {task_id} released goes back to waiting with its task_for_workspace note as its reason")
 
 
 __all__ = [
     "DEBIT_NOW",
-    "LANE_HELD",
+    "WORK_KIND_HELD",
     "PROGRESS",
     "WAITING_PREFIX",
     "WAITING_PREFIXES",

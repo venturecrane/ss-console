@@ -398,7 +398,7 @@ print(json.dumps(out))
 
 
 def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
-    import test_drafting_lane as dl
+    import test_drafting_work_kind as dl
 
     work_kind, client = dl._work_kind(tmp_path, script=SERVED_RUNNER)
     dl._submit(work_kind, client)
@@ -545,15 +545,17 @@ def test_a_set_on_a_task_not_delivered_or_not_owed_is_refused(seat):
 
 
 def test_smds_page_for_a_stop_before_spend_says_what_to_do_and_counts_the_frozen_rules(tmp_path):
-    import test_job_notes as tjn
+    import test_task_notes as tjn
     from tasks import task_notes
 
     work_kind, client = tjn._work_kind(tmp_path)
-    jid = tjn.JOB
+    jid = tjn.TASK
     tjn.dl._submit(work_kind, client, jid)
-    (work_kind.jobs / jid).mkdir(parents=True, exist_ok=True)
+    (work_kind.tasks / jid).mkdir(parents=True, exist_ok=True)
     rules = {"rules": [{"id": "a"}, {"id": "b"}]}
-    (work_kind.jobs / jid / served.STOP_NOTE).write_text(json.dumps({"code": "served_unknown", "wording_rules": rules}))
+    (work_kind.tasks / jid / served.STOP_NOTE).write_text(
+        json.dumps({"code": "served_unknown", "wording_rules": rules})
+    )
     client.rows[jid] = {"state": "failed", "reason": "served_unknown: SMD has not named the served sets", "attempt": 1}
     task_notes.tell(work_kind, jid, why="t")
     (alert,) = tjn._alerts(client)
@@ -719,7 +721,7 @@ def test_the_cli_resume_asks_the_broker_with_a_reason(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):  # a resume names who took it (2026-12-02)
         served.main(["resume", JID, "--why", "named the sets"], client=b)
     assert served.main(["resume", JID, "--why", "named the sets", "--by", "pat"], client=b) == 0
-    assert b.asked[-1] == {"action": "drafting_task_resume", "job_id": JID, "reason": "named the sets", "by": "pat"}
+    assert b.asked[-1] == {"action": "drafting_task_resume", "task_id": JID, "reason": "named the sets", "by": "pat"}
 
 
 @pytest.mark.parametrize(

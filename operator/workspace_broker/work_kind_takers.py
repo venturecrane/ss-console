@@ -92,7 +92,7 @@ def taken_by_workspace(key: str) -> bool:
 
 def authored_list(key: str) -> list[str]:
     """A top-level list in the seat's authored ``kind-proofs.yaml`` (the hand-over switch,
-    ``handed_reasons``, workspace_broker/handover.py), as strings; [] when absent or unreadable."""
+    ``handed_reasons``, workspace_broker/handed.py), as strings; [] when absent or unreadable."""
     try:
         import yaml
 

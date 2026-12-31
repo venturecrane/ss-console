@@ -16,7 +16,7 @@ import pytest
 import workspace_broker
 from workspace_broker import (
     drafting_waiting,
-    handover_return,
+    handed_return,
     medchron_identity,
     medchron_redo,
     medchron_redo_handled,
@@ -172,7 +172,7 @@ def test_the_daily_list_of_requests_reads_the_same_rows_after_a_rename(db, capsy
         db.row_factory = None
         task_tables.settle(db, side)
         db.row_factory = sqlite3.Row
-        digest.print_jobs(db, noon - 60, noon + 60)
+        digest.print_tasks(db, noon - 60, noon + 60)
         said.append(capsys.readouterr().out)
     assert said[0] == said[1]
     assert "TASKS CREATED OR UPDATED THAT DAY: 0" not in said[0]
@@ -222,7 +222,7 @@ def _later_rows(conn: sqlite3.Connection, side: int) -> dict[str, tuple[list[str
 def later_db(db) -> sqlite3.Connection:
     """The database as the release before leaves it at rest, with a row in each table this one renames, or renames a
     column of."""
-    db.execute(handover_return.CREATE_SQL)
+    db.execute(handed_return.CREATE_SQL)
     db.execute(medchron_redo_handled.CREATE_SQL)
     drafting_waiting.ensure(db)
     for table in _LATER_TABLES:
@@ -254,7 +254,7 @@ def test_the_broker_opens_the_moved_tables_and_makes_no_second_one(later_db, tmp
     task_tables.settle(later_db)
     moved = shape(later_db)
     open_ledgers(tmp_path / "audit.db")
-    later_db.execute(handover_return.CREATE_SQL)
+    later_db.execute(handed_return.CREATE_SQL)
     later_db.execute(medchron_redo_handled.CREATE_SQL)
     drafting_waiting.ensure(later_db)
     assert shape(later_db) == moved

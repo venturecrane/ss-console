@@ -21,7 +21,7 @@ from tests.test_event_deletion_act import (  # noqa: F401 - the shared fixture a
     _gate,
     _proposals,
 )
-from tests.test_litigation_tools import ADMIN, IMID, JOB, _clear, _email
+from tests.test_litigation_tools import ADMIN, IMID, TASK, _clear, _email
 
 MOVE = "staff_reassign_move"
 ASK = "Move all of Pat Doe's cases to Dana Roe. Do not touch the Lopez matter"
@@ -40,7 +40,7 @@ def tools(monkeypatch):
 
     mod = load_plugin("hermes-smd-tasks").staff_reassign
     sent: list[dict] = []
-    answer = {"ok": True, "accepted": True, "job_id": JOB, "state": "queued"}
+    answer = {"ok": True, "accepted": True, "task_id": TASK, "state": "queued"}
 
     def request(_self, payload, wait=0):
         sent.append(payload)

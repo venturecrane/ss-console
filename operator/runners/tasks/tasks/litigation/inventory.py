@@ -114,7 +114,7 @@ def left_scope(
 def build(
     seat: Any,
     firm: LitigationFirm,
-    job: Any,
+    task: Any,
     data: Path,
     log: Callable[[str], None],
     tracked: set[str] | frozenset[str] = frozenset(),
@@ -124,15 +124,15 @@ def build(
     ``number_of``: a matter id's number as that list stored it."""
     rows = staff_rows(seat)
     roster = roster_of(rows)
-    scope = getattr(job, "people", None)
+    scope = getattr(task, "people", None)
     who = people.resolve(scope, rows, people.firm_roster(firm)) if scope is not None else ()
     ids = people.ids_of(who)
     every = open_matters(seat, list(firm.get("matter_statuses")))
-    people.check_roles_listed(job, (bool(m.get("originating_listed")) for m in every), len(every))
-    tags = people.staff_tags(job, _getter(seat), [m["id"] for m in every], data / people.TAGS_FILE)
-    roles_only = sum(1 for m in every if people.in_scope(m, job, ids))
+    people.check_roles_listed(task, (bool(m.get("originating_listed")) for m in every), len(every))
+    tags = people.staff_tags(task, _getter(seat), [m["id"] for m in every], data / people.TAGS_FILE)
+    roles_only = sum(1 for m in every if people.in_scope(m, task, ids))
     every = [{**m, "roles": people.with_staff_tags(m.get("roles"), tags.get(m["id"], ()))} for m in every]
-    listed = [m for m in every if people.in_scope(m, job, ids)]
+    listed = [m for m in every if people.in_scope(m, task, ids)]
     log(f"{len(listed)} open matters in scope")
     files_dir = data / "files"
     files_dir.mkdir(parents=True, exist_ok=True)

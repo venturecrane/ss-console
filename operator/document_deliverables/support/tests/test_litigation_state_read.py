@@ -76,11 +76,11 @@ def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, 
 
     def request(self, payload):
         asked.append(payload)
-        return {"ok": True, "job": {"job_id": ROW, "state": "running"} if payload["job_id"] == ROW else None}
+        return {"ok": True, "job": {"task_id": ROW, "state": "running"} if payload["task_id"] == ROW else None}
 
     monkeypatch.setattr(broker_client.BrokerClient, "_request", request)
-    for job, want in ((ROW, '"running"'), ("gone", "null")):
-        monkeypatch.setattr("sys.argv", ["-c", job])
+    for task, want in ((ROW, '"running"'), ("gone", "null")):
+        monkeypatch.setattr("sys.argv", ["-c", task])
         exec(compile(sl.ROW_SCRIPT, "state", "exec"), {})  # noqa: S102 - the module's own constant, as the seat runs it
         assert capsys.readouterr().out == '@@SEAT@@{"ok": true, "state": %s}\n' % want
     assert [a["action"] for a in asked] == ["litigation_task_status"] * 2
@@ -92,8 +92,8 @@ def test_a_builds_note_is_the_seats_own_progress_line_with_its_counts(monkeypatc
     asked = answering(monkeypatch, b'{"ok": true}\n')
     seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None)
     counts = {"matters_total": 3, "counts": {"late": 1}}
-    assert seat("litigation_progress", {"job": ROW, "marker": "built", "cents": 700, "counts": counts})["ok"]
-    assert seat("litigation_progress", {"job": ROW, "marker": "stopped", "cents": 0})["ok"]
+    assert seat("litigation_progress", {"task": ROW, "marker": "built", "cents": 700, "counts": counts})["ok"]
+    assert seat("litigation_progress", {"task": ROW, "marker": "stopped", "cents": 0})["ok"]
     for argv in asked:
         assert argv[1:5] == ["-m", "tasks.litigation.workspace_task", "progress", ROW]
     assert asked[0][5:] == ["built", "--cents", "700", "--counts", json.dumps(counts), "--by", "workrunner"]

@@ -37,7 +37,7 @@ from typing import Any
 
 from document_deliverables.runs.ports.errors import WorkDeferred
 from document_deliverables.support import chron_page_store, chron_pages, chron_records
-from document_deliverables.support.rehearse_job import library_counts
+from document_deliverables.support.rehearse_task import library_counts
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_doorway import SeatDoorway
 from document_deliverables.support.seat_errors import shown_name

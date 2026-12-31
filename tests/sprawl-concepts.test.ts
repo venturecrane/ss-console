@@ -536,11 +536,11 @@ const R = 'operator/runners/tasks/tasks/'
 const B = 'operator/workspace_broker/'
 
 describe('kind-host-loops', () => {
-  it('counts a runner class that defines run_job or tick', () => {
+  it('counts a runner class that defines run_task or tick', () => {
     const files = [
       {
         path: `${R}a_lane.py`,
-        text: 'class A(Daemon):\n    def run_job(self, job_id):\n        pass',
+        text: 'class A(Daemon):\n    def run_task(self, job_id):\n        pass',
       },
       {
         path: `${R}b_lane.py`,
@@ -550,9 +550,9 @@ describe('kind-host-loops', () => {
     expect(found('kind-host-loops', files)).toEqual([`${R}a_lane.py`, `${R}b_lane.py`])
   })
 
-  it('ignores a module-level run_job, another method, a test and a file outside the runner', () => {
+  it('ignores a module-level run_task, another method, a test and a file outside the runner', () => {
     const files = [
-      { path: `${R}c.py`, text: 'def run_job(lane, job_id):\n    pass' },
+      { path: `${R}c.py`, text: 'def run_task(lane, job_id):\n    pass' },
       { path: `${R}d.py`, text: 'class D:\n    def run(self):\n        pass' },
       {
         path: 'operator/runners/tasks/tests/test_e.py',
@@ -591,11 +591,11 @@ describe('verdict-readers', () => {
 })
 
 describe('kind-ledger-classes', () => {
-  it('counts a broker class recording a job transition', () => {
+  it('counts a broker class recording a task transition', () => {
     const files = [
       {
         path: `${B}x_ledger.py`,
-        text: 'class X:\n    def record(self, job_id: str, state: str, fields):\n        pass',
+        text: 'class X:\n    def record(self, task_id: str, state: str, fields):\n        pass',
       },
     ]
     expect(found('kind-ledger-classes', files)).toEqual([`${B}x_ledger.py`])

@@ -54,11 +54,13 @@ EARLIER_ROOT = "operator/runners/jobs"
 #: (operator/contracts/work-kinds.yaml: a file lane's marker is its one file, a
 #: dir lane's is <lane>/<lane>-firm.yaml; the module is the lane's firm_module.)
 WORK_KIND_VALIDATORS: dict[str, tuple[str, str]] = {
-    lane: (
-        f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_KINDS else f"{lane}/{lane}-firm.yaml",
-        work_kinds.KIND_FIRM_MODULE[lane],
+    work_kind: (
+        f"{work_kind}-firm.yaml"
+        if work_kind in work_kinds.FIRM_INPUT_FILE_KINDS
+        else f"{work_kind}/{work_kind}-firm.yaml",
+        work_kinds.KIND_FIRM_MODULE[work_kind],
     )
-    for lane in work_kinds.FIRM_INPUT_KINDS
+    for work_kind in work_kinds.FIRM_INPUT_KINDS
 }
 
 # Prints one line, the number of problems. Nothing the validator SAYS is printed.
@@ -80,8 +82,8 @@ class WorkKindValidator:
     def __init__(self, runner: Any, repo: Path, r2: Any, python: str = sys.executable) -> None:
         self.runner, self.repo, self.r2, self.python = runner, repo, r2, python
 
-    def validates(self, seat: str, lane: str, target_sha: str | None) -> bool | None:
-        spec = WORK_KIND_VALIDATORS.get(lane)
+    def validates(self, seat: str, work_kind: str, target_sha: str | None) -> bool | None:
+        spec = WORK_KIND_VALIDATORS.get(work_kind)
         if spec is None or not target_sha or not ids.SHA_RE.match(target_sha):
             return None
         marker_key, module = spec

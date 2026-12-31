@@ -62,46 +62,46 @@ def wanted(d: Any) -> str | None:
     return fp if own is not None and own == fp else None
 
 
-def note(d: Any, job_id: str, fp: str) -> None:
+def note(d: Any, task_id: str, fp: str) -> None:
     """The request is out: remember the fingerprint for when the child exits."""
     drains = getattr(d, "release_drains", None)
     if isinstance(drains, dict):
-        drains[job_id] = fp
+        drains[task_id] = fp
 
 
-def forget(d: Any, job_id: str) -> None:
+def forget(d: Any, task_id: str) -> None:
     """The release no longer waits: a stop the child takes now is not a pause."""
     drains = getattr(d, "release_drains", None)
     if isinstance(drains, dict):
-        drains.pop(job_id, None)
+        drains.pop(task_id, None)
 
 
-def clear(d: Any, job_id: str) -> None:
+def clear(d: Any, task_id: str) -> None:
     """The job's turn came with no release waiting (the tick saw no marker): not
     paused, even when this turn ends before a child starts (a deferral)."""
-    if d._daemon_state(job_id).get(FIELD):
-        d._write_state(job_id, **{FIELD: None})
+    if d._daemon_state(task_id).get(FIELD):
+        d._write_state(task_id, **{FIELD: None})
 
 
-def settle(d: Any, job_id: str, *, cut_short: bool, terminal: frozenset[str] | set[str]) -> None:
+def settle(d: Any, task_id: str, *, cut_short: bool, terminal: frozenset[str] | set[str]) -> None:
     """After the child: a job that stopped on our request, whose request still
     stands, and that is still claimed is paused for the release; any other
     ending forgets the request."""
     drains = getattr(d, "release_drains", None)
-    fp = drains.pop(job_id, None) if isinstance(drains, dict) else None
-    if fp is None or not cut_short or d._daemon_state(job_id).get("state") in terminal:
+    fp = drains.pop(task_id, None) if isinstance(drains, dict) else None
+    if fp is None or not cut_short or d._daemon_state(task_id).get("state") in terminal:
         return
-    if not (d.task_dir(job_id) / stop_request.NAME).exists():
+    if not (d.task_dir(task_id) / stop_request.NAME).exists():
         return
-    d._write_state(job_id, **{FIELD: {"lane": d.WORK_KIND, "fingerprint": fp, "at": d.clock()}})
-    d._note_paused(job_id)
-    logger.warning("%s job %s paused for a release; it resumes when the release ends", d.WORK_KIND, job_id)
+    d._write_state(task_id, **{FIELD: {"work_kind": d.WORK_KIND, "fingerprint": fp, "at": d.clock()}})
+    d._note_paused(task_id)
+    logger.warning("%s job %s paused for a release; it resumes when the release ends", d.WORK_KIND, task_id)
 
 
 def listed(d: Any, terminal: frozenset[str] | set[str]) -> list[dict[str, str]]:
     """Every job of this lane paused for a release, for the heartbeat."""
     try:
-        dirs = sorted(d.jobs.iterdir()) if d.jobs.is_dir() else []
+        dirs = sorted(d.tasks.iterdir()) if d.tasks.is_dir() else []
     except OSError as exc:  # the heartbeat must still go out
         logger.warning("%s: the paused jobs could not be listed: %s", d.WORK_KIND, exc)
         return []
@@ -116,7 +116,7 @@ def listed(d: Any, terminal: frozenset[str] | set[str]) -> list[dict[str, str]]:
             out.append(
                 {
                     "task_id": jd.name,
-                    "work_kind": str(p.get("lane") or d.WORK_KIND),
+                    "work_kind": str(p.get("work_kind") or d.WORK_KIND),
                     "fingerprint": str(p["fingerprint"]),
                 }
             )

@@ -135,16 +135,16 @@ def _smd_filed(db: Any, row: dict[str, Any]) -> bool:
 
 _HAND_SQL = (
     "SELECT 1 FROM audit_log WHERE action_type='DELIVERY_PROVEN' "  # noqa: S608 - the names are the contract's own
-    f"AND {both_names.sql('lane')}='drafting' AND {both_names.sql('job_id')}=? LIMIT 1",
+    f"AND {both_names.sql('work_kind')}='drafting' AND {both_names.sql('task_id')}=? LIMIT 1",
     "SELECT 1 FROM smd_owed WHERE detail LIKE ? LIMIT 1",
 )
 
 
-def _filed_by_smd(job_id: str) -> RouteRefused:
+def _filed_by_smd(task_id: str) -> RouteRefused:
     return RouteRefused(
-        f"this email is in the thread of drafting job {job_id}, which failed and whose documents SMD filed by "
+        f"this email is in the thread of drafting job {task_id}, which failed and whose documents SMD filed by "
         "hand; nothing delivered by the Operator is on record to revise, so SMD revises the filed documents "
-        f"(or records the hand filing: python -m tasks.drafting.deliver_by_smd {job_id}); nothing was queued",
+        f"(or records the hand filing: python -m tasks.drafting.deliver_by_smd {task_id}); nothing was queued",
         FILED_BY_SMD,
     )
 
@@ -193,7 +193,7 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
     SMD's (``EXHIBITS_BY_SMD``); None otherwise."""
     if not isinstance(got, dict):
         return None
-    tasks = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
+    tasks = sorted({str(prior["id"]), *(str(u.get("prior_task_id") or "") for u in got["units"])} - {""})
     with_exhibits = [j for j in tasks if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
     if not with_exhibits:
         return None
@@ -213,7 +213,7 @@ def _workspace_takes(klass: str, taken: Callable[[str], bool]) -> bool:
 def _for_workspace(db: Any, delivered: list[dict[str, Any]], prior: dict[str, Any], got: dict[str, Any]) -> dict:
     """A set revision the workspace makes: the block as routed, with the filed exhibits beside the
     sets (``files``, by file id and role) when any delivery it names filed them."""
-    tasks = {str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""}
+    tasks = {str(prior["id"]), *(str(u.get("prior_task_id") or "") for u in got["units"])} - {""}
     exhibits = revise_units.exhibit_files(db, delivered, tasks)
     return {**got, "files": exhibits} if exhibits else got
 
@@ -324,7 +324,7 @@ def one_draft_block(prior_id: str, folder_id: str, files: list[dict[str, Any]]) 
         # This runner edits ONE filed draft (revise/run.py). Several drafts in one
         # delivery of a set class are revised whole by _route_set, above.
         return None
-    return {"prior_job_id": prior_id, "folder_id": folder_id, "files": files}
+    return {"prior_task_id": prior_id, "folder_id": folder_id, "files": files}
 
 
 def _whole_set(
@@ -396,9 +396,9 @@ def _route_set(
         block["units"] = [
             u
             for u in block["units"]
-            if u["prior_job_id"] not in holders or _stem(u["name"]) in holders[u["prior_job_id"]]
+            if u["prior_task_id"] not in holders or _stem(u["name"]) in holders[u["prior_task_id"]]
         ]
-        block["prior_job_id"], block["folder_id"] = str(threaded[0]["id"]), str(threaded[0]["folder_id"])
+        block["prior_task_id"], block["folder_id"] = str(threaded[0]["id"]), str(threaded[0]["folder_id"])
     kinds = words.kinds_asked(text)
     if kinds is None or kinds:
         wide, bad = revise_units.every_filed(db, delivered, block, kinds)
@@ -426,7 +426,7 @@ def _named_priors(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
             continue
         for s in sets:
             if isinstance(s, dict) and s.get(PRIOR) is True and s.get("document"):
-                out.setdefault(str(s.get("prior_job") or ""), set()).add(_stem(s["document"]))
+                out.setdefault(str(s.get("prior_task") or ""), set()).add(_stem(s["document"]))
     return out
 
 

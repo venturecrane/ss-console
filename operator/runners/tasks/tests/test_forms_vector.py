@@ -18,7 +18,7 @@ import pytest
 from tasks.drafting.forms import checkbox, read_stage, vector
 from tasks.drafting.forms.catalog import load
 
-from test_forms_box_read import WANT, Door, _job, _reply
+from test_forms_box_read import WANT, Door, _task, _reply
 
 REV = "Rev. January 1, 2024"
 MARKED = {*WANT, "4(a)(1)"}
@@ -135,7 +135,7 @@ def test_the_read_stage_agrees_from_the_drawn_lines_with_no_picture_read(tmp_pat
     beyond the two reads it always had, and the box read never runs."""
     pdf = word_form(tmp_path)
     door = Door([_reply(WANT), _reply(WANT)], MARKED)
-    got = read_stage.read_served_form(pdf, _job(tmp_path), 0, door, "model-x", encode=lambda _i: b"png")
+    got = read_stage.read_served_form(pdf, _task(tmp_path), 0, door, "model-x", encode=lambda _i: b"png")
     assert got == WANT and door.calls == list(read_stage.STAGES)
     (record,) = read_stage.records(tmp_path).values()
     assert record["boxes"] is None and record["pixel"]["unreadable_pages"] == []
@@ -161,7 +161,7 @@ def test_the_plan_stage_reads_a_word_retyped_form_and_the_set_is_the_operators(t
     import json
 
     pdf = word_form(tmp_path)
-    data, jd = tmp_path / "data", _job(tmp_path)
+    data, jd = tmp_path / "data", _task(tmp_path)
     data.mkdir()
     (data / "corpus.json").write_text(json.dumps([{"id": "f1", "path": str(pdf)}]))
     door = Door([_reply(WANT), _reply(WANT)], MARKED)
@@ -187,6 +187,6 @@ def test_a_model_with_no_rate_holds_the_set_never_crashes_the_task(tmp_path: Pat
 
     door = Door([_reply(WANT), _reply(WANT)], MARKED)
     with pytest.raises(DraftingFailed, match="form_unconfirmed"):
-        read_stage.read_served_form(word_form(tmp_path), _job(tmp_path), 0, door, "model-x",
+        read_stage.read_served_form(word_form(tmp_path), _task(tmp_path), 0, door, "model-x",
                                     encode=lambda _i: b"png", price=price)  # fmt: skip
     assert door.calls == []  # nothing paid

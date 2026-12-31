@@ -127,14 +127,14 @@ def _joint(facts: dict[str, Any]) -> bool:
 #: The price file's record of the cap the job runs under, written when the
 #: exhibits are priced in (:func:`price`) and read back by every later process
 #: of the job (:func:`resume_cap`). Absent: the job's ordinary cap.
-CAP_FIELD = "job_cap_usd"
+CAP_FIELD = "task_cap_usd"
 
 
 def _capped(run: Any, cap: float | None) -> Any:
     """The job's limits under the firm's exhibit job cap: the whole job's cap,
     the responses' spend inside it, never an amount added on top. Unchanged
     with no authored cap, or when SMD set this job's own cap (root's act)."""
-    if cap is None or getattr(run.job, "cap_cents", None) is not None:
+    if cap is None or getattr(run.task, "cap_cents", None) is not None:
         return run.limits
     return run.limits.with_cap(cap)
 
@@ -162,7 +162,7 @@ def _readers(run: Any) -> R.Readers:
 
     return R.Readers(
         run.data, run.doorway, X.sources(run.data),
-        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.task_dir / "page_store.json", log=run.log,
+        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.task.matter_id, record_to=run.task.task_dir / "page_store.json", log=run.log,
     )  # fmt: skip
 
 
@@ -194,7 +194,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     data = Path(run.data)
     if not wanted(data, run.firm.data, units) or held(data):
         return None
-    mark_envelope(run.job.task_dir)
+    mark_envelope(run.task.task_dir)
     facts = run._json("facts.json")
     if _joint(facts):
         hold(data, "a matter with more than one client", run.log)

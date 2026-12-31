@@ -104,7 +104,7 @@ The participant fence and its replay name the binding's kind in a key that ties 
 | A queued request and a task's `envelope.json`: `job_id`, `lane`, `prior_job(_id)` | `task_id`, `work_kind`, `prior_task(_id)`            | the broker at intake (`drafting_route.py`, `drafting_revise_units.py`, the ledgers)       | the runner; outside, `seat_take.py`, `seat_calls.py`, `seat_revise.py`                    |
 | A task's saved files: `job`, `prior_job`, `by_lane`, `job_cap_usd`                | `task`, `prior_task`, `by_work_kind`, `task_cap_usd` | the runner (`drafting/served.py`, `forms/saved.py`, `exhibit_plan.py`, `matter/store.py`) | the runner. A finished task's files are never rewritten                                   |
 
-`note-jobs/` is not renamed: no program writes it, and one seat check waits for it to be purged. `job.json` keeps its name and its keys (B2's litigation child reads `job_id` in it raw), and so do the queue folders, which never had an old word. Folders are renamed at boot, one rename each, after the tables. A task is moved whole with its folder. Its saved files name that folder in full, so the old name stays as a link to the new one, and a program that walks both counts each file once.
+`note-jobs/` is not renamed: no program writes it, and one seat check waits for it to be purged. `job.json` keeps its name (its keys are the new ones since F1: the runner writes it fresh before every run and every resume, so a release put back never reads one of these), and so do the queue folders, which never had an old word. Folders are renamed at boot, one rename each, after the tables. A task is moved whole with its folder. Its saved files name that folder in full, so the old name stays as a link to the new one, and a program that walks both counts each file once.
 
 The bundle and the image must agree on these folders, so the bundle's layout number goes from 4 to 5: an image takes no bundle of another layout.
 
@@ -133,20 +133,45 @@ The image before runs the same list the other way at its own boot. What E wrote 
 
 - **The programs outside the seat are running first.** The client's workspace and smd-ops each report a checkout that contains the commit that merged `refactor/stored-names-readers`, read from the machine itself (`git merge-base --is-ancestor <that commit> HEAD` in its checkout), and the console is deployed from it. An older one does not find the new names, and reads a seat's tasks as missing. `fleet release` reads neither machine's checkout and not the console's, so nothing refuses E for this: whoever releases it reads all three and writes down what each said.
 - The round trip B2, E, B2, E is run at $0 by `operator/bin/tests/test_stored_names_round_trip.py`, over the two boot blocks as they are written, and again with every boot cut off before each thing it changes.
+- **What landed on main since is read again for stored names.** New code that asks for one in the old spelling merges with no conflict and finds nothing: the drafting cost limit did (its delivery table, kind of work, closing reason and alert id), and would have counted no request toward the limit. Its fix is in `refactor/last-old-names` (`workspace_broker/drafting_usage_store.py`, `drafting_usage_seat.py`) and goes with B2 or E, whichever meets that code first.
 
 ### Not in E
 
 - Page names a seat serves (`medchron_jobs`, `owed_jobs`), reason codes and alert kinds (`job_failed`, `job_held`, `job_ended`, `bad_job`, `no_such_job`, `unknown_job`, `addition_job_ended`, `job_reply_*`, `job_stuck`, `job_hand_*`, `<kind>_job_failed`, `lane_not_enabled`, `handover_not_started`, `handover_staged_waiting`), and the stand-in packages: F. Open issues and the keys that stop a second alert hold the codes.
 - What the two sides say to each other in a call (`for_job`, `exclude_job_id`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`, `no_job`, `no_lane`, and the `handover_*` verbs and module): these are answers, not stored. D changes what the workspace says; the seat stops hearing the old ones in F.
 
+### Slice F1, as built: the names inside the code
+
+Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. `scripts/rename/own_names.py` does it, and `code_words.py --check` runs it. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
+
+`operator/bin/tests/test_seat_stores_new_names.py` fails when a seat program asks a store for something by the name it had before, or stores it so (a table, a column, a field, a folder); it follows what a program read, so it needs no list of excuses now. The month's cost limit merged that way on 2026-12-30: no conflict, and it counted nothing.
+
+**What the two sides say to each other.** The hearer learns both names in F1; the sayer keeps the old one wherever the hearer live at that moment may not know the new one.
+
+| Who says it to whom                                                                                                                 | Hears both from                               | What is said in F1, and what must be live before the new word is said                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Seat runner and gateway to the broker (`job_id`, `lane`, `for_job`, `exclude_job_id`, the actions)                                  | F1, at the broker's door (`both_names.asked`) | The new names. All three are in one release; bundle layout 6 keeps a new runner off an older image.                                              |
+| Workspace to seat (op arguments, `python -m tasks.handover_seat`)                                                                   | F1 on the seat                                | Still the old names (`seat_names.said_before`), because the workspace follows main and is live first. The new ones after every Operator runs F1. |
+| Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)          | Still the old names. The new ones once the workspace runs F1.                                                                                    |
+| Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops     | The heartbeat and cards keep their old wire words until F2.                                                                                      |
+| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image, when it is next built              | The old names, until an image that hears both is live.                                                                                           |
+| smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | the image, when it is next built              | The old names, until an image that hears both is live.                                                                                           |
+
+So the order is: the workspace (it follows main), then every Operator, then the two images; then F2 says the new words and takes the old ones out.
+
+**A client's own settings are not rewritten.** `per_job_cap_usd`, `machine.lane_memory_mb` and the rest of `operator/contracts/client-settings-names.yaml` are heard under both names.
+
 ### Kept in the spelling before, until slice F2
 
-Two stored places still say the old words after E, because the release before E looks for them by those words and E can be put back. A miss there tells SMD of the same stop twice.
+These places still say the old words after E and F1, because the release before looks for them by those words and either can be put back. A miss there tells SMD of the same stop twice.
 
 - `daemon.json`'s `proof_alerts` keys (`job_stopped:drafting_job:<id>:1:failed`): `runners/tasks/tasks/proof/watch.py`, `alert`. Written old; read either way from slice F1 on.
 - The Record's alert about no one task (the month's drafting cost limit): what it is about is no ULID, so it stays under `job_id`. `connectors/_contract/records_contract/both_names.py`, `stored`.
+- What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
 
-F2 writes the new words in both, and is the first release that may: what it can be put back to already reads both.
+- One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed. Kept in `scripts/rename/code_words.py`, `SETTLED`.
+
+F2 writes the new words in the first two, and is the first release that may: what it can be put back to already reads both. For the third it also has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
 
 ## Before the finish
 

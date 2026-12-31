@@ -65,10 +65,10 @@ from . import (
     attachment_intake,
     delivery_proof,
     firm_answer,
-    handover,
-    handover_correct,
-    handover_return,
-    handover_settle,
+    handed,
+    handed_correct,
+    handed_return,
+    handed_settle,
     help_signals,
     knowledge_for,
     task_intake,
@@ -138,12 +138,12 @@ def _medchron(broker: BrokerContext, action: str, request: dict[str, Any], pid: 
 
 # Each lane's single-job status read, with the reply the bind will enforce
 # (reply_text.with_reply_text, mechanism 4): the lane's own dispatch underneath.
-_medchron_status = with_reply_text("medchron_job", _medchron)
-_demand_status = with_reply_text("demand_job", demand_verbs.demand_dispatch)
-_drafting_status = with_reply_text("drafting_job", drafting_verbs.drafting_dispatch)
+_medchron_status = with_reply_text("medchron_task", _medchron)
+_demand_status = with_reply_text("demand_task", demand_verbs.demand_dispatch)
+_drafting_status = with_reply_text("drafting_task", drafting_verbs.drafting_dispatch)
 _litigation_submit = task_intake.straight_to_workspace(litigation_verbs.litigation_dispatch)
-_litigation_status = with_reply_text("litigation_job", litigation_verbs.litigation_dispatch)
-_negotiation_status = with_reply_text("negotiation_job", negotiation_verbs.negotiation_dispatch)
+_litigation_status = with_reply_text("litigation_task", litigation_verbs.litigation_dispatch)
+_negotiation_status = with_reply_text("negotiation_task", negotiation_verbs.negotiation_dispatch)
 
 
 def _escalation(
@@ -242,20 +242,20 @@ VERBS: tuple[Verb, ...] = (
     Verb("smd_owed_record", _only(AGENT), rule_owed_close.record_verb),
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
-    # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handover.py).
-    Verb("handed_sweep", _only(ROOT), handover.sweep_verb),
-    # The hand-over's return from the firm's workspace (handover_return.py): root's tasks.handover_seat.
-    Verb("handed_row", _only(ROOT), handover_return.verb),
-    Verb("handed_mail", _only(ROOT), handover_return.verb),
-    Verb("handed_deliver", _only(ROOT), handover_return.verb),
-    Verb("handed_end", _only(ROOT), handover_return.verb),
-    Verb("handed_stage", _only(ROOT), handover_return.verb),
-    Verb("handed_stop_open", _only(ROOT), handover_return.verb),
-    Verb("handed_answered", _only(ROOT), handover_return.verb),
+    # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handed.py).
+    Verb("handed_sweep", _only(ROOT), handed.sweep_verb),
+    # The hand-over's return from the firm's workspace (handed_return.py): root's tasks.handover_seat.
+    Verb("handed_row", _only(ROOT), handed_return.verb),
+    Verb("handed_mail", _only(ROOT), handed_return.verb),
+    Verb("handed_deliver", _only(ROOT), handed_return.verb),
+    Verb("handed_end", _only(ROOT), handed_return.verb),
+    Verb("handed_stage", _only(ROOT), handed_return.verb),
+    Verb("handed_stop_open", _only(ROOT), handed_return.verb),
+    Verb("handed_answered", _only(ROOT), handed_return.verb),
     # The workspace sets the matter on a row that has none, by the pair root read from the seat's connector.
-    Verb("handed_matter", _only(ROOT), handover_settle.verb),
-    # A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handover_correct.py).
-    Verb("handed_correct", _only(ROOT), handover_correct.verb),
+    Verb("handed_matter", _only(ROOT), handed_settle.verb),
+    # A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handed_correct.py).
+    Verb("handed_correct", _only(ROOT), handed_correct.verb),
     # What each request's drafting cost, from the firm's workspace (drafting_usage_verbs.py).
     Verb("usage_report", _only(ROOT), drafting_usage_verbs.report_verb),
     # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
@@ -379,7 +379,7 @@ VERBS: tuple[Verb, ...] = (
     # A file for a reply, in chunks, into the broker's own spool (ADR 0102,
     # attachment_intake.py). The gateway (a turn's files reply) or root (the
     # workspace's reply, whose papers are spooled before it is sent,
-    # ``tasks.handover_attach``). Never the agent uid: a cron or execute_code child cannot stage bytes.
+    # ``tasks.handed_attach``). Never the agent uid: a cron or execute_code child cannot stage bytes.
     Verb("attachment_put", GATEWAY_OR_ROOT, attachment_intake.put_verb),
     # The verified reply binding (reply_binding.py): a turn no inbound opened
     # answers one earlier email, once, to its verified sender. Gateway-only like

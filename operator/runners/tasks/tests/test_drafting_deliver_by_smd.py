@@ -147,14 +147,14 @@ def _ended(seat, how: str) -> str:
     out = broker.handle(
         {"action": "drafting_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
-    jid = out["job_id"]
+    jid = out["task_id"]
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")  # the claim moves it into the job dir
 
     def record(state, fields):
         broker.handle(
-            {"action": "drafting_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+            {"action": "drafting_task_record", "task_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
         )
 
     if how == "running":
@@ -182,8 +182,8 @@ def _row(broker, jid) -> dict:
     return broker.drafting.ledger.read(jid)
 
 
-def _wakes(lane) -> list[str]:
-    return lane._wakes_pending()
+def _wakes(work_kind) -> list[str]:
+    return work_kind._wakes_pending()
 
 
 #: The clock every --notify test reads: 2026-03-04 at 5 PM in the seat's zone
@@ -288,7 +288,7 @@ def test_a_run_cut_short_after_the_row_moved_is_finished_by_a_re_run(seat, monke
     jid = _ended(seat, "stopped")
     real = work_kind._write_state
 
-    def lost(job_id, **fields):
+    def lost(task_id, **fields):
         raise OSError("disk full")
 
     monkeypatch.setattr(work_kind, "_write_state", lost)
@@ -315,7 +315,7 @@ def test_another_live_task_for_the_same_request_is_refused_before_any_write(seat
         {"action": "drafting_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert again["accepted"]
-    with pytest.raises(dbs.Refused, match=f"job {again['job_id']} is live for the same request email"):
+    with pytest.raises(dbs.Refused, match=f"job {again['task_id']} is live for the same request email"):
         dbs.plan(work_kind, jid, _rec(), quiet=False)
     assert _row(broker, jid)["state"] == "failed" and _audits(db, "DELIVERY_PROVEN") == 0
 
@@ -360,7 +360,7 @@ def test_the_chronology_keeps_its_own_order(seat):
 
         class broker:
             @staticmethod
-            def record(job_id, state, fields):
+            def record(task_id, state, fields):
                 calls.append(f"record:{state}")
 
             @staticmethod
@@ -370,10 +370,10 @@ def test_the_chronology_keeps_its_own_order(seat):
         def clock(self):
             return 1.0
 
-        def _write_state(self, job_id, **fields):
+        def _write_state(self, task_id, **fields):
             calls.append("state")
 
-    plan = {"job_id": "J", "records": [("running", {}), ("delivered", {})], "proof": {"action": "proof"}, "state": {}}
+    plan = {"task_id": "J", "records": [("running", {}), ("delivered", {})], "proof": {"action": "proof"}, "state": {}}
     dbs.hand_delivery.apply(_WorkKind(), plan)
     assert calls == ["record:running", "record:delivered", "proof", "state"]
     calls.clear()
@@ -425,7 +425,7 @@ def test_a_queued_task_is_refused(seat):
 def test_a_delivered_reply_already_claimed_is_refused(seat):
     _broker, client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
-    client.replies = [{"key": f"drafting_job:{jid}:2:delivered"}]
+    client.replies = [{"key": f"drafting_task:{jid}:2:delivered"}]
     with pytest.raises(dbs.Refused, match="second send"):
         dbs.plan(work_kind, jid, _rec(), quiet=False)
 
@@ -550,8 +550,8 @@ def test_dry_run_prints_the_digest_and_the_live_run_must_repeat_it(seat, monkeyp
 # -- recording never emails unless asked, and asking is checked (2026-11-24) ---------
 
 
-def _task(lane, jid) -> str:
-    return lane._daemon_state(jid)["wake"]["task"]
+def _task(work_kind, jid) -> str:
+    return work_kind._daemon_state(jid)["wake"]["task"]
 
 
 def test_the_default_records_the_delivery_with_no_wake(seat):

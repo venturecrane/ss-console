@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import msgraph_held, msgraph_poller, msgraph_replay, no_reply_handover
+from shared import msgraph_held, msgraph_poller, msgraph_replay, no_reply_handed
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.audit_contract import CREATE_TABLE_SQL
@@ -409,7 +409,7 @@ def test_a_held_email_that_leaves_the_mailbox_is_said_not_forgotten(seat) -> Non
 def test_the_no_reply_check_owns_a_listed_email_after_half_an_hour_or_at_once_when_lost() -> None:
     def due(minutes: float, lost: float | None = None) -> bool:
         listed = (NOW - timedelta(minutes=minutes)).timestamp()
-        return no_reply_handover.due({"received_at": listed, "turn_lost_at": lost}, NOW)
+        return no_reply_handed.due({"received_at": listed, "turn_lost_at": lost}, NOW)
 
     assert not due(29) and due(30) and due(1, lost=NOW.timestamp())
 

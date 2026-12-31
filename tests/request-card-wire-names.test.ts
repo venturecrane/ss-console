@@ -97,8 +97,9 @@ const CARDS: [string, Record<string, unknown>, Record<string, unknown>][] = [
 
 describe('withKnownCardNames', () => {
   it.each(CARDS)('%s: both spellings are one card', (_name, old, now) => {
-    expect(withKnownCardNames({ ...base, ...now })).toEqual({ ...base, ...old })
-    expect(withKnownCardNames({ ...base, ...old })).toEqual({ ...base, ...old })
+    const stored = { card_key: old.card_key, kind: old.kind }
+    expect(withKnownCardNames({ ...base, ...now })).toEqual({ ...base, ...now, ...stored })
+    expect(withKnownCardNames({ ...base, ...old })).toEqual({ ...base, ...now, ...stored })
     expect(parseRequestCard({ ...base, ...now })).toEqual(parseRequestCard({ ...base, ...old }))
   })
 
@@ -110,15 +111,15 @@ describe('withKnownCardNames', () => {
     const said = {
       ...base,
       kind: 'replied',
-      job: null,
-      task: { work_kind: 'x' },
-      subject: 'task_done',
+      task: null,
+      job: { lane: 'x' },
+      subject: 'job_stopped',
     }
     expect(withKnownCardNames(said)).toEqual({
       ...base,
       kind: 'replied',
-      job: null,
-      subject: 'task_done',
+      task: null,
+      subject: 'job_stopped',
     })
     const odd = { ...base, card_key: `${HASH}:task_done_later`, kind: 'toString' }
     expect(withKnownCardNames(odd)).toEqual(odd)

@@ -48,7 +48,7 @@ def test_the_demand_tool_says_nothing_about_a_request_passed_to_the_workspace(
 def test_any_other_answer_is_not_read_as_handed(demand) -> None:
     mod, _client = demand
     assert mod.handed({"ok": True, "accepted": False, "reason": "x"}) is None
-    assert mod.handed({"ok": True, "accepted": True, "job_id": "J"}) is None
+    assert mod.handed({"ok": True, "accepted": True, "task_id": "J"}) is None
     assert mod.handed({"handed_to_workspace": "true"}) is None
 
 
@@ -57,32 +57,34 @@ def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
     assert drafting.refusal_say("handed_to_workspace", "memo", "9999-INV") == drafting.SAY_NONE
 
 
-@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records", "litigation"])
-def test_every_request_work_kind_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
+@pytest.mark.parametrize("work_kind", ["medchron", "demand", "drafting", "records", "litigation"])
+def test_every_request_work_kind_is_silent_on_the_same_handed_answer(
+    work_kind, monkeypatch
+) -> None:
     """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
     relays a reason to the asker (records, until 2026-12-25)."""
-    out = _answered(lane, HANDED, monkeypatch)
-    assert out["accepted"] is False and out["say"] == "none", (lane, out)
+    out = _answered(work_kind, HANDED, monkeypatch)
+    assert out["accepted"] is False and out["say"] == "none", (work_kind, out)
 
 
-@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records", "litigation"])
-def test_work_the_broker_gave_smd_is_never_said_refused(lane, monkeypatch) -> None:
+@pytest.mark.parametrize("work_kind", ["medchron", "demand", "drafting", "records", "litigation"])
+def test_work_the_broker_gave_smd_is_never_said_refused(work_kind, monkeypatch) -> None:
     """``with_smd``: silence, or drafting's own acknowledgment of work SMD owes. Not recorded, it is neither."""
     theirs = {"ok": True, "accepted": False, "code": "with_smd", "smd_told": True}
-    out = _answered(lane, theirs, monkeypatch)
-    if lane == "drafting":
+    out = _answered(work_kind, theirs, monkeypatch)
+    if work_kind == "drafting":
         assert out["say"].startswith("Received.")
     else:
         assert (out["say"], out["reason"]) == ("none", "with_smd")
-    lost = _answered(lane, {**theirs, "smd_told": False}, monkeypatch)
+    lost = _answered(work_kind, {**theirs, "smd_told": False}, monkeypatch)
     assert lost.get("reason") != "with_smd" and not str(lost.get("say")).startswith("Received.")
 
 
-def _answered(lane, answer, monkeypatch) -> dict:
-    from tests.test_job_intake_envelopes import ORIGIN, _work_kinds
+def _answered(work_kind, answer, monkeypatch) -> dict:
+    from tests.test_task_intake_envelopes import ORIGIN, _work_kinds
 
     plugin = load_plugin("hermes-smd-tasks")
-    module, tool, args = _work_kinds(plugin)[lane]
+    module, tool, args = _work_kinds(plugin)[work_kind]
     client = type(
         "C",
         (),

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from bin.lib import seat_names
 from negotiation_ws_kit import both, event
 
 OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
@@ -79,6 +80,7 @@ class Pair:
     def __init__(self, root: Path) -> None:
         self.root, self.workspace, self.seat = root, NEW, NEW
         (root / "opt/data").mkdir(parents=True)
+        (root / "tmp").mkdir()
         fly = root / "bin/fly"
         fly.parent.mkdir()
         fly.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -P {shlex.quote(str(SEAT))} "$@"\n')
@@ -120,10 +122,15 @@ class Pair:
         return json.loads(out) if out.strip() else None
 
     def _call(self, which: str, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        before = self.workspace == OLD != NEW and which == "adapter"  # what its own code calls the task it asks about
+        if before and "task" in args:
+            args = {("job" if key == "task" else key): value for key, value in args.items()}
         argv = [sys.executable, "-c", CALL, which, str(self.workspace.parent), op, json.dumps(args)]
         got = json.loads(self._run(argv, self.workspace).splitlines()[-1])
         print(op, got)
-        return got
+        return (
+            seat_names.known_fields({("task" if key == "job" else key): v for key, v in got.items()}) if before else got
+        )
 
     def ask(self, op: str, **args: Any) -> dict[str, Any]:
         return self._call("adapter", op, args)
@@ -167,14 +174,14 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     pair.now(*begun)
     ids = pair.on_seat("seed")
     slot, owed = ids["slot"], ids["owed"]
-    assert pair.ask("negotiation_envelope", job=slot)["ok"]
-    assert pair.ask("negotiation_take", job=slot)["ok"]
-    plan = pair.ask("negotiation_plan", job=slot)
+    assert pair.ask("negotiation_envelope", task=slot)["ok"]
+    assert pair.ask("negotiation_take", task=slot)["ok"]
+    plan = pair.ask("negotiation_plan", task=slot)
     assert [d["file_id"] for d in plan["documents"]] == ["f1"], plan
     record = _record(slot, plan)
-    dry = pair.ask("negotiation_enter", job=slot, record=record, confirm=None)
+    dry = pair.ask("negotiation_enter", task=slot, record=record, confirm=None)
     assert dry["ok"], dry
-    entry = {"job": slot, "record": record, "confirm": dry["digest"], "plan": dry["plan"]}
+    entry = {"task": slot, "record": record, "confirm": dry["digest"], "plan": dry["plan"]}
     assert pair.request("handover_row", owed_id=owed)["row"]["id"] == owed
     reply = {"record": {"owed_id": owed, "form": "answer", "files": [], "message": "The opposition is due March 3."}}
     pair.on_seat("break")
@@ -186,14 +193,14 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
 
     pair.now(*finished)
     pair.on_seat("mend")
-    assert pair.ask("negotiation_state", job=slot)["state"] == "running"
-    assert pair.ask("negotiation_envelope", job=slot)["ok"]
+    assert pair.ask("negotiation_state", task=slot)["state"] == "running"
+    assert pair.ask("negotiation_envelope", task=slot)["ok"]
     assert pair.on_seat("states") == [[slot, "running"]]
     assert pair.ask("negotiation_enter", **entry)["ok"]
     assert (pair.request("handover_deliver", **reply)["reply"] == "sent") is not reply_lost
 
     pair.now(*asked_again)
-    assert pair.ask("negotiation_state", job=slot)["state"] == "delivered"
+    assert pair.ask("negotiation_state", task=slot)["state"] == "delivered"
     assert pair.ask("negotiation_enter", **entry) == {"ok": True, "error": "already_delivered"}
     assert pair.request("handover_deliver", **reply)["reply"] != "sent"
     seen = pair.on_seat("seen", slot)
@@ -217,22 +224,48 @@ def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str
     pair.now(*begun)  # a table made since the last start is under its other name from the next one
     waiting = states()
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_take", job=task)["ok"]
-        assert pair.ask(f"{op}_progress", job=task, marker="reading", cents=40)["ok"]
+        assert pair.ask(f"{op}_take", task=task)["ok"]
+        assert pair.ask(f"{op}_progress", task=task, marker="reading", cents=40)["ok"]
 
     pair.now(*carried_on)
     assert set(states().values()) == {"running"}
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_envelope", job=task)["job"]["job_id"] == task
-        assert pair.ask(f"{op}_release", job=task)["ok"]
+        assert pair.ask(f"{op}_envelope", task=task)["task"]["task_id"] == task
+        assert pair.ask(f"{op}_release", task=task)["ok"]
     assert states() == waiting
 
     pair.now(*ended)
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_take", job=task)["ok"]
-        assert pair.ask(f"{op}_end", job=task, code="no_capacity", cents=60)["ok"]
-        assert not pair.ask(f"{op}_take", job=task)["ok"]
+        assert pair.ask(f"{op}_take", task=task)["ok"]
+        assert pair.ask(f"{op}_end", task=task, code="no_capacity", cents=60)["ok"]
+        assert not pair.ask(f"{op}_take", task=task)["ok"]
     assert set(states().values()) == {"failed"}
+
+
+@pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_workspace_first"])
+def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: Path, case: str) -> None:
+    """The two verbs whose records hold a field with a name before: what a request's runs cost (``work_kind``, and the
+    whole report is lost when one run's cannot be read), and a stopped task (``task_id``). Each pair keeps both.
+
+    MUTATION: ``bin/lib/seat_names.HEARD_BEFORE`` empty, or with ``usage-report`` in it."""
+    pair = Pair(tmp_path)
+    runs: list[dict[str, Any]] = []
+    pair.now(*CASES[case][0])
+    owed = pair.on_seat("seed")["owed"]
+    stopped = pair.on_seat("seed_kinds")
+    for (op, task), versions in zip(sorted(stopped.items()), CASES[case], strict=True):
+        pair.now(*versions)
+        kind = "medchron" if op == "chron" else op
+        runs.append({"run": f"{op}-1", "step": "work", "usd": 1.5, "basis": "reported", "models": {"m": 1.5},
+                     "at": "2026-12-30T10:00:00Z", "resumes": "", "of": "", "work_kind": kind})  # fmt: skip
+        report = {"request": owed, "begun_at": "2026-12-30T09:00:00Z", "ended": "", "delivered": False, "form": "",
+                  "change": "", "kinds": [], "counts": {"files": 1}, "runs": runs}  # fmt: skip
+        assert pair.request("usage_report", requests=[report]) == {"ok": True, "kept": [owed], "unknown": []}
+        assert pair.on_seat("usage") == [[run["run"], run["work_kind"]] for run in runs]
+
+        stop = {"task_id": task, "kind": kind, "stop_code": "draft_check_failed"}
+        its_own = seat_names.said_before(stop) if pair.workspace == OLD != NEW else stop
+        assert pair.ask("handover_stop_open", record=its_own) == {"ok": True, "opened": True}
 
 
 @pytest.mark.parametrize("late", [False, True], ids=["in_time", "too_late"])
@@ -250,7 +283,7 @@ def test_a_task_saved_before_the_restart_is_finished_after_it(tmp_path: Path, ca
     kinds = {op: seeded[op] for op in ("chron", "litigation")}
     digest = ""
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_take", job=task)["ok"]
+        assert pair.ask(f"{op}_take", task=task)["ok"]
         digest = pair.on_seat("save", op, task).get("digest") or digest
         if late:
             pair.on_seat("look", op, "stopped")
@@ -268,7 +301,7 @@ def test_a_task_saved_before_the_restart_is_finished_after_it(tmp_path: Path, ca
         assert got["told"] == (["wake_lost:ended_too_long_ago_to_answer"] if late else []), got
         assert got["pages"] == (len(kinds) if late else 0), got
         if op == "chron" and not late:
-            assert got["state"]["delivered_by"] == "workrunner" and not got["state"]["delivery_to_finish"], got
+            assert got["state"]["delivered_by"] == "workrunner" and not got["left"], got
 
     pair.now(*asked_again)
     for op in kinds:

@@ -110,12 +110,12 @@ def _papers(v: view_mod.View, mid: str, new: dict[str, quotes.Doc], firm: quotes
     return votes.Papers(docs, split, frozenset(new), view_mod.in_order(v.tabs.get(mid) or []), firm, near)
 
 
-def decided(lane: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Firm) -> list[dict[str, Any]]:
+def decided(work_kind: Any, v: view_mod.View, fields: dict[str, Any], firm: quotes.Firm) -> list[dict[str, Any]]:
     """Steps 2 to 4, per matter the run looked at: its writes, notices, state, cursor and outcomes."""
     recs, where = fields["documents"], _floor(v, fields)
     docs = _docs(v, recs)
     reads = {m["matter"]: m["reads"] for m in fields["matters"]}
-    state = state_mod.state_dir(getattr(lane, "state_dir", None))
+    state = state_mod.state_dir(getattr(work_kind, "state_dir", None))
     ctx = enter_outcomes.Context(state=state, today=view_mod.today(), notified=scan_mod.retrying(state))
     ctx.first_look = str(state_mod.moves(state).get(state_mod.SINCE) or ctx.today)
     ctx.stale = fields["asks"] != votes.ASKS
@@ -177,19 +177,19 @@ def _twice(
     return frozenset(x for same in at.values() if len({where[f] for f, _s, _c in same}) > 1 for x in same)
 
 
-def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
+def plan(work_kind: Any, task_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
     """Every check, then every write the seat would make (JSON, no bytes)."""
-    seat = plan_by_workspace.open_seat(lane)
+    seat = plan_by_workspace.open_seat(work_kind)
     firm = firm_of(env)
     # The plan read's kept reads, read only: the listings come back from them, and what the check below rests
     # on (the planned documents, their matters' tabs) is read fresh (``view.task_view``, ``plan_budget``).
-    ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id), write=False)
-    v = view_mod.task_view(lane, env, seat, scratch, ck)
+    ck = plan_budget.Checkpoint(plan_budget.root_of(work_kind, task_id), write=False)
+    v = view_mod.task_view(work_kind, env, seat, scratch, ck)
     if v.seen != fields["seen"]:
         raise Changed(
             "what this run reads changed since the workspace read it (its files or tabs); read the plan again"
         )
-    matters = decided(lane, v, fields, firm)
+    matters = decided(work_kind, v, fields, firm)
     waiting = sum(mp["counts"].get("emails_waiting", 0) for mp in matters)
     return {
         "matters": matters,
@@ -198,17 +198,17 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
     }
 
 
-def dry_given(lane: Any, fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
+def dry_given(work_kind: Any, fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
     """A hold-and-check run of given documents, with no job: decided as a run would decide them, against
     the tabs as they are now. Writes nothing, anywhere."""
-    env = view_mod.env_of_seat(lane)
-    seat = plan_by_workspace.open_seat(lane)
+    env = view_mod.env_of_seat(work_kind)
+    seat = plan_by_workspace.open_seat(work_kind)
     firm = firm_of(env)
     ids = [d["file_id"] for d in fields["documents"]]
-    v = view_mod.given_view(lane, env, seat, scratch, ids, known=False)
+    v = view_mod.given_view(work_kind, env, seat, scratch, ids, known=False)
     if v.not_found:
         raise Refused(f"{len(v.not_found)} file(s) are on no matter the seat looked at ({v.not_found[0]} first)")
-    return {"matters": decided(lane, v, fields, firm)}
+    return {"matters": decided(work_kind, v, fields, firm)}
 
 
 __all__ = ["decided", "dry_given", "firm_of", "plan"]

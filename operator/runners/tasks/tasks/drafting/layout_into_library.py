@@ -168,30 +168,30 @@ def settle(run: Any, made_in: Any, prec: LP.Precedence, store: Any) -> dict[str,
 
 
 # ---- the daemon's half ---------------------------------------------------------------------
-def _record(d: Any, job_id: str) -> dict[str, Any]:
+def _record(d: Any, task_id: str) -> dict[str, Any]:
     try:
-        doc = json.loads((d.task_dir(job_id) / "data" / RECORD_NAME).read_text("utf-8"))
+        doc = json.loads((d.task_dir(task_id) / "data" / RECORD_NAME).read_text("utf-8"))
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}
 
 
-def alert_unplaced(d: Any, job_id: str) -> None:
+def alert_unplaced(d: Any, task_id: str) -> None:
     """After the child: each rule the ledger could not place, by rule and key, ids only."""
     from ..proof import watch
 
-    block = _record(d, job_id).get(LP.RECORD_KEY)
+    block = _record(d, task_id).get(LP.RECORD_KEY)
     unplaced = (block or {}).get("unplaced") if isinstance(block, dict) else None
     ids = [f"{u.get('rule_id')}:{u.get('key')}" for u in unplaced or () if isinstance(u, dict)]
     if ids and not watch.in_proof_run(d):
-        watch.alert(d, job_id, UNPLACED, "the rule stood: " + ",".join(ids)[:280])
+        watch.alert(d, task_id, UNPLACED, "the rule stood: " + ",".join(ids)[:280])
 
 
-def hand_over(d: Any, job_id: str) -> str:
+def hand_over(d: Any, task_id: str) -> str:
     """After the child: a written rule version, handed to the root writer."""
     from ..library_edit import handoff
 
-    return handoff.hand_over(d, job_id, names=(RULE_JSON, RULE_DOCX), code=UNPLACED, what="the layout rules' version")
+    return handoff.hand_over(d, task_id, names=(RULE_JSON, RULE_DOCX), code=UNPLACED, what="the layout rules' version")
 
 
 __all__ = ["RULE_DOCX", "RULE_JSON", "SWITCH", "UNPLACED", "alert_unplaced", "hand_over", "settle", "would_apply"]

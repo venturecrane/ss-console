@@ -65,9 +65,9 @@ def facts(run: Any, res: Any, replaced: bytes | None) -> LP.Facts | None:
     )
 
 
-def for_job(run: Any, res: Any, replaced: bytes | None) -> LP.Precedence | None:
+def for_task(run: Any, res: Any, replaced: bytes | None) -> LP.Precedence | None:
     got = facts(run, res, replaced)
     return LP.decide(got) if got is not None else None
 
 
-__all__ = ["facts", "for_job", "frozen_rules"]
+__all__ = ["facts", "for_task", "frozen_rules"]

@@ -41,10 +41,10 @@ def trials(asked: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"n": a["n"], **read_as("trial")} for a in asked]
 
 
-def _run(tmp_path: Path, events: dict[str, list[dict[str, Any]]], answer: Any = trials, job: str = "a") -> Any:
+def _run(tmp_path: Path, events: dict[str, list[dict[str, Any]]], answer: Any = trials, task: str = "a") -> Any:
     seat = LitSeat({M1: matter_docs()})
     seat.events = events
-    data = tmp_path / job
+    data = tmp_path / task
     data.mkdir(exist_ok=True)
     firm = SimpleNamespace(model=lambda _role: "m", get=lambda _key: 2)
     return SimpleNamespace(
@@ -65,7 +65,7 @@ def test_words_are_read_once_and_kept_across_tasks_without_the_words(tmp_path: P
     assert first.doorway.sent == [["Jury selection"]]
     assert [e["reading"]["is"] for e in got[M1]] == ["trial", "trial"]
     assert "selection" not in (tmp_path / "state" / calread.NAME).read_text()
-    again = _run(tmp_path, events, job="b")
+    again = _run(tmp_path, events, task="b")
     assert _calendar(again) == got and again.doorway.sent == []
     changed = {
         M1: [
@@ -74,7 +74,7 @@ def test_words_are_read_once_and_kept_across_tasks_without_the_words(tmp_path: P
             ev("Jury selection Dept 2"),
         ]
     }
-    third = _run(tmp_path, changed, job="c")
+    third = _run(tmp_path, changed, task="c")
     _calendar(third)
     assert sum(len(b) for b in third.doorway.sent) == 3
 
@@ -137,8 +137,8 @@ def test_failed_calls_fail_the_run_only_when_no_case_has_a_reading_and_a_limit_n
     else:
         with pytest.raises(type(stop)):
             _calendar(none_read)
-    _calendar(_run(tmp_path, {M1: [ev("Trial")]}, job="b"))
-    new = _run(tmp_path, {M1: [ev("Trial")], M2: [ev("Trial"), ev("lunch")]}, fails, job="c")
+    _calendar(_run(tmp_path, {M1: [ev("Trial")]}, task="b"))
+    new = _run(tmp_path, {M1: [ev("Trial")], M2: [ev("Trial"), ev("lunch")]}, fails, task="c")
     got = _calendar(new)
     assert [courtdates.how_read(got[m]) for m in (M1, M2)] == [(True, False), (False, True)]
     assert len(new.doorway.sent) == (1 if isinstance(stop, LimitHold) else 2)  # a limit is not tried again
@@ -157,7 +157,7 @@ def test_a_kept_reading_of_another_shape_is_read_again(tmp_path: Path, bad: Any)
     events, path = {M1: [ev("Trial")]}, tmp_path / "state" / calread.NAME
     _calendar(_run(tmp_path, events))
     dump(path, dict.fromkeys(json.loads(path.read_text()), bad))
-    again = _run(tmp_path, events, job="b")
+    again = _run(tmp_path, events, task="b")
     assert courtdates.kind(_calendar(again)[M1][0]) == "trial" and again.doorway.sent == [["Trial"]]
 
 
@@ -169,7 +169,7 @@ def test_readings_that_cannot_be_saved_are_still_used(tmp_path: Path):
 
 def test_a_run_that_may_read_nothing_new_asks_nothing_and_never_fails(tmp_path: Path):
     _calendar(_run(tmp_path, {M1: [ev("Trial")]}))
-    run = _run(tmp_path, {M1: [ev("Trial")], M2: [ev("CMC")]}, job="b")
+    run = _run(tmp_path, {M1: [ev("Trial")], M2: [ev("CMC")]}, task="b")
     run.kept_readings_only = True
     got = _calendar(run)
     assert run.doorway.sent == [] and [courtdates.how_read(got[m])[0] for m in (M1, M2)] == [True, False]
@@ -218,11 +218,11 @@ def test_an_entry_that_moved_counts_on_the_day_it_states(tmp_path: Path, words: 
 def test_new_instructions_or_a_new_model_read_every_entry_again(tmp_path: Path, monkeypatch: Any):
     events = {M1: [ev("Trial")]}
     _calendar(_run(tmp_path, events))
-    other = _run(tmp_path, events, job="b")
+    other = _run(tmp_path, events, task="b")
     other.firm.model = lambda _role: "another"
     _calendar(other)
     monkeypatch.setattr(calread, "SYSTEM", calread.SYSTEM + " More.")
-    changed = _run(tmp_path, events, job="c")
+    changed = _run(tmp_path, events, task="c")
     _calendar(changed)
     assert other.doorway.sent == changed.doorway.sent == [["Trial"]]
 

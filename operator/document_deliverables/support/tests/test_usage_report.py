@@ -52,7 +52,7 @@ class Files:
 
     def paid(self, run: str, micros: int) -> Path:
         """A recipe's own runner state, showing it paid this."""
-        path = self.side / "recipe" / run / "state" / "job" / "state.db"
+        path = self.side / "recipe" / run / "state" / "task" / "state.db"
         path.parent.mkdir(parents=True)
         with sqlite3.connect(path) as conn:
             conn.execute("CREATE TABLE runs (spent INTEGER, presumed INTEGER, reserved INTEGER)")

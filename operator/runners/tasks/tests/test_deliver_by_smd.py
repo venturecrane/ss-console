@@ -17,10 +17,10 @@ from pathlib import Path
 import pytest
 
 import test_upload_daemon as ud
-from tasks.medchron import lane as kind_mod
+from tasks.medchron import work_kind as kind_mod
 from tasks.medchron import deliver_by_smd as dbs
 
-JOB = "01M4AAAAAAAAAAAAAAAAAAAAAA"
+TASK = "01M4AAAAAAAAAAAAAAAAAAAAAA"
 REQUESTER = "requester@firm.example"
 REF = "<REQ1@mail.firm.example>"
 #: The overlay's wake pin (hermes-smd-overlay shared/turn_sources.py WAKE_JOB):
@@ -54,14 +54,14 @@ def _seat(tmp_path: Path, *, row_state: str = "failed", state: dict | None = Non
     d, _ = ud._daemon(tmp_path)
     broker = _Broker()
     d.broker = broker
-    broker.rows[JOB] = {"state": row_state}
-    jd = d.task_dir(JOB)
+    broker.rows[TASK] = {"state": row_state}
+    jd = d.task_dir(TASK)
     jd.mkdir(parents=True)
     env = (
         envelope
         if envelope is not None
         else {
-            **ud._envelope(JOB),
+            **ud._envelope(TASK),
             "requested_by": REQUESTER,
             "request_ref": REF,
         }
@@ -107,7 +107,7 @@ def _notify(rows: list[dict] = FILED_TODAY) -> dict:
 
 
 def _deliver(d, *, update: bool = True) -> dict:
-    p = dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=update, **_notify())
+    p = dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=update, **_notify())
     dbs.apply(d, p)
     return p
 
@@ -133,18 +133,18 @@ def test_a_failed_task_becomes_delivered_with_the_record_the_next_update_reads(t
 def test_the_wake_is_the_daemons_own_and_reads_as_an_update(tmp_path):
     d, _ = _seat(tmp_path)
     _deliver(d)
-    st = d._daemon_state(JOB)
+    st = d._daemon_state(TASK)
     assert st["state"] == "delivered" and st["delivered_by"] == "smd"
     task = st["wake"]["task"]
     assert st["wake"]["pending"] is True
     first = task.split("\n")[0]
-    assert first == f"Run the medical-chronology-maintainer skill's DELIVER mode for chronology job {JOB}."
-    assert WAKE_TASK.search(task).groups() == ("chronology", JOB)
+    assert first == f"Run the medical-chronology-maintainer skill's DELIVER mode for chronology job {TASK}."
+    assert WAKE_TASK.search(task).groups() == ("chronology", TASK)
     assert "Outcome: delivered." in task and dbs.UPDATE_LINE in task
     assert "Delivered folder id: folder-7." in task
     assert f"Requester: {REQUESTER}." in task and f"Request ref: {REF}." in task
     assert "$" not in task and "Held at" not in task
-    assert JOB in d._wakes_pending()
+    assert TASK in d._wakes_pending()
 
 
 def test_the_deliver_skill_reads_this_line_as_an_update():
@@ -162,15 +162,15 @@ def test_the_update_line_is_the_one_the_daemon_writes_for_an_update_envelope(tmp
     d, _ = _seat(
         tmp_path,
         envelope={
-            **ud._envelope(JOB),
+            **ud._envelope(TASK),
             "requested_by": REQUESTER,
             "request_ref": REF,
             "update": {"into": "delivered_chronology", "chronology_file_id": "x"},
         },
     )
-    task = d._compose_wake(JOB, "delivered", {"folder_id": "f"})
+    task = d._compose_wake(TASK, "delivered", {"folder_id": "f"})
     assert dbs.UPDATE_LINE in task.split("\n")
-    p = dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+    p = dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
     assert p["state"]["wake"]["task"].count(dbs.UPDATE_LINE) == 1
 
 
@@ -180,15 +180,15 @@ def test_the_daemon_never_runs_the_task_after_it(tmp_path):
     d, _ = _seat(tmp_path)
     _deliver(d)
     assert d.tick() is None
-    assert JOB not in d._in_progress()
-    assert not (d.task_dir(JOB) / "ran").exists()
+    assert TASK not in d._in_progress()
+    assert not (d.task_dir(TASK) / "ran").exists()
 
 
 def test_a_second_run_refuses(tmp_path):
     d, broker = _seat(tmp_path)
     _deliver(d)
     with pytest.raises(dbs.Refused, match="only a failed or held job"):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
     assert len(broker.records) == 2
 
 
@@ -197,7 +197,7 @@ def test_a_second_run_refuses(tmp_path):
     [
         ({"row_state": "delivered"}, "only a failed or held job"),
         ({"row_state": "submitted"}, "only a failed or held job"),
-        ({"envelope": {**ud._envelope(JOB)}}, "no requester"),
+        ({"envelope": {**ud._envelope(TASK)}}, "no requester"),
         (
             {"row_state": "held", "state": {"state": "held", "wake": {"pending": True, "task": "Outcome: held."}}},
             "wake still to go",
@@ -208,7 +208,7 @@ def test_a_second_run_refuses(tmp_path):
 def test_what_it_refuses(tmp_path, kw, match):
     d, broker = _seat(tmp_path, **kw)
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
     assert broker.records == []
 
 
@@ -221,7 +221,7 @@ CONSUMED_FAILED = {
     "wake": {
         "pending": False,
         "attempts": 0,
-        "task": f"Run the medical-chronology-maintainer skill's DELIVER mode for chronology job {JOB}.\nOutcome: failed.",
+        "task": f"Run the medical-chronology-maintainer skill's DELIVER mode for chronology job {TASK}.\nOutcome: failed.",
         "sent_at": 1791931104.0,
         "outcome": "delivered",
     },
@@ -231,10 +231,10 @@ CONSUMED_FAILED = {
 def test_a_consumed_failed_wake_is_replaced_by_the_delivered_wake(tmp_path):
     d, broker = _seat(tmp_path, state=json.loads(json.dumps(CONSUMED_FAILED)))
     _deliver(d)
-    wake = d._daemon_state(JOB)["wake"]
+    wake = d._daemon_state(TASK)["wake"]
     assert wake["pending"] is True and "Outcome: delivered." in wake["task"]
     assert "sent_at" not in wake and "outcome" not in wake  # a fresh wake, not the old one edited
-    assert JOB in d._wakes_pending()
+    assert TASK in d._wakes_pending()
 
 
 def test_a_pending_failed_wake_is_never_overwritten(tmp_path):
@@ -242,7 +242,7 @@ def test_a_pending_failed_wake_is_never_overwritten(tmp_path):
     st["wake"] = {"pending": True, "attempts": 1, "task": st["wake"]["task"]}
     d, broker = _seat(tmp_path, state=st)
     with pytest.raises(dbs.Refused, match="wake still to go"):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
     assert broker.records == []
 
 
@@ -251,22 +251,22 @@ def test_a_consumed_delivered_wake_is_refused(tmp_path):
     st["wake"]["task"] = st["wake"]["task"].replace("Outcome: failed.", "Outcome: delivered.")
     d, broker = _seat(tmp_path, state=st)
     with pytest.raises(dbs.Refused, match="already delivered"):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
     assert broker.records == []
 
 
 def test_a_queued_task_is_refused(tmp_path):
     d, broker = _seat(tmp_path)
-    (d.queue / f"{JOB}.json").write_text("{}")
+    (d.queue / f"{TASK}.json").write_text("{}")
     with pytest.raises(dbs.Refused, match="still queued"):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
 
 
 def test_a_delivered_reply_already_claimed_is_refused(tmp_path):
     d, broker = _seat(tmp_path)
-    broker.replies = [{"key": f"medchron_job:{JOB}:1:delivered", "outcome": "sent"}]
+    broker.replies = [{"key": f"medchron_task:{TASK}:1:delivered", "outcome": "sent"}]
     with pytest.raises(dbs.Refused, match="second send"):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True)
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True)
 
 
 def test_a_dispatched_hold_reply_does_not_block_the_delivery(tmp_path):
@@ -275,7 +275,7 @@ def test_a_dispatched_hold_reply_does_not_block_the_delivery(tmp_path):
         row_state="held",
         state={"state": "held", "claimed": True, "wake": {"pending": False, "outcome": "delivered"}},
     )
-    broker.replies = [{"key": f"medchron_job:{JOB}:1:held", "outcome": "sent"}]
+    broker.replies = [{"key": f"medchron_task:{TASK}:1:held", "outcome": "sent"}]
     _deliver(d)
     assert broker.records[-1][1] == "delivered"
 
@@ -296,17 +296,17 @@ def test_an_incomplete_record_is_refused(tmp_path, drop, match):
     d, broker = _seat(tmp_path)
     rec = {k: v for k, v in RECORD.items() if k != drop}
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(d, JOB, rec, update=True)
+        dbs.plan(d, TASK, rec, update=True)
     assert broker.records == []
 
 
 def test_dry_run_prints_everything_and_writes_nothing(tmp_path, monkeypatch, capsys):
     d, broker = _seat(tmp_path)
-    before = (d.task_dir(JOB) / "daemon.json").read_text()
+    before = (d.task_dir(TASK) / "daemon.json").read_text()
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(kind_mod, "build", lambda: d)
-    assert dbs.main([JOB, str(rec), "--update", "--dry-run"]) == 0
+    assert dbs.main([TASK, str(rec), "--update", "--dry-run"]) == 0
     printed = capsys.readouterr().out
     assert "EMAIL: no email will be sent" in printed
     out = json.loads(printed[: printed.rindex("}") + 1])
@@ -315,7 +315,7 @@ def test_dry_run_prints_everything_and_writes_nothing(tmp_path, monkeypatch, cap
     assert dbs.UPDATE_LINE in out["state"]["wake"]["task"]
     assert broker.records == []
     assert not [r for r in broker.proof_requests if r["action"] == "delivery_proof_record"]
-    assert (d.task_dir(JOB) / "daemon.json").read_text() == before
+    assert (d.task_dir(TASK) / "daemon.json").read_text() == before
 
 
 def test_main_applies_and_a_refusal_exits_nonzero(tmp_path, monkeypatch, capsys):
@@ -323,10 +323,10 @@ def test_main_applies_and_a_refusal_exits_nonzero(tmp_path, monkeypatch, capsys)
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(kind_mod, "build", lambda: d)
-    assert dbs.main([JOB, str(rec), "--update", "--quiet"]) == 0
-    assert d._daemon_state(JOB)["wake"]["pending"] is False  # recorded; nobody emailed
-    assert JOB not in d._wakes_pending()
-    assert dbs.main([JOB, str(rec), "--update"]) == 2
+    assert dbs.main([TASK, str(rec), "--update", "--quiet"]) == 0
+    assert d._daemon_state(TASK)["wake"]["pending"] is False  # recorded; nobody emailed
+    assert TASK not in d._wakes_pending()
+    assert dbs.main([TASK, str(rec), "--update"]) == 2
     assert "REFUSED" in capsys.readouterr().err
     assert len(broker.records) == 2
 
@@ -336,10 +336,10 @@ def test_the_default_records_with_no_wake_and_never_reads_the_matter(tmp_path):
     tells the firm a document is filed before it is."""
     d, broker = _seat(tmp_path)
     empty = _MatterSeat([])
-    p = dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True, seat_factory=lambda: empty, now=NOW)
+    p = dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True, seat_factory=lambda: empty, now=NOW)
     dbs.apply(d, p)
     assert p["email"].startswith("no email will be sent") and empty.read == []
-    assert broker.records[-1][1] == "delivered" and JOB not in d._wakes_pending()
+    assert broker.records[-1][1] == "delivered" and TASK not in d._wakes_pending()
 
 
 @pytest.mark.parametrize(
@@ -349,8 +349,8 @@ def test_the_default_records_with_no_wake_and_never_reads_the_matter(tmp_path):
 def test_notify_refuses_a_file_not_on_the_matter_today_and_writes_nothing(tmp_path, rows, match):
     d, broker = _seat(tmp_path)
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True, **_notify(rows))
-    assert broker.records == [] and JOB not in d._wakes_pending()
+        dbs.plan(d, TASK, json.loads(json.dumps(RECORD)), update=True, **_notify(rows))
+    assert broker.records == [] and TASK not in d._wakes_pending()
 
 
 # -- an addition to a delivered job (2026-12-10) --------------------------------------------------------------
@@ -371,11 +371,11 @@ DELIVERED_STATE = {"claimed": True, "state": "delivered", "finished_at": 1.0, "d
 
 def test_files_added_to_a_delivered_task_are_recorded_as_an_addition_to_its_delivery(tmp_path):
     d, broker = _seat(tmp_path, row_state="delivered", state=dict(DELIVERED_STATE))
-    broker.rows[JOB]["folder_id"] = "folder-7"
-    p = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
+    broker.rows[TASK]["folder_id"] = "folder-7"
+    p = dbs.plan_addition(d, TASK, json.loads(json.dumps(ADDED)), by="scott")
     dbs.apply(d, p)
     ((task, state, fields),) = broker.records
-    assert (task, state, sorted(fields)) == (JOB, "delivered", ["delivery_addition", "run"])
+    assert (task, state, sorted(fields)) == (TASK, "delivered", ["delivery_addition", "run"])
     assert fields["delivery_addition"]["files"] == [{**f} for f in ADDED["files"]]
     assert (
         fields["delivery_addition"]["exhibits"] == ["ex-1", "ex-2"] and fields["delivery_addition"]["by"] == "smd:scott"
@@ -383,34 +383,34 @@ def test_files_added_to_a_delivered_task_are_recorded_as_an_addition_to_its_deli
     assert fields["run"]["event"] == "hand_delivery" and fields["run"]["by"] == "smd"
     proven = [r for r in broker.proof_requests if r["action"] == "delivery_proof_record"]
     assert [f["file_id"] for f in proven[0]["files"]] == ["ex-1", "ex-2"]
-    assert d._daemon_state(JOB) == DELIVERED_STATE  # no state, no wake, no email
+    assert d._daemon_state(TASK) == DELIVERED_STATE  # no state, no wake, no email
     assert p["email"] and "WILL" not in p["email"]
 
 
 def test_an_addition_needs_a_delivered_task_the_delivery_folder_and_who_filed_it(tmp_path):
     d, _broker = _seat(tmp_path, row_state="failed")
     with pytest.raises(dbs.Refused, match="only to a delivered job"):
-        dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
+        dbs.plan_addition(d, TASK, json.loads(json.dumps(ADDED)), by="scott")
     d, broker = _seat(tmp_path / "b", row_state="delivered", state=dict(DELIVERED_STATE))
-    broker.rows[JOB]["folder_id"] = "folder-other"
+    broker.rows[TASK]["folder_id"] = "folder-other"
     with pytest.raises(dbs.Refused, match="not the delivery's"):
-        dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
-    broker.rows[JOB]["folder_id"] = "folder-7"
+        dbs.plan_addition(d, TASK, json.loads(json.dumps(ADDED)), by="scott")
+    broker.rows[TASK]["folder_id"] = "folder-7"
     with pytest.raises(dbs.Refused, match="--by"):
-        dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="workrunner")
+        dbs.plan_addition(d, TASK, json.loads(json.dumps(ADDED)), by="workrunner")
     with pytest.raises(dbs.Refused, match="exhibits"):
-        dbs.plan_addition(d, JOB, {**json.loads(json.dumps(ADDED)), "exhibits": ["not-added"]}, by="scott")
+        dbs.plan_addition(d, TASK, {**json.loads(json.dumps(ADDED)), "exhibits": ["not-added"]}, by="scott")
 
 
 def test_an_addition_is_written_only_with_the_dry_runs_digest(tmp_path, capsys):
     d, broker = _seat(tmp_path, row_state="delivered", state=dict(DELIVERED_STATE))
 
-    def make(lane):
-        return dbs.plan_addition(lane, JOB, json.loads(json.dumps(ADDED)), by="scott")
+    def make(work_kind):
+        return dbs.plan_addition(work_kind, TASK, json.loads(json.dumps(ADDED)), by="scott")
 
     assert dbs.run(d, make, dry_run=True, confirm=None, need_confirm=True, done="ok") == 0
     assert broker.records == []
-    digest = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")["digest"]
+    digest = dbs.plan_addition(d, TASK, json.loads(json.dumps(ADDED)), by="scott")["digest"]
     assert dbs.run(d, make, dry_run=False, confirm="0" * 16, need_confirm=True, done="ok") == 2
     assert broker.records == []
     assert dbs.run(d, make, dry_run=False, confirm=digest, need_confirm=True, done="ok") == 0

@@ -40,7 +40,7 @@ from . import task_measures
 from .work_kinds import WORK_KINDS
 
 #: The concern's keys, as the request and the stored row carry them.
-WORK_KIND, MATTER, LIMIT = "lane", "matter_number", "limit"
+WORK_KIND, MATTER, LIMIT = "work_kind", "matter_number", "limit"
 _MATTER = re.compile(r"^[0-9A-Za-z][0-9A-Za-z ._/:-]{0,63}$")
 DELIVERED = "delivered"
 
@@ -72,18 +72,20 @@ def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
     return work_kinds
 
 
-def delivered_tasks(conn: sqlite3.Connection, lane: str, matter_number: str, since: str = "") -> list[dict[str, str]]:
+def delivered_tasks(
+    conn: sqlite3.Connection, work_kind: str, matter_number: str, since: str = ""
+) -> list[dict[str, str]]:
     """The delivered jobs of ``lane`` on ``matter_number``, newest first, delivered
     at or after ``since`` (an ISO time as the ledgers write it) when given."""
-    if lane not in document_work_kinds(conn):
+    if work_kind not in document_work_kinds(conn):
         return []
-    key = task_measures.key_column(conn, f"{lane}_tasks")
+    key = task_measures.key_column(conn, f"{work_kind}_tasks")
     sql = (
-        f"SELECT {key}, updated_at FROM {lane}_tasks "  # noqa: S608 - the table and key are a job lane's own (WORK_KINDS); every value is bound
+        f"SELECT {key}, updated_at FROM {work_kind}_tasks "  # noqa: S608 - the table and key are a job lane's own (WORK_KINDS); every value is bound
         "WHERE state = ? AND matter_number = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 5"
     )
     rows = conn.execute(sql, (DELIVERED, matter_number, since)).fetchall()
-    return [{"job_id": str(r[0]), "delivered_at": str(r[1])} for r in rows]
+    return [{"task_id": str(r[0]), "delivered_at": str(r[1])} for r in rows]
 
 
 def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = None) -> dict[str, Any] | None:
@@ -97,7 +99,7 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
             "ok": True,
             "recorded": False,
             "refused": "limit_proceeds",
-            "lane": work_kind,
+            "work_kind": work_kind,
             "message": (
                 "Nothing was passed to SMD. This seat proceeds past its allowances: work past an allowance is "
                 "billed as agreed and never stops or delays a request, so there is nothing for SMD to approve. "
@@ -118,12 +120,12 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
         "ok": True,
         "recorded": False,
         "refused": "already_delivered",
-        "lane": work_kind,
+        "work_kind": work_kind,
         "matter_number": matter,
         "delivered": tasks,
         "message": (
             f"Nothing was passed to SMD. A {work_kind} job on matter {matter} was already delivered "
-            f"(job {tasks[0]['job_id']}, {tasks[0]['delivered_at']}). Read it with the lane's status tool and answer "
+            f"(job {tasks[0]['task_id']}, {tasks[0]['delivered_at']}). Read it with the lane's status tool and answer "
             "from it; never say the document was not started or is missing. If the person wants it brought "
             "current or redone, submit that job instead."
         ),

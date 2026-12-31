@@ -475,7 +475,7 @@ def test_a_task_anchor_is_its_request_email_from_its_requester(tmp_path: Path) -
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     task = _demand_task(tmp_path, ALICE, "<REQ@mail.firm.example>")
-    anchor = {"kind": "demand_job", "job_id": task}
+    anchor = {"kind": "demand_task", "task_id": task}
     assert _send(broker, [ALICE, DANA], anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))
@@ -488,7 +488,7 @@ def test_a_task_whose_request_email_another_person_sent_is_no_anchor(tmp_path: P
     _refused(
         broker,
         box,
-        lambda: _send(broker, [ALICE], anchor={"kind": "demand_job", "job_id": task}),
+        lambda: _send(broker, [ALICE], anchor={"kind": "demand_task", "task_id": task}),
         fence=pf.FENCE_UNVERIFIABLE,
     )
 
@@ -717,7 +717,7 @@ def test_a_scheduled_litigation_send_to_its_authored_recipient_is_permitted(tmp_
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
     task = _litigation_task(tmp_path, trigger="scheduled")
-    binding = {"kind": "litigation_job", "job_id": task}
+    binding = {"kind": "litigation_task", "task_id": task}
     bound = broker.handle(
         {"action": "msgraph_reply_bind", "binding": binding}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
@@ -745,7 +745,7 @@ def test_a_requested_litigation_reply_anchors_on_its_task_id(tmp_path: Path) -> 
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
     task = _litigation_task(tmp_path, trigger="request")
-    anchor = {"kind": "litigation_job", "job_id": task}
+    anchor = {"kind": "litigation_task", "task_id": task}
     assert _reply(broker, "REQ", anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))
@@ -850,7 +850,7 @@ def test_a_note_anchors_on_its_request_email_by_graph_id(tmp_path: Path) -> None
     note = NoteLedger(str(tmp_path / "audit.db")).create(
         requester=ALICE, request_ref="REQ", text="Filed.", approved_by="smd", recorded_by="root"
     )
-    anchor = {"kind": "note_job", "job_id": note}
+    anchor = {"kind": "note_task", "task_id": note}
     assert _send(broker, [ALICE, DANA], anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))

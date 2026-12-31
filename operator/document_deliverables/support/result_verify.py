@@ -561,7 +561,7 @@ def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Se
 
     have = verify_carried.carried(good, result, verify_found.elsewhere(home, row, good, saved.prep)[0])
     every = [i.st for doc in pl.docs for i in [*doc.items, *doc.loose]]
-    lane = str((row.get("envelope") or {}).get("lane") or "")
+    work_kind = str((row.get("envelope") or {}).get("work_kind") or "")
     words = [f for f in files if word(f.name)]
     was = {f.name: f.base if f.base is not None else bases.get(f.src) for f in words}
     own = {n: rs.cents(rs.text_of(b)) for n, b in was.items() if b}  # a revision's live file states its own amounts
@@ -575,8 +575,8 @@ def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Se
     def near(iso: str) -> bool:  # the firm's day unknown: a date alone is never held
         return today is None or abs((dt.date.fromisoformat(iso) - today).days) <= verify_found.NEAR_DAYS
 
-    return [*verify_carried.findings(every, have, lane, own, barred),
-            *verify_carried.named_only(held, pl.claims, lane, barred, free, theirs, near)]  # fmt: skip
+    return [*verify_carried.findings(every, have, work_kind, own, barred),
+            *verify_carried.named_only(held, pl.claims, work_kind, barred, free, theirs, near)]  # fmt: skip
 
 
 def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],

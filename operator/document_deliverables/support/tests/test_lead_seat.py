@@ -49,7 +49,7 @@ def test_a_sentence_the_seat_owes_and_did_not_send_is_never_ok() -> None:
 
 def test_a_row_whose_finish_filed_something_is_never_closed_unannounced(tmp_path: Path) -> None:
     from document_deliverables.support.finish_from import FINISH_FILED
-    from document_deliverables.support.handover_staged import FINISH_HOME
+    from document_deliverables.support.handed_staged import FINISH_HOME
 
     (tmp_path / FINISH_HOME).mkdir(parents=True)
     (tmp_path / FINISH_HOME / FINISH_FILED).write_text(json.dumps({"f": 1}))

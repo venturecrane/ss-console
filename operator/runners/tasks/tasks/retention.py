@@ -121,10 +121,10 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
 
     wiped: list[str] = []
     wipe_dead_workspace_reads(d)
-    if not d.jobs.is_dir():
+    if not d.tasks.is_dir():
         return wiped
     now = d.clock()
-    for path in list(d.jobs.iterdir()):
+    for path in list(d.tasks.iterdir()):
         st = d._daemon_state(path.name)
         workspace_write.drop_finished_plan(d, path.name, st)
         state, done = str(st.get("state") or ""), st.get("finished_at")
@@ -171,7 +171,7 @@ def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
     state: it holds document texts and contacts, and a job never ended or given back would otherwise keep them
     (review of #4645). Wall-clock seconds, as the stamp is written. Never raises; returns the job ids."""
     removed: list[str] = []
-    tasks = getattr(d, "jobs", None)
+    tasks = getattr(d, "tasks", None)
     if tasks is None or not Path(tasks).is_dir():
         return removed
     now = time.time() if now is None else now
@@ -200,10 +200,10 @@ def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
 WORKSPACE_SCRATCH = "ws-"
 
 
-def workspace_scratch(lane: Any, what: str) -> tempfile.TemporaryDirectory[str]:
+def workspace_scratch(work_kind: Any, what: str) -> tempfile.TemporaryDirectory[str]:
     """The folder one workspace call puts a matter's documents in, gone when the call ends. A call that is killed
     removes nothing and the run dir is on the volume, so ``wipe_dead_workspace_reads`` removes what it left."""
-    return tempfile.TemporaryDirectory(prefix=f"{WORKSPACE_SCRATCH}{what}-", dir=lane.run_dir)
+    return tempfile.TemporaryDirectory(prefix=f"{WORKSPACE_SCRATCH}{what}-", dir=work_kind.run_dir)
 
 
 def wipe_dead_workspace_reads(d: Any, now: float | None = None) -> list[str]:
@@ -258,7 +258,7 @@ def _wipe_stale_staging(d: Any) -> None:
 WAKE_WIPE_GRACE_HOURS = 6.0
 
 
-def _wake_spent(d: Any, job_id: str, st: dict[str, Any], past: float) -> bool:
+def _wake_spent(d: Any, task_id: str, st: dict[str, Any], past: float) -> bool:
     """For a job whose wake is still pending at its wipe time: False (keep it,
     said once) inside the grace; past it, page SMD once and True (wipe it)."""
     wake = st.get("wake") or {}
@@ -266,14 +266,14 @@ def _wake_spent(d: Any, job_id: str, st: dict[str, Any], past: float) -> bool:
     if past < WAKE_WIPE_GRACE_HOURS * 3600:
         if not st.get("wipe_kept_at"):
             logger.warning("keeping %s past its wipe window for up to %.0f h: its wake is still pending (%s)",
-                           job_id, WAKE_WIPE_GRACE_HOURS, why)  # fmt: skip
-            d._write_state(job_id, wipe_kept_at=d.clock())
+                           task_id, WAKE_WIPE_GRACE_HOURS, why)  # fmt: skip
+            d._write_state(task_id, wipe_kept_at=d.clock())
         return False
     from .proof import watch
 
-    logger.error("wiping %s with its wake still pending (%s): the firm was not told", job_id, why)
-    watch.alert(d, job_id, "wake_lost", f"the job's message never went ({why}); its workdir was wiped on schedule",
-                unit=f"wiped:{job_id}")  # fmt: skip
+    logger.error("wiping %s with its wake still pending (%s): the firm was not told", task_id, why)
+    watch.alert(d, task_id, "wake_lost", f"the job's message never went ({why}); its workdir was wiped on schedule",
+                unit=f"wiped:{task_id}")  # fmt: skip
     return True
 
 
@@ -287,7 +287,7 @@ WIPED_HOLD_REASON = "expired: held past the retention window with nobody clearin
 DEAD_HOLD_SWEEP_SECONDS = 3600
 
 
-def close_wiped_hold(d: Any, job_id: str, row: dict[str, Any] | None = None) -> bool:
+def close_wiped_hold(d: Any, task_id: str, row: dict[str, Any] | None = None) -> bool:
     """Close the ledger row of a hold whose workdir is gone, and page SMD once.
 
     A wiped hold can never resume (``resume.py`` refuses it), yet its row
@@ -304,19 +304,19 @@ def close_wiped_hold(d: Any, job_id: str, row: dict[str, Any] | None = None) -> 
     if watch.in_proof_run(d):
         return False
     try:
-        row = row if row is not None else d.broker.status(job_id)
+        row = row if row is not None else d.broker.status(task_id)
         if not row or row.get("state") != "held":
             return False
         was = str(row.get("reason") or "no reason recorded")
         from . import run_record
 
         run = run_record.fields_for(d, "stop", code="expired")
-        d.broker.record(job_id, "failed", {"reason": f"{WIPED_HOLD_REASON} (held: {was})"[:500], **run})
+        d.broker.record(task_id, "failed", {"reason": f"{WIPED_HOLD_REASON} (held: {was})"[:500], **run})
     except Exception as exc:  # noqa: BLE001 - a broker error must not stop the wipe loop
-        logger.warning("could not close the wiped hold %s: %s", job_id, exc)
+        logger.warning("could not close the wiped hold %s: %s", task_id, exc)
         return False
     code = holds.classify(d.WORK_KIND, was)[1] or "gate_held"
-    watch.alert(d, job_id, code, f"{WIPED_HOLD_REASON}; row closed failed; nothing was sent", unit=f"wiped:{job_id}")
+    watch.alert(d, task_id, code, f"{WIPED_HOLD_REASON}; row closed failed; nothing was sent", unit=f"wiped:{task_id}")
     return True
 
 
@@ -352,7 +352,7 @@ def close_dead_holds(d: Any) -> list[str]:
         held_at = _iso_epoch(row.get("updated_at"))
         if not task_id or row.get("state") != "held" or held_at is None or held_at >= cutoff:
             continue
-        if (d.jobs / task_id).exists() or (d.queue / f"{task_id}.json").exists():
+        if (d.tasks / task_id).exists() or (d.queue / f"{task_id}.json").exists():
             continue
         if close_wiped_hold(d, task_id, row):
             closed.append(task_id)

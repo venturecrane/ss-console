@@ -39,7 +39,12 @@ def _acc(**over):
 
 
 def _submit(broker, acc=None, data=DATA, **over):
-    req = {"lane": "drafting", "job_id": "j1", "acceptance": acc or _acc(), "data_b64": base64.b64encode(data).decode()}
+    req = {
+        "work_kind": "drafting",
+        "task_id": "j1",
+        "acceptance": acc or _acc(),
+        "data_b64": base64.b64encode(data).decode(),
+    }
     return call(broker, "library_edit_submit", pid=1, uid=0, **{**req, **over})
 
 
@@ -69,7 +74,7 @@ def test_a_firm_save_is_spooled_in_the_writers_shape_and_its_answer_read(seat, t
         (_acc(version="lib-1-v1"), DATA, {}),
         (_acc(), b"other bytes", {}),
         ({k: v for k, v in _acc().items() if k != "fixed_strings"}, DATA, {}),
-        (_acc(), DATA, {"lane": "litigation"}),
+        (_acc(), DATA, {"work_kind": "litigation"}),
     ],
 )
 def test_each_refusal_spools_nothing(seat, tmp_path, acc, data, over):
@@ -96,7 +101,7 @@ def test_only_root_may_hand_a_save_over(seat, tmp_path):
     broker, *_ = seat
     broker.establishment = _store(tmp_path, broker)
     with pytest.raises(Exception):
-        call(broker, "library_edit_submit", lane="drafting", job_id="j1", acceptance=_acc(), data_b64="")
+        call(broker, "library_edit_submit", work_kind="drafting", task_id="j1", acceptance=_acc(), data_b64="")
     assert not list(broker.establishment.runs_dir.iterdir())
 
 

@@ -15,6 +15,7 @@ import re
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
 
+from bin.lib.seat_names import kept_code
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped, task_entry
 
 
@@ -35,7 +36,7 @@ _PROOF_WORDS = {
     "redo_held": "a redo SMD asked to hold before filing is rendered and reviewed and waits on SMD, not a failure; the firm was told nothing",
     "limit_held": "a cost cap, budget or page allowance held it",
     "identity_held": "a record in the file names another person; the firm was asked",
-    "job_stopped": "it held, failed or is waiting on its lane's proof; the requester was told nothing, by design",
+    "task_stopped": "it held, failed or is waiting on its lane's proof; the requester was told nothing, by design",
     "library_edit_refused": "the firm's own save of its library file was not used or not accepted; the firm was told nothing",
     "layout_rule_unplaced": "a layout rule could not be placed against the firm's own edit of its library file, so it stood; the firm was told nothing",
     "spend_unrecorded": "its usage shows spend while its record shows $0, so the firm's allowance and SMD's cost read low; the firm was told nothing",
@@ -77,7 +78,7 @@ class TaskHold(NamedTuple):
 
     row_id: str
     at: datetime
-    job: str
+    task: str
 
 
 def _held_wake_tasks(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[tuple[datetime, str, str]]]]:
@@ -90,14 +91,14 @@ def _held_wake_tasks(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[t
         if row.get("action_type") != "REPLY_HELD":
             continue
         md = meta(row)
-        job = str(md.get("wake_job_id") or "")
-        if not job:
+        task = str(md.get("wake_task_id") or "")
+        if not task:
             continue
         if md.get("review_id"):
-            by_review[str(md["review_id"])] = job
+            by_review[str(md["review_id"])] = task
         session = str(md.get("session_id") or "")
         if session:
-            by_session.setdefault(session, []).append((ts, str(md.get("recipient") or "").strip().lower(), job))
+            by_session.setdefault(session, []).append((ts, str(md.get("recipient") or "").strip().lower(), task))
     return by_review, by_session
 
 
@@ -111,9 +112,9 @@ def review_rejections(rows: list[dict]) -> list[TaskHold]:
         md = meta(row)
         if row.get("action_type") != "REPLY_HELD" or reason_token(md.get("reason")) != REVIEW_REJECTED:
             continue
-        job = by_review.get(str(md.get("review_id") or ""), "")
-        if job:
-            out.append(TaskHold(str(row.get("id") or ""), ts, job))
+        task = by_review.get(str(md.get("review_id") or ""), "")
+        if task:
+            out.append(TaskHold(str(row.get("id") or ""), ts, task))
     return out
 
 
@@ -123,9 +124,9 @@ def task_holds(rows: list[dict]) -> list[TaskHold]:
     out = list(review_rejections(rows))
     for ts, row in stamped(rows):
         if row.get("action_type") in ("REPLY_HELD", "REPLY_FAILED"):
-            job = str(meta(row).get("wake_job_id") or "")
-            if job:
-                out.append(TaskHold(str(row.get("id") or ""), ts, job))
+            task = str(meta(row).get("wake_task_id") or "")
+            if task:
+                out.append(TaskHold(str(row.get("id") or ""), ts, task))
     return out
 
 
@@ -145,21 +146,21 @@ def released_reply_tasks(rows: list[dict]) -> dict[str, datetime]:
         md = meta(row)
         if row.get("action_type") != "REPLY_SENT" or not md.get("released_from_review"):
             continue
-        named = str(md.get("wake_job_id") or "")
+        named = str(md.get("wake_task_id") or "")
         if named:
             out[named] = ts
             continue
         recipient = str(md.get("recipient") or "").strip().lower()
-        for held_at, held_for, job in by_session.get(str(md.get("session_id") or ""), []):
+        for held_at, held_for, task in by_session.get(str(md.get("session_id") or ""), []):
             if held_at <= ts and recipient and held_for == recipient:
-                out[job] = ts
+                out[task] = ts
     return out
 
 
 _USAGE_CENTS = re.compile(r"\busage (\d{1,9}) cents\b")
 
 
-def _spend_item(seat: str, job_id: str, lane: str, md: dict, ts: datetime) -> Item:
+def _spend_item(seat: str, task_id: str, work_kind: str, md: dict, ts: datetime) -> Item:
     """A ``spend_unrecorded`` row (the seat's hourly sweep, ``tasks/spend.py``):
     the job ended with usage that prices above $0 and a row that records $0, so
     the firm's allowance and SMD's cost read low. It is about money, not
@@ -169,12 +170,12 @@ def _spend_item(seat: str, job_id: str, lane: str, md: dict, ts: datetime) -> It
     return item(
         seat,
         "job_failed",
-        f"proof:{job_id}:spend_unrecorded",
+        f"proof:{task_id}:spend_unrecorded",
         ts,
-        f"The {lane} job's record shows $0 while its usage shows {spent} ({hhmm(ts)}, ref {job_id[-8:]}); "
+        f"The {work_kind} job's record shows $0 while its usage shows {spent} ({hhmm(ts)}, ref {task_id[-8:]}); "
         "the firm's allowance and SMD's cost read low.",
         "Correct the job's recorded spend from its usage ledger before the month's figures are used.",
-        job=job_id,
+        task=task_id,
     )
 
 
@@ -220,7 +221,7 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
         if answered:
             replied[answered] = max(ts, replied.get(answered, ts))
         md = meta(row)
-        task_id = str(md.get("job_id") or "")
+        task_id = str(md.get("task_id") or "")
         if not task_id:
             continue
         if row.get("action_type") == "DELIVERY_PROVEN":
@@ -235,7 +236,7 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
             ended[task_id] = ts
             if entry[1] != "DELIVERED":
                 ended_bad[task_id] = ts
-    rejected = {r.job: r.at for r in review_rejections(rows)}
+    rejected = {r.task: r.at for r in review_rejections(rows)}
     return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed, left_off)
 
 
@@ -253,7 +254,11 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
             continue
         if task_id in led.ended and led.ended[task_id] >= ts:
             continue
-        work_kind = cfg.lanes[md["lane"]].label if md.get("lane") in cfg.lanes else str(md.get("lane") or "a")
+        work_kind = (
+            cfg.work_kinds[md["work_kind"]].label
+            if md.get("work_kind") in cfg.work_kinds
+            else str(md.get("work_kind") or "a")
+        )
         said = str(md.get("detail") or "the page gave no detail").rstrip(".")
         if said.startswith(_WIPED):
             true = said.removeprefix(_WIPED).split(";", 1)[0].strip()
@@ -271,7 +276,7 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
                 ts,
                 f"The {work_kind} job's ending is not in its record ({hhmm(ts)}, ref {task_id[-8:]}): {said}.",
                 todo,
-                job=task_id,
+                task=task_id,
             )
         )
     return out
@@ -281,23 +286,23 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
 OWED = "served_owed"
 
 
-def _owed_item(seat: str, job_id: str, ts: datetime, md: dict, led: _ProofLedger) -> Optional[Item]:
+def _owed_item(seat: str, task_id: str, ts: datetime, md: dict, led: _ProofLedger) -> Optional[Item]:
     """The sets SMD owes on a delivered response job, until a record of them
     lands: ``deliver_by_smd --set`` writes a new delivery proof, and pages
     again for any set still owed."""
-    if job_id in led.proven and led.proven[job_id] > ts:
+    if task_id in led.proven and led.proven[task_id] > ts:
         return None
     said = str(md.get("detail") or "").rstrip(".")
     return item(
         seat,
         "job_hand_step",
-        f"proof:{job_id}:{OWED}",
+        f"proof:{task_id}:{OWED}",
         ts,
-        f"The drafting job delivered its drafts at {hhmm(ts)} (ref {job_id[-8:]}), and the firm was told SMD is "
+        f"The drafting job delivered its drafts at {hhmm(ts)} (ref {task_id[-8:]}), and the firm was told SMD is "
         f"preparing the rest: {said}.",
         "Draft each set, file it on the matter, and record it with "
-        f"python -m jobs.drafting.deliver_by_smd {job_id} <record.json> --set '<set>'.",
-        job=job_id,
+        f"python -m jobs.drafting.deliver_by_smd {task_id} <record.json> --set '<set>'.",
+        task=task_id,
     )
 
 
@@ -312,28 +317,28 @@ def _left_off_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, cl
             ts,
             f"A negotiation run delivered at {hhmm(ts)} (ref {task_id[-8:]}) with {said}.",
             "Read the new offer documents on each matter named and enter what belongs on its Negotiation Details.",
-            job=task_id,
+            task=task_id,
         )
         for task_id, (ts, said) in led.left_off.items()
         if now - ts <= timedelta(hours=cfg.ended_task_hours) and not (closed and (seat, task_id) in closed)
     ]
 
 
-def _served_sets(job: dict) -> list[dict]:
+def _served_sets(task: dict) -> list[dict]:
     try:
-        delivery = json.loads(job.get("delivery_json") or "{}") or {}
+        delivery = json.loads(task.get("delivery_json") or "{}") or {}
     except (TypeError, ValueError):
         return []
     return [r for r in delivery.get("served_sets") or [] if isinstance(r, dict) and str(r.get("set") or "").strip()]
 
 
-def _told(job: dict, row: dict, rows: list[dict]) -> bool:
+def _told(task: dict, row: dict, rows: list[dict]) -> bool:
     """The attorney heard that an SMD-filed set is filed: staff said so
     (``deliver_by_smd --set ... --told``), or a reply went out in his request's
     thread after the set was recorded."""
     if row.get("told") is True:
         return True
-    ref, after = str(job.get("message_ref") or ""), parse_ts(row.get("recorded_at"))
+    ref, after = str(task.get("message_ref") or ""), parse_ts(row.get("recorded_at"))
     if not ref or after is None:
         return False
     for ts, r in stamped(rows):
@@ -343,20 +348,20 @@ def _told(job: dict, row: dict, rows: list[dict]) -> bool:
 
 
 def served_owed_items(
-    seat: str, jobs: list[dict], rows: list[dict], now: datetime, closed: Optional[set[tuple[str, str]]] = None
+    seat: str, tasks: list[dict], rows: list[dict], now: datetime, closed: Optional[set[tuple[str, str]]] = None
 ) -> list[Item]:
     """Each served set SMD owes on a delivered response job, from the job's own
     ledger row (``delivery_json.served_sets``), with no lookback: a set still
     being prepared by us, then a set SMD filed whose attorney has not been told.
     One line per set, until it is filed and told."""
     out: list[Item] = []
-    for job in jobs:
-        task_id = str(job.get("id") or "")
-        if not task_id or job.get("state") != "delivered" or (closed and (seat, task_id) in closed):
+    for task in tasks:
+        task_id = str(task.get("id") or "")
+        if not task_id or task.get("state") != "delivered" or (closed and (seat, task_id) in closed):
             continue
-        matter = str(job.get("matter_number") or "")[:40]
-        on = parse_ts(job.get("updated_at")) or now
-        for r in _served_sets(job):
+        matter = str(task.get("matter_number") or "")[:40]
+        on = parse_ts(task.get("updated_at")) or now
+        for r in _served_sets(task):
             label = str(r["set"])
             if r.get("status") != "filed":
                 out.append(
@@ -369,10 +374,10 @@ def served_owed_items(
                         "prepared by us.",
                         "Draft it, file it on the matter, and record it with "
                         f"python -m jobs.drafting.deliver_by_smd {task_id} <record.json> --set '{label}'.",
-                        job=task_id,
+                        task=task_id,
                     )
                 )
-            elif r.get("drafted_by") == "smd" and not _told(job, r, rows):  # an Operator set's reply told him
+            elif r.get("drafted_by") == "smd" and not _told(task, r, rows):  # an Operator set's reply told him
                 doc = str(r.get("document") or "the filed document")
                 out.append(
                     item(
@@ -383,19 +388,19 @@ def served_owed_items(
                         f"{label} on matter {matter} is filed (ref {task_id[-8:]}), and the attorney has not been told.",
                         f'Tell the attorney: {label}: filed as "{doc}". Send it as an SMD note in his request\'s '
                         f"thread, then mark it: python -m jobs.drafting.deliver_by_smd {task_id} --set '{label}' --told.",
-                        job=task_id,
+                        task=task_id,
                     )
                 )
     return out
 
 
-def _proof_closed(job_id: str, ts: datetime, md: dict, led: _ProofLedger) -> bool:
+def _proof_closed(task_id: str, ts: datetime, md: dict, led: _ProofLedger) -> bool:
     """Whether a proof failure is answered or already said by another line."""
-    if job_id in led.proven and led.proven[job_id] >= ts:
+    if task_id in led.proven and led.proven[task_id] >= ts:
         return True
-    if reason_token(md.get("code")) in _ANSWERED_BY_REPLY and job_id in led.replied and led.replied[job_id] >= ts:
+    if reason_token(md.get("code")) in _ANSWERED_BY_REPLY and task_id in led.replied and led.replied[task_id] >= ts:
         return True
-    if job_id in led.ended_bad and led.ended_bad[job_id] >= ts - _SAME_CLOSE:
+    if task_id in led.ended_bad and led.ended_bad[task_id] >= ts - _SAME_CLOSE:
         # The job's own FAILED/HELD line already says it did not deliver
         # (job_items): one landing AFTER the proof failure, or just before it in
         # the same close (the retention cleanup writes the failure, then the
@@ -415,7 +420,7 @@ def delivery_proof_items(
     cfg: Config,
     now: datetime,
     closed: Optional[set[tuple[str, str]]] = None,
-    owed_jobs: Optional[list[dict]] = None,
+    owed_tasks: Optional[list[dict]] = None,
 ) -> list[Item]:
     """A DELIVERY_PROOF_FAILED row (the seat refused to call a job delivered,
     or its requester reply never reached Sent Items) is open work until a
@@ -428,9 +433,9 @@ def delivery_proof_items(
     led = _proof_ledger(rows)
     out: list[Item] = _unrecorded_items(seat, cfg, now, led, closed) + _left_off_items(seat, cfg, now, led, closed)
     # Served sets SMD owes: from the delivered ledger rows when the caller reads
-    # them (no lookback, ``owed_jobs``), else from the served_owed pages.
-    if owed_jobs is not None:
-        out += served_owed_items(seat, owed_jobs, rows, now, closed)
+    # them (no lookback, ``owed_tasks``), else from the served_owed pages.
+    if owed_tasks is not None:
+        out += served_owed_items(seat, owed_tasks, rows, now, closed)
     else:
         for task_id, (ts, md) in led.owed.items():
             owed = None if closed and (seat, task_id) in closed else _owed_item(seat, task_id, ts, md, led)
@@ -445,7 +450,11 @@ def delivery_proof_items(
         if _proof_closed(task_id, ts, md, led):
             continue
         code = reason_token(md.get("code")) or "unknown"
-        work_kind = cfg.lanes[md["lane"]].label if md.get("lane") in cfg.lanes else str(md.get("lane") or "a")
+        work_kind = (
+            cfg.work_kinds[md["work_kind"]].label
+            if md.get("work_kind") in cfg.work_kinds
+            else str(md.get("work_kind") or "a")
+        )
         if code == "spend_unrecorded":
             out.append(_spend_item(seat, task_id, work_kind, md, ts))
             continue
@@ -464,11 +473,11 @@ def delivery_proof_items(
             item(
                 seat,
                 "job_failed",
-                f"proof:{task_id}:{code}",
+                f"proof:{task_id}:{kept_code(code)}",
                 ts,
                 f"The {work_kind} job is NOT proven delivered: {why} ({hhmm(ts)}, ref {task_id[-8:]}).",
                 todo,
-                job=task_id,
+                task=task_id,
             )
         )
     return out

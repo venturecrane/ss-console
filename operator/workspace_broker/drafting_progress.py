@@ -90,11 +90,11 @@ _KEEP_SQL = {
 }
 
 
-def keep(conn: sqlite3.Connection, job_id: str, fields: dict[str, Any]) -> None:
+def keep(conn: sqlite3.Connection, task_id: str, fields: dict[str, Any]) -> None:
     """An ending record's timings and expected finish, on the row, in the same
     transaction as the record."""
     for col, value in kept(fields):
-        conn.execute(_KEEP_SQL[col], (value, job_id))
+        conn.execute(_KEEP_SQL[col], (value, task_id))
 
 
 _NOTE_SQL = (
@@ -104,7 +104,7 @@ _NOTE_SQL = (
 )
 
 
-def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+def apply_note(ledger: Any, task_id: str, fields: dict[str, Any]) -> dict[str, Any]:
     """A note in ONE statement that cannot move a row's state. The row after,
     with ``prev_state`` (a note is not a transition) and ``moved``."""
     stage = _text(_STAGE_RE, "stage", fields["stage"])
@@ -112,20 +112,20 @@ def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, An
     extra = dict(kept(fields))
     conn = ledger._connect()
     try:
-        before = conn.execute("SELECT stage, progress FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
+        before = conn.execute("SELECT stage, progress FROM drafting_tasks WHERE id=?", (task_id,)).fetchone()
         cur = conn.execute(
             _NOTE_SQL,
-            (stage, progress, ledger._now(), extra.get("expected_finish"), extra.get("stage_seconds_json"), job_id),
+            (stage, progress, ledger._now(), extra.get("expected_finish"), extra.get("stage_seconds_json"), task_id),
         )
         conn.commit()
         landed = cur.rowcount == 1
-        row = conn.execute("SELECT * FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute("SELECT * FROM drafting_tasks WHERE id=?", (task_id,)).fetchone()
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"no such job {job_id}")
+        raise ValueError(f"no such job {task_id}")
     if not landed:
-        raise ValueError(f"job {job_id} is {row['state']}; a progress note lands only on a running job")
+        raise ValueError(f"job {task_id} is {row['state']}; a progress note lands only on a running job")
     moved = before is None or (before["stage"], before["progress"]) != (stage, progress)
     return {**dict(row), "prev_state": "running", "moved": moved}
 

@@ -99,7 +99,7 @@ def test_a_thin_caption_page_is_read_like_a_scan_and_the_answer_names_scanned_pa
     root = tmp_path / "store"
     stored(root, data, 1, f"HANDWRITING: no\n{caption}")
     stored(root, data, 3, f"HANDWRITING: no\nPROOF OF SERVICE on {caption}")
-    held = page_store.PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+    held = page_store.PageStore(root, work_kind="drafting", read_only=True, log=lambda _m: None)
     folders = {"matter_files": tmp_path}
     got = doc_pages.serve("file_text", {"file": "Complaint.pdf"}, folders, tmp_path / "text", FakeTools(), held)
     pages = Path(got["path"]).read_text().split("\f")
@@ -125,7 +125,7 @@ def test_a_page_whose_layer_is_only_a_scans_header_is_read_like_a_scan_on_any_pa
     root = tmp_path / "store"
     stored(root, data, 2, "HANDWRITING: no\n6. Defendant LEE PARK was the driver of the second vehicle.")
     stored(root, data, 3, "HANDWRITING: no\nnever asked: page 3's layer is its words")
-    held = page_store.PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+    held = page_store.PageStore(root, work_kind="drafting", read_only=True, log=lambda _m: None)
     got = doc_pages.serve(
         "file_text", {"file": "Amended.pdf"}, {"matter_files": tmp_path}, tmp_path / "t", FakeTools(), held
     )

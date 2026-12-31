@@ -12,25 +12,25 @@ from document_deliverables.runs.core import spend, store
 from document_deliverables.runs.tests.test_work_batches import _kind, _run
 
 
-def test_past_the_jobs_cap_the_job_stops_without_the_setting(tmp_path: Path) -> None:
+def test_past_the_tasks_cap_the_task_stops_without_the_setting(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=0, cap=500, attempts=1)
     out = _run(tmp_path)
     assert out["state"] != "finished" and "cost_limit_reached" in out["events"], out
 
 
-def test_past_the_jobs_cap_the_job_finishes_under_the_setting_and_its_spend_is_kept(tmp_path: Path) -> None:
+def test_past_the_tasks_cap_the_task_finishes_under_the_setting_and_its_spend_is_kept(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=0, cap=500, attempts=1)
     out = _run(tmp_path, {"proceed": True})
     assert out["state"] == "finished" and out["spent"] == 750, out
 
 
-def test_past_the_months_allowance_the_job_stops_without_the_setting(tmp_path: Path) -> None:
+def test_past_the_months_allowance_the_task_stops_without_the_setting(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=0, attempts=1)
     out = _run(tmp_path, {"allowance": 600})
     assert out["state"] != "finished" and "cost_limit_reached" in out["events"], out
 
 
-def test_past_the_months_allowance_the_job_finishes_under_the_setting(tmp_path: Path) -> None:
+def test_past_the_months_allowance_the_task_finishes_under_the_setting(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=0, attempts=1)
     out = _run(tmp_path, {"allowance": 600, "proceed": True})
     assert out["state"] == "finished" and out["spent"] == 750, out

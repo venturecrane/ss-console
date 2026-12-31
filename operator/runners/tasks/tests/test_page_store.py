@@ -72,14 +72,14 @@ def test_any_reading_serves_a_finished_page_whichever_work_kind_read_it_and_clai
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
     s.put(SHA, 2, paid.method(policy.DRAFTING, "claude-sonnet-5").version, "PAGE TWO", M1, stop_reason=END)
-    reader = store_mod.PageStore(store_dir, lane="drafting", read_only=True, log=lambda m: None)
+    reader = store_mod.PageStore(store_dir, work_kind="drafting", read_only=True, log=lambda m: None)
     assert reader.any_reading(SHA, 1) == "PAGE ONE" and reader.any_reading(SHA, 2) == "PAGE TWO"
     assert reader.any_reading(SHA, 3) is None and reader.any_reading(SHA2, 1) is None
     assert reader.any_reading("../" + SHA, 1) is None  # FALSIFIER: never a path outside the store
     (store_dir / "pages" / SHA / _mv() / "4.json").write_text(json.dumps({"text": "[page transcription failed]"}))
     assert reader.any_reading(SHA, 4) is None
     doc = json.loads((store_dir / "pages" / SHA / _mv() / "1.json").read_text())
-    assert doc["matter_ids"] == [M1] and store_mod.PageStore(None, lane="drafting").any_reading(SHA, 1) is None
+    assert doc["matter_ids"] == [M1] and store_mod.PageStore(None, work_kind="drafting").any_reading(SHA, 1) is None
 
 
 def test_another_file_page_or_method_is_a_miss(store_dir: Path) -> None:
@@ -116,13 +116,15 @@ def test_what_the_store_refuses(store_dir: Path, text: str, matter: str) -> None
 
 
 def test_off_and_read_only_stores_write_nothing_but_count(tmp_path: Path, store_dir: Path) -> None:
-    off = store_mod.PageStore(None, lane="demand", log=lambda m: None, record_to=tmp_path / "j" / "page_store.json")
+    off = store_mod.PageStore(
+        None, work_kind="demand", log=lambda m: None, record_to=tmp_path / "j" / "page_store.json"
+    )
     assert off.get(SHA, 1, _mv(), M1) is None and not off.put(SHA, 1, _mv(), "x", M1, stop_reason=END)
     off.flush()
     assert json.loads((tmp_path / "j" / "page_store.json").read_text()) == {
         "hits": 0, "misses": 1, "repeats": 0, "store": "off", "work_kind": "demand",
     }  # fmt: skip
-    ro = store_mod.PageStore(store_dir, lane="litigation", read_only=True, log=lambda m: None)
+    ro = store_mod.PageStore(store_dir, work_kind="litigation", read_only=True, log=lambda m: None)
     assert not ro.put(SHA, 1, _mv(), "x", M1, stop_reason=END) and not store_dir.exists()
 
 
@@ -148,11 +150,11 @@ def test_flush_adds_to_the_task_record_and_the_work_kind_stats(tmp_path: Path, s
 
 
 def test_the_cap_evicts_the_oldest_touched_pages_down_to_low_water(store_dir: Path) -> None:
-    probe = store_mod.PageStore(store_dir / "probe", lane="demand", log=lambda m: None)
+    probe = store_mod.PageStore(store_dir / "probe", work_kind="demand", log=lambda m: None)
     probe.put(SHA, 1, _mv(), "x" * 100, M1, stop_reason=END)
     size = (store_dir / "probe" / "pages" / SHA / _mv() / "1.json").stat().st_size
     # Six pages cross a cap of 5.5; evicting to the cap would drop one, to 90% of it drops two.
-    s = store_mod.PageStore(store_dir, lane="demand", log=lambda m: None, cap_bytes=int(5.5 * size))
+    s = store_mod.PageStore(store_dir, work_kind="demand", log=lambda m: None, cap_bytes=int(5.5 * size))
     for n in range(1, 6):
         s.put(SHA, n, _mv(), "x" * 100, M1, stop_reason=END)
     assert json.loads((store_dir / "pages" / ".bytes").read_text()) == 5 * size  # shared, no rescan yet
@@ -214,7 +216,7 @@ def test_purge_by_sha_drops_one_files_pages_and_its_whole_file_entry(store_dir: 
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "wrong transcription", M1, stop_reason=END)
     s.put(SHA2, 1, _mv(), "kept", M1, stop_reason=END)
-    tc = textcache.TextCache(store_dir, method_version="v", job_id="J", log=lambda m: None)
+    tc = textcache.TextCache(store_dir, method_version="v", task_id="J", log=lambda m: None)
     tc.put_text(SHA, "whole", scanned_pages=1, matter_id=M1)
     assert textcache.main(["purge", "--sha", SHA, "--dir", str(store_dir), "--dry-run"]) == 0
     assert store_mod.page_files(store_dir) and (store_dir / f"{SHA}.txt").is_file()
@@ -237,7 +239,7 @@ def test_a_reader_change_no_longer_repays_for_scanned_pages_when_the_store_is_on
     monkeypatch.setattr(extract_mod, "EXTRACT_VERSION", extract_mod.EXTRACT_VERSION + 1)
     b, cb = _through_extract(tmp_path, "job-bb", CountingSeat(_docs()))
     assert _ocr_calls(cb) == 0 and _scan_text(b) == _scan_text(a)
-    rec = store_mod.read_record(b.job.task_dir)
+    rec = store_mod.read_record(b.task.task_dir)
     assert rec == {"store": "on", "hits": 2, "misses": 0, "repeats": 0}
 
 
@@ -247,7 +249,7 @@ def test_the_litigation_store_is_off_without_the_seat_switch(tmp_path: Path) -> 
     a, ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
     assert _ocr_calls(ca) == 2 and extract_mod.EXTRACT_VERSION == 1
     assert not (tmp_path / "text-store-home" / "litigation" / "textcache" / "pages").exists()
-    assert store_mod.read_record(a.job.task_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
+    assert store_mod.read_record(a.task.task_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
 
 
 def _demand(data: Path, model_client, matter: str) -> list[str]:

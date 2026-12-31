@@ -31,13 +31,13 @@ def _progress_rows(db: str) -> list[dict]:
 
 
 def _running(broker) -> str:
-    jid = submit(broker)["job_id"]
-    call(broker, "drafting_task_record", uid=0, job_id=jid, state="running", fields={})
+    jid = submit(broker)["task_id"]
+    call(broker, "drafting_task_record", uid=0, task_id=jid, state="running", fields={})
     return jid
 
 
 def _note(broker, jid, **fields):
-    return call(broker, "drafting_task_record", uid=0, job_id=jid, state="running", fields=fields)
+    return call(broker, "drafting_task_record", uid=0, task_id=jid, state="running", fields=fields)
 
 
 def test_a_note_puts_the_stage_and_the_pull_count_on_the_row_and_moves_updated_at(seat) -> None:
@@ -67,7 +67,7 @@ def test_a_note_never_moves_a_finished_row(seat) -> None:
     """One in flight as the job ends must not bring it back to running."""
     broker, _db, _yaml, _queue = seat
     jid = _running(broker)
-    call(broker, "drafting_task_record", uid=0, job_id=jid, state="failed", fields={"cents": 0, "reason": "x"})
+    call(broker, "drafting_task_record", uid=0, task_id=jid, state="failed", fields={"cents": 0, "reason": "x"})
     with pytest.raises(ValueError):
         _note(broker, jid, stage="pull", progress="1/2")
     assert broker.drafting.ledger.read(jid)["state"] == "failed"
@@ -84,7 +84,7 @@ def test_an_ending_keeps_the_stage_timings_after_the_run_dir_is_gone(seat) -> No
         "stage_seconds": {"pull": 1560.4, "preflight": 3.0},
         "expected_finish": "2026-11-24T21:40:00Z",
     }
-    call(broker, "drafting_task_record", uid=0, job_id=jid, state="failed", fields=fields)
+    call(broker, "drafting_task_record", uid=0, task_id=jid, state="failed", fields=fields)
     row = broker.drafting.ledger.read(jid)
     assert json.loads(row["stage_seconds_json"]) == {"pull": 1560.4, "preflight": 3.0}
     assert row["expected_finish"] == "2026-11-24T21:40:00Z"

@@ -194,7 +194,7 @@ def held_key(reason: object) -> str | None:
 
 def hands_over_requests(directory: str | Path | None = None) -> bool:
     """Whether this seat hands a firm person's job requests to the firm's workspace: ``request`` in the authored
-    file's ``handed_reasons``, read as ss-console's broker reads it (``workspace_broker/handover.py``
+    file's ``handed_reasons``, read as ss-console's broker reads it (``workspace_broker/handed.py``
     ``switched_on``). False when absent or unreadable: the seat then answers as it did before the switch."""
     try:
         doc, _work_kinds, _revoked = _parse(
@@ -202,7 +202,7 @@ def hands_over_requests(directory: str | Path | None = None) -> bool:
         )
     except Exception:  # noqa: BLE001 - an unreadable file switches nothing on
         return False
-    found = both_names.switch(doc, "handover_reasons")
+    found = both_names.switch(doc, "handed_reasons")
     return isinstance(found, list) and "request" in found
 
 

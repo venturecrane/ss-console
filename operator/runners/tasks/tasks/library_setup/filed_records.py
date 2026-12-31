@@ -8,7 +8,7 @@ against every file the Operator filed, read from the records each filing
 writes:
 
 * a work-runner job's home on the workspace: ``filed.json`` (its receipts:
-  ``name``, ``file_id``, ``sha256`` per filed file, ``seat_job``) and
+  ``name``, ``file_id``, ``sha256`` per filed file, ``seat_task``) and
   ``delivered.json``;
 * a seat job's directory: ``delivery.json`` (the send record's rows,
   ``tasks/filing.py`` ``SendRecord``) and ``receipts.json``;

@@ -49,10 +49,10 @@ from typing import Any
 from shared import turn_sources
 
 #: The job kinds whose reply the seat sends in code (the broker's set).
-CODE_SENT_KINDS = frozenset({"drafting_job"})
+CODE_SENT_KINDS = frozenset({"drafting_task"})
 #: Kinds code-sent for some rows only: a chronology redo's one fixed sentence
 #: (ss-console ``workspace_broker/medchron_redo``, 2026-12-02).
-ROW_CHECKED_KINDS = frozenset({"medchron_job"})
+ROW_CHECKED_KINDS = frozenset({"medchron_task"})
 #: The REPLY_FAILED reason prefix the heartbeat pages on.
 UNDELIVERED = "job_reply_undelivered"
 #: Broker refusal codes that are not an alert (reply_binding.BindingRefused).
@@ -68,7 +68,7 @@ class Outcome:
     ``not_owed`` (failed job, or not a code-sent wake) or ``failed``."""
 
     word: str
-    job_id: str = ""
+    task_id: str = ""
     graph_message_id: str = ""
     why: str = ""
 
@@ -85,13 +85,13 @@ class TaskReplies:
         self._settled: dict[str, str] = {}
         self._lock = threading.Lock()
 
-    def settled(self, job_id: str) -> bool:
+    def settled(self, task_id: str) -> bool:
         with self._lock:
-            return job_id in self._settled
+            return task_id in self._settled
 
-    def settle(self, job_id: str, word: str) -> None:
+    def settle(self, task_id: str, word: str) -> None:
         with self._lock:
-            self._settled[job_id] = word
+            self._settled[task_id] = word
             while len(self._settled) > self._max:
                 self._settled.pop(next(iter(self._settled)))
 
@@ -158,7 +158,7 @@ def code_sent(session_id: str, request: dict[str, str]) -> bool:
     """The bound job's reply is sent in code (the relay's step 0c): decided by
     :func:`owed` with the same row read as the end-of-turn send, so a redo's
     wake never drafts its own words."""
-    wake = (str(request.get("kind") or ""), str(request.get("job_id") or ""))
+    wake = (str(request.get("kind") or ""), str(request.get("task_id") or ""))
     redo = turn_sources.TURN_SOURCES.redo(session_id)
     return all(wake) and owed(wake, False, redo_row, redo) is not None
 
@@ -171,7 +171,7 @@ def _page_unread(wake: tuple[str, str], exc: BaseException) -> None:
 
         with sentry_sdk.new_scope() as scope:
             scope.set_tag("reason", ROW_UNREAD)
-            scope.set_tag("job_id", wake[1])
+            scope.set_tag("task_id", wake[1])
             scope.set_extra("error", type(exc).__name__)
             sentry_sdk.capture_message(ROW_UNREAD, level="error")
     except Exception:  # noqa: BLE001 - monitoring must never break the turn
@@ -186,7 +186,7 @@ def redo_row(wake: tuple[str, str]) -> bool:
     Raises when the broker cannot be read (:func:`owed` counts that owed)."""
     from shared.workspace_broker import request
 
-    task = request({"action": "medchron_task_status", "job_id": wake[1]}).get("job")
+    task = request({"action": "medchron_task_status", "task_id": wake[1]}).get("job")
     return isinstance(task, dict) and bool(task.get("redo_of") or task.get("reply_in_code") is True)
 
 
@@ -224,24 +224,24 @@ def deliver(
     ``send(request, sender, graph_message_id, text)`` returns the sent id or
     raises. ``on_sent(outcome, text, sent_id)`` and ``on_failed(outcome)``
     write the rows. Never raises."""
-    kind, job_id = wake
-    request = {"kind": kind, "job_id": job_id}
+    kind, task_id = wake
+    request = {"kind": kind, "task_id": task_id}
     try:
         verdict = bind(request)
     except Exception as exc:  # noqa: BLE001 - could not ask is never "nothing owed"
-        out = Outcome("failed", job_id, why=f"the binding could not be checked: {exc}")
+        out = Outcome("failed", task_id, why=f"the binding could not be checked: {exc}")
         on_failed(out)
         return out
     verdict = verdict if isinstance(verdict, dict) else {}
     if verdict.get("bound") is not True:
         code = str(verdict.get("code") or "")
         if code in _DONE_CODES:
-            return Outcome("done", job_id)
+            return Outcome("done", task_id)
         if code in _SMDS_ALREADY:
-            return Outcome("not_owed", job_id)
+            return Outcome("not_owed", task_id)
         out = Outcome(
             "failed",
-            job_id,
+            task_id,
             why=f"the broker refused the binding: {verdict.get('reason') or 'refused'}",
         )
         on_failed(out)
@@ -251,17 +251,17 @@ def deliver(
     text = _single_text(verdict)
     if not text:
         out = Outcome(
-            "failed", job_id, graph_id, "the broker gave no single wording for this reply"
+            "failed", task_id, graph_id, "the broker gave no single wording for this reply"
         )
         on_failed(out)
         return out
     try:
         sent_id = send(request, sender, graph_id, text)
     except Exception as exc:  # noqa: BLE001 - every send failure is reported
-        out = Outcome("failed", job_id, graph_id, f"the send failed: {type(exc).__name__}")
+        out = Outcome("failed", task_id, graph_id, f"the send failed: {type(exc).__name__}")
         on_failed(out)
         return out
-    out = Outcome("sent", job_id, graph_id)
+    out = Outcome("sent", task_id, graph_id)
     on_sent(out, text, sent_id)
     return out
 

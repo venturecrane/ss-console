@@ -230,9 +230,11 @@ def _unmet_capabilities(needs: Any, image: ImageView) -> list[str]:
     return out
 
 
-def _unmet_work_kinds(lanes: Any, image: ImageView) -> list[str]:
+def _unmet_work_kinds(work_kinds: Any, image: ImageView) -> list[str]:
     out: list[str] = []
-    for work_kind, ref in sorted((lanes or {}).items()) if isinstance(lanes, dict) else []:
+    for work_kind, ref in (
+        sorted((work_kinds or {}).items()) if isinstance(work_kinds, dict) else []
+    ):
         path = ref.get("path") if isinstance(ref, dict) else None
         want = ref.get("sha256") if isinstance(ref, dict) else None
         if not isinstance(path, str) or not _WORK_KIND_PATH.match(path) or ".." in path:

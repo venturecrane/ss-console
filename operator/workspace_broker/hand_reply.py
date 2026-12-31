@@ -64,19 +64,19 @@ def hand_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -> d
     payload = request.get("payload")
     if not isinstance(payload, dict):
         raise ValueError(f"{action} requires a 'payload' object")
-    raw = request.get("for_job")
+    raw = request.get("for_task")
     if not isinstance(raw, dict) or raw.get("kind") not in TASK_KINDS:
-        raise BindingRefused("for_job names a job: {kind, job_id}")
+        raise BindingRefused("for_task names a job: {kind, task_id}")
     v = _verified_or_audited(broker, raw, "hand")
     if v.mode != MODE_REPLY:
-        raise BindingRefused(f"{_NOUN[v.kind]} job {v.job_id} has no request email to reply in")
+        raise BindingRefused(f"{_NOUN[v.kind]} job {v.task_id} has no request email to reply in")
     target = str(payload.get("message_id") or "").strip()
     if target != v.graph_message_id:
         found = msgraph_lookup.received_by_graph_id(ops, target) if _GRAPH_ID.match(target) else None
         if found is None or not v.conversation_id or found["conversation_id"] != v.conversation_id:
             _audit(broker, "hand_refused", raw, v=v, reason="not in the job's thread")
             raise BindingRefused(
-                f"that email is not in {_NOUN[v.kind]} job {v.job_id}'s thread; it cannot be recorded as its reply"
+                f"that email is not in {_NOUN[v.kind]} job {v.task_id}'s thread; it cannot be recorded as its reply"
             )
     db_path = str(broker.audit_db_path)
     if bound_replies.claimed_for_graph_id(db_path, target):
@@ -112,7 +112,7 @@ def thread_status(broker: BrokerContext, kind: str, ident: str) -> dict[str, Any
     ``checked`` is False when the mailbox or the ledger could not be read, which
     is never "nothing stands in the way" (the bind re-checks at the send)."""
     try:
-        v = verify(broker, {"kind": kind, "job_id": ident})
+        v = verify(broker, {"kind": kind, "task_id": ident})
     except BindingRefused as exc:
         if exc.code in ("already_replied", "thread_answered"):
             return {"checked": True, "answered": str(exc)}

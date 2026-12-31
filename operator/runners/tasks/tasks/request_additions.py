@@ -78,12 +78,12 @@ def key_of(ref: str) -> str:
     return hashlib.sha256(ref.strip().encode("utf-8")).hexdigest()[:32]
 
 
-def marker_name(job_id: str, key: str) -> str:
-    return f"{MARKER_PREFIX}{job_id}-{key}.json"
+def marker_name(task_id: str, key: str) -> str:
+    return f"{MARKER_PREFIX}{task_id}-{key}.json"
 
 
-def answer_name(job_id: str, key: str) -> str:
-    return f"{ANSWER_PREFIX}{job_id}-{key}.json"
+def answer_name(task_id: str, key: str) -> str:
+    return f"{ANSWER_PREFIX}{task_id}-{key}.json"
 
 
 def attributed(by: str, at: str, words: str) -> str:
@@ -167,8 +167,8 @@ def _digest(doc: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _ended(d: Any, job_id: str, task_dir: Path) -> bool:
-    st = d._daemon_state(job_id)
+def _ended(d: Any, task_id: str, task_dir: Path) -> bool:
+    st = d._daemon_state(task_id)
     state = st.get("state")
     if state in TERMINAL or (state == "held" and not st.get("held_paused")):
         return True
@@ -177,7 +177,7 @@ def _ended(d: Any, job_id: str, task_dir: Path) -> bool:
 
 def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> dict[str, Any]:
     """One email against one envelope, written only when the answer is new."""
-    env = json.loads(path.read_text(encoding="utf-8"))
+    env = both_names.read_json(path)
     seen = [a for a in env.get("request_additions") or [] if isinstance(a, dict)]
     for prior in seen:
         if prior.get("key") == req["key"]:
@@ -193,7 +193,7 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
     _write_as_it_was(path, env)
     task_file = path.with_name(TASK_FILE)
     if path.name == ENVELOPE and task_file.is_file():
-        doc = json.loads(task_file.read_text(encoding="utf-8"))
+        doc = both_names.read_json(task_file)
         _write_as_it_was(
             task_file, {**doc, "request_text": env["request_text"], "request_additions": env["request_additions"]}
         )
@@ -202,7 +202,7 @@ def _decide(d: Any, path: Path, req: dict[str, Any], *, door_closed: bool) -> di
 
 def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
     """The answer to one marker. Nothing here stops, resumes or restarts a job."""
-    task_id = str(req["job_id"])
+    task_id = str(req["task_id"])
     jd = d.task_dir(task_id)
     env, queued = jd / ENVELOPE, d.queue / f"{task_id}.json"
     if _ended(d, task_id, jd):
@@ -215,8 +215,8 @@ def answer(d: Any, req: dict[str, Any]) -> dict[str, Any]:
     return {"result": TASK_ENDED}
 
 
-def _write_answer(d: Any, job_id: str, key: str, out: dict[str, Any]) -> None:
-    path = d.queue / answer_name(job_id, key)
+def _write_answer(d: Any, task_id: str, key: str, out: dict[str, Any]) -> None:
+    path = d.queue / answer_name(task_id, key)
     tmp = path.with_name(f".tmp-{path.name}")
     tmp.write_text(json.dumps(out), encoding="utf-8")
     os.chmod(tmp, 0o644)  # no words in it; the queue dir is what is closed
@@ -235,7 +235,7 @@ def take(d: Any) -> list[str]:
     for marker in markers:
         try:
             req = both_names.read_json(marker)
-            task_id, key = str(req["job_id"]), str(req["key"])
+            task_id, key = str(req["task_id"]), str(req["key"])
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logger.error("unreadable request addition %s: %s", marker.name, type(exc).__name__)
             marker.unlink(missing_ok=True)

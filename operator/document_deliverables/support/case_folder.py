@@ -1,6 +1,6 @@
 """A medical chronology rehearsed on a saved case folder, nothing filed anywhere, and the run scored.
 
-    python -m document_deliverables.support.rehearse_job --kind medical_chronology --case <folder>
+    python -m document_deliverables.support.rehearse_task --kind medical_chronology --case <folder>
         --out <dir> --state <dir> [--worker-cmd "<command>"] [--cap-usd N] [--pages-left N]
 
 The case folder:
@@ -60,7 +60,7 @@ from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.ports.worker import Worker
 from document_deliverables.runs.standins.kit import standin_ports
 from document_deliverables.support import chron_pages, chron_records
-from document_deliverables.support.rehearse_job import PACK_KINDS, FolderDoorway, library_counts
+from document_deliverables.support.rehearse_task import PACK_KINDS, FolderDoorway, library_counts
 from document_deliverables.support.worker_cli import CliWorker
 from document_deliverables.support.paid_guard import refuse_on_client_key
 
@@ -196,9 +196,9 @@ def visits_record(results: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _results(conn: Any, job_id: int) -> dict[str, Any]:
+def _results(conn: Any, task_id: int) -> dict[str, Any]:
     rows = conn.execute(
-        "SELECT step, result_json FROM step_results WHERE job_id = ? ORDER BY generation", (job_id,)
+        "SELECT step, result_json FROM step_results WHERE job_id = ? ORDER BY generation", (task_id,)
     ).fetchall()
     return {str(step): json.loads(value) for step, value in rows}
 
@@ -279,7 +279,7 @@ def run_case(args: argparse.Namespace, tools: Any = None, worker: Worker | None 
         inputs["allowance_approved_pages"] = int(args.approved_pages)
     if "delivered" in folders:
         inputs["revise"] = True
-    job_id = intake.submit(
+    task_id = intake.submit(
         st, registry, kind=KIND, inputs=inputs, routine_id="rehearsal", reply_to="requester",
         now=SystemClock().now(), cost_cap_micros=int(args.cap_usd * 1_000_000),
     )  # fmt: skip
@@ -289,29 +289,29 @@ def run_case(args: argparse.Namespace, tools: Any = None, worker: Worker | None 
         deadline = time.monotonic() + args.timeout_s
         while time.monotonic() < deadline:
             runner.tick()
-            if str(store.job(st.conn, job_id)["state"]) not in ("queued", "running"):
+            if str(store.task(st.conn, task_id)["state"]) not in ("queued", "running"):
                 break
             if runner.sessions:
                 runner.wait_io(0.5)
     finally:
         runner.close()
-    row = store.job(st.conn, job_id)
-    wait = st.conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (job_id,)).fetchone()
+    row = store.task(st.conn, task_id)
+    wait = st.conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (task_id,)).fetchone()
     helped = st.conn.execute(
-        "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
+        "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (task_id,)
     ).fetchone()
     line = {
         "ending": {"state": row["state"], "question": wait[0] if wait else None, "help": helped[0] if helped else None},
         **score(
             folders["records"],
-            _results(st.conn, job_id),
+            _results(st.conn, task_id),
             counts,
-            spend.spend_of(st.conn, job_id),
+            spend.spend_of(st.conn, task_id),
             time.monotonic() - started,
         ),
     }
     (out / "score.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
-    record = visits_record(_results(st.conn, job_id))
+    record = visits_record(_results(st.conn, task_id))
     (out / "visits.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
     shutil.rmtree(out / "cuts", ignore_errors=True)
     return line

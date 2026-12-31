@@ -46,7 +46,7 @@ CASES = [
 IDS = [c[0] for c in CASES]
 
 
-def _job(tmp_path: Path, last: tuple[str, str]) -> str:
+def _task(tmp_path: Path, last: tuple[str, str]) -> str:
     task = _litigation_task(tmp_path, ["running"])
     LitigationLedger(str(tmp_path / "audit.db"), tmp_path / "lq").record(task, last[0], {"reason": last[1]})
     return task
@@ -56,45 +56,45 @@ def _job(tmp_path: Path, last: tuple[str, str]) -> str:
 def test_the_gateway_bind_refuses_every_stopped_state(tmp_path: Path, name, last, cls, code) -> None:
     """Rules 1 and 2. FALSIFIER: on the parent commit every held case binds
     (``bound`` True, with its hold class's wording) and a reply goes out."""
-    task = _job(tmp_path, last)
+    task = _task(tmp_path, last)
     box = FakeMailbox()
     _ack_in_thread(box)
-    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert out["bound"] is False and out["code"] == code, out
     assert "Send nothing to anyone" in out["reason"]
     with pytest.raises(BindingRefused):
         _call(
             _broker(tmp_path, box, LIT_YAML),
             "msgraph_reply_bound",
-            {"kind": "litigation_job", "job_id": task},
+            {"kind": "litigation_task", "task_id": task},
             payload={"comment": "Nothing is needed from you."},
             session_id="s",
         )
     assert box.replies() == []
     row = LitigationLedger(str(tmp_path / "audit.db"), tmp_path / "lq").read(task)
-    assert stop_note.stop_class("litigation_job", row) == cls
+    assert stop_note.stop_class("litigation_task", row) == cls
 
 
 def test_a_waiting_list_is_refused_and_named_waiting(tmp_path: Path) -> None:
     row = {"state": "submitted", "reason": "task_for_workspace: litigation-status.status"}
-    assert stop_note.stop_class("litigation_job", row) == "waiting"
-    assert not stop_note.held_silent("litigation_job", row)
+    assert stop_note.stop_class("litigation_task", row) == "waiting"
+    assert not stop_note.held_silent("litigation_task", row)
 
 
 def test_a_delivered_list_still_binds_and_is_not_code_sent(tmp_path: Path) -> None:
     """Rule 3: the delivered reply stays the DELIVER turn's, worded as today."""
-    assert "litigation_job" not in reply_text.CODE_SENT_KINDS
+    assert "litigation_task" not in reply_text.CODE_SENT_KINDS
     task = _litigation_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
-    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert out["bound"] is True, out
     row = LitigationLedger(str(tmp_path / "audit.db"), tmp_path / "lq").read(task)
-    assert stop_note.stop_class("litigation_job", row) is None
+    assert stop_note.stop_class("litigation_task", row) is None
 
 
 def test_task_note_send_still_refuses_litigation() -> None:
     """The broker's code-sent verb is drafting only: nothing new can send a
     litigation reply in code."""
-    # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
-    assert reply_text.CODE_SENT_KINDS == {"drafting_job", "handover_job"}
+    # The hand-over's reply is code's too (handed_return.py); it has no stops to be silent about.
+    assert reply_text.CODE_SENT_KINDS == {"drafting_task", "handed_task"}

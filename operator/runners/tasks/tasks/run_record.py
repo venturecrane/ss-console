@@ -110,10 +110,10 @@ def known_stage(stage: str | None, stages: Mapping[str, Any] | None = None) -> s
     return stage if stage in stages else None
 
 
-def stages_of(d: Any, job_id: str) -> Mapping[str, Any] | None:
+def stages_of(d: Any, task_id: str) -> Mapping[str, Any] | None:
     """The lane's stage table for this job (``run_stages``), or None."""
     fn = getattr(d, "run_stages", None)
-    table = fn(job_id) if callable(fn) else None
+    table = fn(task_id) if callable(fn) else None
     return table if isinstance(table, Mapping) else None
 
 

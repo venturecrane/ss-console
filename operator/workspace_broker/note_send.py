@@ -66,7 +66,7 @@ from .note_ledger import NEW_MESSAGE_REF_PREFIX, NoteExists, text_digest
 from .recipient_policy import normalize_address, sender_key
 
 VERBS: tuple[str, ...] = ("note_send",)
-KIND = "note_job"
+KIND = "note_task"
 WHY_MAX = 300
 #: Who asked for the note: the work runner's question
 #: (``workrunner:<seat job>:<wait id>:<code>``). A hand note names none.
@@ -115,7 +115,7 @@ def _settled(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, bool | No
 
 
 def _answer(outcome: str, row: dict[str, Any] | None, *, why: str = "", **extra: Any) -> dict[str, Any]:
-    out: dict[str, Any] = {"ok": True, "outcome": outcome, "job_id": str((row or {}).get("id") or "")}
+    out: dict[str, Any] = {"ok": True, "outcome": outcome, "task_id": str((row or {}).get("id") or "")}
     if row:
         out.update({"requester": row["requester"], "origin": row.get("origin")})
     if why:
@@ -191,7 +191,7 @@ def _send(broker: BrokerContext, row: dict[str, Any], pid: int, uid: int | None)
     words = delivered_matter.stored(row)
     payload = {"comment": words, "html": plain_html(words)}
     request = {
-        "binding": {"kind": KIND, "job_id": row["id"]},
+        "binding": {"kind": KIND, "task_id": row["id"]},
         "payload": payload,
         "audit_extra": {"sent_by": "note_send"},
     }
@@ -277,7 +277,7 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     row = note_verbs.ledger(broker).find_row(p["request_ref"], p["text"], note_verbs._ledger_subject(p))
     settled = _settled(broker, row) if row else None
     out: dict[str, Any] = {
-        "job_id": (row or {}).get("id") or "",
+        "task_id": (row or {}).get("id") or "",
         "sent": settled[0] if settled else None,
         "hand_filing": None,
         "filed_wait": None,
@@ -292,7 +292,7 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
         except note_hand_filing.Unreadable as exc:
             out["hand_filing"] = {"unreadable": note_hand_filing.unreadable(str(exc))}
         else:
-            out["hand_filing"] = None if task is None else {"job_id": task, "why": note_hand_filing.refusal(task)}
+            out["hand_filing"] = None if task is None else {"task_id": task, "why": note_hand_filing.refusal(task)}
     return out
 
 

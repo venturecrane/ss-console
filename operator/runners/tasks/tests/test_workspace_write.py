@@ -17,7 +17,7 @@ import pytest
 from tasks import workspace_plan as wp, workspace_take as wt, workspace_write as ww
 from tasks.hand_delivery import Refused
 
-JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
+TASK = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 BINDING = wt.Binding(noun="tally", waiting="queued", marker_max=40, debit_now=False, busy=ww.busy)
 
 
@@ -25,11 +25,11 @@ class Broker:
     def __init__(self) -> None:
         self.rows: dict[str, dict[str, Any]] = {}
 
-    def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.rows.get(job_id)
+    def status(self, task_id: str) -> dict[str, Any] | None:
+        return self.rows.get(task_id)
 
 
-class Lane:
+class WorkKind:
     """A lane as the frame sees it: daemon state per job, a broker's rows, a queue, a run dir."""
 
     def __init__(self, root: Path) -> None:
@@ -44,39 +44,41 @@ class Lane:
         self.plans = 0
         self.crash_after: int | None = None
 
-    def _daemon_state(self, job_id: str) -> dict[str, Any]:
-        return dict(self.states.get(job_id, {}))
+    def _daemon_state(self, task_id: str) -> dict[str, Any]:
+        return dict(self.states.get(task_id, {}))
 
-    def _write_state(self, job_id: str, **kw: Any) -> None:
-        self.states.setdefault(job_id, {}).update(kw)
+    def _write_state(self, task_id: str, **kw: Any) -> None:
+        self.states.setdefault(task_id, {}).update(kw)
 
-    def task_dir(self, job_id: str) -> Path:
-        return self.run_dir / "tasks" / job_id
+    def task_dir(self, task_id: str) -> Path:
+        return self.run_dir / "tasks" / task_id
 
 
-def _parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(rec, dict) or rec.get("job_id") != job_id or not isinstance(rec.get("numbers"), list):
+def _parse(rec: Any, task_id: str, env: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(rec, dict) or rec.get("task_id") != task_id or not isinstance(rec.get("numbers"), list):
         raise ValueError("not a tally record")
     return {"numbers": [int(n) for n in rec["numbers"]]}
 
 
-def _plan(lane: Lane, job_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
-    lane.plans += 1
-    if lane.seat_base < 0:
+def _plan(
+    work_kind: WorkKind, task_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path
+) -> dict[str, Any]:
+    work_kind.plans += 1
+    if work_kind.seat_base < 0:
         raise ww.Transient("the seat answered 503")
-    return {"base": lane.seat_base, "adds": fields["numbers"]}
+    return {"base": work_kind.seat_base, "adds": fields["numbers"]}
 
 
-def _apply(lane: Lane, job_id: str, plan: dict[str, Any]) -> None:
-    done = int(lane._daemon_state(job_id).get("adds_done") or 0)
+def _apply(work_kind: WorkKind, task_id: str, plan: dict[str, Any]) -> None:
+    done = int(work_kind._daemon_state(task_id).get("adds_done") or 0)
     for i, n in enumerate(plan["adds"]):
         if i < done:
             continue  # saved before: never written twice
-        if lane.crash_after is not None and i == lane.crash_after:
-            lane.crash_after = None
+        if work_kind.crash_after is not None and i == work_kind.crash_after:
+            work_kind.crash_after = None
             raise OSError("the volume answered EIO")
-        lane.written.append(n)
-        lane._write_state(job_id, adds_done=i + 1)
+        work_kind.written.append(n)
+        work_kind._write_state(task_id, adds_done=i + 1)
 
 
 WRITER = ww.Writer(
@@ -90,191 +92,212 @@ WRITER = ww.Writer(
 )
 
 
-def _waiting(tmp_path: Path) -> Lane:
-    lane = Lane(tmp_path)
-    (lane.queue / f"{JOB}.json").write_text(json.dumps({"requester": "staff@firm.test"}))
-    lane.broker.rows[JOB] = {"state": "queued", "reason": "task_for_workspace: tally"}
-    return lane
+def _waiting(tmp_path: Path) -> WorkKind:
+    work_kind = WorkKind(tmp_path)
+    (work_kind.queue / f"{TASK}.json").write_text(json.dumps({"requester": "staff@firm.test"}))
+    work_kind.broker.rows[TASK] = {"state": "queued", "reason": "task_for_workspace: tally"}
+    return work_kind
 
 
-def _taken(tmp_path: Path) -> Lane:
-    lane = _waiting(tmp_path)
-    lane.states[JOB] = {"state": ww.DOCUMENT_DELIVERABLES, "taken_by": ww.DOCUMENT_DELIVERABLES, "claimed": False}
-    lane.broker.rows[JOB] = {"state": "running", "reason": "workrunner: taken by the firm's workspace (tally)"}
-    return lane
+def _taken(tmp_path: Path) -> WorkKind:
+    work_kind = _waiting(tmp_path)
+    work_kind.states[TASK] = {"state": ww.DOCUMENT_DELIVERABLES, "taken_by": ww.DOCUMENT_DELIVERABLES, "claimed": False}
+    work_kind.broker.rows[TASK] = {"state": "running", "reason": "workrunner: taken by the firm's workspace (tally)"}
+    return work_kind
 
 
-def _run(lane: Lane, capsys, rec: Any, **kw: Any) -> tuple[int, dict[str, Any]]:
+def _run(work_kind: WorkKind, capsys, rec: Any, **kw: Any) -> tuple[int, dict[str, Any]]:
     kw.setdefault("by", ww.DOCUMENT_DELIVERABLES)
-    code = ww.run(lane, JOB, rec, WRITER, **kw)
+    code = ww.run(work_kind, TASK, rec, WRITER, **kw)
     return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
 
-REC = {"job_id": JOB, "numbers": [3, 4, 5]}
+REC = {"task_id": TASK, "numbers": [3, 4, 5]}
 
 
-def _dry(lane: Lane, capsys, rec: Any = REC) -> dict[str, Any]:
-    code, out = _run(lane, capsys, rec, dry_run=True, confirm=None)
+def _dry(work_kind: WorkKind, capsys, rec: Any = REC) -> dict[str, Any]:
+    code, out = _run(work_kind, capsys, rec, dry_run=True, confirm=None)
     assert code == ww.DONE, out
     return out
 
 
-def _confirm(lane: Lane, capsys, dry: dict[str, Any], rec: Any = REC) -> tuple[int, dict[str, Any]]:
-    return _run(lane, capsys, rec, dry_run=False, confirm=dry["digest"], plan_seen=dry["plan"])
+def _confirm(work_kind: WorkKind, capsys, dry: dict[str, Any], rec: Any = REC) -> tuple[int, dict[str, Any]]:
+    return _run(work_kind, capsys, rec, dry_run=False, confirm=dry["digest"], plan_seen=dry["plan"])
 
 
 def test_a_dry_run_reads_a_waiting_task_and_writes_nothing(tmp_path, capsys) -> None:
-    lane = _waiting(tmp_path)
-    out = _dry(lane, capsys)
+    work_kind = _waiting(tmp_path)
+    out = _dry(work_kind, capsys)
     assert out["dry_run"] is True and out["adds"] == 3 and out["digest"] and out["plan"]
-    assert lane.written == [] and lane.states == {}
+    assert work_kind.written == [] and work_kind.states == {}
 
 
 def test_a_dry_run_is_refused_for_a_task_the_seats_own_route_claimed(tmp_path, capsys) -> None:
-    lane = _waiting(tmp_path)
-    lane.states[JOB] = {"claimed": True}
-    lane.broker.rows[JOB] = {"state": "running", "reason": ""}
-    code, out = _run(lane, capsys, REC, dry_run=True, confirm=None)
+    work_kind = _waiting(tmp_path)
+    work_kind.states[TASK] = {"claimed": True}
+    work_kind.broker.rows[TASK] = {"state": "running", "reason": ""}
+    code, out = _run(work_kind, capsys, REC, dry_run=True, confirm=None)
     assert code == ww.REFUSED and "only a waiting job" in out["refused"]
 
 
 def test_a_live_write_needs_the_open_take(tmp_path, capsys) -> None:
-    lane = _waiting(tmp_path)
-    dry = _dry(lane, capsys)
-    code, out = _confirm(lane, capsys, dry)
-    assert code == ww.REFUSED and "not taken" in out["refused"] and lane.written == []
+    work_kind = _waiting(tmp_path)
+    dry = _dry(work_kind, capsys)
+    code, out = _confirm(work_kind, capsys, dry)
+    assert code == ww.REFUSED and "not taken" in out["refused"] and work_kind.written == []
 
 
 def test_a_confirm_writes_once_and_a_repeat_writes_nothing(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
-    code, out = _confirm(lane, capsys, dry)
-    assert code == ww.DONE and out["ok"] is True and lane.written == [3, 4, 5]
-    code, out = _confirm(lane, capsys, dry)
-    assert code == ww.DONE and out["already"] is True and lane.written == [3, 4, 5]
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
+    code, out = _confirm(work_kind, capsys, dry)
+    assert code == ww.DONE and out["ok"] is True and work_kind.written == [3, 4, 5]
+    code, out = _confirm(work_kind, capsys, dry)
+    assert code == ww.DONE and out["already"] is True and work_kind.written == [3, 4, 5]
 
 
 def test_a_confirm_of_another_digest_or_plan_writes_nothing(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
-    code, out = _run(lane, capsys, REC, dry_run=False, confirm="0" * 16, plan_seen=dry["plan"])
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
+    code, out = _run(work_kind, capsys, REC, dry_run=False, confirm="0" * 16, plan_seen=dry["plan"])
     assert code == ww.REFUSED and "digest" in out["refused"]
-    lane.seat_base = 101  # the seat moved between the checked dry run and the confirm
-    code, out = _confirm(lane, capsys, dry)
-    assert code == ww.CHANGED and out["changed"] is True and lane.written == [] and ww.WRITING not in lane.states[JOB]
+    work_kind.seat_base = 101  # the seat moved between the checked dry run and the confirm
+    code, out = _confirm(work_kind, capsys, dry)
+    assert (
+        code == ww.CHANGED
+        and out["changed"] is True
+        and work_kind.written == []
+        and ww.WRITING not in work_kind.states[TASK]
+    )
 
 
 def test_the_plan_is_saved_before_the_first_write_and_a_crash_is_finished_never_doubled(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
-    lane.crash_after = 1
-    code, out = _confirm(lane, capsys, dry)
-    assert code == ww.PARTWAY and lane.written == [3]
-    assert lane.states[JOB][ww.WRITING]["digest"] == dry["digest"] and ww.WRITTEN not in lane.states[JOB]
-    plans = lane.plans
-    lane.seat_base = 999  # the seat moved after the first write: the saved plan, not a new read, finishes it
-    code, out = _confirm(lane, capsys, dry)
-    assert code == ww.DONE and lane.written == [3, 4, 5] and lane.plans == plans
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
+    work_kind.crash_after = 1
+    code, out = _confirm(work_kind, capsys, dry)
+    assert code == ww.PARTWAY and work_kind.written == [3]
+    assert work_kind.states[TASK][ww.WRITING]["digest"] == dry["digest"] and ww.WRITTEN not in work_kind.states[TASK]
+    plans = work_kind.plans
+    work_kind.seat_base = 999  # the seat moved after the first write: the saved plan, not a new read, finishes it
+    code, out = _confirm(work_kind, capsys, dry)
+    assert code == ww.DONE and work_kind.written == [3, 4, 5] and work_kind.plans == plans
 
 
 def test_one_record_per_task_once_a_write_began(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
-    lane.crash_after = 1
-    _confirm(lane, capsys, dry)
-    other = {"job_id": JOB, "numbers": [9]}
-    code, out = _run(lane, capsys, other, dry_run=False, confirm="x", plan_seen="y")
-    assert code == ww.REFUSED and "another record" in out["refused"] and lane.written == [3]
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
+    work_kind.crash_after = 1
+    _confirm(work_kind, capsys, dry)
+    other = {"task_id": TASK, "numbers": [9]}
+    code, out = _run(work_kind, capsys, other, dry_run=False, confirm="x", plan_seen="y")
+    assert code == ww.REFUSED and "another record" in out["refused"] and work_kind.written == [3]
 
 
 def test_a_write_begun_is_finished_from_its_saved_plan_keyed_by_the_task_alone(tmp_path, capsys) -> None:
     """Review item 8 (2026-12-09). FALSIFIER: read the record handed in and refuse it as another record."""
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
-    lane.crash_after = 1
-    _confirm(lane, capsys, dry)
-    other = {"job_id": JOB, "numbers": [9]}
-    again = _dry(lane, capsys, other)
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
+    work_kind.crash_after = 1
+    _confirm(work_kind, capsys, dry)
+    other = {"task_id": TASK, "numbers": [9]}
+    again = _dry(work_kind, capsys, other)
     assert again["finishing"] is True and (again["digest"], again["plan"]) == (dry["digest"], dry["plan"])
-    code, out = _confirm(lane, capsys, again, other)
-    assert code == ww.DONE and lane.written == [3, 4, 5] and lane.states[JOB][ww.WRITTEN] == dry["digest"]
+    code, out = _confirm(work_kind, capsys, again, other)
+    assert code == ww.DONE and work_kind.written == [3, 4, 5] and work_kind.states[TASK][ww.WRITTEN] == dry["digest"]
 
 
 def test_a_write_begun_holds_the_take_until_its_confirm_finishes(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
-    lane.crash_after = 0
-    _confirm(lane, capsys, dry)
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
+    work_kind.crash_after = 0
+    _confirm(work_kind, capsys, dry)
     with pytest.raises(Refused, match="run its confirm again"):
-        BINDING.held_by(lane._daemon_state(JOB))
-    _confirm(lane, capsys, dry)
-    BINDING.held_by(lane._daemon_state(JOB))  # finished: a release or an end may go on
+        BINDING.held_by(work_kind._daemon_state(TASK))
+    _confirm(work_kind, capsys, dry)
+    BINDING.held_by(work_kind._daemon_state(TASK))  # finished: a release or an end may go on
 
 
 def test_a_work_kind_whose_apply_ends_the_task_is_finished_by_the_same_confirm_after_a_crash(tmp_path, capsys) -> None:
     """A lane's apply may record the job delivered (its daemon state no longer the take's) and then die before
     ``written`` is saved: the same confirm finishes it, the lane's apply running once more, idempotently."""
-    lane = _taken(tmp_path)
-    dry = _dry(lane, capsys)
+    work_kind = _taken(tmp_path)
+    dry = _dry(work_kind, capsys)
     real = WRITER.apply
     calls: list[int] = []
 
-    def ends_then_dies(work_kind_: Lane, job_id: str, plan: dict[str, Any]) -> None:
+    def ends_then_dies(work_kind_: WorkKind, task_id: str, plan: dict[str, Any]) -> None:
         calls.append(1)
-        real(work_kind_, job_id, plan)
-        work_kind_._write_state(job_id, state="delivered")
-        work_kind_.broker.rows[job_id] = {"state": "delivered", "reason": ""}
+        real(work_kind_, task_id, plan)
+        work_kind_._write_state(task_id, state="delivered")
+        work_kind_.broker.rows[task_id] = {"state": "delivered", "reason": ""}
         if len(calls) == 1:
             raise OSError("killed after the delivered record")
 
     w = ww.Writer(**{**WRITER.__dict__, "apply": ends_then_dies})
     code = ww.run(
-        lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.DOCUMENT_DELIVERABLES, plan_seen=dry["plan"]
+        work_kind,
+        TASK,
+        REC,
+        w,
+        dry_run=False,
+        confirm=dry["digest"],
+        by=ww.DOCUMENT_DELIVERABLES,
+        plan_seen=dry["plan"],
     )
-    assert code == ww.PARTWAY and ww.WRITTEN not in lane.states[JOB]
+    assert code == ww.PARTWAY and ww.WRITTEN not in work_kind.states[TASK]
     code = ww.run(
-        lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.DOCUMENT_DELIVERABLES, plan_seen=dry["plan"]
+        work_kind,
+        TASK,
+        REC,
+        w,
+        dry_run=False,
+        confirm=dry["digest"],
+        by=ww.DOCUMENT_DELIVERABLES,
+        plan_seen=dry["plan"],
     )
-    assert code == ww.DONE and len(calls) == 2 and lane.written == [3, 4, 5]
-    assert lane.states[JOB][ww.WRITTEN] == dry["digest"]
+    assert code == ww.DONE and len(calls) == 2 and work_kind.written == [3, 4, 5]
+    assert work_kind.states[TASK][ww.WRITTEN] == dry["digest"]
     capsys.readouterr()
 
 
 def test_a_read_that_fails_for_now_asks_for_the_same_command_again(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    lane.seat_base = -1
-    code, out = _run(lane, capsys, REC, dry_run=True, confirm=None)
+    work_kind = _taken(tmp_path)
+    work_kind.seat_base = -1
+    code, out = _run(work_kind, capsys, REC, dry_run=True, confirm=None)
     assert code == ww.PARTWAY and out["retry"] is True
 
 
 def test_a_record_that_is_not_one_is_refused(tmp_path, capsys) -> None:
-    lane = _taken(tmp_path)
-    code, out = _run(lane, capsys, {"job_id": JOB}, dry_run=True, confirm=None)
+    work_kind = _taken(tmp_path)
+    code, out = _run(work_kind, capsys, {"task_id": TASK}, dry_run=True, confirm=None)
     assert code == ww.REFUSED and "not a tally record" in out["refused"]
-    code, out = _run(lane, capsys, REC, dry_run=True, confirm=None, by="someone")
+    code, out = _run(work_kind, capsys, REC, dry_run=True, confirm=None, by="someone")
     assert code == ww.REFUSED and "only the Document Deliverables System" in out["refused"]
 
 
-READER = wp.Reader(binding=BINDING, read=lambda lane, job_id, env: {"base": lane.seat_base, "to": env["requester"]})
+READER = wp.Reader(
+    binding=BINDING, read=lambda work_kind, task_id, env: {"base": work_kind.seat_base, "to": env["requester"]}
+)
 
 
-def _read(lane: Lane, capsys, by: str = ww.DOCUMENT_DELIVERABLES) -> tuple[int, dict[str, Any]]:
-    code = wp.run(lane, JOB, READER, by=by)
+def _read(work_kind: WorkKind, capsys, by: str = ww.DOCUMENT_DELIVERABLES) -> tuple[int, dict[str, Any]]:
+    code = wp.run(work_kind, TASK, READER, by=by)
     return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
 
 def test_the_plan_read_answers_a_waiting_or_taken_task_and_writes_nothing(tmp_path, capsys) -> None:
-    for lane in (_waiting(tmp_path / "a"), _taken(tmp_path / "b")):
-        before = json.dumps(lane.states, sort_keys=True)
-        code, out = _read(lane, capsys)
-        assert code == wp.DONE and out == {"ok": True, "job_id": JOB, "base": 100, "to": "staff@firm.test"}
-        assert json.dumps(lane.states, sort_keys=True) == before and lane.written == []
+    for work_kind in (_waiting(tmp_path / "a"), _taken(tmp_path / "b")):
+        before = json.dumps(work_kind.states, sort_keys=True)
+        code, out = _read(work_kind, capsys)
+        assert code == wp.DONE and out == {"ok": True, "task_id": TASK, "base": 100, "to": "staff@firm.test"}
+        assert json.dumps(work_kind.states, sort_keys=True) == before and work_kind.written == []
 
 
 def test_the_plan_read_refuses_a_task_the_seats_own_route_runs_or_that_ended(tmp_path, capsys) -> None:
-    lane = _waiting(tmp_path)
-    lane.broker.rows[JOB] = {"state": "delivered", "reason": ""}
-    code, out = _read(lane, capsys)
+    work_kind = _waiting(tmp_path)
+    work_kind.broker.rows[TASK] = {"state": "delivered", "reason": ""}
+    code, out = _read(work_kind, capsys)
     assert code == wp.REFUSED and out == {"ok": False, "refused": "not_waiting", "code": "not_waiting"}
     code, out = _read(_taken(tmp_path / "t"), capsys, by="someone")
     assert code == wp.REFUSED and out == {"ok": False, "refused": "bad_by", "code": "bad_by"}

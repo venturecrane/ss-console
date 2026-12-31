@@ -154,7 +154,7 @@ KEYS = (
     "label",
     "source",
     "prior_draft",
-    "prior_job",
+    "prior_task",
     "held",
     "paper",
     *served_form.FORM_KEYS,
@@ -204,7 +204,7 @@ class ServedSet:
     #: the delivery's thread revises it (``workspace_broker/drafting_route``).
     #: "" for every other set. Any other draft on the matter stops the job.
     prior_draft: str = ""
-    prior_job: str = ""
+    prior_task: str = ""
     #: A form interrogatory set's own keys (``served_form.py``); empty for any
     #: other set, and for an SMD form set that names none. Defaults, so a plan
     #: frozen before these keys existed still loads.
@@ -362,11 +362,11 @@ def _values(i: int, raw: dict[str, Any], problems: list[str]) -> None:
         problems.append(f"set {i}: drafted_by must be one of {list(DRAFTERS)}")
     if "source" in raw and (not isinstance(raw["source"], str) or not raw["source"].strip()):
         problems.append(f"set {i}: source must name the matter file's document")
-    for k in ("prior_draft", "prior_job"):
+    for k in ("prior_draft", "prior_task"):
         if k in raw and (not isinstance(raw[k], str) or not raw[k].strip()):
             problems.append(f"set {i}: {k} must name the delivered draft's file and its job")
-    if ("prior_draft" in raw) != ("prior_job" in raw):
-        problems.append(f"set {i}: prior_draft and prior_job go together")
+    if ("prior_draft" in raw) != ("prior_task" in raw):
+        problems.append(f"set {i}: prior_draft and prior_task go together")
     if HELD in raw and (not isinstance(raw[HELD], str) or not raw[HELD].strip() or not held(raw)):
         problems.append(f'set {i}: "held" names why, on a set drafted by smd that names its source')
     if PAPER in raw and (not isinstance(raw[PAPER], str) or not raw[PAPER].strip() or not raw.get(HELD)):
@@ -419,7 +419,7 @@ def _one(
         str(raw.get("label") or "").strip(),
         str(raw.get("source") or "").strip(),
         str(raw.get("prior_draft") or "").strip(),
-        str(raw.get("prior_job") or "").strip(),
+        str(raw.get("prior_task") or "").strip(),
         **form,
         first_number=first,
         held=str(raw.get(HELD) or "").strip(),
@@ -643,7 +643,7 @@ def outcomes(served: list[ServedSet], plan: list[dict[str, Any]], names: dict[st
         key = by_index.get(i)
         if s.prior_draft:
             out.append({"set": s.label, "drafted_by": OPERATOR, "status": FILED, "document": s.prior_draft,
-                        PRIOR: True, "prior_job": s.prior_job, "told": True})  # fmt: skip
+                        PRIOR: True, "prior_task": s.prior_task, "told": True})  # fmt: skip
         elif s.drafted_by == OPERATOR and key in names:
             out.append({"set": s.label, "drafted_by": s.drafted_by, "status": FILED, "document": names[key]})
         else:
@@ -691,7 +691,7 @@ def to_file(found: list[ServedSet]) -> str:
     rows = []
     for s in found:
         drop = {"other_label", "source", "request_text", *([] if s.form else served_form.FORM_KEYS)}
-        drop |= set() if s.prior_draft else {"prior_draft", "prior_job"}
+        drop |= set() if s.prior_draft else {"prior_draft", "prior_task"}
         drop |= set() if s.request_count is not None else {COUNT}  # a held form set (``held``)
         drop |= {FIRST} if s.first_number == 1 else set()  # absent reads as 1
         drop |= {k for k in (HELD, PAPER, "set_number", "propounding_party", "responding_party") if not getattr(s, k)}

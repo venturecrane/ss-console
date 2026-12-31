@@ -876,44 +876,44 @@ def test_the_review_counts_repeat_asks_tasks_and_notes(hr, hs, paths):
     _request("c0", _OTHER, "t-c")  # one email in a thread is not a repeat ask
     rows = [
         {
-            "lane": "medchron",
+            "work_kind": "medchron",
             "state": "held",
             "hold_class": "another_person",
             "request_ref": "<a0@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "staff_unresolved",
             "request_ref": "<b0@x>",
         },
         {
-            "lane": "medchron",
+            "work_kind": "medchron",
             "state": "held",
             "hold_class": "which_chronology",
             "request_ref": "<gone@x>",
         },
-        {"lane": "demand", "state": "failed", "hold_class": None, "request_ref": "<c0@x>"},
+        {"work_kind": "demand", "state": "failed", "hold_class": None, "request_ref": "<c0@x>"},
         {
-            "lane": "medchron",
+            "work_kind": "medchron",
             "state": "held",
             "hold_class": "smd_finishing",
             "request_ref": "<a1@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "nothing_in_scope",
             "request_ref": "<a2@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "nothing_in_scope",
             "request_ref": "<b1@x>",
         },
         {
-            "lane": "litigation",
+            "work_kind": "litigation",
             "state": "held",
             "hold_class": "nothing_in_scope",
             "request_ref": "<b2@x>",

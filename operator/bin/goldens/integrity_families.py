@@ -103,8 +103,8 @@ FAMILIES: tuple[Family, ...] = (
         "*",
         f"{_RG}/lane_endings/allowed-changes.json",
         "inplace",
-        tests=("test_lane_goldens.py",),
-        checks=(f"{_RT}/test_lane_goldens.py",),
+        tests=("test_work_kind_goldens.py",),
+        checks=(f"{_RT}/test_work_kind_goldens.py",),
     ),
     Family(
         "paid_calls",

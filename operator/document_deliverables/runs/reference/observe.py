@@ -103,8 +103,8 @@ def _observe(
         act_keys[eff[0]] = applied[eff[0]]
     calls: Counter[tuple[str, int]] = Counter()
     for (key,) in sdb.execute("SELECT idem_key FROM model_calls"):
-        job_id, generation, step = spend.parse_call_idem_key(key)
-        if job_id == primary:
+        task_id, generation, step = spend.parse_call_idem_key(key)
+        if task_id == primary:
             calls[(step, generation)] += 1
     return Observed(
         state=jobrow["state"],

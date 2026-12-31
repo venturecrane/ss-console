@@ -58,7 +58,7 @@ def v(tmp_path):
     return verbs
 
 
-def _job(v, matter: str, *, deliver: bool = True, covered: dict | None = BROKEN) -> str:
+def _task(v, matter: str, *, deliver: bool = True, covered: dict | None = BROKEN) -> str:
     env = {
         "matter": {"id": matter, "number": f"2026-PI-{matter}", "title": "Sample v. Sample"},
         "units": [{"client_name": "Dana Sample", "surname": "Sample", "dob": "03/04/1975"}],
@@ -66,32 +66,32 @@ def _job(v, matter: str, *, deliver: bool = True, covered: dict | None = BROKEN)
         "requested_by": "admin@example.test",
     }
     out = medchron_dispatch(v, "medchron_task_submit", {"envelope": env}, GATEWAY_PID, ROOT)
-    task_id = out["job_id"]
+    task_id = out["task_id"]
     medchron_dispatch(
-        v, "medchron_task_record", {"job_id": task_id, "state": "running", "fields": {}}, GATEWAY_PID, ROOT
+        v, "medchron_task_record", {"task_id": task_id, "state": "running", "fields": {}}, GATEWAY_PID, ROOT
     )
     if deliver:
         fields = {"covered": covered} if covered is not None else {}
         medchron_dispatch(
-            v, "medchron_task_record", {"job_id": task_id, "state": "delivered", "fields": fields}, GATEWAY_PID, ROOT
+            v, "medchron_task_record", {"task_id": task_id, "state": "delivered", "fields": fields}, GATEWAY_PID, ROOT
         )
     return task_id
 
 
-def _call(v, job_id: str, covered=FIXED, *, dry_run: bool = False, uid=ROOT) -> dict:
-    return medchron_dispatch(v, VERB, {"job_id": job_id, "covered": covered, "dry_run": dry_run}, GATEWAY_PID, uid)
+def _call(v, task_id: str, covered=FIXED, *, dry_run: bool = False, uid=ROOT) -> dict:
+    return medchron_dispatch(v, VERB, {"task_id": task_id, "covered": covered, "dry_run": dry_run}, GATEWAY_PID, uid)
 
 
-def _row(v, job_id: str) -> dict:
+def _row(v, task_id: str) -> dict:
     conn = sqlite3.connect(v.db_path)
-    raw = conn.execute("SELECT covered_json FROM medchron_tasks WHERE id=?", (job_id,)).fetchone()[0]
+    raw = conn.execute("SELECT covered_json FROM medchron_tasks WHERE id=?", (task_id,)).fetchone()[0]
     n = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action_type='MEDCHRON_COVERAGE_RECOMPUTED'").fetchone()[0]
     conn.close()
     return {"covered": json.loads(raw) if raw else None, "audits": n}
 
 
 def test_a_delivered_record_is_replaced_once_and_audited_in_counts(v):
-    task_id = _job(v, "m-1")
+    task_id = _task(v, "m-1")
     dry = _call(v, task_id, dry_run=True)
     assert dry["outcome"] == "recomputed" and _row(v, task_id)["covered"]["covered"] == []
     out = _call(v, task_id)
@@ -115,15 +115,15 @@ def test_a_delivered_record_is_replaced_once_and_audited_in_counts(v):
 
 def test_only_a_delivered_row_with_a_record_is_touched(v):
     assert _call(v, "01NOSUCHJOB")["outcome"] == "unknown_job"
-    running = _job(v, "m-2", deliver=False)
+    running = _task(v, "m-2", deliver=False)
     assert _call(v, running)["outcome"] == "not_delivered"
-    bare = _job(v, "m-3", covered=None)
+    bare = _task(v, "m-3", covered=None)
     assert _call(v, bare)["outcome"] == "no_record"
     assert _row(v, bare)["covered"] is None
 
 
 def test_a_malformed_record_is_refused_and_nothing_changes(v):
-    task_id = _job(v, "m-4")
+    task_id = _task(v, "m-4")
     with pytest.raises(ValueError):
         _call(v, task_id, {"covered": ["a1"], "uncovered": ["a1"]})
     with pytest.raises(ValueError):
@@ -132,7 +132,7 @@ def test_a_malformed_record_is_refused_and_nothing_changes(v):
 
 
 def test_no_caller_but_root_reaches_it(v):
-    task_id = _job(v, "m-5")
+    task_id = _task(v, "m-5")
     for uid in (AGENT_UID, None):
         with pytest.raises(PermissionError):
             _call(v, task_id, uid=uid)

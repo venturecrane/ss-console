@@ -103,16 +103,16 @@ def test_a_run_whose_driver_began_before_the_pull_starts_its_next_step_by_the_ol
     assert old != executor.CHILD_ARGV
     monkeypatch.setattr(executor, "CHILD_ARGV", old)
     rt = _support.make_runtime(tmp_path)
-    job = _support.submit(rt, "scripted", {"label": "a"})
+    task = _support.submit(rt, "scripted", {"label": "a"})
     runner = Runner(rt, slots=1)
     runner.start()
     try:
         for _ in range(600):
             runner.tick()
             time.sleep(0.05)
-            if store.job(rt.store.conn, job)["state"] == "finished":
+            if store.task(rt.store.conn, task)["state"] == "finished":
                 break
-        assert store.job(rt.store.conn, job)["state"] == "finished"
+        assert store.task(rt.store.conn, task)["state"] == "finished"
     finally:
         runner.close()
     _says_no_module(tmp_path, but="kinds")
