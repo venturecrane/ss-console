@@ -629,7 +629,5 @@
     "load.visits",
     "load.visit_writer"
   ],
-  "records/kit": ["<file>"],
-  "demand/namec": ["<file>"],
-  "demand/namec_by_attorney": ["<file>"]
+  "records/kit": ["<file>"]
 }

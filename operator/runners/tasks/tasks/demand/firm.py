@@ -209,11 +209,6 @@ LAYOUT_REQUIRED = {
 #: other's output and the audit's cache design needs live calls.
 BATCHABLE_STAGES = ("vision", "digest", "condense")
 LAYOUTS = ("house", "numbered", "boxed")
-#: THE ONE PLACE a layout's former name is still accepted: ``boxed`` had another
-#: until 2026-12-30, held here as its sha256. Only a firm's saved
-#: ``demand-firm.yaml`` may still say it, and only for one release: once every
-#: firm's file says ``boxed``, delete this map and ``layout_name``.
-FORMER_LAYOUTS = {"cbecfdcdcafed9d48ca44a465cb9b7ae563eade3808a66fc004f32dfc9d99146": "boxed"}
 VARIANTS = ("pre_suit", "litigation")
 ATTORNEY_KEYS = ("signer", "title", "initials")
 #: ``format``: the name of an entry in the optional ``formats`` section. Absent,
@@ -229,26 +224,6 @@ OPTIONAL_SECTIONS = ("formats",)
 
 class DemandConfigError(FirmConfigError):
     """The demand inputs are missing, malformed, or do not match their pins."""
-
-
-def layout_name(saved: Any) -> Any:
-    """The present name of a layout a settings file names; anything else as it is."""
-    if not isinstance(saved, str):
-        return saved
-    return FORMER_LAYOUTS.get(hashlib.sha256(saved.encode("utf-8")).hexdigest(), saved)
-
-
-def _present_layouts(data: dict[str, Any]) -> dict[str, Any]:
-    """A valid file's settings with every variant's layout under its present
-    name, so no reader of a loaded firm ever meets a former one."""
-
-    def variants(body: dict[str, Any]) -> dict[str, Any]:
-        return {n: {**v, "layout": layout_name(v["layout"])} if "layout" in v else v for n, v in body.items()}
-
-    out = {**data, "variants": variants(data["variants"])}
-    if "formats" in data:
-        out["formats"] = {name: variants(body) for name, body in data["formats"].items()}
-    return out
 
 
 def _type_ok(value: Any, kind: str) -> bool:
@@ -369,7 +344,7 @@ def _variant_problems(where: str, v: Any, inputs: dict[str, Any]) -> list[str]:
     kinds = {**VARIANT_KEYS, **OPTIONAL_VARIANT_KEYS}
     out += [f"{where}.{k}: expected {kinds[k]}" for k in v if not _type_ok(v[k], kinds[k])]
     out += [f"{where}.{k}: names no entry in inputs" for k in ("skeleton", "house_reference") if v[k] not in inputs]
-    layout = layout_name(v.get("layout", "house"))
+    layout = v.get("layout", "house")
     if layout not in LAYOUTS:
         out.append(f"{where}.layout: expected one of {list(LAYOUTS)}")
     else:
@@ -513,7 +488,7 @@ FIRM_FILE: FirmFile[DemandFirm] = FirmFile(
     name=CONFIG_NAME,
     error=DemandConfigError,
     validate=lambda data, _path: validate(data),
-    build=lambda root, data: DemandFirm(root=root, data=_present_layouts(data)),
+    build=lambda root, data: DemandFirm(root=root, data=data),
     missing="{path} not found (set {env} or deliver vaults/<slug>/demand/); no built-in firm",
     check=lambda root, data: check_pins(root, data),
 )
