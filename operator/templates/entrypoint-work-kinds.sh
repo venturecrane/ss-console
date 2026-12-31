@@ -150,6 +150,32 @@ for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/jobs"; do
   fi
 done
 export TASKS_DATA_DIR="${_jv_new}"
+# The folders and the files the next release renames inside the tree, put back
+# under the names this one reads: one rename each, whole. An empty folder under
+# either name gives way; when both hold something no lane boots, as above. A task's
+# saved files name its own folder in full, so the other name stays as a link to it.
+# Only where a lane is authored: elsewhere these are words the agent may use itself.
+for _jv_old in "${_jv_new}"/{tasks,demand-tasks,drafting-tasks,litigation-tasks,negotiation-tasks,kind-proofs,kind-holds,kind-proofs.yaml,kind-proofs.runtime.json}; do
+  _jv_n="${_jv_old##*/}"
+  _jv_n="${_jv_n/%tasks/jobs}"
+  _jv_n="${_jv_new}/${_jv_n/#kind-/lane-}"
+  # The link is made first, beside, and takes the name last: a boot cut off between finishes at the next one.
+  if [ -L "${_jv_old}.link" ] && [ ! -e "${_jv_old}" ] && [ -e "${_jv_n}" ]; then mv "${_jv_old}.link" "${_jv_old}"; fi
+  if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ] || [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then continue; fi
+  if [ "${_jv_old%tasks}" != "${_jv_old}" ]; then ln -sfn "${_jv_n##*/}" "${_jv_old}.link"; fi
+  # The authored file is the vault's, fetched again below: the one under this release's name stands.
+  if [ "${_jv_old##*/}" = kind-proofs.yaml ] && [ -e "${_jv_n}" ]; then
+    rm -f "${_jv_old}"
+  elif [ -e "${_jv_n}" ] && ! rmdir "${_jv_n}" 2>/dev/null; then
+    rm -f "${_jv_old}.link"
+    rmdir "${_jv_old}" 2>/dev/null || _jv_refused="both ${_jv_old} and ${_jv_n} hold something"
+  elif mv "${_jv_old}" "${_jv_n}"; then
+    log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} again"
+    if [ -L "${_jv_old}.link" ]; then mv "${_jv_old}.link" "${_jv_old}"; fi
+  else
+    _jv_refused="mv ${_jv_old} ${_jv_n} failed"
+  fi
+done
 if [ -n "${_jv_refused}" ]; then
   log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must leave exactly one of the two trees"
   SMD_AUTHORED_KINDS=""

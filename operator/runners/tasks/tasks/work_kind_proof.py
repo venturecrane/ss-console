@@ -51,6 +51,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import work_kinds, work_kind_takers
 from .seat_probes import sticky_level
 
@@ -262,7 +264,7 @@ def holds(run_dir: Path) -> list[dict[str, Any]]:
     out = []
     for p in sorted(folder.glob("*.json")):
         try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
+            out.append(both_names.read_json(p))
         except (OSError, ValueError):
             continue
     return sorted(out, key=lambda h: float(h.get("held_at") or 0))
@@ -326,7 +328,7 @@ def _page_hand_finish(d: Any, job_id: str, key: str, proofs: Proofs, marker: Pat
     from . import task_notes
 
     try:
-        hold = json.loads(marker.read_text(encoding="utf-8"))
+        hold = both_names.read_json(marker)
     except (OSError, ValueError):
         hold = {}
     if not isinstance(hold, dict) or hold.get("hand_finish"):
@@ -362,7 +364,7 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     if d._daemon_state(job_id).get("state") == WORKSPACE_STATE:
         return False
     try:
-        env = json.loads(env_path.read_text(encoding="utf-8"))
+        env = both_names.read_json(env_path)
     except (OSError, ValueError):
         env = {}
     env = env if isinstance(env, dict) else {}
@@ -481,14 +483,18 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    known = ("schema", "lanes", "revoked", HANDED_KEY, HANDED_OPTIONS_KEY)
+    known = ("schema", "lanes", "revoked", *both_names.SWITCHES, *both_names.SWITCHES.values())
     problems = [f"unknown top-level key {k!r}" for k in doc if k not in known]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
-    reasons = doc.get(HANDED_KEY, [])
+    problems += [
+        f"{new} and {was} say different things"
+        for new, was in both_names.SWITCHES.items()
+        if new in doc and was in doc and doc[new] != doc[was]
+    ]
+    reasons, options = ([] if (v := both_names.switch(doc, k)) is None else v for k in (HANDED_KEY, HANDED_OPTIONS_KEY))
     if not isinstance(reasons, list) or not set(reasons) <= HANDED_REASONS:
         problems.append(f"{HANDED_KEY} must be a list of {sorted(HANDED_REASONS)}")
-    options = doc.get(HANDED_OPTIONS_KEY, [])
     if not isinstance(options, list) or not set(options) <= HANDED_OPTIONS:
         problems.append(f"{HANDED_OPTIONS_KEY} must be a list of {sorted(HANDED_OPTIONS)}")
     elif "whole_email" in options and not (isinstance(reasons, list) and WHOLE_EMAIL_NEEDS <= set(reasons)):

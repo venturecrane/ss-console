@@ -35,6 +35,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import exhibit_plan as xp, exhibit_reads as R, exhibits as X
 from .outcome import DraftingFailed
 
@@ -148,7 +150,7 @@ def resume_cap(run: Any) -> None:
     """A later process of a job whose exhibits were priced in runs under the
     cap they were priced under. Kept when the exhibits are held after that:
     what the readings spent stays inside it."""
-    priced = X._read(Path(run.data) / PRICE)
+    priced = both_names.file_fields(X._read(Path(run.data) / PRICE))
     cap = priced.get(CAP_FIELD) if isinstance(priced, dict) else None
     if isinstance(cap, (int, float)) and not isinstance(cap, bool):
         use_cap(run, float(cap))

@@ -99,6 +99,18 @@ def test_a_delivered_drafting_task_keeps_its_watch_and_pages_when_no_reply_follo
     assert _codes(client.requests).count("reply_unproven") == 1
 
 
+def test_a_watch_the_later_release_armed_asks_the_broker_in_this_ones_words(tmp_path):
+    """Put back from it, a seat holds a watch whose kind says task; the broker knows it as the job's."""
+    work_kind, client = _drafting(tmp_path, dl.RUNNER)
+    assert work_kind.tick() == "delivered"
+    watch.arm_reply_watch(work_kind, DRAFT_TASK)
+    w = work_kind._daemon_state(DRAFT_TASK)["reply_watch"]
+    work_kind._write_state(DRAFT_TASK, reply_watch={**w, "kind": "drafting_task"})
+    _after_deadline(work_kind)
+    asked = [r["kind"] for r in client.requests if r["action"] == "delivery_reply_status"]
+    assert asked and set(asked) == {"drafting_job"}
+
+
 def test_the_silent_kinds_are_the_generated_list_and_only_those_work_kinds_skip(tmp_path):
     """Rule 4 (the runner's half): the skip reads the generated constant, so a
     lane leaves the silence by one edit to operator/contracts/work-kinds.yaml."""

@@ -24,6 +24,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 
 UNIT_FILE = "form-answers.json"
 #: In a revise job's data dir: the prior job's saved units.
@@ -55,7 +57,7 @@ def _served_of(data: Path) -> dict[str, Any]:
     for key, name in SERVED_FILES.items():
         p = Path(data) / name
         try:
-            sets = json.loads(p.read_text(encoding="utf-8")).get("sets") if p.is_file() else None
+            sets = both_names.read_json(p).get("sets") if p.is_file() else None
         except (ValueError, AttributeError):
             sets = None
         if isinstance(sets, list):
@@ -86,7 +88,7 @@ def purge(run_dir: Path, *, job: str | None = None, matter: str | None = None) -
     gone: list[str] = []
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
         try:
-            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc = both_names.read_json(p)
         except ValueError:
             doc = {}
         doc = doc if isinstance(doc, dict) else {}

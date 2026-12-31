@@ -32,6 +32,8 @@ import json
 import sqlite3
 from typing import Any
 
+from records_contract import both_names
+
 #: The ``could_not`` stamp of a reply that promised an answer: sent after the claim, it is not somebody else's answer.
 PROMISE = "looking_into"
 #: The broker's own bound-reply verb (``reply_binding.reply_verb``).
@@ -71,7 +73,7 @@ def answer(action_type: str, meta: dict[str, Any], row: Any, emails: frozenset[s
         return bool({str(meta.get("in_reply_to") or ""), str(meta.get("message_id") or "")} & emails)
     if action_type != "CONFIRM_SEND_DISPATCHED" or meta.get("verb") != BOUND_VERB or meta.get("outcome") != "sent":
         return False
-    if str(meta.get("reply_binding") or "").startswith(f"{OWN_KIND}:{row['id']}:"):
+    if both_names.heard(str(meta.get("reply_binding") or "")).startswith(f"{OWN_KIND}:{row['id']}:"):
         return False
     conversation = _conversation(row)
     return str(meta.get("in_reply_to") or "") in emails or bool(
@@ -119,7 +121,9 @@ def ignored(conn: sqlite3.Connection, row: Any) -> frozenset[str]:
             continue
         if action_type == "REPLY_SENT" and meta.get("could_not") == PROMISE:
             found.add(str(meta.get("sent_message_id") or ""))
-        elif action_type == "CONFIRM_SEND_DISPATCHED" and str(meta.get("reply_binding") or "").startswith(own):
+        elif action_type == "CONFIRM_SEND_DISPATCHED" and both_names.heard(
+            str(meta.get("reply_binding") or "")
+        ).startswith(own):
             found |= {str(meta.get("graph_message_id") or ""), str(meta.get("vendor_message_id") or "")}
     return frozenset(found - {""})
 

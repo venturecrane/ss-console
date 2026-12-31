@@ -46,6 +46,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, ClassVar
 
+from records_contract import both_names
+
 from . import (
     child as child_mod,
     firm_wording,
@@ -118,7 +120,7 @@ def releases(run_dir: Path, cls: str = "") -> list[str]:
     out: list[str] = []
     for ln in p.read_text(encoding="utf-8").splitlines():
         try:
-            row = json.loads(ln)
+            row = both_names.fields(json.loads(ln))
             jid, kind = str(row.get("job_id") or ""), str(row.get("class") or "")
         except (ValueError, AttributeError):
             continue
@@ -205,7 +207,7 @@ class DraftingWorkKind(Daemon):
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:
         jd = self.task_dir(job_id)
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(jd / "envelope.json")
         cents, remaining = self.broker.month_state(job_id)
         doc = {
             **env,
@@ -447,7 +449,7 @@ class DraftingWorkKind(Daemon):
         file name, never the runner's free-text reason."""
         env: dict[str, Any] = {}
         try:
-            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = both_names.read_json(self.task_dir(job_id) / "envelope.json")
         except (OSError, ValueError):
             pass
         files = (

@@ -23,6 +23,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  symlinkSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -1015,6 +1016,67 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
       writeFileSync(join(root, 'opt/data/jobs/notes.md'), 'x')
     }
     expect(existsSync(join(root, 'opt/data/jobs/notes.md'))).toBe(true)
+  })
+
+  /** What the next release renames inside the tree, its name first; the release before it puts each back. */
+  const LATER: [string, string][] = [
+    ['tasks/t1/envelope.json', 'jobs/t1/envelope.json'],
+    ['demand-tasks/t1/envelope.json', 'demand-jobs/t1/envelope.json'],
+    ['drafting-tasks/t1/envelope.json', 'drafting-jobs/t1/envelope.json'],
+    ['litigation-tasks/t1/envelope.json', 'litigation-jobs/t1/envelope.json'],
+    ['negotiation-tasks/t1/envelope.json', 'negotiation-jobs/t1/envelope.json'],
+    ['kind-proofs/drafting/a1/result.json', 'lane-proofs/drafting/a1/result.json'],
+    ['kind-holds/t1.json', 'lane-holds/t1.json'],
+    ['kind-proofs.runtime.json', 'lane-proofs.runtime.json'],
+    ['kind-proofs.yaml', 'lane-proofs.yaml'],
+  ]
+  const TREE = 'opt/data/tasks'
+
+  it('puts back every folder and file the next release renames, whole, once', () => {
+    const root = volume([`${TREE}/volume-epoch.state`, ...LATER.map(([was]) => `${TREE}/${was}`)])
+    // An install -d of this release's, left empty beside one of them.
+    mkdirSync(join(root, TREE, 'lane-holds'), { recursive: true })
+    const log = boot(root)
+    expect(log).toContain('LANES=medchron,records\n')
+    for (const [was, now] of LATER) {
+      // A task's saved files name its folder in full: under the other name it is still there.
+      const reads = /^(\w+-)?tasks\//.test(was)
+      expect(existsSync(join(root, TREE, was)), was).toBe(reads)
+      expect(readFileSync(join(root, TREE, now), 'utf8'), now).toBe('x')
+    }
+    expect(boot(root)).not.toMatch(/ again/)
+  })
+
+  it('leaves the link at the next boot when one was cut off right after the move', () => {
+    const root = volume([`${TREE}/drafting-jobs/t1/envelope.json`])
+    symlinkSync('drafting-jobs', join(root, TREE, 'drafting-tasks.link'))
+    boot(root)
+    expect(readFileSync(join(root, TREE, 'drafting-tasks/t1/envelope.json'), 'utf8')).toBe('x')
+    expect(links(join(root, TREE))).toEqual(['drafting-tasks'])
+  })
+
+  it('keeps the authored proofs file it reads when the later one stands beside it', () => {
+    const root = volume([`${TREE}/kind-proofs.yaml`])
+    writeFileSync(join(root, TREE, 'lane-proofs.yaml'), 'mine')
+    expect(boot(root)).toContain('LANES=medchron,records\n')
+    expect(readFileSync(join(root, TREE, 'lane-proofs.yaml'), 'utf8')).toBe('mine')
+    expect(existsSync(join(root, TREE, 'kind-proofs.yaml'))).toBe(false)
+  })
+
+  it('leaves the words the agent uses itself alone where no lane is authored', () => {
+    const root = volume([`${TREE}/tasks/list.md`, `${TREE}/demand-tasks/list.md`])
+    boot(root, '')
+    expect(existsSync(join(root, TREE, 'tasks/list.md'))).toBe(true)
+    expect(existsSync(join(root, TREE, 'jobs'))).toBe(false)
+  })
+
+  it('moves neither of two folders that both hold something, and boots no lane', () => {
+    const root = volume([`${TREE}/kind-holds/t1.json`, `${TREE}/lane-holds/t2.json`])
+    const log = boot(root)
+    expect(log).toMatch(/JOBS VOLUME REFUSED: both \S+kind-holds and \S+lane-holds hold something/)
+    expect(log).toContain('LANES=\n')
+    expect(existsSync(join(root, TREE, 'kind-holds/t1.json'))).toBe(true)
+    expect(existsSync(join(root, TREE, 'lane-holds/t2.json'))).toBe(true)
   })
 
   it('on a seat with neither tree binds the new name and records that nothing moved', () => {

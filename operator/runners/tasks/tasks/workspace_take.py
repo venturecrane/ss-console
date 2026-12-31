@@ -51,6 +51,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+from records_contract import both_names
+
 from . import hand_delivery, task_lock, work_kind_proof, run_record, smd_stop
 from .broker_client import BrokerError
 from .hand_delivery import Refused
@@ -60,6 +62,8 @@ STATE = work_kind_proof.WORKSPACE_STATE
 PREFIX = "workrunner"
 TAKEN = "workrunner: taken by the firm's workspace ({key})"
 HOLD_NAME = "lane-hold.json"
+#: The same file as the release after this one names it.
+HOLD_NAMES = (HOLD_NAME, "kind-hold.json")
 #: The kind of work's proof key in a taken task's state file: the old name, which the release before this one reads.
 KEY_SAVED = "lane_key"  # the old name, until the saved files change
 #: Dates a work-runner job's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
@@ -117,7 +121,7 @@ class Binding:
 def envelope(d: Any, job_id: str) -> dict[str, Any]:
     for p in (d.task_dir(job_id) / "envelope.json", d.queue / f"{job_id}.json"):
         try:
-            env = json.loads(p.read_text(encoding="utf-8"))
+            env = both_names.read_json(p)
         except (OSError, ValueError):
             continue
         return env if isinstance(env, dict) else {}
@@ -270,8 +274,9 @@ def _release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
     elif not (row.get("state") == b.waiting and _same_wait(row.get("reason"), waiting)):
         raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is released")
     jd = d.task_dir(job_id)
-    if (jd / HOLD_NAME).is_file():
-        os.replace(jd / HOLD_NAME, work_kind_proof._hold_path(d, job_id))
+    kept = next((jd / name for name in HOLD_NAMES if (jd / name).is_file()), None)
+    if kept is not None:
+        os.replace(kept, work_kind_proof._hold_path(d, job_id))
     queued = d.queue / f"{job_id}.json"
     if not queued.is_file() and (jd / "envelope.json").is_file():
         os.replace(jd / "envelope.json", queued)
