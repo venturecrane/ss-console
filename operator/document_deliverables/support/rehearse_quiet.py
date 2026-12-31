@@ -35,7 +35,7 @@ def close(seat: Any, files: list[Any], message: Any) -> dict[str, Any]:
     """``seat`` (a rehearsal's) with its row closed and nothing sent, or the seat's refusal."""
     if why := "unworded" if files or message is not None else _refusal(seat):
         return {"ok": False, "error": why}
-    seat._close(f"handover_{NOTHING_ASKED}", NOTHING_ASKED)
+    seat._close(f"handed_{NOTHING_ASKED}", NOTHING_ASKED)
     return {"ok": True, "delivered": True, "already": False, "reply": "none"}
 
 

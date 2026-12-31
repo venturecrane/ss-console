@@ -515,7 +515,7 @@ def model_review(
 
 # ---- the decision, shared with the drafting job ----------------------------------
 def decide(
-    data: Path, task_dir: Path, fresh: Callable[[], tuple[list[R.Finding], str]], *, lane: str
+    data: Path, task_dir: Path, fresh: Callable[[], tuple[list[R.Finding], str]], *, work_kind: str
 ) -> tuple[str, dict[str, Any]]:
     """``(status, record)`` for this attempt: a redo applied, a release
     applied (``proof.review.gate``), and the review run when there is no
@@ -525,7 +525,7 @@ def decide(
     status, rec = R.gate(data, task_dir)
     if status == "missing" or rec is None:
         found, model = fresh()
-        rec = R.save(data, found, model=model, lane=lane)
+        rec = R.save(data, found, model=model, work_kind=work_kind)
         status = R.status(rec)
     return status, rec
 

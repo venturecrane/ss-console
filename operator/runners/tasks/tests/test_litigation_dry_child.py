@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks import seat as seat_mod
 from tasks.dry_seat import DRY_OUT_ENV, FILINGS, WRITES_LOG, DryRunSeat, open_dry
 from tasks.litigation.run import LitigationRun
@@ -49,12 +49,12 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     return tried
 
 
-def _run(tmp_path: Path, job: str, seat: object, client: object) -> LitigationRun:
+def _run(tmp_path: Path, task: str, seat: object, client: object) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / job),
-        inputs_dir=str(make_inputs(tmp_path / f"inputs-{job}")),
+        make_task(tmp_path / task),
+        inputs_dir=str(make_inputs(tmp_path / f"inputs-{task}")),
         pricing=str(tmp_path / "pricing.json"),
-        state_dir=tmp_path / f"state-{job}",
+        state_dir=tmp_path / f"state-{task}",
         seat_factory=lambda: seat,
         client=client,
         log=lambda m: None,
@@ -70,10 +70,10 @@ def _saved_reads(tmp_path: Path) -> Path:
     return tmp_path / "past" / "data"
 
 
-def _lay_reads(saved: Path, job_data: Path) -> int:
+def _lay_reads(saved: Path, task_data: Path) -> int:
     n = 0
     for read in sorted(saved.glob("m/*/read[123].json")):
-        dest = job_data / read.relative_to(saved)
+        dest = task_data / read.relative_to(saved)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(read, dest)
         n += 1
@@ -82,7 +82,7 @@ def _lay_reads(saved: Path, job_data: Path) -> int:
 
 def test_with_saved_reads_the_dry_child_reaches_the_filing_and_no_write_reaches_the_seat(tmp_path, no_network):
     saved = _saved_reads(tmp_path)
-    make_job(tmp_path / "dry")
+    make_task(tmp_path / "dry")
     assert _lay_reads(saved, tmp_path / "dry" / "data") >= 2
     fake, out = LitSeat({M1: matter_docs()}), tmp_path / "out"
     client = StubClient()

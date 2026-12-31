@@ -53,11 +53,11 @@ def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, 
 
     def request(self, payload):
         asked.append(payload)
-        return {"ok": True, "job": {"job_id": ROW, "state": "running"} if payload["job_id"] == ROW else None}
+        return {"ok": True, "job": {"task_id": ROW, "state": "running"} if payload["task_id"] == ROW else None}
 
     monkeypatch.setattr(broker_client.BrokerClient, "_request", request)
-    for job, want in ((ROW, '"running"'), ("gone", "null")):
-        monkeypatch.setattr("sys.argv", ["-c", job])
+    for task, want in ((ROW, '"running"'), ("gone", "null")):
+        monkeypatch.setattr("sys.argv", ["-c", task])
         exec(compile(sn.STATE_SCRIPT, "state", "exec"), {})  # noqa: S102 - the module's own constant, as the seat runs it
         assert capsys.readouterr().out == '@@SEAT@@{"ok": true, "state": %s}\n' % want
-    assert asked[0] == {"action": "negotiation_task_status", "job_id": ROW}
+    assert asked[0] == {"action": "negotiation_task_status", "task_id": ROW}

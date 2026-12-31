@@ -131,14 +131,14 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z .'-]{0,79}")
 #: refused its reply in reply_binding); a negotiation JOB never binds (only its
 #: notices are announced, and a notice reads as a delivered negotiation_job).
 KIND_WORK_KIND = {
-    "litigation_job": "litigation",
-    "medchron_job": "medchron",
-    "demand_job": "demand",
-    "drafting_job": "drafting",
-    "negotiation_job": "negotiation",
-    "note_job": "note",
-    # The firm's workspace finished a hand-over: its recorded words, composed by code (handover_reply.py).
-    "handover_job": "handover",
+    "litigation_task": "litigation",
+    "medchron_task": "medchron",
+    "demand_task": "demand",
+    "drafting_task": "drafting",
+    "negotiation_task": "negotiation",
+    "note_task": "note",
+    # The firm's workspace finished a hand-over: its recorded words, composed by code (handed_reply.py).
+    "handed_task": "handover",
 }
 #: The lanes whose HELD reply is a hold class's wording (WORDING).
 HELD_CLASS_WORK_KINDS = frozenset(WORDING)
@@ -162,19 +162,19 @@ class FixedWordingRefused(BindingRefused):
 HeldWordingRefused = FixedWordingRefused
 
 
-def _report(lane: str, row: dict[str, Any]) -> str:
+def _report(work_kind: str, row: dict[str, Any]) -> str:
     report = str(row.get("report") or "status")
     return report if report in ("status", "deadlines", "reassign") else "status"
 
 
-def _wordings(lane: str, cls: str, report: str) -> tuple[str, ...]:
-    entry = WORDING[lane].get(cls)
+def _wordings(work_kind: str, cls: str, report: str) -> tuple[str, ...]:
+    entry = WORDING[work_kind].get(cls)
     if isinstance(entry, dict):
         entry = entry.get(report)
     if entry is None:
         if cls == hold_class.SMD_FINISHING:
-            raise KeyError(f"{lane}/{report} has no smd_finishing wording")
-        return _wordings(lane, hold_class.SMD_FINISHING, report)
+            raise KeyError(f"{work_kind}/{report} has no smd_finishing wording")
+        return _wordings(work_kind, hold_class.SMD_FINISHING, report)
     return (entry,) if isinstance(entry, str) else tuple(entry)
 
 
@@ -211,21 +211,21 @@ def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None)
     return list(dict.fromkeys(out))
 
 
-def _rendered(lane: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
+def _rendered(work_kind: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
     """One text for a row whose wording is not a hold class's, or "" when its
     lane words nothing in its state."""
     state = row.get("state")
-    if lane == "negotiation":
+    if work_kind == "negotiation":
         return delivered_matter.stored(row) if row.get("notice") is True else ""
-    if lane == "note":
+    if work_kind == "note":
         return delivered_matter.stored(row)
-    if lane == "handover":
+    if work_kind == "handover":
         return delivered_matter.stored(row) if state == "delivered" else ""
-    if lane in ("demand", "drafting") and state in ("delivered", "held"):
-        return (delivered_matter.demand if lane == "demand" else delivered_matter.drafting)(row)
+    if work_kind in ("demand", "drafting") and state in ("delivered", "held"):
+        return (delivered_matter.demand if work_kind == "demand" else delivered_matter.drafting)(row)
     if state != "delivered":
         return ""
-    if lane == "medchron":
+    if work_kind == "medchron":
         return delivered_matter.medchron(row, reads)
     return litigation_asks.nothing_words(row) or delivered_wording.litigation(row)
 

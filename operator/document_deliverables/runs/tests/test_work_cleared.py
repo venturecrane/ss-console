@@ -39,7 +39,7 @@ check = true
 timeout_s = 60
 """
 
-# The document job's shape (packs/law_ca/documents/job.py, _check): check, save, redraft, recheck, and
+# The document work's shape: check, save, redraft, recheck, and
 # hold on code's own finding about the revision.
 PLUGIN = """\
 from document_deliverables.runs.api import CheckVerdict, Done, NeedHelp
@@ -65,7 +65,7 @@ def test_a_clearance_reruns_the_revision_and_its_recheck_not_the_check_before_th
     (tmp_path / "kinds" / "revised" / "plugin.py").write_text(PLUGIN)
     runs: list[str] = []
 
-    def job(task: WorkTask) -> WorkerReply:
+    def run(task: WorkTask) -> WorkerReply:
         brief = task["brief"]
         runs.append(brief)
         if brief == "check the draft":
@@ -75,10 +75,10 @@ def test_a_clearance_reruns_the_revision_and_its_recheck_not_the_check_before_th
         return WorkerReply(ok=True, result={"clean": brief != "check v1"}, usage_micros=10)  # v1 is bad
 
     ports = standin_ports(tmp_path / "standins.db", clock=SystemClock())
-    ports.worker = StandinWorker(job)
+    ports.worker = StandinWorker(run)
     st = store.Store(tmp_path / "state.db")
     registry = Registry([tmp_path / "kinds"])
-    job_id = intake.submit(
+    task_id = intake.submit(
         st, registry, kind="revised", inputs={}, routine_id="r", reply_to=None, now=SystemClock().now()
     )
     runner = Runner(Runtime(st, registry, ports, tmp_path), slots=1)
@@ -87,18 +87,18 @@ def test_a_clearance_reruns_the_revision_and_its_recheck_not_the_check_before_th
     def drive() -> str:
         end = time.monotonic() + 30
         runner.tick()
-        while time.monotonic() < end and str(store.job(st.conn, job_id)["state"]) in ("queued", "running"):
+        while time.monotonic() < end and str(store.task(st.conn, task_id)["state"]) in ("queued", "running"):
             runner.tick()
             if runner.sessions:
                 runner.wait_io(0.05)
-        return str(store.job(st.conn, job_id)["state"])
+        return str(store.task(st.conn, task_id)["state"])
 
     try:
         assert drive() == "waiting_help"
         assert runs == ["check the draft", "revise the draft", "check v1"]
-        help_id = int(st.conn.execute("SELECT id FROM help_requests WHERE job_id = ?", (job_id,)).fetchone()[0])
+        help_id = int(st.conn.execute("SELECT id FROM help_requests WHERE job_id = ?", (task_id,)).fetchone()[0])
         payload = {"type": "help_clear", "clearance": "revise it again", "help": help_id}
-        signals.receive(st, job_id=job_id, idem_key="clear-1", payload=payload, now=SystemClock().now())
+        signals.receive(st, task_id=task_id, idem_key="clear-1", payload=payload, now=SystemClock().now())
         # Before the fix only the recheck ran again, on the same bad draft, and was held again.
         assert drive() == "finished"
     finally:

@@ -121,20 +121,20 @@ QUEUED_MINUTES = 3
 QUEUED_WINDOW_HOURS = 8 * 24
 WORKRUNNER_REASON = "workrunner_queued"
 #: A hand-over row's kind and reason code on a candidate line.
-HANDOVER_KIND = "as_asked"
-HANDOVER_REASON = "handover"
+HANDED_KIND = "as_asked"
+HANDED_REASON = "handover"
 STATE_ROW = re.compile(r"^DRAFTING_TASK_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 #: The note the seat's runner writes on a job whose lane proof is absent (lane_proof.HOLD_PREFIX).
-LANE_HOLD = "lane_unproven: "
+WORK_KIND_HOLD = "lane_unproven: "
 #: The reason on a seat row the workspace's driver moved to RUNNING while it holds the job.
 WORKSPACE_RUNNING = "workrunner"
 
 
 @dataclass(frozen=True)
-class WaitingLane:
+class WaitingWorkKind:
     """A lane with its own state rows whose waiting jobs the work runner takes (``lane_waiting``)."""
 
     #: Its state rows. Since 2026-12-07 each such lane has three rows of its own beside its states
@@ -158,7 +158,7 @@ class WaitingLane:
     old_route_final: bool = False
 
 
-def _lane_row(prefix: str, states: str) -> re.Pattern[str]:
+def _work_kind_row(prefix: str, states: str) -> re.Pattern[str]:
     """``<prefix>_(<states>|KIND_HELD|RELEASED|PROGRESS)``: a lane's states and its three take rows, in today's names
     (:func:`_action` reads an older entry's name as today's)."""
     return re.compile(rf"^{prefix}_({states}|KIND_HELD|RELEASED|PROGRESS)$")
@@ -166,8 +166,8 @@ def _lane_row(prefix: str, states: str) -> re.Pattern[str]:
 
 #: The chronology (no QUEUED: a waiting chronology stays SUBMITTED; a job noted before its LANE_HELD row
 #: existed still carries a SUBMITTED note). Its first SUBMITTED row carries ``units``.
-CHRON = WaitingLane(
-    row=_lane_row("MEDCHRON_TASK", "SUBMITTED|RUNNING|DELIVERED|HELD|FAILED"),
+CHRON = WaitingWorkKind(
+    row=_work_kind_row("MEDCHRON_TASK", "SUBMITTED|RUNNING|DELIVERED|HELD|FAILED"),
     waiting="SUBMITTED",
     kinds={
         "medical-chronology-maintainer": "medical_chronology",
@@ -179,8 +179,8 @@ CHRON = WaitingLane(
 )
 #: The negotiation watch's slot (workspace_broker/negotiation_ledger.py: its queued state is written
 #: SUBMITTED). Its first SUBMITTED row is the broker's submission, which carries ``trigger``.
-NEGOTIATION = WaitingLane(
-    row=_lane_row("NEGOTIATION_TASK", "SUBMITTED|RUNNING|DELIVERED|FAILED"),
+NEGOTIATION = WaitingWorkKind(
+    row=_work_kind_row("NEGOTIATION_TASK", "SUBMITTED|RUNNING|DELIVERED|FAILED"),
     waiting="SUBMITTED",
     kinds={"negotiation-watch": "negotiation_offers"},
     take_key=re.compile(r"\((negotiation-watch)\)"),
@@ -191,8 +191,8 @@ NEGOTIATION = WaitingLane(
 #: SUBMITTED; its lane-gate note, progress and release have rows of their own since 2026-12-11,
 #: workspace_broker/demand_take.py). Its first SUBMITTED row is the broker's submission, which carries
 #: ``deliverables``. A demand the old lane ever touched is never offered (``old_route_final``).
-DEMAND = WaitingLane(
-    row=_lane_row("DEMAND_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
+DEMAND = WaitingWorkKind(
+    row=_work_kind_row("DEMAND_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
     waiting="SUBMITTED",
     kinds={"demand-letter-drafter": "demand_letter"},
     take_key=re.compile(r"\((demand-letter-drafter)\)"),
@@ -205,8 +205,8 @@ DEMAND = WaitingLane(
 #: workspace_broker/litigation_take.py). Its first SUBMITTED row is the broker's submission, which carries
 #: ``trigger`` (a request, or the weekday schedule). Every report's key is the one kind, run by the same job. A
 #: job the old lane ever touched is never offered.
-LITIGATION = WaitingLane(
-    row=_lane_row("LITIGATION_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
+LITIGATION = WaitingWorkKind(
+    row=_work_kind_row("LITIGATION_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
     waiting="SUBMITTED",
     kinds={
         "litigation-status": "litigation_status",
@@ -220,9 +220,9 @@ LITIGATION = WaitingLane(
     old_route_final=True,
 )
 #: Every lane with its own state rows the work runner takes waiting jobs from, in the order they are read.
-WAITING_LANES = (CHRON, NEGOTIATION, DEMAND, LITIGATION)
+WAITING_WORK_KINDS = (CHRON, NEGOTIATION, DEMAND, LITIGATION)
 #: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
-LANE_KINDS = {key: kind for lane in WAITING_LANES for key, kind in lane.kinds.items()}
+TASK_KINDS = {key: kind for work_kind in WAITING_WORK_KINDS for key, kind in work_kind.kinds.items()}
 DEFAULT_WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
 
 
@@ -268,7 +268,7 @@ def _action(row: dict[str, Any]) -> str:
     return current_action(str(row.get("action_type") or ""))
 
 
-def jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def tasks(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """job_id -> {kind, state, at, reason} from the drafting state rows, in
     ledger order (the seam serves rows in ULID, that is time, order)."""
     out: dict[str, dict[str, Any]] = {}
@@ -277,50 +277,50 @@ def jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         if not m:
             continue
         md = _meta(row)
-        job_id = md.get("job_id")
-        if not isinstance(job_id, str) or not ULID.match(job_id):
+        task_id = md.get("task_id")
+        if not isinstance(task_id, str) or not ULID.match(task_id):
             continue
-        job = out.setdefault(job_id, {"kind": None, "state": None, "at": None, "reason": None})
+        task = out.setdefault(task_id, {"kind": None, "state": None, "at": None, "reason": None})
         if m.group(1) == "SUBMITTED" and isinstance(md.get("document_class"), str):
             klass = md["document_class"]
-            job["kind"] = f"revise_{klass}" if md.get("mode") == "revise" else klass
-        job["state"] = m.group(1)
-        job["at"] = _ts(row.get("ts"))
+            task["kind"] = f"revise_{klass}" if md.get("mode") == "revise" else klass
+        task["state"] = m.group(1)
+        task["at"] = _ts(row.get("ts"))
         head = REASON_HEAD.match(str(md.get("reason") or ""))
-        job["reason"] = head.group(0) if head else None
+        task["reason"] = head.group(0) if head else None
     return out
 
 
 def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
     """(job_id, kind, ``workrunner_queued``) for each job still waiting on the seat, of a switched-on kind."""
     out = []
-    for job_id, job in jobs(rows).items():
-        if job["state"] not in ("SUBMITTED", "QUEUED") or job["kind"] not in kinds:
+    for task_id, task in tasks(rows).items():
+        if task["state"] not in ("SUBMITTED", "QUEUED") or task["kind"] not in kinds:
             continue
-        if job["at"] is None or now - job["at"] < timedelta(minutes=QUEUED_MINUTES):
+        if task["at"] is None or now - task["at"] < timedelta(minutes=QUEUED_MINUTES):
             continue
-        out.append((job_id, job["kind"], WORKRUNNER_REASON))
+        out.append((task_id, task["kind"], WORKRUNNER_REASON))
     return sorted(out)
 
 
-def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, dict[str, Any]]:
+def work_kind_tasks(rows: Iterable[dict[str, Any]], work_kind: WaitingWorkKind) -> dict[str, dict[str, Any]]:
     """job_id -> {kind, state, at, reason, submitted, redo} from a lane's state rows, in ledger order.
     ``submitted``: its first waiting row (the one carrying ``lane.first``) was read; ``redo``: any of its
     rows names ``redo_of``; ``kind``: from its newest lane-hold note's lane key (None for a key this file
     does not know); ``reason``: the newest row's whole reason."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
-        m = lane.row.match(_action(row))
+        m = work_kind.row.match(_action(row))
         if not m:
             continue
         md = _meta(row)
-        job_id = md.get("job_id")
-        if not isinstance(job_id, str) or not ULID.match(job_id):
+        task_id = md.get("task_id")
+        if not isinstance(task_id, str) or not ULID.match(task_id):
             continue
-        if m.group(1) == "KIND_HELD" and job_id not in out:
+        if m.group(1) == "KIND_HELD" and task_id not in out:
             continue  # a note on a job whose state rows were not read notes nothing
-        job = out.setdefault(
-            job_id,
+        task = out.setdefault(
+            task_id,
             {
                 "kind": None,
                 "state": None,
@@ -332,23 +332,23 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
             },
         )
         reason = heard_reason(md.get("reason"))
-        if m.group(1) == lane.waiting and lane.first in md and "state" not in md:
-            job["submitted"] = True
+        if m.group(1) == work_kind.waiting and work_kind.first in md and "state" not in md:
+            task["submitted"] = True
         if md.get("redo_of"):
-            job["redo"] = True
-        if reason.startswith(LANE_HOLD):
-            job["kind"] = lane.kinds.get(reason[len(LANE_HOLD) :].strip())
-        elif reason.startswith(WORKSPACE_RUNNING) and (key := lane.take_key.search(reason)):
+            task["redo"] = True
+        if reason.startswith(WORK_KIND_HOLD):
+            task["kind"] = work_kind.kinds.get(reason[len(WORK_KIND_HOLD) :].strip())
+        elif reason.startswith(WORKSPACE_RUNNING) and (key := work_kind.take_key.search(reason)):
             # The take row names the lane key: "workrunner: taken by the firm's workspace (<key>)".
-            job["kind"] = lane.kinds.get(key.group(1))
+            task["kind"] = work_kind.kinds.get(key.group(1))
         if m.group(1) == "PROGRESS" and not reason.startswith(WORKSPACE_RUNNING):
             continue  # a note on a job's own state that names no take: changes nothing
-        if lane.old_route_final and old_route(m.group(1), reason):
-            job["old_route"] = True
+        if work_kind.old_route_final and old_route(m.group(1), reason):
+            task["old_route"] = True
         if m.group(1) != "KIND_HELD":  # the note leaves the job in the state it is in
-            job["state"] = lane.read_as.get(m.group(1), m.group(1))
-        job["at"] = _ts(row.get("ts"))
-        job["reason"] = reason
+            task["state"] = work_kind.read_as.get(m.group(1), m.group(1))
+        task["at"] = _ts(row.get("ts"))
+        task["reason"] = reason
     return out
 
 
@@ -362,25 +362,31 @@ def old_route(row: str, reason: str) -> bool:
     return row in ("HELD", "DELIVERED", "FAILED")
 
 
-def lane_waiting(
-    rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime, lane: WaitingLane
+def work_kind_waiting(
+    rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime, work_kind: WaitingWorkKind
 ) -> list[tuple[str, str, str]]:
     """(job_id, kind, ``workrunner_queued``) for each job of ``lane`` the work runner may take or go on with:
     held unrun on the seat by its lane proof, or already the workspace's; never a redo, never one the old
     route runs, holds or ended, never one whose first row was not read. Nothing for a lane none of whose
     kinds the workspace switched on."""
-    if not kinds & frozenset(lane.kinds.values()):
+    if not kinds & frozenset(work_kind.kinds.values()):
         return []
     out = []
-    for job_id, job in lane_jobs(rows, lane).items():
-        if not job["submitted"] or job["redo"] or job["old_route"] or job["kind"] not in kinds or job["at"] is None:
+    for task_id, task in work_kind_tasks(rows, work_kind).items():
+        if (
+            not task["submitted"]
+            or task["redo"]
+            or task["old_route"]
+            or task["kind"] not in kinds
+            or task["at"] is None
+        ):
             continue
-        if job["state"] == lane.waiting and job["reason"].startswith(LANE_HOLD):
-            if now - job["at"] < timedelta(minutes=QUEUED_MINUTES):
+        if task["state"] == work_kind.waiting and task["reason"].startswith(WORK_KIND_HOLD):
+            if now - task["at"] < timedelta(minutes=QUEUED_MINUTES):
                 continue
-        elif not (job["state"] == "RUNNING" and job["reason"].startswith(WORKSPACE_RUNNING)):
+        elif not (task["state"] == "RUNNING" and task["reason"].startswith(WORKSPACE_RUNNING)):
             continue
-        out.append((job_id, job["kind"], WORKRUNNER_REASON))
+        out.append((task_id, task["kind"], WORKRUNNER_REASON))
     return sorted(out)
 
 
@@ -391,20 +397,20 @@ def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
     far past the audit read's window; these ids move that window back so the job is still found."""
     out = []
     for e in entries:
-        job_id, reason = e.get("id"), e.get("reason")
-        if not isinstance(job_id, str) or not ULID.match(job_id) or e.get("redo_of"):
+        task_id, reason = e.get("id"), e.get("reason")
+        if not isinstance(task_id, str) or not ULID.match(task_id) or e.get("redo_of"):
             continue
         if e.get("state") == "running" and isinstance(reason, str) and reason.startswith(WORKSPACE_RUNNING):
-            out.append(job_id)
+            out.append(task_id)
     return sorted(out)
 
 
-def handover_reasons(ws: dict[str, Any]) -> frozenset[str]:
+def handed_reasons(ws: dict[str, Any]) -> frozenset[str]:
     """The reasons this workspace takes hand-overs for; none while its runner is held."""
     if not _kinds(ws, "workrunner"):
         return frozenset()
     found = ((ws or {}).get("handover") or {}).get("reasons") or []
-    return frozenset(r for r in found if isinstance(r, str) and KIND.match(r))
+    return frozenset(heard_reason(r) for r in found if isinstance(r, str) and KIND.match(r))
 
 
 def _key(tag: str, value: str) -> str:
@@ -425,7 +431,7 @@ def claim_keys(row: dict[str, Any]) -> str:
     return ",".join(keys)
 
 
-def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, ...]]:
+def handed(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, ...]]:
     """(row id, ``as_asked``, ``handover``, keys) for each open hand-over row of a listed reason that is FIRST in its
     thread, oldest first. A later email's row in the same thread (``conversation_id``) waits until every row
     ahead of it there has ended (delivered, or back with SMD): one thread is worked one row at a time, and a
@@ -445,7 +451,7 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
         if thread:
             first.setdefault(thread, str(r.get("id")))
     return [
-        (str(r["id"]), HANDOVER_KIND, HANDOVER_REASON, claim_keys(r))
+        (str(r["id"]), HANDED_KIND, HANDED_REASON, claim_keys(r))
         for r in rows
         if r.get("reason") in reasons
         and ULID.match(str(r.get("id") or ""))
@@ -539,8 +545,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
         found: list[tuple[str, ...]] = list(queued(rows, waiting, now))
-        found += [c for lane in WAITING_LANES for c in lane_waiting(rows, waiting, now, lane)]
-        reasons = handover_reasons((workspaces.get("workspaces") or {}).get(name) or {})
+        found += [c for work_kind in WAITING_WORK_KINDS for c in work_kind_waiting(rows, waiting, now, work_kind)]
+        reasons = handed_reasons((workspaces.get("workspaces") or {}).get(name) or {})
         if reasons:
             try:
                 if a.rows_dir:
@@ -550,10 +556,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
                 print(f"UNREAD\t{name}\t{type(exc).__name__}")
                 owed = []
-            found += handovers(owed, reasons)
-        for job_id, kind, reason, *keys in found:
+            found += handed(owed, reasons)
+        for task_id, kind, reason, *keys in found:
             tail = f"\t{keys[0]}" if keys and keys[0] else ""
-            print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}{tail}")
+            print(f"CAND\t{name}\t{app}\t{task_id}\t{kind}\t{reason}{tail}")
     return 0
 
 

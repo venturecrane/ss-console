@@ -764,7 +764,7 @@ def _checklist(
     # was held at the send for how it was written). Read
     # from the binding's request without a call, so the recorded decision keeps
     # its shape.
-    if bound is not None and ("kind", "note_job") in bound.request:
+    if bound is not None and ("kind", "note_task") in bound.request:
         internal = False
     checklist_hold = _plugin._checklist_violations(
         # A file name the facts print is the matter's own, not our prose: the

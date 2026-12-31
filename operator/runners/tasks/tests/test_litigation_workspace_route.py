@@ -39,37 +39,38 @@ from tasks.litigation import workspace_task as wj
 from tasks.paid import session as paid_session
 from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
 from document_deliverables.support import litigation_sitting as ls
+from document_deliverables.support.seat_litigation import inputs_known
 
 
 class _SeatOps:
     """The workspace's seat calls, answered by the seat's own commands in-process (seat_litigation.py runs the
     same functions as root on the seat)."""
 
-    def __init__(self, lane: Any) -> None:
-        self.lane, self.calls = lane, []
+    def __init__(self, work_kind: Any) -> None:
+        self.work_kind, self.calls = work_kind, []
         self.probe = "/nonexistent/seat-probe.sh"
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(op)
-        task, by = args.get("job", ""), "workrunner"
+        task, by = args.get("task", ""), "workrunner"
         try:
             if op == "litigation_take":
-                return {**wj.take(self.lane, task, by=by), "ok": True}
+                return {**wj.take(self.work_kind, task, by=by), "ok": True}
             if op == "litigation_inputs":
-                return wj.inputs(self.lane, task, by=by, with_state=bool(args.get("with_state")))
+                return inputs_known(wj.inputs(self.work_kind, task, by=by, with_state=bool(args.get("with_state"))))
             if op == "litigation_allowance":
-                return wj.allowance(self.lane, task, by=by)
+                return wj.allowance(self.work_kind, task, by=by)
             if op == "litigation_progress":
-                return wj.progress(self.lane, task, by=by, marker=args["marker"])
+                return wj.progress(self.work_kind, task, by=by, marker=args["marker"])
             if op == "litigation_deliver":
-                path = Path(self.lane.run_dir) / f"verdict-{task}.json"
+                path = Path(self.work_kind.run_dir) / f"verdict-{task}.json"
                 path.write_text(json.dumps(args["verdict"]))
-                return wj.deliver(self.lane, task, str(path), by=by)
+                return wj.deliver(self.work_kind, task, str(path), by=by)
             if op == "litigation_state":
-                return wj.state(self.lane, task, by=by)
+                return wj.state(self.work_kind, task, by=by)
             if op == "litigation_textcache":
                 with open(args["dest"], "wb") as out:
-                    return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out)}
+                    return {"ok": True, "files": wj.textcache(self.work_kind, task, by=by, out=out)}
             if op == "measures":
                 return {"ok": True}
         except wj.Already as exc:
@@ -145,7 +146,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
     broker, work_kind, db = seat
     jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path, result_fn=future)
     assert end == "delivered", end
-    data = home / ls.JOB / "data"
+    data = home / ls.TASK / "data"
     [m] = json.loads((data / "final.json").read_text())
     assert m["complaint_filed"]["date"] is None  # prints "Not in file"
     g = json.loads((data / "gates.json").read_text())
@@ -369,8 +370,8 @@ class _BrokenInputs(_SeatOps):
     way while the seat still counts them all; ``missing``, no state at all; ``empty``, an empty state with no
     count (a seat a release behind, or a reply cut short); ``empty_counted``, an empty state the seat counts."""
 
-    def __init__(self, lane: Any, how: str) -> None:
-        super().__init__(lane)
+    def __init__(self, work_kind: Any, how: str) -> None:
+        super().__init__(work_kind)
         self.how = how
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -386,10 +387,10 @@ class _BrokenInputs(_SeatOps):
         return {**got, "state": {}}
 
 
-def _seat_with_state(lane: Any, n: int) -> None:
+def _seat_with_state(work_kind: Any, n: int) -> None:
     for i in range(n):
-        (Path(lane.state_dir) / f"m{i}").mkdir(parents=True, exist_ok=True)
-        (Path(lane.state_dir) / f"m{i}" / "prior.json").write_text('{"number": "EX-%d"}' % i)
+        (Path(work_kind.state_dir) / f"m{i}").mkdir(parents=True, exist_ok=True)
+        (Path(work_kind.state_dir) / f"m{i}" / "prior.json").write_text('{"number": "EX-%d"}' % i)
 
 
 @pytest.mark.parametrize("how", ["failed", "partial", "missing", "empty", "empty_counted"])

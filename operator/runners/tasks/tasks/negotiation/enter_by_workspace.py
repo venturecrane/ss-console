@@ -57,11 +57,11 @@ def shown(plan: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
+def apply(work_kind: Any, task_id: str, plan: dict[str, Any]) -> None:
     """The confirmed plan written (``enter_apply.apply``), then the plan read's kept reads removed: the job
     is delivered (``plan_budget.forget``). A write that failed partway keeps them for its own finish."""
-    enter_apply.apply(lane, job_id, plan)
-    plan_budget.forget(lane, job_id)
+    enter_apply.apply(work_kind, task_id, plan)
+    plan_budget.forget(work_kind, task_id)
 
 
 WRITER = workspace_write.Writer(
@@ -75,18 +75,18 @@ WRITER = workspace_write.Writer(
 )
 
 
-def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
+def dry_given(work_kind: Any, name: str, rec: Any, by: str) -> int:
     """A hold-and-check run of given documents: decided, printed, nothing written."""
     try:
         if by != workspace_write.DOCUMENT_DELIVERABLES:
             raise Refused(
                 f"only the Document Deliverables System writes this way (--by {workspace_write.DOCUMENT_DELIVERABLES})"
             )
-        if lane is None:
+        if work_kind is None:
             raise Refused(f"this seat runs no {BINDING.noun} lane")
-        fields = enter_record.parse({**rec, "job": name} if isinstance(rec, dict) else rec, name, {})
-        with retention.workspace_scratch(lane, f"enter-{name}") as tmp:
-            plan = enter_plan.dry_given(lane, fields, Path(tmp))
+        fields = enter_record.parse({**rec, "task": name} if isinstance(rec, dict) else rec, name, {})
+        with retention.workspace_scratch(work_kind, f"enter-{name}") as tmp:
+            plan = enter_plan.dry_given(work_kind, fields, Path(tmp))
     except Changed as exc:
         print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))
         return workspace_write.CHANGED
@@ -97,7 +97,7 @@ def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
         print(json.dumps({"ok": False, "refused": str(exc)}))
         return workspace_write.REFUSED
     digest = hand_delivery.digest({"given": name, **{k: fields[k] for k in ("asks", "documents", "matters")}})
-    print(json.dumps({"dry_run": True, "job_id": name, "digest": digest, "outcomes": outcomes(plan)}))
+    print(json.dumps({"dry_run": True, "task_id": name, "digest": digest, "outcomes": outcomes(plan)}))
     return workspace_write.DONE
 
 
@@ -105,9 +105,9 @@ def main(argv: list[str] | None = None) -> int:
     prog, about = "tasks.negotiation.enter_by_workspace", (__doc__ or "").split("\n\n")[0]
     args = list(sys.argv[1:] if argv is None else argv)
     a = workspace_write.parser(prog, about).parse_args(args)
-    if _ULID.match(a.job_id):
+    if _ULID.match(a.task_id):
         return workspace_write.main(args, WRITER, build, prog, about)
-    if not a.dry_run or not _DRY_NAME.match(a.job_id):
+    if not a.dry_run or not _DRY_NAME.match(a.task_id):
         print(json.dumps({"ok": False, "refused": "a name that is not a job id is a hold-and-check dry run only"}))
         return workspace_write.REFUSED
     workspace_write.exit_on_signals()
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(json.dumps({"ok": False, "refused": f"the record cannot be read: {exc}"}))
         return workspace_write.REFUSED
-    return dry_given(build(), a.job_id, rec, a.by.strip())
+    return dry_given(build(), a.task_id, rec, a.by.strip())
 
 
 __all__ = ["WRITER", "apply", "dry_given", "main", "outcomes", "shown"]

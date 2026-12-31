@@ -421,7 +421,7 @@ def preview_verb(
         return {"ok": True, "accepted": True, **p, **for_send(broker, p)}
     existing = ledger(broker).find(p["request_ref"], p["text"], _ledger_subject(p))
     if existing:
-        return _refusal(f"{_already(p)} as note job {existing}", job_id=existing)
+        return _refusal(f"{_already(p)} as note job {existing}", task_id=existing)
     return {"ok": True, "accepted": True, **p}
 
 
@@ -436,7 +436,7 @@ def _already(p: dict[str, Any]) -> str:
     return "these words were already recorded on that email"
 
 
-def audit_recorded(broker: BrokerContext, job_id: str, p: dict[str, Any], **extra: str) -> None:
+def audit_recorded(broker: BrokerContext, task_id: str, p: dict[str, Any], **extra: str) -> None:
     """The one NOTE_TASK_RECORDED row: ids, the text's digest, the requester's
     key, who approved it and the mode; never the text, the subject or a
     matter's name (the audit record is a file the firm exports). ``extra``
@@ -444,7 +444,7 @@ def audit_recorded(broker: BrokerContext, job_id: str, p: dict[str, Any], **extr
     if broker.ledger is None:
         return
     meta: dict[str, Any] = {
-        "job_id": job_id,
+        "task_id": task_id,
         "text_digest": text_digest(p["text"]),
         "requester_key": sender_key(p["sender"]),
         "approved_by": p["approved_by"],

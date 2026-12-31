@@ -1,6 +1,6 @@
-"""A seat put back to this release from the next one reads what that one wrote (docs/plans/product-definition/code-names.md).
+"""A seat reads what a release before this one wrote (docs/plans/product-definition/code-names.md).
 
-Each reader is given one row in this release's names, in the next one's, half in each, and with both on it, and answers
+Each reader is given one row in today's names, in the ones before, half in each, and with both on it, and answers
 the same, counting it once. What this release writes is held by ``test_seat_stores_new_names.py``.
 """
 
@@ -52,9 +52,9 @@ from workspace_broker import (  # noqa: E402 - the path is set just above
     drafting_ledger,
     drafting_route,
     drafting_waiting,
-    handover,
-    handover_return,
-    handover_settle,
+    handed,
+    handed_return,
+    handed_settle,
     litigation_handed,
     medchron_take,
     note_filed,
@@ -67,35 +67,35 @@ from workspace_broker import (  # noqa: E402 - the path is set just above
 
 TASK, OTHER = "01J" + "0" * 22 + "A", "01J" + "0" * 22 + "B"
 SHA = "a" * 64
-_NEW_FIELD = {known: new for new, known in (both_names.FIELDS | both_names.FILE_FIELDS).items()}
-_NEW_WORD = {known: new for new, known in both_names.WORDS.items()}
+_WAS_FIELD = both_names.FIELDS | both_names.FILE_FIELDS
+_WAS_WORD = both_names.WORDS
 
 
 def _word(value: Any) -> Any:
     head, colon, rest = value.partition(":") if isinstance(value, str) else ("", "", "")
-    return _NEW_WORD[head] + colon + rest if head in _NEW_WORD else value
+    return _WAS_WORD[head] + colon + rest if head in _WAS_WORD else value
 
 
-def _next(said: Any) -> Any:
+def _before(said: Any) -> Any:
     if isinstance(said, list):
-        return [_next(v) for v in said]
+        return [_before(v) for v in said]
     if isinstance(said, dict):
-        return {_NEW_FIELD.get(k, k): _next(v) for k, v in said.items()}
+        return {_WAS_FIELD.get(k, k): _before(v) for k, v in said.items()}
     return _word(said)
 
 
 def _half(said: Any) -> Any:
-    """Every other renamed key in the next release's name, the first of them included."""
-    renamed = [k for k in said if k in _NEW_FIELD]
-    return {(_NEW_FIELD[k] if k in renamed[::2] else k): v for k, v in said.items()}
+    """Every other renamed key by the name before, the first of them included."""
+    renamed = [k for k in said if k in _WAS_FIELD]
+    return {(_WAS_FIELD[k] if k in renamed[::2] else k): v for k, v in said.items()}
 
 
 #: How one row may be spelled. A row holding both names is one row.
 HOW: dict[str, Callable[[Any], Any]] = {
-    "this": lambda said: said,
-    "next": _next,
+    "today": lambda said: said,
+    "before": _before,
     "half": _half,
-    "both": lambda said: {**said, **_next(said)},
+    "both": lambda said: {**said, **_before(said)},
 }
 spelled = pytest.mark.parametrize("how", HOW.values(), ids=HOW)
 
@@ -136,12 +136,12 @@ def entry(db: str, action: str, said: Any, ts: str = "2026-12-02T00:00:00Z") -> 
 
 
 PROVEN = {
-    "lane": "drafting",
-    "job_id": TASK,
+    "work_kind": "drafting",
+    "task_id": TASK,
     "files": [{"file_id": "f1", "sha256": SHA, "size": 1}],
 }
-HELD = {"wake_kind": "drafting_job", "wake_job_id": TASK}
-BOUND = {"job_id": TASK, "graph_message_id": "g1", "lane": "drafting"}
+HELD = {"wake_kind": "drafting_task", "wake_task_id": TASK}
+BOUND = {"task_id": TASK, "graph_message_id": "g1", "work_kind": "drafting"}
 
 
 def _rows(db: str, sql: str, *args: Any) -> list[tuple]:
@@ -169,7 +169,7 @@ QUERIES: dict[str, tuple[str, dict[str, Any], Callable[[str], Any], Any]] = {
     "a reply held in a task's own wake": (
         "REPLY_HELD",
         HELD,
-        lambda db: delivery_proof.holds_for(db, "drafting_job", TASK, "2026-12-01T00:00:00Z"),
+        lambda db: delivery_proof.holds_for(db, "drafting_task", TASK, "2026-12-01T00:00:00Z"),
         1,
     ),
     "a failed task SMD filed by hand": (
@@ -198,7 +198,7 @@ QUERIES: dict[str, tuple[str, dict[str, Any], Callable[[str], Any], Any]] = {
     ),
     "a chronology the workspace gave back": (
         medchron_take.RELEASED_AUDIT_TYPE,
-        {"job_id": TASK, "lane": "medchron"},
+        {"task_id": TASK, "work_kind": "medchron"},
         lambda db: medchron_take.WorkspaceRelease.was_released(_ledger(db), TASK),
         True,
     ),
@@ -210,9 +210,9 @@ QUERIES: dict[str, tuple[str, dict[str, Any], Callable[[str], Any], Any]] = {
     ),
     "a delivery that was not proven": (
         "DELIVERY_PROOF_FAILED",
-        {"lane": "drafting", "job_id": TASK, "code": "job_stopped"},
+        {"work_kind": "drafting", "task_id": TASK, "code": "task_stopped"},
         _proof_events,
-        [("drafting_job", "proof:job_stopped")],
+        [("drafting_task", "proof:task_stopped")],
     ),
 }
 asked = pytest.mark.parametrize(("action", "said", "ask", "answer"), QUERIES.values(), ids=QUERIES)
@@ -228,12 +228,12 @@ def test_each_query_finds_an_entry_in_every_spelling_once(db, how, action, said,
 
 @asked
 def test_no_query_takes_the_runtimes_own_task_id_for_ours(db, action, said, ask, answer) -> None:
-    key = "wake_job_id" if "wake_job_id" in said else "job_id"
+    key = "wake_task_id" if "wake_task_id" in said else "task_id"
     before = ask(db)
     theirs = {("task_id" if k == key else k): ("run-77" if k == key else v) for k, v in said.items()}
     if ask is _proof_events:  # it lists every failure, whoever's id is on it
         return
-    if key == "job_id" and isinstance(answer, list) and answer and len(answer[0]) == 3:
+    if key == "task_id" and isinstance(answer, list) and answer and len(answer[0]) == 3:
         answer_now = [("drafting", None, SHA)]
     else:
         answer_now = before
@@ -260,7 +260,7 @@ def test_each_query_reads_the_table_the_way_it_did(db, action, said, ask, answer
     assert ours
     for sql in ours:
         before = sql
-        for known in both_names.FIELDS.values():
+        for known in both_names.FIELDS:
             for column in ("metadata", "a.metadata"):
                 before = before.replace(both_names.sql(known, column), f"json_extract({column},'$.{known}')")
         assert "ifnull(json_extract" not in before
@@ -274,7 +274,7 @@ def test_each_query_reads_the_table_the_way_it_did(db, action, said, ask, answer
 
 @spelled
 def test_a_replys_key_is_claimed_once_in_either_spelling(db, how) -> None:
-    key = f"drafting_job:{TASK}:1:delivered"
+    key = f"drafting_task:{TASK}:1:delivered"
     stored = how({"kind": key}).get("kind")
     with sqlite3.connect(db) as conn:
         _insert(
@@ -284,14 +284,14 @@ def test_a_replys_key_is_claimed_once_in_either_spelling(db, how) -> None:
     assert bound_replies.claimed(db, key)
     assert not bound_replies.claim(db, key, "g2", "<i2>", "s")
     assert bound_replies.settled(db, key) == ("sent", True)
-    assert [r["key"] for r in delivery_proof.reply_rows(db, "drafting_job", TASK)] == [key]
+    assert [r["key"] for r in delivery_proof.reply_rows(db, "drafting_task", TASK)] == [key]
     bound_replies.settle(db, key, "unknown")
     assert bound_replies.outcome(db, key) == "unknown"
     bound_replies.release(db, key)
     assert not bound_replies.claimed(db, key)
 
 
-@pytest.mark.parametrize("key", [f"handover_job:{OTHER}:1", f"handed_task:{OTHER}:1"])
+@pytest.mark.parametrize("key", [f"handed_task:{OTHER}:1", f"handover_job:{OTHER}:1"])
 def test_a_request_answered_with_no_reply_is_known(db, key) -> None:
     with sqlite3.connect(db) as conn:
         _insert(conn, "smd_owed", id=OTHER, created_at="t", kind="x", request_ref="<i>", reason="no_reply")
@@ -299,19 +299,19 @@ def test_a_request_answered_with_no_reply_is_known(db, key) -> None:
     assert bound_replies.no_reply_handed_answered(db, "<i>")
 
 
-ENVELOPE = {"job_id": TASK, "lane": "drafting", "revise": {"prior_job_id": OTHER}}
+ENVELOPE = {"task_id": TASK, "work_kind": "drafting", "revise": {"prior_task_id": OTHER}}
 
 
 @spelled
 def test_a_handed_rows_envelope_is_read(how) -> None:
     raw = json.dumps(how(ENVELOPE))
-    for read in (handover_return._envelope, task_intake._json, handed_cards._envelope):
+    for read in (handed_return._envelope, task_intake._json, handed_cards._envelope):
         assert read(raw) == ENVELOPE, read
     assert owed_rows.ended_task(raw) == TASK
     assert delivered_wording.obj({"delivery_json": raw}, "delivery_json") == ENVELOPE
 
 
-@pytest.mark.parametrize("why", ["handover_delivered", "handed_delivered"])
+@pytest.mark.parametrize("why", ["handed_delivered", "handover_delivered"])
 def test_a_delivery_whose_reply_has_not_gone_is_not_finished(why) -> None:
     with sqlite3.connect(":memory:") as conn:
         conn.execute("CREATE TABLE smd_owed (id, request_ref, request_graph_id, closed_at, closed_why)")
@@ -323,10 +323,10 @@ def test_a_delivery_whose_reply_has_not_gone_is_not_finished(why) -> None:
         assert owed_rows.finished(conn) == dict.fromkeys(("<a>", "g"), "2999-01-01T00:00:00Z")
 
 
-@pytest.mark.parametrize("word", ["drafting_job_stopped", "drafting_task_stopped"])
+@pytest.mark.parametrize("word", ["drafting_task_stopped", "drafting_job_stopped"])
 def test_an_owed_items_page_says_one_kind(word) -> None:
     row = smd_owed.alert_row(word, OTHER, "<r>", "d")
-    assert row == smd_owed.alert_row("drafting_job_stopped", OTHER, "<r>", "d")
+    assert row == smd_owed.alert_row("drafting_task_stopped", OTHER, "<r>", "d")
 
 
 @spelled
@@ -341,20 +341,20 @@ def test_the_requests_own_reply_is_not_an_answer_since(how) -> None:
     assert not answered_since.answer("CONFIRM_SEND_DISPATCHED", how(said), row, frozenset({"<r>"}))
 
 
-@pytest.mark.parametrize("how", [HOW["this"], HOW["next"]], ids=["this", "next"])
+@pytest.mark.parametrize("how", [HOW["today"], HOW["before"]], ids=["today", "before"])
 def test_a_request_card_says_the_same_of_a_handed_row(db, how) -> None:
-    said = how({"kind": "drafting_job_stopped", "reason": "job_stopped", "closed_why": "handover_delivered"})
+    said = how({"kind": "drafting_task_stopped", "reason": "task_stopped", "closed_why": "handed_delivered"})
     now = dt.datetime(2026, 12, 2, tzinfo=dt.timezone.utc)
     with sqlite3.connect(db) as conn:
         _insert(
             conn, "smd_owed", id=OTHER, created_at="2026-12-01T00:00:00Z", request_ref="<r>", envelope_json="{}", **said
         )
         (row,) = handed_cards.rows(conn, now)
-    assert (row["work_kind"], row["reason"], row["why"]) == ("drafting", "job_stopped", "handover_delivered")
+    assert (row["work_kind"], row["reason"], row["why"]) == ("drafting", "task_stopped", "handed_delivered")
 
 
 @spelled
-def test_a_change_that_waited_is_submitted_in_this_releases_names(db, how) -> None:
+def test_a_change_that_waited_is_submitted_in_todays_names(db, how) -> None:
     ledger = _ledger(db)
     with sqlite3.connect(db) as conn:
         drafting_waiting.ensure(conn)
@@ -366,7 +366,7 @@ def test_a_change_that_waited_is_submitted_in_this_releases_names(db, how) -> No
 
     def submit(env: dict[str, Any], prior: str) -> dict[str, Any]:
         sent.append((env, prior))
-        return {"accepted": True, "job_id": OTHER}
+        return {"accepted": True, "task_id": OTHER}
 
     ended = {"id": TASK, "state": "delivered"}
     assert drafting_waiting.release(ledger, ended, submit, lambda *a: True, lambda *a: True) == ["started"]
@@ -375,26 +375,26 @@ def test_a_change_that_waited_is_submitted_in_this_releases_names(db, how) -> No
 
 @spelled
 def test_a_list_asked_for_on_a_handed_row_is_found(db, how) -> None:
-    kept = {"list": "status", "lane": "litigation"}
-    block = {"lane": "litigation", "id": OTHER, "matter_id": None, "envelope": how(kept)}
+    kept = {"list": "status", "work_kind": "litigation"}
+    block = {"work_kind": "litigation", "id": OTHER, "matter_id": None, "envelope": how(kept)}
     with sqlite3.connect(db) as conn:
         conn.row_factory = sqlite3.Row
         _insert(
             conn, "smd_owed", id=TASK, created_at="t", kind="x", request_ref="<r>", reason="x",
-            taker=handover.TAKER_WORKSPACE, envelope_json=json.dumps({"tasks": [block]}),
+            taker=handed.TAKER_WORKSPACE, envelope_json=json.dumps({"tasks": [block]}),
         )  # fmt: skip
         assert litigation_handed.asked(conn, OTHER) == ("t", kept)
 
 
-@pytest.mark.parametrize("how", [HOW["this"], HOW["next"]], ids=["this", "next"])
+@pytest.mark.parametrize("how", [HOW["today"], HOW["before"]], ids=["today", "before"])
 def test_a_request_that_asked_for_nothing_held_no_work(db, how, monkeypatch) -> None:
-    ended = handover_settle.closed_why(handover_settle.nothing_asked.FORM)
+    ended = handed_settle.closed_why(handed_settle.nothing_asked.FORM)
     row = {
         "kind": "x",
         "reason": "x",
         "created_at": "t",
         "conversation_id": "c1",
-        "envelope_json": '{"lane": "demand"}',
+        "envelope_json": '{"work_kind": "demand"}',
     }
     with sqlite3.connect(db) as conn:
         _insert(conn, "smd_owed", id=OTHER, request_ref="<n>", **how({"closed_why": ended}), **row)
@@ -404,7 +404,7 @@ def test_a_request_that_asked_for_nothing_held_no_work(db, how, monkeypatch) -> 
             id=TASK,
             request_ref="<r>",
             closed_why=None,
-            **{**row, "envelope_json": '{"lane": "drafting"}'},
+            **{**row, "envelope_json": '{"work_kind": "drafting"}'},
         )
     monkeypatch.setattr(rule_reach_said.msgraph_lookup, "conversation_ids", lambda *a: {"c1"})
     broker = SimpleNamespace(msgraph=object(), audit_db_path=db)
@@ -421,10 +421,10 @@ def test_a_wake_names_its_task(word) -> None:
 
 @spelled
 def test_a_held_reply_names_its_task_and_keeps_its_digest(how) -> None:
-    held = how({"kind": "drafting_job", "job_id": TASK})
+    held = how({"kind": "drafting_task", "task_id": TASK})
     row = {"message_id": "m", "job": held}
     digest = review_row.digest(row)
-    assert review_row.row_task(row) == {"kind": "drafting_job", "job_id": TASK}
+    assert review_row.row_task(row) == {"kind": "drafting_task", "task_id": TASK}
     assert (row["job"], review_row.digest(row)) == (held, digest)
 
 
@@ -448,18 +448,18 @@ def test_a_queued_request_and_a_tasks_state_are_read(tmp_path, how) -> None:
     d = _work_kind(tmp_path)
     _write(d.queue / f"{TASK}.json", how(ENVELOPE))
     assert workspace_take.envelope(d, TASK) == workspace_task._dry_envelope(d, TASK) == ENVELOPE
-    _write(d.task_dir(TASK) / "daemon.json", how({"state": "x", "lane_key": "drafting/demand"}))
-    assert Daemon._daemon_state(d, TASK) == {"state": "x", "lane_key": "drafting/demand"}
+    _write(d.task_dir(TASK) / "daemon.json", how({"state": "x", "work_kind_key": "drafting/demand"}))
+    assert Daemon._daemon_state(d, TASK) == {"state": "x", "work_kind_key": "drafting/demand"}
 
 
 @spelled
 def test_a_hold_a_proof_and_a_release_are_read(tmp_path, how) -> None:
-    said = {"job_id": TASK, "lane": "drafting"}
+    said = {"task_id": TASK, "work_kind": "drafting"}
     _write(tmp_path / work_kind_proof.HOLDS_DIR / f"{TASK}.json", how(said))
     assert work_kind_proof.holds(tmp_path) == [said]
     _write(tmp_path / proof_run.PROOFS_DIR / "drafting" / "a1" / proof_run.RESULT, how(said))
-    assert [r["job_id"] for r in proof_run.results(tmp_path)] == [TASK]
-    _write(tmp_path / drafting_work_kind.RELEASES, how({"job_id": TASK, "at": 1}))
+    assert [r["task_id"] for r in proof_run.results(tmp_path)] == [TASK]
+    _write(tmp_path / drafting_work_kind.RELEASES, how({"task_id": TASK, "at": 1}))
     assert drafting_work_kind.releases(tmp_path) == [TASK]
 
 
@@ -481,10 +481,10 @@ def test_every_kind_of_work_reads_its_saved_request(tmp_path, how) -> None:
         _request=lambda _q: {"replies": []},
     )
     for kind in (demand_work_kind.DemandWorkKind, negotiation_work_kind.NegotiationWorkKind):
-        kind._write_job(d, TASK)
+        kind._write_task(d, TASK)
         written = json.loads((d.task_dir(TASK) / "job.json").read_text(encoding="utf-8"))
         assert {k: written.get(k) for k in said} == said
-        assert not set(written) & set(both_names.FIELDS), written
+        assert not set(written) & set(both_names.FIELDS.values()), written
 
     d._daemon_state = lambda _i: {"state": "failed"}
     got = hand_delivery.check_task(
@@ -499,13 +499,13 @@ def test_a_queued_step_names_its_task(tmp_path, how, monkeypatch) -> None:
     d = _work_kind(tmp_path)
     d._daemon_state = lambda _i: {}
     _write(d.task_dir(TASK) / "envelope.json", ENVELOPE)
-    _write(d.queue / f"{resume.MARKER_PREFIX}1.json", how({"job_id": TASK}))
+    _write(d.queue / f"{resume.MARKER_PREFIX}1.json", how({"task_id": TASK}))
     monkeypatch.setattr(resume, "_requeue", lambda _d, _i, _e, _s, _r, marker: marker.unlink())
     assert resume.take_requests(d) == [TASK]
 
-    _write(d.queue / f"{request_additions.MARKER_PREFIX}1.json", how({"job_id": TASK, "key": "k"}))
+    _write(d.queue / f"{request_additions.MARKER_PREFIX}1.json", how({"task_id": TASK, "key": "k"}))
     answered: list[str] = []
-    monkeypatch.setattr(request_additions, "answer", lambda _d, req: answered.append(req["job_id"]) or {})
+    monkeypatch.setattr(request_additions, "answer", lambda _d, req: answered.append(req["task_id"]) or {})
     request_additions.take(d)
     assert answered == [TASK]
 
@@ -517,7 +517,7 @@ def test_a_release_puts_the_hold_back_under_either_name(tmp_path, name, monkeypa
     d.broker = SimpleNamespace(record=lambda *a: None)
     _write(d.task_dir(TASK) / name, {"key": "drafting/demand"})
     (tmp_path / work_kind_proof.HOLDS_DIR).mkdir()
-    st = {"state": workspace_take.STATE, "lane_key": "drafting/demand"}
+    st = {"state": workspace_take.STATE, "work_kind_key": "drafting/demand"}
     d._daemon_state = lambda _i: st
     monkeypatch.setattr(workspace_take, "row_of", lambda *a: {"state": "running", "reason": "workrunner: x"})
     monkeypatch.setattr(workspace_take, "mine", lambda *a: ({"state": "running", "reason": "workrunner: x"}, st))
@@ -533,18 +533,18 @@ SET = {"set_type": "special_interrogatories", "set_number": 1, "propounding_part
 
 @spelled
 def test_a_tasks_saved_files_are_read(tmp_path, how) -> None:
-    fields = {**SET, "request_count": 1, "request_text": "1. x", "drafted_by": "operator", "prior_job": TASK}
+    fields = {**SET, "request_count": 1, "request_text": "1. x", "drafted_by": "operator", "prior_task": TASK}
     _write(tmp_path / served.PLAN, {"sets": [how(fields)]})
-    assert [s.prior_job for s in served.frozen(tmp_path, tmp_path)] == [TASK]
+    assert [s.prior_task for s in served.frozen(tmp_path, tmp_path)] == [TASK]
     assert saved._served_of(tmp_path) == {"served": [fields]}
 
-    _write(tmp_path / saved.STORE / "kept.json", how({"job_id": TASK}))
-    assert saved.purge(tmp_path, job=TASK) == ["kept.json"]
+    _write(tmp_path / saved.STORE / "kept.json", how({"task_id": TASK}))
+    assert saved.purge(tmp_path, task=TASK) == ["kept.json"]
 
-    _write(tmp_path / "meta.json", how({"job_id": TASK, "at": "t"}))
-    assert textcache._read(tmp_path / "meta.json") == {"job_id": TASK, "at": "t"}
+    _write(tmp_path / "meta.json", how({"task_id": TASK, "at": "t"}))
+    assert textcache._read(tmp_path / "meta.json") == {"task_id": TASK, "at": "t"}
 
-    _write(tmp_path / "job.json", how({"job_id": TASK}))
+    _write(tmp_path / "job.json", how({"task_id": TASK}))
     assert finalload._task_id(tmp_path / "data" / "final.json") == TASK
 
 

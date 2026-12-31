@@ -27,7 +27,7 @@ from tests.test_request_cards import NOW, _Ledger
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import (  # noqa: E402 - the same
-    handover,  # noqa: E402 - after the operator tree is on the path
+    handed,  # noqa: E402 - after the operator tree is on the path
     records_owed,
 )
 from workspace_broker import smd_owed as broker_owed
@@ -42,7 +42,7 @@ IMID = "<handed-1@mail.lawfirm.example>"
 def ledger(tmp_path) -> _Ledger:
     found = _Ledger(tmp_path / "audit.db")
     found.conn.execute(broker_owed.CREATE_SQL)
-    handover.ensure(found.conn)
+    handed.ensure(found.conn)
     found.conn.commit()
     return found
 
@@ -77,7 +77,7 @@ def _row(
             ref,
             "invented detail",
             json.dumps(
-                envelope if envelope is not None else {"lane": "drafting", "request_text": "x"}
+                envelope if envelope is not None else {"work_kind": "drafting", "request_text": "x"}
             ),
             taker,
             reason,
@@ -178,7 +178,7 @@ def test_a_claimed_request_still_working_is_not_a_failure(ledger) -> None:
 
 
 def test_the_workspaces_delivery_is_carded_once_its_reply_is_recorded(ledger) -> None:
-    _row(ledger, opened_ago=100, claimed_ago=95, closed_ago=10, closed_why="handover_delivered")
+    _row(ledger, opened_ago=100, claimed_ago=95, closed_ago=10, closed_why="handed_delivered")
     done = {rc.card_key(VID, "handed")}
     assert _decide(ledger, [_request(102)], done=done) == []  # closed, its reply not yet recorded
     _bound_reply(ledger, 9)
@@ -196,7 +196,7 @@ def test_the_workspaces_delivery_is_carded_once_its_reply_is_recorded(ledger) ->
 
 
 def test_a_delivery_with_no_reply_recorded_is_carded_after_the_wait_and_says_so(ledger) -> None:
-    _row(ledger, opened_ago=100, claimed_ago=95, closed_ago=31, closed_why="handover_delivered")
+    _row(ledger, opened_ago=100, claimed_ago=95, closed_ago=31, closed_why="handed_delivered")
     (card,) = _decide(ledger, [_request(102)], done={rc.card_key(VID, "handed")})
     assert card["handed"]["reply_sent"] is False and card["replies"] == 0
 
@@ -227,7 +227,7 @@ def test_variation_a_no_reply_hand_over_of_a_plain_question_and_an_email_added_t
         opened_ago=60,
         claimed_ago=58,
         closed_ago=5,
-        closed_why="handover_delivered",
+        closed_why="handed_delivered",
         envelope={"also": [{"request_ref": second["internet_message_id"], "request_text": "y"}]},
     )
     _bound_reply(ledger, 4)
@@ -267,7 +267,7 @@ def test_a_row_the_seat_answered_itself_holds_nothing(ledger) -> None:
 def test_a_row_older_than_the_window_is_not_carded_on_release(ledger) -> None:
     """Both its hand-over and its ending are older than the window: nothing is mailed at release."""
     window = hc.WINDOW.total_seconds() / 60
-    _row(ledger, opened_ago=window + 70, closed_ago=window + 5, closed_why="handover_delivered")
+    _row(ledger, opened_ago=window + 70, closed_ago=window + 5, closed_why="handed_delivered")
     _bound_reply(ledger, window + 4)
     assert [c["kind"] for c in _decide(ledger, [_request(window + 72)])] == []
 
@@ -296,7 +296,7 @@ def test_the_handed_cards_parse_on_the_console(ledger) -> None:
         opened_ago=100,
         claimed_ago=95,
         closed_ago=10,
-        closed_why="handover_delivered",
+        closed_why="handed_delivered",
     )
     _row(
         ledger,
@@ -341,7 +341,7 @@ def broker(monkeypatch, tmp_path):
     proofs.mkdir()
     (proofs / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n  - request\n  - no_reply\n"
-        "handover_options:\n  - whole_email\n",
+        "handed_options:\n  - whole_email\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
@@ -366,11 +366,11 @@ def _handed_at_intake(broker, ref: str) -> str:
     assert broker_owed.record(
         broker.audit_db_path,
         None,
-        handover.KIND_JOB_REQUEST,
+        handed.KIND_JOB_REQUEST,
         ref,
         "a firm person's drafting request, passed to the workspace at intake",
         page=False,
-        envelope={"lane": "drafting", "request_text": "Invented words."},
+        envelope={"work_kind": "drafting", "request_text": "Invented words."},
     )
     conn = sqlite3.connect(broker.audit_db_path)
     try:
@@ -385,7 +385,7 @@ def test_replay_a_handed_request_from_intake_to_delivery_through_the_real_leg(br
     handed and never picked up. Every card the leg posts is the console's wire shape."""
     import time
 
-    from workspace_broker import handover_return
+    from workspace_broker import handed_return
 
     from shared import request_index as ri
     from tests.test_request_cards import _Poster
@@ -409,13 +409,13 @@ def test_replay_a_handed_request_from_intake_to_delivery_through_the_real_leg(br
         ("handed", "Invented replay request 1"),
         ("handed", "Invented replay request 2"),
     ]
-    handover_return.read_row(broker.audit_db_path, delivered)  # the workspace claims the first
+    handed_return.read_row(broker.audit_db_path, delivered)  # the workspace claims the first
     poster.calls.clear()
     _leg(broker, poster, start + 35 * 60, store)  # 35 minutes on: only the unclaimed one alarms
     assert [(c[2]["kind"], c[2]["subject"]) for c in poster.calls] == [
         ("handed_waiting", "Invented replay request 2")
     ]
-    handover_return.deliver(
+    handed_return.deliver(
         broker.audit_db_path, None, delivered, "answer", [], [], message="Invented answer."
     )
     broker.ledger.append(
@@ -450,7 +450,7 @@ def test_an_old_row_ending_now_is_carded_without_its_old_handed_card(ledger) -> 
         opened_ago=minutes,
         claimed_ago=minutes - 10,
         closed_ago=40,
-        closed_why="handover_delivered",
+        closed_why="handed_delivered",
     )
     _bound_reply(ledger, 41)
     assert [c["kind"] for c in _decide(ledger, [_request(minutes + 2)])] == ["handed_done"]
@@ -465,7 +465,7 @@ def test_an_old_closed_row_still_holds_its_added_email_from_the_seats_no_reply(l
         ledger,
         opened_ago=minutes,
         closed_ago=minutes - 30,
-        closed_why="handover_nothing_asked",
+        closed_why="handed_nothing_asked",
         envelope={"also": [{"request_ref": added}]},
     )
     req = _request(minutes - 5, vendor_message_id="graph-added", internet_message_id=added)
@@ -490,7 +490,7 @@ def test_the_seat_turn_bound_is_the_brokers() -> None:
 
 def test_an_ending_that_delivered_no_task_names_no_task_state(ledger) -> None:
     """Answered already, nothing asked, covered: the lane table must not count them as deliveries."""
-    _row(ledger, opened_ago=50, closed_ago=10, closed_why="handover_already_answered")
+    _row(ledger, opened_ago=50, closed_ago=10, closed_why="handed_already_answered")
     (card,) = _decide(ledger, [_request()], done={rc.card_key(VID, "handed")})
     assert card["kind"] == "handed_done" and card["task"] is None
     assert card["handed"]["ending"] == "already_answered"
@@ -591,7 +591,7 @@ def test_a_list_the_workspace_built_is_carded_from_its_row_alone(ledger, state) 
         taker="workspace" if delivered else "smd",
         closed_ago=5 if delivered else None,
         closed_why="delivered" if delivered else None,
-        envelope={"lane": "litigation"},
+        envelope={"work_kind": "litigation"},
     )
     with_none = _by_kind(_decide(ledger, [_request()]))
     LitigationLedger(str(ledger.path)).ensure_schema()

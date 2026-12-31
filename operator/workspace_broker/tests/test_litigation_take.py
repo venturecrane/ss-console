@@ -13,8 +13,8 @@ HOLD = "task_for_workspace: litigation-status"
 TAKEN = "workrunner: taken by the firm's workspace (litigation-status)"
 
 
-def _record(broker, job: str, state: str, **fields):
-    return call(broker, "litigation_task_record", pid=1, uid=0, job_id=job, state=state, fields=fields)
+def _record(broker, task: str, state: str, **fields):
+    return call(broker, "litigation_task_record", pid=1, uid=0, task_id=task, state=state, fields=fields)
 
 
 def _types(db: str) -> list[str]:
@@ -23,7 +23,7 @@ def _types(db: str) -> list[str]:
 
 def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "queued", reason=HOLD)  # the lane gate's note (tasks/work_kind_proof.py admits)
     run = {"v": 1, "event": "start", "by": "code"}
     _record(broker, task, "running", reason=TAKEN, run=run)  # the take, with its run record
@@ -47,7 +47,7 @@ def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(
 
 def test_the_release_edge_is_refused_for_a_job_the_old_lane_runs(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "running")  # the seat's own route claimed it: no workrunner reason
     with pytest.raises(ValueError, match="illegal transition running -> queued"):
         _record(broker, task, "queued", reason=HOLD)
@@ -58,7 +58,7 @@ def test_the_release_edge_is_refused_for_a_job_the_old_lane_runs(seat) -> None:
 
 def test_a_release_must_return_the_task_to_its_wait_note(seat) -> None:
     broker, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "running", reason=TAKEN)
     with pytest.raises(ValueError, match="task_for_workspace"):
         _record(broker, task, "queued", reason="the workspace gave it back")
@@ -66,7 +66,7 @@ def test_a_release_must_return_the_task_to_its_wait_note(seat) -> None:
 
 def test_a_lost_wake_note_still_writes_its_row(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "running")
     _record(broker, task, "delivered", cents=10)
     _record(broker, task, "delivered", wake={"wake_failed": True, "outcome": "lost"})

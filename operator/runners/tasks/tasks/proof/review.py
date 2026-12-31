@@ -165,9 +165,9 @@ def run_model(
     raise ReviewIncomplete(f"the pre-delivery review did not complete (stop {stop or 'none'})", retry=stop != "refusal")
 
 
-def save(data: Path, findings: list[Finding], *, model: str = "", lane: str = "") -> dict[str, Any]:
+def save(data: Path, findings: list[Finding], *, model: str = "", work_kind: str = "") -> dict[str, Any]:
     out = {
-        "work_kind": lane,
+        "work_kind": work_kind,
         "model": model,
         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "must_fix": sum(f.grade == MUST for f in findings),

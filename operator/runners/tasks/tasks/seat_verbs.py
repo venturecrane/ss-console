@@ -3,7 +3,7 @@
 ``work_kind_proof.runs_on_seat`` reads this so a lane never starts a child for a command that is gone. It is
 a plain list, not an import of ``tasks.__main__``: that would put every command's modules in every lane's
 import closure (``bin/lib/work_kind_fingerprints.py``), and a fix to one lane would pause the others' jobs on a
-release. ``tests/test_lane_runs_on_seat.py`` holds it equal to the CLI's own tree.
+release. ``tests/test_work_kind_runs_on_seat.py`` holds it equal to the CLI's own tree.
 """
 
 from __future__ import annotations

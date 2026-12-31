@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from packs.general.handover import flow
+from packs.general.handed import flow
 from packs.law_ca.tests import test_format_named as docs
 from packs.law_ca.documents.chosen import CHOICE
 from document_deliverables.support import attorney_marks, paper_slot, result_check, result_format
@@ -21,7 +21,7 @@ ROWS = [[docs.a_cell("Keeper"), docs.a_cell("Lamps")]] + [
     for n, name in enumerate(("Amber", "Birch", "Cedar", "Dahlia", "Elder", "Fern", "Gorse"))
 ]
 REAL_RENDER = result_format.render
-DEMAND = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "demand"}}
+DEMAND = {"id": "owed-1", "matter_id": "m-1", "envelope": {"work_kind": "demand"}}
 
 
 @pytest.fixture(autouse=True)
@@ -68,7 +68,7 @@ NO_LIBRARY = [("notes", "structure_no_library")]
 EMPTY = {"code": paper_slot.EMPTY, "file": "Letter.docx", "slot": "pre_suit", "say": paper_slot.SAY[paper_slot.EMPTY]}
 
 
-def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_what_differs(
+def test_a_work_kinds_row_is_checked_as_its_kind_against_its_slots_example_and_told_what_differs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FALSIFIER: take the kind from the document class alone and the kind is ""; read only the folder above the
@@ -451,7 +451,7 @@ def test_an_error_in_either_comparison_is_a_note_never_a_crash(tmp_path: Path, m
 def test_nothing_here_refuses_a_filing_for_good(tmp_path: Path, monkeypatch) -> None:
     """Lost rows, named differences and pages that render another way each time, through the lead's two checks and the
     one before filing: refused once, passed from the second."""
-    from document_deliverables.support import handover_from_worker, handover_staged
+    from document_deliverables.support import handed_from_worker, handed_staged
 
     home = _home(tmp_path)
     draft = docs.made(docs.letter(mail="", typist="", table=docs.a_table(*ROWS)))
@@ -479,7 +479,7 @@ def test_nothing_here_refuses_a_filing_for_good(tmp_path: Path, monkeypatch) -> 
         return {"ok": True, "row": DEMAND} if op == "handover_row" else {"ok": True}
 
     result = {"form": "new_document", "files": [{"path": str(home.parent / "Letter.docx")}]}
-    assert handover_from_worker.stage_result(seat, home, "owed-1", result) == handover_staged.ENDING
+    assert handed_from_worker.stage_result(seat, home, "owed-1", result) == handed_staged.ENDING
 
 
 def test_a_format_finding_passes_the_second_time_beside_a_finding_that_does_not(tmp_path: Path) -> None:

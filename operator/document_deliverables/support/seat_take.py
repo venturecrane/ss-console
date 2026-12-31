@@ -53,7 +53,7 @@ DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
 TAKE_VERBS = ("take", "progress", "release", "end")
 #: A seat writer's exit when what it would write now is not what the workspace read (workspace_write.py).
 CHANGED = 5
-#: The seat's code while the client has the Operator paused (runners/tasks/tasks/lane_proof.py ``SEAT_PAUSED``).
+#: The seat's code while the client has the Operator paused (runners/tasks/tasks/work_kind_proof.py ``SEAT_PAUSED``).
 SEAT_PAUSED = "seat_paused"
 #: How long between two asks of a paused seat, and how many asks in a row may be lost on their way before the wait ends.
 PAUSE_ASK_S, PAUSE_LOST_MOST = 120.0, 30
@@ -100,7 +100,7 @@ class Pause:
 
 
 @dataclass(frozen=True)
-class Lane:
+class WorkKind:
     """One lane's binding: its seat command, the verbs it answers, the marker its stage note keeps, and where
     its waiting envelope is read (a layout key, and the job dir's copy once a job has run)."""
 
@@ -108,15 +108,15 @@ class Lane:
     verbs: tuple[str, ...]
     marker: re.Pattern[str]
     queue: str
-    job_dir: str
+    task_dir: str
 
 
-def take_argv(layout: dict[str, str], lane: Lane, verb: str, job: str, *args: str) -> list[str]:
+def take_argv(layout: dict[str, str], work_kind: WorkKind, verb: str, task: str, *args: str) -> list[str]:
     """THE ONE PLACE the seat's command lines for a job the workspace holds are written, root, in the jobs
     venv, each ``--by workrunner``."""
-    if verb not in lane.verbs:
-        raise ValueError(f"not a verb of {lane.module}: {verb}")
-    return [layout["TASKS_PYTHON"], "-m", lane.module, verb, job, *args, "--by", BY]
+    if verb not in work_kind.verbs:
+        raise ValueError(f"not a verb of {work_kind.module}: {verb}")
+    return [layout["TASKS_PYTHON"], "-m", work_kind.module, verb, task, *args, "--by", BY]
 
 
 def cents_args(cents: int | None) -> list[str]:
@@ -131,7 +131,8 @@ _OLD_SEAT_WORDS = (
     ("only the work runner reads this way", "bad_by"),
     ("this seat runs no ", "no_lane"),
     ("there is no ", "no_job"),
-    ("only a waiting job or one the workspace runs", "not_waiting"),
+    ("only a waiting task or one the workspace runs", "not_waiting"),
+    ("only a waiting job or one the workspace runs", "not_waiting"),  # the release before
     ("has no envelope on this seat", "no_envelope"),
 )
 
@@ -180,7 +181,7 @@ def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[st
         said = done.stderr.decode("utf-8", "replace")
         hit = any(a in said for a in already)
         return {"ok": hit, "error": "already_delivered" if hit else f"deliver_exit_{done.returncode}"}
-    if "Nothing was written: job" in out and any(a in out for a in already):
+    if re.search(r"Nothing was written: (task|job)\b", out) and any(a in out for a in already):
         return {"ok": True, "error": "already_delivered"}
     return None
 
@@ -228,13 +229,15 @@ class TakeOps:
     layout: dict[str, str]
     log: Callable[[str], None] = staticmethod(lambda _line: None)
 
-    def lane_call(self, lane: Lane, verb: str, job: str, *args: str, wait: bool = True) -> dict[str, Any]:
+    def work_kind_call(
+        self, work_kind: WorkKind, verb: str, task: str, *args: str, wait: bool = True
+    ) -> dict[str, Any]:
         """One take command's answer; with ``wait``, a paused seat's is waited out (:class:`Pause`)."""
         pause = Pause(self.log)
         while True:
             asked_at = time.monotonic()
             try:
-                got = self._lane_asked(lane, verb, job, *args)
+                got = self._work_kind_asked(work_kind, verb, task, *args)
             except CAUGHT as exc:
                 if not pause.again(error_code(exc), asked_at):
                     raise
@@ -242,8 +245,8 @@ class TakeOps:
             if not (wait and pause.again(got.get("code"), asked_at)):
                 return got
 
-    def _lane_asked(self, lane: Lane, verb: str, job: str, *args: str) -> dict[str, Any]:
-        argv = take_argv(self.layout, lane, verb, job, *args)
+    def _work_kind_asked(self, work_kind: WorkKind, verb: str, task: str, *args: str) -> dict[str, Any]:
+        argv = take_argv(self.layout, work_kind, verb, task, *args)
         done = self._root(argv)  # type: ignore[attr-defined]
         if done.returncode == PARTWAY:
             done = self._root(argv)  # type: ignore[attr-defined] - the same command finishes a write cut short
@@ -257,29 +260,31 @@ class TakeOps:
         why = "refused" if done.returncode == REFUSED else f"exit_{done.returncode}"
         return {"ok": False, "error": f"{verb.replace('-', '_')}_{why}"}
 
-    def lane_take(self, lane: Lane, job: str, wait: bool = True) -> dict[str, Any]:
-        return self.lane_call(lane, "take", job, wait=wait)
+    def work_kind_take(self, work_kind: WorkKind, task: str, wait: bool = True) -> dict[str, Any]:
+        return self.work_kind_call(work_kind, "take", task, wait=wait)
 
-    def lane_progress(self, lane: Lane, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+    def work_kind_progress(
+        self, work_kind: WorkKind, task: str, marker: str, cents: int | None = None
+    ) -> dict[str, Any]:
         """The stage note, with the job's recorded cost so far (the month budget sees a running job)."""
-        if not lane.marker.match(marker):
+        if not work_kind.marker.match(marker):
             return {"ok": False, "error": "progress_not_a_marker"}  # never sent: the seat would refuse it
-        return self.lane_call(lane, "progress", job, marker, *cents_args(cents))
+        return self.work_kind_call(work_kind, "progress", task, marker, *cents_args(cents))
 
-    def lane_release(self, lane: Lane, job: str) -> dict[str, Any]:
-        return self.lane_call(lane, "release", job)
+    def work_kind_release(self, work_kind: WorkKind, task: str) -> dict[str, Any]:
+        return self.work_kind_call(work_kind, "release", task)
 
-    def lane_end(self, lane: Lane, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
-        return self.lane_call(lane, "end", job, "could-not", code, *cents_args(cents))
+    def work_kind_end(self, work_kind: WorkKind, task: str, code: str, cents: int | None = None) -> dict[str, Any]:
+        return self.work_kind_call(work_kind, "end", task, "could-not", code, *cents_args(cents))
 
-    def lane_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
+    def work_kind_envelope(self, work_kind: WorkKind, task: str) -> dict[str, Any]:
         """The job's waiting envelope, root: its queued copy alone. The copy its job dir keeps once the job was
         claimed is never a real read's (``lane_kept_envelope``): a job the seat's daemon claimed is never run
         again from it (review of #4608)."""
-        data = self._read_file(f"{self.layout[lane.queue]}/{job}.json")  # type: ignore[attr-defined]
+        data = self._read_file(f"{self.layout[work_kind.queue]}/{task}.json")  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": known_fields(json.loads(data))}
+        return {"ok": True, "task": known_fields(json.loads(data))}
 
     def _read_task_file(self, path: str) -> bytes | None:
         """A file in a task's own folder on the seat, by the folder's known name; None when the seat says it is under
@@ -287,13 +292,13 @@ class TakeOps:
         found = (self._read_file(p) for p in task_file_paths(path))  # type: ignore[attr-defined]
         return next((data for data in found if data is not None), None)
 
-    def lane_kept_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
+    def work_kind_kept_envelope(self, work_kind: WorkKind, task: str) -> dict[str, Any]:
         """The copy a lane job's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
         with the seat's own claim check (the lane's take answers the workspace holds the job)."""
-        data = self._read_task_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
+        data = self._read_task_file(work_kind.task_dir.format(task=task, **self.layout))  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": known_fields(json.loads(data))}
+        return {"ok": True, "task": known_fields(json.loads(data))}
 
     def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
         seat = self._ssh_seat()  # type: ignore[attr-defined]

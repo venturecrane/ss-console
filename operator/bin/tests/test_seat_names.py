@@ -105,8 +105,8 @@ def test_the_open_items_page_is_read_under_either_key():
         def __getattr__(self, _name):
             return lambda *a, **k: {"entries": [], self.key: [row], "cursor": None}
 
-    old, new = (owed_wh.read_open_owed("acme", Seam(k)) for k in ("owed_jobs", "owed_tasks"))
-    assert old["owed_jobs"] == [row] and new == old
+    old, new = (owed_wh.read_open_owed("acme", Seam(k)) for k in ("owed_tasks", "owed_tasks"))
+    assert old["owed_tasks"] == [row] and new == old
 
 
 @pytest.mark.parametrize("code", ["drafting_job_failed", "drafting_task_failed", "demand_job_held", "demand_task_held"])

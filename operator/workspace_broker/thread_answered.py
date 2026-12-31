@@ -42,7 +42,7 @@ def after_finish(
     broker cannot place (:func:`_answers`): two emails in one conversation are two
     requests, and an answer to one used to refuse the other's for good (2026-12-16)."""
     finished = str((row or {}).get("updated_at") or "")
-    if kind == "note_job" or not finished:
+    if kind == "note_task" or not finished:
         return ""
     if (row or {}).get("since_request"):
         if not _answers(ops, db_path, conversation_id, finished, email):

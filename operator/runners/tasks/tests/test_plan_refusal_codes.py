@@ -42,7 +42,7 @@ def _seat(tmp_path, monkeypatch) -> Seat:
     return seat
 
 
-def _ending(job: str, rc: int, line: str) -> tuple[dict, str]:
+def _ending(task: str, rc: int, line: str) -> tuple[dict, str]:
     """The seat's line as the workspace reads it (seat_negotiation ``op_negotiation_plan``), and the sitting's
     ending."""
 
@@ -52,7 +52,7 @@ def _ending(job: str, rc: int, line: str) -> tuple[dict, str]:
         def _root(self, argv, stdin=b""):
             return subprocess.CompletedProcess(argv, rc, (line + "\n").encode(), b"")
 
-    got = Ops().op_negotiation_plan(job)
+    got = Ops().op_negotiation_plan(task)
     return got, sitting.read_ending("plan", got["error"])
 
 
@@ -67,7 +67,7 @@ def test_each_work_kind_refusal_reaches_the_ending_as_its_own_code(tmp_path, mon
     task = seat.submit()
     path = seat.queue / f"{task}.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), **CASES[code]}))
-    rc = workspace_plan.run(seat.lane, task, pbw.READER, by="workrunner")
+    rc = workspace_plan.run(seat.work_kind, task, pbw.READER, by="workrunner")
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert rc == workspace_plan.REFUSED
     assert json.loads(line) == {"ok": False, "refused": code, "code": code}  # the code alone crosses
@@ -95,11 +95,11 @@ def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path
     seat = _seat(tmp_path, monkeypatch)
     task = seat.submit()
 
-    def boom(lane, job_id, env):
+    def boom(work_kind, task_id, env):
         raise exc
 
     rc = workspace_plan.run(
-        seat.lane, task, workspace_plan.Reader(binding=pbw.READER.binding, read=boom), by="workrunner"
+        seat.work_kind, task, workspace_plan.Reader(binding=pbw.READER.binding, read=boom), by="workrunner"
     )
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert rc == workspace_plan.REFUSED and json.loads(line)["code"] == code and str(exc) not in line

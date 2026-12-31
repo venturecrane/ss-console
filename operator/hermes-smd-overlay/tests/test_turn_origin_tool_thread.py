@@ -95,11 +95,11 @@ class _Client:
 
     def drafting_submit(self, envelope):
         self.drafting.append(envelope)
-        return {"ok": True, "accepted": True, "job_id": "J1", "state": "submitted"}
+        return {"ok": True, "accepted": True, "task_id": "J1", "state": "submitted"}
 
     def submit(self, envelope):
         self.medchron.append(envelope)
-        return {"ok": True, "accepted": True, "job_id": "J2", "state": "submitted"}
+        return {"ok": True, "accepted": True, "task_id": "J2", "state": "submitted"}
 
 
 @pytest.fixture

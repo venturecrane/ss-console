@@ -46,7 +46,7 @@ UNKNOWN_PRICE_TABLE = "price table unreadable"
 UNKNOWN_USAGE = "usage ledger unpriceable"
 
 
-def ledgers(task_dir: Path | str, lane: str) -> list[Path]:
+def ledgers(task_dir: Path | str, work_kind: str) -> list[Path]:
     """The usage ledgers lane ``lane``'s runner budgets for this job, named,
     never globbed. Two lanes differ from the rest: the chronology, whose seat
     run was removed 2026-12-12 (the firm's workspace makes every chronology, and
@@ -55,14 +55,14 @@ def ledgers(task_dir: Path | str, lane: str) -> list[Path]:
     ledger under its job's ``data/`` (``<lane>/run.py``: ``self.job.data /
     "usage-ledger.jsonl"``)."""
     jd = Path(task_dir)
-    if not lane:
+    if not work_kind:
         raise ValueError("a lane name is required to say which ledgers a job's runner budgets")
-    if lane in ("medchron", "note"):
+    if work_kind in ("medchron", "note"):
         return []
     return [jd / "data" / LEDGER_NAME]
 
 
-def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
+def priced(task_dir: Path | str, work_kind: str) -> tuple[int | None, str | None]:
     """What the job's paid calls cost, from the ledgers its lane's runner
     budgets (:func:`ledgers`), priced the way the cap prices them
     (``budget.Pricing``): ``(cents, None)``, or ``(None, why)`` when the figure
@@ -73,10 +73,10 @@ def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
     from .ledger import read_rows
 
     try:
-        paths = [p for p in ledgers(task_dir, lane) if p.is_file()]
+        paths = [p for p in ledgers(task_dir, work_kind) if p.is_file()]
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_USAGE}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
+        logger.error("could not price the spend of %s job %s: %s", work_kind, task_dir, why)
         return None, why
     if not paths:
         return 0, None  # no paid call was made: nothing to price, whatever the card
@@ -85,7 +85,7 @@ def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
         pricing = Pricing.load(card)
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_PRICE_TABLE}: {card}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
+        logger.error("could not price the spend of %s job %s: %s", work_kind, task_dir, why)
         return None, why
     try:
         dollars = 0.0
@@ -94,22 +94,22 @@ def priced(task_dir: Path | str, lane: str) -> tuple[int | None, str | None]:
                 dollars += float(pricing.price_row(row))
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         why = f"{UNKNOWN_USAGE}: {exc}"[:300]
-        logger.error("could not price the spend of %s job %s: %s", lane, task_dir, why)
+        logger.error("could not price the spend of %s job %s: %s", work_kind, task_dir, why)
         return None, why
     return int(round(dollars * 100)), None
 
 
-def priced_cents(task_dir: Path | str, lane: str) -> int | None:
+def priced_cents(task_dir: Path | str, work_kind: str) -> int | None:
     """:func:`priced`'s figure alone: None when it cannot be read (the cause is
     logged; a caller that records the ending reads :func:`priced`)."""
-    return priced(task_dir, lane)[0]
+    return priced(task_dir, work_kind)[0]
 
 
-def recorded_cents(task_dir: Path | str, lane: str, reported: int | None) -> int:
+def recorded_cents(task_dir: Path | str, work_kind: str, reported: int | None) -> int:
     """The cents a job's row records: the runner's reported figure, or its
     budgeted usage ledgers priced by the seat's rate card when they show more.
     An unreadable figure keeps the reported one."""
-    return max(int(reported or 0), priced_cents(task_dir, lane) or 0)
+    return max(int(reported or 0), priced_cents(task_dir, work_kind) or 0)
 
 
 #: The watermark's file name, under the lane's run dir (the generated seat path's).
@@ -145,28 +145,28 @@ def watermark(run_dir: Path | str, now: float) -> float:
     return now
 
 
-def _check(d: Any, job_id: str, ending: str) -> bool:
+def _check(d: Any, task_id: str, ending: str) -> bool:
     """One ended job: True once it has been judged (flagged or clean), False
     when a figure could not be read and the next sweep should try again."""
     from .proof import watch
 
-    priced = priced_cents(d.task_dir(job_id), d.WORK_KIND)
+    priced = priced_cents(d.task_dir(task_id), d.WORK_KIND)
     if priced is None:
         return False
     if priced == 0:
         return True
     try:
-        row = d.broker.status(job_id)
+        row = d.broker.status(task_id)
     except Exception as exc:  # noqa: BLE001 - a broker error is retried next sweep, never fatal
-        logger.warning("%s job %s: could not read its row for the spend sweep: %s", d.WORK_KIND, job_id, exc)
+        logger.warning("%s job %s: could not read its row for the spend sweep: %s", d.WORK_KIND, task_id, exc)
         return False
     if not isinstance(row, dict):
-        logger.warning("%s job %s: no row to compare its spend with", d.WORK_KIND, job_id)
+        logger.warning("%s job %s: no row to compare its spend with", d.WORK_KIND, task_id)
         return True
     if int(row.get("cents") or 0) > 0:
         return True
-    detail = f"{d.WORK_KIND} job {job_id}: usage {priced} cents, recorded 0 cents"
-    return watch.alert(d, job_id, ALERT_CODE, detail, unit=f"spend:{ending}")
+    detail = f"{d.WORK_KIND} job {task_id}: usage {priced} cents, recorded 0 cents"
+    return watch.alert(d, task_id, ALERT_CODE, detail, unit=f"spend:{ending}")
 
 
 def sweep(d: Any) -> list[str]:
@@ -186,10 +186,10 @@ def sweep(d: Any) -> list[str]:
     except OSError as exc:
         logger.error("could not read or write the spend watermark: %s", exc)
         return []
-    if not d.jobs.is_dir():
+    if not d.tasks.is_dir():
         return []
     flagged: list[str] = []
-    for path in sorted(p for p in d.jobs.iterdir() if p.is_dir()):
+    for path in sorted(p for p in d.tasks.iterdir() if p.is_dir()):
         st = d._daemon_state(path.name)
         done = st.get("finished_at")
         if not isinstance(done, (int, float)) or float(done) < since:

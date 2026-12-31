@@ -83,7 +83,7 @@ class Seat:
         )
         runner = tmp_path / "runner.py"
         runner.write_text(CHILD)
-        self.lane = LitigationWorkKind(
+        self.work_kind = LitigationWorkKind(
             run_dir=tmp_path / "run",
             broker=LitigationBroker(RootSocket(broker)),
             runner_cmd=[sys.executable, str(runner)],
@@ -113,7 +113,7 @@ class Seat:
 
     def run_one(self, n: int) -> str:
         jid = self.submit(n)
-        assert self.lane.tick() == "failed"
+        assert self.work_kind.tick() == "failed"
         assert self.ledger.read(jid)["cents"] == 500  # the lane records its usage (0.1)
         return jid
 
@@ -123,7 +123,7 @@ class Seat:
 
     def hour(self) -> None:
         self.now += spend.SWEEP_SECONDS
-        self.lane.tick()
+        self.work_kind.tick()
 
     def alerts(self) -> list[dict[str, Any]]:
         conn = sqlite3.connect(self.db)
@@ -167,7 +167,7 @@ def test_a_task_whose_row_records_its_spend_is_not_flagged(tmp_path):
 def test_a_task_that_ended_before_the_sweep_was_installed_is_not_flagged(tmp_path):
     """History is not flagged: only jobs that end after the watermark."""
     seat = Seat(tmp_path)
-    (seat.lane.run_dir / spend.WATERMARK).write_text(json.dumps({"since": T0 + 10}), encoding="utf-8")
+    (seat.work_kind.run_dir / spend.WATERMARK).write_text(json.dumps({"since": T0 + 10}), encoding="utf-8")
     jid = seat.run_one(1)
     seat.plant_zero(jid)
     seat.hour()
@@ -177,13 +177,13 @@ def test_a_task_that_ended_before_the_sweep_was_installed_is_not_flagged(tmp_pat
 def test_the_sweep_runs_at_most_hourly_and_the_watermark_is_written_once(tmp_path):
     seat = Seat(tmp_path)
     jid = seat.run_one(1)  # the first tick swept before the job ran: the watermark is T0
-    assert spend.watermark(seat.lane.run_dir, T0 + 999) == T0
+    assert spend.watermark(seat.work_kind.run_dir, T0 + 999) == T0
     seat.plant_zero(jid)
     seat.now += spend.SWEEP_SECONDS - 1
-    seat.lane.tick()
+    seat.work_kind.tick()
     assert seat.alerts() == []  # not yet an hour since the last sweep
     seat.now += 1
-    seat.lane.tick()
+    seat.work_kind.tick()
     assert len(seat.alerts()) == 1
 
 
@@ -216,7 +216,7 @@ def test_a_broker_older_than_the_bundle_refuses_the_code_and_the_task_is_untouch
     assert seat.alerts() == []
     assert seat.ledger.read(jid)["state"] == "failed"
     assert seat.ledger.read(jid)["cents"] == 0
-    assert "spend_checked" not in seat.lane._daemon_state(jid)
+    assert "spend_checked" not in seat.work_kind._daemon_state(jid)
     monkeypatch.setattr(delivery_proof, "CODES", delivery_proof.CODES | {spend.ALERT_CODE})
     seat.hour()
     assert [a["task_id"] for a in seat.alerts()] == [jid]

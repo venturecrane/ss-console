@@ -459,9 +459,9 @@ def _link(source: Path, target: Path) -> None:
 
 def _pdf_head() -> Any:
     """The one rule for a PDF by its bytes: the task runner's ``tasks/matter/pdf_head.py``, read by its path."""
-    from document_deliverables.support.exhibit_check import jobs_module
+    from document_deliverables.support.exhibit_check import tasks_module
 
-    return jobs_module("matter/pdf_head.py")
+    return tasks_module("matter/pdf_head.py")
 
 
 def pdf_pages(path: Path) -> int | None:
@@ -510,7 +510,7 @@ def attachment_kind(name: str, size: int) -> str:
 def email_attachments(path: Path) -> list[tuple[str, bytes | None, str | None]]:
     """(name, bytes or None, error or None) of each attachment of a saved email, one email in memory."""
     if path.suffix.lower() == ".eml":
-        from document_deliverables.support.rehearse_job import _attachments_eml
+        from document_deliverables.support.rehearse_task import _attachments_eml
 
         return [(n, d, None) for n, d in _attachments_eml(path)]
     from smokeball_connector.msg_read import open_msg  # pyright: ignore[reportMissingImports] - the connector

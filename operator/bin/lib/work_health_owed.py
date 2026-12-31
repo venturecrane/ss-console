@@ -3,19 +3,19 @@
 THE NO-LOOKBACK READ (shared with ``work_health_proof``'s owed served sets):
 
     read_open_owed(slug) -> Optional[dict]
-        {"owed": [row, ...], "owed_jobs": [job, ...]}, or None when the seat
+        {"owed": [row, ...], "owed_tasks": [job, ...]}, or None when the seat
         could not be read (the caller then falls back to the windowed rows).
         row: {"id", "created_at", "kind", "request_ref", "document_class",
               "matter_number", "refusal_code", "detail", "taker", "reason",
               "deadline_at"}  (broker smd_owed table; the last three a
-              hand-over's, workspace_broker/handover.py)
+              hand-over's, workspace_broker/handed.py)
         job: {"id", "state", "matter_number", "message_ref", "delivery_json"}
              one DELIVERED drafting_jobs row whose delivery_json.served_sets
              has a set with status != "filed" or told != true.
         Source: the seat's ``smd_owed`` runtime kind -> broker ``smd_owed_open``
         (``workspace_broker/smd_owed.open_items``), every open row, no window.
-    owed_jobs_kwargs(open_owed) -> dict
-        ``{"owed_jobs": open_owed["owed_jobs"]}`` for
+    owed_tasks_kwargs(open_owed) -> dict
+        ``{"owed_tasks": open_owed["owed_tasks"]}`` for
         ``work_health_proof.delivery_proof_items``, or ``{}`` when the read
         failed or that function does not take it yet.
 
@@ -140,30 +140,30 @@ _WHAT = {
     "negotiation_run_stuck": (
         "The negotiation watch did not finish a run, seen at {at}: {detail}. The firm was told nothing."
     ),
-    "drafting_job_stopped": (
+    "drafting_task_stopped": (
         "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
         "told it is in hand, so the document is owed. Request email {ref}."
     ),
-    "medchron_job_stopped": (
+    "medchron_task_stopped": (
         "A medical chronology job stopped at {at} ({detail}); the requester was told it is in hand, so the "
         "chronology is owed. Request email {ref}."
     ),
-    "demand_job_stopped": (
+    "demand_task_stopped": (
         "A demand job stopped at {at} ({detail}); the requester was told it is in hand, so the demand is owed. "
         "Request email {ref}."
     ),
-    "workspace_job_stopped": (
+    "workspace_task_stopped": (
         "A job the firm's workspace ran stopped at {at} ({detail}) with nothing filed; the requester was told it "
         "is in hand, so the work is owed. Request email {ref}."
     ),
 }
-#: A hand-over row (``workspace_broker/handover.py``): its ``taker`` says who has it now.
+#: A hand-over row (``workspace_broker/handed.py``): its ``taker`` says who has it now.
 _WITH_WORKSPACE = "With the firm's workspace (hand-over {reason}) since {at}, due back by {due}: "
 _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
-#: A hand-over the workspace finished and STAGED for SMD's check (document_deliverables/support/handover_staged.py):
+#: A hand-over the workspace finished and STAGED for SMD's check (document_deliverables/support/handed_staged.py):
 #: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
 #: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
 #: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
@@ -289,7 +289,7 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, Any]]:
         return None
     owed = [known_row(r) for r in page.get("entries") or [] if isinstance(r, dict)]
     tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
-    return {"owed": owed, "owed_jobs": tasks, "finished": page.get("finished") or {}}
+    return {"owed": owed, "owed_tasks": tasks, "finished": page.get("finished") or {}}
 
 
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
@@ -308,13 +308,13 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
 
 
 def owed_tasks_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
-    """``{"owed_jobs": ...}`` for ``delivery_proof_items`` when the read worked
+    """``{"owed_tasks": ...}`` for ``delivery_proof_items`` when the read worked
     and ``fn`` takes it, else ``{}`` (the windowed rows stand in)."""
     if open_owed is None:
         return {}
-    if fn is not None and "owed_jobs" not in inspect.signature(fn).parameters:
+    if fn is not None and "owed_tasks" not in inspect.signature(fn).parameters:
         return {}
-    return {"owed_jobs": open_owed["owed_jobs"]}
+    return {"owed_tasks": open_owed["owed_tasks"]}
 
 
 def _line(
@@ -344,7 +344,7 @@ def _line(
     }
     late = (now - ts) if now is not None else timedelta(0)
     if taker == "workspace" and md.get("hold_at"):
-        return item(seat, KIND_AWAITING, f"owed:{owed_id}", ts, _AWAITING.format(**fill), _AWAITING_TODO, job=owed_id)
+        return item(seat, KIND_AWAITING, f"owed:{owed_id}", ts, _AWAITING.format(**fill), _AWAITING_TODO, task=owed_id)
     if (
         reason
         and taker == "workspace"
@@ -360,13 +360,13 @@ def _line(
             ts,
             (_NOT_STARTED + what).format(**fill),
             _NOT_STARTED_TODO.format(**fill),
-            job=owed_id,
+            task=owed_id,
         )
         miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
         return miss
     if paused and reason and taker == "workspace":
         # Its own kind: not the Captain's "still waiting" reminder, which asks for it to be finished (work_health_waiting).
-        at_rest = item(seat, paused_wh.KIND, f"owed:{owed_id}", ts, what.format(**fill), "", job=owed_id)
+        at_rest = item(seat, paused_wh.KIND, f"owed:{owed_id}", ts, what.format(**fill), "", task=owed_id)
         return paused_wh.waits(at_rest)
     staged = parse_ts(md.get("staged_at")) if md.get("staged_at") else None
     if reason and taker == "workspace" and staged is not None:
@@ -376,7 +376,7 @@ def _line(
     elif reason:
         what = _COULD_NOT + what
     kind_of_item = KIND_RULE_TASK if kind in INTERNAL_KINDS and not promised else KIND
-    return item(seat, kind_of_item, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), job=owed_id)
+    return item(seat, kind_of_item, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), task=owed_id)
 
 
 def _staged_line(
@@ -387,11 +387,11 @@ def _staged_line(
     fill = {**fill, "staged": hhmm(staged), "late": int(waited.total_seconds() // 60)}
     if waited >= STAGED_AFTER:
         miss = item(seat, KIND_STAGED, f"owed:{owed_id}:staged", staged, (_STAGED_MISS + what).format(**fill),
-                    _STAGED_TODO.format(**fill), job=owed_id)  # fmt: skip
+                    _STAGED_TODO.format(**fill), task=owed_id)  # fmt: skip
         miss.rank = RANK_NOT_STARTED  # beside a stuck job: a finished answer nobody has let out
         return miss
     return item(seat, KIND, f"owed:{owed_id}", ts, (_STAGED + what).format(**fill), _STAGED_TODO.format(**fill),
-                job=owed_id)  # fmt: skip
+                task=owed_id)  # fmt: skip
 
 
 def smd_owed_items(
@@ -411,7 +411,7 @@ def smd_owed_items(
     owed: dict[str, tuple[datetime, dict]] = {}
     for ts, row in stamped(rows):
         md = meta(row)
-        owed_id = str(md.get("job_id") or "")
+        owed_id = str(md.get("task_id") or "")
         if row.get("action_type") == "DELIVERY_PROVEN" and owed_id:
             proven[owed_id] = ts
         elif open_owed is None and row.get("action_type") == "DELIVERY_PROOF_FAILED":

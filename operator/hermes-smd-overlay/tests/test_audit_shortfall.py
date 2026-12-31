@@ -102,7 +102,7 @@ def _emit(emit, client, *, tool, result, args=None, session="sess-1", call_id="c
         ({"readable": True, "windowRequired": True, "pageCount": 52}, ("ok", None)),
         ({"readable": False, "reason": "window_too_large"}, ("ok", None)),
         ({"status": "filed", "created": True}, ("ok", None)),
-        ({"accepted": True, "job_id": "j1"}, ("ok", None)),
+        ({"accepted": True, "task_id": "j1"}, ("ok", None)),
     ],
 )
 def test_outcome_v3_shapes_raw_fenced_and_enveloped(emit, payload, expected):

@@ -240,7 +240,7 @@ def run(
         fs += _per_case(per_case.read_bytes(), finals)
     if printout is not None:
         fs += _printout(printout, finals, printout_layout)
-    proof_review.save(data, fs, model="", lane="litigation")
+    proof_review.save(data, fs, model="", work_kind="litigation")
     # The code review is re-run on every attempt, so a redo needs nothing
     # forgotten; consuming it here would forget the record just saved and
     # read as "missing", never "held" (2026-10-13 integration review).

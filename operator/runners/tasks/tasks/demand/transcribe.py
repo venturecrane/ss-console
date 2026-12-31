@@ -130,8 +130,8 @@ class _Store:
     written from it, never paid again; a fresh reading is kept (raw: the
     merge removes its handwriting field as from a fresh one)."""
 
-    def __init__(self, lane: str, model: str, matter_id: str, log: Callable[[str], None], record_to: Path | None):
-        self.store = page_store_mod.from_env(lane, log=log, record_to=record_to)
+    def __init__(self, work_kind: str, model: str, matter_id: str, log: Callable[[str], None], record_to: Path | None):
+        self.store = page_store_mod.from_env(work_kind, log=log, record_to=record_to)
         self.method = matter_paid.method(matter_policy.DEMAND, model).version
         self.matter = matter_id
         self._shas: dict[str, str] = {}
@@ -265,7 +265,7 @@ def run(
     concurrency: int,
     *,
     matter_id: str = "",
-    lane: str = "demand",
+    work_kind: str = "demand",
     record_to: Path | None = None,
     only: frozenset[str] | None = None,
 ) -> list[str]:
@@ -280,7 +280,7 @@ def run(
     them, and ``transcribed.json`` is left for that run to write."""
     rows = _rows(data, only)
     (data / "partial").mkdir(parents=True, exist_ok=True)
-    st = _Store(lane, model, matter_id, log, record_to)
+    st = _Store(work_kind, model, matter_id, log, record_to)
     want = _wanted(data, rows, st, matter_id)
     log(f"transcribe: {len(want)} page(s) to render and read, one at a time")
     pending = _Reader(data, st, doorway, model, log, matter_id).read(want, concurrency)

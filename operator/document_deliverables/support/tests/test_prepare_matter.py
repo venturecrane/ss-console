@@ -150,7 +150,9 @@ def _eml(sender: str, to: str, *attachments: tuple[str, bytes]) -> bytes:
     return bytes(msg)
 
 
-def _row(tmp: Path, files: dict[str, bytes], row_id: str = "row1", lane: str = "drafting", cap: float = 10.0) -> Path:
+def _row(
+    tmp: Path, files: dict[str, bytes], row_id: str = "row1", work_kind: str = "drafting", cap: float = 10.0
+) -> Path:
     home = tmp / "workrunner" / row_id
     matter = home / "inputs" / "matter"
     matter.mkdir(parents=True, exist_ok=True)
@@ -161,9 +163,9 @@ def _row(tmp: Path, files: dict[str, bytes], row_id: str = "row1", lane: str = "
     return home
 
 
-def _go(home: Path, client: FakeClient, seat: Any = None, lane: str = "drafting", cap: float = 10.0,
+def _go(home: Path, client: FakeClient, seat: Any = None, work_kind: str = "drafting", cap: float = 10.0,
         deadline: float | None = None) -> dict[str, Any]:  # fmt: skip
-    row = {"id": home.name, "matter_id": "m-1", "envelope": {"lane": lane}}
+    row = {"id": home.name, "matter_id": "m-1", "envelope": {"work_kind": work_kind}}
     return PM.prepare(home, home / "inputs" / "matter", seat if seat is not None else Seat(RECORD, PRIVILEGE),
                       row, cap, client=client, tools=FakeTools(), render=lambda _p, _n, _name: B64,
                       deadline=deadline)  # fmt: skip
@@ -237,9 +239,9 @@ def test_over_the_ceiling_nothing_is_paid_and_every_unread_page_is_listed_for_th
 def test_a_chronology_over_its_ceiling_or_its_page_allowance_ends_before_any_spend(tmp_path: Path) -> None:
     over = _row(tmp_path, {"f1 Scan.pdf": fake_pdf(*[""] * 40)})
     client = FakeClient()
-    assert _go(over, client, lane="medchron", cap=0.02)["code"] == PM.OVER and client.calls == []
+    assert _go(over, client, work_kind="medchron", cap=0.02)["code"] == PM.OVER and client.calls == []
     short = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}, "row2")
-    end = _go(short, client, Seat(RECORD, PRIVILEGE, pages_left=1), lane="medchron")
+    end = _go(short, client, Seat(RECORD, PRIVILEGE, pages_left=1), work_kind="medchron")
     assert end == {"state": "failed", "marker": "needs_smd:waiting_allowance", "spent_usd": 0, "code": PM.WAITING}
     assert client.calls == [] and not (short / "prepared" / "READY").exists()
 
@@ -406,7 +408,7 @@ def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkey
             if op == "handover_row":
                 return {
                     "ok": True,
-                    "row": {"id": args["owed_id"], "matter_id": "m-1", "envelope": {"lane": "drafting"}},
+                    "row": {"id": args["owed_id"], "matter_id": "m-1", "envelope": {"work_kind": "drafting"}},
                 }
             return inner(op, args)
 
@@ -419,7 +421,7 @@ def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkey
     assert PM.again(home, "hermes-invented", tmp_path) == "failed:workrunner_no_client_key"
 
 
-def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_jobs_venv() -> None:
+def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_tasks_venv() -> None:
     from document_deliverables.support.seat_matter_record import MatterRecordOps
 
     class Ops(MatterRecordOps):
@@ -503,7 +505,7 @@ def test_a_chronology_the_size_of_the_largest_measured_one_fits_its_cap(tmp_path
     sizes = (96, 78, 131, 140, 64)
     home = _row(tmp_path, {f"f{k} Records {k}.pdf": fake_pdf(*[""] * n) for k, n in enumerate(sizes)}, cap=usd)
     client = FakeClient()
-    end = _go(home, client, lane="medchron", cap=usd)
+    end = _go(home, client, work_kind="medchron", cap=usd)
     assert end["state"] == "ready" and len(_vision(client)) == sum(sizes) == 509
 
 
@@ -599,12 +601,12 @@ def test_a_read_on_demand_holds_the_rows_read_lock(tmp_path: Path) -> None:
 
 
 def test_a_chronology_with_a_page_unread_is_asked_again_then_fails(tmp_path: Path) -> None:
-    home = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, lane="medchron")
+    home = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, work_kind="medchron")
     client = FakeClient()
     client.refused = {c for c in (f"{PR._rid({'sha256': hashlib.sha256(fake_pdf('', '')).hexdigest()})}-p2",)}
-    first = _go(home, client, lane="medchron")
+    first = _go(home, client, work_kind="medchron")
     assert first["state"] == "continue" and not (home / "prepared" / "READY").exists()
-    second = _go(home, client, lane="medchron")
+    second = _go(home, client, work_kind="medchron")
     assert second == {**second, "state": "failed", "code": "pages_unread"}
     assert not (home / "prepared" / "READY").exists()
 
@@ -651,7 +653,7 @@ def test_the_same_page_twice_is_one_request(tmp_path: Path) -> None:
 def test_the_page_picture_is_named_by_the_rows_own_id_never_the_file(tmp_path: Path) -> None:
     names: list[str] = []
     home = _row(tmp_path, {"f1 Robin Example Records.pdf": fake_pdf("")})
-    row = {"id": home.name, "matter_id": "m-1", "envelope": {"lane": "drafting"}}
+    row = {"id": home.name, "matter_id": "m-1", "envelope": {"work_kind": "drafting"}}
     PM.prepare(home, home / "inputs" / "matter", Seat(RECORD, PRIVILEGE), row, 10.0, client=FakeClient(),
                tools=FakeTools(), render=lambda _p, _n, name: (names.append(name), B64)[1])  # fmt: skip
     assert names and all(n.startswith("p") and "Robin" not in n for n in names)
@@ -666,11 +668,11 @@ def test_a_second_row_on_the_matter_resumes_the_first_rows_batch_unpaid(tmp_path
     batches = type(client.messages.batches)
     status = {"now": "in_progress"}
     batches.retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status=status["now"])
-    first = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, lane="medchron")
-    assert _go(first, client, lane="medchron", deadline=time.monotonic() + 0.3)["state"] == "continue"
+    first = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, work_kind="medchron")
+    assert _go(first, client, work_kind="medchron", deadline=time.monotonic() + 0.3)["state"] == "continue"
     status["now"] = "ended"
-    second = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, "row2", lane="medchron")
-    assert _go(second, client, lane="medchron")["state"] == "ready"
+    second = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, "row2", work_kind="medchron")
+    assert _go(second, client, work_kind="medchron")["state"] == "ready"
     assert len(client.messages.batches.held) == 1 and _file(second, "Records.pdf")["no_text"] == []
 
 

@@ -76,12 +76,12 @@ def _window(request: dict[str, Any]) -> int:
     return max(1, min(MAX_WINDOW_DAYS, raw))
 
 
-def _class_of(lane: str, state: object, reason: object) -> str | None:
+def _class_of(work_kind: str, state: object, reason: object) -> str | None:
     text = str(reason or "")
     if text.startswith(tuple(p.strip() for p in WAITING_PREFIXES)):
         return WORK_KIND_UNPROVEN
     if state == "held":
-        return hold_class.classify(lane, text)[0]
+        return hold_class.classify(work_kind, text)[0]
     return None
 
 
@@ -107,7 +107,7 @@ def read_rows(audit_db_path: str | None, *, days: int, now: datetime | None = No
             for state, reason, ref in found:
                 rows.append(
                     {
-                        "lane": work_kind,
+                        "work_kind": work_kind,
                         "state": state if state in ("held", "failed") else "held",
                         "hold_class": _class_of(work_kind, state, reason),
                         "request_ref": ref if isinstance(ref, str) and ref else None,

@@ -14,9 +14,9 @@ import pytest
 from shared import provenance
 from shared.action_classes import ActionClass, classify_tool
 
-JOB = "01J0000000000000000000000Z"
+TASK = "01J0000000000000000000000Z"
 NOTICE = {
-    "job_id": JOB,
+    "task_id": TASK,
     "kind": "notice",
     "state": "delivered",
     "matter_number": "915260",
@@ -28,11 +28,11 @@ NOTICE = {
 
 
 class _Status:
-    def __init__(self, job: dict) -> None:
-        self.job = job
+    def __init__(self, task: dict) -> None:
+        self.task = task
 
-    def negotiation_status(self, job_id):
-        return {"ok": True, "job": self.job}
+    def negotiation_status(self, task_id):
+        return {"ok": True, "job": self.task}
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def test_there_is_no_submit_tool(neg) -> None:
 
 def test_a_notice_reads_back_its_message_and_subject_only(neg, monkeypatch) -> None:
     monkeypatch.setattr(neg, "TasksBrokerClient", lambda: _Status(NOTICE))
-    out = json.loads(neg.negotiation_task_status({"job_id": JOB}))
+    out = json.loads(neg.negotiation_task_status({"task_id": TASK}))
     assert out["job"]["message"] == NOTICE["message"] and out["job"]["subject"] == NOTICE["subject"]
     assert "reply_sent_at" not in out["job"] and "status" not in {k for k in out if k != "job"}
 
@@ -62,9 +62,9 @@ def test_a_failed_task_is_a_shortfall_for_smd(neg, monkeypatch) -> None:
     monkeypatch.setattr(
         neg,
         "TasksBrokerClient",
-        lambda: _Status({"job_id": JOB, "kind": "job", "state": "failed"}),
+        lambda: _Status({"task_id": TASK, "kind": "job", "state": "failed"}),
     )
-    result = neg.negotiation_task_status({"job_id": JOB})
+    result = neg.negotiation_task_status({"task_id": TASK})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "negotiation_job_failed")
     assert "Send the firm nothing" in json.loads(result)["message"]
@@ -75,12 +75,12 @@ def test_a_delivered_notice_is_an_ordinary_read(neg, monkeypatch) -> None:
 
     monkeypatch.setattr(neg, "TasksBrokerClient", lambda: _Status(NOTICE))
     emit = load_plugin("hermes-smd-audit").emit
-    assert emit._outcome_from_result(neg.negotiation_task_status({"job_id": JOB})) == ("ok", None)
+    assert emit._outcome_from_result(neg.negotiation_task_status({"task_id": TASK})) == ("ok", None)
 
 
 def test_no_task_id_asks_nothing(neg, monkeypatch) -> None:
     class _Never:
-        def negotiation_status(self, job_id):
+        def negotiation_status(self, task_id):
             raise AssertionError("asked the broker")
 
     monkeypatch.setattr(neg, "TasksBrokerClient", lambda: _Never())

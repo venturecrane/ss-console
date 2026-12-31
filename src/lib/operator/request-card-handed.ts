@@ -5,7 +5,7 @@
  * `shared/handed_cards.py`): `handed` when the request is with the workspace,
  * `handed_done` when the workspace's work on it ended, and `handed_waiting`,
  * the NO REPLY of a handed request nobody on the workspace picked up in 30
- * minutes. Each carries the wire field `handover`: closed codes and flags, never text.
+ * minutes. Each carries the wire field `handed`: closed codes and flags, never text.
  *
  * The wire contract is the seat's; change it in both or neither. The parse
  * and the email's words for these kinds live here so the card module and the
@@ -17,14 +17,14 @@ import { WORK_KINDS, type WorkKind } from './customer-yaml/sections-capabilities
 export const HANDED_KINDS = ['handed', 'handed_done', 'handed_waiting'] as const
 export type HandedKind = (typeof HANDED_KINDS)[number]
 
-/** Why the request was handed on (workspace_broker/handover.py REASONS), plus `other`. */
+/** Why the request was handed on (workspace_broker/handed.py REASONS), plus `other`. */
 export const HANDED_REASONS = [
   'request',
   'no_reply',
   'could_not_reply',
   'unfamiliar_request',
   'change_to_filed',
-  'job_stopped',
+  'task_stopped',
   'other',
 ] as const
 export type HandedReason = (typeof HANDED_REASONS)[number]
@@ -74,7 +74,7 @@ export function parseHanded(v: unknown, kind: string): HandedRequest | null | un
   if (!isHandedKind(kind) || typeof v !== 'object' || Array.isArray(v)) return undefined
   const h = v as Record<string, unknown>
   const reason = oneOf(h.reason, HANDED_REASONS)
-  const workKind = oneOf(h.lane, WORK_KINDS)
+  const workKind = oneOf(h.work_kind, WORK_KINDS)
   const ending = oneOf(h.ending, HANDED_ENDINGS)
   const replySent = flag(h.reply_sent)
   const added = flag(h.added)
@@ -103,7 +103,7 @@ const REASON_TEXT: Record<HandedReason, string> = {
   could_not_reply: 'the Operator could not give them what they asked',
   unfamiliar_request: "it asked something the Operator's guide does not cover",
   change_to_filed: 'it asked for a change to a document already filed',
-  job_stopped: "the seat's task for it stopped",
+  task_stopped: "the seat's task for it stopped",
   other: 'the seat handed it on',
 }
 

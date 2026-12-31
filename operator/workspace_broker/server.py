@@ -27,6 +27,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from .agentmail_auth import materialize_credential as materialize_agentmail_credential
 from .agentmail_ops import AgentMailOps
 from .broker_context import CUSTOMER_YAML_ENV
@@ -311,8 +313,9 @@ class Broker:
     def handle(self, request: dict[str, Any], peer_pid: int, peer_uid: int | None = None) -> dict[str, Any]:
         """One request in, one reply out. The verb table (``verbs.py``) owns
         both the gate and the dispatch; this method exists so the socket
-        handler and every test keep calling ``broker.handle``."""
-        return dispatch(self, request, peer_pid, peer_uid)
+        handler and every test keep calling ``broker.handle``. A request may say
+        either name of a field: a workspace is released before its seat."""
+        return dispatch(self, both_names.asked(request), peer_pid, peer_uid)
 
 
 class RequestHandler(socketserver.StreamRequestHandler):

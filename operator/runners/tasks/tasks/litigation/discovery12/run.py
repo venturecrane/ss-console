@@ -433,11 +433,11 @@ class Discovery12Run(LitigationRun):
         dump(self.data / "changes.json", {})
 
     def _out(self) -> Path:
-        name = f"Discovery breakdown {self.today.isoformat()} (Operator {self.job.job_id[-6:]}).xlsx"
+        name = f"Discovery breakdown {self.today.isoformat()} (Operator {self.task.task_id[-6:]}).xlsx"
         return self.data / "out" / name
 
     def _pdf(self) -> Path:
-        name = f"Litigation print-out with discovery {self.today.isoformat()} (Operator {self.job.job_id[-6:]}).pdf"
+        name = f"Litigation print-out with discovery {self.today.isoformat()} (Operator {self.task.task_id[-6:]}).pdf"
         return self.data / "out" / name
 
     def _status_values(self, finals: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -523,7 +523,7 @@ class Discovery12Run(LitigationRun):
 
     def _file(self) -> None:
         pause = deliver.READBACK_PAUSE_SECONDS if self.readback_pause is None else self.readback_pause
-        args = (self.seat, self.job.file_to_id, self.job.folder_name)
+        args = (self.seat, self.task.file_to_id, self.task.folder_name)
         dump(self.data / "filed.json", deliver.file_workbook(*args, self._out(), self.data, self.log, pause=pause))
         rec = deliver.file_workbook(
             *args, self._pdf(), self.data, self.log, pause=pause, record="delivery-printout.json"
@@ -543,9 +543,9 @@ class Discovery12Run(LitigationRun):
             fresh = not f.get("reused") and mid in keys and not f.get("declined")
             if fresh and (f.get("read") or f.get("nothing_to_read")):
                 prior = manifest.load_prior(self.state, mid)
-                note = f"delivered job {self.job.job_id}"
+                note = f"delivered job {self.task.task_id}"
                 parts = reuse.chunks_of(self, mid, self._method())
-                rec = carry.record(keys[mid], f, hits.get(mid), self.job.job_id, note, merged.get(mid), prior, parts)
+                rec = carry.record(keys[mid], f, hits.get(mid), self.task.task_id, note, merged.get(mid), prior, parts)
                 carry.save(self.state, mid, rec)
 
     # ---- the per-chunk results: kept, listed, reopened only on purpose ----------------------------

@@ -11,7 +11,7 @@ chronology three (its backfills and recompute), before this test.
 
 The types are read from the broker's source by its shape, not from a list kept
 by hand: a string constant handed to any call whose name says audit, assigned
-to a name that says it is an audit type (``AUDIT_TYPES``, ``LANE_HELD_AUDIT_TYPE``
+to a name that says it is an audit type (``AUDIT_TYPES``, ``WORK_KIND_HELD_AUDIT_TYPE``
 and the like, dict values included), or written as an ``"action_type"`` value.
 A new type written any of those ways is held to the declarations the day it is
 added.

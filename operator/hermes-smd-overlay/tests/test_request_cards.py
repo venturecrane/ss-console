@@ -103,7 +103,7 @@ class _Ledger:
             **extra,
         )
 
-    def job(self, table: str, state: str, minutes_ago: float, *, ref=IMID, reason=None) -> None:
+    def task(self, table: str, state: str, minutes_ago: float, *, ref=IMID, reason=None) -> None:
         self.conn.execute(
             f"INSERT INTO {table} (id, created_at, updated_at, state, matter_number, "
             "request_ref, reason) VALUES (?,?,?,?,?,?,?)",
@@ -349,7 +349,7 @@ def test_a_held_reply_with_no_task_is_carded_held(ledger) -> None:
 
 def test_a_held_reply_with_a_task_or_a_sent_reply_gets_no_no_reply_card(ledger) -> None:
     ledger.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
-    ledger.job("drafting_tasks", "running", 10)
+    ledger.task("drafting_tasks", "running", 10)
     assert "no_reply" not in _kinds(_decide(ledger, [_ended(45)]))
     other = _Ledger(ledger.path.parent / "audit2.db")
     other.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
@@ -358,7 +358,7 @@ def test_a_held_reply_with_a_task_or_a_sent_reply_gets_no_no_reply_card(ledger) 
 
 
 def test_a_queued_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
-    ledger.job("demand_tasks", "running", 10)
+    ledger.task("demand_tasks", "running", 10)
     assert _decide(ledger, [_ended(60)]) == []
     ledger.conn.execute(
         "UPDATE demand_tasks SET state='failed', updated_at=?, reason=?",
@@ -379,7 +379,7 @@ def test_a_queued_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> No
 
 def test_medchron_task_joins_on_request_ref(ledger) -> None:
     ledger.reply(50)
-    ledger.job("medchron_tasks", "delivered", 3)
+    ledger.task("medchron_tasks", "delivered", 3)
     kinds = _kinds(_decide(ledger, [_request(60)]))
     assert sorted(kinds) == ["replied", "task_done"]
 
@@ -387,7 +387,7 @@ def test_medchron_task_joins_on_request_ref(ledger) -> None:
 def test_a_drafting_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
     """FALSIFIER: drop "drafting" from WORK_KINDS and a queued drafting job
     neither suppresses the no-reply alarm nor cards when it ends."""
-    ledger.job("drafting_tasks", "running", 10)
+    ledger.task("drafting_tasks", "running", 10)
     assert _decide(ledger, [_ended(60)]) == []
     ledger.conn.execute("UPDATE drafting_tasks SET state='delivered', updated_at=?", (_ts(4),))
     ledger.conn.commit()
@@ -526,7 +526,7 @@ def test_every_drafting_reason_leaves_as_a_console_valid_token_or_nothing(ledger
     """The overlay tokenises every lane's reason to its leading word; the free
     text after it never leaves the seat. FALSIFIER: send job["reason"] raw and
     the console refuses the card (and the tail can name a document)."""
-    ledger.job("drafting_tasks", "held", 3, reason=reason)
+    ledger.task("drafting_tasks", "held", 3, reason=reason)
     cards = _decide(ledger, [_ended(60)])
     assert _kinds(cards) == ["task_done"]
     token = cards[0]["task"]["reason"]
@@ -535,7 +535,7 @@ def test_every_drafting_reason_leaves_as_a_console_valid_token_or_nothing(ledger
 
 
 def test_a_limit_hold_leaves_as_its_setting(ledger) -> None:
-    ledger.job(
+    ledger.task(
         "drafting_tasks",
         "failed",
         3,
@@ -559,7 +559,7 @@ def test_a_seat_with_only_the_older_task_tables_still_decides(tmp_path) -> None:
             "updated_at TEXT, state TEXT, matter_number TEXT, request_ref TEXT, "
             "reason TEXT)"
         )
-    led.job("demand_tasks", "delivered", 3)
+    led.task("demand_tasks", "delivered", 3)
     assert _kinds(_decide(led, [_ended(60)])) == ["task_done"]
 
 
@@ -912,7 +912,7 @@ def test_a_resumed_task_cards_its_new_ending(ledger) -> None:
     "task_done")) and the resumed job's delivered ending is never carded: its
     first ending's key is already done."""
     _attempt_column(ledger)
-    ledger.job("demand_tasks", "failed", 30)
+    ledger.task("demand_tasks", "failed", 30)
     first = _decide(ledger, [_ended(60)])
     assert _kinds(first) == ["task_done"] and first[0]["task"]["state"] == "failed"
     _end(ledger, "delivered", 2, attempt=2)
@@ -929,7 +929,7 @@ def test_a_same_state_note_does_not_card_one_ending_twice(ledger) -> None:
     """FALSIFIER: key the ending on updated_at and a same-state note (which
     rewrites updated_at) re-sends the delivered card."""
     _attempt_column(ledger)
-    ledger.job("demand_tasks", "delivered", 30)
+    ledger.task("demand_tasks", "delivered", 30)
     first = _decide(ledger, [_ended(60)])
     ledger.conn.execute("UPDATE demand_tasks SET updated_at=?", (_ts(1),))
     ledger.conn.commit()
@@ -938,7 +938,7 @@ def test_a_same_state_note_does_not_card_one_ending_twice(ledger) -> None:
 
 def test_a_task_that_fails_again_after_a_resume_cards_again(ledger) -> None:
     _attempt_column(ledger)
-    ledger.job("demand_tasks", "failed", 30)
+    ledger.task("demand_tasks", "failed", 30)
     first = _decide(ledger, [_ended(60)])
     _end(ledger, "failed", 5, attempt=2)
     again = _decide(ledger, [_ended(60)], done={first[0]["card_key"]})
@@ -957,7 +957,7 @@ def _decide_at(ledger: _Ledger, done: set[str], done_at: dict[str, float]) -> li
 def test_a_legacy_card_covers_the_ending_it_was_sent_for(ledger) -> None:
     """Rollout: a card that landed under the old per-request key is never re-sent."""
     _attempt_column(ledger)
-    ledger.job("demand_tasks", "failed", 30)
+    ledger.task("demand_tasks", "failed", 30)
     legacy = rc.card_key(VID, "task_done")
     landed = (NOW - timedelta(minutes=28)).timestamp()  # landed after the failure at -30
     assert _decide_at(ledger, {legacy}, {legacy: landed}) == []
@@ -967,7 +967,7 @@ def test_a_legacy_card_does_not_cover_a_later_resumed_ending(ledger) -> None:
     """FALSIFIER: treat any legacy task_done key as covering every ending and
     the resume that ended after it landed is silently dropped (the defect)."""
     _attempt_column(ledger)
-    ledger.job("demand_tasks", "failed", 30)
+    ledger.task("demand_tasks", "failed", 30)
     legacy = rc.card_key(VID, "task_done")
     landed = (NOW - timedelta(minutes=28)).timestamp()
     _end(ledger, "delivered", 2, attempt=2)
@@ -977,12 +977,12 @@ def test_a_legacy_card_does_not_cover_a_later_resumed_ending(ledger) -> None:
 
 def test_a_legacy_card_without_a_landing_time_covers_everything(ledger) -> None:
     _attempt_column(ledger)
-    ledger.job("demand_tasks", "delivered", 2)
+    ledger.task("demand_tasks", "delivered", 2)
     assert _decide(ledger, [_ended(60)], done={rc.card_key(VID, "task_done")}) == []
 
 
 def test_a_ledger_without_the_attempt_column_reads_as_attempt_one(ledger) -> None:
-    ledger.job("medchron_tasks", "delivered", 3)
+    ledger.task("medchron_tasks", "delivered", 3)
     task_cards = [c for c in _decide(ledger, [_request(60)]) if c["kind"] == "task_done"]
     assert len(task_cards) == 1
     assert task_cards[0]["card_key"] == rc.task_done_key(VID, "delivered", 1)
@@ -993,7 +993,7 @@ def test_the_leg_sends_a_resumed_ending_once_after_a_legacy_card(ledger) -> None
     landing time is what lets the resumed ending through, exactly once."""
     _attempt_column(ledger)
     _index(1)
-    ledger.job("demand_tasks", "failed", 30, ref="m00")
+    ledger.task("demand_tasks", "failed", 30, ref="m00")
     store = rc.CardStore()
     store.mark_done(rc.card_key("m00", "job_done"), (NOW - timedelta(minutes=28)).timestamp())
     poster = _Poster()
@@ -1251,7 +1251,7 @@ def test_a_follow_up_with_no_thread_or_in_another_thread_is_not_a_held_reply(led
 
 
 def test_a_held_follow_up_with_no_words_still_cards_and_an_unknown_task_id_is_none(ledger) -> None:
-    ledger.job("medchron_tasks", "held", 30, reason="identity: x")  # id "jheld", not a ULID
+    ledger.task("medchron_tasks", "held", 30, reason="identity: x")  # id "jheld", not a ULID
     first = _thread(120, VID, IMID, "Run it.")
     follow = _thread(10, "graph-msg-2", "<def@firm.example>", None)
     [card] = [c for c in _decide(ledger, [first, follow]) if c["kind"] == "held_reply"]

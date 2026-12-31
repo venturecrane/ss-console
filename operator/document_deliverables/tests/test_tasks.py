@@ -285,10 +285,13 @@ def test_a_request_the_seat_keeps_as_one_piece_of_work_has_no_tasks_to_name(stan
     """With the seat's option off, on a row written before it, and on a seat not updated yet. FALSIFIER: go by the tasks
     the seat reads out of its lists, and each is judged alone where the seat cannot say which was not made."""
     stand.seat.shows_tasks = shows
-    kept = {"lane": "listing", "submitted": [{"id": LIST, "envelope": {"a": 1}}, {"id": BRIEF, "envelope": {"a": 2}}]}
+    kept = {
+        "work_kind": "listing",
+        "submitted": [{"id": LIST, "envelope": {"a": 1}}, {"id": BRIEF, "envelope": {"a": 2}}],
+    }
     stand.seat.rows[ROW]["envelope"] = kept | {"matter": {"id": MATTER, "number": "1001"}}
-    got = ops.handover_row(stand.seat, owed_id=ROW)
-    assert got["row"]["tasks"] == [{"id": "", "lane": "listing", "matter_id": MATTER, "envelope": {}}]
+    got = ops.handed_row(stand.seat, owed_id=ROW)
+    assert got["row"]["tasks"] == [{"id": "", "work_kind": "listing", "matter_id": MATTER, "envelope": {}}]
     assert "tasks" not in got["supports"] and lines(stand) == []
     stand.does["worker"] = lambda: stand.back("new_document", "Here.", made(stand, LIST, "Work.docx"))
     assert stand.go() == "filed" and on_first(stand) == ["Work.docx"]
@@ -314,7 +317,7 @@ RUNS = [
 
 
 @pytest.mark.parametrize(
-    ("lanes", "document_class", "most"),
+    ("work_kinds", "document_class", "most"),
     [
         ([""], "", 50), (["long"], "", 90), (["", "long"], "", 90), (["long", ""], "", 90), (["long", "long"], "", 90),
         (["long", "longer"], "", 120), (["longer", "", "long"], "", 120), (["letter", "long"], "", 90),
@@ -322,25 +325,28 @@ RUNS = [
     ],
 )  # fmt: skip
 def test_the_limit_is_the_largest_of_the_tasks_own_and_never_their_sum(
-    lanes: list[str], document_class: str, most: float
+    work_kinds: list[str], document_class: str, most: float
 ) -> None:
-    raw = {"document_class": document_class, "envelope": {"lane": lanes[0]}}
-    raw["tasks"] = [{"id": str(n), "lane": lane, "matter_id": None, "envelope": {}} for n, lane in enumerate(lanes)]
+    raw = {"document_class": document_class, "envelope": {"work_kind": work_kinds[0]}}
+    raw["tasks"] = [
+        {"id": str(n), "work_kind": work_kind, "matter_id": None, "envelope": {}}
+        for n, work_kind in enumerate(work_kinds)
+    ]
     assert cost.limit({"limit_usd": 50, "ready_made": RUNS}, raw) == most
 
 
 @pytest.mark.parametrize(
-    ("lane", "matter", "envelope", "most"),
+    ("work_kind", "matter", "envelope", "most"),
     [("long", FAR, {}, 50), ("long", FAR, {"a": 1}, 90), ("long", MATTER, {}, 90), ("long", None, {}, 90)],
 )
 @pytest.mark.parametrize("on", [MATTER, None])
 def test_a_task_no_agent_can_make_here_never_raises_the_limit(
-    lane: str, matter: str | None, envelope: Any, most: float, on: str | None
+    work_kind: str, matter: str | None, envelope: Any, most: float, on: str | None
 ) -> None:
     """FALSIFIER: count it, and a run for it can start with the money, on the matter the request is on."""
-    memo = {"id": MEMO, "lane": "", "matter_id": on, "envelope": {}}
-    raw = {"matter_id": on, "envelope": {"lane": ""}}
-    raw["tasks"] = [memo, {"id": BRIEF, "lane": lane, "matter_id": matter, "envelope": envelope}]
+    memo = {"id": MEMO, "work_kind": "", "matter_id": on, "envelope": {}}
+    raw = {"matter_id": on, "envelope": {"work_kind": ""}}
+    raw["tasks"] = [memo, {"id": BRIEF, "work_kind": work_kind, "matter_id": matter, "envelope": envelope}]
     assert cost.limit({"limit_usd": 50, "ready_made": RUNS}, raw) == (most if on else 90)
 
 
@@ -349,7 +355,7 @@ def test_a_task_that_joins_later_never_changes_the_limit_the_request_was_taken_w
     two.settings["ready_made"][0] |= {k: v for k, v in RUNS[1].items() if k != "name"}
     before = (two.row_home / cost.LIMIT).read_text()
     two.seat.ask(ROW, BRIEF, MATTER, "longer")
-    row = ops.handover_row(two.seat, owed_id=ROW)["row"]
+    row = ops.handed_row(two.seat, owed_id=ROW)["row"]
     assert float(before) == 50 < cost.limit(two.settings, row)  # taken again now, it would be another
     hands(two, MEMO)
     assert two.go() == "filed" and (two.row_home / cost.LIMIT).read_text() == before

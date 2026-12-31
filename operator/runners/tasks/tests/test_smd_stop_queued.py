@@ -28,8 +28,8 @@ from typing import Any
 
 import pytest
 
-import test_drafting_lane as drafting_t
-import test_smd_job_stop as stop_t
+import test_drafting_work_kind as drafting_t
+import test_smd_task_stop as stop_t
 import test_stop_cut_short as cut_t
 from tasks import daemon as daemon_mod, work_kind_proof, resume as resume_mod, smd_stop, stop
 from tasks.broker_client import BrokerError
@@ -38,9 +38,9 @@ from tasks.broker_client import BrokerError
 CLI_WORK_KIND = {"medchron": "medchron", "demand": "demand", "drafting": "drafting", "negotiation": "negotiation"}
 
 
-def _cli(lane: Any, jid: str, *extra: str, sleep=lambda _s: None) -> int:
-    name = CLI_WORK_KIND.get(lane.WORK_KIND, lane.WORK_KIND)
-    argv = [name, jid, "--by", "scott", "--why", "answered by hand", "--run-dir", str(lane.run_dir), *extra]
+def _cli(work_kind: Any, jid: str, *extra: str, sleep=lambda _s: None) -> int:
+    name = CLI_WORK_KIND.get(work_kind.WORK_KIND, work_kind.WORK_KIND)
+    argv = [name, jid, "--by", "scott", "--why", "answered by hand", "--run-dir", str(work_kind.run_dir), *extra]
     return stop.main(argv, euid=lambda: 0, clock=lambda: 100.0, sleep=sleep)
 
 
@@ -55,16 +55,16 @@ def _drafting(tmp_path: Path) -> tuple[Any, Any, str, str]:
     return work_kind, client, jid, work_kind_proof.work_kind_key("drafting", env)
 
 
-def _hold(lane: Any, client: Any, jid: str, key: str) -> None:
+def _hold(work_kind: Any, client: Any, jid: str, key: str) -> None:
     """The incident's state: queued, noted ``task_for_workspace``, a hold marker."""
-    (lane.run_dir / work_kind_proof.AUTHORED_NAME).write_text("schema: 1\nlanes: {}\nrevoked: []\n")
-    assert lane.tick() is None
+    (work_kind.run_dir / work_kind_proof.AUTHORED_NAME).write_text("schema: 1\nlanes: {}\nrevoked: []\n")
+    assert work_kind.tick() is None
     assert client.records == [(jid, "submitted", {"reason": f"{work_kind_proof.HOLD_PREFIX}{key}"})]
-    assert [h["job_id"] for h in work_kind_proof.holds(lane.run_dir)] == [jid]
+    assert [h["task_id"] for h in work_kind_proof.holds(work_kind.run_dir)] == [jid]
 
 
-def _prove(lane: Any, key: str) -> None:
-    work_kind_proof.append_event(lane.run_dir, {"event": "proven", "key": key, "evidence": "vfy_x"})
+def _prove(work_kind: Any, key: str) -> None:
+    work_kind_proof.append_event(work_kind.run_dir, {"event": "proven", "key": key, "evidence": "vfy_x"})
 
 
 # ---- rule 1: the stop works on a queued and a held job ---------------------------------
@@ -261,7 +261,7 @@ def test_smd_resume_of_a_failed_task_still_runs(tmp_path):
     client.rows[jid]["state"] = "failed"
     work_kind._write_state(jid, state="failed")
     (work_kind.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(
-        json.dumps({"job_id": jid, "reason": "fixed"})
+        json.dumps({"task_id": jid, "reason": "fixed"})
     )
     assert resume_mod.take_requests(work_kind) == [jid]
     assert work_kind.claim_next() == jid
@@ -276,7 +276,7 @@ def test_smd_resume_of_a_task_smd_stopped_runs(tmp_path):
     client.rows[jid]["state"] = "failed"
     work_kind._write_state(jid, state=smd_stop.STATE, finished_at=5.0)
     (work_kind.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(
-        json.dumps({"job_id": jid, "reason": "Captain resumed"})
+        json.dumps({"task_id": jid, "reason": "Captain resumed"})
     )
     assert resume_mod.take_requests(work_kind) == [jid]
     assert work_kind._daemon_state(jid)["state"] == "failed"

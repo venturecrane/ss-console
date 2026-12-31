@@ -11,7 +11,7 @@
   },
   "litigation_task_close | root | empty": {
     "error": "ValueError",
-    "message": "litigation_task_close requires job_id",
+    "message": "litigation_task_close requires task_id",
     "ok": false
   },
   "litigation_task_close | root | known job": {
@@ -31,12 +31,12 @@
   },
   "litigation_task_record | root | empty": {
     "error": "ValueError",
-    "message": "litigation_task_record requires job_id, a known state, and a fields object",
+    "message": "litigation_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "litigation_task_record | root | known job": {
     "error": "ValueError",
-    "message": "litigation_task_record requires job_id, a known state, and a fields object",
+    "message": "litigation_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "litigation_task_resume | gateway | empty": {
@@ -51,7 +51,7 @@
   },
   "litigation_task_resume | root | empty": {
     "error": "ValueError",
-    "message": "litigation_task_resume requires job_id",
+    "message": "litigation_task_resume requires task_id",
     "ok": false
   },
   "litigation_task_resume | root | known job": {
@@ -69,7 +69,6 @@
         "files": [],
         "flags_new": null,
         "folder_id": null,
-        "job_id": "01KTJ0BX000000000000000001",
         "matters_reread": null,
         "matters_total": null,
         "reason": null,
@@ -78,6 +77,7 @@
         "requester": "admin@firm.example",
         "stage": null,
         "state": "queued",
+        "task_id": "01KTJ0BX000000000000000001",
         "trigger": "request",
         "updated_at": "2026-10-20T17:00:00.000Z"
       }
@@ -93,7 +93,6 @@
       "files": [],
       "flags_new": null,
       "folder_id": null,
-      "job_id": "01KTJ0BX000000000000000001",
       "matters_reread": null,
       "matters_total": null,
       "reason": null,
@@ -102,6 +101,7 @@
       "requester": "admin@firm.example",
       "stage": null,
       "state": "queued",
+      "task_id": "01KTJ0BX000000000000000001",
       "trigger": "request",
       "updated_at": "2026-10-20T17:00:00.000Z"
     },
@@ -117,7 +117,6 @@
         "files": [],
         "flags_new": null,
         "folder_id": null,
-        "job_id": "01KTJ0BX000000000000000001",
         "matters_reread": null,
         "matters_total": null,
         "reason": null,
@@ -126,6 +125,7 @@
         "requester": "admin@firm.example",
         "stage": null,
         "state": "queued",
+        "task_id": "01KTJ0BX000000000000000001",
         "trigger": "request",
         "updated_at": "2026-10-20T17:00:00.000Z"
       }
@@ -147,7 +147,6 @@
       "files": [],
       "flags_new": null,
       "folder_id": null,
-      "job_id": "01KTJ0BX000000000000000001",
       "matters_reread": null,
       "matters_total": null,
       "reason": null,
@@ -195,6 +194,7 @@
       },
       "stage": null,
       "state": "queued",
+      "task_id": "01KTJ0BX000000000000000001",
       "trigger": "request",
       "updated_at": "2026-10-20T17:00:00.000Z"
     },

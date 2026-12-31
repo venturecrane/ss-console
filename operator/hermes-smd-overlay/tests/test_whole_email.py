@@ -32,8 +32,8 @@ from tests.test_reply import relay_mod  # noqa: F401 - pytest finds the imported
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import (  # noqa: E402 - after the operator tree is on the path
-    handover,
-    handover_return,
+    handed,
+    handed_return,
     seat_note,
     task_intake,
 )
@@ -89,7 +89,7 @@ def _withheld(readback: str) -> pending_acts.PendingAct:
 def _proofs(tmp_path: Path, *, whole: bool) -> None:
     body = "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n  - request\n  - no_reply\n"
     if whole:
-        body += "handover_options:\n  - whole_email\n"
+        body += "handed_options:\n  - whole_email\n"
     proofs = tmp_path / "proofs"
     proofs.mkdir(exist_ok=True)
     (proofs / "kind-proofs.yaml").write_text(body, encoding="utf-8")
@@ -139,12 +139,12 @@ def _hand_request_row(db: str) -> None:
         "request_text": "Invented.",
     }
 
-    def lane(*_a):
+    def work_kind(*_a):
         task_intake.at_create()  # every check passed: where the lane's ledger would write its job
-        return {"ok": True, "accepted": True, "job_id": "JOB-NEVER"}
+        return {"ok": True, "accepted": True, "task_id": "JOB-NEVER"}
 
     host = type("B", (), {"audit_db_path": db, "gateway_pid": 7})()
-    got = task_intake.straight_to_workspace(lane)(
+    got = task_intake.straight_to_workspace(work_kind)(
         host, "demand_task_submit", {"envelope": envelope}, 7, 1000
     )
     assert got.get("handed_to_workspace") is True, got
@@ -237,7 +237,7 @@ def test_class_ask_with_a_file_ask_one_reply_the_leads(relay_mod, broker, monkey
     assert env[seat_note.KEY] == [{"request_ref": IMID, "text": f"{CLOSING}\n\n{owed}"}]
     assert env[seat_note.OPEN_KEY] == {}  # the turn ended: the lead's reply no longer waits on it
     # The lead reads it with the row.
-    got = handover_return.read_row(broker["db"], row["id"])
+    got = handed_return.read_row(broker["db"], row["id"])
     assert got["envelope"][seat_note.KEY][0]["text"] == f"{CLOSING}\n\n{owed}"
 
 
@@ -275,8 +275,8 @@ def test_the_25th_read_hands_the_email_over_once_then_reads_are_refused(relay_mo
     (row,) = _rows(broker["db"])
     assert (row["request_ref"], row["reason"], row["kind"]) == (
         IMID,
-        handover.NO_REPLY,
-        handover.KIND_NO_REPLY,
+        handed.NO_REPLY,
+        handed.KIND_NO_REPLY,
     )
     # The same function the 60-second check calls, once.
     assert [c["kind"] for c in broker["calls"]] == [owed_client.KIND_NO_REPLY]
@@ -386,7 +386,7 @@ def test_each_work_kind_tells_its_turn_the_whole_email_is_the_workspaces(
     broker, monkeypatch
 ) -> None:
     """The medchron, demand and drafting tools' real handed answer; with the option off, each says what it did."""
-    from tests import test_job_intake_envelopes as kit
+    from tests import test_task_intake_envelopes as kit
 
     work_kinds = load_plugin("hermes-smd-tasks")
     _turn("mail-turn-lanes", kit.ORIGIN.message_id, kit.ORIGIN.internet_message_id)

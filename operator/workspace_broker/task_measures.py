@@ -125,15 +125,15 @@ def checked(given: Any, names: tuple[str, ...], what: str) -> dict[str, int] | N
     return {k: _whole(k, v) for k, v in given.items()}
 
 
-def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[str, int] | None,
+def write(conn: sqlite3.Connection, work_kind: str, task_id: str, measures: Mapping[str, int] | None,
           limits: Mapping[str, int] | None) -> bool:  # fmt: skip
     """Merge the figures into the job's row (a later figure replaces an earlier one of the same name).
     False when the lane has no such job."""
-    table = f"{lane}_tasks"
+    table = f"{work_kind}_tasks"
     ensure(conn, table)
     key = key_column(conn, table)
     read = f"SELECT measures_json, limits_json FROM {table} WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (WORK_KINDS); every value is bound
-    row = conn.execute(read, (job_id,)).fetchone()
+    row = conn.execute(read, (task_id,)).fetchone()
     if row is None:
         return False
     merged = []
@@ -141,7 +141,7 @@ def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[st
         base = json.loads(old) if old else {}
         merged.append(json.dumps({**base, **dict(new)}, sort_keys=True) if new else old)
     update = f"UPDATE {table} SET measures_json = ?, limits_json = ? WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (WORK_KINDS); every value is bound
-    conn.execute(update, (*merged, job_id))
+    conn.execute(update, (*merged, task_id))
     return True
 
 
@@ -149,7 +149,7 @@ def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
     """``task_measures_record`` (root only: the runner daemon and the workspace route's seat call)."""
-    work_kind, task_id = request.get("lane"), request.get("job_id")
+    work_kind, task_id = request.get("work_kind"), request.get("task_id")
     if work_kind not in WORK_KINDS:
         raise ValueError(f"task_measures_record: unknown lane {work_kind!r}")
     if not isinstance(task_id, str) or not _TASK.match(task_id):
@@ -182,10 +182,10 @@ def _documents(row: Mapping[str, Any]) -> int | None:
     return len(files) if isinstance(files, list) else None
 
 
-def over(job: Mapping[str, Any]) -> dict[str, int]:
+def over(task: Mapping[str, Any]) -> dict[str, int]:
     """What a job went past, derived: each measurement minus the limit it ran under (0 when within, or
     when the limit is not on record)."""
-    lim, cents, pages = job["limits"], int(job["cents"] or 0), job["pages"]
+    lim, cents, pages = task["limits"], int(task["cents"] or 0), task["pages"]
     out = {"pages_over": 0, "cents_over_cap": 0, "cents_over_month": 0, "count_over": 0}
     if pages is not None and lim.get("pages_left") is not None:
         out["pages_over"] = max(0, int(pages) - max(int(lim["pages_left"]), 0))
@@ -199,8 +199,8 @@ def over(job: Mapping[str, Any]) -> dict[str, int]:
     return out
 
 
-def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str, Any]]:
-    table = f"{lane}_tasks"
+def _work_kind_tasks(conn: sqlite3.Connection, work_kind: str, which: str) -> list[dict[str, Any]]:
+    table = f"{work_kind}_tasks"
     cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
     if not cols or not set(COLUMNS) <= cols:
         return []
@@ -209,11 +209,11 @@ def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[di
     for r in conn.execute(found, (which,)):
         row = dict(r)
         measures = json.loads(row["measures_json"] or "{}")
-        pages = row.get("pages") if lane == "medchron" and row.get("pages") else measures.get("pages")
+        pages = row.get("pages") if work_kind == "medchron" and row.get("pages") else measures.get("pages")
         task = {
-            "lane": lane,
-            "job_id": row[key],
-            "kind": row.get("document_class") or lane,
+            "work_kind": work_kind,
+            "task_id": row[key],
+            "kind": row.get("document_class") or work_kind,
             "state": row.get("state"),
             "queued": row.get("created_at"),
             "cents": int(row.get("cents") or 0),
@@ -235,7 +235,7 @@ def month(conn: sqlite3.Connection, which: str) -> dict[str, Any]:
     totals: dict[str, dict[str, int]] = {}
     for j in tasks:
         t = totals.setdefault(
-            j["lane"], {"jobs": 0, "cents": 0, "pages": 0, "documents": 0, **dict.fromkeys(j["over"], 0)}
+            j["work_kind"], {"jobs": 0, "cents": 0, "pages": 0, "documents": 0, **dict.fromkeys(j["over"], 0)}
         )
         t["jobs"] += 1
         t["cents"] += j["cents"]

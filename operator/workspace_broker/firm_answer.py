@@ -15,7 +15,7 @@ back:
   binds to, and the requester is its sender.
   It also gives ``sent``, apart from ``messages``: every message this mailbox SENT in the thread after
   ``since`` (Sent Items, so a reply sent by hand with no audit row is there too), each with its recipients, so
-  the workspace can name the reply that answered a request (the quiet ending, ``handover_settle.py``). When
+  the workspace can name the reply that answered a request (the quiet ending, ``handed_settle.py``). When
   Sent Items could not be read in full, ``sent`` is absent, never an empty list that reads as "nothing sent".
 * ``firm_answer_file``: one file attachment's bytes, by message and attachment id, base64, with its sha256;
   an attachment that is not a file is refused by code. One answer carries at most ``MAX_FILE_BYTES`` (what one
@@ -26,7 +26,7 @@ back:
   ``file_too_large``, by code, and the lead is told the name and size.
 
 Nothing here writes: no row, no audit line, no log of the text. The text goes to the workspace's job home
-only, as the hand-over's thread does (``handover_mail.py``).
+only, as the hand-over's thread does (``handed_mail.py``).
 """
 
 from __future__ import annotations

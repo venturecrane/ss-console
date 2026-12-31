@@ -92,7 +92,7 @@ def epoch(value):
     return moment.timestamp()
 
 
-def lanes(now, errors):
+def work_kinds(now, errors):
     out = []
     for path in sorted(glob.glob(RUN + "/*heartbeat.json")):
         try:
@@ -497,7 +497,7 @@ def main():
     facts = {
         "now": now,
         "run_dir_present": os.path.isdir(RUN),
-        "lanes": lanes(now, errors),
+        "lanes": work_kinds(now, errors),
         "children": children(errors),
         "crons": crons(now, errors),
         "turns": turns(now, errors),

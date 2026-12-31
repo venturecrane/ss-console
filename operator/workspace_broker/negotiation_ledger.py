@@ -101,7 +101,7 @@ CREATE_NOTICES_SQL = (
 )
 #: A notice as its readers know it (and as ``project`` sends it on).
 _NOTICE = (
-    "id, task_id AS job_id, created_at, requester, matter_id, matter_number, status, text, reply_sent_at, reply_key, "
+    "id, task_id AS task_id, created_at, requester, matter_id, matter_number, status, text, reply_sent_at, reply_key, "
     "wake_failed"
 )
 CREATE_SQLS = (
@@ -134,9 +134,9 @@ class EnvelopeError(ValueError):
 class SubmitRefused(ValueError):
     """A valid request the ledger will not queue NOW."""
 
-    def __init__(self, message: str, job_id: str | None = None) -> None:
+    def __init__(self, message: str, task_id: str | None = None) -> None:
         super().__init__(message)
-        self.job_id = job_id
+        self.task_id = task_id
 
 
 def digest(obj: Any) -> str:
@@ -231,8 +231,8 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     }
 
 
-def queue_record(env: dict[str, Any], job_id: str) -> dict[str, Any]:
-    return {"kind": KIND, "job_id": job_id, **env}
+def queue_record(env: dict[str, Any], task_id: str) -> dict[str, Any]:
+    return {"kind": KIND, "task_id": task_id, **env}
 
 
 def _notices(raw: Any) -> list[dict[str, str]]:
@@ -265,7 +265,7 @@ def _check_fields(state: str, fields: dict[str, Any]) -> None:
 
 
 def _insert_notices(
-    conn: sqlite3.Connection, job_id: str, now: str, requester: str, notices: list[dict[str, str]]
+    conn: sqlite3.Connection, task_id: str, now: str, requester: str, notices: list[dict[str, str]]
 ) -> list[str]:
     """One row per notice, inside the caller's write transaction; their ids."""
     ids = []
@@ -274,7 +274,7 @@ def _insert_notices(
         conn.execute(
             "INSERT INTO negotiation_notices (id, task_id, created_at, requester, matter_id, matter_number, "
             "status, text) VALUES (?,?,?,?,?,?,?,?)",
-            (nid, job_id, now, requester, n["matter_id"], n["matter_number"], n["status"], n["text"]),
+            (nid, task_id, now, requester, n["matter_id"], n["matter_number"], n["status"], n["text"]),
         )
         ids.append(nid)
     return ids
@@ -300,20 +300,20 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     SPEND = "negotiation_spend"
 
     def _next(self) -> dict[str, Any]:
-        """The lane's table of moves plus the release edge (``lane_take``)."""
+        """The lane's table of moves plus the release edge (``work_kind_take``)."""
         return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
 
-    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+    def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         """The release edge's rule, and a slot's giving way (:data:`GAVE_WAY`): only a run nobody took, or one
         the workspace took and has not begun entering, gives way, and one that gave way never moves again, so nothing it still
         sends enters an offer beside the slot that replaced it."""
-        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
+        guard_release(task_id, cur, state, fields, RELEASE_EDGE)
         reason = str(cur["reason"] or "")
         if cur["state"] == "failed" and reason.startswith(GAVE_WAY) and (state != "failed" or "reason" in fields):
-            raise ValueError(f"negotiation job {job_id} gave way to a later slot; it never moves again")
+            raise ValueError(f"negotiation job {task_id} gave way to a later slot; it never moves again")
         if fields.get("reason") == FINISH and not (cur["state"] == "running" and reason.startswith(ENTERING)):
             raise ValueError(
-                f"negotiation job {job_id} has no entry to finish: {cur['state']}, {reason or 'no reason'}"
+                f"negotiation job {task_id} has no entry to finish: {cur['state']}, {reason or 'no reason'}"
             )
         if state == "failed" and str(fields.get("reason") or "").startswith(GAVE_WAY):
             taken = (
@@ -322,7 +322,9 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
                 and not reason.startswith(ENTERING)
             )
             if cur["state"] != "queued" and not taken:
-                raise ValueError(f"negotiation job {job_id} does not give way: {cur['state']}, {reason or 'no reason'}")
+                raise ValueError(
+                    f"negotiation job {task_id} does not give way: {cur['state']}, {reason or 'no reason'}"
+                )
 
     def _create(self, conn: sqlite3.Connection) -> None:
         for sql in CREATE_SQLS:
@@ -380,8 +382,8 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         self._write_queue(task_id, queue_record(env, task_id))
         return task_id
 
-    def read_task(self, job_id: str) -> dict[str, Any] | None:
-        return super().read(job_id)
+    def read_task(self, task_id: str) -> dict[str, Any] | None:
+        return super().read(task_id)
 
     def read_notice(self, notice_id: str) -> dict[str, Any] | None:
         conn = self._connect()
@@ -409,11 +411,11 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             "attempt": 1,
         }
 
-    def notices_of(self, job_id: str) -> list[dict[str, Any]]:
+    def notices_of(self, task_id: str) -> list[dict[str, Any]]:
         conn = self._connect()
         try:
             sql = f"SELECT {_NOTICE} FROM negotiation_notices WHERE task_id=? ORDER BY rowid"  # noqa: S608 - this file's own columns
-            return [dict(r) for r in conn.execute(sql, (job_id,))]
+            return [dict(r) for r in conn.execute(sql, (task_id,))]
         finally:
             conn.close()
 
@@ -422,7 +424,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         """A job's counts, or a notice's message: what the completion turn sends."""
         if row.get("notice"):
             return {
-                "job_id": row.get("id"),
+                "task_id": row.get("id"),
                 "kind": "notice",
                 "state": "delivered",
                 "matter_number": row.get("matter_number"),
@@ -431,7 +433,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
                 "subject": subject(row),
                 "reply_sent_at": row.get("reply_sent_at"),
             }
-        return {"job_id": row.get("id"), "kind": "job", **{k: row.get(k) for k in PROJECTION}}
+        return {"task_id": row.get("id"), "kind": "job", **{k: row.get(k) for k in PROJECTION}}
 
     def _record_wake(self, ident: str, wake: Any) -> dict[str, Any]:
         """A lost wake (the daemon's five failures), noted on a notice or a job."""
@@ -451,19 +453,19 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         _check_fields(state, fields)
         return {**fields, "notices": _notices(fields["notices"])} if "notices" in fields else fields
 
-    def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    def _early(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """A lost wake for an id that names no job (a notice's)."""
-        if set(fields) == {"wake"} and self.read_task(job_id) is None:
-            return self._record_wake(job_id, fields["wake"])
+        if set(fields) == {"wake"} and self.read_task(task_id) is None:
+            return self._record_wake(task_id, fields["wake"])
         return None
 
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> list[str]:
         """The notices a first delivery issues, then the row. Returns their ids."""
         first_delivery = state == "delivered" and cur["state"] != "delivered"
         notices = fields.get("notices") or []
-        ids = _insert_notices(conn, job_id, now, cur["requester"], notices) if first_delivery else []
+        ids = _insert_notices(conn, task_id, now, cur["requester"], notices) if first_delivery else []
         conn.execute(
             "UPDATE negotiation_tasks SET state=?, updated_at=?, "
             "attempt=attempt + CASE WHEN ? THEN 1 ELSE 0 END, "
@@ -491,7 +493,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
                 str(fields.get("stage") or "")[:40] or None,
                 first_delivery,
                 len(ids),
-                job_id,
+                task_id,
             ),
         )
         return ids

@@ -172,15 +172,15 @@ def test_new_and_unknown_kinds_keeps_are_never_inside_the_seat_together(
     assert seat.order.index("out F1") < seat.order.index("in F2")
 
 
-def test_nots_and_new_kinds_share_one_lane_and_unknown_kinds_join_it(tmp_path: Path) -> None:
+def test_nots_and_new_kinds_share_one_work_kind_and_unknown_kinds_join_it(tmp_path: Path) -> None:
     """The open-kind cap counts every not and every new kind's keep before it: they all keep one lane, in order;
     a keep of a kind there is takes its kind's lane whatever it is called in the answer."""
     keeper = S.home(tmp_path / "wr")
     new = {**_keep("P2", "Notice Of Something Invented"), "new_kind_description": "an invented notice"}
     notone = {"id": "P3", "verdict": "not", "kind": ONE, "why_code": "not_finished"}
     items = [_keep("P1", ONE), new, notone, _keep("P4", ONE.upper()), _keep("P5", "Never A Kind")]
-    got = A.lanes(keeper, items)
-    assert [[i["id"] for i in lane] for lane in got] == [["P1", "P4"], ["P2", "P3", "P5"]]
+    got = A.work_kinds(keeper, items)
+    assert [[i["id"] for i in work_kind] for work_kind in got] == [["P1", "P4"], ["P2", "P3", "P5"]]
 
 
 class _Seat:
@@ -278,7 +278,7 @@ def _send_stop(to: str, failed: list[str]) -> None:
 
 
 @pytest.mark.parametrize("to", ["process", "a pool thread"])
-def test_a_stop_during_a_lanes_first_keep_starts_none_of_the_rest(
+def test_a_stop_during_a_work_kinds_first_keep_starts_none_of_the_rest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, to: str
 ) -> None:
     """A stop (SIGTERM, raised as an exit by the reader's own handler) arriving while a lane's first keep waits on

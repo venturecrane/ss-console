@@ -1,7 +1,7 @@
 """Whether a reply went out in a hand-over row's thread after the workspace claimed the row.
 
 Code never judges whether a request was answered: the job runner's agent does, from the thread it reads at the
-claim (handover_mail.py lays out the request and every message of its conversation up to the claim, the ones
+claim (handed_mail.py lays out the request and every message of its conversation up to the claim, the ones
 this mailbox sent included). What the agent could not have seen is a reply sent AFTER the claim, while it
 worked (a person at SMD answering by hand, 2026-12-15). The workspace's finish asks before it files or sends
 anything (``handover_return.answered``); a reply found there means the work is read again with that reply in
@@ -39,7 +39,7 @@ PROMISE = "looking_into"
 #: The broker's own bound-reply verb (``reply_binding.reply_verb``).
 BOUND_VERB = "msgraph_reply_bound"
 #: The reply-binding kind of a hand-over row's own delivery reply (handover_return ``deliver``).
-OWN_KIND = "handover_job"
+OWN_KIND = "handed_task"
 
 
 def _ids(row: Any) -> set[str]:
@@ -131,15 +131,15 @@ def ignored(conn: sqlite3.Connection, row: Any) -> frozenset[str]:
 def in_mailbox(conn: sqlite3.Connection, row: Any, ops: Any) -> bool:
     """Whether the Operator's mailbox sent a message in ``row``'s email conversation after its claim that is not
     one of :func:`ignored`. Raises when the mailbox or the ledger cannot be read."""
-    from . import handover_mail
+    from . import handed_mail
 
-    since = handover_mail._iso(str(row["claimed_at"] or ""))
+    since = handed_mail._iso(str(row["claimed_at"] or ""))
     conversation = _conversation(row)
     if not since or not conversation:
         raise LookupError("the row's conversation or claim is not recorded")
     me = ops.mailbox().strip().lower()
     skip = ignored(conn, row)
-    for m in handover_mail.thread(ops, conversation, ""):
+    for m in handed_mail.thread(ops, conversation, ""):
         if m["sender"] != me or m["received_at"] <= since:
             continue
         if not {m["graph_message_id"], m.get("internet_message_id") or ""} & skip:
@@ -153,13 +153,13 @@ def sent_in_thread(row: Any, ops: Any, message_id: str) -> bool:
     judgment, which has read the thread: a reply can hold the whole answer and "Let me look into that" as well
     (2026-12-30), so no phrase in it decides. Raises when the mailbox cannot be read, or the request email is not
     in the thread."""
-    from . import handover_mail
+    from . import handed_mail
 
     conversation = str(row["conversation_id"] or "")
     if not conversation:
         raise LookupError("the conversation is not recorded")
     me = ops.mailbox().strip().lower()
-    messages = handover_mail.thread(ops, conversation, "")
+    messages = handed_mail.thread(ops, conversation, "")
     ref = {str(row["request_graph_id"] or ""), str(row["request_ref"] or "")} - {""}
     asked = [m for m in messages if {m["graph_message_id"], m["internet_message_id"]} & ref]
     if not asked:

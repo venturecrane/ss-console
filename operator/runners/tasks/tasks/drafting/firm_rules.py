@@ -387,7 +387,7 @@ def start(run: Any) -> dict[str, Any]:
         store = layout_store.read(_spec_dir(), _problems)
         if store.status == layout_store.UNUSABLE:
             logger.error("firm rules: the installed layout store is unusable (%s)", store.reason)
-            _unusable_row(run.data, run.job.job_id, run.cls, store.reason)
+            _unusable_row(run.data, run.task.task_id, run.cls, store.reason)
             return {}
         held = run.firm.firm_base(run.cls)
         fmt, paper, pins = run.firm.data["format"], run.paper(), _load_pins()
@@ -404,7 +404,7 @@ def start(run: Any) -> dict[str, Any]:
         _save_pins(pins, store.rules)
         frozen = {"layout": layout, "rows": rows, "notes": _notes(rows)}
         run._put(STATE_KEY, frozen)
-        _record(run.data, run.job.job_id, run.cls, rows)
+        _record(run.data, run.task.task_id, run.cls, rows)
     run.rule_notes = list(frozen.get("notes") or [])
     layout = dict(frozen.get("layout") or {})
     if layout:
@@ -413,22 +413,29 @@ def start(run: Any) -> dict[str, Any]:
     return layout
 
 
-def _record(data: Path, job_id: str, cls: str, rows: list[dict[str, Any]]) -> None:
+def _record(data: Path, task_id: str, cls: str, rows: list[dict[str, Any]]) -> None:
     if not rows:
         return
     ts = time.strftime("%Y-%m-%dT%H:%M:%S")
     with (data / LEDGER).open("a", encoding="utf-8") as fh:
         for row in rows:
-            rec = {"action_type": "RULE_READ", "ts": ts, "job_id": job_id, "lane": "drafting", "doc_class": cls, **row}
+            rec = {
+                "action_type": "RULE_READ",
+                "ts": ts,
+                "task_id": task_id,
+                "work_kind": "drafting",
+                "doc_class": cls,
+                **row,
+            }
             fh.write(json.dumps(both_names.stored(rec), sort_keys=True) + "\n")
 
 
-def _unusable_row(data: Path, job_id: str, cls: str, reason: str) -> None:
+def _unusable_row(data: Path, task_id: str, cls: str, reason: str) -> None:
     rec = {
         "action_type": "RULE_STORE_UNUSABLE",
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "job_id": job_id,
-        "lane": "drafting",
+        "task_id": task_id,
+        "work_kind": "drafting",
         "doc_class": cls,
         "reason": reason,
     }
@@ -437,21 +444,21 @@ def _unusable_row(data: Path, job_id: str, cls: str, reason: str) -> None:
 
 
 # ---- the daemon's half: the child cannot page, so root reads and pages ------------------
-def alert_unusable(d: Any, job_id: str) -> None:
+def alert_unusable(d: Any, task_id: str) -> None:
     """Before the child runs: a present-but-unusable store goes on SMD's desk."""
     from ..proof import watch
 
     store = layout_store.read(_spec_dir(), _problems)
     if store.status == layout_store.UNUSABLE:
-        watch.alert(d, job_id, UNUSABLE_CODE, store.reason)
+        watch.alert(d, task_id, UNUSABLE_CODE, store.reason)
 
 
-def alert_refused(d: Any, job_id: str) -> None:
+def alert_refused(d: Any, task_id: str) -> None:
     """After the child runs: a value the job refused, by rule and key, ids only."""
     from ..proof import watch
 
     try:
-        lines = (d.task_dir(job_id) / "data" / LEDGER).read_text("utf-8").splitlines()
+        lines = (d.task_dir(task_id) / "data" / LEDGER).read_text("utf-8").splitlines()
     except (OSError, ValueError):
         return
     refused = []
@@ -463,7 +470,7 @@ def alert_refused(d: Any, job_id: str) -> None:
         if isinstance(row, dict) and row.get("refused"):
             refused.append(f"{row.get('rule_id')}:{row.get('key')}")
     if refused:
-        watch.alert(d, job_id, REFUSED_CODE, ",".join(refused))
+        watch.alert(d, task_id, REFUSED_CODE, ",".join(refused))
 
 
 def onto_base(path: Path, layout: dict[str, Any]) -> list[str]:

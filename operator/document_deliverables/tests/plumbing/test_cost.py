@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.plumbing import cost
+from tasks import ledger
 
 SID = "00000000-0000-4000-8000-000000000001"
 
@@ -109,13 +110,13 @@ def test_a_session_is_priced_from_its_transcript_and_its_helpers(tmp_path: Path)
     with main.open("a") as f:
         f.write('{"type": "user", "message": {"content": "hello"}}\n{"cut sho')
     own, dated = "claude-opus-5-6", "claude-opus-5-6-20990101"
-    assert cost.transcript_usd(SID, tmp_path) == pytest.approx({own: 4 + 20 + 8 + 0.2, dated: 2})
+    assert ledger.session_usd(cost.PRICES, SID, projects=tmp_path) == pytest.approx({own: 4 + 20 + 8 + 0.2, dated: 2})
 
 
 def test_no_transcript_or_no_price_is_never_nothing(home: Path, tmp_path: Path) -> None:
-    assert cost.transcript_usd(SID, tmp_path) is None
+    assert ledger.session_usd(cost.PRICES, SID, projects=tmp_path) is None
     told(tmp_path / "p" / f"{SID}.jsonl", "a", "a-model-nobody-priced", output_tokens=1)
-    assert cost.transcript_usd(SID, tmp_path) is None
+    assert ledger.session_usd(cost.PRICES, SID, projects=tmp_path) is None
     got = cost.reserve(home, "lead", 0.5)
     assert got
     cost.settle_agent(got.result, SID, projects=tmp_path)
@@ -134,18 +135,20 @@ def test_a_killed_run_counts_what_its_transcript_says(home: Path, tmp_path: Path
 # -- the limit itself --------------------------------------------------------------------------------------------------
 
 
-def test_the_limit_is_the_firms_and_a_runs_own_only_for_the_requests_it_names() -> None:
-    run = {"name": "r", "limit_usd": 300, "limit_for": {"envelope.lane": ["a"], "document_class": ["k"]}}
-    plain, named = {"envelope": {"lane": "b"}}, {"envelope": {"lane": "a"}}
+@pytest.mark.parametrize("field", ["envelope.work_kind", "envelope.lane"])
+def test_the_limit_is_the_firms_and_a_runs_own_only_for_the_requests_it_names(field: str) -> None:
+    """The settings say the kind of work by either name, and the same request is given the same amount."""
+    run = {"name": "r", "limit_usd": 300, "limit_for": {field: ["a"], "document_class": ["k"]}}
+    plain, named = {"envelope": {"work_kind": "b"}}, {"envelope": {"work_kind": "a"}}
     assert cost.limit({}, plain) == 200
     assert cost.limit({"limit_usd": 50}, plain) == 50
     assert cost.limit({"ready_made": [run]}, named) == 300
     assert cost.limit({"ready_made": [run]}, plain) == cost.limit({"ready_made": [run]}, {}) == 200
     assert cost.limit({"limit_usd": 400, "ready_made": [run]}, named) == 400
-    run["limit_not_for"] = {"envelope.lane": ["c"]}
-    for lane, kind, usd in (("c", "k", 200), ("b", "k", 300), ("a", "", 300), ("b", "", 200)):
-        assert cost.limit({"ready_made": [run]}, {"envelope": {"lane": lane}, "document_class": kind}) == usd
-    for elsewhere in ({"lane": "a"}, {"envelope": {"document_class": "k"}}):  # the same words in another place
+    run["limit_not_for"] = {field: ["c"]}
+    for work_kind, kind, usd in (("c", "k", 200), ("b", "k", 300), ("a", "", 300), ("b", "", 200)):
+        assert cost.limit({"ready_made": [run]}, {"envelope": {"work_kind": work_kind}, "document_class": kind}) == usd
+    for elsewhere in ({"work_kind": "a"}, {"envelope": {"document_class": "k"}}):  # the same words in another place
         assert cost.limit({"ready_made": [run]}, elsewhere) == 200
     for bad in (0, -1, "9", True, float("inf"), float("nan")):
         with pytest.raises(ValueError, match="not an amount"):

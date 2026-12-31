@@ -83,7 +83,7 @@ intake.submit(st, registry, kind="drafted", inputs={}, routine_id="r", reply_to=
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if runner.idle() and not runner.sessions and not runner.to_advance:
         break
@@ -93,7 +93,7 @@ runner.close()
 row = st.conn.execute("SELECT result_json FROM step_results WHERE job_id = 1").fetchone()
 allowance = st.conn.execute("SELECT spent, reserved FROM allowance WHERE id = 1").fetchone()
 print(json.dumps({
-    "state": str(store.job(st.conn, 1)["state"]),
+    "state": str(store.task(st.conn, 1)["state"]),
     "result": json.loads(row[0]) if row else None,
     "events": [r[0] for r in st.conn.execute("SELECT type FROM events WHERE job_id = 1 ORDER BY id")],
     "spent": spend.spend_of(st.conn, 1),
@@ -124,7 +124,7 @@ def _settled(tmp: Path) -> dict[str, Any]:
     return {"settled": settled, **json.loads(reply)}
 
 
-def test_a_subscription_run_over_the_jobs_whole_cap_finishes_and_costs_nothing_metered(tmp_path: Path) -> None:
+def test_a_subscription_run_over_the_tasks_whole_cap_finishes_and_costs_nothing_metered(tmp_path: Path) -> None:
     # A $1 cap and a run that reports $5: on the subscription the job finishes, nothing is reserved or spent
     # against the cap or the month allowance, and the $5 is kept beside the run as information.
     out = _run(tmp_path, {"metered": False, "reported": 5_000_000, "allowance": 2_000_000})
@@ -171,6 +171,6 @@ def test_a_metered_runs_bound_is_its_reservation_as_before(tmp_path: Path) -> No
     assert _runs(tmp_path) == [{"budget": 300_000, "bound": 300_000}]
 
 
-def test_an_unmetered_run_with_no_ceiling_is_bounded_by_the_jobs_room(tmp_path: Path) -> None:
+def test_an_unmetered_run_with_no_ceiling_is_bounded_by_the_tasks_room(tmp_path: Path) -> None:
     _run(tmp_path, {"metered": False, "reported": 5_000_000})
     assert _runs(tmp_path) == [{"budget": 0, "bound": 1_000_000}]

@@ -33,6 +33,11 @@ from document_deliverables.tests.plumbing.test_seat import seat as seat, wire as
 GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {}, "requests": []}
 
 
+def _call(op: str) -> Any:
+    """The function of a call: a request the seat handed on is ``handed`` here and ``handover`` in the seat's own words."""
+    return getattr(ops, op.replace("handover_", "handed_"))
+
+
 class Says:
     """A seat that gives one answer, and keeps what it was asked."""
 
@@ -50,33 +55,33 @@ def needed(op: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize("op", OPS)
 def test_each_call_has_its_function_and_sends_what_the_contract_names(op: str) -> None:
-    takes = inspect.signature(getattr(ops, op)).parameters
+    takes = inspect.signature(_call(op)).parameters
     if "args" not in takes:  # a send names what it takes where it is asked, and the seat's door holds it to it
         assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
     seat = Says({"ok": False, "error": "a_refusal"})
-    assert getattr(ops, op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
+    assert _call(op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
     assert seat.asked == [(op, needed(op))]  # an optional one left alone is not sent
 
 
 def test_a_claim_moved_says_when_and_nothing_else() -> None:
     whole = {"ok": True, "claimed_at": "2026-01-05T11:00:00Z"}
-    assert ops.handover_answered(Says(whole), owed_id=ROW, reclaim=True) == whole
-    assert ops.handover_answered(Says({"ok": True}), owed_id=ROW, reclaim=True)["malformed"] == ["claimed_at"]
+    assert ops.handed_answered(Says(whole), owed_id=ROW, reclaim=True) == whole
+    assert ops.handed_answered(Says({"ok": True}), owed_id=ROW, reclaim=True)["malformed"] == ["claimed_at"]
 
 
 @pytest.mark.parametrize("op", sorted(OPS))
 def test_a_good_answer_with_a_part_missing_or_wrong_is_no_answer(op: str) -> None:
     whole = {"ok": True, **{k: kind() for k, kind in OPS[op].holds.items()}}
-    assert getattr(ops, op)(Says(whole), **needed(op)) == whole
+    assert _call(op)(Says(whole), **needed(op)) == whole
     for key in OPS[op].holds:
         for bad in ({k: v for k, v in whole.items() if k != key}, {**whole, key: None}):
-            got = getattr(ops, op)(Says(bad), **needed(op))
+            got = _call(op)(Says(bad), **needed(op))
             assert got == {"ok": False, "error": "no_payload", "malformed": [key]}
 
 
 @pytest.mark.parametrize("answer", [None, [], {}, {"ok": 1}, {"ok": False}, {"ok": False, "error": ""}])
 def test_what_is_no_answer_at_all_is_said_as_none(answer: Any) -> None:
-    got = ops.handover_matter(Says(answer), owed_id=ROW, number="1001", id=MATTER)
+    got = ops.handed_matter(Says(answer), owed_id=ROW, number="1001", id=MATTER)
     assert (got["ok"], got["error"]) == (False, "no_payload")
 
 
@@ -107,7 +112,7 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "usage_report": {"requests": []},
         "knowledge_for": {"work": "memo", "person": "robin@example.test"},
     }
-    assert {op: getattr(ops, op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)
+    assert {op: _call(op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)
     assert len(seat.calls) == len(asked)
 
 
@@ -410,7 +415,9 @@ def test_pages_kept_on_the_seat(
     from tasks.matter.store import PageStore
 
     monkeypatch.setattr(reads.seat_layout, "TASKS_TEXTCACHE", str(tmp_path))
-    assert PageStore(tmp_path, lane="a").put(sha(b"a"), 1, "0a1b2c3d4e5f", "Invented.", MATTER, stop_reason="end_turn")
+    assert PageStore(tmp_path, work_kind="a").put(
+        sha(b"a"), 1, "0a1b2c3d4e5f", "Invented.", MATTER, stop_reason="end_turn"
+    )
     assert ops.page_readings(seat, sha256=sha(b"a"), pages=[1, 2])["pages"] == {"1": "Invented.", "2": None}
 
 

@@ -222,10 +222,10 @@ def _body_for(broker: Broker, binding: dict) -> str:
     kind = binding.get("kind")
     if kind in reply_text.CODE_SENT_KINDS:
         # Its words on every seat (2026-11-05, test_drafting_reply_code_sent).
-        return (reply_text.texts_for(broker, kind, binding["job_id"]) or ["Received."])[0]
+        return (reply_text.texts_for(broker, kind, binding["task_id"]) or ["Received."])[0]
     if fixed_wording.KIND_WORK_KIND.get(kind) not in fixed_wording.HELD_CLASS_WORK_KINDS:
         return "Received."
-    row = reply_binding.task_ledger(broker, kind).read(binding["job_id"])
+    row = reply_binding.task_ledger(broker, kind).read(binding["task_id"])
     if not row or row.get("state") != "held":
         return "Received."
     return next(t for t in fixed_wording.allowed(kind, row) if "<" not in t)
@@ -241,7 +241,7 @@ MSG = {"kind": "message", "internet_message_id": IMID}
 BY_GRAPH_ID = {"kind": "message", "graph_message_id": GRAPH_ID}
 
 
-def _job(tmp_path: Path, path: list[str], requester: str = ADMIN) -> str:
+def _task(tmp_path: Path, path: list[str], requester: str = ADMIN) -> str:
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     task = ledger.submit(
         {
@@ -526,14 +526,14 @@ def test_a_mailbox_that_cannot_be_read_at_bind_time_is_audited(tmp_path: Path) -
 
 
 def test_a_finished_demand_task_replies_to_its_requester_once(tmp_path: Path) -> None:
-    task = _job(tmp_path, ["running", "delivered"])
+    task = _task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)  # the request turn's acknowledgment must not block it
     broker = _broker(tmp_path, box)
-    assert _send(broker, {"kind": "demand_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(broker, {"kind": "demand_task", "task_id": task})["recipients"] == [ADMIN]
     assert DemandLedger(broker.audit_db_path, tmp_path / "q").read(task)["reply_sent_at"]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})
     assert len(box.replies()) == 1
 
 
@@ -541,7 +541,7 @@ def test_a_finished_demand_task_replies_to_its_requester_once(tmp_path: Path) ->
 def test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_worded(tmp_path: Path, first) -> None:
     """MUTATION: hear one spelling and the wake kept from before the restart is refused; key the claim by the
     spelling and the same reply goes out twice."""
-    task = _job(tmp_path, ["running", "delivered"])
+    task = _task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
     said = {"job": {"kind": "demand_job", "job_id": task}, "task": {"kind": "demand_task", "task_id": task}}
@@ -553,7 +553,7 @@ def test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_
 
 @pytest.mark.parametrize("extra", [{"job_id": "01J"}, {"to": "x@firm.example"}])
 def test_a_binding_that_says_more_than_its_task_is_refused(tmp_path: Path, extra) -> None:
-    task = _job(tmp_path, ["running", "delivered"])
+    task = _task(tmp_path, ["running", "delivered"])
     with pytest.raises(BindingRefused):
         _send(_broker(tmp_path, FakeMailbox()), {"kind": "demand_task", "task_id": task, **extra})
 
@@ -561,24 +561,24 @@ def test_a_binding_that_says_more_than_its_task_is_refused(tmp_path: Path, extra
 def test_a_failed_task_never_replies_to_the_client(tmp_path: Path) -> None:
     """A failed job is resumable and SMD's to resolve; the requester is told
     nothing. FALSIFIER: put failed back in REPLYABLE_DEMAND_STATES."""
-    task = _job(tmp_path, ["failed"])
+    task = _task(tmp_path, ["failed"])
     box = FakeMailbox()
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "demand_job", "job_id": task})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "demand_task", "task_id": task})
     assert out["bound"] is False and "Send nothing to anyone" in out["reason"]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})
     assert box.replies() == []
 
 
 def test_failed_then_resumed_then_delivered_replies_once(tmp_path: Path) -> None:
-    task = _job(tmp_path, ["failed"])
+    task = _task(tmp_path, ["failed"])
     box = FakeMailbox()
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     ledger.record(task, "running", {})
     ledger.record(task, "delivered", {})
-    _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})
+    _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})
     assert len(box.replies()) == 1
 
 
@@ -586,57 +586,57 @@ def test_the_ledgers_reply_mark_is_honored(tmp_path: Path) -> None:
     """The job record already shows this outcome replied to (a reply sent by an
     earlier broker, say): nothing is sent and the binding claim is given back.
     FALSIFIER: ignore mark_replied's return value."""
-    task = _job(tmp_path, ["running", "delivered"])
+    task = _task(tmp_path, ["running", "delivered"])
     DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q").mark_replied(task, "1:delivered")
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     with pytest.raises(Exception):
-        _send(broker, {"kind": "demand_job", "job_id": task})
+        _send(broker, {"kind": "demand_task", "task_id": task})
     assert box.replies() == []
-    assert not bound_replies.claimed(broker.audit_db_path, f"demand_job:{task}:1:delivered")
+    assert not bound_replies.claimed(broker.audit_db_path, f"demand_task:{task}:1:delivered")
 
 
 def test_a_ledger_write_that_raises_gives_the_claim_back(tmp_path: Path, monkeypatch) -> None:
     """mark_replied raises (a locked or broken DB): nothing is sent, and the
     binding claim is released so a retry can still reply. FALSIFIER: drop the
     try/release and the claim stays spent with nothing sent."""
-    task = _job(tmp_path, ["running", "delivered"])
+    task = _task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
 
-    def boom(self, job_id, key="reply"):
+    def boom(self, task_id, key="reply"):
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(DemandLedger, "mark_replied", boom)
     broker = _broker(tmp_path, box)
     with pytest.raises(sqlite3.OperationalError):
-        _send(broker, {"kind": "demand_job", "job_id": task})
+        _send(broker, {"kind": "demand_task", "task_id": task})
     assert box.replies() == []
-    assert not bound_replies.claimed(broker.audit_db_path, f"demand_job:{task}:1:delivered")
+    assert not bound_replies.claimed(broker.audit_db_path, f"demand_task:{task}:1:delivered")
     monkeypatch.undo()
-    assert _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})["recipients"] == [ADMIN]
 
 
 def test_a_released_demand_reply_clears_the_ledger_mark(tmp_path: Path) -> None:
-    task = _job(tmp_path, ["running", "delivered"])
+    task = _task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     box.post_status = 403
     with pytest.raises(Exception):
-        _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})
     assert DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q").read(task)["reply_key"] is None
     box.post_status = None
-    assert _send(_broker(tmp_path, box), {"kind": "demand_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(_broker(tmp_path, box), {"kind": "demand_task", "task_id": task})["recipients"] == [ADMIN]
 
 
 @pytest.mark.parametrize("path", [[], ["running"]])
 def test_an_unfinished_demand_task_cannot_reply(tmp_path: Path, path: list[str]) -> None:
-    task = _job(tmp_path, path)
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "demand_job", "job_id": task})
+    task = _task(tmp_path, path)
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "demand_task", "task_id": task})
     assert out["bound"] is False and "has not ended" in out["reason"]
 
 
 def test_a_demand_reply_only_reaches_the_requester(tmp_path: Path) -> None:
-    task = _job(tmp_path, ["running", "delivered"], requester="other@firm.example")
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "demand_job", "job_id": task})
+    task = _task(tmp_path, ["running", "delivered"], requester="other@firm.example")
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "demand_task", "task_id": task})
     assert out["bound"] is False and "requested the job" in out["reason"]
 
 
@@ -644,7 +644,7 @@ def test_an_unknown_task_is_refused(tmp_path: Path) -> None:
     out = _call(
         _broker(tmp_path, FakeMailbox()),
         "msgraph_reply_bind",
-        {"kind": "demand_job", "job_id": "01J0000000000000000000000Z"},
+        {"kind": "demand_task", "task_id": "01J0000000000000000000000Z"},
     )
     assert out["bound"] is False
 
@@ -678,10 +678,10 @@ def test_a_finished_drafting_task_replies_to_its_requester_once(tmp_path: Path) 
     box = FakeMailbox()
     _ack_in_thread(box)
     broker = _broker(tmp_path, box)
-    assert _send(broker, {"kind": "drafting_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(broker, {"kind": "drafting_task", "task_id": task})["recipients"] == [ADMIN]
     assert DraftingLedger(broker.audit_db_path, tmp_path / "dq").read(task)["reply_key"] == "1:delivered"
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "drafting_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "drafting_task", "task_id": task})
     assert len(box.replies()) == 1
 
 
@@ -693,31 +693,31 @@ def test_a_stopped_drafting_task_never_replies_to_the_client(tmp_path: Path, end
     task = _drafting_task(tmp_path, path)
     box = FakeMailbox()
     _ack_in_thread(box)
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
     assert out["bound"] is False and out["code"] == code and "Send nothing to anyone" in out["reason"]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "drafting_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "drafting_task", "task_id": task})
     assert box.replies() == []
 
 
 @pytest.mark.parametrize("path", [[], ["running"]])
 def test_an_unfinished_drafting_task_cannot_reply(tmp_path: Path, path: list[str]) -> None:
     task = _drafting_task(tmp_path, path)
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
     assert out["bound"] is False and "has not ended" in out["reason"]
 
 
 def test_a_drafting_reply_only_reaches_the_requester(tmp_path: Path) -> None:
     task = _drafting_task(tmp_path, ["running", "delivered"], requester="other@firm.example")
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
     assert out["bound"] is False and "requested the job" in out["reason"]
 
 
 def test_a_drafting_task_id_is_not_read_from_the_demand_ledger(tmp_path: Path) -> None:
     """The two lanes' ids never cross. FALSIFIER: read drafting_job from the
     demand ledger and a delivered demand job could answer as a drafting job."""
-    demand = _job(tmp_path, ["running", "delivered"])
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": demand})
+    demand = _task(tmp_path, ["running", "delivered"])
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": demand})
     assert out["bound"] is False and "no drafting job" in out["reason"]
 
 
@@ -748,9 +748,9 @@ def test_a_delivered_chronology_task_replies_to_its_requester_once(tmp_path: Pat
     task = _chronology_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
-    assert _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})["recipients"] == [ADMIN]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})
     assert len(box.replies()) == 1
 
 
@@ -761,7 +761,7 @@ def test_a_task_with_no_requester_on_record_is_refused(tmp_path: Path) -> None:
     task = _chronology_task(tmp_path, ["running", "delivered"], requester=None)  # type: ignore[arg-type]
     box = FakeMailbox()
     _ack_in_thread(box)
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert out["bound"] is False and "requested the job" in out["reason"]
     assert box.replies() == []
 
@@ -790,7 +790,7 @@ def test_a_held_chronology_is_refused_its_reply_whatever_the_reason(tmp_path: Pa
     ledger.record(task, "held", {"reason": reason} if reason else {})
     box = FakeMailbox()
     _ack_in_thread(box)
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert out["bound"] is False and "Send nothing to anyone" in out["reason"]
     assert "only when it is delivered" in out["reason"]
     assert box.replies() == []
@@ -803,11 +803,11 @@ def test_a_held_then_resumed_then_delivered_chronology_replies_once_on_delivery(
     box = FakeMailbox()
     _ack_in_thread(box)
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})
     ledger = MedchronLedger(str(tmp_path / "audit.db"), tmp_path / "mq")
     ledger.record(task, "running", {})
     ledger.record(task, "delivered", {})
-    _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+    _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})
     assert len(box.replies()) == 1
 
 
@@ -816,14 +816,14 @@ def test_the_delivered_only_rule_is_the_chronology_work_kinds_alone() -> None:
     unchanged."""
     from workspace_broker import reply_binding as rb_mod
 
-    assert rb_mod.replyable_states("demand_job") == frozenset({"delivered", "held"})
-    assert rb_mod.replyable_states("medchron_job") == frozenset({"delivered"})
+    assert rb_mod.replyable_states("demand_task") == frozenset({"delivered", "held"})
+    assert rb_mod.replyable_states("medchron_task") == frozenset({"delivered"})
 
 
 def test_a_failed_chronology_task_never_replies_to_the_client(tmp_path: Path) -> None:
     task = _chronology_task(tmp_path, ["failed"])
     box = FakeMailbox()
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert out["bound"] is False and "Send nothing to anyone" in out["reason"]
     assert box.replies() == []
 
@@ -832,7 +832,7 @@ def test_a_chronology_reply_only_reaches_the_requester(tmp_path: Path) -> None:
     """FALSIFIER: drop the requester check and the bind answers whoever sent the
     request email, even when the job names someone else."""
     task = _chronology_task(tmp_path, ["running", "delivered"], requester="attorney@firm.example")
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert out["bound"] is False and "requested the job" in out["reason"]
 
 
@@ -843,9 +843,9 @@ def test_a_chronology_task_recorded_by_graph_id_replies_in_the_requesters_thread
     task = _chronology_task(tmp_path, ["running", "delivered"], request_ref=GRAPH_ID)
     box = FakeMailbox()
     _ack_in_thread(box)
-    bind = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    bind = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert bind["bound"] is True and bind["internet_message_id"] == IMID
-    out = _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+    out = _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})
     assert out["recipients"] == [ADMIN]
     assert len(box.replies()) == 1 and f"/messages/{GRAPH_ID}/reply" in box.replies()[0]
 
@@ -859,19 +859,19 @@ def test_a_failed_chronology_wake_claims_nothing_so_its_delivery_still_replies(t
     task = _chronology_task(tmp_path, ["failed"])
     box = FakeMailbox()
     _ack_in_thread(box)
-    refused = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    refused = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert refused["bound"] is False
-    assert bound_replies.claimed(str(tmp_path / "audit.db"), f"medchron_job:{task}:1:failed") is False
+    assert bound_replies.claimed(str(tmp_path / "audit.db"), f"medchron_task:{task}:1:failed") is False
     ledger = MedchronLedger(str(tmp_path / "audit.db"), tmp_path / "mq")
     ledger.record(task, "running", {})
     ledger.record(task, "delivered", {})
-    assert _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})["recipients"] == [ADMIN]
     assert len(box.replies()) == 1
 
 
 def test_a_graph_id_request_from_someone_else_is_refused(tmp_path: Path) -> None:
     task = _chronology_task(tmp_path, ["running", "delivered"], requester="attorney@firm.example", request_ref=GRAPH_ID)
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert out["bound"] is False and "requested the job" in out["reason"]
 
 
@@ -880,20 +880,20 @@ def test_a_graph_id_request_outside_the_inbox_is_refused(tmp_path: Path) -> None
     out = _call(
         _broker(tmp_path, FakeMailbox(parentFolderId="ARCHIVE")),
         "msgraph_reply_bind",
-        {"kind": "medchron_job", "job_id": task},
+        {"kind": "medchron_task", "task_id": task},
     )
     assert out["bound"] is False and "Inbox" in out["reason"]
 
 
 def test_an_rfc_request_ref_that_matches_nothing_is_refused(tmp_path: Path) -> None:
     task = _chronology_task(tmp_path, ["running", "delivered"], request_ref="<other@mail.firm.example>")
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert out["bound"] is False and "Inbox" in out["reason"]
 
 
 def test_a_chronology_task_id_is_not_read_from_another_ledger(tmp_path: Path) -> None:
-    demand = _job(tmp_path, ["running", "delivered"])
-    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": demand})
+    demand = _task(tmp_path, ["running", "delivered"])
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": demand})
     assert out["bound"] is False and "no chronology job" in out["reason"]
 
 
@@ -950,17 +950,17 @@ def test_a_requested_litigation_task_replies_in_thread_only(
     ``stop_note.SILENT_KINDS``; the held case runs with its replies reopened.)"""
     from workspace_broker import stop_note
 
-    monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_job"})
+    monkeypatch.setattr(stop_note, "SILENT_KINDS", stop_note.SILENT_KINDS - {"litigation_task"})
     task = _litigation_task(tmp_path, ["running", ending])
     box = FakeMailbox()
     _ack_in_thread(box)
     broker = _broker(tmp_path, box, LIT_YAML)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert bound["bound"] is True and bound["mode"] == "reply" and bound["graph_message_id"] == GRAPH_ID
-    assert _send(broker, {"kind": "litigation_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(broker, {"kind": "litigation_task", "task_id": task})["recipients"] == [ADMIN]
     assert len(box.replies()) == 1 and _sendmails(box) == []
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_job", "job_id": task})
+        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_task", "task_id": task})
 
 
 def test_a_scheduled_litigation_task_sends_one_new_email_under_the_fixed_subject(tmp_path: Path) -> None:
@@ -969,13 +969,13 @@ def test_a_scheduled_litigation_task_sends_one_new_email_under_the_fixed_subject
     task = _litigation_task(tmp_path, ["running", "delivered"], trigger="scheduled")
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert bound["bound"] is True and bound["mode"] == "new_message"
     assert bound["sender"] == ADMIN and bound["subject"] == "Litigation status list, 2026-10-08"
     _call(
         broker,
         "msgraph_reply_bound",
-        {"kind": "litigation_job", "job_id": task},
+        {"kind": "litigation_task", "task_id": task},
         # A caller's recipient and subject are never read.
         payload={"comment": "Filed: 64 matters.", "to": [STRANGER], "subject": "x"},
         session_id="sess-1",
@@ -983,7 +983,7 @@ def test_a_scheduled_litigation_task_sends_one_new_email_under_the_fixed_subject
     assert len(_sendmails(box)) == 1 and box.replies() == []
     assert LitigationLedger(broker.audit_db_path, tmp_path / "lq").read(task)["reply_key"] == "1:delivered"
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_job", "job_id": task})
+        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_task", "task_id": task})
     assert len(_sendmails(box)) == 1
 
 
@@ -991,7 +991,7 @@ def test_a_scheduled_task_whose_recipient_is_no_longer_authored_sends_nothing(tm
     task = _litigation_task(tmp_path, ["running", "delivered"], trigger="scheduled")
     box = FakeMailbox()
     other = LIT_YAML.replace(f"scheduled_recipients: '{ADMIN}'", "scheduled_recipients: 'other@firm.example'")
-    out = _call(_broker(tmp_path, box, other), "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    out = _call(_broker(tmp_path, box, other), "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert out["bound"] is False and "nothing was sent" in out["reason"]
     assert _sendmails(box) == []
 
@@ -1001,7 +1001,7 @@ def test_the_new_message_path_belongs_to_scheduled_litigation_tasks_only(tmp_pat
     task = _drafting_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
-    bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
+    bound = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
     assert bound["bound"] is True and bound["mode"] == "reply"
 
 
@@ -1009,10 +1009,10 @@ def test_the_new_message_path_belongs_to_scheduled_litigation_tasks_only(tmp_pat
 def test_a_failed_litigation_task_is_never_told(tmp_path: Path, trigger: str) -> None:
     task = _litigation_task(tmp_path, ["failed"], trigger=trigger)
     box = FakeMailbox()
-    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert out["bound"] is False and "Send nothing to anyone" in out["reason"]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_job", "job_id": task})
+        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_task", "task_id": task})
     assert box.replies() == [] and _sendmails(box) == []
 
 
@@ -1028,10 +1028,10 @@ def test_a_held_litigation_task_smd_closed_is_never_told(tmp_path: Path) -> None
     )
     box = FakeMailbox()
     _ack_in_thread(box)
-    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    out = _call(_broker(tmp_path, box, LIT_YAML), "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert out["bound"] is False and "Send nothing to anyone" in out["reason"]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_job", "job_id": task})
+        _send(_broker(tmp_path, box, LIT_YAML), {"kind": "litigation_task", "task_id": task})
     assert box.replies() == [] and _sendmails(box) == []
 
 
@@ -1082,34 +1082,34 @@ def test_a_negotiation_notice_sends_one_new_email_under_the_brokers_subject(tmp_
     _task_id, notice = _negotiation_notice(tmp_path)
     box = FakeMailbox()
     broker = _broker(tmp_path, box, NEG_YAML)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_job", "job_id": notice})
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_task", "task_id": notice})
     assert bound["bound"] is True and bound["mode"] == "new_message"
     assert bound["sender"] == ADMIN and bound["subject"] == "New offer, matter 915260"
     _call(
         broker,
         "msgraph_reply_bound",
-        {"kind": "negotiation_job", "job_id": notice},
+        {"kind": "negotiation_task", "task_id": notice},
         payload={"comment": "New offer on matter 915260.", "to": [STRANGER], "subject": "x"},
         session_id="sess-1",
     )
     assert len(_sendmails(box)) == 1 and box.replies() == []
     assert NegotiationLedger(broker.audit_db_path, tmp_path / "nq").read(notice)["reply_key"] == "1:delivered"
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, NEG_YAML), {"kind": "negotiation_job", "job_id": notice})
+        _send(_broker(tmp_path, box, NEG_YAML), {"kind": "negotiation_task", "task_id": notice})
     assert len(_sendmails(box)) == 1
 
 
 def test_a_negotiation_task_itself_never_binds(tmp_path: Path) -> None:
     task, _notice = _negotiation_notice(tmp_path)
     broker = _broker(tmp_path, FakeMailbox(), NEG_YAML)
-    out = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_job", "job_id": task})
+    out = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_task", "task_id": task})
     assert out["bound"] is False and "announced by its notices" in out["reason"]
 
 
 def test_a_failed_negotiation_task_is_never_told(tmp_path: Path) -> None:
     task, _ = _negotiation_notice(tmp_path, state="failed")
     broker = _broker(tmp_path, FakeMailbox(), NEG_YAML)
-    out = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_job", "job_id": task})
+    out = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_task", "task_id": task})
     assert out["bound"] is False and "failed on SMD's side" in out["reason"]
 
 
@@ -1117,7 +1117,7 @@ def test_a_notice_whose_recipient_is_no_longer_authored_sends_nothing(tmp_path: 
     _task_id, notice = _negotiation_notice(tmp_path)
     box = FakeMailbox()
     other = NEG_YAML.replace(f"scheduled_recipients: '{ADMIN}'", "scheduled_recipients: 'other@firm.example'")
-    out = _call(_broker(tmp_path, box, other), "msgraph_reply_bind", {"kind": "negotiation_job", "job_id": notice})
+    out = _call(_broker(tmp_path, box, other), "msgraph_reply_bind", {"kind": "negotiation_task", "task_id": notice})
     assert out["bound"] is False and "nothing was sent" in out["reason"]
     assert _sendmails(box) == []
 
@@ -1153,27 +1153,27 @@ def test_a_note_replies_in_the_requesters_thread_copying_her_participants(tmp_pa
     box = _note_box()
     _ack_in_thread(box)  # an answered thread does not stop a note: the note is SMD's own
     broker = _broker(tmp_path, box)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert bound["bound"] is True and bound["sender"] == ADMIN and bound["mode"] == "reply"
-    out = _send(broker, {"kind": "note_job", "job_id": note})
+    out = _send(broker, {"kind": "note_task", "task_id": note})
     assert out["recipients"] == [ADMIN, OFFICE]
     assert len(box.replies()) == 1 and f"/messages/{GRAPH_ID}/reply" in box.replies()[0]
     assert NoteLedger(broker.audit_db_path).read(note)["reply_key"] == "1:delivered"
-    assert bound_replies.claimed(broker.audit_db_path, f"note_job:{note}:1:delivered")
+    assert bound_replies.claimed(broker.audit_db_path, f"note_task:{note}:1:delivered")
 
 
 def test_a_note_is_sent_once(tmp_path: Path) -> None:
     note = _note(tmp_path)
     box = _note_box()
-    _send(_broker(tmp_path, box), {"kind": "note_job", "job_id": note})
+    _send(_broker(tmp_path, box), {"kind": "note_task", "task_id": note})
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box), {"kind": "note_job", "job_id": note})
+        _send(_broker(tmp_path, box), {"kind": "note_task", "task_id": note})
     assert len(box.replies()) == 1
 
 
 def test_a_note_whose_email_someone_else_sent_is_refused(tmp_path: Path) -> None:
     note = _note(tmp_path, requester="other@firm.example")
-    out = _call(_broker(tmp_path, _note_box()), "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    out = _call(_broker(tmp_path, _note_box()), "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert out["bound"] is False and "not the person who requested" in out["reason"]
 
 
@@ -1185,11 +1185,11 @@ def test_a_note_graph_4xx_gives_the_reply_back(tmp_path: Path) -> None:
     box.post_status = 403
     broker = _broker(tmp_path, box)
     with pytest.raises(Exception):
-        _send(broker, {"kind": "note_job", "job_id": note})
+        _send(broker, {"kind": "note_task", "task_id": note})
     assert NoteLedger(broker.audit_db_path).read(note)["reply_key"] is None
-    assert not bound_replies.claimed(broker.audit_db_path, f"note_job:{note}:1:delivered")
+    assert not bound_replies.claimed(broker.audit_db_path, f"note_task:{note}:1:delivered")
     box.post_status = None
-    assert _send(_broker(tmp_path, box), {"kind": "note_job", "job_id": note})["recipients"] == [ADMIN, OFFICE]
+    assert _send(_broker(tmp_path, box), {"kind": "note_task", "task_id": note})["recipients"] == [ADMIN, OFFICE]
 
 
 def test_a_note_id_resolves_to_the_note_ledger(tmp_path: Path) -> None:
@@ -1200,13 +1200,13 @@ def test_a_note_id_resolves_to_the_note_ledger(tmp_path: Path) -> None:
 
     note = _note(tmp_path)
     broker = _broker(tmp_path, _note_box())
-    assert isinstance(reply_binding.task_ledger(broker, "note_job"), NoteLedger)
-    assert reply_binding.task_ledger(broker, "note_job").read(note)["id"] == note
+    assert isinstance(reply_binding.task_ledger(broker, "note_task"), NoteLedger)
+    assert reply_binding.task_ledger(broker, "note_task").read(note)["id"] == note
 
 
 def test_a_demand_id_is_not_a_note(tmp_path: Path) -> None:
-    task = _job(tmp_path, ["running", "delivered"])
-    out = _call(_broker(tmp_path, _note_box()), "msgraph_reply_bind", {"kind": "note_job", "job_id": task})
+    task = _task(tmp_path, ["running", "delivered"])
+    out = _call(_broker(tmp_path, _note_box()), "msgraph_reply_bind", {"kind": "note_task", "task_id": task})
     assert out["bound"] is False and "no SMD note job" in out["reason"]
 
 
@@ -1246,13 +1246,13 @@ def test_a_new_message_note_sends_one_new_email_under_its_recorded_subject(tmp_p
     note = _new_note(tmp_path)
     box = FakeMailbox()
     broker = _broker(tmp_path, box, NOTE_YAML)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert bound["bound"] is True and bound["mode"] == "new_message"
     assert bound["sender"] == ADMIN and bound["subject"] == NOTE_SUBJECT
     _call(
         broker,
         "msgraph_reply_bound",
-        {"kind": "note_job", "job_id": note},
+        {"kind": "note_task", "task_id": note},
         # A caller's recipient and subject are never read.
         payload={"comment": "It is live.", "to": [STRANGER], "subject": "x"},
         session_id="sess-1",
@@ -1264,7 +1264,7 @@ def test_a_new_message_note_sends_one_new_email_under_its_recorded_subject(tmp_p
     assert not sent.get("ccRecipients") and not sent.get("bccRecipients")
     assert NoteLedger(broker.audit_db_path).read(note)["reply_key"] == "1:delivered"
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, NOTE_YAML), {"kind": "note_job", "job_id": note})
+        _send(_broker(tmp_path, box, NOTE_YAML), {"kind": "note_task", "task_id": note})
     assert len(_sendmails(box)) == 1
 
 
@@ -1272,10 +1272,10 @@ def test_a_new_message_note_whose_recipient_is_no_longer_authored_sends_nothing(
     note = _new_note(tmp_path)
     box = FakeMailbox()
     other = NOTE_YAML.replace(f"scheduled_recipients: '{ADMIN}'", "scheduled_recipients: 'other@firm.example'")
-    out = _call(_broker(tmp_path, box, other), "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    out = _call(_broker(tmp_path, box, other), "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert out["bound"] is False and "nothing was sent" in out["reason"]
     with pytest.raises(BindingRefused):
-        _send(_broker(tmp_path, box, other), {"kind": "note_job", "job_id": note})
+        _send(_broker(tmp_path, box, other), {"kind": "note_task", "task_id": note})
     assert _sendmails(box) == []
 
 
@@ -1285,7 +1285,7 @@ def test_a_new_message_note_to_an_authored_non_admin_sends_nothing(tmp_path: Pat
     yaml_text = NOTE_YAML.replace(
         f"scheduled_recipients: '{ADMIN}'", f"scheduled_recipients: '{ADMIN},other@firm.example'"
     )
-    out = _call(_broker(tmp_path, box, yaml_text), "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    out = _call(_broker(tmp_path, box, yaml_text), "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert out["bound"] is False and _sendmails(box) == []
 
 
@@ -1302,7 +1302,7 @@ def test_a_note_never_inherits_the_negotiation_watchs_recipients(tmp_path: Path)
         "        settings:\n"
         "          scheduled_recipients: 'other@firm.example'\n"
     )
-    out = _call(_broker(tmp_path, box, yaml_text), "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    out = _call(_broker(tmp_path, box, yaml_text), "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert out["bound"] is False and _sendmails(box) == []
 
 
@@ -1313,7 +1313,7 @@ def test_any_authored_admin_may_receive_a_note_not_only_the_first(tmp_path: Path
     yaml_text = NOTE_YAML.replace(f"    - {ADMIN}\n", f"    - {ADMIN}\n    - {second}\n").replace(
         f"scheduled_recipients: '{ADMIN}'", f"scheduled_recipients: '{ADMIN},{second}'"
     )
-    bound = _call(_broker(tmp_path, box, yaml_text), "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    bound = _call(_broker(tmp_path, box, yaml_text), "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert bound["bound"] is True and bound["sender"] == second
 
 
@@ -1321,13 +1321,13 @@ def test_the_authored_recipients_table_refuses_an_unknown_kind() -> None:
     from workspace_broker import reply_scheduled
 
     with pytest.raises(ValueError):
-        reply_scheduled._authored_recipients("drafting_job", "/nonexistent.yaml")
+        reply_scheduled._authored_recipients("drafting_task", "/nonexistent.yaml")
 
 
 def test_a_reply_note_still_answers_in_her_thread_when_smd_note_authors_recipients(tmp_path: Path) -> None:
     note = _note(tmp_path)
     box = _note_box()
-    bound = _call(_broker(tmp_path, box, NOTE_YAML), "msgraph_reply_bind", {"kind": "note_job", "job_id": note})
+    bound = _call(_broker(tmp_path, box, NOTE_YAML), "msgraph_reply_bind", {"kind": "note_task", "task_id": note})
     assert bound["bound"] is True and bound["mode"] == "reply"
 
 
@@ -1340,8 +1340,8 @@ def test_a_new_message_note_graph_4xx_is_left_unknown_never_resent(tmp_path: Pat
     box.post_status = 403
     broker = _broker(tmp_path, box, NOTE_YAML)
     with pytest.raises(Exception):
-        _send(broker, {"kind": "note_job", "job_id": note})
-    assert bound_replies.claimed(broker.audit_db_path, f"note_job:{note}:1:delivered")
+        _send(broker, {"kind": "note_task", "task_id": note})
+    assert bound_replies.claimed(broker.audit_db_path, f"note_task:{note}:1:delivered")
 
 
 def test_a_new_message_note_anchors_nothing_for_the_participant_fence(tmp_path: Path) -> None:
@@ -1353,6 +1353,6 @@ def test_a_new_message_note_anchors_nothing_for_the_participant_fence(tmp_path: 
     box = FakeMailbox()
     broker = _broker(tmp_path, box, NOTE_YAML)
     with pytest.raises(FenceRefused) as err:
-        participant_lookup._job(broker, "msgraph", Anchor("note_job", note))
+        participant_lookup._task(broker, "msgraph", Anchor("note_task", note))
     assert "no request email" in str(err.value)
     assert not [u for m, u in box.calls if m == "GET" and "internetMessageId" in urllib.parse.unquote(u)]

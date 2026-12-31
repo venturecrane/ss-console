@@ -66,7 +66,7 @@ def _word_matter(tmp: Path) -> Path:
     return folder
 
 
-def test_a_word_files_text_is_read_by_the_jobs_runners_one_word_reader(tmp_path: Path) -> None:
+def test_a_word_files_text_is_read_by_the_tasks_runners_one_word_reader(tmp_path: Path) -> None:
     docx = pytest.importorskip("docx", reason="the Word reader's library is the jobs venv's")
     folder = _word_matter(tmp_path)
     doc = docx.Document()
@@ -366,10 +366,10 @@ def test_the_recorders_answer_is_read_as_a_digest_a_record_already_made_or_a_ref
 
 
 def test_switching_on_a_chronology_is_checked_against_the_pack_like_the_drafting_kinds() -> None:
-    from document_deliverables.support import seat_job
+    from document_deliverables.support import seat_task
 
-    assert seat_job.unbuilt(["medical_chronology", "revise_medical_chronology"]) == []
-    assert seat_job.unbuilt(["revise_dental_chronology"]) == ["revise_dental_chronology"]
+    assert seat_task.unbuilt(["medical_chronology", "revise_medical_chronology"]) == []
+    assert seat_task.unbuilt(["revise_dental_chronology"]) == ["revise_dental_chronology"]
 
 
 def test_a_fake_pdf_reads_as_its_pages() -> None:

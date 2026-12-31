@@ -130,7 +130,7 @@ def test_a_plan_read_that_spent_its_budget_is_asked_again_at_once_while_it_keeps
 
     monkeypatch.setattr(seat_calls.time, "sleep", no_pause)
     log: list[str] = []
-    got = _seat(log)("negotiation_plan", {"job": "01JOBEXAMPLE"})
+    got = _seat(log)("negotiation_plan", {"task": "01JOBEXAMPLE"})
     assert got["ok"] is True and got["planned"] == ["f1"]
     assert len(seen) == 3 and sum("reads kept, resumed" in ln for ln in log) == 2
     budget = seat_negotiation.plan_budget_s(seat_calls.TIMEOUT_S)
@@ -149,7 +149,7 @@ def test_a_plan_read_that_kept_nothing_more_is_not_asked_again_in_the_loop(monke
     monkeypatch.setattr(seat_calls.subprocess, "run", _answers(seq, seen))
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0.0)
     monkeypatch.setattr(seat_calls, "RESTART_PAUSES", ())
-    got = _seat([])("negotiation_plan", {"job": "01JOBEXAMPLE"})
+    got = _seat([])("negotiation_plan", {"task": "01JOBEXAMPLE"})
     assert got["ok"] is False and len(seen) == 2 * seat_calls.READ_TRIES  # two tries a call, as many calls as before
 
 

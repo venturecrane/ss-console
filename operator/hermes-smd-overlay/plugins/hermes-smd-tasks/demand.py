@@ -147,18 +147,18 @@ def demand_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         return passed
     if not resp.get("accepted"):
         out = {"accepted": False, "reason": resp.get("reason")}
-        if resp.get("job_id"):
-            out["job_id"] = resp["job_id"]
+        if resp.get("task_id"):
+            out["task_id"] = resp["task_id"]
         return json.dumps(out, ensure_ascii=False)
-    logger.info("demand_task_submit: queued %s", resp.get("job_id"))
+    logger.info("demand_task_submit: queued %s", resp.get("task_id"))
     return json.dumps(
         {
             "accepted": True,
-            "job_id": resp.get("job_id"),
+            "task_id": resp.get("task_id"),
             "state": resp.get("state"),
             # A factual ticket, no timing (the no-fabricated-content rule).
             "message": (
-                f"Demand job {resp.get('job_id')} is queued on this Machine. The gap audit and draft "
+                f"Demand job {resp.get('task_id')} is queued on this Machine. The gap audit and draft "
                 "demand are filed in the matter when it finishes, and the reply goes to this thread."
             ),
         },
@@ -167,7 +167,7 @@ def demand_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
 
 
 def demand_task_status(args: dict[str, Any], **_: Any) -> str:
-    task_id = str(args.get("job_id") or "").strip() or None
+    task_id = str(args.get("task_id") or "").strip() or None
     resp = TasksBrokerClient().demand_status(task_id)
     if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
@@ -240,7 +240,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
     "demand_task_status": (
         "A demand job by id (state, spend, delivery folder, filed file names), or the last twenty.",
-        _schema({"job_id": STRING}),
+        _schema({"task_id": STRING}),
         demand_task_status,
     ),
     "demand_allowance": (

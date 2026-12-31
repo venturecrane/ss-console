@@ -45,16 +45,16 @@ class SecondWorker(BatchWorker):
 
     def _record(self, idem_key: str, key: str, task: WorkTask) -> int:
         """Record the run; returns how many runs of the job came before it under keys like this one."""
-        job_id, generation, _ = spend.parse_call_idem_key(idem_key)
+        task_id, generation, _ = spend.parse_call_idem_key(idem_key)
         like = "second-%" if key.startswith("second-") else key
         before = int(
             self._conn.execute(
-                "SELECT COUNT(*) FROM worker_runs WHERE job_id = ? AND call_key LIKE ?", (job_id, like)
+                "SELECT COUNT(*) FROM worker_runs WHERE job_id = ? AND call_key LIKE ?", (task_id, like)
             ).fetchone()[0]
         )
         self._conn.execute(
             "INSERT INTO worker_runs (job_id, generation, call_key, ceiling) VALUES (?, ?, ?, ?)",
-            (job_id, generation, key, int(task["limits"]["max_cost_micros"])),
+            (task_id, generation, key, int(task["limits"]["max_cost_micros"])),
         )
         if self._on_run is not None:
             self._on_run()
@@ -78,10 +78,10 @@ class SecondWorker(BatchWorker):
         inputs = Path(task["inputs_dir"])
         shown = sorted(str(p.relative_to(inputs)) for p in inputs.rglob("*") if p.is_file())
         obstacle = inputs / "obstacle.json"
-        job_id = spend.parse_call_idem_key(idem_key)[0]
+        task_id = spend.parse_call_idem_key(idem_key)[0]
         self._conn.execute(
             "INSERT INTO consults_seen (job_id, call_key, files_json, obstacle_json) VALUES (?, ?, ?, ?)",
-            (job_id, key, json.dumps(shown), obstacle.read_text() if obstacle.is_file() else None),
+            (task_id, key, json.dumps(shown), obstacle.read_text() if obstacle.is_file() else None),
         )
         knobs = _knobs(inputs)
         codes = list(knobs.get("second_codes") or [])
@@ -110,13 +110,13 @@ def _knobs(inputs: Path) -> dict[str, Any]:
     return {}
 
 
-def consults_seen(db: sqlite3.Connection, job_id: int) -> list[tuple[str, list[str], Any]]:
+def consults_seen(db: sqlite3.Connection, task_id: int) -> list[tuple[str, list[str], Any]]:
     """Each consult's key, the files it was shown and its obstacle.json, in order."""
     if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'consults_seen'").fetchone() is None:
         return []
     return [
         (r[0], json.loads(r[1]), json.loads(r[2]) if r[2] else None)
         for r in db.execute(
-            "SELECT call_key, files_json, obstacle_json FROM consults_seen WHERE job_id = ? ORDER BY seq", (job_id,)
+            "SELECT call_key, files_json, obstacle_json FROM consults_seen WHERE job_id = ? ORDER BY seq", (task_id,)
         )
     ]

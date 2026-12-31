@@ -342,15 +342,15 @@ def test_court_dates_carry_only_while_they_hold():
 
 def test_the_run_carries_forward_before_the_gates_and_parity(tmp_path, pricing_path):
     """``LitigationRun.final`` is what the gates, parity and the workbook read."""
-    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
     from tasks.litigation import manifest
     from tasks.litigation.run import LitigationRun
 
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
 
-    def make(job: str, **kw):
+    def make(task: str, **kw):
         return LitigationRun(
-            make_job(tmp_path / job, **kw),
+            make_task(tmp_path / task, **kw),
             inputs_dir=str(make_inputs(tmp_path / "inputs")),
             pricing=str(tmp_path / "pricing.json"),
             state_dir=tmp_path / "state",

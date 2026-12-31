@@ -141,7 +141,7 @@ def said(kind: str, signer: str, folder: Path, missing: list[dict[str, Any]]) ->
 
 
 def record(home: Path) -> list[dict[str, Any]]:
-    """What the lead was last given of each kind it asked for, for the job's kept record (handover_staged.py): who it
+    """What the lead was last given of each kind it asked for, for the job's kept record (handed_staged.py): who it
     was chosen for and why, each file's name, kind of set and tier, and the voice's code for each kind of set (None:
     no voice was laid out with it, which the hourly check names for a delivered new document). Names and codes only."""
     from document_deliverables.support import handed  # beside the seat's reads, which this module is laid out by
@@ -216,7 +216,7 @@ def claimed(row: dict[str, Any], folder: Path) -> str | None:
     ``folder``'s slot in ("" the folders themselves): the row's slot that stands for the same library slot as the
     folder's name (handover_job.same_slot, by the names the lead may ask by); None for a slot the claim laid nothing
     of."""
-    from document_deliverables.support.handover_job import library_slots, same_slot
+    from document_deliverables.support.handed_task import library_slots, same_slot
 
     subs = [sub for kind, sub in library_slots(row) if (sub or kind) == folder.name or same_slot(kind, folder.name)]
     return subs[0] if subs else None
@@ -298,7 +298,7 @@ def whose_findings(
     from records_contract import exhibits
 
     from document_deliverables.support import handed
-    from document_deliverables.support.handover_job import named_slots
+    from document_deliverables.support.handed_task import named_slots
 
     drafted = [n for n in new if not companion.is_note(n) and exhibits.number_of(n) is None]
     records = sorted((home / "library").glob(f"*/examples/{library_choice.CHOICE}"))

@@ -25,12 +25,12 @@ from typing import TYPE_CHECKING, Any
 
 from document_deliverables.runs.core import signals, store
 from document_deliverables.runs.standins.clock import SystemClock
-from document_deliverables.support import chron_records, seat_job
+from document_deliverables.support import chron_records, seat_task
 from document_deliverables.support.seat_home import write_whole
 from document_deliverables.support.sitting_end import read_ending
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_job import Sitting
+    from document_deliverables.support.seat_chron_task import Sitting
 
 #: The library ledger's kind for a chronology's base and examples.
 LIBRARY_KIND = "medical_chronology"
@@ -48,14 +48,14 @@ def planned_pages(home: Path, covered: list[str], update: bool) -> int:
     return sum(int(f["page_count"]) for f in manifest["files"] if f.get("file_id") not in skip)
 
 
-def open_question(st: store.Store, job_id: int) -> str | None:
+def open_question(st: store.Store, task_id: int) -> str | None:
     row = st.conn.execute(
-        "SELECT code FROM waits WHERE job_id = ? AND state = 'open' AND wait_kind = 'client_answer'", (job_id,)
+        "SELECT code FROM waits WHERE job_id = ? AND state = 'open' AND wait_kind = 'client_answer'", (task_id,)
     ).fetchone()
     return None if row is None else str(row[0])
 
 
-def resume_waiting(s: Sitting, st: store.Store, job_id: int, unit: dict[str, Any], fresh: dict[str, Any]) -> None:
+def resume_waiting(s: Sitting, st: store.Store, task_id: int, unit: dict[str, Any], fresh: dict[str, Any]) -> None:
     """A job waiting on a question goes on only once its cause is gone, by the runner's own signals; else it
     stays waiting and the sitting ends as the last did. The firm is never asked (its answer cannot be read
     by code yet): SMD clears the cause.
@@ -66,26 +66,26 @@ def resume_waiting(s: Sitting, st: store.Store, job_id: int, unit: dict[str, Any
     - ``named_file_not_read``, ``no_new_records``: new files on the matter were laid out at this sitting's
       start (``refresh_if_new_files``); the job is re-run on them.
     """
-    code = open_question(st, job_id)
+    code = open_question(st, task_id)
     if code is None:
         return
     now, name = SystemClock().now(), str(unit["unit"])
     if code == ALLOWANCE_QUESTION:
-        held = json.loads(store.job(st.conn, job_id)["inputs_json"])
+        held = json.loads(store.task(st.conn, task_id)["inputs_json"])
         keys = ("pages_left", "allowance_approved_pages")
         if all(fresh.get(k) == held.get(k) for k in keys):
             return
         moved = {k: fresh[k] for k in keys if k in fresh}
-        key = f"seat:{s.job_id}:{name}:limits:{fresh['pages_left']}:{fresh.get('allowance_approved_pages', 0)}"
-        signals.receive(st, job_id=job_id, idem_key=key, payload={"type": "rerun", "inputs": moved}, now=now)
+        key = f"seat:{s.task_id}:{name}:limits:{fresh['pages_left']}:{fresh.get('allowance_approved_pages', 0)}"
+        signals.receive(st, task_id=task_id, idem_key=key, payload={"type": "rerun", "inputs": moved}, now=now)
     elif code == LIBRARY_QUESTION:
-        job = {"job_id": s.job_id, "document_class": LIBRARY_KIND}
-        if seat_job.example_arrived(s.seat, job, s.home / "inputs"):
-            wait = st.conn.execute("SELECT id FROM waits WHERE job_id = ? AND state = 'open'", (job_id,)).fetchone()
-            seat_job.answer_wait(s.home, s.job_id, job_id, int(wait[0]), s.state_dir(name))
+        task = {"task_id": s.task_id, "document_class": LIBRARY_KIND}
+        if seat_task.example_arrived(s.seat, task, s.home / "inputs"):
+            wait = st.conn.execute("SELECT id FROM waits WHERE job_id = ? AND state = 'open'", (task_id,)).fetchone()
+            seat_task.answer_wait(s.home, s.task_id, task_id, int(wait[0]), s.state_dir(name))
     elif code in FILE_QUESTIONS and s.refreshed:
-        key = f"seat:{s.job_id}:{name}:files:{s.refreshed}"
-        signals.receive(st, job_id=job_id, idem_key=key, payload={"type": "rerun", "inputs": {}}, now=now)
+        key = f"seat:{s.task_id}:{name}:files:{s.refreshed}"
+        signals.receive(st, task_id=task_id, idem_key=key, payload={"type": "rerun", "inputs": {}}, now=now)
 
 
 LISTED = "listed.json"
@@ -147,7 +147,7 @@ def saved_counts(s: Sitting) -> dict[str, Any]:
     return {}
 
 
-#: The seat's limits setting as the chronology's facts carry it (workspace_broker/job_measures.py).
+#: The seat's limits setting as the chronology's facts carry it (workspace_broker/task_measures.py).
 OVERAGE_PROCEED = "proceed"
 
 
@@ -176,10 +176,10 @@ def approve_standing(s: Sitting, pages: int | None = None) -> bool:
     need = pages - max(left, 0)
     if need <= 0:
         return True
-    got = s.seat("chron_approve_standing", {"job": s.job_id, "need": need, "pages": pages, "left": max(left, 0)})
+    got = s.seat("chron_approve_standing", {"task": s.task_id, "need": need, "pages": pages, "left": max(left, 0)})
     if not got.get("ok"):
         return False
-    read = s.seat("chron_approved", {"job": s.job_id})
+    read = s.seat("chron_approved", {"task": s.task_id})
     if not read.get("ok"):
         return False
     s.facts["approved_pages"] = int(read["approved_pages"])
@@ -199,7 +199,7 @@ def hold_allowance(s: Sitting, pages: int | None = None) -> str:
     held = json.loads(marks.read_text()) if marks.exists() else []
     if figures not in held and over > 0:
         # The row stays running, its reason the wait with these figures; the ops machine sends the one email.
-        ask = {"job": s.job_id, "pages": pages, "left": max(left, 0), "over": over}
+        ask = {"task": s.task_id, "pages": pages, "left": max(left, 0), "over": over}
         got = s.seat("chron_hold_allowance", ask)
         if got.get("ok"):
             write_whole(marks, json.dumps([*held, figures]))
@@ -211,7 +211,7 @@ def hold_allowance(s: Sitting, pages: int | None = None) -> str:
 GATE_STEPS = ("exhibits", "file")
 
 
-def job_pages(s: Sitting) -> int:
+def task_pages(s: Sitting) -> int:
     """The pages the job reads and the seat will debit: the DISTINCT pages (file, page) every client's runner
     job has planned (its ``pages`` result's batches), counted once however many clients read them, as the
     delivery record counts them (chron_delivery ``matter_rows``). A plan with no batches listed counts its
@@ -241,15 +241,15 @@ def allowance_gate(s: Sitting) -> str | None:
     when they do not (``s.facts`` then holds the fresh figures, for the wait); else a read's code."""
     facts = s.seat(
         "chron_facts",
-        {"job": s.job_id, "matter_id": s.matter_id, "request_ref": str(s.env.get("request_ref") or ""),
+        {"task": s.task_id, "matter_id": s.matter_id, "request_ref": str(s.env.get("request_ref") or ""),
          "cap_usd": s.env.get("cap_usd")},
     )  # fmt: skip
     if not facts.get("ok"):
         return read_ending("facts", facts.get("error"))
-    approved = s.seat("chron_approved", {"job": s.job_id})
+    approved = s.seat("chron_approved", {"task": s.task_id})
     if not approved.get("ok"):
         return read_ending("approved", approved.get("error"))
     s.facts["limits"] = facts["limits"]
     s.facts["approved_pages"] = int(approved["approved_pages"])
     room = max(int(facts["limits"]["pages_left"]), 0) + int(approved["approved_pages"])
-    return None if job_pages(s) <= room else "allowance"
+    return None if task_pages(s) <= room else "allowance"

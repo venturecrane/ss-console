@@ -133,7 +133,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             self._nothing_new(row)
             plan = self._readied(row)
             ids = {"tasks": self.rec.state.get("tasks", [])} if "tasks" in row.supports else {}
-            if (got := ops.handover_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
+            if (got := ops.handed_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
                 raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
@@ -160,10 +160,10 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         known = {_id(m) for m in read.get("sent") or []}
         if any(_id(m) not in known for m in got["sent"]):
             raise Stop(ANSWERED)
-        if asked(ops.handover_answered(self.seat, owed_id=row.owed_id))["answered"]:
+        if asked(ops.handed_answered(self.seat, owed_id=row.owed_id))["answered"]:
             if not known:
                 raise Stop(ANSWERED)
-            asked(ops.handover_answered(self.seat, owed_id=row.owed_id, reclaim=True))
+            asked(ops.handed_answered(self.seat, owed_id=row.owed_id, reclaim=True))
 
     def unfit(self) -> str:
         """What the save would refuse of the hand-back, before the Checker reads it; "" too where it cannot be told now."""
@@ -258,7 +258,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             done[str(n)] = False
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
                 named = {k: r[k] for a in OPS["handover_rule"].args.split()[1:] if (k := a.rstrip("?")) in r or k == a}
-                got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named | {"after_reply": True})
+                got = ops.handed_rule(self.seat, owed_id=self.rec.row, **named | {"after_reply": True})
                 done[str(n)] = got["ok"] and any((got["accepted"], got.get("to_smd"), got.get("technical"), learned(r)))
                 done[str(n)] |= got.get("error") == "usage" and (learned(r) or self._older(r))  # no such command
             self.rec.save(rules=done)
@@ -273,7 +273,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         about, kinds = ("emails", ["emails"]) if r["about"] == ABOUT_EMAILS else (r["about"], r["kinds"])
         if {*r} & {"reader", "matter"} or r.get("whose", "sender") not in ("sender", "everyone", name):
             return False
-        ask = partial(ops.handover_prefer, self.seat, owed_id=self.rec.row, quote=r["proof"], signer=name, about=about)
+        ask = partial(ops.handed_prefer, self.seat, owed_id=self.rec.row, quote=r["proof"], signer=name, about=about)
         kept = [ask(kind=k).get("accepted") is True for k in kinds]  # one for everyone, as its writer's alone
         return bool(kept) and all(kept) and (about == "emails" or r.get("whose") != "everyone")
 

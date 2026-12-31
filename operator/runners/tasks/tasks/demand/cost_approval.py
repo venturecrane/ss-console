@@ -81,30 +81,30 @@ def write_approval(task_dir: Path, *, usd: float, by: str, attempt: int, at: str
 
 
 # ---- the decision ---------------------------------------------------------------------
-def plan_approve(d: Any, job_id: str, *, usd: Any, by: str) -> dict[str, Any]:
+def plan_approve(d: Any, task_id: str, *, usd: Any, by: str) -> dict[str, Any]:
     if not by.strip():
         raise Refused("--by is required: who approved")
     amount = _usd(usd)
     if amount is None:
         raise Refused("--usd must be a dollar amount greater than 0")
-    row = d.broker.status(job_id)
+    row = d.broker.status(task_id)
     if row is None:
-        raise Refused(f"there is no demand job {job_id}")
+        raise Refused(f"there is no demand job {task_id}")
     reason = str(row.get("reason") or "")
     if row.get("state") != "failed" or not reason.startswith(CAP_SETTING):
-        raise Refused(f"job {job_id} is {row.get('state')} ({reason[:80]}), not stopped at {CAP_SETTING}")
-    if (d.queue / f"{job_id}.json").exists() or (d.queue / f"{MARKER_PREFIX}{job_id}.json").exists():
-        raise Refused(f"job {job_id} is already queued to run; nothing was written")
-    attempt = int(d._daemon_state(job_id).get("attempts") or 1)
-    if any(int(r.get("attempt") or 0) == attempt for r in _approvals(d.task_dir(job_id))):
-        raise Refused(f"job {job_id} already has an approval on attempt {attempt}; nothing was written")
+        raise Refused(f"job {task_id} is {row.get('state')} ({reason[:80]}), not stopped at {CAP_SETTING}")
+    if (d.queue / f"{task_id}.json").exists() or (d.queue / f"{MARKER_PREFIX}{task_id}.json").exists():
+        raise Refused(f"job {task_id} is already queued to run; nothing was written")
+    attempt = int(d._daemon_state(task_id).get("attempts") or 1)
+    if any(int(r.get("attempt") or 0) == attempt for r in _approvals(d.task_dir(task_id))):
+        raise Refused(f"job {task_id} already has an approval on attempt {attempt}; nothing was written")
     cents = int(round(amount * 100))
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "decision": {"usd": round(amount, 2), "by": by.strip(), "attempt": attempt},
         "resume": {
             "action": "demand_task_resume",
-            "job_id": job_id,
+            "task_id": task_id,
             "reason": f"{CAP_SETTING} widened by SMD for this job only: {cents:,} cents more ({by.strip()})",
         },
     }
@@ -116,7 +116,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     refused resume takes the approval back out."""
     from ..broker_client import BrokerError
 
-    task_id, dec = p["job_id"], p["decision"]
+    task_id, dec = p["task_id"], p["decision"]
     path = d.task_dir(task_id) / APPROVAL_FILE
     before = path.read_text(encoding="utf-8") if path.is_file() else None
     write_approval(d.task_dir(task_id), usd=dec["usd"], by=dec["by"], attempt=dec["attempt"])
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tasks.demand.cost_approval", description=(__doc__ or "").split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     a_ap = sub.add_parser("approve", help="resume a job stopped at the cost cap, with an approved amount")
-    a_ap.add_argument("job_id")
+    a_ap.add_argument("task_id")
     a_ap.add_argument("--usd", type=float, required=True, help="dollars approved past the firm's cap, this job only")
     a_ap.add_argument("--by", required=True, help="who approved")
     a_ap.add_argument("--dry-run", action="store_true")
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         print("REFUSED: this seat has no demand lane", file=sys.stderr)
         return 2
     try:
-        p = plan_approve(d, a.job_id, usd=a.usd, by=a.by)
+        p = plan_approve(d, a.task_id, usd=a.usd, by=a.by)
         print(json.dumps({"dry_run": a.dry_run, **p}, indent=1, default=str))
         if a.dry_run:
             return 0
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
     print(
-        f"approved {p['decision']['usd']:.2f} USD past the cap on {a.job_id}; the daemon re-queues it on its next tick"
+        f"approved {p['decision']['usd']:.2f} USD past the cap on {a.task_id}; the daemon re-queues it on its next tick"
     )
     return 0
 

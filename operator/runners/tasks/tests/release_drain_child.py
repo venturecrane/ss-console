@@ -51,7 +51,7 @@ def _hold(ctl: Path, at: str, stage: str) -> None:
         time.sleep(0.05)
 
 
-def walk(task_dir: Path, lane: str) -> None:
+def walk(task_dir: Path, work_kind: str) -> None:
     from tasks import stop_request
 
     ctl = _control(task_dir)
@@ -65,7 +65,7 @@ def walk(task_dir: Path, lane: str) -> None:
         if stage in PAID:
             _hold(ctl, "inflight", stage)
             with (ctl / "calls.jsonl").open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({"lane": lane, "stage": stage}) + "\n")
+                fh.write(json.dumps({"work_kind": work_kind, "stage": stage}) + "\n")
         done.append(stage)
         saved.write_text(json.dumps(done), encoding="utf-8")
         _hold(ctl, "boundary", stage)

@@ -6,7 +6,7 @@ A memo's chart (``body.chart<n>``) is the only look the draft's tables are laid 
 chart look of a chartless memo comes, in code and by rank, from:
 
 1. ``firm_memo``: the firm's OWN highest-ranked memo that has a readable chart
-   (the hunt names them, ``library_setup.job.chart_donors``). Its charts are read
+   (the hunt names them, ``library_setup.task.chart_donors``). Its charts are read
    by the same plan (``memo_base._roles``), copied into the chosen memo with the
    styles they name, and blanked into the same slots, so the made memo's tables
    look like the firm's other memos' tables;

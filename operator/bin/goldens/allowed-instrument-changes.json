@@ -458,7 +458,6 @@
     "test_lane_goldens._normal",
     "reader_frozen.reader_lanes.py",
     "reader_frozen.test_reader_census.py",
-    "reader_frozen.test_reader_goldens.py",
-    "test_wire_snapshot.direct"
+    "reader_frozen.test_reader_goldens.py"
   ]
 }
