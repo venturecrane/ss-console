@@ -85,7 +85,7 @@ jobs:
       - name: Install pytest and the operator tree as packages
         # audit-chain-watch.py and verify-audit-chain.py import bin.lib.* and
         # workspace_broker.* as packages (their sys.path shims are gone).
-        run: python3 -m pip install --quiet pytest -e ./operator
+        run: python3 -m pip install --quiet pytest -e ./operator -e ./operator/connectors/_contract
 
       # The falsifier gates the scheduled run. test_chain_pin.py contains a
       # NEGATIVE CONTROL that asserts a truncated export still passes the chain

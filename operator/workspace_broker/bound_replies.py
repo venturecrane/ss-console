@@ -14,11 +14,16 @@ One row per binding key, in the broker-owned audit DB file:
 The claim is taken AT the POST (reply_binding.py), so a refusal or a lookup
 failure before it never spends the one reply. A POST Graph refuses with a 4xx,
 with nothing in Sent Items since, is RELEASED (the row deleted).
+
+A key names the kind it is bound to, which a later release says another way: every statement here asks for
+both spellings, so a reply claimed under either is claimed.
 """
 
 from __future__ import annotations
 
 import sqlite3
+
+from records_contract import both_names
 
 from .audit_ledger import _iso_utc
 
@@ -56,7 +61,12 @@ def _connect(db_path: str) -> sqlite3.Connection:
 def claimed(db_path: str, key: str) -> bool:
     conn = _connect(db_path)
     try:
-        return conn.execute("SELECT 1 FROM bound_replies WHERE binding_key=?", (key,)).fetchone() is not None
+        return (
+            conn.execute(
+                "SELECT 1 FROM bound_replies WHERE binding_key IN (?, ?)", both_names.spellings(key)
+            ).fetchone()
+            is not None
+        )
     finally:
         conn.close()
 
@@ -81,10 +91,9 @@ def no_reply_handed_answered(db_path: str, internet_message_id: str) -> bool:
     conn = _connect(db_path)
     try:
         keys = conn.execute(
-            "SELECT binding_key FROM bound_replies WHERE internet_message_id = ? AND binding_key LIKE 'handover%'",
-            (internet_message_id,),
+            "SELECT binding_key FROM bound_replies WHERE internet_message_id = ?", (internet_message_id,)
         ).fetchall()
-        rows = [str(k).split(":")[1] for (k,) in keys if str(k).startswith("handover_job:")]
+        rows = [str(k).split(":")[1] for (k,) in keys if both_names.heard(str(k)).startswith("handover_job:")]
         return any(
             conn.execute("SELECT 1 FROM smd_owed WHERE id = ? AND reason = 'no_reply'", (row,)).fetchone()
             for row in rows
@@ -94,13 +103,14 @@ def no_reply_handed_answered(db_path: str, internet_message_id: str) -> bool:
 
 
 def claim(db_path: str, key: str, graph_message_id: str, internet_message_id: str, session_id: str) -> bool:
-    """True exactly once per key: the PRIMARY KEY is the compare-and-set."""
+    """True exactly once per key, in either spelling: one statement, under the PRIMARY KEY, is the compare-and-set."""
     conn = _connect(db_path)
     try:
         cur = conn.execute(
             "INSERT OR IGNORE INTO bound_replies "
-            "(binding_key, graph_message_id, internet_message_id, claimed_at, session_id) VALUES (?,?,?,?,?)",
-            (key, graph_message_id, internet_message_id, _iso_utc(), session_id or None),
+            "(binding_key, graph_message_id, internet_message_id, claimed_at, session_id) "
+            "SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bound_replies WHERE binding_key IN (?, ?))",
+            (key, graph_message_id, internet_message_id, _iso_utc(), session_id or None, *both_names.spellings(key)),
         )
         conn.commit()
         return cur.rowcount == 1
@@ -113,7 +123,7 @@ def release(db_path: str, key: str) -> None:
     and nothing in Sent Items): the one reply stays available."""
     conn = _connect(db_path)
     try:
-        conn.execute("DELETE FROM bound_replies WHERE binding_key=?", (key,))
+        conn.execute("DELETE FROM bound_replies WHERE binding_key IN (?, ?)", both_names.spellings(key))
         conn.commit()
     finally:
         conn.close()
@@ -123,7 +133,9 @@ def outcome(db_path: str, key: str) -> str | None:
     """The key's recorded outcome (claimed, sent, unknown), or None when unclaimed."""
     conn = _connect(db_path)
     try:
-        row = conn.execute("SELECT outcome FROM bound_replies WHERE binding_key=?", (key,)).fetchone()
+        row = conn.execute(
+            "SELECT outcome FROM bound_replies WHERE binding_key IN (?, ?)", both_names.spellings(key)
+        ).fetchone()
         return str(row[0]) if row else None
     finally:
         conn.close()
@@ -135,7 +147,9 @@ def settled(db_path: str, key: str) -> tuple[str, bool | None] | None:
     written before the column."""
     conn = _connect(db_path)
     try:
-        row = conn.execute("SELECT outcome, located FROM bound_replies WHERE binding_key=?", (key,)).fetchone()
+        row = conn.execute(
+            "SELECT outcome, located FROM bound_replies WHERE binding_key IN (?, ?)", both_names.spellings(key)
+        ).fetchone()
     finally:
         conn.close()
     if row is None:
@@ -149,8 +163,8 @@ def settle(db_path: str, key: str, outcome: str, located: bool | None = None) ->
     conn = _connect(db_path)
     try:
         conn.execute(
-            "UPDATE bound_replies SET outcome=?, located=? WHERE binding_key=?",
-            (outcome, None if located is None else int(bool(located)), key),
+            "UPDATE bound_replies SET outcome=?, located=? WHERE binding_key IN (?, ?)",
+            (outcome, None if located is None else int(bool(located)), *both_names.spellings(key)),
         )
         conn.commit()
     finally:

@@ -26,10 +26,11 @@ hours, and a hold must not age out of the pager while the firm still waits.
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Any
+
+from records_contract import both_names
 
 from .. import work_kinds, proof_mode
 from . import PROOF_KEY, gate, holds
@@ -236,7 +237,7 @@ def _iso(epoch: float) -> str:
 
 def _requester(d: Any, job_id: str) -> str:
     try:
-        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(d.task_dir(job_id) / "envelope.json")
     except (OSError, ValueError):
         return ""
     return str(env.get("requested_by") or env.get("requester") or "")
@@ -337,7 +338,7 @@ def _arm_reroute(d: Any, job_id: str, st: dict[str, Any]) -> None:
     if holds.classify("medchron", st.get("reason"))[0] != holds.REROUTED_TO_UPDATE:
         return
     try:
-        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(d.task_dir(job_id) / "envelope.json")
     except (OSError, ValueError):
         env = {}
     finished = float(st.get("finished_at") or d.clock())
@@ -402,7 +403,7 @@ def check_reply_watches(d: Any) -> None:
             resp = _client(d)._request(
                 {
                     "action": "delivery_reply_status",
-                    "kind": w["kind"],
+                    "kind": both_names.heard(w["kind"]),
                     "job_id": task_id,
                     # An AgentMail seat has no bound replies; the broker counts its own
                     # dispatched sends to this requester since the watch was armed.

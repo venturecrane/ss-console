@@ -45,6 +45,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, ClassVar
 
+from records_contract import both_names
+
 from .child import CHILD_UID_NAME, RUNNER_BIN
 from .broker_client import BrokerClient, BrokerError
 from .matter.store import ENV as PAGE_STORE_ENV
@@ -243,7 +245,7 @@ class Daemon(BackOff):
 
     def _daemon_state(self, job_id: str) -> dict[str, Any]:
         p = self.task_dir(job_id) / "daemon.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        return both_names.read_json(p) if p.is_file() else {}
 
     def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
         # Under the job's lock (``task_lock``): a seat-writer confirm holds it for its whole run, so this

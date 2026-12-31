@@ -20,8 +20,9 @@ the rebuilt job runner (2026-12-07):
 
 from __future__ import annotations
 
-import json
 from typing import Any, Callable
+
+from records_contract import both_names
 
 from .. import hand_delivery, hand_notify
 from ..hand_delivery import Refused
@@ -102,7 +103,7 @@ def gate(d: Any, job_id: str, files: list[dict[str, Any]], *, notify: bool, seat
     if not notify:
         return {"email": hand_notify.NO_EMAIL}
     try:
-        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(d.task_dir(job_id) / "envelope.json")
     except (OSError, ValueError) as exc:
         raise Refused(f"--notify needs the job's envelope ({exc}); nothing was written") from exc
     matter_id = hand_notify.matter_id_of(env)

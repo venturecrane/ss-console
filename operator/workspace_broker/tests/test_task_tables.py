@@ -14,7 +14,14 @@ from pathlib import Path
 import pytest
 
 import workspace_broker
-from workspace_broker import medchron_identity, medchron_redo, task_tables
+from workspace_broker import (
+    drafting_waiting,
+    handover_return,
+    medchron_identity,
+    medchron_redo,
+    medchron_redo_handled,
+    task_tables,
+)
 from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.work_kind_ledger import WorkKindLedger
 
@@ -192,3 +199,81 @@ def test_a_task_opened_before_the_rename_is_claimed_and_finished_after_it(tmp_pa
     assert ledger.read("01OPEN")["state"] == "failed"
     task_tables.settle(conn, OLD)
     assert conn.execute("SELECT id, state FROM medchron_jobs").fetchall() == [("01OPEN", "failed")]
+
+
+#: What each table of the second list holds one row of, in this release's names.
+_LATER_TABLES = {*task_tables.LATER_COLUMNS, *task_tables.LATER_TABLES}
+
+
+def _later_rows(conn: sqlite3.Connection, side: int) -> dict[str, tuple[list[str], list]]:
+    """Each table of the second list, read under the names of ``side``: its columns (in the old names) and rows."""
+    out = {}
+    for table in _LATER_TABLES:
+        name = task_tables.LATER_TABLES.get(table, table) if side == NEW else table
+        said = {pair[side]: pair[OLD] for pair in task_tables.LATER_COLUMNS.get(table, {}).items()}
+        columns = [row[1] for row in conn.execute(f"PRAGMA table_info({name})")]
+        assert set(said) <= set(columns), (name, columns)
+        rows_ = conn.execute(f"SELECT rowid, * FROM {name}").fetchall()  # noqa: S608 - table names come only from the lists
+        out[table] = ([said.get(c, c) for c in columns], rows_)
+    return out
+
+
+@pytest.fixture
+def later_db(db, tmp_path) -> sqlite3.Connection:
+    """The same database with a row in each table the next release renames, or renames a column of."""
+    db.execute(handover_return.CREATE_SQL)
+    db.execute(medchron_redo_handled.CREATE_SQL)
+    drafting_waiting.ensure(db)
+    for table in _LATER_TABLES:
+        columns = db.execute(f"PRAGMA table_info({table})").fetchall()
+        assert columns, f"{table} is on the list and no program makes it"
+        values = [1 if "INT" in kind else f"{column}-1" for _, column, kind, *_ in columns]
+        db.execute(f"INSERT INTO {table} VALUES ({', '.join('?' * len(columns))})", values)  # noqa: S608 - table names come only from the lists
+    db.commit()
+    task_tables.settle(db)
+    return db
+
+
+def test_this_release_puts_back_what_the_next_one_renames(later_db, tmp_path) -> None:
+    """Forward to the next release's names and back by this one's boot, on a copy.
+
+    MUTATION: take a table or a column off the list and its name stays as the next release left it.
+    """
+    copy = sqlite3.connect(tmp_path / "copy.db")
+    later_db.backup(copy)
+    before, resting = _later_rows(copy, OLD), shape(copy)
+
+    assert set(task_tables.settle(copy, later=NEW)) == {*task_tables.LATER_COLUMNS, *task_tables.LATER_TABLES.values()}
+    assert _later_rows(copy, NEW) == before
+    copy.execute("CREATE VIEW handover_deliveries AS SELECT rowid AS rowid, * FROM handed_deliveries")
+    copy.commit()
+
+    task_tables.settle(copy)
+    assert (_later_rows(copy, OLD), shape(copy)) == (before, resting)
+    assert copy.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    assert task_tables.settle(copy) == []
+
+
+def test_every_column_that_names_a_task_is_on_one_of_the_lists(later_db) -> None:
+    """MUTATION: add a table with a ``job_id`` and no entry, and the next release leaves it behind."""
+    listed = {(t, c) for t, pairs in task_tables.LATER_COLUMNS.items() for c in pairs}
+    found = {
+        (table, row[1])
+        for (table,) in later_db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        for row in later_db.execute(f"PRAGMA table_info({table})").fetchall()
+        if re.fullmatch(r"(.*_)?job(_id)?", row[1])
+    }
+    assert found == listed
+
+
+def test_both_names_of_a_later_table_holding_rows_stop_the_boot(later_db) -> None:
+    later_db.execute("CREATE TABLE handed_deliveries (owed_id TEXT)")
+    later_db.commit()
+    task_tables.settle(later_db)  # an empty one gives way
+    later_db.execute("CREATE TABLE handed_deliveries (owed_id TEXT)")
+    later_db.execute("INSERT INTO handed_deliveries VALUES ('x')")
+    later_db.commit()
+    before = shape(later_db)
+    with pytest.raises(RuntimeError, match="both hold rows"):
+        task_tables.settle(later_db)
+    assert shape(later_db) == before

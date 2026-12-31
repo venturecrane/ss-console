@@ -20,6 +20,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import limits as limits_mod, seat_layout
 from .matter import store as page_store_mod
 
@@ -36,7 +38,7 @@ LIMIT_NAMES = ("cap_cents", "budget_cents", "month_cents_used", "pages_left", "c
 def lifted(task_dir: Path) -> bool:
     """True when the job's queue file (its ``envelope.json``) carries the seat's ``limits: proceed``."""
     try:
-        env = json.loads((task_dir / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(task_dir / "envelope.json")
     except (OSError, ValueError):
         return False
     return lifts(env)

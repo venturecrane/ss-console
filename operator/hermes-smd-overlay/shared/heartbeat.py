@@ -49,6 +49,8 @@ from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
+from records_contract import both_names
+
 from shared import seat_config, work_kinds
 from shared.reply_hold_reasons import QUIET_HOLDS, REPLY_HOLD_REASONS
 from shared.sender_enrollment import FAILURE_OUTCOMES
@@ -1194,7 +1196,7 @@ def _sent_reply_events(row: tuple, procedure_by_session: dict[str, str]) -> list
 
 def _proof_code(code: object) -> str:
     """The wire code for one delivery-proof row, from a closed vocabulary only."""
-    text = code.strip() if isinstance(code, str) else ""
+    text = both_names.heard(code.strip()) if isinstance(code, str) else ""
     return "proof:" + (text if text in DELIVERY_PROOF_CODES else "other")
 
 
@@ -1214,9 +1216,8 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ``job_id`` is read only to join to the request, and never rides either.
     """
     rows = conn.execute(
-        "SELECT id, ts, json_extract(metadata,'$.lane') AS lane,"
-        " json_extract(metadata,'$.code') AS code,"
-        " json_extract(metadata,'$.job_id') AS job_id"
+        f"SELECT id, ts, {both_names.sql('lane')} AS lane,"  # noqa: S608 - the names are the contract's own
+        f" json_extract(metadata,'$.code') AS code, {both_names.sql('job_id')} AS job_id"
         " FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'"
         " AND substr(ts,1,19) >= ? AND substr(ts,1,19) <= ?"
         # SMD's own task to record a rule (an smd_owed row of SMD_TASK_KINDS): nobody waits on it.
