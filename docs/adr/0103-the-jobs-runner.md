@@ -5,7 +5,7 @@ status: accepted
 captain: Scott Durgan
 related-adr: docs/adr/0100-one-operator-core-and-authored-capabilities.md, docs/adr/0050-operator-task-execution-framework.md, docs/adr/0102-matter-files-on-a-staff-reply.md, docs/adr/0024-hermes-consumption-and-update-cadence.md
 enforced_by:
-  - operator/runners/tasks/tests/test_runner_core_imports_no_lane.py
+  - operator/runners/tasks/tests/test_runner_core_imports_no_work_kind.py
   - operator/runners/tasks/tests/test_daemon_drain.py
   - operator/hermes-smd-overlay/tests/test_bundle_installer.py
   - operator/bin/tests/test_fleet_bundles.py
