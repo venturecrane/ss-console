@@ -1139,3 +1139,21 @@ def test_smd_takes_back_one_rule_kept_for_everyone_and_leaves_the_rest(desk, kin
     assert smd._root(desk.broker, **probe)["remaining"] == [wrong]
     desk.install()
     assert smd._root(desk.broker, **probe)["remaining"] == [] and set(desk.store()) == {other}
+
+
+def test_a_rule_named_under_another_kind_or_owner_is_never_called_gone(desk) -> None:
+    """FALSIFIER: the id was looked for among the kind's rules alone, so the probe said gone of a rule still kept."""
+    everyone, both = desk.recorded(), (preference_purge.VERB, preference_purge.PROBE)
+    for ask in ({"everyone": True, "kind": "memo"}, {"attorney": "Avery Quill", "kind": "demand_letter"}):
+        for action in both:
+            said = smd._root(desk.broker, action=action, **ask, id=everyone, confirm=True)
+            assert said["accepted"] is False and everyone in said["reason"], said
+    assert set(desk.store()) == {everyone}
+
+    # Not installed yet: the removal says so instead of doing nothing, and the probe counts it.
+    desk.email(ATTORNEY, "Hi,", "Always state the date of loss first.", imid=ID2)
+    coming = desk.state("Always state the date of loss first.", "demand_letter")["proposal_id"]
+    ask = {"everyone": True, "kind": "demand_letter", "id": coming}
+    assert "not installed yet" in smd._root(desk.broker, action=both[0], **ask, confirm=True)["reason"]
+    assert smd._root(desk.broker, action=both[1], **ask)["remaining"] == [coming]
+    assert smd._root(desk.broker, action=both[1], **{**ask, "kind": "memo"})["accepted"] is False

@@ -72,9 +72,12 @@ def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
         raise Refused(f"the installed rules cannot be read now ({why})")
     out: dict[str, list[str]] = {}
     for r in rules:
-        if not isinstance(r, dict) or r.get("applied_by") != preference_marker.APPLIED_AS:
+        if not isinstance(r, dict) or (rule_id and r.get("rule_id") != rule_id):
             continue
-        if preference_record._matches(r, attorney, kind) and (not rule_id or r.get("rule_id") == rule_id):
+        ours = r.get("applied_by") == preference_marker.APPLIED_AS and preference_record._matches(r, attorney, kind)
+        if rule_id and not ours:
+            raise Refused(f"rule {rule_id} is installed, but not as one of theirs for that kind; nothing was removed")
+        if ours:
             out.setdefault(str(r.get("property") or ""), []).append(str(r.get("rule_id")))
     return out
 
@@ -169,8 +172,24 @@ def purge_verb(
     return {"ok": True, "accepted": True, "dry_run": False, "ids": found, "run_ids": runs, "failed": never}
 
 
+def _waiting(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> dict[str, str]:
+    """The rules asked about that no store holds yet, and whether each is pending or failed. Refused when the id named is waiting as somebody else's or
+    another kind's, so "none left" is never said of a rule that is still on its way."""
+    found = preference_record.waiting(broker, attorney, kind)
+    if not rule_id:
+        return found
+    row = (rule_record_verbs._store(broker).pending.get(rule_id) or {}) if rule_id not in found else {}
+    if row.get("subject") and not preference_record._matches(row["subject"], attorney, kind):
+        raise Refused(f"rule {rule_id} is on record, but not as one of theirs for that kind")
+    return {i: state for i, state in found.items() if i == rule_id}
+
+
 def _failed(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> list[str]:
-    return sorted(i for i in preference_record.failed(broker, attorney, kind) if not rule_id or i == rule_id)
+    """Those whose install failed. Refused when the one rule named is still on its way: it would install after."""
+    waits = _waiting(broker, attorney, kind, rule_id)
+    if waits.get(rule_id) == "pending":
+        raise Refused(f"rule {rule_id} is not installed yet; ask again once it is")
+    return sorted(i for i, state in waits.items() if state == "failed")
 
 
 def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str, asked_by: str = "") -> None:
@@ -244,7 +263,7 @@ def probe_verb(
         with broker._establish_lock:
             settled = read_back(broker)
             installed = kept(attorney, kind, rule_id)
-            waiting = [i for i in preference_record.waiting(broker, attorney, kind) if not rule_id or i == rule_id]
+            waiting = sorted(_waiting(broker, attorney, kind, rule_id))
     except (Refused, ValueError) as exc:
         return {"ok": True, "accepted": False, "reason": str(exc)}
     remaining = sorted({i for ids in installed.values() for i in ids} | set(waiting))
