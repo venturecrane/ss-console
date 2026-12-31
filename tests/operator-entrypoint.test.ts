@@ -1047,6 +1047,14 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     expect(boot(root)).not.toMatch(/ again/)
   })
 
+  it('puts back a folder whose old name the next release left as a link to it', () => {
+    const root = volume([`${TREE}/drafting-tasks/t1/envelope.json`])
+    symlinkSync('drafting-tasks', join(root, TREE, 'drafting-jobs'))
+    expect(boot(root)).toContain('LANES=medchron,records\n')
+    expect(lstatSync(join(root, TREE, 'drafting-jobs')).isDirectory()).toBe(true)
+    expect(readFileSync(join(root, TREE, 'drafting-tasks/t1/envelope.json'), 'utf8')).toBe('x')
+  })
+
   it('leaves the link at the next boot when one was cut off right after the move', () => {
     const root = volume([`${TREE}/drafting-jobs/t1/envelope.json`])
     symlinkSync('drafting-jobs', join(root, TREE, 'drafting-tasks.link'))
