@@ -13,6 +13,7 @@ import numpy as np
 import pymupdf
 
 from .asked import Box, No, asked, boxes, opened
+from .pdf import drawn_pictures, words_at
 
 DPI, MOST = 200, 600
 SIDE, ABOVE = 144.0, 22.0  # points about a place: two inches to each side, and at least the lines above and below
@@ -44,7 +45,9 @@ def _dots(pix: Any) -> np.ndarray:
     return np.asarray(255 - a[:, :, 3:].astype(int) + a[:, :, :3], np.uint8)  # its colours are already times its alpha
 
 
-def _picture(block: dict[str, Any]) -> np.ndarray:
+def _picture(doc: Any, block: dict[str, Any]) -> np.ndarray:
+    if "image" not in block:
+        return _dots(pymupdf.Pixmap(doc, block["xref"]))
     pix = pymupdf.Pixmap(block["image"])
     if mask := block.get("mask"):
         m = pymupdf.Pixmap(mask)
@@ -61,11 +64,9 @@ def _picture(block: dict[str, Any]) -> np.ndarray:
 def _held(page: Any, clip: Any) -> list[np.ndarray]:
     """What the page's pictures hold at ``clip``, each dot as the file has it, with nothing the page draws over them. Two
     that lie over each other are in two views."""
-    # asked without an end: a picture that reaches past the page's edge is else left out
-    blocks = page.get_text("dict", flags=pymupdf.TEXT_PRESERVE_IMAGES, clip=pymupdf.INFINITE_RECT())["blocks"]
     here = []
-    for b in blocks:
-        if b["type"] == 1 and not ((pymupdf.Rect(b["bbox"]) * page.rotation_matrix).normalize() & clip).is_empty:
+    for b in drawn_pictures(page):
+        if not ((pymupdf.Rect(b["bbox"]) * page.rotation_matrix).normalize() & clip).is_empty:
             here.append((b, page.derotation_matrix * ~pymupdf.Matrix(b["transform"])))
     if not here:
         return []
@@ -79,7 +80,7 @@ def _held(page: Any, clip: Any) -> list[np.ndarray]:
         on = (u >= 0) & (u < 1) & (v >= 0) & (v < 1)
         if not on.any():
             continue
-        pic = _picture(b)
+        pic = _picture(page.parent, b)
         view, full = next((x for x in views if not (x[1] & on).any()), (None, None))
         if view is None or full is None:
             view, full = np.full((h, w, 3), 255, np.uint8), np.zeros((h, w), bool)
@@ -100,7 +101,7 @@ def views(page: Any, box: Box, stem: Path) -> tuple[Path, list[Path], bool]:
         pymupdf.Pixmap(pymupdf.csRGB, view.shape[1], view.shape[0], view.tobytes(), False).save(str(at))
     w, h = page.rect.width, page.rect.height
     at = pymupdf.Rect(box[0] * w, box[1] * h, box[2] * w, box[3] * h) * page.derotation_matrix
-    return printed, held, bool(page.get_text("text", clip=at.normalize()).strip())
+    return printed, held, bool(words_at(page, at.normalize()))
 
 
 def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -> bool:

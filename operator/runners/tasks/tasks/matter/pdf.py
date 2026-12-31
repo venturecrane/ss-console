@@ -17,6 +17,7 @@ the lane records:
 * :func:`page_grays`: every page as a grayscale image (the form checkbox read).
 * :func:`page_prints`: each page's content fingerprint (the exhibit build's
   duplicate test).
+* :func:`drawn_pictures` and :func:`words_at`: what one page holds at a place (``close_up``).
 * :class:`PageImages`: the image questions ``record_layers`` and
   ``readable.vision_pages`` ask of each page, in time that does not grow with
   the file.
@@ -117,6 +118,25 @@ def court_layers(
             doc.close()
             release()
     return texts, picks, images
+
+
+def drawn_pictures(page: Any) -> list[dict[str, Any]]:
+    """Each picture the page draws, as the file stores it, with where it is laid.
+    A plain one is named by its ``xref``: only a page with a masked, stencilled or inline one is asked for the pictures
+    themselves, which packs each anew (most of the time ``redact`` took, 2026-12-31). Asked without an end: a picture that
+    reaches past the page's edge is else left out."""
+    import pymupdf
+
+    named = page.get_image_info(xrefs=True)
+    if all(b["xref"] and b["colorspace"] and not b["has-mask"] for b in named):
+        return list(named)
+    laid = page.get_text("dict", flags=pymupdf.TEXT_PRESERVE_IMAGES, clip=pymupdf.INFINITE_RECT())["blocks"]
+    return [b for b in laid if b["type"] == 1]
+
+
+def words_at(page: Any, place: Any) -> str:
+    """The text that can be copied out at ``place``, in the page's own unturned points."""
+    return str(page.get_text("text", clip=place)).strip()
 
 
 class NotPdf(ValueError):
