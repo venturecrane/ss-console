@@ -24,7 +24,6 @@ import hashlib
 import json
 from typing import Any
 
-from bin.lib.seat_names import said_before
 from document_deliverables.support.seat_errors import SeatUnreachable
 
 #: The note ops that only read: asked again on a dropped connection (seat_calls ``READS``).
@@ -122,7 +121,7 @@ class NoteOps:
     layout: dict[str, str]
 
     def _broker(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
-        body = json.dumps({**said_before(request), "action": action}, ensure_ascii=False).encode("utf-8")
+        body = json.dumps({**request, "action": action}, ensure_ascii=False).encode("utf-8")
         path = f"/tmp/workrunner-note-{hashlib.sha256(body).hexdigest()[:16]}.json"
         with self._placed(path, body) as placed:  # type: ignore[attr-defined]
             if not placed:

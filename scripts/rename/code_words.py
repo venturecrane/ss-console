@@ -39,6 +39,9 @@ SETTLED = {
     "_LANE_KINDS": "_TASK_KINDS",
     "lane_kinds": "task_kinds",
     "lane_mod": "kind_mod",
+    # Kept: a limit on what one task spends. The merge check of the Captain's own calls (captain-approval-proof.mjs)
+    # reads a limit by its name, so a new one reads as this one removed. It changes with a clean-up he has approved.
+    "JOB_CAP_MICROS": "JOB_CAP_MICROS",
 }
 #: Names a test patches or a shell script also happens to use for a variable of its own. Read one by one: a string
 #: that is one of these is the code's name, and changes with it.

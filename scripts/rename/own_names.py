@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import difflib
 import collections
+import importlib.util
 import io
 import re
 import subprocess
@@ -307,7 +308,7 @@ def _own(node: ast.AST) -> set[str]:
 
 
 #: The workspace's own calls (``seat("envelope", {"task": ...})``), whose two ends are one program. What it says to a
-#: seat goes through ``bin/lib/seat_names.said_before``, and its recipes' database (``runs/``) keeps its columns.
+#: seat goes through ``bin/lib/seat_names.said_to``, and its recipes' database (``runs/``) keeps its columns.
 WORKSPACE = re.compile(r"^operator/document_deliverables/(?!runs/)|^operator/ops-machine/tests/")
 #: Lines of it that say a key of a file it wrote or a program apart from it reads: a built package's manifest and a
 #: staged one's, a kept miss, a sitting's unit (its state folder), a list's task folder, the negotiation pack's inputs.
@@ -355,10 +356,16 @@ SPOKEN = re.compile(r"^operator/(?!document_deliverables/|ops-machine/|customers
 
 def said_pairs(root: Path) -> tuple[dict[str, str], ...]:
     """The stored fields, what else a request calls them, and the words, old to new, as ``records_contract/both_names.py`` pairs them."""
-    space: dict = {"__name__": "both_names"}
-    exec((root / "operator/connectors/_contract/records_contract/both_names.py").read_text(), space)  # noqa: S102 - our own file
-    fields, asked, says = ({was: name for name, was in space[table].items()} for table in ("FIELDS", "ASKED", "WORDS"))
-    return fields, asked, says | {was: name for name, was in space["SWITCHES"].items()}
+    spec = importlib.util.spec_from_file_location(
+        "both_names", root / "operator/connectors/_contract/records_contract/both_names.py"
+    )
+    assert spec and spec.loader
+    pairs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pairs)
+    fields, asked, says, switches = (
+        {was: name for name, was in table.items()} for table in (pairs.FIELDS, pairs.ASKED, pairs.WORDS, pairs.SWITCHES)
+    )
+    return fields, asked, says | switches
 
 
 #: In a sentence or a query: ``lane`` or ``job`` alone is also an English word, so there it changes only where SQL names it.

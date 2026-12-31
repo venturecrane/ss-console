@@ -64,7 +64,7 @@ def test_the_budget_is_what_one_reads_ceiling_buys_less_the_margin() -> None:
 
 def test_the_tasks_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() -> None:
     decl = declaration.load(KIND / "kind.toml")
-    assert decl.cap_micros == task.TASK_CAP_MICROS
+    assert decl.cap_micros == task.JOB_CAP_MICROS
     assert task.OVER_CAP in decl.stops
     from workspace_broker import stop_owners
 

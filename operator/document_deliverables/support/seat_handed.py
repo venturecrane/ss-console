@@ -25,7 +25,7 @@ import json
 import re
 from typing import Any
 
-from bin.lib.seat_names import known_answer, said_before
+from bin.lib.seat_names import known_answer, said_to
 from document_deliverables.support.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
 
 #: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
@@ -82,7 +82,7 @@ class HandedOps:
 
     def _placed_call(self, verb: str, name: str, record: dict[str, Any]) -> dict[str, Any]:
         path = f"/tmp/workrunner-handover-{name}.json"
-        with self._placed(path, json.dumps(said_before(record)).encode()) as placed:  # type: ignore[attr-defined]
+        with self._placed(path, json.dumps(said_to(verb, record)).encode()) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
             return self._handed(verb, path)

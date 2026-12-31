@@ -1,10 +1,6 @@
 {
   "records": [
-    [
-      "01DRAFTJ0B000000000000000A",
-      "running",
-      {}
-    ],
+    ["01DRAFTJ0B000000000000000A", "running", {}],
     [
       "01DRAFTJ0B000000000000000A",
       "delivered",

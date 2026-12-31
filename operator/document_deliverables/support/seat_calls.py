@@ -78,7 +78,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from bin.lib.seat_names import known_fields, said_before
+from bin.lib.seat_names import known_fields
 from document_deliverables.support import (
     attorney_marks,
     firm_rules,
@@ -631,7 +631,7 @@ class RealSeat(
         """The job's delivery recorded (dry run, or confirm with its digest). ``notify`` (the default) arms the
         delivery email; off, the delivery is recorded and nothing is sent (the caller sends its own line)."""
         path = f"/tmp/workrunner-record-{task}.json"
-        with self._placed(path, json.dumps(said_before(record)).encode()) as placed:
+        with self._placed(path, json.dumps(record).encode()) as placed:
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
             return self._deliver(task, path, confirm, notify)

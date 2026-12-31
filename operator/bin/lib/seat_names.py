@@ -2,7 +2,7 @@
 
 A seat says the Product Definition's names once its image is released, and other seats and past entries keep the ones
 before, so a reader has to hear both. Here the name before is turned into the one the readers hold, and nothing past
-this file sees two. What the workspace says TO a seat goes through :func:`said_before`, since the workspace is released
+this file sees two. What the workspace says TO a seat goes through :func:`said_to`, since the workspace is released
 first. Two scripts run alone on a seat and cannot import this file (``participant-fence-replay.py``,
 ``laptop/requests_digest.py``): they keep their own names, and ``tests/test_stored_names_heard.py`` holds them to these.
 """
@@ -60,6 +60,11 @@ FOLDERS = {
 }
 #: A table of the seat's database that a program outside its image names: the name, and the one before.
 TABLES = {"handed_deliveries": "handover_deliveries"}
+#: THE VERBS A SEAT OF THE RELEASE BEFORE HEARS IN THE NAMES BEFORE, and no other: it reads ``job_id`` of a stopped
+#: task. It reads what drafting cost by today's ``work_kind``, and no other verb is sent a field of :data:`FIELDS`. A
+#: seat of this release hears both, so this and :func:`said_to` go once every seat runs it. Held to that release by
+#: ``runners/tasks/tests/test_workspace_cross_version.py``.
+HEARD_BEFORE = frozenset({"stop-open"})
 
 
 def heard_reason(reason: Any) -> str:
@@ -115,9 +120,13 @@ def known_fields(said: Any) -> Any:
 
 
 def said_before(said: Any) -> Any:
-    """What the workspace holds, as a seat of the release before hears it. A seat of this release hears it too, so
-    this goes once every seat runs this one."""
+    """What the workspace holds with every field under the name before."""
     return _named(said, FIELDS)
+
+
+def said_to(verb: str, said: Any) -> Any:
+    """What the workspace sends a seat for ``verb`` of its hand-over program, in names the release before hears."""
+    return said_before(said) if verb in HEARD_BEFORE else said
 
 
 def known_row(said: dict[str, Any]) -> dict[str, Any]:

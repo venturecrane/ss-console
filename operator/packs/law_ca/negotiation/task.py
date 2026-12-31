@@ -59,7 +59,7 @@ READ_CEILING_MICROS = 3_000_000
 #: ceiling buys (batches.py ``budget``).
 BATCH_CHARS = batches.budget(READ_CEILING_MICROS)
 #: The job's own cap (kind.toml ``[cost]``), where the sitting passes no ``cap_left_micros``.
-TASK_CAP_MICROS = 10_000_000
+JOB_CAP_MICROS = 10_000_000
 OVER_CAP = "over_cap"
 READ_TIMEOUT_S = 3600
 WORK_FAILED = "work_failed"
@@ -77,7 +77,7 @@ def _task(ctx: Ctx) -> str:
 
 def _cap_left(ctx: Ctx) -> int:
     left = ctx.inputs().get("cap_left_micros")
-    return left if type(left) is int and left > 0 else TASK_CAP_MICROS
+    return left if type(left) is int and left > 0 else JOB_CAP_MICROS
 
 
 def _about(about: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, Any]:

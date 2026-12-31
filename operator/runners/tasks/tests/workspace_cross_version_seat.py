@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(os.environ["XV_ROOT"])
-SEAT_PATH = re.compile(r"(?<![\w./-])(?=/(?:opt|run|var/lib)/)")
+SEAT_PATH = re.compile(r"(?<![\w./-])(?=/(?:(?:opt|run|var/lib)/|tmp/workrunner-))")
 
 
 def ssh(command: str) -> int:
@@ -113,7 +113,7 @@ def _broker(at: dict[str, str], mailbox: Any) -> Any:
     broker.msgraph = MsGraphOps(ROOT / "send.json", broker.customer_path, read_credential_path=ROOT / "read.json",
                                 opener=mailbox, sleep=lambda _s: None)  # fmt: skip
     handed = _module("workspace_broker.handed", "workspace_broker.handover")
-    handed.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request"})
+    handed.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request", "job_stopped", "task_stopped"})
     return broker
 
 
@@ -319,6 +319,11 @@ def python(argv: list[str]) -> int:
             print(json.dumps(_seed(at, broker, smokeball.value)))
         elif argv[0] == "seed_kinds":
             print(json.dumps(_seed_kinds(broker)))
+        elif argv[0] == "usage":
+            with sqlite3.connect(broker.audit_db_path) as db:
+                print(
+                    json.dumps(db.execute("SELECT run, work_kind FROM drafting_usage_runs ORDER BY rowid").fetchall())
+                )
         elif argv[0] == "states":
             print(json.dumps(_states(broker)))
         elif argv[0] == "save":

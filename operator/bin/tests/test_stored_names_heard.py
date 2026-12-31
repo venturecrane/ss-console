@@ -301,3 +301,10 @@ def test_an_id_of_ours_stands_beside_another_or_an_empty_one(theirs: Any) -> Non
         heard = seat_names.known_row(order)
         assert (heard["task_id"], heard["work_kind"]) == (A, "drafting")
     assert seat_names.said_before({"job_id": None, "task_id": A})["job_id"] == A
+
+
+def test_a_seat_is_told_the_names_before_only_where_it_reads_them() -> None:
+    """MUTATION: every verb in the names before, and a report of what drafting cost is refused whole."""
+    stopped, cost = {"task_id": A, "kind": "drafting"}, {"requests": [{"runs": [{"work_kind": "drafting"}]}]}
+    assert seat_names.said_to("stop-open", stopped) == {"job_id": A, "kind": "drafting"}
+    assert seat_names.said_to("usage-report", cost) == cost

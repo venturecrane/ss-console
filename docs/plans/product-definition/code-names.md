@@ -169,6 +169,8 @@ These places still say the old words after E and F1, because the release before 
 - The Record's alert about no one task (the month's drafting cost limit): what it is about is no ULID, so it stays under `job_id`. `connectors/_contract/records_contract/both_names.py`, `stored`.
 - What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
 
+- One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed. Kept in `scripts/rename/code_words.py`, `SETTLED`.
+
 F2 writes the new words in the first two, and is the first release that may: what it can be put back to already reads both. For the third it also has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
 
 ## Before the finish

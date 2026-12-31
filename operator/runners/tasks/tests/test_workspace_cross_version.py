@@ -80,6 +80,7 @@ class Pair:
     def __init__(self, root: Path) -> None:
         self.root, self.workspace, self.seat = root, NEW, NEW
         (root / "opt/data").mkdir(parents=True)
+        (root / "tmp").mkdir()
         fly = root / "bin/fly"
         fly.parent.mkdir()
         fly.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -P {shlex.quote(str(SEAT))} "$@"\n')
@@ -239,6 +240,32 @@ def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str
         assert pair.ask(f"{op}_end", task=task, code="no_capacity", cents=60)["ok"]
         assert not pair.ask(f"{op}_take", task=task)["ok"]
     assert set(states().values()) == {"failed"}
+
+
+@pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_workspace_first"])
+def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: Path, case: str) -> None:
+    """The two verbs whose records hold a field with a name before: what a request's runs cost (``work_kind``, and the
+    whole report is lost when one run's cannot be read), and a stopped task (``task_id``). Each pair keeps both.
+
+    MUTATION: ``bin/lib/seat_names.HEARD_BEFORE`` empty, or with ``usage-report`` in it."""
+    pair = Pair(tmp_path)
+    runs: list[dict[str, Any]] = []
+    pair.now(*CASES[case][0])
+    owed = pair.on_seat("seed")["owed"]
+    stopped = pair.on_seat("seed_kinds")
+    for (op, task), versions in zip(sorted(stopped.items()), CASES[case], strict=True):
+        pair.now(*versions)
+        kind = "medchron" if op == "chron" else op
+        runs.append({"run": f"{op}-1", "step": "work", "usd": 1.5, "basis": "reported", "models": {"m": 1.5},
+                     "at": "2026-12-30T10:00:00Z", "resumes": "", "of": "", "work_kind": kind})  # fmt: skip
+        report = {"request": owed, "begun_at": "2026-12-30T09:00:00Z", "ended": "", "delivered": False, "form": "",
+                  "change": "", "kinds": [], "counts": {"files": 1}, "runs": runs}  # fmt: skip
+        assert pair.request("usage_report", requests=[report]) == {"ok": True, "kept": [owed], "unknown": []}
+        assert pair.on_seat("usage") == [[run["run"], run["work_kind"]] for run in runs]
+
+        said = "job_id" if pair.workspace == OLD != NEW else "task_id"
+        stop = {said: task, "kind": kind, "stop_code": "draft_check_failed"}
+        assert pair.ask("handover_stop_open", record=stop) == {"ok": True, "opened": True}
 
 
 @pytest.mark.parametrize("late", [False, True], ids=["in_time", "too_late"])
