@@ -37,7 +37,8 @@ def owe(
         detail = f"{beside} was asked for in an email that also asks for other work, and did not go to the workspace"
     if db_path and _held(db_path, rfc_id, message_ref, detail, by_row=not beside):
         return True
-    ref, fields = email_ref(rfc_id, message_ref), {"matter_number": matter, "request_graph_id": message_ref}
+    ref = email_ref(rfc_id, message_ref)
+    fields: dict[str, Any] = {"matter_number": matter, "request_graph_id": message_ref}
     return smd_owed.record(db_path, append, smd_owed.KIND_RECORDS, ref, detail, **fields)
 
 

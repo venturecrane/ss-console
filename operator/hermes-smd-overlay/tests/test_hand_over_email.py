@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
-from workspace_broker import smd_owed as broker_owed
 
 from shared import answered_messages, inbound, whole_email
 from shared import request_cards as rc
@@ -27,6 +28,12 @@ from tests.test_reply_held_notice import (  # noqa: F401 - _fresh is an autouse 
     _held_draft,
 )
 from tests.test_reply_text_delivery import gate_calls  # noqa: F401 - the fixture
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from workspace_broker import (
+    smd_owed as broker_owed,  # noqa: E402 - after the operator tree is on the path
+)
 
 NOTE = "Moved the file to Pat. She also asks which depositions are left, and that is not answered."
 RFC = "<ask-1@firm.example>"

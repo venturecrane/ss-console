@@ -311,8 +311,9 @@ def keep(db_path: str | None, request_ref: str, text: str, graph_id: str = "") -
 
     def edit(env: dict[str, Any], row: Any, conn: Any) -> bool:
         turns = env.get(OPEN_KEY)
-        ended = isinstance(turns, dict) and request_ref in turns
-        if ended:
+        ended = False
+        if isinstance(turns, dict) and request_ref in turns:
+            ended = True
             env[OPEN_KEY] = {k: v for k, v in turns.items() if k != request_ref}
         return _write(env, row, conn, request_ref, body, graph_id) or ended
 
