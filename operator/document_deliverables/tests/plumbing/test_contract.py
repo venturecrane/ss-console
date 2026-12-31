@@ -86,7 +86,10 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
 
 def test_every_call_has_one_way_to_the_seat() -> None:
     own = {n for n, f in vars(ops).items() if isinstance(f, FunctionType | partial) and not n.startswith("_")}
-    assert own == set(OPS)
+    assert own <= set(OPS)
+    assert {op for op in OPS if callable(getattr(ops, op))} == set(OPS)
+    assert {op: getattr(ops, op).keywords["op"] for op in set(OPS) - own} == {op: op for op in set(OPS) - own}
+    assert not hasattr(ops, "no_such_call")
     told = {
         n
         for n, f in vars(reads).items()
