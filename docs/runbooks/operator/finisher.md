@@ -346,8 +346,10 @@ revoked for the task program in `kind-proofs.yaml`.
   triage reports it from the seat's own row, with its reason. If the program stops
   with the seat's row still open, the Supervisor has it started again; after three
   starts SMD is told once (`routine_unfinished`) and the record is closed. A plan
-  read the seat's broker did not answer is asked again for up to 330 seconds before
-  the slot fails; one it refused fails at once.
+  read the seat's broker did not answer is asked again before the slot fails: by the
+  seat-restart wait no new try starts more than 330 seconds after the first, though a
+  long plan can run past that, and a read always gets three tries. One the broker
+  refused fails at once.
 - **An offer entered on the wrong matter.** SMD takes it back, one row at a time, as root on the seat:
   `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m tasks.negotiation.take_back row --matter <matter id> --plaintiff <N> --row <1-10> --by <you> --dry-run"`.
   It prints the values that would go, the note, and the summary now and after.

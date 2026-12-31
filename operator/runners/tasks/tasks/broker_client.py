@@ -14,8 +14,9 @@ class BrokerError(RuntimeError):
 
 
 class BrokerUnanswered(BrokerError):
-    """The broker did not answer: no connection, no reply in time, or a reply cut off before its closing newline.
-    Never a refusal or a whole reply that could not be read. A read may be asked again; a write may have landed."""
+    """The broker did not answer: no connection, no reply in time, or a reply that ended before its closing
+    newline and could not be read. Never a refusal or a whole reply, however wrong. A read may be asked again;
+    a write may have landed."""
 
 
 class BrokerClient:
