@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_owed as owed_wh
-from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
 from bin.lib import work_health as wh
 from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _job, _offline, _row, cli
@@ -146,7 +146,7 @@ def test_the_captain_address_honours_its_override(monkeypatch, tmp_path):
 
 
 def test_a_test_seat_and_an_old_backlog_are_not_reminded():
-    items = src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW)
+    items = could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW)
     assert waiting.due(items, {}, NOW, frozenset({SEAT})) == []
     assert waiting.due(items, {}, NOW + timedelta(hours=80), frozenset()) == []
     assert len(waiting.due(items, {}, NOW, frozenset())) == 1
@@ -157,8 +157,8 @@ def test_a_request_owed_by_the_broker_is_listed_once_not_twice():
     could-not line for the same request steps aside. FALSIFIER: drop
     ``owed_refs`` and the request is listed (and reminded) twice."""
     owed = {"owed": [{"id": "01OWED", "kind": "reply_not_fulfilled", "request_ref": VID}], "owed_jobs": []}
-    assert src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(owed)) == []
-    assert len(src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW)) == 1
+    assert could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(owed)) == []
+    assert len(could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW)) == 1
     (line,) = owed_wh.smd_owed_items(
         SEAT,
         [],
@@ -197,7 +197,7 @@ def test_a_rule_to_record_is_ours_and_never_a_firm_person_waiting(kind):
     assert "confirm the rule with them" not in line.todo
     assert waiting.due([line], {}, NOW, frozenset()) == []
     assert owed_wh.owed_refs(open_owed) == frozenset()
-    assert len(src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(open_owed))) == 1
+    assert len(could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(open_owed))) == 1
 
 
 def test_the_internal_kinds_have_one_home():

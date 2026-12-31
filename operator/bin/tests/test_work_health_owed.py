@@ -8,10 +8,10 @@ from datetime import datetime, timedelta, timezone
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_mail as mail
+from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_owed as owed_wh
 from bin.lib import work_health_waiting
 from bin.lib import work_health_proof as proof
-from bin.lib import work_health_sources as src
 
 UTC = timezone.utc
 NOW = datetime(2026, 11, 19, 18, 0, tzinfo=UTC)
@@ -48,7 +48,7 @@ def _all(rows: list[dict], closed=None) -> list[wh.Item]:
     """Every reader the hourly run applies that could see these rows."""
     return (
         wh.request_items(SEAT, rows, CFG, NOW, closed)
-        + src.could_not_items(SEAT, rows, CFG, NOW, closed)
+        + could_not.could_not_items(SEAT, rows, CFG, NOW, closed)
         + proof.delivery_proof_items(SEAT, rows, CFG, NOW, closed)
         + owed_wh.smd_owed_items(SEAT, rows, CFG, NOW, closed)
     )
@@ -297,3 +297,10 @@ def test_a_request_the_firm_has_not_approved_yet_is_nobodys_miss_and_nobodys_rem
     released = {**row, "hold_at": ""}
     (miss,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [released], "owed_jobs": []})
     assert miss.kind == owed_wh.KIND_NOT_STARTED
+
+
+def test_the_seats_finished_requests_reach_the_hourly_check() -> None:
+    """An older seat names none: read as none, never as a failed read."""
+    page = {"entries": [], "finished": {"m-done": "2026-12-30T23:00:00.000Z"}}
+    assert owed_wh.read_open_owed(SEAT, _Seam(page))["finished"] == page["finished"]
+    assert owed_wh.read_open_owed(SEAT, _Seam({"entries": []}))["finished"] == {}

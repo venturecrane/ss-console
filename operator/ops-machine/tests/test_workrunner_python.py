@@ -204,7 +204,7 @@ def _claim_on_the_old_venv(root: Path) -> Path:
         shutil.copytree(real, op / "document_deliverables" / "runs" / part, dirs_exist_ok=True)
     (op / "document_deliverables/support/seat_job.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
     (op / "document_deliverables/support/worker_cli.py").write_text("no_subscription\n")
-    old = op / "runners" / "jobs" / ".venv"
+    old = op / "runners" / "tasks" / ".venv"
     venv.rename(old)
     _stamped(repo, old)
     claims = root / "home" / "finisher" / "claims"

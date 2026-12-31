@@ -321,14 +321,14 @@ def _stamp(dt: datetime) -> str:
     return dt.strftime(_STAMP) + f"{dt.microsecond // 1000:03d}Z"
 
 
-def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str]) -> str:
+def held_for(conn: sqlite3.Connection, request_ref: str, rules: frozenset[str]) -> str:
     """``handed`` when the email already has a hand-over row (any state), ``owed`` when SMD owes it
-    by hand (an open row, SMD's own rule tasks aside), else "". A row the seat answered itself holds nothing:
+    by hand (an open row, one about a rule it states aside), else "". A row the seat answered itself holds nothing:
     its reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
     if conn.execute("SELECT 1 FROM smd_owed WHERE request_ref=? AND reason != '' LIMIT 1", (request_ref,)).fetchone():
         return "handed"
     kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
-    return "owed" if any(r[0] not in internal for r in kinds) else ""
+    return "owed" if any(r[0] not in rules for r in kinds) else ""
 
 
 def filed(row: Mapping[str, Any]) -> bool:

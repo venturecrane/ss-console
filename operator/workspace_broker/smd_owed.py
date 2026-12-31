@@ -64,7 +64,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import handover
+from . import handover, owed_rows
 from .audit_ledger import _iso_utc, _ulid
 from .broker_context import BrokerContext
 
@@ -138,6 +138,11 @@ KIND_OPS = "ops_request"
 #: The hourly triage still lists each, as ours to record, until it is closed,
 #: so a rule is never lost.
 INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
+#: Every item that is about a RULE its email states. The email may ask for work beside it, and an item about the rule
+#: never means SMD has that work: not for its hand-over (:func:`record`), nor for a reply it is owed (:func:`_open_for`).
+#: 2026-12-30: one email stated a rule and asked for documents to be corrected; the rule's item, opened because its
+#: save had timed out, was read as "SMD has this email", and the work never reached the workspace.
+RULE_KINDS = INTERNAL_KINDS | {KIND_INSTALL, KIND_RULE_UNRECORDED, KIND_NOT_RECORDED}
 #: The kinds the agent may record (the others are the broker's own).
 AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED, KIND_RULE_UNRECORDED})
 _LANE = {
@@ -299,7 +304,7 @@ def record(
                 if close_first and reason:
                     lane, klass, number = close_first
                     _close_answered(conn, lane, request_ref, klass, number, f"handed to the workspace ({kind})")
-                held = handover.held_for(conn, request_ref, INTERNAL_KINDS) if reason else ""
+                held = handover.held_for(conn, request_ref, RULE_KINDS) if reason else ""
                 if held == "handed":
                     conn.rollback()  # the email's row exists already: nothing of ours is written
                     return True
@@ -415,7 +420,7 @@ def _open_addition(db_path: str, ref: str, job_id: str) -> bool:
     except sqlite3.Error:
         logger.exception("smd_owed: the open addition items could not be read")
         return False  # recorded again rather than lost
-    return any(_ended_task(r[0]) == job_id for r in rows)
+    return any(owed_rows.ended_task(r[0]) == job_id for r in rows)
 
 
 def first_invalid(db_path: str | None, request_ref: str) -> bool:
@@ -494,16 +499,18 @@ def open_items(db_path: str) -> dict[str, Any]:
     """Every open owed item, and every delivered drafting job with a served set
     still unfiled or untold, with NO lookback: the triage lists each until it
     is closed. An owed item whose id is a delivered job (opened by
-    :func:`open_task` and delivered by hand) is closed."""
+    :func:`open_task` and delivered by hand) is closed. ``finished``: each
+    email of the last :data:`owed_rows.FINISHED_DAYS` days whose hand-over the firm's workspace ended, its reply gone when it has
+    one, and when; none with anything in ``owed``."""
     conn = _connect(db_path)
     try:
-        tasks = {
-            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_tasks'")
-        }
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tasks = "drafting_tasks" in tables
         owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if tasks else _OPEN_SQL_NO_TASKS).fetchall())
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
+        ended = owed_rows.finished(conn) if "handover_deliveries" in tables else {}
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_tasks "
@@ -514,7 +521,12 @@ def open_items(db_path: str) -> dict[str, Any]:
         )
     finally:
         conn.close()
-    return {"owed": [dict(r) for r in owed] + waiting, "owed_tasks": [_job(r) for r in delivered if _owes_a_set(r)]}
+    open_now = [dict(r) for r in owed] + waiting
+    return {
+        "owed": open_now,
+        "owed_tasks": [owed_rows.task(r) for r in delivered if owed_rows.owes_a_set(r)],
+        "finished": {ref: when for ref, when in ended.items() if ref not in {o["request_ref"] for o in open_now}},
+    }
 
 
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:
@@ -522,7 +534,7 @@ def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Ro
     delivered (by hand, ``deliver_by_smd``, or resumed) is answered: dropped from the open read."""
     tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_TASK_STOPPED], **handover.DELIVERED_SQL}
     ended = {
-        r[0]: (both_names.heard(r[1]), _ended_task(r[2]))
+        r[0]: (both_names.heard(r[1]), owed_rows.ended_task(r[2]))
         for r in conn.execute("SELECT id, kind, envelope_json FROM smd_owed WHERE closed_at IS NULL")
         if both_names.heard(r[1]) in tables
     }
@@ -533,29 +545,6 @@ def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Ro
         except sqlite3.OperationalError:  # that lane's table is not on this seat: nothing delivered
             delivered[kind] = set()
     return [r for r in owed if not (r["id"] in ended and ended[r["id"]][1] in delivered[ended[r["id"]][0]])]
-
-
-def _ended_task(envelope_json: Any) -> str:
-    """The task a row stands for; "" when its envelope is unreadable, so it is never taken as delivered."""
-    return str(both_names.read_text(envelope_json).get("job_id") or "")
-
-
-def _job(row: sqlite3.Row) -> dict[str, Any]:
-    return {
-        "id": row["id"],
-        "state": row["state"],
-        "matter_number": row["matter_number"],
-        "message_ref": row["request_ref"],
-        "delivery_json": row["delivery_json"],
-    }
-
-
-def _owes_a_set(row: sqlite3.Row) -> bool:
-    try:
-        sets = (json.loads(row["delivery_json"] or "{}") or {}).get("served_sets") or []
-    except ValueError:
-        return True  # unreadable: listed, never silently dropped
-    return any(isinstance(s, dict) and (s.get("status") != "filed" or s.get("told") is not True) for s in sets)
 
 
 def matter_fields(raw: Any) -> dict[str, Any]:
@@ -659,22 +648,18 @@ def owe_not_fulfilled(
 def _open_for(db_path: str, request_ref: str) -> bool:
     """An item already owes this email's ask (an open operations request
     does: the Operator's one reply to it is "Let me look into that", and SMD's
-    decision is that answer). SMD's own rule tasks and an
-    install failure do not: they close when the rule is recorded or installs,
-    and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
+    decision is that answer). An item about a rule (:data:`RULE_KINDS`) does not: it closes when the
+    rule is recorded or installs, and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)
         try:
-            row = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?, ?) LIMIT 1",
-                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL, KIND_RULE_UNRECORDED),
-            ).fetchone()
+            kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
+            return any(kind not in RULE_KINDS for (kind,) in kinds)
         finally:
             conn.close()
     except sqlite3.Error:
         logger.exception("smd_owed: the open items for a request could not be read")
         return False  # recorded again rather than lost
-    return row is not None
 
 
 def open_verb(

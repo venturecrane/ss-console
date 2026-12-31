@@ -38,7 +38,8 @@ LIMIT = "limit"
 # ---- the steps ---------------------------------------------------------------------------------------------
 
 _PASSES = ("", " again")
-#: The first making of the document and its first check, and the same once more when the client wrote again.
+#: The first making of the document and its first check, and the same once more when the client wrote again. The Lead's
+#: look once an earlier request it waited for has ended ("lead after") is the Lead's own step (:func:`_free`).
 BILLED_STEPS = frozenset(s + p for s in ("lead", "worker", "checker", "verdict of checker") for p in _PASSES)
 _ROUNDS = tuple(n + p for p in ("", " again", " refused") for n in ("", " 2"))
 #: Every fix and its re-check, and the Coordinator's own steps, which start no agent.
@@ -193,9 +194,10 @@ def _free(request: Request, run: Run, again: bool, covered: bool) -> str:
         return INCLUDED
     if request.change == CORRECTION or (request.follows_delivery and request.change != NEW_CHANGE):
         return CORRECTION
-    if run.step in FREE_STEPS:
+    step = re.sub(r"^(lead.*?)( after)+$", r"\1", run.step)
+    if step in FREE_STEPS:
         return FIX
-    if run.step not in BILLED_STEPS:
+    if step not in BILLED_STEPS:
         return UNKNOWN_STEP
     if again:
         return RUN_AGAIN

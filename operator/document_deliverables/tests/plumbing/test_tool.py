@@ -82,7 +82,7 @@ def test_the_operator_out_of_reach_is_said_and_never_taken_as_an_ending(
     seat: FakeSeat, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     seat.fail(error="seat_unreachable", op="handover_row")
-    assert command(home, "new") == 1
+    assert command(home, "related") == 1
     out = capsys.readouterr().out
     assert "could not be reached" in out and "Wait a few minutes and run it again" in out
     assert "finish by saying so" not in out
@@ -97,18 +97,6 @@ def test_wrong_words_and_a_wrong_name_are_said_before_the_seat_is_asked(
     assert command(home, "read", "file-1") == 1 and "wrong number of words" in capsys.readouterr().out
     assert command(home, "thread", row="../x") == 1 and "no open request by that name" in capsys.readouterr().out
     assert not seat.calls
-
-
-def test_new_says_whether_to_read_again(seat: FakeSeat, home: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert command(home, "new") == 1 and "run `thread` and read it" in capsys.readouterr().out
-    assert command(home, "thread") == 0
-    capsys.readouterr()
-    assert command(home, "new") == 0 and "Nothing new" in capsys.readouterr().out
-    seat.mail["conv-1"].append(seat.message("m-2", SECRET, "2026-01-05T10:30:00.000Z"))
-    seat.rows[ROW]["envelope"] = {"seat_notes": [{"request_ref": "r", "text": SECRET}]}
-    assert command(home, "new") == 0
-    out = capsys.readouterr().out
-    assert "1 new email(s) and a note from the Operator" in out and SECRET not in out
 
 
 def test_the_files_verbs_work_end_to_end(

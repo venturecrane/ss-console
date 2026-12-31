@@ -50,7 +50,7 @@ class Route:
 You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
 Your reach into the client's file, the conversation, the Document Library and the client's Standards is one command, document_deliverables.tool:
   cd {repo}/operator && {python} -m document_deliverables.tool <verb> {row}
-Its verbs are thread, new, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
+Its verbs are thread, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
 of {repo}/operator/document_deliverables/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
 names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
@@ -200,7 +200,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         if far := [f["name"] for f in out if f["matter_id"] != row.matter_id and f["task"] not in built]:
             raise Stop("not_ready_to_save", f"WRONG: not saved: {', '.join(far)}: for a task on a matter your tools do "
                        "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
-        accepted |= {k: v for k, v in (("attach", papers), ("left", "tasks" in row.supports and left)) if v}
+        accepted |= {k: v for k, v in (("attach", papers), ("left", {"tasks", "left"} & {*row.supports} and left)) if v}
         message = reply.with_acts(message, row, result.get("acts_done"))
         return {"form": form, "message": message, "files": out, "accepted": accepted}
 

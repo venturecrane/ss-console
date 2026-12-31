@@ -124,6 +124,14 @@ def test_a_payload_sent_again_counts_once(seat: Path) -> None:
     assert t.billed == t.total == 10.0 and t.by_model["model-a"]["billed"] == 10.0 and not t.open
 
 
+def test_the_leads_look_after_a_wait_for_another_request_is_billed_as_its_own_step(seat: Path) -> None:
+    owe(seat, ONE, "drafting")
+    steps = ("lead", "lead after", "lead again after", "lead again after after", "worker after")
+    keep(seat, payload(ONE, *(run(f"eight-{n}", step, 1.0) for n, step in enumerate(steps, 1))))
+    t = figures(seat)
+    assert t.billed == 4.0 and t.total == 4.0  # no Worker waits for another request: that step is not one we know
+
+
 def test_what_a_later_report_no_longer_knows_is_kept(seat: Path) -> None:
     """The matter's files go at delivery, and with them the pages it had."""
     owe(seat, ONE, "medchron")

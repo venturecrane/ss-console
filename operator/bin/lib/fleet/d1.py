@@ -11,13 +11,18 @@ empty result: "could not look" must not read as "nothing there".
 from __future__ import annotations
 
 import json
-from typing import Any
+import time
+from typing import Any, Callable
 
 from . import ids, signals
-from .runner import Runner, ToolingError, require_ok
+from .runner import Result, Runner, ToolingError, require_ok
 
 DB = "ss-console-db"
 LEASE_NAME = "rollout"
+# What wrangler prints when its request never got an answer: nothing is known about the statement, so one
+# that ends the same however often it runs is asked again after each of these waits (seconds).
+NO_ANSWER = "fetch failed"
+ASK_AGAIN_AFTER = (3.0, 10.0, 30.0)
 LEASE_TTL = "+2 hours"
 NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 
@@ -54,22 +59,36 @@ def latest_rollouts_sql(select: str, where: str) -> str:
     )
 
 
+def repeatable(sql: str) -> bool:
+    """Whether running ``sql`` twice leaves what running it once does: every statement here but a plain insert."""
+    return not sql.lstrip().upper().startswith("INSERT") or "ON CONFLICT" in sql.upper()
+
+
 class D1:
     """Run SQL against the console database and return result rows."""
 
-    def __init__(self, runner: Runner, repo_root: str) -> None:
+    def __init__(self, runner: Runner, repo_root: str, sleep: Callable[[float], None] = time.sleep) -> None:
         self.runner = runner
         self.repo_root = repo_root
+        self.sleep = sleep
+
+    def _ask(self, sql: str) -> Result:
+        return self.runner.run(
+            ["npx", "--quiet", "wrangler", "d1", "execute", DB, "--remote", "--json", "--command", sql],
+            timeout=120,
+            cwd=self.repo_root,
+        )
 
     def query(self, sql: str) -> list[dict[str, Any]]:
         # Bookkeeping, never cancellable: a cancelled worker must still delete or
         # shorten its lease row (signals.unwinding), and no D1 call changes a seat.
         with signals.unwinding():
-            res = self.runner.run(
-                ["npx", "--quiet", "wrangler", "d1", "execute", DB, "--remote", "--json", "--command", sql],
-                timeout=120,
-                cwd=self.repo_root,
-            )
+            res = self._ask(sql)
+            for wait in ASK_AGAIN_AFTER if repeatable(sql) else ():
+                if res.ok or NO_ANSWER not in res.stdout + res.stderr:
+                    break
+                self.sleep(wait)
+                res = self._ask(sql)
         require_ok(res, "wrangler d1 execute")
         try:
             payload = json.loads(res.stdout)
