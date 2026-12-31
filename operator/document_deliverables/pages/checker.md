@@ -74,12 +74,18 @@ Rules:
   nobody asked. One left out is WRONG, and so is one you met yourself that would
   change what the reader does next on the matter. What the reader's own
   instruction keeps out is judged by its own point, below.
-- Code lists each place hidden with `redact` (HIDDEN), with its reason and a
-  close-up: open each. If any part of a line meant to be hidden is still visible
-  around its bar, that is WRONG. So is a place no rule, request or law calls for.
-  Read every page that goes to anyone outside the client for what the same rules
-  keep from that reader: one showing is WRONG. A covered place on a paper, not on
-  the client's own copy and not in code's list, is WRONG.
+- Code lists each place hidden with `redact` (HIDDEN), with its reason and two
+  close-ups, the place as it prints and what the file holds there: open both. If
+  any part of a line meant to be hidden is still visible around its bar in
+  either, that is WRONG. So is a place no rule, request or law calls for.
+- A covered place that is not in code's list, whoever covered it: run `look` on
+  it and open both pictures. What was covered and can still be seen in either,
+  or copied out, is WRONG in work for anyone outside the client.
+- Work that goes to a court or to anyone outside the client: look at every page
+  yourself, exhibits and records too, for a detail about a person that must not
+  reach that reader in full. A Social Security or financial account number is
+  one; what else is, the client's rules, a court's rule for that filing and the
+  law say. One left showing is WRONG. The Worker saying none is there is no proof.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG. Go through each paper the work
   started from, one paragraph at a time: what it says that the work does not is

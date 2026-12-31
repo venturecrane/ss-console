@@ -240,7 +240,7 @@ def close(kind: str, words: str) -> bytes:
 def test_a_place_too_short_is_made_the_whole_height_of_its_line_and_no_more(
     kind: str, words: str, off: float, tall: float, tmp_path: Path
 ) -> None:
-    """The fault of 2026-12-31: bars drawn too low for their lines, with parts of the letters showing beside them."""
+    """A bar too low for its line leaves parts of the letters showing beside it."""
     x0, x1, y = 71.0, 72 + pymupdf.get_text_length(words, fontsize=12) + 1, LINES["hidden"] - 3.5 + off
     got = do(tmp_path, close(kind, words), {"1": [{"box": share((x0, y - tall / 2, x1, y + tall / 2)), "why": WHY}]})
     assert got.ok, got.said
@@ -277,7 +277,7 @@ def test_print_of_any_size_on_a_page_scanned_a_little_askew(size: int, lean: flo
 
 @pytest.mark.parametrize("share_of", [0.3, 0.5, 0.7])
 def test_a_bar_already_painted_too_low_for_its_line_is_put_right(share_of: float, tmp_path: Path) -> None:
-    """The real page as it was found: a bar in the picture itself, the tops and feet of the digits beside it."""
+    """A bar in the picture itself, the tops and feet of the digits beside it."""
     data = saved(scanned(struck(made.picture(), share_of), ocr=""))
     half = PLACE.height * share_of / 2
     middle_y = (PLACE.y0 + PLACE.y1) / 2 + 0.5
@@ -312,25 +312,113 @@ def test_each_close_up_holds_its_place_whole_with_the_lines_about_it(tmp_path: P
     [picture] = pictures(got.data)
     kept = got.record["pages"]["1"]["places"]
     assert len({p["close_up"] for p in kept}) == 2
-    for p in kept:
-        near = np.asarray(Image.open(p["close_up"]).convert("L"))
+    assert len({p["printed"] for p in kept} | {p["close_up"] for p in kept}) == 4
+    for near, p in ((np.asarray(Image.open(p[at]).convert("L")), p) for p in kept for at in ("close_up", "printed")):
         x0, y0, x1, y1 = p["hidden"]
-        dark = np.argwhere(near == 0)
-        (top, left), (bottom, right) = dark.min(axis=0), dark.max(axis=0)
         assert near.shape[0] >= 3 * (y1 - y0) and near.shape[1] >= (x1 - x0) + min(x0, 400)
         up = y0 - max(y0 - max(2 * (y1 - y0), 60), 0)
-        assert (
-            near == picture[y0 - up : y0 - up + near.shape[0], max(x0 - 400, 0) : max(x0 - 400, 0) + near.shape[1]]
-        ).all()
-        assert (
-            top <= up and left <= min(x0, 400) and bottom >= up + (y1 - y0) - 1 and right >= min(x0, 400) + x1 - x0 - 1
-        )
+        left = min(x0, 400)
+        assert near[up + 2 : up + y1 - y0 - 2, left + 2 : left + x1 - x0 - 2].max() < 40, "the place is there, whole"
+        for at in (up - 4, up + y1 - y0 + 4):  # and just past it is what the page has there
+            row = picture[y0 - up + at, max(x0 - 400, 0) : max(x0 - 400, 0) + near.shape[1]].astype(int)
+            assert min(np.mean(np.abs(near[at + d, : row.size] - row) > 90) for d in (-1, 0, 1)) < 0.02
 
 
 def test_the_new_file_is_another_and_the_paper_it_was_made_from_is_as_it_was(tmp_path: Path) -> None:
     data = saved(typed(2))
     got = do(tmp_path, data, {"2": [{"find": SECRET, "why": WHY}]})
     assert (tmp_path / "Exhibits.pdf").read_bytes() == data != got.data and got.data.count(b"startxref") == 1
+
+
+# -- a bar somebody else put on top --------------------------------------------------------------------------------------
+
+BARS = ["a drawing", "a picture", "a note"]
+BENEATH: dict[str, Callable[[], Any]] = {n: f for n, f in SCANS.items() if "turned" not in n and "upside" not in n}
+
+
+def looked(home: Path, data: bytes, places: Any) -> tuple[str, dict[str, list[np.ndarray]]]:
+    (home / "Exhibits.pdf").write_bytes(data)
+    (home / "places.json").write_text(json.dumps({"pages": places}))
+    said = list[str]()
+    assert hidden.look(home, home / "Exhibits.pdf", home / "places.json", said.append), said
+    assert (home / "Exhibits.pdf").read_bytes() == data
+    out: dict[str, list[np.ndarray]] = {"prints": [], "holds": []}
+    for at in sorted((home / "close-ups").iterdir()):
+        out["prints" if "as it prints" in at.name else "holds"].append(np.asarray(Image.open(at).convert("L")))
+    return "\n".join(said), out
+
+
+def alike(a: np.ndarray, b: np.ndarray) -> bool:
+    small = [np.asarray(Image.fromarray(v).resize((160, 60), Image.Resampling.BOX)).astype(int) for v in (a, b)]
+    return bool(np.abs(small[0] - small[1]).mean() < 4 and small[0].std() > 10)
+
+
+def written_in(view: np.ndarray, at: Any = PLACE) -> int:
+    """How often a row across the middle of the place turns from paper to ink: digits do many times, a bar never."""
+    h, w = view.shape
+    clip = (pymupdf.Rect(at) + (-144, -max(2 * at.height, 22), 144, max(2 * at.height, 22))) & (0, 0, 612, 792)
+    row = round((at.y0 + 0.5 * at.height - clip.y0) / clip.height * h)
+    x0, x1 = (round((x - clip.x0) / clip.width * w) for x in (at.x0 - 2, at.x1 - 4))
+    return int(np.count_nonzero(np.diff((view[row, x0:x1] < 128).astype(int))))
+
+
+@pytest.mark.parametrize("by", BARS)
+@pytest.mark.parametrize("name", BENEATH)
+def test_a_number_whole_under_a_bar_on_top_is_seen_in_the_file_and_not_in_the_print(
+    name: str, by: str, tmp_path: Path
+) -> None:
+    """A picture of the page, and a bar laid over it as a thing of its own."""
+    said, got = looked(tmp_path, saved(made.covered(BENEATH[name](), by)), {"1": [{"box": share(PLACE)}]})
+    assert [written_in(v) for v in got["prints"]] == [0]
+    assert max(written_in(v) for v in got["holds"]) >= 8, "the number under the bar can be read"
+    assert SECRET not in said
+
+
+@pytest.mark.parametrize("by", BARS)
+@pytest.mark.parametrize("name", BENEATH)
+def test_a_page_with_a_bar_on_top_comes_out_as_the_one_painted_picture(name: str, by: str, tmp_path: Path) -> None:
+    got = do(tmp_path, saved(made.covered(BENEATH[name](), by)), {"1": [{"box": share(PLACE), "why": WHY}]})
+    assert got.ok, got.said
+    with pymupdf.open("pdf", got.data) as new:
+        page = new[0]
+        assert [kind for kind, _box in page.get_bboxlog()] == ["fill-image"] and len(page.get_images(full=True)) == 1
+        assert not page.get_drawings() and not page.get_text().strip() and not list(page.annots())
+    [picture] = pictures(got.data)  # of every picture in the file, drawn or not
+    left, top, right, bottom = got.record["pages"]["1"]["places"][0]["hidden"]
+    assert not picture[top:bottom, left:right].any() and attacked(got.data) == []
+    (tmp_path / "after").mkdir()
+    said, seen = looked(tmp_path / "after", got.data, {"1": [{"box": share(PLACE)}]})
+    assert [written_in(v) for v in seen["prints"] + seen["holds"]] == [0, 0] and "copied out" not in said
+
+
+@pytest.mark.parametrize("by", [0, 90, 180, 270])
+def test_a_place_of_a_turned_page_is_looked_at_as_the_page_is_shown(by: int, tmp_path: Path) -> None:
+    doc = turned(scanned(ocr=""), by)
+    box = share(PLACE, doc[0])
+    _said, got = looked(tmp_path, saved(doc), {"1": [{"box": box}]})
+    [prints], [holds] = got["prints"], got["holds"]
+    assert alike(prints, holds) and not alike(prints, holds[::-1])
+
+
+def test_a_page_cut_to_its_middle_is_looked_at_where_it_is_shown(tmp_path: Path) -> None:
+    doc = scanned(ocr="")
+    doc[0].set_cropbox(pymupdf.Rect(50, 90, 560, 700))
+    r = pymupdf.Rect(PLACE) - (50, 90, 50, 90)
+    _said, got = looked(tmp_path, saved(doc), {"1": [{"box": [r.x0 / 510, r.y0 / 610, r.x1 / 510, r.y1 / 610]}]})
+    [prints], [holds] = got["prints"], got["holds"]
+    assert alike(prints, holds)
+
+
+def test_words_under_a_bar_are_said_to_be_there_and_never_what_they_are(tmp_path: Path) -> None:
+    said, got = looked(tmp_path, saved(made.covered(typed())), {"1": [{"box": share(PLACE)}]})
+    assert "copied out" in said and "No picture" in said and SECRET not in said and not got["holds"]
+
+
+def test_a_place_asked_to_be_looked_at_wrongly_is_said(tmp_path: Path) -> None:
+    (tmp_path / "a.pdf").write_bytes(saved(typed()))
+    (tmp_path / "p.json").write_text('{"pages": {"4": []}}')
+    said = list[str]()
+    assert not hidden.look(tmp_path, tmp_path / "a.pdf", tmp_path / "p.json", said.append) and "no page 4" in said[0]
 
 
 # -- what is not done ---------------------------------------------------------------------------------------------------

@@ -102,14 +102,20 @@ Do this:
     nothing cut off, no table broken. On numbered paper, each line a rule puts on
     a line of its own prints level with a number, not between two, and a part
     whose line a rule names starts level with that number.
-    Where a rule the work must follow, the request or the law keeps a detail
-    from the reader of a PDF, hide it with `redact` and nothing else: never draw
+    Before anything goes to a court or to anyone outside the client, look at
+    every page of it, exhibits and records above all, for details about a person
+    that must not reach that reader in full. A Social Security or financial
+    account number is one; what else is, rules.txt, the court's rule for that
+    filing and the law say. Look at the pages, not only their text: a scan has
+    none. Where a paper came with a detail already covered, run `look` on each
+    such place: if it can still be seen or copied out, hide it again.
+    What must be kept from the reader of a PDF, hide with `redact` and nothing else: never draw
     over a page, paint a picture or cut a page out with a script of your own.
     Finish the paper first, pages in order and numbered. Then write each place
     in a file, with its page and its reason, never the detail itself in the
     reason, and run `redact`. Give the box round the words: how tall the bar must
-    be is worked out for you. Open every close-up it names: if any part of a line
-    to be hidden still shows beside its bar, run it again with that part. Look at
+    be is worked out for you. Open both close-ups it names for each place: if any
+    part of a line to be hidden still shows in either, run it again with that part. Look at
     the lines around each for the same detail said again. Hand back the file it
     names as it is. If the paper has to change again, change the one you ran it on
     and run it again. The reply says how many places were hidden and under which

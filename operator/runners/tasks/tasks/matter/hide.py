@@ -17,7 +17,8 @@ from typing import Any
 import numpy as np
 import pymupdf
 
-from .. import unopened
+from .asked import No, asked, boxes, opened, pdf
+from .close_up import views
 from .hidden import FOLDER, record_of
 from .pdf import release
 
@@ -33,63 +34,9 @@ Px = tuple[int, int, int, int]
 Say = Callable[[str], object]
 
 
-class No(ValueError):
-    """Nothing was made, and why, in words for whoever asked."""
-
-
-def _opened(data: bytes) -> Any:
-    doc = pymupdf.open(stream=data, filetype="pdf")
-    unopened.refuse_locked(doc)
-    if not doc.is_pdf:
-        raise ValueError("not a PDF")
-    return doc
-
-
 def _signed(doc: Any) -> bool:
     fields = (w for page in doc for w in page.widgets(types=[pymupdf.PDF_WIDGET_TYPE_SIGNATURE]) or ())
     return bool(doc.is_form_pdf) and any(doc.xref_get_key(w.xref, "V")[0] not in ("null", "undefined") for w in fields)
-
-
-# -- what is asked ----------------------------------------------------------------------------------------------------
-
-
-def asked(text: str, count: int) -> dict[int, list[dict[str, Any]]]:
-    """The places file, page by page: ``{"pages": {"3": [{"box": [l, t, r, b], "why": "..."}, {"find": "..."}], "7": []}}``."""
-    try:
-        pages = json.loads(text)["pages"]
-        out = {int(n): list(places) for n, places in pages.items()}
-    except (ValueError, KeyError, TypeError, AttributeError):
-        raise No('the places file is not as asked for: {"pages": {"3": [{"box": [0.18, 0.18, 0.31, 0.20], "why": "..."}, '
-                 '{"find": "exact words", "why": "..."}], "7": []}}.') from None  # fmt: skip
-    if not out:
-        raise No("the places file names no page.")
-    for n, places in out.items():
-        if not 1 <= n <= count:
-            raise No(f"there is no page {n}: the PDF has {count}.")
-        for k, p in enumerate(places, 1):
-            _place(n, k, p)
-    return dict(sorted(out.items()))
-
-
-def _place(n: int, k: int, p: Any) -> None:
-    where = f"page {n}, place {k}:"
-    if not isinstance(p, dict) or ("box" in p) == ("find" in p):
-        raise No(f'{where} give a "box" or the words to "find", one of the two.')
-    if not str(p.get("why") or "").strip():
-        raise No(f'{where} give the reason in "why": the rule, the request or the law it follows.')
-    if "find" in p:
-        words = " ".join(str(p["find"]).split())
-        if len(words) < 2:
-            raise No(f"{where} it has no words to find.")
-        if words.casefold() in f"{p['why']} {p.get('cuts') or ''}".casefold():
-            raise No(f"{where} the reason says what is to be hidden. Name the rule, never the detail.")
-        return
-    try:
-        x0, y0, x1, y1 = map(float, p["box"])
-    except (TypeError, ValueError):
-        raise No(f"{where} a box is four numbers: left, top, right, bottom.") from None
-    if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
-        raise No(f"{where} a box is left, top, right, bottom, each a share of the page as it is shown, from 0 to 1.")
 
 
 # -- the dots ---------------------------------------------------------------------------------------------------------
@@ -186,10 +133,6 @@ def _px(v: list[int]) -> Px:
     return v[0], v[1], v[2], v[3]
 
 
-def _found(page: Any, words: str) -> list[Any]:
-    return [(r * page.rotation_matrix).normalize() for r in page.search_for(" ".join(words.split()))]
-
-
 def _hide(page: Any, places: list[dict[str, Any]], before: list[dict[str, Any]]) -> tuple[np.ndarray, dict[str, Any]]:
     """The page's picture with its places painted, and what the record says of them."""
     dots, n = _picture(page), page.number + 1
@@ -197,14 +140,7 @@ def _hide(page: Any, places: list[dict[str, Any]], before: list[dict[str, Any]])
     h, w = grey.shape
     out = [dict(p) for p in before]
     for k, p in enumerate(places, 1):
-        if "find" in p:
-            boxes = [(r.x0 / page.rect.width, r.y0 / page.rect.height, r.x1 / page.rect.width, r.y1 / page.rect.height)
-                     for r in _found(page, p["find"])]  # fmt: skip
-            if not boxes:
-                raise No(f'page {n}, place {k}: the words to "find" are not in the page\'s text. Give a box.')
-        else:
-            boxes = [tuple(map(float, p["box"]))]
-        for b in boxes:
+        for b in boxes(page, p, f"page {n}, place {k}:"):
             box = _px([int(b[0] * w), int(b[1] * h), int(np.ceil(b[2] * w)), int(np.ceil(b[3] * h))])
             ink = _ink(grey, box)
             if "find" in p and not ink[box[1] : box[3], box[0] : box[2]].any():
@@ -290,7 +226,7 @@ def unproven(data: bytes, record: dict[str, Any]) -> list[str]:
     """Why ``data`` does not hold what its record says of it: nothing for a file that hides what it says it does, whole.
     Read from the file's own objects."""
     no = [] if data.count(b"startxref") == 1 else ["it has an earlier revision"]
-    doc = _opened(data)
+    doc = pdf(data)
     try:
         for name, said in record["pages"].items():
             page, on = doc[int(name) - 1], f"page {name}"
@@ -326,16 +262,6 @@ def _whole(grey: np.ndarray, box: Px, places: list[dict[str, Any]]) -> bool:
     return all(_line(ink, box, side) != "ink" for side in range(4))
 
 
-def _close_up(doc: Any, name: str, place: dict[str, Any], to: Path) -> None:
-    """The place as the finished file holds it, with the line above and below and two inches to each side."""
-    dots = _embedded(doc, doc[int(name) - 1])
-    x0, y0, x1, y1 = place["hidden"]
-    up, wide = max(2 * (y1 - y0), 60), 2 * DPI
-    cut = dots[max(y0 - up, 0) : y1 + up, max(x0 - wide, 0) : x1 + wide]
-    space = pymupdf.csGRAY if cut.shape[2] == 1 else pymupdf.csRGB
-    pymupdf.Pixmap(space, cut.shape[1], cut.shape[0], np.ascontiguousarray(cut).tobytes(), False).save(str(to))
-
-
 def hide(home: Path, source: Path, places: Path, say: Say) -> bool:
     """The verb: ``source`` with its places hidden, in ``<home>/hidden/``, and what was done said in words. False, and
     nothing made, where it cannot be done right."""
@@ -349,13 +275,7 @@ def hide(home: Path, source: Path, places: Path, say: Say) -> bool:
 
 
 def _made(home: Path, source: Path, places: Path) -> list[str]:
-    try:
-        data, text = source.read_bytes(), places.read_text()
-        doc = _opened(data)
-    except (OSError, UnicodeDecodeError):
-        raise No("the PDF or the places file is not there, or cannot be read.") from None
-    except Exception:  # noqa: BLE001 - locked, broken, or no PDF
-        raise No("the PDF does not open without a password, or is not a PDF.") from None
+    doc, data, text = opened(source, places)
     said, was = list[str](), record_of(home, data) or {"pages": {}}
     try:
         want, before = asked(text, doc.page_count), was["pages"]
@@ -387,16 +307,18 @@ def _kept(home: Path, source: Path, new: bytes, record: dict[str, Any], want: di
         f"The new file is {out}, {max(len(new) // 1024, 1)} KB. Hand back that one, and change nothing in it after this."
     ]
     words = {" ".join(str(p["find"]).split()) for on in want.values() for p in on if "find" in p}
-    with _opened(new) as doc:
+    with pdf(new) as doc:
         for name, page in record["pages"].items():
             for k, p in enumerate(page["places"], 1):
-                at = folder / f"{sha[:12]} page {name} place {k}.png"
-                _close_up(doc, name, p, at)
-                p["close_up"] = str(at)
+                (w, h), (x0, y0, x1, y1) = page["size"], p["hidden"]
+                at = folder / f"{sha[:12]} page {name} place {k}"
+                printed, held, _words = views(doc[int(name) - 1], (x0 / w, y0 / h, x1 / w, y1 / h), at)
+                p |= {"printed": str(printed), "close_up": str(held[0])}
             count = len(page["places"])
             said.append(f"Page {name} is one picture, {count} {'place' if count == 1 else 'places'} hidden." if count
                         else f"Page {name} is one picture as it prints, nothing hidden on it.")  # fmt: skip
-            said += [f"  Look at {p['close_up']}" + " (made larger than asked, to hold whole letters)" * p["grown"]
+            said += [f"  Look at {p['close_up']} (what the file holds) and {p['printed']} (as it prints)"
+                     + " (made larger than asked, to hold whole letters)" * p["grown"]
                      + (f" (its edge cuts {p['cuts']})" if p.get("cuts") else "") for p in page["places"]]  # fmt: skip
         still = [str(n + 1) for n in range(doc.page_count) if any(doc[n].search_for(w) for w in words)]
     if still:

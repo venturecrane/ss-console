@@ -104,6 +104,8 @@ about, and the reply says what changed. The person's own changes to the paper st
 
 A detail a rule keeps from the reader of a PDF is hidden with the tool's `redact` and
 no other way: the page becomes one picture with the place painted out, as tall as its line.
+Before work leaves the client for a court or anyone else, it looks at every page, exhibits and
+records too, for details about a person that must not reach that reader in full.
 
 ## 4. Checker (pages/checker.md)
 
@@ -120,8 +122,10 @@ with the ids marked. Ids with fewer lines than papers go back to the Checker onc
 those lines alone; with or without them the reply goes. A stated rule not followed is wrong, a
 learned one could be better.
 
-It opens the close-up of each place hidden in a PDF, which code lists with its reason: any part
-of a hidden line still visible around its bar is wrong.
+It opens both close-ups of each place hidden in a PDF (as it prints, and what the file holds),
+which code lists with its reason: any part of a hidden line still visible is wrong. A place covered
+by other means it looks under itself, with the tool's `look`, and it looks at every page of work
+that leaves the client for a detail that should have been hidden and was not.
 
 ## 5. Supervisor (pages/supervisor.md)
 

@@ -25,11 +25,21 @@ def redact(home: Path, source: Path, places: Path, say: Callable[[str], object])
     return hide(home, source, places, say)
 
 
+def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -> bool:
+    """:func:`.close_up.look`: named places of any PDF, as it prints and as the file holds them."""
+    from .close_up import look as looked
+
+    return looked(home, source, places, say)
+
+
 def listed(home: Path, path: Path) -> list[str]:
-    """Each place hidden in a file handed back, for the Checker: its page, its reason and its close-up."""
+    """Each place hidden in a file handed back, for the Checker: its page, its reason and its two close-ups."""
     out = []
     for n, page in ((record_of(home, path.read_bytes()) or {}).get("pages") or {}).items():
         for p in page["places"]:
             cuts = f" Its edge cuts {p['cuts']}." if p.get("cuts") else ""
-            out.append(f"HIDDEN in {path}: page {n}: {p['why'].rstrip('.')}.{cuts} Close-up: {p['close_up']}")
+            out.append(
+                f"HIDDEN in {path}: page {n}: {p['why'].rstrip('.')}.{cuts} As it prints: {p['printed']} "
+                f"What the file holds: {p['close_up']}"
+            )
     return out

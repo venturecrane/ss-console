@@ -92,7 +92,8 @@ def test_a_place_hidden_is_shown_to_the_checker_and_saved_once_with_one_reply(ow
     assert not holds(saved(own))
     (line,) = [x for x in seen[0].splitlines() if x.startswith("HIDDEN in ")]
     assert "page 2" in line and WHY in line and SECRET not in line
-    assert Path(line.split("Close-up: ")[1]).is_file()
+    printed, held = line.split("As it prints: ")[1].split(" What the file holds: ")
+    assert Path(printed).is_file() and Path(held).is_file()
 
 
 def test_a_place_the_checker_finds_wrong_is_hidden_again_and_shown_again(own: Stand) -> None:

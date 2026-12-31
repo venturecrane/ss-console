@@ -88,6 +88,23 @@ def struck(im: Image.Image, share: float = 1.0, colour: int = 0, label: str = ""
     return im
 
 
+def covered(doc: Any | None = None, by: str = "a drawing") -> Any:
+    """A page already made a picture with the bar put ON TOP of it, as a thing of its own: the number is whole below."""
+    doc = doc or scanned(ocr="")
+    page = doc[-1]
+    over = (PLACE + (-4, -4, 4, 4)) * page.derotation_matrix if page.rotation else PLACE + (-4, -4, 4, 4)
+    over.normalize()
+    if by == "a drawing":
+        page.draw_rect(over, fill=(0, 0, 0))
+    elif by == "a picture":
+        page.insert_image(over, stream=packed(Image.new("L", (90, 24), 0), "PNG"), keep_proportion=False)
+    else:
+        note = page.add_rect_annot(over)
+        note.set_colors(stroke=(0, 0, 0), fill=(0, 0, 0))
+        note.update()
+    return doc
+
+
 def form(filled: bool = True) -> Any:
     """A court-form-like page: ruled boxes, labels, a hint printed under each field, a check box, fields with a ground."""
     doc = pymupdf.open()
