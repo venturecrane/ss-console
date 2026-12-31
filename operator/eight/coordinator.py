@@ -92,8 +92,9 @@ class Coordinator:
                 raise ForSmd(code, "The Operator would not give the request to the workspace.")
             told = brief(self.rec, self.route.TOOLS, page, own, *given)
             words = agents.run(self.rec, name, told)
-            if name.startswith("worker") and (at := self.rec.home / LISTING).exists():  # before a later agent lists
-                save.keep(self.rec.home / WORKED_FROM, at.read_bytes())
+            at, kept = self.rec.home / LISTING, self.rec.home / WORKED_FROM
+            if name.startswith("worker") and at.exists() and not kept.exists():  # a later one may be the Checker's
+                save.keep(kept, at.read_bytes())
             self.rec.save(said={**said, name: words})
         made = self.rec.result() if page == "worker.md" else {}
         if made and made.get("form") != "answer" and not made.get("files"):  # the Worker's own word that it could not

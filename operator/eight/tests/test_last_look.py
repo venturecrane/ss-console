@@ -409,6 +409,54 @@ def test_a_colleague_who_works_on_it_while_the_program_is_down_costs_no_reply_ei
     assert own.seat.matters[MATTER]["files"][theirs]["data"] == edited
 
 
+@pytest.mark.parametrize("form", ["new_document", "revision"])
+def test_a_colleague_who_works_on_it_during_the_one_more_listing_costs_no_reply(own: Stand, form: str) -> None:
+    """No paper came, so no look was had, and nothing was stopped. FALSIFIER: name the bytes the client has now only on a
+    finish that was begun before."""
+    op, edited = "send_file", word("Ours and a colleague's.")
+    made(own)
+    if form == "revision":
+        op, theirs = "send_version", own.seat.add_file("Draft.docx", word("Theirs."))
+
+        def works() -> None:
+            lists(own)
+            own.fetch(theirs)
+            own.back("revision", FIRST, {"path": own.work(words="Theirs and ours."), "file_id": theirs})
+
+        own.does["worker"] = works
+    call, edits = own.seat.call, list[str]()
+
+    def taken(asked: str, **args: Any) -> dict[str, Any]:
+        got = call(asked, **args)
+        if args.get("within"):  # the look's own listing, and no other
+            (ours,) = own.seat.matters[MATTER]["files"].values()
+            ours.update(data=edited, version=ours["version"] + 1)
+            edits.append(ours["id"])
+        return got
+
+    own.seat.call = taken  # type: ignore[method-assign]
+    assert own.go() == "filed" and own.steps() == STEPS and len(edits) == 1
+    assert own.replies() == [FIRST] and own.sent() == [op]
+    assert [f["data"] for f in own.seat.matters[MATTER]["files"].values()] == [edited]
+
+
+def test_the_checkers_list_is_never_the_one_the_work_was_made_from_when_the_worker_goes_again(own: Stand) -> None:
+    """The client writes again, and the second time the Worker lists nothing. FALSIFIER: take the list on the disk after
+    each of the Worker's steps."""
+    made(own)
+
+    def checks() -> None:
+        own.seat.add_file("Answer.pdf", b"answer")
+        lists(own)
+        own.mail("One more thing.")
+
+    own.does["checker"] = checks
+    own.does["worker again"] = lambda: own.back("new_document", FIRST, {"path": own.work(), "folder_name": "Work"})
+    says(own, FIXED)
+    assert own.go() == "filed" and own.steps() == [*STEPS, "lead again", "worker again", "checker again", "last look"]
+    assert came(own) == ["Answer"] and own.replies() == [FIXED]
+
+
 def test_a_folder_given_another_name_is_no_news(own: Stand) -> None:
     """FALSIFIER: compare the listing's whole rows, and every paper in the folder is new."""
     own.seat.add_file("Old.pdf", b"old")

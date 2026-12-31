@@ -126,7 +126,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         """The reply's record, every file it names saved and read back."""
         home, owed = self.rec.home, self.rec.row
         row = self._row()
-        if again := save.began(home) or (home / reply.SINCE).exists():
+        if save.began(home) or (home / reply.SINCE).exists():
             plan = save.load(home / save.PLAN)
         else:
             self._nothing_new(row)
@@ -144,8 +144,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         record = self._true_now(row, plan["accepted"] | record)
         if (home / reply.SINCE).exists() and ops.handover_answered(self.seat, owed_id=owed).get("answered"):
             raise Stop("answered_during_the_last_look")
-        if again:  # some of it was saved a while ago
-            save.as_they_are(self.seat, plan, done)
+        save.as_they_are(self.seat, plan, done)  # always: the listing alone can take minutes
         return record
 
     def _true_now(self, row: Row, record: dict[str, Any]) -> dict[str, Any]:
